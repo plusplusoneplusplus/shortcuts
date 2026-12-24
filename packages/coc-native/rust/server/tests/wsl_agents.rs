@@ -369,6 +369,7 @@ async fn claude_runs_a_turn_there_and_leaves_what_it_started() {
         session_id: "s".into(),
         working_directory: distro.folder(),
         instructions: None,
+        codex_base_url: String::new(),
     };
     std::fs::remove_file(distro.path("claude.env")).unwrap();
     assert!(claude.compact(&compaction).await.is_ok());

@@ -82,6 +82,7 @@ use crate::transforms::Transforms;
 
 pub use browser::Browsers;
 pub use machines::Machines;
+use messages::Images;
 pub use messages::Messages;
 use resolved_comments::Resolving;
 pub use timers::Timers;
@@ -498,6 +499,15 @@ impl AgentTools {
         host.bound(&context).answer("directory.list", Vec::new()).await
     }
 
+    /// An operation on the machines chats run on, for a caller that is no chat.
+    pub(crate) async fn machine(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
+        let answer = host.bound(&context).machine_answer(op, &args).await;
+        answer.unwrap_or_else(|| {
+            Err(ToolError::new("this CoC server does not keep the sandboxes and other servers"))
+        })
+    }
+
     /// The operations Node calls.
     pub fn register_channel(&self, registry: &mut Registry) {
         let store = StoreId::AgentTools.as_str();
@@ -647,8 +657,7 @@ struct BoundHost<'a> {
     takeovers: Option<f64>,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
-    /// The ids of the images this call sends along.
-    images: Mutex<Js>,
+    images: Mutex<Images>,
 }
 
 async fn off_thread<T: Send + 'static>(

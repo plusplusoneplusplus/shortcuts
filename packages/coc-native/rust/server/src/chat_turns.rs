@@ -347,6 +347,8 @@ pub struct Compaction {
     pub working_directory: String,
     /// What the summary should keep or leave out, in the user's words.
     pub instructions: Option<String>,
+    /// Where Codex sends its requests; empty for its own place.
+    pub codex_base_url: String,
 }
 
 /// A chat that goes back to before one of its messages.

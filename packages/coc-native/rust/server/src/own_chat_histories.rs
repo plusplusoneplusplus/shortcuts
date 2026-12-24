@@ -36,6 +36,7 @@ use crate::compaction::Request;
 use crate::own_chat_edits::{
     answered, bad, change_held, found, metadata_of, refused, rule, save_metadata, Done, Fail,
 };
+use crate::own_providers::OwnProviders;
 use crate::own_queues::OwnQueues;
 use crate::running_work::update;
 use crate::stores::Stores;
@@ -54,6 +55,7 @@ struct Inner {
     locks: ChatLocks,
     tasks: TaskQueues,
     queues: OwnQueues,
+    providers: Arc<OwnProviders>,
     /// Held by whoever uses the chat's session. Taken before the chat's lock,
     /// which a turn needs too.
     sessions: ChatLocks,
@@ -222,12 +224,17 @@ fn end_rewind(
 
 impl ChatHistories {
     /// `None` unless this process owns the queues and the chats.
-    pub fn new(stores: &Stores, queues: Option<OwnQueues>) -> Option<Self> {
+    pub fn new(
+        stores: &Stores,
+        queues: Option<OwnQueues>,
+        providers: Arc<OwnProviders>,
+    ) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             chats: stores.chats.clone()?,
             locks: stores.chat_delivery.as_ref().map(ChatDelivery::locks).unwrap_or_default(),
             tasks: stores.queue.clone()?,
             queues: queues?,
+            providers,
             sessions: ChatLocks::default(),
             turns: OnceLock::new(),
         })))
@@ -373,8 +380,9 @@ impl Inner {
             |error: &str| refused(500, None, format!("Failed to compact SDK session: {error}"));
         let turns = self.turns.get().ok_or_else(|| failed("no chats run here yet"))?;
         let process_id = text(now, "id").to_owned();
-        let compacted =
-            turns.compact_chat(Request { process_id, prior_status, instructions }).await;
+        let codex_base_url = self.providers.base_url("codex").map_err(|error| failed(&error))?;
+        let request = Request { process_id, prior_status, instructions, codex_base_url };
+        let compacted = turns.compact_chat(request).await;
         let compacted = compacted.map_err(|error| failed(&error))?;
         match compacted["error"].as_str() {
             Some(error) if compacted["unsupported"] == true => {

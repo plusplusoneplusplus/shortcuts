@@ -129,6 +129,54 @@ impl TurnAfter {
     pub(crate) async fn hand_on(&self, node: &Upstream, queue: u64, chat: &str) {
         After { this: &self.0, node, queue, chat }.drain().await;
     }
+
+    /// A later message of a chat failed before its turn began: the cron or the
+    /// watch that sent it hears so.
+    pub(crate) async fn never_ran(&self, payload: &Js) {
+        self.0.tell(&payload.prop("context"), false).await;
+    }
+
+    /// Whether `message`, whose turn it is, is a fix that went out of date; it
+    /// is dropped then.
+    pub(crate) async fn drop_stale_fix(&self, queue: u64, chat: &str, message: &str) -> bool {
+        // Without a clock nothing here sent a fix.
+        let Some(node) = self.0.watches.node() else { return false };
+        After { this: &self.0, node, queue, chat }.drop_stale_fixes(Some(message)).await > 0
+    }
+}
+
+impl Inner {
+    /// `notifyCronTickComplete` and `notifyTriggerActionComplete`.
+    async fn tell(&self, context: &Js, success: bool) {
+        let id = |key: &str| match context.prop(key) {
+            Js::Str(id) if !id.is_empty() => Some(id),
+            _ => None,
+        };
+        match context.prop("source") {
+            Js::Str(source) if source == "cron" => {
+                let Some(cron) = id("cronId") else { return };
+                if let Err(error) = self.timers.turn_done(cron.clone(), success).await {
+                    eprintln!(
+                        "[coc-server] onCronTickComplete({cron}, success={success}) failed: {error}"
+                    );
+                }
+            }
+            Js::Str(source) if source == "trigger" => {
+                let Some(watch) = id("triggerId") else { return };
+                let delivery = match context.prop("deliveryId") {
+                    Js::Str(delivery) => Some(delivery),
+                    _ => None,
+                };
+                let done = self.watches.action_done(watch.clone(), success, delivery).await;
+                if let Err(error) = done {
+                    eprintln!(
+                        "[coc-server] onTriggerActionComplete({watch}, success={success}) failed: {error}"
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// One turn's after.
@@ -169,13 +217,13 @@ impl After<'_> {
                     "[coc-server] what follows the turn of chat {} failed: {error}",
                     self.chat
                 );
-                return self.tell(&context, false).await;
+                return self.this.tell(&context, false).await;
             }
         };
         let status = chat.as_ref().map(|chat| chat.prop("status").js_string());
         // coc-server could not run the turn and did not store that.
         if outcome == "failed" && !status.as_deref().is_some_and(is_terminal_status) {
-            return self.tell(&context, false).await;
+            return self.this.tell(&context, false).await;
         }
         let error = chat.as_ref().and_then(|chat| serde_value(&chat.prop("error")));
         let failure = follow_up_failure(status.as_deref(), error.as_ref());
@@ -184,7 +232,7 @@ impl After<'_> {
         }
         self.drain().await;
         if failure.is_some() {
-            return self.tell(&context, false).await;
+            return self.this.tell(&context, false).await;
         }
         if is_ralph_repair(payload) {
             let status = match self.read().await {
@@ -201,7 +249,7 @@ impl After<'_> {
                 return;
             }
         }
-        self.tell(&context, true).await;
+        self.this.tell(&context, true).await;
     }
 
     /// The whole chat; `None` when it is gone.
@@ -213,42 +261,6 @@ impl After<'_> {
     async fn changed(&self) {
         let changed = json!({ "chatId": self.chat, "change": "updated" });
         rpc::send_event(self.node, "chat-changed", &changed).await;
-    }
-
-    // ------------------------------------------------------------------
-    // The cron or watch that sent the message
-    // ------------------------------------------------------------------
-
-    /// `notifyCronTickComplete` and `notifyTriggerActionComplete`.
-    async fn tell(&self, context: &Js, success: bool) {
-        let id = |key: &str| match context.prop(key) {
-            Js::Str(id) if !id.is_empty() => Some(id),
-            _ => None,
-        };
-        match context.prop("source") {
-            Js::Str(source) if source == "cron" => {
-                let Some(cron) = id("cronId") else { return };
-                if let Err(error) = self.this.timers.turn_done(cron.clone(), success).await {
-                    eprintln!(
-                        "[coc-server] onCronTickComplete({cron}, success={success}) failed: {error}"
-                    );
-                }
-            }
-            Js::Str(source) if source == "trigger" => {
-                let Some(watch) = id("triggerId") else { return };
-                let delivery = match context.prop("deliveryId") {
-                    Js::Str(delivery) => Some(delivery),
-                    _ => None,
-                };
-                let done = self.this.watches.action_done(watch.clone(), success, delivery).await;
-                if let Err(error) = done {
-                    eprintln!(
-                        "[coc-server] onTriggerActionComplete({watch}, success={success}) failed: {error}"
-                    );
-                }
-            }
-            _ => {}
-        }
     }
 
     // ------------------------------------------------------------------
@@ -501,7 +513,7 @@ impl After<'_> {
     }
 
     async fn try_drain(&self) -> Result<(), String> {
-        self.drop_stale_fixes().await;
+        self.drop_stale_fixes(None).await;
         let _held = self.this.locks.hold(self.chat).await;
         let chat = self.read().await?;
         if chat.as_ref().is_some_and(|chat| chat.prop("status") == Js::str("cancelled")) {
@@ -545,66 +557,15 @@ impl After<'_> {
         if compacting || self.compaction_task().is_some() {
             return self.enqueue(&deferred, false).await.map(drop);
         }
-        // The provider the message was accepted for wins over the chat's.
-        let provider = known_provider(&message.prop("provider"))
-            .or_else(|| known_provider(&chat.prop("metadata").prop("provider")))
-            .unwrap_or("copilot");
-        let binding = active_session(&chat);
-        let model = models::resolve(provider, &message.prop("model"))?;
-        if model.prop("coerced") == Js::Bool(true) {
-            let requested = model.prop("requestedModel").js_string();
-            eprintln!(
-                "[coc-server] Dropping buffered model '{requested}' for process {} because provider '{provider}' does not support it; using provider default.",
-                self.chat
-            );
-        }
-        let model = model.prop("model");
-        let content = message.prop("displayContent");
-        let content = if content.is_nullish() { message.prop("content") } else { content };
-        let source = chat_rules::automation_source(&message.prop("context"));
-        let source = source.unwrap_or_else(|| message.prop("relayFrom"));
-        let request = match message.prop("relayRequestId") {
-            Js::Undef | Js::Null => Js::str(format!("pending:{id}")),
-            request => request,
-        };
+        let model = waiting_model(&chat, message)?;
+        let request = waiting_request(message);
         let mode = normalize_chat_mode(&message.prop("mode"));
         let existing = user_turn_of(&turns, &request);
         let cutoff = match existing {
             Some(turn) => turn.prop("turnIndex"),
             None => {
-                let mut turn = vec![
-                    ("role", Js::str("user")),
-                    ("content", content),
-                    ("timestamp", js_date(&message.prop("createdAt"))),
-                    ("turnIndex", Js::Num(0.0)),
-                    ("relayRequestId", request.clone()),
-                ];
-                if source.truthy() {
-                    turn.push(("turnSource", source));
-                }
-                turn.push(("timeline", Js::Arr(Vec::new())));
-                let images = message.prop("images");
-                if images.truthy() {
-                    turn.push(("images", images));
-                }
-                if message.prop("pasteExternalized").truthy() {
-                    turn.push(("pasteExternalized", Js::Bool(true)));
-                }
-                if model.truthy() {
-                    turn.push(("model", model.clone()));
-                }
-                if let Some(mode) = mode {
-                    turn.push(("mode", Js::str(mode)));
-                }
-                let segment = binding.prop("segmentId");
-                let attributed = message.prop("provider");
-                if attributed.truthy() {
-                    turn.push(("provider", attributed.clone()));
-                    if attributed == binding.prop("provider") && segment.truthy() {
-                        turn.push(("segmentId", segment));
-                    }
-                }
-                let (id, turn) = (self.chat.to_owned(), Js::obj(turn));
+                let turn = waiting_turn(&chat, message, &request, &model);
+                let (id, turn) = (self.chat.to_owned(), turn);
                 let now = iso_from_millis(now_millis());
                 let index = self
                     .this
@@ -675,22 +636,24 @@ impl After<'_> {
     }
 
     /// `dropStalePrRepairs`: drop the fixes that waited and went out of date
-    /// (the pull request merged, closed or moved on). Never fails.
-    async fn drop_stale_fixes(&self) {
+    /// (the pull request merged, closed or moved on), all or only that of the
+    /// message `only`. Answers how many. Never fails.
+    async fn drop_stale_fixes(&self, only: Option<&str>) -> usize {
         let checks = self.this.checks.get_or_init(|| WatchChecks::new(self.node.clone()));
         let chat = match self.read().await {
             Ok(Some(chat)) => chat,
-            Ok(None) => return,
+            Ok(None) => return 0,
             Err(error) => {
                 let id = self.chat;
                 eprintln!("[coc-server] Could not drop outdated fix requests for {id}: {error}");
-                return;
+                return 0;
             }
         };
         let mut stale = Vec::new();
         for message in waiting(&chat) {
             let context = message.prop("context");
-            if context.prop("source") != Js::str("trigger") {
+            let picked = only.is_none_or(|only| message.prop("id") == Js::str(only));
+            if !picked || context.prop("source") != Js::str("trigger") {
                 continue;
             }
             let (Js::Str(watch), Js::Str(delivery)) =
@@ -707,9 +670,10 @@ impl After<'_> {
             }
         }
         if stale.is_empty() {
-            return;
+            return 0;
         }
         let _held = self.this.locks.hold(self.chat).await;
+        let mut count = 0;
         let dropped = async {
             let current = self.read().await?;
             let ids: Vec<String> = current
@@ -724,6 +688,7 @@ impl After<'_> {
                     continue;
                 }
                 self.remove_waiting(&id).await?;
+                count += 1;
                 self.this.watches.release_stale(watch, delivery, reason).await?;
             }
             Ok::<(), String>(())
@@ -732,6 +697,7 @@ impl After<'_> {
             let id = self.chat;
             eprintln!("[coc-server] Could not drop outdated fix requests for {id}: {error}");
         }
+        count
     }
 
     async fn remove_waiting(&self, message: &str) -> Result<(), String> {
@@ -819,9 +785,75 @@ pub(crate) fn pending_message_task(chat: &Js, message: &Js) -> Js {
     task
 }
 
+/// What a waiting message is known by once it is a turn.
+pub(crate) fn waiting_request(message: &Js) -> Js {
+    match message.prop("relayRequestId") {
+        Js::Undef | Js::Null => Js::str(format!("pending:{}", message.prop("id").js_string())),
+        request => request,
+    }
+}
+
+/// The model a waiting message runs with: its own, if its provider has it.
+pub(crate) fn waiting_model(chat: &Js, message: &Js) -> Result<Js, String> {
+    // The provider the message was accepted for wins over the chat's.
+    let provider = known_provider(&message.prop("provider"))
+        .or_else(|| known_provider(&chat.prop("metadata").prop("provider")))
+        .unwrap_or("copilot");
+    let model = models::resolve(provider, &message.prop("model"))?;
+    if model.prop("coerced") == Js::Bool(true) {
+        eprintln!(
+            "[coc-server] Dropping buffered model '{}' for process {} because provider '{provider}' does not support it; using provider default.",
+            model.prop("requestedModel").js_string(),
+            chat.prop("id").js_string()
+        );
+    }
+    Ok(model.prop("model"))
+}
+
+/// The user's turn that a waiting message of `chat` becomes.
+pub(crate) fn waiting_turn(chat: &Js, message: &Js, request: &Js, model: &Js) -> Js {
+    let content = message.prop("displayContent");
+    let content = if content.is_nullish() { message.prop("content") } else { content };
+    let source = chat_rules::automation_source(&message.prop("context"));
+    let source = source.unwrap_or_else(|| message.prop("relayFrom"));
+    let mut turn = vec![
+        ("role", Js::str("user")),
+        ("content", content),
+        ("timestamp", js_date(&message.prop("createdAt"))),
+        ("turnIndex", Js::Num(0.0)),
+        ("relayRequestId", request.clone()),
+    ];
+    if source.truthy() {
+        turn.push(("turnSource", source));
+    }
+    turn.push(("timeline", Js::Arr(Vec::new())));
+    let images = message.prop("images");
+    if images.truthy() {
+        turn.push(("images", images));
+    }
+    if message.prop("pasteExternalized").truthy() {
+        turn.push(("pasteExternalized", Js::Bool(true)));
+    }
+    if model.truthy() {
+        turn.push(("model", model.clone()));
+    }
+    if let Some(mode) = normalize_chat_mode(&message.prop("mode")) {
+        turn.push(("mode", Js::str(mode)));
+    }
+    let binding = active_session(chat);
+    let (segment, provider) = (binding.prop("segmentId"), message.prop("provider"));
+    if provider.truthy() {
+        turn.push(("provider", provider.clone()));
+        if provider == binding.prop("provider") && segment.truthy() {
+            turn.push(("segmentId", segment));
+        }
+    }
+    Js::obj(turn)
+}
+
 /// `wasSteeredAlready`: the message is in the chat already, as a message steered
 /// into a turn.
-fn was_steered_already(turns: &Js, message: &Js) -> bool {
+pub(crate) fn was_steered_already(turns: &Js, message: &Js) -> bool {
     let Js::Arr(turns) = turns else { return false };
     let id = message.prop("id");
     turns.iter().any(|turn| {
@@ -840,7 +872,7 @@ fn was_steered_already(turns: &Js, message: &Js) -> bool {
 }
 
 /// The user's turn a message already became.
-fn user_turn_of(turns: &Js, request: &Js) -> Option<Js> {
+pub(crate) fn user_turn_of(turns: &Js, request: &Js) -> Option<Js> {
     let Js::Arr(turns) = turns else { return None };
     turns
         .iter()
@@ -895,12 +927,12 @@ fn active_session(chat: &Js) -> Js {
 }
 
 /// `resolveChatProvider`.
-fn known_provider(value: &Js) -> Option<&'static str> {
+pub(crate) fn known_provider(value: &Js) -> Option<&'static str> {
     ["copilot", "codex", "claude", "freehand"].into_iter().find(|name| *value == Js::str(*name))
 }
 
 /// `normalizeChatMode`.
-fn normalize_chat_mode(value: &Js) -> Option<&'static str> {
+pub(crate) fn normalize_chat_mode(value: &Js) -> Option<&'static str> {
     match value {
         Js::Str(mode) => match mode.as_str() {
             "ask" | "plan" | "sentinel" => Some("ask"),

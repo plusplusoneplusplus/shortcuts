@@ -385,6 +385,7 @@ async fn a_history_is_shortened_on_the_chats_own_cli_or_one_for_this_alone() {
         session_id: session.into(),
         working_directory: host.data.path().to_string_lossy().into_owned(),
         instructions: instructions.map(str::to_owned),
+        codex_base_url: String::new(),
     };
     let starts = || host.sent("connect").len();
     // Nothing runs yet: the CLI for it is stopped again.

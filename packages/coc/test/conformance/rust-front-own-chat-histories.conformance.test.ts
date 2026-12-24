@@ -6,18 +6,31 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Code, createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { ChatMode, ChatService, ChatState, CompactState, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { writeFakeProgram } from '../helpers/fake-program';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
 const REPO = 'ws-histories';
 const CLAUDE_SESSION = '11111111-1111-4111-8111-111111111111';
+const FAKE_CODEX = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
 const until = <T>(check: () => T | Promise<T>, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 50 });
+
+/** The fake Codex CLI, where `@openai/codex` keeps its native one. */
+function installCodex(dir: string): void {
+    const cpu = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+    const system = { linux: 'unknown-linux-musl', darwin: 'apple-darwin', win32: 'pc-windows-msvc' }[process.platform as 'linux'];
+    const program = path.join(dir, 'codex.mjs');
+    fs.writeFileSync(program, `process.env.FAKE_CODEX_LAST_LINE = '1';\nawait import(${JSON.stringify(pathToFileURL(FAKE_CODEX).href)});\n`);
+    const home = path.join(dir, 'node_modules/@openai', `codex-${process.platform}-${process.arch}`);
+    writeFakeProgram(path.join(home, 'vendor', `${cpu}-${system}`, 'bin/codex'), program);
+}
 
 describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
@@ -40,9 +53,10 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
     const ended = (id: string) => until(() => expect(status(id)).toBe('completed'));
     const log = () => fs.existsSync(path.join(dir, 'cli.log')) ? fs.readFileSync(path.join(dir, 'cli.log'), 'utf8') : '';
     const create = async (text: string, provider = 'copilot') => (await chats().createChat({ repoId: REPO, text, mode: ChatMode.ASK, title: 'Mine', model: { provider } })).chat!.id;
+    /** A chat with a reply, whose task has left the queue. */
     async function talked(provider = 'copilot') {
         const id = await create('hello', provider);
-        await ended(id);
+        await until(() => expect(sql(`SELECT id FROM queue_tasks WHERE process_id = ? AND status = 'completed'`, id)).toHaveLength(1));
         return id;
     }
     async function running() {
@@ -62,7 +76,8 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-histories-')));
-        front = await startWithoutNode(dir, REPO);
+        installCodex(dir);
+        front = await startWithoutNode(dir, REPO, {}, 'codex:\n  enabled: true\n');
         await client(ProjectService).createRepo({ id: REPO, rootPath: path.join(dir, 'repo'), name: 'histories' });
     }, 120_000);
 
@@ -90,10 +105,14 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         const { taskId } = metadata(id).compaction;
         expect((await chats().compactChat({ chatId: id })).state).toBe(CompactState.QUEUED);
         expect(metadata(id).compaction).toMatchObject({ state: 'queued', taskId });
-        await until(() => expect(metadata(id).compaction).toMatchObject({ state: 'completed', taskId }));
+        // What is sent meanwhile follows the compaction.
+        await chats().sendMessage({ chatId: id, text: 'and then?', delivery: DeliveryMode.STEER });
+        await until(() => expect(words(id).at(-1)).toContain('and then?'));
         await ended(id);
+        expect(metadata(id).compaction).toMatchObject({ state: 'completed', taskId });
         expect(words(id).filter(text => text.startsWith('Context compacted'))).toHaveLength(1);
-        expect(words(id).at(-1)).toContain('Context compacted');
+        expect(words(id).findIndex(text => text.startsWith('Context compacted'))).toBe(words(id).length - 3);
+        expect(words(id).filter(text => text.includes('and then?'))).toHaveLength(2);
     }, 60_000);
 
     it('takes a queued compaction back, by itself or with its chat', async () => {
@@ -111,13 +130,22 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         await expect(chats().compactChat({ chatId: 'unknown' })).rejects.toMatchObject({ code: Code.NotFound });
     }, 60_000);
 
-    it('compacts a chat that got too long by itself', async () => {
-        const id = await works();
+    it('compacts a Codex chat that got too long by itself', async () => {
+        // Copilot and Claude decide that on their own.
+        const id = await talked('codex');
+        const session = String(sql('SELECT sdk_session_id FROM processes WHERE id = ?', id)[0].sdk_session_id);
+        const sessions = path.join(dir, 'home/.codex/sessions/2026/01/01');
+        fs.mkdirSync(sessions, { recursive: true });
+        fs.writeFileSync(path.join(sessions, `rollout-2026-01-01T00-00-00-${session}.jsonl`),
+            JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { total_tokens: 20 }, model_context_window: 1000 } } }) + '\n');
         await chats().updateChat({ chat: { id, autoCompact: { enabled: true, thresholdTokens: 5n } }, updateMask: { paths: ['auto_compact'] } });
-        await until(() => expect(metadata(id)).toMatchObject({ compaction: { state: 'completed' } }));
+        await chats().sendMessage({ chatId: id, text: 'hello again' });
+        await until(() => expect(metadata(id).compaction).toMatchObject({ state: 'completed' }));
         const { taskId } = metadata(id).compaction;
-        await until(() => expect(metadata(id).autoCompact).toMatchObject({ taskId, lastOutcome: expect.anything() }));
+        await until(() => expect(metadata(id).autoCompact).toMatchObject({ lastEvaluatedTurnIndex: 3, lastResult: { outcome: expect.any(String) } }));
+        expect(sql('SELECT status FROM queue_tasks WHERE id = ?', String(taskId))).toEqual([{ status: 'completed' }]);
         expect(words(id).at(-1)).toContain('Context compacted');
+        expect(words(id)).toHaveLength(5);
     }, 60_000);
 
     it('goes back to a message of a Copilot chat', async () => {
@@ -154,5 +182,12 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         expect(session).not.toBe(CLAUDE_SESSION);
         expect((metadata(id).rewindHistory as unknown as object[])).toMatchObject([{ previousSessionId: CLAUDE_SESSION, newSessionId: session, turnIndex: 0 }]);
         expect([status(id), words(id)]).toEqual(['completed', []]);
+
+        await chats().sendMessage({ chatId: id, text: 'hello again' });
+        await until(() => expect(words(id)).toHaveLength(2));
+        await ended(id);
+        const started = fs.readFileSync(path.join(dir, 'claude.log'), 'utf8').split('\n').filter(line => line.includes(session));
+        expect(started.join()).toContain('--fork-session');
+        expect(started.join()).toContain(CLAUDE_SESSION);
     }, 60_000);
 });

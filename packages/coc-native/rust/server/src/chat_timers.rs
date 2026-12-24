@@ -41,6 +41,7 @@ use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::process::get_status_and_metadata;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Message, Outcome};
@@ -48,6 +49,7 @@ use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::pull_request_cache::now_ms;
+use crate::startup_retry;
 use crate::timer_lane::{Handover, Lane, Place};
 
 /// How long ended wake-ups are kept (coc's `WAKEUP_RETENTION_MS`).
@@ -70,6 +72,7 @@ struct Shared {
     /// Set once Node is healthy and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
     clocks: Clocks<Timer>,
+    stop: CancellationToken,
     /// Due timers hand their messages over earliest due first.
     lane: Arc<Lane>,
     state: Mutex<State>,
@@ -126,6 +129,7 @@ impl ChatTimers {
             delivery,
             node: OnceLock::new(),
             clocks: Clocks::new(now_ms),
+            stop: CancellationToken::new(),
             lane: Arc::default(),
             state: Mutex::default(),
         }))
@@ -172,6 +176,7 @@ impl ChatTimers {
         });
         let timers = self.clone();
         registry.register(store, "stop", move |_| {
+            timers.0.stop.cancel();
             timers.0.clocks.stop();
             async { Ok(Value::Null) }
         });
@@ -179,16 +184,18 @@ impl ChatTimers {
 
     /// Start a clock for every active cron and pending wake-up. What came due
     /// while the server was down fires now.
-    pub async fn start(self, node: Upstream) {
-        match rpc::query_as::<bool>(&node, "chat-timers-on", &json!({})).await {
-            Ok(true) => {}
-            Ok(false) => return,
-            Err(error) => {
-                eprintln!(
-                    "[coc-server] chat timers are off: cannot ask whether they are on: {error}"
-                );
-                return;
-            }
+    pub async fn start(self, node: Upstream, stop: CancellationToken) {
+        let enabled = tokio::select! {
+            biased;
+            () = self.0.stop.cancelled() => return,
+            enabled = startup_retry::until_ready(
+                &stop,
+                "[coc-server] chat timers: checking whether they are on",
+                || async { rpc::query_as::<bool>(&node, "chat-timers-on", &json!({})).await },
+            ) => enabled,
+        };
+        if enabled != Some(true) {
+            return;
         }
         // Before the rows are read: a change from now on sets its own clock.
         let _ = self.0.node.set(node);
