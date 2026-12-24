@@ -57,7 +57,7 @@ vi.mock('../../src/react/utils/config', async (importOriginal) => {
 });
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, taskCardDensity: 'compact', groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
     invalidateDisplaySettings: vi.fn(),
 }));
 

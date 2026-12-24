@@ -15,7 +15,6 @@ interface DashboardConfig {
     features?: Record<string, unknown>;
     terminalEnabled?: boolean;
     myWorkEnabled?: boolean;
-    myWorkTodayViewEnabled?: boolean;
     ralphEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
@@ -31,8 +30,6 @@ interface DashboardConfig {
     browserAppPreviewEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
-    commitChatLensEnabled?: boolean;
-    commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
     bindAddress?: string;
     /** Content hash of the dashboard bundle this page loaded. */
     buildId?: string;
@@ -63,7 +60,7 @@ interface DashboardConfig {
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
     /** Whether a repo group's Workspace chat list aggregates member chats. Default false. */
     repoGroupAggregatedChatsEnabled?: boolean;
-    /** Whether the Projects shell (new look) replaces the classic shell. Default false. */
+    /** Whether the Projects shell (new look) replaces the classic shell. Default true. */
     projectsShellEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
     voiceDictationEnabled?: boolean;
@@ -248,18 +245,13 @@ export function getBrowserSearchEngine(): BrowserSearchEngine {
     return engine === 'google' || engine === 'bing' || engine === 'duckduckgo' ? engine : 'off';
 }
 
-/** Projects shell, the new look (`features.projectsShell`); off unless the server turns it on. */
+/** Projects shell, the new look (`features.projectsShell`); the server decides, on by default. */
 export function isProjectsShellEnabled(): boolean {
     return getConfig().projectsShellEnabled === true;
 }
 
 export function isMyWorkEnabled(): boolean {
     return getConfig().myWorkEnabled === true;
-}
-
-/** Returns true when the My Work "Today view" tab is enabled (default off). */
-export function isMyWorkTodayViewEnabled(): boolean {
-    return getConfig().myWorkTodayViewEnabled === true;
 }
 
 export function isRalphEnabled(): boolean {
@@ -309,20 +301,6 @@ export function isBrowserDemoRecordingEnabled(): boolean {
 
 export function isMcpOauthEnabled(): boolean {
     return getConfig().mcpOauthEnabled === true;
-}
-
-/** Returns true when commit chat lens placement is enabled. */
-export function isCommitChatLensEnabled(): boolean {
-    return getConfig().commitChatLensEnabled === true;
-}
-
-/**
- * Returns the dormant mode for the lens: 'ghost' (fade), 'pill' (collapse), or 'ghost-then-pill' (fade, then
- * auto-collapse to the pill after 15s). Falls back to 'ghost' for any unknown/absent value.
- */
-export function getCommitChatLensDormantMode(): 'ghost' | 'pill' | 'ghost-then-pill' {
-    const mode = getConfig().commitChatLensDormantMode;
-    return mode === 'pill' || mode === 'ghost-then-pill' ? mode : 'ghost';
 }
 
 /** Returns true when the Codex SDK provider feature flag is enabled. */

@@ -4,7 +4,7 @@
 //! groups in `chat_lookups`, slash commands in `chat_commands`, running an
 //! extension's command and opening a terminal in `chat_programs`, changes of a
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
-//! `chat_queue` answers the queue's calls, `chat_delete` deletes a chat,
+//! `chat_feed` lists a project's chats with its repos', `chat_queue` answers the queue's calls, `chat_delete` deletes a chat,
 //! `chat_create` makes new ones, `chat_send` sends a message to one and
 //! `chat_acts` stops, compacts and answers one, and `chat_edits` forks one,
 //! changes the rest of its record and edits or deletes a message.
@@ -20,7 +20,7 @@
 
 use std::sync::Arc;
 
-use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
+use coc_api::v1::{ListChatsRequest, ListMessagesRequest, ListMessagesResponse, Message, MessageView};
 use coc_api::Name;
 use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
@@ -97,7 +97,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let commands = Arc::clone(&reads);
     let extensions = Arc::clone(&reads);
     let terminals = Arc::clone(&reads);
-    registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
     registry.register_unary(SEARCH_CHATS, move |request| Arc::clone(&searches).search(request));
     registry.register_unary(LIST_COMMANDS, move |request| Arc::clone(&commands).commands(request));
     registry.register_unary(RUN_COMMAND, move |request| Arc::clone(&extensions).run_command(request));
@@ -115,6 +114,17 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let queue = context.stores.queue.clone();
     let notes = Arc::clone(&updates);
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default(), delivery: delivery.clone() }));
+    let feeds = queue.clone();
+    registry.register_unary(LIST_CHATS, move |mut request: ListChatsRequest| {
+        let (feeds, reads) = (feeds.clone(), Arc::clone(&reads));
+        async move {
+            match (feeds, request.project_feed.take()) {
+                (Some(queue), Some(asked)) => queue.feed(request, asked).await,
+                (None, Some(_)) => Err(Answer::Decline),
+                (_, None) => reads.list(request).await,
+            }
+        }
+    });
     if let Some(queue) = queue.clone() {
         let changes = Arc::clone(&queue);
         let stops = Arc::clone(&queue);

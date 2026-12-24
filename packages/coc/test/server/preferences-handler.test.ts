@@ -80,12 +80,12 @@ describe('readPreferences / writePreferences', () => {
 
     it('round-trips full PreferencesFile', () => {
         const data: PreferencesFile = {
-            global: { theme: 'dark', reposSidebarCollapsed: true },
+            global: { theme: 'dark', diffWordWrap: true },
         };
         writePreferences(tmpDir, data);
         const result = readPreferences(tmpDir);
         expect(result.global?.theme).toBe('dark');
-        expect(result.global?.reposSidebarCollapsed).toBe(true);
+        expect(result.global?.diffWordWrap).toBe(true);
 
         writeRepoPreferences(tmpDir, 'repo-1', { lastModel: 'gpt-4', lastDepth: 'deep' });
         const repoResult = readRepoPreferences(tmpDir, 'repo-1');

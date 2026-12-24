@@ -91,7 +91,7 @@ pub(crate) struct Run {
     lines: mpsc::UnboundedSender<Vec<Value>>,
     writes: Option<Writes>,
     /// The reply's rows being stored; the turn ends after them.
-    flushes: Mutex<JoinSet<Result<(), String>>>,
+    flushes: Mutex<JoinSet<()>>,
     tokio: tokio::runtime::Handle,
     /// The timers' clock.
     clock: Instant,
@@ -178,8 +178,7 @@ impl Run {
     }
 
     /// Put a part of the reply into the chat's live turn (`put` says whether
-    /// its row is due), and store the row when due, else a little later. A
-    /// reply that cannot be stored when due fails the turn.
+    /// its row is due), and store the row when due, else a little later.
     fn write(self: &Arc<Self>, put: impl FnOnce(&LiveTurn) -> bool) {
         let Some(writes) = &self.writes else { return };
         let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
@@ -187,15 +186,7 @@ impl Run {
             let _tokio = self.tokio.enter();
             return live.store_later(database);
         }
-        let run = Arc::clone(self);
-        let flush = async move {
-            let stored = live.flush(database, true).await;
-            if let Err(message) = &stored {
-                run.fail_turn(message);
-                let _ = run.soft_abort().await;
-            }
-            stored
-        };
+        let flush = async move { live.store_if(true, database).await };
         lock(&self.flushes).spawn_on(flush, &self.tokio);
     }
 
@@ -348,8 +339,8 @@ impl Run {
         let mut effective_model = self.field("model");
         let ended = self.turn(&mut effective_model).await;
         let flushes = std::mem::take(&mut *lock(&self.flushes));
-        let stored: Result<(), String> = flushes.join_all().await.into_iter().collect();
-        let result = match ended.and_then(|result| stored.map(|()| result)) {
+        flushes.join_all().await;
+        let result = match ended {
             Ok(result) => result,
             Err(message) => {
                 let state = lock(&self.state);

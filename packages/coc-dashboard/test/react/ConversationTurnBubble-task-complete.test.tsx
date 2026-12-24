@@ -6,7 +6,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 const settings = vi.hoisted(() => ({ toolCompactness: 0 }));
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ ...settings, showReportIntent: false }),
+    useDisplaySettings: () => ({ ...settings}),
 }));
 vi.mock('../../src/react/shared/MarkdownView', () => ({
     MarkdownView: ({ html }: { html: string }) => <div dangerouslySetInnerHTML={{ __html: html }} />,

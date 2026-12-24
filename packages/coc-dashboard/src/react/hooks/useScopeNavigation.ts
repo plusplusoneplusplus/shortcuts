@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import { useWorkspaceNavigation } from './useWorkspaceNavigation';
-import { useMyWorkTodayViewEnabled } from './feature-flags/useMyWorkTodayViewEnabled';
 import { MY_WORK_WORKSPACE_ID } from '../repos/MyWorkView';
 import type { RepoSubTab } from '../types/dashboard';
 
@@ -15,16 +14,14 @@ import type { RepoSubTab } from '../types/dashboard';
  */
 export function useScopeNavigation() {
     const { navigateToWorkspace } = useWorkspaceNavigation();
-    const todayViewEnabled = useMyWorkTodayViewEnabled();
 
     const goToVirtual = useCallback((workspaceId: string, firstVisitTab: RepoSubTab) => {
         navigateToWorkspace(workspaceId, { firstVisitTab });
     }, [navigateToWorkspace]);
 
-    // My Work's first-visit landing tab follows the `myWork.todayView` flag (Today when on, else Notes).
     const goToMyWork = useCallback(
-        () => goToVirtual(MY_WORK_WORKSPACE_ID, todayViewEnabled ? 'today' : 'notes'),
-        [goToVirtual, todayViewEnabled],
+        () => goToVirtual(MY_WORK_WORKSPACE_ID, 'today'),
+        [goToVirtual],
     );
 
     return { goToMyWork };

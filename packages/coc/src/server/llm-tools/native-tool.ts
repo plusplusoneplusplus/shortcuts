@@ -18,8 +18,6 @@ export interface NativeToolBinding {
     invocationHost?: (invocation: ToolInvocation) => LlmToolHost;
     /** Fills in the parts of the definition that depend on the turn. */
     options?: object;
-    /** For the tools whose description the server words itself. */
-    description?: string;
     /** Which calls run to the end without yielding; every host operation they make must be synchronous. Default none. */
     sync?: boolean | ((args: any) => boolean);
     /**
@@ -54,7 +52,6 @@ export function callNativeToolSync<T>(name: string, args: unknown, { host, conte
 export function nativeTool<TArgs>(name: string, binding: NativeToolBinding = {}): Tool<TArgs> {
     const tool = defineTool<TArgs>(name, {
         ...llmToolDefinition(name, binding.options),
-        ...(binding.description === undefined ? {} : { description: binding.description }),
         handler: async (args, invocation) => {
             const sync = typeof binding.sync === 'function' ? binding.sync(args) : binding.sync;
             return (sync ? callNativeToolSync : callNativeTool)<unknown>(name, args, {

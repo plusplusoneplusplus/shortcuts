@@ -5,7 +5,8 @@
 use super::files::count;
 use crate::preferences::Val;
 use crate::providers::util::{iso_from_millis, millis};
-use crate::sqlite::{self, Database, Parameters, Value};
+use crate::sqlite::{self, Database};
+use crate::store::documents::Documents;
 
 const COLLECTION: &str = "teams-attempts";
 /// The history belongs to the machine, not to a workspace.
@@ -29,18 +30,6 @@ const EVENTS: [&str; 10] = [
 ];
 const SKIP_REASONS: [&str; 5] = ["initial", "unchanged", "own", "empty", "bot"];
 
-/// The table every documents collection shares.
-const CREATE_TABLE: &str = "
-    CREATE TABLE IF NOT EXISTS documents (
-        collection TEXT NOT NULL,
-        workspace_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (collection, workspace_id, id)
-    )
-";
-
 fn text(value: &str) -> Val {
     Val::Str(value.into())
 }
@@ -63,7 +52,7 @@ fn increment(record: &mut Val, key: &str) {
 
 /// Attempts, newest first; each change writes only the attempt it touched.
 pub struct TeamsAttempts {
-    db: Database,
+    documents: Documents,
     attempts: Vec<Val>,
     active: Option<String>,
 }
@@ -72,24 +61,11 @@ impl TeamsAttempts {
     /// Loads the history. An attempt left open by a stopped server ends now,
     /// as `interrupted`.
     pub fn open(db: Database, now: i64) -> sqlite::Result<Self> {
-        db.exec(CREATE_TABLE)?;
-        let rows = db
-            .prepare(
-                "SELECT json FROM documents WHERE collection = ? AND workspace_id = ? ORDER BY id",
-            )
-            .all(&Parameters::Positional(vec![
-                Value::Text(COLLECTION.into()),
-                Value::Text(GLOBAL.into()),
-            ]))?;
-        let mut attempts: Vec<Val> = rows
-            .iter()
-            .filter_map(|row| match row.get("json") {
-                Some(Value::Text(json)) => Val::parse(json),
-                _ => None,
-            })
-            .collect();
+        let documents = Documents::new(db, COLLECTION)?;
+        let mut attempts: Vec<Val> =
+            documents.list(GLOBAL)?.iter().filter_map(|(_, json)| Val::parse(json)).collect();
         attempts.sort_by_key(|attempt| std::cmp::Reverse(seq(attempt)));
-        let mut history = Self { db, attempts, active: None };
+        let mut history = Self { documents, attempts, active: None };
         for index in 0..history.attempts.len() {
             if field(&history.attempts[index], "endedAt").is_none_or(str::is_empty) {
                 history.attempts[index].set("endedAt", text(&iso_from_millis(now)));
@@ -243,35 +219,18 @@ impl TeamsAttempts {
         if dropped.is_empty() {
             return Ok(());
         }
-        self.db.transaction(|| {
+        self.documents.transaction_with(|| {
             for attempt in &dropped {
-                self.db
-                    .prepare("DELETE FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?")
-                    .run(&Parameters::Positional(vec![
-                        Value::Text(COLLECTION.into()),
-                        Value::Text(GLOBAL.into()),
-                        Value::Text(field(attempt, "id").unwrap_or_default().into()),
-                    ]))?;
+                self.documents.delete(GLOBAL, field(attempt, "id").unwrap_or_default())?;
             }
             Ok(())
-        })
+        })?
     }
 
     fn save(&self, index: usize, now: i64) -> sqlite::Result<()> {
         let attempt = &self.attempts[index];
-        self.db
-            .prepare(
-                "INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
-            )
-            .run(&Parameters::Positional(vec![
-                Value::Text(COLLECTION.into()),
-                Value::Text(GLOBAL.into()),
-                Value::Text(field(attempt, "id").unwrap_or_default().into()),
-                Value::Text(super::files::json(attempt)),
-                Value::Integer(now),
-            ]))?;
-        Ok(())
+        let id = field(attempt, "id").unwrap_or_default();
+        self.documents.put(GLOBAL, id, &super::files::json(attempt), now)
     }
 }
 

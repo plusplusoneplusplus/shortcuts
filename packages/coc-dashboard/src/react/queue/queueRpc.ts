@@ -183,7 +183,7 @@ export function retryQueueTask(client: Client, taskId: string, provider?: string
 export function summarizeChats(client: Client, request: QueueSummarizeRequest): Promise<QueueSummarizeResponse> {
     return call(async () => {
         const chat = (await chatRpc(client).createChat({
-            projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds], lensChat: Boolean(request.lensChat),
+            projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds],
         })).chat;
         return { taskId: taskIdOfChat(chat?.id ?? '') } as QueueSummarizeResponse;
     });

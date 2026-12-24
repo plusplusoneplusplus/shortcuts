@@ -97,6 +97,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # inode, or volume and file index on Windows); already in the tree under ignore.
 same-file = "1"
 coc-base = { path = "../base" }
+# `CloudStorage`, whose providers are chosen while running; coc-server's version.
+async-trait = "0.1"
 # An MCP tool's structured answer is checked against its output schema, as the
 # MCP SDK does. No resolver: a schema never makes CoC fetch another one.
 jsonschema = { version = "0.33", default-features = false }
@@ -106,6 +108,7 @@ html5ever = "0.40.1"
 markup5ever_rcdom = "0.40.1"
 
 [dev-dependencies]
+mock-onedrive = { path = "../mock-onedrive" }
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
 # the async client against a std `TcpListener` fixture server.
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }

@@ -13,8 +13,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { gunzipSync } from 'zlib';
 import { attachOrStart, findFreePort, probeHealth, restartOnRequest, DEFAULT_HOST, type ServerHandle } from '../src/server-controller';
 import { shutdownServer } from '../src/lifecycle';
+import { oldServerEnv } from '../src/server-front';
 
 const pkgRoot = path.join(__dirname, '..');
 const entry = path.join(pkgRoot, 'dist', 'server-entry.js');
@@ -117,9 +119,63 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
     }, 300_000);
 });
 
+describe.skipIf(why !== undefined)(`the chats of the last release that kept them in Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Start on `chats`, read every chat, and quit: what was read, and what the servers printed. */
+    async function read(chats: string, env: NodeJS.ProcessEnv): Promise<{ chats: Record<string, unknown>; log: string }> {
+        const output: string[] = [];
+        const server = handle = await attachOrStart({
+            dataDir: chats,
+            attachPort: await findFreePort(DEFAULT_HOST, 0),
+            serverEntryPath: entry,
+            frontBinary: frontBinary(),
+            env,
+            onServerOutput: chunk => { output.push(String(chunk)); },
+            startTimeoutMs: 90_000,
+        });
+        const call = async (method: string, body: object) => {
+            const answer = await fetch(`${server.url}/rpc/coc.v1.ChatService/${method}`, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+            });
+            expect(answer.status, output.join('')).toBe(200);
+            return await answer.json() as Record<string, unknown>;
+        };
+        const found: Record<string, unknown> = {};
+        // 40 older chats and a new one with a second message.
+        for (const id of [...Array.from({ length: 40 }, (_, n) => `queue_17977${100_000 + n}-old${n}`), 'queue_1798115818169-hrfju24']) {
+            const { chat } = await call('GetChat', { id }) as { chat: { title: string; pinnedAt?: string; archived?: boolean } };
+            found[id] = { title: chat.title, pinned: chat.pinnedAt, archived: chat.archived, ...await call('ListMessages', { chatId: id }) };
+        }
+        expect(await shutdownServer(server, { timeoutMs: 30_000 }), output.join('')).toBe('drained');
+        return { chats: found, log: output.join('') };
+    }
+
+    it('move by themselves, read the same, and open with the old server again', async () => {
+        const chats = path.join(dataDir, 'release');
+        fs.mkdirSync(chats);
+        const packed = path.join(pkgRoot, '..', 'coc-native', 'rust', 'server', 'tests', 'fixtures', 'release-3.5.91.db.gz');
+        fs.writeFileSync(path.join(chats, 'processes.db'), gunzipSync(fs.readFileSync(packed)));
+        const backup = path.join(chats, 'processes.db.before-rust');
+
+        const before = await read(chats, oldServerEnv({}));
+        expect(before.log).not.toContain('moving the chat database');
+        expect(fs.existsSync(backup)).toBe(false);
+        expect(JSON.stringify(before.chats)).toContain('検索の並び順');
+
+        const moved = await read(chats, {});
+        expect(moved.log).toContain('moving the chat database: done');
+        expect(fs.existsSync(backup)).toBe(true);
+        expect(moved.chats).toEqual(before.chats);
+
+        expect((await read(chats, oldServerEnv({}))).chats).toEqual(before.chats);
+        const again = await read(chats, {});
+        expect(again.log).not.toContain('moving the chat database');
+        expect(again.chats).toEqual(before.chats);
+    }, 480_000);
+});
+
 describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed${why ? ` [skipped: ${why}]` : ''}`, () => {
-    // The second run has coc-server open the chat database and Node join it.
-    it.each(['node', 'server'])('stops by itself, with a chat database owned by %s', async (owner) => {
+    // The second run, the default, has coc-server open the chat database and Node join it.
+    it.each(['node', ''])('stops by itself, with COC_STORE_OWNER_SQLITE=%s', async (owner) => {
         const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-killed-'));
         const started = path.join(home, 'started');
         const stopped = path.join(home, 'stopped');

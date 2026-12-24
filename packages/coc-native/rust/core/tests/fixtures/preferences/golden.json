@@ -1092,7 +1092,7 @@
     },
     {
       "input": "{\"reposSidebarCollapsed\":true}",
-      "output": "{\"reposSidebarCollapsed\":true}"
+      "output": "{}"
     },
     {
       "input": "{\"reposSidebarCollapsed\":\"yes\"}",
@@ -1200,7 +1200,7 @@
     },
     {
       "input": "{\"htmlEmbed\":{\"enabled\":true,\"x\":1}}",
-      "output": "{\"htmlEmbed\":{\"enabled\":true}}"
+      "output": "{}"
     },
     {
       "input": "{\"htmlEmbed\":{\"enabled\":\"x\"}}",
@@ -1248,7 +1248,7 @@
     },
     {
       "input": "{\"promptAutocomplete\":null,\"htmlEmbed\":{\"enabled\":false},\"linkHandlers\":{\"b\":true},\"diffWordWrap\":true,\"activityFilters\":{\"workspace\":\"w\"},\"dismissedTips\":[\"d\"],\"onboardingProgress\":{\"dismissed\":false},\"hasSeenWelcome\":false,\"pinnedScopes\":[\"group:g\"],\"recentRemotes\":[\"r\"],\"repoTabOrder\":[\"t\"],\"gitGroupOrder\":[\"g\"],\"reposSidebarCollapsed\":false,\"theme\":\"auto\"}",
-      "output": "{\"theme\":\"auto\",\"reposSidebarCollapsed\":false,\"gitGroupOrder\":[\"g\"],\"repoTabOrder\":[\"t\"],\"recentRemotes\":[\"r\"],\"pinnedScopes\":[\"group:g\"],\"hasSeenWelcome\":false,\"onboardingProgress\":{\"dismissed\":false},\"dismissedTips\":[\"d\"],\"activityFilters\":{\"workspace\":\"w\"},\"diffWordWrap\":true,\"linkHandlers\":{\"b\":true},\"htmlEmbed\":{\"enabled\":false}}"
+      "output": "{\"theme\":\"auto\",\"gitGroupOrder\":[\"g\"],\"repoTabOrder\":[\"t\"],\"recentRemotes\":[\"r\"],\"pinnedScopes\":[\"group:g\"],\"hasSeenWelcome\":false,\"onboardingProgress\":{\"dismissed\":false},\"dismissedTips\":[\"d\"],\"activityFilters\":{\"workspace\":\"w\"},\"diffWordWrap\":true,\"linkHandlers\":{\"b\":true}}"
     }
   ],
   "normalizeGlobal": [

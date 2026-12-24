@@ -1,0 +1,158 @@
+syntax = "proto3";
+
+package coc.v1;
+
+// ShareService shares artifacts through a person's own cloud storage: a copy
+// goes to CoC's folder there, and a link shows it to others. Only the Rust
+// server answers it (`coc-native/rust/server/src/services/share_service.rs`);
+// UNIMPLEMENTED means that nothing can be shared from this server. Tokens never leave the
+// server.
+service ShareService {
+  rpc ListStorageAccounts(ListStorageAccountsRequest) returns (ListStorageAccountsResponse);
+  // Starts a device-code sign-in; poll GetStorageSignIn. Signing in to an
+  // account that is connected already renews it.
+  rpc CreateStorageSignIn(CreateStorageSignInRequest) returns (CreateStorageSignInResponse);
+  rpc GetStorageSignIn(GetStorageSignInRequest) returns (GetStorageSignInResponse);
+  // Cancels it.
+  rpc DeleteStorageSignIn(DeleteStorageSignInRequest) returns (DeleteStorageSignInResponse);
+  // Signs out. FAILED_PRECONDITION while artifacts are shared with the account.
+  rpc DeleteStorageAccount(DeleteStorageAccountRequest) returns (DeleteStorageAccountResponse);
+
+  // What is shared, oldest first.
+  rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
+  rpc CreateShare(CreateShareRequest) returns (CreateShareResponse);
+  // Makes the shared copy show the artifact as it is now. The link stays.
+  rpc UpdateShare(UpdateShareRequest) returns (UpdateShareResponse);
+  // Removes the link and the copy. After a failure it can be called again.
+  rpc DeleteShare(DeleteShareRequest) returns (DeleteShareResponse);
+}
+
+enum StorageProvider {
+  STORAGE_PROVIDER_UNSPECIFIED = 0;
+  STORAGE_PROVIDER_ONEDRIVE = 1;
+}
+
+// Who can open a link. Every link only shows the file.
+enum ShareAudience {
+  SHARE_AUDIENCE_UNSPECIFIED = 0;
+  // Whoever has the link, without signing in.
+  SHARE_AUDIENCE_ANYONE = 1;
+  // The people in the account's organization.
+  SHARE_AUDIENCE_ORGANIZATION = 2;
+}
+
+message StorageAccount {
+  string id = 1;
+  StorageProvider provider = 2;
+  // Such as an e-mail address.
+  string login = 3;
+  string display_name = 4;
+  // Who its links can be for; the first one is the default.
+  repeated ShareAudience audiences = 5;
+}
+
+enum StorageSignInState {
+  STORAGE_SIGN_IN_STATE_UNSPECIFIED = 0;
+  // Waiting for the person to enter `user_code` at `verification_uri`.
+  STORAGE_SIGN_IN_STATE_WAITING = 1;
+  STORAGE_SIGN_IN_STATE_DONE = 2;
+  STORAGE_SIGN_IN_STATE_FAILED = 3;
+}
+
+message StorageSignIn {
+  string id = 1;
+  StorageProvider provider = 2;
+  StorageSignInState state = 3;
+  string user_code = 4;
+  string verification_uri = 5;
+  // Milliseconds since the epoch.
+  int64 expires_at = 6;
+  // DONE: the account signed in.
+  StorageAccount account = 7;
+  // FAILED: why.
+  string error = 8;
+}
+
+// A shared artifact.
+message Share {
+  // The artifact, by the document id that FileService knows it by.
+  string document_id = 1;
+  // A StorageAccount.
+  string account_id = 2;
+  // Empty when sharing failed halfway and a copy without a link is left, which
+  // DeleteShare removes.
+  string url = 3;
+  ShareAudience audience = 4;
+  // The artifact changed or is gone since the copy was made.
+  bool is_out_of_date = 5;
+}
+
+message ListStorageAccountsRequest {}
+
+message ListStorageAccountsResponse {
+  repeated StorageAccount accounts = 1;
+  // The ones that can be signed in to on this server.
+  repeated StorageProvider providers = 2;
+}
+
+message CreateStorageSignInRequest {
+  StorageProvider provider = 1;
+}
+
+message CreateStorageSignInResponse {
+  StorageSignIn sign_in = 1;
+}
+
+message GetStorageSignInRequest {
+  string id = 1;
+}
+
+message GetStorageSignInResponse {
+  StorageSignIn sign_in = 1;
+}
+
+message DeleteStorageSignInRequest {
+  string id = 1;
+}
+
+message DeleteStorageSignInResponse {}
+
+message DeleteStorageAccountRequest {
+  string id = 1;
+}
+
+message DeleteStorageAccountResponse {}
+
+message ListSharesRequest {
+  // Empty: every one.
+  string document_id = 1;
+}
+
+message ListSharesResponse {
+  repeated Share shares = 1;
+}
+
+message CreateShareRequest {
+  string document_id = 1;
+  string account_id = 2;
+  // Unset: the account's default.
+  ShareAudience audience = 3;
+}
+
+message CreateShareResponse {
+  Share share = 1;
+}
+
+message UpdateShareRequest {
+  string document_id = 1;
+}
+
+message UpdateShareResponse {
+  Share share = 1;
+}
+
+message DeleteShareRequest {
+  string document_id = 1;
+}
+
+message DeleteShareResponse {}

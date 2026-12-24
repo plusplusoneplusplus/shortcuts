@@ -133,7 +133,6 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         isPinned: assistantPinned,
         isMinimized: assistantMinimized,
         presentation: assistantPresentation,
-        lensEnabled: assistantLensEnabled,
         isDesktop: assistantIsDesktop,
     } = useReviewChatPresentation({ target: prChatTarget, isDesktop: isMobile ? false : undefined });
     const openAssistant = useCallback(() => {
@@ -694,8 +693,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     prId={String(prId)}
                     prNumber={pr.number}
                     prTitle={pr.title}
-                    presentation={assistantLensEnabled && assistantPinned && assistantIsDesktop ? 'side-panel' : undefined}
-                    onUnpin={assistantLensEnabled && assistantPinned && assistantIsDesktop ? unpinAssistant : undefined}
+                    presentation={assistantPinned && assistantIsDesktop ? 'side-panel' : undefined}
+                    onUnpin={assistantPinned && assistantIsDesktop ? unpinAssistant : undefined}
                 />
             )}
         </div>

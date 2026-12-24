@@ -42,7 +42,7 @@ export function CommitReviewChat({ workspaceId, sourceSelectionId, hash, commitM
             aria-label={tr('git.resizeChatPanel')}
         />
         <div style={{ width: chatResize.width }} className="shrink-0 h-full">
-            {chat.lensEnabled && chat.isPinned ? (
+            {chat.isPinned ? (
                 <CommitChatPlacementFrame
                     workspaceId={workspaceId}
                     sourceSelectionId={sourceSelectionId}

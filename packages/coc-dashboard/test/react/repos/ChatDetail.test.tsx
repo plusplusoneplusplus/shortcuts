@@ -86,6 +86,7 @@ vi.mock('../../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
     isServerBrowserEnabled: () => false,
     isBrowserShareSignInEnabled: () => false,
+    isBrowserAppPreviewEnabled: () => false,
     getFeatureValue: () => undefined,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
@@ -108,7 +109,7 @@ vi.mock('../../../src/react/features/chat/conversation/usePrChatStatusItems', ()
 
 // Display settings
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, taskCardDensity: 'compact', groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
     invalidateDisplaySettings: vi.fn(),
 }));
 

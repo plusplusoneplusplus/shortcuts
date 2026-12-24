@@ -9,11 +9,14 @@
 //! branch.
 //!
 //! [`next_steps`] only decides. Its caller reads the parts, carries the steps
-//! out and asks again. [`moves`] carries out [`Step::Move`].
+//! out and asks again. [`moves`] carries out [`Step::Move`]; [`plans`]
+//! keeps the plans and [`runner`] is that caller.
 
 use std::collections::HashSet;
 
 pub mod moves;
+pub mod plans;
+pub mod runner;
 
 /// How many parts are in the works at a time, from their start to their merge.
 pub const MAX_OPEN_PARTS: usize = 3;

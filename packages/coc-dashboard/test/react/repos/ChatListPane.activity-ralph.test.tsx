@@ -64,7 +64,7 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
     }),
 }));
 
-let mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+let mockDisplaySettings = {};
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => mockDisplaySettings,
     invalidateDisplaySettings: vi.fn(),
@@ -242,7 +242,7 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         mockSessionContextAttachmentsEnabled = false;
         mockLoopsEnabled = false;
         mockListAllLoops.mockResolvedValue([]);
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+        mockDisplaySettings = {};
         try { window.localStorage.removeItem('coc-activity-scope'); } catch { /* ignore */ }
     });
 
@@ -765,7 +765,7 @@ describe('ChatListPane Activity tab — ralph session context menu', () => {
         mockPinnedChatIds = new Set();
         mockArchivedChatIds = new Set();
         mockSessionContextAttachmentsEnabled = false;
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+        mockDisplaySettings = {};
         try { window.localStorage.removeItem('coc-activity-scope'); } catch { /* ignore */ }
     });
 

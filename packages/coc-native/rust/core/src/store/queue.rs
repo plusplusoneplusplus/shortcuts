@@ -46,6 +46,10 @@ pub fn upsert_queue_task(database: &Database, row: &Row) -> Result<()> {
     Ok(())
 }
 
+pub fn get_queue_task_row(database: &Database, id: &str) -> Result<Option<Row>> {
+    database.prepare("SELECT * FROM queue_tasks WHERE id = ?").get(&positional(vec![text(id)]))
+}
+
 /// Delete one queue row; returns the number deleted.
 pub fn remove_queue_task(database: &Database, id: &str) -> Result<u64> {
     Ok(database

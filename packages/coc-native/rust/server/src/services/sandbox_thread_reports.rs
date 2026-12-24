@@ -33,6 +33,7 @@ use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::final_reply::final_reply_text;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::remote_servers::identity;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::get_process_json;
 use futures_util::future::{BoxFuture, FutureExt, Shared};
@@ -300,12 +301,19 @@ impl ThreadReports {
         Documents::new(database, THREADS).map_err(|error| error.to_string())
     }
 
-    fn own_identity(&self) -> String {
-        self.0.parts.links.identity().unwrap_or_default()
+    /// The channel's, or the data folder's when no Node server opened the
+    /// channel. A wrong one would find no sandbox, and every thread would look
+    /// lost.
+    fn own_identity(&self) -> Result<String, String> {
+        if let Some(identity) = self.0.parts.links.identity() {
+            return Ok(identity);
+        }
+        let data_dir = self.0.parts.chats.data_dir().ok_or("the chat database is not open yet")?;
+        identity::get_or_create(&data_dir.to_string_lossy())
     }
 
-    fn origin(&self, project: &str) -> String {
-        format!("{}:{project}", self.own_identity())
+    fn origin(&self, project: &str) -> Result<String, String> {
+        Ok(format!("{}:{project}", self.own_identity()?))
     }
 
     fn host(&self, server: &str) -> Option<Host> {
@@ -385,8 +393,8 @@ impl ThreadReports {
     /// the last answer and goes on in the background. One never listed yet
     /// that takes longer is `Pending`, and dashboards hear of `project` when
     /// it lands.
-    async fn live(&self, server: &str, host: &Host, project: &str) -> Live {
-        let origin = self.origin(project);
+    async fn live(&self, server: &str, host: &Host, (project, origin): (&str, &str)) -> Live {
+        let origin = origin.to_owned();
         let key = format!("{server}\u{0}{origin}");
         let (read, last) = {
             let mut listings = guard(&self.0.listings);
@@ -499,10 +507,11 @@ impl ThreadReports {
                 None => servers.push((id, vec![link.clone()])),
             }
         }
+        let origin = &self.origin(project)?;
         let listed = futures_util::future::join_all(servers.iter().map(|(server, links)| async move {
             let host = self.host(server);
             let live = match &host {
-                Some(host) if host.reachable() => self.live(server, host, project).await,
+                Some(host) if host.reachable() => self.live(server, host, (project, origin)).await,
                 _ => Live::Failed,
             };
             let mut lost = vec![];
@@ -545,7 +554,7 @@ impl ThreadReports {
         let hosts = hosts.iter().map(|(server, host)| (server.as_str(), host.clone())).collect();
         let floors = floors.iter().map(|(id, floor)| (id.as_str(), floor.clone())).collect();
         Ok(Js::obj(vec![
-            ("origin", Js::Str(self.origin(project))),
+            ("origin", Js::str(&**origin)),
             ("links", Js::Arr(links)),
             ("servers", Js::obj(hosts)),
             ("floors", Js::obj(floors)),
@@ -787,7 +796,7 @@ impl ThreadReports {
                 Some(listing) => listing.clone(),
                 None => {
                     let read = self.state().next();
-                    let listed = self.list(host, &self.origin(project)).await.ok();
+                    let listed = self.list(host, &self.origin(project)?).await.ok();
                     let listing = listed.map(|sandboxes| Arc::new(Listing { read, sandboxes }));
                     listings.insert(key, listing.clone());
                     listing
@@ -806,11 +815,12 @@ impl ThreadReports {
             }
         }
         let mut sandbox = live.as_ref().and_then(|listing| listing.sandbox(&link.prop("sandboxId")).cloned());
+        let own = self.own_identity()?;
         let described = host.as_ref().map_or(Js::Undef, |host| {
             Js::obj(vec![
                 ("label", Js::Str(host.label())),
                 ("reachable", Js::Bool(host.reachable())),
-                ("serverIdentity", host.identity(&self.own_identity())),
+                ("serverIdentity", host.identity(&own)),
             ])
         });
         let base = |sandbox: &Option<Js>| {
@@ -885,7 +895,8 @@ impl ThreadReports {
                 Ok(then == Js::str("running"))
             }
             "event" => {
-                let identity = host.as_ref().map_or(Js::Undef, |host| host.identity(&self.own_identity()));
+                let own = self.own_identity()?;
+                let identity = host.as_ref().map_or(Js::Undef, |host| host.identity(&own));
                 let terminal = next.prop("terminalOnly");
                 let pending = self.pull_request_event(project, &at, &sandbox_js, identity, terminal).await?;
                 if pending {
@@ -918,7 +929,7 @@ impl ThreadReports {
                 if result.is_none() {
                     again(self);
                 }
-                let identity = host.identity(&self.own_identity());
+                let identity = host.identity(&self.own_identity()?);
                 let (sandbox, result) = (sandbox_js.clone(), result.unwrap_or(Js::Undef));
                 let read = self
                     .update(project, &id, move |current| {
@@ -1380,6 +1391,7 @@ pub fn sandbox_json(sandbox: &Sandbox) -> Js {
             ("server", Js::str(&origin.server)),
             ("project", some(&origin.project)),
             ("instructions", some(&origin.instructions)),
+            ("label", some(&origin.label)),
         ])
     });
     let first_chat = sandbox.first_chat.as_ref().map_or(Js::Undef, |chat| {

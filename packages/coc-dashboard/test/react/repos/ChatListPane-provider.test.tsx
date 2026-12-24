@@ -129,7 +129,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({
 
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => ({
-        taskCardDensity: 'normal',
     }),
 }));
 

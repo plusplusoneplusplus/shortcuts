@@ -16,12 +16,15 @@
 //! - what follows from a removal, with the chats of a deleted sandbox on
 //!   another server (`sandbox-thread-removed`).
 
+use std::collections::HashMap;
+
 use coc_api::v1::{
     DeleteSandboxRequest, DeleteSandboxThreadRequest, DeleteSandboxThreadResponse,
     ListSandboxThreadsRequest, ListSandboxThreadsResponse,
 };
 use coc_native_core::dreams::now_millis;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::remote_servers::identity;
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::sandboxes::run_ready;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
@@ -29,12 +32,13 @@ use coc_native_core::store::documents::Documents;
 use serde_json::{json, Value};
 
 use super::sandbox_messages::{items, text, thread_message, time};
-use super::sandbox_reads::{unreadable, Reads};
+use super::sandbox_reads::{rule, rule_at, unreadable, Reads, Store};
 use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, invalid, is_sandbox_id, Context, NoHost};
 use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_writes::detached;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use crate::chat_database::ChatDatabase;
 use crate::rpc::query_and_wait;
 
 /// The server id of the sandboxes on this server.
@@ -131,18 +135,14 @@ impl Reads {
     /// The project's sandboxes on this server; `None` when it has no thread here
     /// or cannot make sandboxes. A failure to read them is an error.
     async fn own_sandboxes(&self, asked: &Js) -> Result<Option<Vec<Js>>, Answer> {
-        let here = |link: &Js| link.prop("serverId") == Js::str(LOCAL);
         let server = asked.prop("servers").prop(LOCAL);
-        if !server.truthy() || !items(&asked.prop("links")).iter().any(here) {
+        if !server.truthy() || !any_here(asked) {
             return Ok(None);
         }
         let store = self.store()?;
         let context = Context::ask(&self.node, &Default::default()).await?;
         let origin = text(&asked.prop("origin"));
-        let read = blocking(move || {
-            let records = store.of_origin(&origin)?;
-            records.iter().map(|record| store.with_chats(record, &context.last_output)).collect()
-        });
+        let read = blocking(move || made_for(&store, &origin, &context.last_output));
         read.await.map(Some).map_err(unreadable)
     }
 
@@ -197,6 +197,124 @@ impl Reads {
         let answer = query_and_wait(&self.node, name, &body).await;
         answer.map_err(|error| node_query_failed("asking Node about the project's threads", error))
     }
+}
+
+/// Whether one of the listing's threads is in a sandbox on this server.
+fn any_here(asked: &Js) -> bool {
+    items(&asked.prop("links")).iter().any(|link| link.prop("serverId") == Js::str(LOCAL))
+}
+
+/// This server's sandboxes for `origin`, with their chats.
+fn made_for(
+    store: &Store,
+    origin: &str,
+    last_output: &HashMap<String, String>,
+) -> Result<Vec<Js>, String> {
+    let records = store.of_origin(origin)?;
+    records.iter().map(|record| store.with_chats(record, last_output)).collect()
+}
+
+/// The project's threads when no Node server runs, newest first, and whether
+/// one of them moved on. Nobody is notified of a chat on another server, and
+/// the state of a pull request that a sandbox no longer tracks is not read.
+pub async fn own_threads(
+    chats: &ChatDatabase,
+    starts: &ThreadStarts,
+    project: &str,
+) -> Result<(Vec<Js>, bool), String> {
+    let store = Store::open(chats).ok_or("the chat database is not open yet")?;
+    let data_dir = chats.data_dir().unwrap_or_default();
+    let reports = starts.reports();
+    let asked = reports.front_listing(project).await?;
+    let project = project.to_owned();
+    let Listed { rows, next } = blocking(move || {
+        // A wrong name would find no sandbox, and every thread would look lost.
+        let own = identity::get_or_create(&data_dir.to_string_lossy())?;
+        let origin = format!("{own}:{project}");
+        let local = match any_here(&asked) {
+            true => Some(made_for(&store, &origin, &HashMap::new())?),
+            false => None,
+        };
+        store_rows(&store.database, &project, &asked, local.as_deref())
+    })
+    .await?;
+    for row in &next {
+        if let Js::Num(read) = row.prop("read") {
+            reports.listed(&text(&row.prop("id")), read as u64);
+        }
+    }
+    Ok((rows, next.iter().any(|row| row.prop("changed").truthy())))
+}
+
+/// The project's threads as they were stored last.
+fn links(threads: &Documents, project: &str) -> Result<Vec<Js>, Failure> {
+    threads.list(project)?.iter().map(|(id, link)| parse_link(id, link)).collect()
+}
+
+/// Where the thread of `project` with the chat `target.processId` runs on
+/// another server; `target` may name the server and the workspace too.
+pub fn thread_elsewhere(database: &Database, project: &str, target: &Js) -> Result<Js, String> {
+    let threads = Documents::new(database.clone(), THREADS).map_err(|error| error.to_string())?;
+    let links = links(&threads, project).map_err(|Failure(message)| message)?;
+    let fits = |link: &&Js| {
+        let same = |key| target.prop(key).is_nullish() || link.prop(key) == target.prop(key);
+        link.prop("processId") == target.prop("processId")
+            && link.prop("serverId") != Js::str(LOCAL)
+            && same("serverId")
+            && same("workspaceId")
+    };
+    let place = ["serverId", "workspaceId", "processId"];
+    let found = links.iter().find(fits).filter(|link| link.prop("workspaceId").truthy());
+    Ok(found.map_or(Js::Undef, |link| Js::obj(place.map(|key| (key, link.prop(key))).to_vec())))
+}
+
+/// A chat sends `target` a message. The thread's id when that is a thread of
+/// `project` which reports its runs back to the chat, and whether it was
+/// resolved and now reports again.
+pub fn reporting_thread(
+    database: &Database,
+    project: &str,
+    target: &Js,
+) -> Result<Option<(String, bool)>, String> {
+    let threads = Documents::new(database.clone(), THREADS).map_err(|error| error.to_string())?;
+    write(&threads, || {
+        let keys = ["serverId", "workspaceId", "processId", "parentProcessId"];
+        let links = links(&threads, project)?;
+        let link = links.iter().find(|link| keys.iter().all(|key| link.prop(key) == target.prop(key)));
+        let Some(link) = link else { return Ok(None) };
+        let (id, now) = (text(&link.prop("id")), now_millis());
+        let ctx = Js::obj(vec![("nowMs", Js::Num(now as f64))]);
+        let reopened = rule_at("threads.reopen", Js::obj(vec![("link", link.clone())]), &ctx)?;
+        let put = reopened.prop("put");
+        if put.truthy() {
+            threads.put(project, &id, &put.stringify().unwrap_or_default(), now)?;
+        }
+        Ok(reopened.prop("reporting").truthy().then_some((id, put.truthy())))
+    })
+}
+
+/// The pull request `url` of a thread is `state` now, as its provider says.
+/// Whether that is news.
+pub fn pull_request_read(
+    database: &Database,
+    (project, id): (&str, &str),
+    url: &str,
+    state: &str,
+) -> Result<bool, String> {
+    let threads = Documents::new(database.clone(), THREADS).map_err(|error| error.to_string())?;
+    write(&threads, || {
+        let Some(link) = threads.get(project, id)? else { return Ok(false) };
+        let args = vec![
+            ("link", parse_link(id, &link)?),
+            ("url", Js::str(url)),
+            ("state", Js::str(state)),
+        ];
+        let put = rule("threads.pullRequestRead", Js::obj(args))?;
+        if put.truthy() {
+            threads.put(project, id, &put.stringify().unwrap_or_default(), now_millis())?;
+        }
+        Ok(put.truthy())
+    })
 }
 
 /// Reads and writes in one transaction; its text errors undo it.

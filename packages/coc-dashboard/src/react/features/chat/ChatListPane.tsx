@@ -25,7 +25,6 @@ import { isDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { openChatPopOut } from './hooks/useChatWindowActions';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
-import { useDisplaySettings } from '../../hooks/preferences/useDisplaySettings';
 import { useScopedFindShortcut, isWithinDetailPane } from '../../hooks/useScopedFindShortcut';
 import { SwipeableHistoryItem } from './SwipeableHistoryItem';
 import { SummarizeChatDialog } from './SummarizeChatDialog';
@@ -40,7 +39,7 @@ import { buildSpawnedTreeChatView, isSpawnedTreeEntry, partitionSpawnedTreesByAr
 import { SpawnedTreeRow } from './SpawnedTreeRow';
 import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedSpawnedRoot } from './spawned-tree-view-state';
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
-import { isRalphEnabled, isCronEnabled, isCommitChatLensEnabled } from '../../utils/config';
+import { isRalphEnabled, isCronEnabled } from '../../utils/config';
 import { getListModeConfig } from './list-mode-config';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
 import { useChatFolders } from './hooks/useChatFolders';
@@ -782,8 +781,6 @@ export function ChatListPane({
         if (pauseMenuSessionRef.current === session) setPauseMenuScope(null);
     }, [onSkipTaskDelay]);
 
-    const { taskCardDensity } = useDisplaySettings();
-    const isDense = taskCardDensity === 'dense';
     const groupPinKeys = useMemo(
         () => new Set(groupPins.map(pin => getGroupPinKey(pin.type, pin.groupId))),
         [groupPins],
@@ -3538,7 +3535,6 @@ export function ChatListPane({
                                                             setSelectedHistoryIds(new Set(ids));
                                                             setContextMenu({ x: e.clientX, y: e.clientY, taskId: ids[0], taskStatus: 'completed', bulkIds: ids });
                                                         }}
-                                                        isDense={isDense}
                                                     />
                                                     {expanded && (
                                                         <div
@@ -3696,9 +3692,6 @@ export function ChatListPane({
                     processIds: summarizeDialogIds,
                     workspaceId,
                     userPrompt: userPrompt || undefined,
-                    ...(isCommitChatLensEnabled()
-                        ? { lensChat: { inherited: true, source: 'features.commitChatLens' } as const }
-                        : {}),
                 });
                 setSummarizeDialogOpen(false);
                 if (data.taskId) {

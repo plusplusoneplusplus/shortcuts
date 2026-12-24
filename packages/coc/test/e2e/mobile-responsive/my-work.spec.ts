@@ -29,11 +29,10 @@ test.use({ viewport: MOBILE, hasTouch: true });
 /** Sub-tabs of the My Work virtual workspace, in header order. */
 const MY_WORK_TABS = ['today', 'notes', 'activity', 'git', 'settings'];
 
-/** Turn on the My Work virtual workspace and the Today tab. */
+/** Turn on the My Work virtual workspace. */
 async function enableVirtualWorkspaces(serverUrl: string): Promise<void> {
     const res = await updateServerSettings(serverUrl, {
         'myWork.enabled': true,
-        'myWork.todayView': true,
     });
     if (res.status !== 200) {
         throw new Error(`Failed to enable virtual workspaces: ${res.status} ${res.body}`);
