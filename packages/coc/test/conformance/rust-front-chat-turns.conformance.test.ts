@@ -10,10 +10,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { toJson, type JsonObject } from '@bufbuild/protobuf';
+import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -154,11 +154,16 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * What the Copilot CLI has been sent, but for looks at its background tasks, which
-     * depend on timing. Node may tell it twice to abort.
+     * depend on timing. Node may tell it twice to abort a turn, also after it detached.
      */
     sent(): Sent[] {
-        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
-            .filter(({ method }, at, kept) => method !== 'session.abort' || kept[at - 1]?.method !== method);
+        let aborted = false;
+        return this.log('cli.log').filter(({ method }) => {
+            const again = aborted && method === 'session.abort';
+            if (method === 'session.abort') {aborted = true;}
+            if (method === 'session.send') {aborted = false;}
+            return !again && method !== 'session.tasks.list';
+        });
     }
 
     /**
@@ -215,6 +220,59 @@ require(${JSON.stringify(COC_ENTRY)});
         return chat!.id;
     }
 
+    /** A task that runs a script, and no agent. */
+    async script(script: string, config: JsonObject = {}): Promise<string> {
+        const { chat } = await this.client(ChatService).createChat({ task: {
+            type: 'run-script', repoId: REPO, displayName: 'Script', config,
+            payload: { kind: 'run-script', script, workingDirectory: path.join(this.dir, 'repo') },
+        } });
+        return chat!.id;
+    }
+
+    /**
+     * A chat with scripts around it, all of whose steps are heard: its first
+     * script waits until `watch` listens.
+     */
+    async scripted(prompt: string, payload: JsonObject & { beforeScript?: string }): Promise<string> {
+        const wait = 'while [ ! -e go ]; do sleep 0.05; done';
+        const id = await this.open(prompt, { ...payload, beforeScript: payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait });
+        await until(() => expect(this.chat(id)).toBeDefined());
+        return id;
+    }
+
+    /** What is told of the scripts around the chat, `count` times; `begun` is called once they are heard. */
+    async steps(chatId: string, count: number, begun: () => Promise<unknown> = async () => {}): Promise<JsonObject[]> {
+        const go = path.join(this.dir, 'repo/go');
+        const steps: JsonObject[] = [];
+        const closed = new AbortController();
+        const request = fromJson(WatchRequestSchema, { subscriptions: [{ id: 'c', chat: { activity: true, chatId } }] });
+        const watching = (async () => {
+            for await (const message of this.client(EventService).watch(request, { signal: closed.signal })) {
+                const { activity } = toJson(WatchResponseSchema, message) as { activity?: { kind: string; data: { hookStep: JsonObject } } };
+                if (activity?.kind === 'heartbeat' && !fs.existsSync(go)) {
+                    fs.writeFileSync(go, '');
+                    await begun();
+                }
+                // The first one was told before anybody listened.
+                if (activity?.kind === 'hook-step' && !(activity.data.hookStep.step === 'before' && activity.data.hookStep.status === 'running')) {
+                    steps.push({ ...activity.data.hookStep, ...('durationMs' in activity.data.hookStep ? { durationMs: 0 } : {}) });
+                }
+            }
+        })().catch((error: unknown) => { if (!closed.signal.aborted) {throw error;} });
+        try {
+            await Promise.race([until(() => expect(steps).toHaveLength(count)), watching]);
+        } finally {
+            closed.abort();
+            await watching;
+            fs.rmSync(go, { force: true });
+        }
+        return steps;
+    }
+
+    read(file: string): string {
+        return fs.readFileSync(path.join(this.dir, 'repo', file), 'utf8');
+    }
+
     async send(id: string, text: string): Promise<void> {
         await this.client(ChatService).sendMessage({ chatId: id, text, workspaceId: REPO });
     }
@@ -244,9 +302,12 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
             .replace(/127\.0\.0\.1:\d+/g, '<address>')
+            .replace(/(\*\*Duration:\*\*) \d+ms/g, '$1 0ms')
             .replace(/restart-resume_[0-9a-f]+/g, '<wakeup>')
             // The live reply may be stored by then or not.
             .replace(/"throughTurnIndex":\d+/g, '"throughTurnIndex":0')
+            // Its name is made of the folder's too.
+            .replace(/skills-effective\/[0-9a-f]+/g, 'skills-effective/<hash>')
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')
@@ -547,6 +608,105 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
         expect(seen[1][1]).toContain(told);
     }, 60_000);
+
+    describe('with scripts around the first message', () => {
+        const skill = (name: string, prompt?: string) => ({ type: 'skill', skillName: name, ...(prompt ? { prompt } : {}) });
+        const script = (text: string) => ({ type: 'script', script: text });
+
+        it('runs them in order, and an agent for a skill', async () => {
+            const [seen] = await same(async host => {
+                const folder = path.join(host.dir, 'repo/.github/skills/tidy');
+                fs.mkdirSync(folder, { recursive: true });
+                fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\nname: tidy\n---\nTidy <up>.\n');
+                const id = await host.scripted('say <a> & b', {
+                    beforeScript: 'echo before >> order',
+                    afterScript: 'echo after >> order; echo out; echo err >&2',
+                    postActions: [script('echo action >> order; exit 3'), skill('tidy', 'please use a tool'), skill('missing'), script('cat order')],
+                });
+                const steps = await host.steps(id, 11);
+                await host.settled(id, 'completed', 2);
+                // The next message has none.
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 4);
+                return [steps, words(host, id), host.read('order')] as const;
+            });
+            const ended = seen.filter(({ status }) => status !== 'running');
+            expect(ended.map(({ step, status, output }) => [step, status, output])).toEqual([
+                ['before', 'done', undefined],
+                ['after', 'done', 'out\nerr'],
+                ['post-action-0', 'failed', ''],
+                ['post-action-1', 'done', expect.any(String)],
+                ['post-action-2', 'failed', 'Skill "missing" not found'],
+                ['post-action-3', 'done', 'before\nafter\naction'],
+            ]);
+        }, 60_000);
+
+        it('runs the others too when the turn failed', async () => {
+            const [, error] = await same(async host => {
+                const id = await host.scripted('please fail', { afterScript: 'echo after', postActions: [script('echo action')] });
+                const steps = await host.steps(id, 5);
+                await until(() => expect(host.chat(id).status).toBe('failed'));
+                return [steps, host.chat(id).error] as const;
+            });
+            expect(error).not.toContain('script');
+        }, 60_000);
+
+        it('asks no agent when the script before failed', async () => {
+            const [steps, error] = await same(async host => {
+                const id = await host.scripted('hello', { beforeScript: 'echo no >&2; exit 1', afterScript: 'echo after', postActions: [script('echo action')] });
+                const told = await host.steps(id, 3);
+                await until(() => expect(host.chat(id).status).toBe('failed'));
+                return [told, host.chat(id).error] as const;
+            });
+            expect(error).toBe('Before-script failed: no');
+            expect(steps.map(({ step, status }) => [step, status])).toEqual([['before', 'failed'], ['after', 'running'], ['after', 'done']]);
+        }, 60_000);
+
+        it('ends the script that runs when the chat is stopped', async () => {
+            const host = hosts[1];
+            const before = host.sent().length;
+            const id = await host.scripted('hello', { beforeScript: 'sleep 600', afterScript: 'echo after' });
+            const steps = await host.steps(id, 3, () => host.client(ChatService).stopChat({ id }));
+            expect(steps.map(({ step, status }) => [step, status])).toEqual([['before', 'failed'], ['after', 'running'], ['after', 'done']]);
+            await until(() => expect(host.chat(id).status).toBe('cancelled'));
+            expect(host.sent().slice(before).filter(({ method }) => method === 'session.create')).toEqual([]);
+        }, 60_000);
+    });
+
+    describe('a task that runs a script', () => {
+        it.each<[string, string, JsonObject, string]>([
+            ['answers what it said', 'pwd; echo err >&2', {}, 'completed'],
+            ['says how it failed', 'echo half; exit 4', {}, 'completed'],
+            ['ends at its time limit', 'exec sleep 600', { timeoutMs: 300 }, 'completed'],
+        ])('%s', async (_name, script, config, status) => {
+            const seen = await same(async host => {
+                const id = await host.script(script, config);
+                await host.settled(id, status, 2);
+                return words(host, id);
+            });
+            expect(seen[1][1]).toContain('**Script:**');
+        }, 60_000);
+
+        it('ends with what it started when it is stopped', async () => {
+            await same(async host => {
+                const id = await host.script('(while :; do date +%s%N > beat; sleep 0.05; done) & wait');
+                await until(() => expect(host.read('beat')).not.toBe(''));
+                await host.client(ChatService).stopChat({ id });
+                await host.settled(id, 'cancelled', 2);
+                const last = host.read('beat');
+                await new Promise(resolve => setTimeout(resolve, 300));
+                expect(host.read('beat')).toBe(last);
+            });
+        }, 60_000);
+
+        it('gives a script the same environment', async () => {
+            await same(async host => {
+                const id = await host.script("env | sed 's/=.*//' | sort");
+                await host.settled(id, 'completed', 2);
+                return words(host, id);
+            });
+        }, 60_000);
+    });
 
     it('resolves the comments that the AI says it addressed', async () => {
         const target = { repoId: REPO, kind: 'file', key: 'plan.md' };

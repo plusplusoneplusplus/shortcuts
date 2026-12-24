@@ -41,13 +41,14 @@ describe('ServerTurns', () => {
         ['a commit chat', { context: { commitChat: { commitHash: 'abc' } } }],
         ['a chat that writes a task file', { context: { taskGeneration: {} } }],
         ['a Ralph iteration', { mode: 'ralph', context: { ralph: { sessionId: 's' } } }],
+        ['a chat with a script before it', { beforeScript: 'make' }],
+        ['a chat with a script after it', { afterScript: 'make' }],
+        ['a chat with actions after it', { postActions: [{ type: 'skill', skillName: 'impl' }] }],
     ])('gives coc-server %s', (_name, payload) => {
         expect(setup().turns.takes(task(payload), 'copilot')).toBe(true);
     });
 
     it.each([
-        ['a script before it', { beforeScript: 'make' }],
-        ['a script after it', { afterScript: 'make' }],
         ['a task that is no chat', { kind: 'run-script', script: 'ls' }],
     ])('keeps %s here', (_name, payload) => {
         expect(setup().turns.takes(task(payload), 'copilot')).toBe(false);
