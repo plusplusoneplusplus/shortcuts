@@ -53,7 +53,6 @@ export interface SuggestionState {
 
 interface ProcessSessionEntry {
     streaming: StreamingTurnState;
-    writes: TurnWriteState;
     askUser: InteractiveAskUserState;
     suggestions: SuggestionState;
 }
@@ -73,7 +72,6 @@ function createStreamingTurnState(): StreamingTurnState {
 function createEntry(): ProcessSessionEntry {
     return {
         streaming: createStreamingTurnState(),
-        writes: { chain: Promise.resolve() },
         askUser: {},
         suggestions: {},
     };
@@ -81,6 +79,8 @@ function createEntry(): ProcessSessionEntry {
 
 export class ProcessSessionRegistry {
     private readonly entries = new Map<string, ProcessSessionEntry>();
+    /** Outlives a turn's entry: a first turn's reply is stored after its session is cleaned up. */
+    private readonly writes = new Map<string, TurnWriteState>();
 
     has(processId: string): boolean {
         return this.entries.has(processId);
@@ -101,7 +101,12 @@ export class ProcessSessionRegistry {
     }
 
     getTurnWrite(processId: string): TurnWriteState {
-        return this.getOrCreateEntry(processId).writes;
+        let writes = this.writes.get(processId);
+        if (!writes) {
+            writes = { chain: Promise.resolve() };
+            this.writes.set(processId, writes);
+        }
+        return writes;
     }
 
     getPendingSuggestions(processId: string): string[] | undefined {
@@ -132,6 +137,12 @@ export class ProcessSessionRegistry {
 
     cleanupTurn(processId: string): void {
         this.entries.delete(processId);
+        const writes = this.writes.get(processId);
+        const last = writes?.chain;
+        // Later writes still have to wait for the ones under way.
+        void last?.then(() => {
+            if (writes?.chain === last && !this.entries.has(processId)) this.writes.delete(processId);
+        });
     }
 
     private getOrCreateEntry(processId: string): ProcessSessionEntry {
