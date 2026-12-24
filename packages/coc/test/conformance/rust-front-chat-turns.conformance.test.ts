@@ -981,6 +981,25 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, 60_000);
     });
 
+    it('compacts a Codex chat immediately after its reply', async () => {
+        const seen = await same(async host => {
+            const before = host.codex();
+            const id = await host.create('hello', ChatMode.UNSPECIFIED, 'codex');
+            await host.settled(id, 'completed', 2);
+            const entry = [...host.codex()].find(([name, lines]) =>
+                lines.slice(before.get(name)?.length ?? 0).some(({ method }) => method === 'turn/start'));
+            expect(entry).toBeDefined();
+            const pid = Number(/-(\d+)\.log$/.exec(entry![0])?.[1]);
+            expect(pid).toBeGreaterThan(0);
+            expect(() => process.kill(pid, 0)).not.toThrow();
+            await host.client(ChatService).compactChat({ chatId: id });
+            await host.settled(id, 'completed', 3);
+            await until(() => expect(() => process.kill(pid, 0)).toThrow());
+            return words(host, id);
+        }, /^$/);
+        expect(seen[2][1]).toContain('Context compacted');
+    }, 60_000);
+
     it('says when Claude had nothing to compact', async () => {
         await same(async host => {
             const id = await host.create('stream', ChatMode.UNSPECIFIED, 'claude');

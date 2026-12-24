@@ -92,6 +92,37 @@ describe('compactProcess', () => {
         await expectAPIError(compactProcess(store, makeProcess()), 500, 'INTERNAL_ERROR');
     });
 
+    it('waits for coc-server to release an idle Codex chat before compacting', async () => {
+        let release!: () => void;
+        const closeWarm = vi.spyOn(serverTurns(), 'closeWarm').mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        compactSession.mockResolvedValue({ success: true });
+        try {
+            const pending = compactProcess(store, makeProcess({ metadata: { type: 'chat', provider: 'codex' } }));
+            await vi.waitFor(() => expect(closeWarm).toHaveBeenCalledWith(['proc-1']));
+            expect(compactSession).not.toHaveBeenCalled();
+            release();
+            await pending;
+            expect(requestedProviders).toEqual(['codex']);
+            expect(compactSession).toHaveBeenCalledOnce();
+        } finally {
+            closeWarm.mockRestore();
+        }
+    });
+
+    it('reports a release failure without compacting and restores the chat', async () => {
+        const closeWarm = vi.spyOn(serverTurns(), 'closeWarm').mockRejectedValueOnce(new Error('server unavailable'));
+        try {
+            await expect(compactProcess(store, makeProcess({ metadata: { type: 'chat', provider: 'codex' } })))
+                .rejects.toThrow('Failed to compact SDK session: Could not release the warm chat process in coc-server: server unavailable');
+            expect(compactSession).not.toHaveBeenCalled();
+            expect(store.updateProcess).toHaveBeenLastCalledWith('proc-1', expect.objectContaining({
+                status: 'completed', metadata: expect.objectContaining({ compaction: expect.objectContaining({ state: 'failed' }) }),
+            }), expect.anything());
+        } finally {
+            closeWarm.mockRestore();
+        }
+    });
+
     it('compacts, persists usage and a display-only turn, and reports tokens before → after', async () => {
         const result = { success: true, messagesRemoved: 4, tokensRemoved: 68_000 };
         compactSession.mockResolvedValue(result);
@@ -145,13 +176,16 @@ describe('compactProcess', () => {
         beforeEach(() => { compacts.mockReturnValue(true); });
         afterEach(() => { compacts.mockReset(); compact.mockReset(); });
 
-        it('has coc-server do and store it, and tells open pages the new usage', async () => {
+        it.each(['copilot', 'claude'])('has coc-server compact %s without releasing it', async provider => {
+            const closeWarm = vi.spyOn(serverTurns(), 'closeWarm');
             const result = { success: true, messagesRemoved: 4, tokensRemoved: 68_000 };
             compact.mockResolvedValue({ result, usage: { currentTokens: 14_000 } });
-            const outcome = await compactProcess(store, makeProcess({ status: 'failed', workingDirectory: '/repo' }), 'focus on relay');
+            const outcome = await compactProcess(store, makeProcess({ status: 'failed', workingDirectory: '/repo', metadata: { type: 'chat', provider } }), 'focus on relay');
             expect(outcome).toEqual({ result, tokensBefore: 82_000, tokensAfter: 14_000 });
-            expect(compacts).toHaveBeenCalledWith('copilot');
+            expect(compacts).toHaveBeenCalledWith(provider);
             expect(compact).toHaveBeenCalledWith('proc-1', 'failed', 'focus on relay');
+            expect(closeWarm).not.toHaveBeenCalled();
+            closeWarm.mockRestore();
             expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-1', { type: 'token-usage', sessionCurrentTokens: 14_000 });
             expect(store.updateProcess).not.toHaveBeenCalled();
             expect(store.appendConversationTurn).not.toHaveBeenCalled();

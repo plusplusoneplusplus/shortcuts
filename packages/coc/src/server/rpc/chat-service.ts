@@ -524,9 +524,9 @@ export function turnToMessage(
     const toolIndex = new Map<string, number>();
     const callArgs = new Map<string, Record<string, unknown>>();
     let textCount = 0;
-    const addText = (text: string, at?: Date | string) => {
+    const addText = (text: string, at?: Date | string, separate = false) => {
         const last = parts[parts.length - 1];
-        if (last?.kind.case === 'text') {
+        if (!separate && last?.kind.case === 'text') {
             last.kind.value += text;
         } else if (text) {
             parts.push(create(PartSchema, { id: `text-${++textCount}`, kind: { case: 'text', value: text }, createdAt: producedAt(at) }));
@@ -534,9 +534,13 @@ export function turnToMessage(
     };
     const timeline = turn.role === 'assistant' ? turn.timeline ?? [] : [];
     if (timeline.length > 0) {
+        let goalBoundary = false;
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
-                addText(plainChatFailure(item.content), item.timestamp);
+                addText(plainChatFailure(item.content), item.timestamp, goalBoundary);
+                goalBoundary = false;
+            } else if (item.type === 'goal-check') {
+                goalBoundary = true;
             } else if (item.type === 'compaction' && item.compaction) {
                 const part = providerCompactionPart(item.compaction, item.timestamp);
                 const at = parts.findIndex(p => p.id === part.id);
