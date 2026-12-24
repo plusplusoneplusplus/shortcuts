@@ -101,14 +101,12 @@ export class ServerTurns {
     }
 
     /**
-     * Whether coc-server runs this turn. Left to the executors here: Ralph, and tasks with scripts or actions around them.
+     * Whether coc-server runs this turn. Left to the executors here: tasks with scripts or actions around them.
      */
     takes(task: QueuedTask, provider: ChatProvider): boolean {
         if (!this.#offers.get(task.id)?.providers.has(provider) || !isChatPayload(task.payload)) {return false;}
         const payload = task.payload as unknown as ChatPayload;
-        return payload.mode !== 'ralph'
-            && !payload.context?.ralph
-            && !payload.beforeScript && !payload.afterScript && !payload.postActions?.length;
+        return !payload.beforeScript && !payload.afterScript && !payload.postActions?.length;
     }
 
     /** Have coc-server run the turn, to its end. */

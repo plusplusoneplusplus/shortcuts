@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -388,6 +388,81 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 // Node lets the check go on.
             }, /^session\.(create|send)$|^user$/);
             expect(JSON.stringify(seen)).toContain('goal-1');
+        }, 60_000);
+    });
+
+    describe.each(['copilot', 'claude'])('a Ralph run in %s chats', provider => {
+        const about = provider === 'claude' ? /./ : /^session\./;
+        const start = async (host: Host, goalSpec: string) => {
+            const { ralph } = await host.client(AutomationService).createAutomation({
+                ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
+            });
+            return ralph!.sessionId;
+        };
+        /** The run with its journal, once it is in `phase` and nothing runs any more. */
+        const run = (host: Host, session: string, phase: string) => until(async () => {
+            expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
+            const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
+            const { automation } = await host.client(AutomationService).getAutomation({ id });
+            expect(automation!.ralph!.phase).toBe(phase);
+            return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
+        });
+        const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
+
+        it.each([
+            ['to its end', 'Say hello', 3],
+            ['with a second loop for a gap', 'Say hello without a gap', 5],
+            ['with a final check that has to say it again', 'Say hello, garbled', 3],
+        ])('goes %s', async (_name, goal, chats) => {
+            await same(async host => {
+                const before = host.chats().length;
+                const session = await start(host, goal);
+                const ended = await run(host, session, 'complete');
+                expect(host.chats()).toHaveLength(before + chats);
+                return shown(ended);
+            }, about);
+        }, 90_000);
+
+        it('waits for an answer, goes on with it and opens the pull request', async () => {
+            await same(async host => {
+                const session = await start(host, 'Paint it, unclear');
+                const asked = await run(host, session, 'awaiting-input');
+                await host.client(AutomationService).runAutomation({
+                    id: asked.id, ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } },
+                });
+                const ended = await run(host, session, 'complete');
+                await host.client(AutomationService).runAutomation({ id: asked.id, ralphAction: { case: 'ralphSubmitPr', value: {} } });
+                const submitted = await run(host, session, 'complete');
+                expect(JSON.stringify(submitted.record)).toContain('https://github.com/a/b/pull/1');
+                return [asked, ended, submitted].map(shown);
+            }, about);
+        }, 90_000);
+
+        it('says why it broke', async () => {
+            await same(async host => shown(await run(host, await start(host, 'Be broken'), 'executing')), about);
+        }, 90_000);
+
+        it('grows out of a chat', async () => {
+            await same(async host => {
+                const id = await host.open('hello', {}, provider);
+                await host.settled(id, 'completed', 2);
+                await host.client(AutomationService).createAutomation({
+                    ralph: { kind: { case: 'promote', value: { chatId: id, repoId: REPO, extraGuidance: 'Be short.' } } },
+                });
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            }, about);
+        }, 60_000);
+
+        it('starts with a talk about its goal', async () => {
+            await same(async host => {
+                const id = await host.open('hello', { context: { ralph: { phase: 'grilling', originalGoal: 'hello' } } }, provider);
+                await host.settled(id, 'completed', 2);
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            }, about);
         }, 60_000);
     });
 

@@ -40,13 +40,12 @@ describe('ServerTurns', () => {
         ['a note chat', { context: { noteChat: { notePath: 'a.md' } } }],
         ['a commit chat', { context: { commitChat: { commitHash: 'abc' } } }],
         ['a chat that writes a task file', { context: { taskGeneration: {} } }],
+        ['a Ralph iteration', { mode: 'ralph', context: { ralph: { sessionId: 's' } } }],
     ])('gives coc-server %s', (_name, payload) => {
         expect(setup().turns.takes(task(payload), 'copilot')).toBe(true);
     });
 
     it.each([
-        ['a Ralph mode chat', { mode: 'ralph' }],
-        ['a Ralph session', { context: { ralph: { sessionId: 's' } } }],
         ['a script before it', { beforeScript: 'make' }],
         ['a script after it', { afterScript: 'make' }],
         ['a task that is no chat', { kind: 'run-script', script: 'ls' }],
