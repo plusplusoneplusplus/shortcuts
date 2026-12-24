@@ -1767,6 +1767,45 @@ describe('FollowUpExecutor', () => {
         expect(metadata.reasoningEffort).toBeUndefined();
     });
 
+    it.each([
+        ['a message that names no effort runs at the chat\'s own', {}, 'low', 'low'],
+        ['an effort in the message wins and sticks', { effort: 'medium' }, 'medium', 'medium'],
+        ['another model does not take it over', { model: 'claude-opus-4.6' }, 'high', undefined],
+        ['the same model named again does', { model: 'claude-sonnet-4.6' }, 'low', 'low'],
+        ['another provider does not take it over', { provider: 'codex' }, undefined, undefined],
+        ['a default is not recorded', { own: undefined }, 'high', undefined],
+        ['it stays while the model\'s levels are unknown', { models: [] }, undefined, 'low'],
+    ] as const)('chat effort: %s', async (_name, sent: { effort?: 'medium'; model?: string; provider?: 'codex'; own?: undefined; models?: readonly [] }, runs, recorded) => {
+        await store.addProcess(makeProcess({
+            id: 'proc-own-effort',
+            sdkSessionId: 'sess-own-effort',
+            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', ...('own' in sent ? {} : { reasoningEffort: 'low' }) },
+        }));
+        const efforts = ['low', 'medium', 'high'];
+        sdkMocks.mockListModels.mockResolvedValue(sent.models ? [] : [makeModelInfo('claude-sonnet-4.6', efforts, 'high'), makeModelInfo('claude-opus-4.6', efforts, 'high')]);
+
+        await makeExecutor(store).executeFollowUp('proc-own-effort', 'msg', undefined, 'ask', undefined, undefined, undefined, sent.model, undefined, sent.effort, undefined,
+            sent.provider ? { requestedProvider: sent.provider } : undefined);
+
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBe(runs);
+        expect((store.processes.get('proc-own-effort')?.metadata as { reasoningEffort?: string }).reasoningEffort).toBe(recorded);
+    });
+
+    it.each([
+        ['copilot', 'auto', undefined], ['copilot', 'auto', 'low'], ['copilot', undefined, undefined], ['copilot', undefined, 'low'],
+        ['codex', undefined, undefined], ['codex', undefined, 'low'],
+    ] as const)('runs a %s chat on model %s without its effort (message: %s)', async (provider, model, sent) => {
+        await store.addProcess(makeProcess({
+            id: 'proc-auto', sdkSessionId: 'sess-auto',
+            metadata: { type: 'chat', provider, ...(model ? { model } : {}), reasoningEffort: 'low' },
+        }));
+
+        await makeExecutor(store).executeFollowUp('proc-auto', 'msg', undefined, 'ask', undefined, undefined, undefined, undefined, undefined, sent);
+
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
+    });
+
     it('keeps model default reasoning effort when no per-turn effort is supplied', async () => {
         const proc = makeProcess({
             id: 'proc-claude-default-effort',

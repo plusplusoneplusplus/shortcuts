@@ -4,6 +4,7 @@
 //!
 //!   effort = lowest level the model takes, when the caller fixes it
 //!          > explicit per-turn effort
+//!          > the chat's own (follow-ups)
 //!          > provider-scoped persisted default (`models.providers[p].reasoningEfforts`)
 //!          > global persisted default, Copilot only (`models.reasoningEfforts`)
 //!          > SDK default
@@ -32,8 +33,12 @@ pub struct ReasoningInput<'a> {
     pub model_id: Option<&'a str>,
     /// Catalog metadata for the model, as JSON.
     pub model: Option<&'a Value>,
-    /// The explicit per-turn effort.
+    /// The explicit per-turn effort. Left out when nobody picked a
+    /// model that has to take it: Copilot's Auto, or no model and its levels
+    /// aren't known.
     pub requested_effort: Option<&'a str>,
+    /// The chat's own effort, for a message that names none.
+    pub chat_effort: Option<&'a str>,
     /// Run at the lowest effort the model takes (project orchestrators).
     pub lowest_effort: bool,
     /// The config file's `models` block; read only without an explicit effort.
@@ -45,7 +50,7 @@ pub enum ReasoningOutcome {
     Selected {
         selection: ResolvedReasoningSelection,
         long_context: bool,
-        /// Set when a saved preference was ignored.
+        /// Set when an effort was ignored.
         warning: Option<String>,
     },
     /// Reasoning selection refused. `recoverable` failures go to the caller's
@@ -146,45 +151,49 @@ pub fn resolve_reasoning(input: &ReasoningInput) -> ReasoningOutcome {
             }
         }
     } else {
-        let mut requested = input.requested_effort;
-        let mut persisted = false;
-        if requested.is_none_or(str::is_empty) {
-            if let Some(saved) = persisted_effort(input.provider, input.model_id, input.models)
-                .filter(|s| !s.is_empty())
-            {
-                requested = Some(saved);
-                persisted = true;
+        let given = |effort: &&str| !effort.is_empty();
+        let requested = input.requested_effort.filter(given);
+        let saved =
+            [input.chat_effort, persisted_effort(input.provider, input.model_id, input.models)];
+        let mut selected = None;
+        for saved in saved.into_iter().flatten().filter(given).filter(|_| requested.is_none()) {
+            match select(input.model_id, Some(saved), input.model) {
+                Ok(selection) => {
+                    selected = Some(selection);
+                    break;
+                }
+                Err(message) => {
+                    warning = Some(format!(
+                        "[ChatTurnPolicy] Ignoring saved {} effort \"{saved}\" for {}: {message}",
+                        input.provider,
+                        input.model_id.unwrap_or("the default model"),
+                    ))
+                }
             }
         }
-        match select(input.model_id, requested, input.model) {
-            Ok(selection) => selection,
-            Err(message) if persisted => {
-                warning = Some(format!(
-                    "[ChatTurnPolicy] Ignoring saved {} effort \"{}\" for {}: {message}",
-                    input.provider,
-                    requested.unwrap_or_default(),
-                    input.model_id.unwrap_or("the default model"),
-                ));
-                match select(input.model_id, None, input.model) {
-                    Ok(selection) => selection,
-                    Err(message) => {
-                        return ReasoningOutcome::Failed {
-                            message,
-                            requested_effort: None,
-                            recoverable: false,
-                            long_context,
-                        }
+        let requested = input.requested_effort.filter(|_| warning.is_none());
+        match selected {
+            Some(selection) => selection,
+            None => match select(input.model_id, requested, input.model).or_else(|message| {
+                let known = KNOWN_REASONING_EFFORTS.iter().any(|e| Some(e.as_str()) == requested);
+                let unpicked = matches!(input.model_id, None | Some("" | "auto"))
+                    && (input.provider == "copilot" || input.model.is_none_or(Value::is_null));
+                if !(known && unpicked) {
+                    return Err(message);
+                }
+                warning = Some(format!("[ChatTurnPolicy] Running without an effort: {message}"));
+                select(input.model_id, None, input.model)
+            }) {
+                Ok(selection) => selection,
+                Err(message) => {
+                    return ReasoningOutcome::Failed {
+                        message,
+                        requested_effort: requested.map(str::to_owned),
+                        recoverable: warning.is_none(),
+                        long_context,
                     }
                 }
-            }
-            Err(message) => {
-                return ReasoningOutcome::Failed {
-                    message,
-                    requested_effort: requested.map(str::to_owned),
-                    recoverable: true,
-                    long_context,
-                }
-            }
+            },
         }
     };
     ReasoningOutcome::Selected { selection, long_context, warning }

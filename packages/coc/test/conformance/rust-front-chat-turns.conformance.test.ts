@@ -76,7 +76,7 @@ class Host {
         const [codexPackage, triple] = CODEX_TARGETS[platform];
         const codexHome = path.join(this.dir, 'node_modules/@openai', codexPackage);
         // The fake is an app-server only: `codex debug models` lists one model.
-        const models = { models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list' }] };
+        const models = { models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }] };
         const codex = path.join(this.dir, 'codex.mjs');
         fs.writeFileSync(codex, `if (process.argv[2] === 'debug') {
     process.stdout.write(${JSON.stringify(JSON.stringify(models))});
@@ -331,8 +331,8 @@ require(${JSON.stringify(COC_ENTRY)});
         return fs.readFileSync(path.join(this.dir, 'repo', file), 'utf8');
     }
 
-    async send(id: string, text: string): Promise<void> {
-        await this.client(ChatService).sendMessage({ chatId: id, text, workspaceId: REPO });
+    async send(id: string, text: string, model?: { model?: string; effort?: string }): Promise<void> {
+        await this.client(ChatService).sendMessage({ chatId: id, text, workspaceId: REPO, model });
     }
 
     /** The question the chat waits with, once it does. */
@@ -497,6 +497,44 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
         expect(seen.map(([role]) => role)).toEqual(['user', 'assistant', 'user', 'assistant']);
         expect(seen[3][1]).toBe('listed: a b');
+    }, 60_000);
+
+    it.each([['copilot', 'fake-large', 'fake-small'], ['claude', 'sonnet', 'haiku'], ['codex', 'gpt-5', 'gpt-5-mini']])('keeps the effort chosen for a %s chat', async (provider, model, other) => {
+        const seen = await same(async host => {
+            const efforts: unknown[] = [];
+            const effort = async (id: string, turns: number) => {
+                await host.settled(id, 'completed', turns);
+                efforts.push((JSON.parse(String(host.chat(id).metadata)) as { reasoningEffort?: string }).reasoningEffort ?? null);
+            };
+            const { chat } = await host.client(ChatService).createChat({ repoId: REPO, text: 'hello', title: 'Turns', model: { provider, model, effort: 'low' } });
+            const id = chat!.id;
+            await until(() => expect(host.chat(id)).toBeDefined());
+            await effort(id, 2);
+            await host.send(id, 'again');
+            await effort(id, 4);
+            await host.send(id, 'harder', { effort: 'high' });
+            await effort(id, 6);
+            await host.send(id, 'and again');
+            await effort(id, 8);
+            await host.send(id, 'another model', { model: other });
+            await effort(id, 10);
+            return efforts;
+        });
+        expect(seen).toEqual(['low', 'low', 'high', 'high', null]);
+    }, 60_000);
+
+    it.each([['copilot', undefined], ['copilot', 'auto'], ['codex', undefined]])('runs a %s chat on model %s that has an effort', async (provider, model) => {
+        await same(async host => {
+            const { chat } = await host.client(ChatService).createChat({ repoId: REPO, text: 'hello', title: 'Turns', model: { provider, model, effort: 'low' } });
+            const id = chat!.id;
+            await until(() => expect(host.chat(id)).toBeDefined());
+            await host.settled(id, 'completed', 2);
+            await host.send(id, 'again');
+            await host.settled(id, 'completed', 4);
+            await host.send(id, 'harder', { effort: 'high' });
+            await host.settled(id, 'completed', 6);
+            return words(host, id);
+        });
     }, 60_000);
 
     it('shows the error of a turn that failed', async () => {

@@ -230,6 +230,16 @@ describe('reasoningEffort wiring in queue executor bridge', () => {
         expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
     });
 
+    it.each([['copilot', undefined], ['copilot', 'auto'], ['codex', undefined]])('starts a %s chat on model %s without the effort asked for', async (provider, model) => {
+        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
+        const task = chatTask('low', model);
+        Object.assign(task.payload, { provider });
+        const result = await executor.execute(task);
+        expect(result.success).toBe(true);
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
+    });
+
     it('rejects an explicit unsupported first-turn effort before contacting the SDK', async () => {
         getModelSpy.mockReturnValue(modelInfo('gemini-4-argon', {
             rawEfforts: ['low', 'medium', 'high'],
