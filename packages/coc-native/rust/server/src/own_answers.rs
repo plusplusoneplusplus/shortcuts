@@ -7,8 +7,8 @@
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
 //! [`crate::own_turn_tools`], what ends a chat's work in
 //! [`crate::own_chat_ends`], what shortens its history in
-//! [`crate::own_chat_histories`], and the other changes to a chat in
-//! [`crate::own_chat_edits`].
+//! [`crate::own_chat_histories`], the other changes to a chat in
+//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -38,6 +38,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
@@ -101,6 +102,7 @@ pub struct OwnAnswers {
     limits: Option<UsageLimits>,
     ends: Option<ChatEnds>,
     edits: Option<ChatEdits>,
+    chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
     restart: Notify,
     /// What the live pages hear.
@@ -156,6 +158,7 @@ impl OwnAnswers {
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
+            chat_apps: OwnChatApps::new(&stores, &data_dir),
             providers,
             identity,
             restart: Notify::new(),
@@ -181,6 +184,7 @@ impl OwnAnswers {
 
     /// Go on with what was brought back, now that this server is ready.
     pub async fn begin(&self) {
+        self.chat_apps.connect().await;
         if let Some(histories) = self.histories.clone() {
             let changes = self.changes.clone();
             tokio::spawn(histories.watch(move |chat| {
@@ -205,6 +209,11 @@ impl OwnAnswers {
             let changed = move || _ = changes.tell("queue-changed", &Value::Null);
             tokio::spawn(limits.watch(queues, changed));
         }
+    }
+
+    /// Tell the chat apps where the data is. The handlers must not run yet.
+    pub async fn open_chat_apps(&self) {
+        self.chat_apps.open().await;
     }
 
     /// Write down the runs that ending now cuts off (`own_stop`).
@@ -317,6 +326,14 @@ impl OwnAnswers {
             }
             "turn-event" | "turn-ended" => {
                 return self.turns.as_ref()?.answer(name, body).await?.transpose();
+            }
+            // `true` when the chat took them.
+            "messaging-answers" => {
+                let act = own_chat_apps::answer_act(body)?;
+                self.act(&act).await?.map(|answer| json!(answer.get("done").is_some()))
+            }
+            _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
+                return self.chat_apps.answer(name, body).await;
             }
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
@@ -521,6 +538,9 @@ impl OwnAnswers {
 
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if self.chat_apps.hear(name, body).await.is_some() {
+            return true;
+        }
         if name == "turn-tools-ended" {
             self.turn_tools.ended(body).await;
             return true;
