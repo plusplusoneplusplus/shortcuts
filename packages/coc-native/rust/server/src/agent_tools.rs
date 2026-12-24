@@ -13,7 +13,8 @@
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
 //! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
-//! are read and changed here too. The chat's timers and pull request watches are set here when
+//! are read and changed here too, and a turn that runs here has its comments
+//! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
 //! this process owns them ([`Timers`]), and so are the sandboxes and other
 //! servers asked and changed ([`machines`]) and the messages chats send each
 //! other ([`Messages`]). The few operations
@@ -32,6 +33,7 @@ mod documents;
 mod machines;
 mod messages;
 mod projects;
+mod resolved_comments;
 mod scripts;
 mod timers;
 mod web_search;
@@ -72,6 +74,7 @@ use crate::transforms::Transforms;
 
 pub use machines::Machines;
 pub use messages::Messages;
+use resolved_comments::Resolving;
 pub use timers::Timers;
 
 /// What Node may run here by name (`run`).
@@ -150,6 +153,8 @@ struct Inner {
     messages: OnceLock<Messages>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
+    /// The comments the turns that run here are resolving, by turn.
+    resolving: Mutex<HashMap<String, Resolving>>,
 }
 
 #[derive(Clone)]
@@ -212,6 +217,7 @@ impl AgentTools {
             messages: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
+            resolving: Mutex::default(),
         }))
     }
 
