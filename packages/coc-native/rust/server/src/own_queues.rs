@@ -48,6 +48,9 @@ const SHARED: f64 = 5.0;
 const EXCLUSIVE: f64 = 1.0;
 const PROMPT_PREVIEW: usize = 200;
 const WIN32: bool = cfg!(windows);
+/// Why a schedule's run that continues its chat is not queued here.
+pub const CONTINUES: &str =
+    "a schedule run that continues its chat needs the Node server: follow-up turns do not run without it yet";
 
 /// How the queues are kept, over a restart too.
 #[derive(Clone)]
@@ -123,6 +126,7 @@ impl OwnQueues {
             "queue-context" => Inner::context,
             "queue-change" => Inner::change,
             "queue-add" => return Some(self.add_query(body).await),
+            "schedule-task" => return Some(self.schedule_task(body).await),
             "queue-cancel" => Inner::cancel,
             "queue-start" => Inner::start,
             "queue-new-chat" => Inner::new_chat,
@@ -145,7 +149,36 @@ impl OwnQueues {
     /// Queue a task that is checked and prepared; its id, or why its queue
     /// refused it.
     pub async fn add(&self, task: Js) -> Result<Result<String, String>, String> {
-        self.blocking(move |inner| inner.add(task)).await
+        self.blocking(move |inner| inner.add(task, None)).await
+    }
+
+    /// `schedule-task` `{task}`: queue the task of a schedule's run as coc's
+    /// `FrontScheduleManager.queueTask` does, answering `{id}` or `{error}`,
+    /// which the run records. A task with no folder and no workspace goes to
+    /// the queue of this process's folder, as Node's router puts it.
+    async fn schedule_task(&self, body: &Value) -> Answer {
+        let task = body["task"].as_str().and_then(Js::parse);
+        let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
+        let continues = [task.prop("processId"), task.prop("payload").prop("processId")];
+        if continues.iter().any(|chat| matches!(chat, Js::Str(_))) {
+            return Ok(Some(json!({ "error": CONTINUES })));
+        }
+        let queued = self.blocking(move |inner| inner.add(task, Some(cwd()))).await;
+        Ok(Some(match queued.and_then(|queued| queued) {
+            Ok(id) => json!({ "id": id }),
+            Err(error) => json!({ "error": error }),
+        }))
+    }
+
+    pub(crate) fn tasks(&self) -> &TaskQueues {
+        &self.0.queues
+    }
+
+    /// The settings of all queues together.
+    pub fn global(&self) -> Map<String, Value> {
+        let mut state = self.0.lock();
+        end_pauses(&mut state.global, now_millis() as f64);
+        state.global.clone()
     }
 
     /// The chats that a waiting task goes on with; with `answers`, only those
@@ -436,7 +469,13 @@ impl Inner {
         })))
     }
 
-    fn add(&self, mut task: Js) -> Result<Result<String, String>, String> {
+    /// `elsewhere`: the queue's folder for a task with no folder and no
+    /// workspace; the Global workspace's when `None`.
+    fn add(
+        &self,
+        mut task: Js,
+        elsewhere: Option<String>,
+    ) -> Result<Result<String, String>, String> {
         let database = self.database()?;
         let mut payload = task.prop("payload");
         let mut state = self.lock();
@@ -448,6 +487,8 @@ impl Inner {
         } else if let Some(root) = root_of(js_trim(text(&payload, "workspaceId"))) {
             payload.set("workingDirectory", Js::str(&*root));
             task.set("payload", payload.clone());
+            root
+        } else if let Some(root) = elsewhere {
             root
         } else {
             root_of(GLOBAL_WORKSPACE).ok_or("the Global workspace is missing")?

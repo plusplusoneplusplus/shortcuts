@@ -24,6 +24,7 @@ import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes
 import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
+import { linkedPullRequestTools } from '../llm-tools/linked-pull-requests-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
@@ -110,6 +111,8 @@ export interface ChatTurnContextInput {
      * turns and omit it in ask mode so read-only chats never see the tool.
      */
     createPullRequest?: CreatePullRequestToolDeps;
+    /** Offers `app_preview`; write-capable turns only. */
+    appPreview?: boolean;
     /** Additional tool names to exclude beyond workspace preferences. */
     excludeTools?: string[];
     /** Told how each approval-gated LLM tool call was settled (timeline badge). */
@@ -335,6 +338,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserState: input.browserState,
         browserSignal: input.browserSignal,
         createPullRequest: input.createPullRequest,
+        appPreview: input.appPreview,
         excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...orchestratorExcludedLlmTools()] : input.excludeTools,
         onLlmToolApprovalDecision: input.onLlmToolApprovalDecision,
         includeToolScripting: orchestrator ? false : input.includeToolScripting,
@@ -420,6 +424,9 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             ...(input.processId ? { processId: input.processId } : {}),
             ...(input.askUser ? { askUser: input.askUser.deps } : {}),
         }));
+        if (input.processId) {
+            toolBundle.tools.push(...linkedPullRequestTools({ dataDir: input.dataDir, projectId: input.workspaceId, processId: input.processId }));
+        }
     }
 
     let canvasExtensions: { extensionKey: string; description?: string }[] | undefined;

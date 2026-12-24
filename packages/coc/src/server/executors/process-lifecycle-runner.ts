@@ -780,9 +780,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 autoProviderRouting: isChatPayload(task.payload) || isDreamRunPayload(task.payload)
                     ? task.payload.context?.autoProviderRouting
                     : undefined,
-                lensChat: isChatPayload(task.payload)
-                    ? task.payload.context?.lensChat
-                    : undefined,
                 messagingOrigin: isChatPayload(task.payload) && isMessagingJobOrigin(task.payload.context?.messagingOrigin)
                     ? task.payload.context.messagingOrigin.desktopMirror
                         ? connectorMessagingOrigin(task.payload.context.messagingOrigin)

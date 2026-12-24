@@ -8,10 +8,11 @@
 //! turns. Coc's `front-turn-tools-golden.test.ts` writes and checks it, and
 //! `tests/own_turn_tools.rs` compares this module with it.
 //!
-//! What it doesn't offer yet: the messages between chats, the tools for
-//! projects, servers and sandboxes, `create_pull_request` and `system_one`.
-//! Tool scripts and the tools of canvas extensions need Node.js itself. The
-//! chats of projects and sandboxes are refused.
+//! The messages between chats and what the chats of projects and sandboxes get
+//! more are in [`crate::own_projects`].
+//!
+//! What it doesn't offer yet: `create_pull_request` and `system_one`. Tool
+//! scripts and the tools of canvas extensions need Node.js itself.
 //!
 //! A tool that the user has to approve and a dangerous command wait for the
 //! answer on a card ([`crate::own_cards`]). `ask_user` takes no secrets: the
@@ -30,14 +31,15 @@ use coc_native_core::executors::tool_approval::{
     KUSTO_COMMAND_TOOL,
 };
 use coc_native_core::executors::tool_preferences::{self, web_search_guidance_suffix, Addon};
-use coc_native_core::executors::turn_context::{ADD_DIFF_COMMENT_GUIDANCE, OPEN_PAGE_GUIDANCE};
+use coc_native_core::executors::turn_context::{
+    ADD_DIFF_COMMENT_GUIDANCE, APP_PREVIEW_GUIDANCE, OPEN_PAGE_GUIDANCE,
+};
 use coc_native_core::git::{run_git, GitCommandOptions};
 use coc_native_core::llm_tool_registry::default_disabled;
 use coc_native_core::llm_tools::definitions::definition;
 use coc_native_core::messaging::job_ledger::is_job_origin;
 use coc_native_core::preferences::Val;
 use coc_native_core::processes::chat_rules::automation_source;
-use coc_native_core::processes::relay_sender::is_orchestrator;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sqlite::Database;
@@ -54,7 +56,10 @@ use crate::agent_tools::tool_result;
 use crate::chat_database::ChatDatabase;
 use crate::own_cards::Cards;
 use crate::own_changes::OwnChanges;
+use crate::own_projects::{Place, Projects};
+use crate::own_providers::OwnProviders;
 use crate::services::extension_service::tool_policy;
+use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::stores::Stores;
 use crate::turn_end::to_value;
 use crate::turn_guard::{Approvals, Decision};
@@ -68,18 +73,25 @@ const FIRST_PARENT_TIMEOUT_MS: u64 = 5_000;
 pub struct OwnTurnTools {
     stores: Stores,
     data_dir: String,
+    /// This server's, as other servers know it.
+    identity: String,
     /// Tells this process's browsers from those of earlier ones.
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
     cards: Cards,
+    projects: Projects,
     /// The tools each chat approved for its session.
     approved: Approvals,
 }
 
 /// What a turn's calls are answered from.
 #[derive(Clone)]
-struct Turn {
-    chat: String,
+pub struct Turn {
+    pub chat: String,
+    pub workspace: Option<String>,
+    pub place: Place,
+    /// The message it answers, by the name a chat app knows it by.
+    pub relay: Option<String>,
     /// The tools the user has to approve.
     gated: Vec<String>,
     /// Somebody may answer: not in the chats with tools of their own, nor in a
@@ -89,7 +101,7 @@ struct Turn {
 }
 
 /// A tool as it is offered: its name, and the ids the model may not choose.
-type Offered = (&'static str, Value);
+pub type Offered = (&'static str, Value);
 
 /// Tools the repo's settings turn off one by one, with what the prompt says of
 /// them while one is left.
@@ -109,8 +121,12 @@ struct Asked<'a> {
     chat: &'a str,
     workspace: Option<&'a str>,
     folder: Option<&'a str>,
+    place: &'a Place,
+    relay: Option<&'a str>,
     /// Only a video of a page that shows no clicks forbids them.
     browser_input: bool,
+    /// Whether the agent may change files.
+    writes: bool,
 }
 
 /// The tools of a turn, before it has a name.
@@ -118,6 +134,8 @@ struct Built {
     tools: Vec<Offered>,
     gated: Vec<String>,
     guidance: String,
+    /// All the tools there are, not the few of a chat with its own.
+    whole: bool,
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -125,11 +143,23 @@ fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 impl OwnTurnTools {
-    pub fn new(stores: Stores, data_dir: String, changes: Arc<OwnChanges>) -> Self {
+    pub fn new(
+        stores: Stores,
+        (data_dir, identity): (String, String),
+        changes: Arc<OwnChanges>,
+        providers: Arc<OwnProviders>,
+    ) -> Self {
         Self {
-            cards: Cards::new(stores.chats.clone(), changes),
+            cards: Cards::new(stores.chats.clone(), changes.clone()),
+            projects: Projects {
+                stores: stores.clone(),
+                data_dir: data_dir.clone(),
+                providers,
+                changes,
+            },
             stores,
             data_dir,
+            identity,
             browsers: Uuid::new_v4().to_string(),
             turns: Mutex::default(),
             approved: Approvals::default(),
@@ -139,7 +169,14 @@ impl OwnTurnTools {
     /// `turn-tools`: the turn's tools, or the `error` that stops it.
     pub async fn open(&self, body: &Value) -> Result<Value, String> {
         match self.build(&body["request"]).await {
-            Ok((turn, answer)) => {
+            Ok((turn, standard, mut answer)) => {
+                if let (true, true, Some(project)) =
+                    (standard, turn.place.orchestrator, &turn.workspace)
+                {
+                    let carries = body["request"]["sessionCarriesHistory"] == true;
+                    let digest = self.projects.digest(&turn.chat, project, carries).await;
+                    answer["told"]["threadsDigest"] = json!(digest);
+                }
                 let name = body["turn"].as_str().ok_or("the turn has no name")?;
                 self.turns().insert(name.to_owned(), turn);
                 Ok(answer)
@@ -248,14 +285,12 @@ impl OwnTurnTools {
         let tool = body["tool"].as_str().unwrap_or_default();
         let request = Js::parse(body["request"].as_str().unwrap_or_default()).unwrap_or(Js::Undef);
         let op = request.prop("op").js_string();
-        let first = match request.prop("args") {
-            Js::Arr(args) => args.into_iter().next().unwrap_or(Js::Undef),
-            _ => Js::Undef,
-        };
         let answer = match self.turn(body) {
-            Some(turn) => self.answer(&turn, &op, first).await.unwrap_or_else(|| {
-                Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
-            }),
+            Some(turn) => {
+                self.answer(&turn, &op, list(request.prop("args"))).await.unwrap_or_else(|| {
+                    Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
+                })
+            }
             None => Err("The turn has ended".to_owned()),
         };
         let answer = match answer {
@@ -266,6 +301,20 @@ impl OwnTurnTools {
             }
         };
         json!(answer.stringify())
+    }
+
+    /// `repo-directory`: the repos and projects of this server and the
+    /// registered ones. Empty when they can't be listed.
+    pub async fn directory(&self) -> Value {
+        let listed = match &self.stores.agent_tools {
+            Some(tools) => tools.directory().await.map_err(|error| error.message),
+            None => Err("the agents' tools are not here".to_owned()),
+        };
+        let entries = listed.map(|all| all.prop("entries")).unwrap_or_else(|error| {
+            eprintln!("[coc-server] the repos and projects are not listed: {error}");
+            Js::Arr(Vec::new())
+        });
+        json!({ "entries": to_value(&entries) })
     }
 
     /// `kusto-settings`: whether Kusto is on, and the Azure CLI account that
@@ -290,8 +339,8 @@ impl OwnTurnTools {
     }
 
     /// `None`: only Node knows the operation.
-    async fn answer(&self, turn: &Turn, op: &str, first: Js) -> Option<Result<Js, String>> {
-        match (op, first) {
+    async fn answer(&self, turn: &Turn, op: &str, args: Vec<Js>) -> Option<Result<Js, String>> {
+        match (op, args.first().cloned().unwrap_or(Js::Undef)) {
             ("askUser.turn", _) => {
                 return Some(Ok(Js::obj(vec![
                     ("canClose", Js::Bool(true)),
@@ -304,20 +353,22 @@ impl OwnTurnTools {
                 self.cards.posted(&turn.chat, &questions).await;
             }
             ("askUser.closed", open) => self.cards.show_open(&turn.chat, &list(open)),
-            _ => return None,
+            _ => return self.projects.answer(turn, op, &args).await,
         }
         Some(Ok(Js::Null))
     }
 
-    async fn build(&self, request: &Value) -> Result<(Turn, Value), String> {
+    async fn build(&self, request: &Value) -> Result<(Turn, bool, Value), String> {
         let chats = self.stores.chats.as_ref();
         let database = chats.and_then(ChatDatabase::get).ok_or("the chat database is not open")?;
         let chat = text(request, "chatId").ok_or("the turn has no chat")?.to_owned();
         let folder = text(request, "workingDirectory").map(str::to_owned);
         let first = request["first"] == true;
         let payload = request["payload"].clone();
+        let writes = request["mode"] != "ask";
         let (config, stores) = (self.config()?, self.stores.clone());
         let (data_dir, browsers) = (self.data_dir.clone(), self.browsers.clone());
+        let identity = self.identity.clone();
         let work = move || {
             let head = get_process_head_json(&database, &chat, true).map_err(plain)?;
             let head = head.ok_or_else(|| format!("Process not found: {chat}"))?;
@@ -326,41 +377,44 @@ impl OwnTurnTools {
                 true => text(&payload, "workspaceId").map(str::to_owned),
                 false => later_workspace(&database, &head, folder.as_deref())?,
             };
-            let in_sandbox = |id: &str| id.starts_with("sandbox-");
-            if is_orchestrator(&head)
-                || workspace.as_deref().is_some_and(|id| is_group_id(id) || in_sandbox(id))
-            {
-                return Err("The chats of projects and sandboxes still need the CoC server that \
-                            runs with Node."
-                    .into());
-            }
+            let place = Place::of(&database, &head, workspace.as_deref())?;
+            // A first message is known by its task.
+            let task = chat.strip_prefix(QUEUE_PREFIX).filter(|_| first);
+            let relay = text(&payload, "relayRequestId").or(task).map(str::to_owned);
             let context = Js::from_value(&payload["context"]);
             let asked = Asked {
                 chat: &chat,
                 workspace: workspace.as_deref(),
                 folder: folder.as_deref(),
+                place: &place,
+                relay: relay.as_deref(),
                 browser_input: first
                     || context.prop("browserDemo").prop("inputAllowed") != Js::Bool(false),
+                writes,
             };
             let offer = Offer {
                 stores: &stores,
                 config: &config,
                 data_dir: &data_dir,
+                identity: &identity,
                 browsers: &browsers,
                 asked,
             };
             // The chats with tools of their own ask nothing.
             let own = if first { offer.own_kind(&payload) } else { None };
             let standard = own.is_none();
-            let built = own.unwrap_or_else(|| offer.standard(true));
+            let mut built = own.unwrap_or_else(|| offer.standard(true));
             // One that a machine started asks on the phone it came from.
             let origin = head.prop("metadata").prop("messagingOrigin");
             let attended = standard
                 && (first || automation_source(&context).is_none() || from_chat_app(&origin));
             let turn_index =
                 if first { 1 } else { next_turn_index(&database, &chat).map_err(plain)? };
+            offer.add_project_tools(&mut built, attended);
             let answer = offer.answer(&built)?;
-            Ok((Turn { chat, gated: built.gated, attended, turn_index }, answer))
+            let gated = built.gated;
+            let turn = Turn { chat, workspace, place, relay, gated, attended, turn_index };
+            Ok((turn, standard, answer))
         };
         tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
     }
@@ -428,6 +482,7 @@ struct Offer<'a> {
     stores: &'a Stores,
     config: &'a Js,
     data_dir: &'a str,
+    identity: &'a str,
     browsers: &'a str,
     asked: Asked<'a>,
 }
@@ -441,6 +496,7 @@ impl Offer<'_> {
             tools,
             gated: Vec::new(),
             guidance: guidance.to_owned(),
+            whole: false,
         };
         let mut built = match Kind::of(Some(payload)) {
             Kind::Ask | Kind::Autopilot => return None,
@@ -478,8 +534,14 @@ impl Offer<'_> {
         let own = self.own_ids();
         let mut parts = Vec::new();
         parts.extend(self.browser(true));
+        parts.extend(self.app().filter(|_| asks));
         parts.push(self.follow_ups());
         parts.push(self.conversations(self.stores.remote_servers.is_some()));
+        let asked_from = self.asked.relay.is_some() && asks;
+        let (chat, workspace) = (self.asked.chat, self.asked.workspace);
+        let place = self.asked.place;
+        let messages = place.messages(chat, workspace, (self.identity, &hostname()), asked_from);
+        parts.push(Part::silent(messages));
         if asks {
             let chat = json!({ "processId": self.asked.chat });
             let asked = on(self.config, &["chat", "askUser", "enabled"]);
@@ -513,7 +575,7 @@ impl Offer<'_> {
         }
         parts.extend(self.pull_requests());
         parts.extend(self.pad());
-        self.chosen(parts)
+        Built { whole: true, ..self.chosen(parts) }
     }
 
     /// What the chats of a note or commit read with.
@@ -528,7 +590,7 @@ impl Offer<'_> {
             .asked
             .workspace
             .map(|repo| tool_policy(&repo_data_path(self.data_dir, repo, "preferences.json")));
-        let (disabled, asking) = match policy {
+        let (mut disabled, asking) = match policy {
             Some(policy) => (policy.disabled, policy.approval_required),
             None => (default_disabled(), Vec::new()),
         };
@@ -538,13 +600,30 @@ impl Offer<'_> {
         let addons: Vec<Addon<'_>> = (parts.iter().zip(&names))
             .map(|(part, names)| Addon { tool_names: names, suffix: &part.says })
             .collect();
+        disabled.extend(self.asked.place.excluded().iter().map(|tool| (*tool).to_owned()));
         let (masks, guidance) = tool_preferences::apply(&addons, Some(&disabled));
         let tools: Vec<Offered> = (parts.into_iter().zip(masks))
             .flat_map(|(part, mask)| part.tools.into_iter().zip(mask))
             .filter_map(|(tool, kept)| kept.then_some(tool))
             .collect();
         let names: Vec<String> = tools.iter().map(|(tool, _)| (*tool).to_owned()).collect();
-        Built { gated: gated_tools(&asking, &names), tools, guidance }
+        // Not the ones that join after these.
+        let mut gated = gated_tools(&asking, &names);
+        gated.retain(|gated| names.contains(gated));
+        Built { gated, tools, guidance, whole: false }
+    }
+
+    /// The tools of a project's chats, after all others.
+    fn add_project_tools(&self, built: &mut Built, attended: bool) {
+        let Some(workspace) = self.asked.workspace else { return };
+        // The chats with tools of their own get them with the browser.
+        if !built.whole && !self.browser_on() {
+            return;
+        }
+        let linked = on(self.config, &["features", "linkedPullRequests"]);
+        let more =
+            self.asked.place.tools(self.asked.chat, workspace, built.whole, attended, linked);
+        built.tools.extend(more);
     }
 
     /// The ids most tools are bound to; `None` for a chat in no repo.
@@ -573,6 +652,16 @@ impl Offer<'_> {
         Some(Part { tools: vec![("browser", own)], says })
     }
 
+    fn app(&self) -> Option<Part> {
+        let may = self.asked.writes && self.asked.browser_input && self.browser_on();
+        let on = |key| on(self.config, &["browserControl", key]);
+        let own = self
+            .own_ids()
+            .filter(|_| may && on("serverBrowserEnabled") && on("appPreviewEnabled"))?;
+        let says = format!("\n\n{APP_PREVIEW_GUIDANCE}");
+        Some(Part { tools: vec![("app_preview", own)], says })
+    }
+
     fn follow_ups(&self) -> Part {
         let offered = on(self.config, &["chat", "followUpSuggestions", "enabled"]);
         let tool = offered.then(|| ("suggest_follow_ups", json!({})));
@@ -591,9 +680,10 @@ impl Offer<'_> {
         if let Some(workspace) = self.asked.workspace {
             search["workspaceId"] = json!(workspace);
         }
-        let read = json!({
-            "can": { "process": true, "turns": true, "remoteThread": false, "remoteTurns": remote },
-        });
+        let thread = remote && self.asked.workspace.is_some_and(is_group_id);
+        let read = json!({ "can": {
+            "process": true, "turns": true, "remoteThread": thread, "remoteTurns": remote,
+        } });
         Part::silent(vec![("search_conversations", search), ("get_conversation", read)])
     }
 
@@ -621,8 +711,9 @@ impl Offer<'_> {
     /// The answer to `turn-tools`.
     fn answer(&self, built: &Built) -> Result<Value, String> {
         let names: Vec<&str> = built.tools.iter().map(|(tool, _)| *tool).collect();
+        let options = self.asked.place.options();
         let tool = |(name, context): &Offered| {
-            let known = definition(name, &Js::obj(Vec::new()));
+            let known = definition(name, &options);
             let known = known.ok_or_else(|| format!("{name} has no definition"))?;
             Ok(json!({
                 "name": name,

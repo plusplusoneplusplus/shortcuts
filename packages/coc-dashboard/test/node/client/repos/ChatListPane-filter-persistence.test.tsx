@@ -33,7 +33,6 @@ describe('appReducer – myWorkExcludedTypes', () => {
         workspaces: [],
         selectedRepoId: null,
         activeRepoSubTab: 'copilot' as const,
-        reposSidebarCollapsed: false,
         selectedWorkflowName: null,
         selectedWorkflowRunProcessId: null,
         selectedSkillTemplateId: null,

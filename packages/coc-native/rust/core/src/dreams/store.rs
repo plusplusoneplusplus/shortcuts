@@ -20,31 +20,12 @@ use super::{
     strict_equal, string, truthy,
 };
 use crate::repo_files::locale_compare;
-use crate::sqlite::{self, Database, Parameters, Value};
+use crate::sqlite::{self, Database};
+use crate::store::documents::Documents;
 use crate::transcripts::json::Json;
 
 /// The documents collection holding the dream lists.
 pub const DREAMS_COLLECTION: &str = "dreams";
-
-/// `CREATE TABLE` of the shared `documents` table, as coc's
-/// `DocumentCollection` writes it.
-const CREATE_DOCUMENTS_TABLE: &str = "
-    CREATE TABLE IF NOT EXISTS documents (
-        collection TEXT NOT NULL,
-        workspace_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (collection, workspace_id, id)
-    )
-";
-
-const SELECT_DOCUMENT: &str =
-    "SELECT json FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?";
-const UPSERT_DOCUMENT: &str = "
-            INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at
-        ";
 
 /// A failed dream store operation.
 #[derive(Debug)]
@@ -265,26 +246,18 @@ fn one_of(value: Option<&Json>, allowed: &[&str], message: &str) -> DreamResult<
 /// The dream lists on one shared database.
 #[derive(Clone)]
 pub struct DreamStore {
-    database: Database,
+    documents: Documents,
 }
 
 impl DreamStore {
     /// Creates the `documents` table when it is missing.
     pub fn new(database: Database) -> DreamResult<Self> {
-        database.exec(CREATE_DOCUMENTS_TABLE)?;
-        Ok(Self { database })
+        Ok(Self { documents: Documents::new(database, DREAMS_COLLECTION)? })
     }
 
     fn read_list(&self, workspace_id: &str, id: &str) -> DreamResult<Vec<Json>> {
-        let row = self.database.prepare(SELECT_DOCUMENT).get(&Parameters::Positional(vec![
-            Value::Text(DREAMS_COLLECTION.into()),
-            Value::Text(workspace_id.into()),
-            Value::Text(id.into()),
-        ]))?;
-        let Some(Value::Text(json)) = row.as_ref().and_then(|r| r.get("json")) else {
-            return Ok(Vec::new());
-        };
-        match Json::parse(json) {
+        let Some(json) = self.documents.get(workspace_id, id)? else { return Ok(Vec::new()) };
+        match Json::parse(&json) {
             Some(Json::Arr(items)) => Ok(items),
             Some(Json::Null) => Ok(Vec::new()),
             Some(_) => {
@@ -303,18 +276,12 @@ impl DreamStore {
         items: Vec<Json>,
         now_ms: i64,
     ) -> DreamResult<()> {
-        self.database.prepare(UPSERT_DOCUMENT).run(&Parameters::Positional(vec![
-            Value::Text(DREAMS_COLLECTION.into()),
-            Value::Text(workspace_id.into()),
-            Value::Text(id.into()),
-            Value::Text(Json::Arr(items).stringify()),
-            Value::Integer(now_ms),
-        ]))?;
-        Ok(())
+        let json = Json::Arr(items).stringify();
+        Ok(self.documents.put(workspace_id, id, &json, now_ms)?)
     }
 
     fn atomically<T>(&self, operation: impl FnOnce() -> DreamResult<T>) -> DreamResult<T> {
-        self.database.transaction_with(operation)?
+        self.documents.transaction_with(operation)?
     }
 
     fn mint_id(clock: &mut dyn DreamClock, prefix: &str, items: &[Json]) -> String {

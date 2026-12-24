@@ -101,6 +101,20 @@ fn pages_history_newest_first_and_keeps_the_question_with_its_answer() {
 }
 
 #[test]
+fn history_never_tells_of_a_deleted_turn() {
+    let database = open();
+    seed(&database, "p1", 4);
+    for turn in [0, 3] {
+        process::set_turn_deleted(&database, "p1", turn, Some("now")).unwrap();
+    }
+    let page =
+        process::get_process_history(&database, "p1", None, 2, None, false).unwrap().unwrap();
+    assert_eq!(turn_indexes(&page.turns), vec![1, 2], "a deleted turn takes no place on a page");
+    assert_eq!(page.total_turns, 2);
+    assert!(!page.has_more, "only a deleted turn is older");
+}
+
+#[test]
 fn light_history_leaves_out_the_result_and_full_prompt() {
     let database = open();
     let mut row = process_row("p1", "ws", "completed", "2026-01-01T00:00:00.000Z");

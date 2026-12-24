@@ -25,9 +25,7 @@ export interface AdminResolvedConfig {
   parallel?: number;
   timeout?: number | null;
   output?: AdminOutputFormat;
-  showReportIntent?: boolean;
   toolCompactness?: 0 | 1 | 2 | 3;
-  taskCardDensity?: 'compact' | 'dense';
   groupSingleLineMessages?: boolean;
   chat?: {
     followUpSuggestions?: {
@@ -76,8 +74,6 @@ export interface AdminResolvedConfig {
     gitCommitLookup?: boolean;
     diffFilePicker?: boolean;
     chatPad?: boolean;
-    commitChatLens?: boolean;
-    commitChatLensDormantMode?: 'ghost' | 'pill';
     autoAgentProviderRouting?: boolean;
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
@@ -123,9 +119,7 @@ export interface AdminConfigUpdate {
   parallel?: number;
   timeout?: number | null;
   output?: AdminOutputFormat | string;
-  showReportIntent?: boolean;
   toolCompactness?: 0 | 1 | 2 | 3;
-  taskCardDensity?: 'compact' | 'dense';
   groupSingleLineMessages?: boolean;
   'chat.followUpSuggestions.enabled'?: boolean;
   'chat.followUpSuggestions.count'?: number;
@@ -150,8 +144,6 @@ export interface AdminConfigUpdate {
   defaultProvider?: AdminDefaultProvider;
   'agentProviderRouting.auto'?: AdminAutoProviderRoutingConfig;
   'features.chatPad'?: boolean;
-  'features.commitChatLens'?: boolean;
-  'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
   'features.autoAgentProviderRouting'?: boolean;
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
@@ -182,6 +174,7 @@ export interface RuntimeDashboardConfig {
     browserHumanTakeoverEnabled?: boolean;
     serverBrowserEnabled?: boolean;
     browserShareSignInEnabled?: boolean;
+    browserAppPreviewEnabled?: boolean;
     mcpOauthEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;
@@ -191,8 +184,6 @@ export interface RuntimeDashboardConfig {
     gitCommitLookupEnabled: boolean;
     /** Chat Pad sticky note (`features.chatPad`), default off. */
     chatPadEnabled: boolean;
-    commitChatLensEnabled: boolean;
-    commitChatLensDormantMode: 'ghost' | 'pill';
     effortLevelsEnabled: boolean;
     /** Ask-mode dangerous shell command approval gate (feature flag, default off). */
     dangerousCommandGuardEnabled: boolean;

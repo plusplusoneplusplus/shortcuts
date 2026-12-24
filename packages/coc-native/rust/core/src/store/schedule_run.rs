@@ -161,6 +161,18 @@ pub fn load_runs(
     Ok(rows.iter().map(from_row).collect())
 }
 
+/// The runs that are still going, or were when their server stopped, started
+/// before `time`; oldest first.
+pub fn load_running_before(database: &Database, time: &str) -> Result<Vec<ScheduleRunRow>> {
+    let rows = database
+        .prepare(
+            "SELECT * FROM schedule_runs WHERE status = 'running' AND started_at < ? \
+             ORDER BY started_at",
+        )
+        .all(&positional(vec![text(time)]))?;
+    Ok(rows.iter().map(from_row).collect())
+}
+
 /// Keep a repository's newest `max_runs` runs: running and missed runs always
 /// stay and count toward the limit; the oldest completed and failed runs go.
 pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<()> {

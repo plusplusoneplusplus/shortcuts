@@ -10,7 +10,6 @@
 //! subscriptions; it passes the few fields a decision reads and applies the
 //! answer to its own records.
 
-pub mod chats;
 pub mod feed;
 pub mod mcp;
 pub mod notifications;
@@ -18,6 +17,8 @@ pub mod remote_repos;
 pub mod search;
 pub mod threads;
 pub mod usage;
+
+pub use crate::store::project_chats as chats;
 
 use crate::ralph::json::Js;
 

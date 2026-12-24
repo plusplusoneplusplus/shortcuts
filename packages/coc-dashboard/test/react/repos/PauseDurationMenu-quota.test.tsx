@@ -59,7 +59,7 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
 }));
 
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ taskCardDensity: 'normal', showReportIntent: false }),
+    useDisplaySettings: () => ({}),
     invalidateDisplaySettings: vi.fn(),
 }));
 
@@ -95,7 +95,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    isCommitChatLensEnabled: () => false,
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({

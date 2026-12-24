@@ -462,11 +462,15 @@ pub async fn apply(args: &Js, host: &impl Host) -> ToolResult {
         let (branch, title) = (text(&record, "branch"), text(&record, "title"));
         git(host, &["fetch", "--no-tags", &text(&repo, "path"), &branch], &target).await?;
         let message = format!("Merge {branch}: {title}");
+        let head = git(host, &["rev-parse", "HEAD"], &target).await?;
         let merge = async {
             if is(&args.prop("mode"), "merge") {
                 git(host, &["merge", "--no-ff", "-m", &message, "FETCH_HEAD"], &target).await
             } else {
                 git(host, &["merge", "--squash", "FETCH_HEAD"], &target).await?;
+                if git(host, &["diff", "--cached", "--name-only"], &target).await?.is_empty() {
+                    return Ok(String::new());
+                }
                 git(host, &["commit", "-m", &title], &target).await
             }
         };
@@ -478,6 +482,10 @@ pub async fn apply(args: &Js, host: &impl Host) -> ToolResult {
             return Ok(if conflicts.is_empty() { failed(err) } else { result("conflict", vec![]) });
         }
         let commit = git(host, &["rev-parse", "HEAD"], &target).await?;
+        if commit == head {
+            // The folder had all of it already.
+            return Ok(result("no-changes", vec![]));
+        }
         Ok::<_, ToolError>(result("applied", vec![("commit", Js::Str(commit))]))
     };
     Ok(apply.await.unwrap_or_else(failed))

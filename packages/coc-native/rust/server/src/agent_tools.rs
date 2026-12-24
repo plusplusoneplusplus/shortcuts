@@ -77,6 +77,7 @@ use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
+use crate::services::linked_plans::LinkedPlans;
 use crate::transforms::Transforms;
 
 pub use browser::Browsers;
@@ -94,8 +95,8 @@ const SHARED: [&str; 4] = [
 ];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
-const END_WITH_TURN: [&str; 4] =
-    ["browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
+const END_WITH_TURN: [&str; 5] =
+    ["app_preview", "browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -174,6 +175,7 @@ struct Inner {
     machines: OnceLock<Machines>,
     canvas_extensions: OnceLock<CanvasExtensions>,
     messages: OnceLock<Messages>,
+    linked_plans: OnceLock<LinkedPlans>,
     browsers: OnceLock<Browsers>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
@@ -240,6 +242,7 @@ impl AgentTools {
             machines: OnceLock::new(),
             canvas_extensions: OnceLock::new(),
             messages: OnceLock::new(),
+            linked_plans: OnceLock::new(),
             browsers: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
@@ -266,6 +269,14 @@ impl AgentTools {
     /// Send the chats' messages with what this process owns.
     pub fn with_messages(self, messages: Messages) -> Self {
         let _ = self.0.messages.set(messages);
+        self
+    }
+
+    /// What starts linked pull requests; without it they can't be proposed.
+    pub fn with_linked_plans(self, plans: Option<LinkedPlans>) -> Self {
+        if let Some(plans) = plans {
+            let _ = self.0.linked_plans.set(plans);
+        }
         self
     }
 
@@ -452,6 +463,11 @@ impl AgentTools {
         Ok(data_dir.to_string_lossy().into_owned())
     }
 
+    fn linked_plans(&self) -> Result<&LinkedPlans, ToolError> {
+        let missing = || ToolError::new("this server can't carry linked pull requests");
+        self.0.linked_plans.get().ok_or_else(missing)
+    }
+
     fn node(&self) -> Result<&Upstream, ToolError> {
         self.0.node.get().ok_or_else(|| ToolError::new("the CoC server is still starting"))
     }
@@ -473,6 +489,13 @@ impl AgentTools {
             .await
             .map_err(|error| ToolError::new(error.to_string()))?
             .map_err(|error| ToolError::new(error.to_string()))
+    }
+
+    /// Every repo and project of this server and the registered ones, as the
+    /// tools list them.
+    pub(crate) async fn directory(&self) -> ToolResult {
+        let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
+        host.bound(&context).answer("directory.list", Vec::new()).await
     }
 
     /// The operations Node calls.
@@ -567,6 +590,11 @@ impl ServerHost<'_> {
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
         }
+        if tool == "app_preview" {
+            let browsers = self.tools.0.browsers.get();
+            let browsers = browsers.ok_or_else(|| ToolError::new("no browser runs here"))?;
+            return browsers.server.app(&context, args).await.map_err(ToolError::new);
+        }
         let extension = text(&context, "canvasExtension");
         if extension.is_some() || CANVAS_TOOLS.contains(&tool) {
             let extensions = self.tools.0.canvas_extensions.get();
@@ -581,15 +609,19 @@ impl ServerHost<'_> {
         // As the model saw the page when it made the call, however long that waits.
         let takeovers = (self.tools.0.browsers.get().filter(|_| tool == "browser"))
             .map(|browsers| browsers.desktop.takeovers(&context));
-        let host = BoundHost {
+        let host = BoundHost { takeovers, ..self.bound(&context) };
+        llm_tools::run(tool, args, &context, &host).await
+    }
+
+    fn bound<'a>(&'a self, context: &'a Js) -> BoundHost<'a> {
+        BoundHost {
             host: self,
-            takeovers,
-            chat,
-            context: &context,
+            chat: context.prop("processId").js_string(),
+            context,
+            takeovers: None,
             shown_project: Mutex::default(),
             images: Mutex::default(),
-        };
-        llm_tools::run(tool, args, &context, &host).await
+        }
     }
 
     async fn node(&self, op: &str, args: Vec<Js>) -> ToolResult {
@@ -718,7 +750,7 @@ fn recent(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
     recent_json(database, &filter).map(|json| parsed(&json))
 }
 
-fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
+pub(crate) fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
     let filter = ProcessFilter {
         workspace_id: workspace(filter),
         process_type: text(filter, "type"),

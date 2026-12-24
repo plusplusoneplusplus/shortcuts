@@ -2,10 +2,12 @@
 //! The rules are those of coc's `server/rpc/chat-service.ts`; the ones of the
 //! message itself are in core `queue_ops::message`.
 //!
-//! Node delivers it (`message-deliver`, coc's `processes/chat-message-ops.ts`):
-//! whether the message joins the running turn, waits behind it or starts the
-//! next one is decided under a lock per chat that Node's own senders share,
-//! next to the turn itself.
+//! A chat that has no running turn gets it from
+//! [`ChatDelivery::deliver`](crate::chat_delivery::ChatDelivery::deliver), when
+//! this process delivers messages (`COC_STORE_OWNER_CHAT_DELIVERY=server`).
+//! Otherwise Node does (`message-deliver`, coc's `processes/chat-message-ops.ts`):
+//! whether the message joins the running turn or waits behind it is decided
+//! under a lock per chat that all senders share, next to the turn itself.
 //!
 //! Left to Node: side notes, which it answers itself.
 
@@ -29,7 +31,9 @@ use super::chat_queue::{head, refuse, workspace_of, ChatQueue};
 use super::chat_reads::blocking;
 use super::chat_service::resolve_with;
 use super::{failed, node_query_failed, watch_messages, Answer, Code, ConnectError};
+use crate::chat_delivery::Delivered;
 use crate::chat_messages::values::{number, string, text, Read};
+use crate::queue_place::SANDBOX_PREFIX;
 use crate::json::{json_struct, struct_json};
 use crate::rpc::{query_as, query_and_wait};
 
@@ -88,9 +92,16 @@ struct Known {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Delivered {
+enum FromNode {
     Delivery(Value),
-    Refused { status: u16, message: String, code: Option<String> },
+    Refused(Refused),
+}
+
+#[derive(Deserialize)]
+struct Refused {
+    status: u16,
+    message: String,
+    code: Option<String>,
 }
 
 /// A refusal with the status and code apps know it by.
@@ -226,30 +237,75 @@ impl ChatQueue {
                 .map_err(|no| refused(no.status, no.message, no.code.map(str::to_owned)))
         })
         .await?;
-        let delivery = self.hand_over(&id, &workspace, &input).await?;
+        let delivery = self.hand_over(&id, &workspace, &req.idempotency_key, &input).await?;
         Ok(Accepted { delivery, waited })
     }
 
     /// Give a stored chat a message that is ready: `input` is coc's
-    /// `FollowUpMessageInput`, which may name what sent it (`turnSource`).
+    /// `FollowUpMessageInput`, and `key` the client's name for it.
     /// Answers the delivery: `{processId, turnIndex, delivery, …}`.
-    pub async fn hand_over(&self, id: &str, workspace: &str, input: &Js) -> Result<Js, Answer> {
+    async fn hand_over(
+        &self,
+        id: &str,
+        workspace: &str,
+        key: &str,
+        input: &Js,
+    ) -> Result<Js, Answer> {
         let what = "delivering the message";
-        let request = json!({ "chatId": id, "workspaceId": workspace, "message": input.to_json() });
+        let mut message = input.clone();
+        if let Some(delivery) = &self.delivery {
+            if let Some(refused) = self.workspace_refusal(workspace).await? {
+                return Err(self.refuse_message(input, refused).await);
+            }
+            let given = delivery.deliver(&self.reads.node, id, key, input).await;
+            match given.map_err(|error| failed(what, error))? {
+                Delivered::Taken(delivery) => return Ok(delivery),
+                Delivered::Refused(status, code, message) => {
+                    let refused = Refused { status, message, code: Some(code.to_owned()) };
+                    return Err(self.refuse_message(input, refused).await);
+                }
+                Delivered::Runs(name) => message.set("messageId", Js::Str(name)),
+            }
+        }
+        let request = json!({ "chatId": id, "workspaceId": workspace, "message": message.to_json() });
         let answer = query_and_wait(&self.reads.node, "message-deliver", &request)
             .await
             .map_err(|error| node_query_failed(what, error))?;
         match serde_json::from_value(answer).map_err(|error| failed(what, error))? {
-            Delivered::Delivery(delivery) => Ok(Js::from_value(&delivery)),
-            Delivered::Refused { status, message, code } => {
-                // Nothing took the message, so nothing needs its files.
-                let files = string(input, "imageTempDir").map(str::to_owned);
-                if let Some(dir) = files.filter(|_| status < 500) {
-                    let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
-                }
-                Err(refused(status, message, code))
-            }
+            FromNode::Delivery(delivery) => Ok(Js::from_value(&delivery)),
+            FromNode::Refused(refused) => Err(self.refuse_message(input, refused).await),
         }
+    }
+
+    /// Bring back the sandbox of a chat that was put aside, or answer why it
+    /// can't be. Only Node can.
+    async fn workspace_refusal(&self, workspace: &str) -> Read<Option<Refused>> {
+        #[derive(Deserialize)]
+        struct Prepared {
+            refused: Option<String>,
+            status: Option<u16>,
+            code: Option<String>,
+        }
+        if !workspace.starts_with(SANDBOX_PREFIX) {
+            return Ok(None);
+        }
+        let asked = json!({ "workspaceId": workspace });
+        let what = "preparing the chat's sandbox";
+        let prepared = query_and_wait(&self.reads.node, "message-prepare", &asked)
+            .await
+            .map_err(|error| node_query_failed(what, error))?;
+        let Prepared { refused, status, code } =
+            serde_json::from_value(prepared).map_err(|error| failed(what, error))?;
+        Ok(refused.map(|message| Refused { status: status.unwrap_or(500), message, code }))
+    }
+
+    /// Nothing took the message, so nothing needs its files.
+    async fn refuse_message(&self, input: &Js, no: Refused) -> Answer {
+        let files = string(input, "imageTempDir").map(str::to_owned);
+        if let Some(dir) = files.filter(|_| no.status < 500) {
+            let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
+        }
+        refused(no.status, no.message, no.code)
     }
 
     /// The user asked for more: a thread's earlier wish to be resolved when its

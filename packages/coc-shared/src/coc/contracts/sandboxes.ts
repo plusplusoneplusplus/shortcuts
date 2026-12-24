@@ -38,6 +38,8 @@ export interface SandboxOrigin {
     project?: string;
     /** The project's instructions, added to every chat in the sandbox. */
     instructions?: string;
+    /** The requesting server's machine name, for people to read; a label the host saved for that server comes first. */
+    label?: string;
 }
 
 export interface CreateSandboxRequest {

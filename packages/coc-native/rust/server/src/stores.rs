@@ -48,6 +48,7 @@ use crate::schedule_runs::ScheduleRuns;
 use crate::server_browser::ServerBrowser;
 use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
+use crate::services::linked_plans::{self, LinkedPlans};
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
@@ -139,6 +140,8 @@ pub struct Stores {
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
     pub thread_starts: Option<ThreadStarts>,
+    /// Carries linked pull requests forward; there with all it uses.
+    pub linked_plans: Option<LinkedPlans>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -158,7 +161,7 @@ impl Stores {
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
         let schedules = owned(StoreId::Schedules).then(FileStore::schedules);
         let queue = queued.map(TaskQueues::new);
-        // `check_stores` refuses this one without the others.
+        // `unmet_needs` refuses this one without the others.
         let schedule_runs = match (&chats, &schedules, &queue) {
             (Some(chats), Some(files), Some(queue)) if owned(StoreId::ScheduleRuns) => {
                 Some(ScheduleRuns::new(chats.clone(), files.clone(), queue.clone()))
@@ -203,7 +206,7 @@ impl Stores {
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
-        // `check_stores` refuses this one without the agent catalog.
+        // `unmet_needs` refuses this one without the agent catalog.
         let notes_sync =
             transforms.clone().filter(|_| owned(StoreId::NotesSync)).map(NotesSync::new);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
@@ -225,7 +228,7 @@ impl Stores {
             }
             _ => None,
         };
-        // `check_stores` refuses this one without the database.
+        // `unmet_needs` refuses this one without the database.
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
@@ -243,6 +246,19 @@ impl Stores {
                     servers: servers.clone(),
                     links: links.clone(),
                 }))
+            }
+            _ => None,
+        };
+        let linked_plans = match (&chats, &sandboxes, &thread_starts, &chat_delivery, &settings) {
+            (Some(chats), Some(sandboxes), Some(starts), Some(delivery), Some(settings)) => {
+                Some(LinkedPlans {
+                    chats: chats.clone(),
+                    sandboxes: sandboxes.clone(),
+                    starts: starts.clone(),
+                    delivery: delivery.clone(),
+                    settings: settings.clone(),
+                    every: linked_plans::EVERY,
+                })
             }
             _ => None,
         };
@@ -271,7 +287,7 @@ impl Stores {
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
-            // `check_stores` refuses this one without the settings.
+            // `unmet_needs` refuses this one without the settings.
             web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -301,6 +317,7 @@ impl Stores {
                     .with_machines(machines)
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_linked_plans(linked_plans.clone())
                     .with_browsers(browsers)
             }),
             mcp_client,
@@ -324,6 +341,7 @@ impl Stores {
             turn_after,
             thread_results,
             thread_starts,
+            linked_plans,
             messaging,
         }
     }

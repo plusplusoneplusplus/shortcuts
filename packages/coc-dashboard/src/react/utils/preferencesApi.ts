@@ -9,10 +9,6 @@ export interface GlobalPreferencePatch {
         workspace?: string;
         myWorkExcludedTypes?: string[];
     };
-    reposSidebarCollapsed?: boolean;
-    htmlEmbed?: {
-        enabled: boolean;
-    };
 }
 
 export function patchGlobalPreferences(patch: GlobalPreferencePatch): Promise<unknown> {

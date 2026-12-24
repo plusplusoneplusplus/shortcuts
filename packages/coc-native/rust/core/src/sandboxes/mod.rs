@@ -8,7 +8,7 @@
 //! the calling thread ([`run_ready`]).
 
 mod attachments;
-mod chats;
+pub(crate) mod chats;
 pub mod engine;
 mod execution_path;
 mod hosting;
@@ -27,6 +27,25 @@ use std::task::{Context, Poll, Waker};
 
 use crate::llm_tools::{Host, ToolError, ToolResult};
 use crate::ralph::json::Js;
+use crate::sandbox_manager::{git_auth_env, wants_auth_header};
+use crate::sandbox_repo_url::ParsedRepoUrl;
+
+/// The host's `git` options for clone, fetch and push: no time limit, and for
+/// `https` URLs the connected account's sign-in (`credentialHeader`).
+pub async fn network_options(repo: &ParsedRepoUrl, host: &impl Host) -> Result<Js, ToolError> {
+    let mut options = Js::obj(vec![("network", Js::Bool(true))]);
+    if wants_auth_header(&repo.url) {
+        let args = vec![Js::str(&repo.host), Js::str(&repo.url)];
+        if let Js::Str(header) = host.call("credentialHeader", args).await? {
+            if !header.is_empty() {
+                let env = git_auth_env(&repo.host, &header).into_iter();
+                options
+                    .set("env", Js::Obj(env.map(|(key, value)| (key, Js::Str(value))).collect()));
+            }
+        }
+    }
+    Ok(options)
+}
 
 /// Run the operation `op`; `ctx` holds what the server binds, such as `nowMs`.
 pub async fn run(op: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {

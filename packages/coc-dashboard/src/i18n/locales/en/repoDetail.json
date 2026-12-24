@@ -821,5 +821,16 @@
     "fileTypeSpreadsheet": "Spreadsheet",
     "fileTypeText": "Text",
     "fileTypeVideo": "Video",
-    "fileTypeWindowsCommandScript": "Windows command script"
+    "fileTypeWindowsCommandScript": "Windows command script",
+    "app": "App",
+    "app_starting": "Starting",
+    "app_running": "Running",
+    "app_stopped": "Stopped",
+    "app_failed": "Failed",
+    "appCommand": "Command that starts the app",
+    "appCommandHelp": "Type the command that starts this app. It gets a free port in the PORT variable; write {port} where the command takes the port as an option. For an iPhone app on a Mac, write {simulator} where the command that builds, installs and launches it takes the simulator's id.",
+    "appRun": "Run",
+    "appRestart": "Restart",
+    "appOutput": "Output",
+    "appPreviewsAreTurnedOff": "The chat's server can't run apps. It needs \"Preview a chat's app\" turned on (Admin > Browser) and the browser that coc-server runs (COC_STORE_OWNER_SERVER_BROWSER=server)."
 }

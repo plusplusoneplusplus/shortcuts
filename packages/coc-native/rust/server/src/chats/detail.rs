@@ -416,10 +416,15 @@ fn counted(usage: &Js) -> TokenUsage {
     }
 }
 
+/// Whether a chat's group tag is whole (`isTaskGroupRef`).
+pub fn is_task_group(group: &Js) -> bool {
+    let set = |key: &str| string(group, key).is_some_and(|value| !js_trim(value).is_empty());
+    ["groupId", "groupType", "role", "workspaceId"].into_iter().all(set)
+}
+
 /// The group a chat was started in, when its tag is whole.
 fn task_group(group: &Js) -> Read<Option<ChatTaskGroup>> {
-    let set = |key: &str| string(group, key).is_some_and(|value| !js_trim(value).is_empty());
-    if !["groupId", "groupType", "role", "workspaceId"].into_iter().all(set) {
+    if !is_task_group(group) {
         return Ok(None);
     }
     Ok(Some(ChatTaskGroup {
