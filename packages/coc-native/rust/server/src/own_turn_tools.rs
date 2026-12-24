@@ -352,6 +352,12 @@ impl OwnTurnTools {
             ("askUser.posted", Js::Arr(questions)) => {
                 self.cards.posted(&turn.chat, &questions).await;
             }
+            ("pad.updated", pad) => {
+                if let Some(chats) = &self.stores.chats {
+                    let rows = args.get(1).cloned().unwrap_or(Js::Arr(Vec::new()));
+                    chats.live_turns().pad_updated(&turn.chat, &pad, "ai", rows);
+                }
+            }
             ("askUser.closed", open) => self.cards.show_open(&turn.chat, &list(open)),
             _ => return self.projects.answer(turn, op, &args).await,
         }
