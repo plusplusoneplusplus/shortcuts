@@ -73,7 +73,7 @@ export function ToolCallView({
     const { wsId, chatId, conversationOwnerKey, turnIndex } = useChatRenderContext();
     const outputIdentity = JSON.stringify([conversationOwnerKey, wsId, chatId, baseModel.id]);
     const [outputView, setOutputView] = useState<{
-        identity: string; command: string; availableResponseBytes?: number;
+        identity: string; output?: string; command: string; availableResponseBytes?: number;
     } | null>(null);
     // A history read cuts long output; opening the call (or its output window) reads it whole.
     const full = useFullToolOutput(toolCall, turnIndex, expanded || outputView?.identity === outputIdentity);
@@ -101,8 +101,9 @@ export function ToolCallView({
         outputReturnFocusRef.current = active instanceof HTMLElement && headerRef.current?.parentElement?.contains(active)
             ? active : headerRef.current;
         setHoverVisible(false);
-        setOutputView({ identity: outputIdentity, command: model.bashCommand, availableResponseBytes: toolCall.availableResponseBytes });
-    }, [clearTimers, outputIdentity, toolCall.availableResponseBytes, model.bashCommand]);
+        setOutputView({ identity: outputIdentity, output: typeof toolCall.result === 'string' ? model.resultText : model.error,
+            command: model.bashCommand, availableResponseBytes: toolCall.availableResponseBytes });
+    }, [clearTimers, outputIdentity, toolCall.result, toolCall.availableResponseBytes, model.resultText, model.error, model.bashCommand]);
 
     const handleHeaderMouseEnter = useCallback(() => {
         if (!hasHoverResult) return;
@@ -182,7 +183,7 @@ export function ToolCallView({
         />
     ) : null;
     const outputDialog = outputView?.identity === outputIdentity ? (
-        <ShellOutputDialog key={outputIdentity} output={typeof loadedCall.result === 'string' ? model.resultText : model.error} command={outputView.command}
+        <ShellOutputDialog key={outputIdentity} output={loadedCall !== toolCall ? (typeof loadedCall.result === 'string' ? model.resultText : model.error) : outputView.output} command={outputView.command}
             loading={full.loading} loadFailed={full.failed} onRetry={full.retry}
             availableResponseBytes={outputView.availableResponseBytes} onClose={closeOutput} returnFocusRef={outputReturnFocusRef} />
     ) : null;
