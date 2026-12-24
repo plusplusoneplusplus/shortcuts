@@ -15,7 +15,7 @@ import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { Tool } from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import { createResolveCommentTool } from '../llm-tools/resolve-comment-tool';
+import { createResolveCommentTool, servedResolveCommentTool } from '../llm-tools/resolve-comment-tool';
 import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions, OpenTurnTools, OwnTools, TurnToolsRequest } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
 import { buildChatModeDirective, prependChatModeDirective, systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
@@ -162,17 +162,9 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
         return super.openTurnTools(request);
     }
 
-    protected async buildOwnTools(_processId: string, payload: ChatPayload): Promise<OwnTools & { addressed: () => string[] }> {
-        const { tool, getResolvedIds } = createResolveCommentTool();
-        // An AI that marked none addressed them all.
-        const addressed = () => {
-            const resolved = getResolvedIds();
-            return resolved.length > 0 ? resolved : askedComments(payload);
-        };
-        return {
-            tools: [tool as Tool<unknown>], toolGuidance: '', addressed,
-            settle: () => this.markResolved(payload, addressed()),
-        };
+    /** For a turn that `coc-server` runs, which marks the comments itself. */
+    protected async buildOwnTools(): Promise<OwnTools> {
+        return { tools: [servedResolveCommentTool() as Tool<unknown>], toolGuidance: '' };
     }
 
     protected async buildModeOptions(
@@ -182,8 +174,12 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
     ): Promise<ChatModeAIOptions> {
         const processId = toQueueProcessId(task.id);
         const payload = task.payload as unknown as ChatPayload;
-        const { tools, addressed } = await this.buildOwnTools(processId, payload);
-        this.addressed.set(processId, addressed);
+        const { tool, getResolvedIds } = createResolveCommentTool();
+        // An AI that marked none addressed them all.
+        this.addressed.set(processId, () => {
+            const resolved = getResolvedIds();
+            return resolved.length > 0 ? resolved : askedComments(payload);
+        });
         const isMultiFile = !!payload.context?.resolveDiffCommentsMulti;
         // Resolve-comments is a user-facing agent session (AC-03): append the
         // admin global system prompt via the shared builder. No-op when unset,
@@ -196,7 +192,7 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
         return {
             agentMode: isMultiFile ? 'autopilot' : 'interactive',
             systemMessage,
-            tools,
+            tools: [tool as Tool<unknown>],
             effectivePrompt: isMultiFile
                 ? prompt
                 : prependChatModeDirective(prompt, buildChatModeDirective({ mode: 'ask' })),

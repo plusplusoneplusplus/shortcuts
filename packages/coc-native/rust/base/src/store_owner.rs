@@ -6,7 +6,7 @@
 //! `rust/server/src/internal.rs` and `src/internal-channel.ts`). Moving a store
 //! to `server` is a per-store switch, read once per process from the
 //! environment: `COC_STORE_OWNER_<ID>=server|node`, `<ID>` being the store id
-//! upper-cased (`COC_STORE_OWNER_NOTES_INDEX`). The front's Node child
+//! upper-cased (`COC_STORE_OWNER_COMMENTS`). The front's Node child
 //! inherits its environment, so both processes read the same owners.
 //!
 //! Unset or empty means `node`; any other value than `node` or `server` is a
@@ -54,8 +54,6 @@ impl fmt::Display for StoreOwner {
 /// The stores that have an owner switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StoreId {
-    /// The in-memory Notes content index (`buildNotesIndex`).
-    NotesIndex,
     /// Web page comments under the data dir (`PageCommentStore`). Task, diff
     /// and note comments are elsewhere (task and diff ones in `Sqlite`).
     Comments,
@@ -80,6 +78,12 @@ pub enum StoreId {
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
+    /// The ports phones come in through and the gate that checks them
+    /// (`rust/server/src/phone_ports.rs`), with `tailnet.json` and `tunnel-phone.json`.
+    PhonePorts,
+    /// The dashboard's page, scripts and other files, and the icon
+    /// (`rust/server/src/web_pages.rs`). Any process reads the files.
+    WebPages,
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
@@ -162,8 +166,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 37] = [
-        StoreId::NotesIndex,
+    pub const ALL: [StoreId; 38] = [
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
@@ -172,6 +175,8 @@ impl StoreId {
         StoreId::TeamsConnection,
         StoreId::Whatsapp,
         StoreId::Pairings,
+        StoreId::PhonePorts,
+        StoreId::WebPages,
         StoreId::Voice,
         StoreId::Sandboxes,
         StoreId::Terminals,
@@ -205,7 +210,6 @@ impl StoreId {
     /// The id used in the environment, the TS API and channel paths.
     pub fn as_str(self) -> &'static str {
         match self {
-            StoreId::NotesIndex => "notes_index",
             StoreId::Comments => "comments",
             StoreId::Schedules => "schedules",
             StoreId::Accounts => "accounts",
@@ -214,6 +218,8 @@ impl StoreId {
             StoreId::TeamsConnection => "teams_connection",
             StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
+            StoreId::PhonePorts => "phone_ports",
+            StoreId::WebPages => "web_pages",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
@@ -256,8 +262,8 @@ impl StoreId {
 }
 
 /// Whether an environment variable is one of the Rust switches
-/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*` and the two
-/// front ones). They belong to the CoC server alone: what it starts must not
+/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*`, the two
+/// front ones and `COC_SERVER_WITHOUT_NODE`). They belong to the CoC server alone: what it starts must not
 /// inherit them, or a CoC started there would run with them too (coc's
 /// `server/owner-switches.ts`).
 pub fn is_rust_switch(name: &str) -> bool {
@@ -265,7 +271,8 @@ pub fn is_rust_switch(name: &str) -> bool {
     ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"]
         .iter()
         .any(|prefix| name.starts_with(prefix))
-        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT"].contains(&name.as_str())
+        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT", "COC_SERVER_WITHOUT_NODE"]
+            .contains(&name.as_str())
 }
 
 impl fmt::Display for StoreId {
@@ -375,12 +382,12 @@ mod tests {
     #[test]
     fn reads_each_store_from_its_own_variable() {
         let o = owners(&[
-            ("COC_STORE_OWNER_NOTES_INDEX", "server"),
             ("COC_STORE_OWNER_COMMENTS", " Server "),
+            ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_STORE_OWNER_SQLITE", "node"),
         ])
         .unwrap();
-        assert_eq!(o.owner(StoreId::NotesIndex), StoreOwner::Server);
+        assert_eq!(o.owner(StoreId::Schedules), StoreOwner::Server);
         assert_eq!(o.owner(StoreId::Comments), StoreOwner::Server);
         assert_eq!(o.owner(StoreId::Sqlite), StoreOwner::Node);
         let error = o.check_node_may_open(StoreId::Comments).unwrap_err();
@@ -406,13 +413,14 @@ mod tests {
         for id in StoreId::ALL {
             assert_eq!(StoreId::parse(id.as_str()), Some(id));
         }
-        assert_eq!(StoreId::parse("NOTES_INDEX"), None);
-        assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
+        assert_eq!(StoreId::parse("COMMENTS"), None);
+        assert_eq!(StoreId::Comments.env_var(), "COC_STORE_OWNER_COMMENTS");
+        // The notes index has no switch: coc-server never read it.
+        assert_eq!(StoreId::parse("notes_index"), None);
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(
             listed,
             [
-                "notes_index",
                 "comments",
                 "schedules",
                 "accounts",
@@ -421,6 +429,8 @@ mod tests {
                 "teams_connection",
                 "whatsapp",
                 "pairings",
+                "phone_ports",
+                "web_pages",
                 "voice",
                 "sandboxes",
                 "terminals",
@@ -460,6 +470,7 @@ mod tests {
             "COC_TURN_OWNER_X",
             "coc_service_owner_y",
             "COC_SERVE_RUST_FRONT",
+            "COC_SERVER_WITHOUT_NODE",
         ] {
             assert!(is_rust_switch(name), "{name}");
         }

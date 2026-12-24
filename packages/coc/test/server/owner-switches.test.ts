@@ -15,6 +15,7 @@ const SWITCHES = {
     COC_CLI_OWNER: 'server',
     COC_SERVE_RUST_FRONT: '1',
     COC_DESKTOP_RUST_FRONT: '0',
+    COC_SERVER_WITHOUT_NODE: '1',
 };
 
 /** The environment a child started like an agent (`{ ...process.env }`) or a terminal (inherited) sees. */

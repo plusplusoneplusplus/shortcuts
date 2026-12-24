@@ -135,6 +135,74 @@ async fn reads_messages_once_the_chat_database_is_open() {
     assert!(error.message.contains("`questionId`"), "{error:?}");
 }
 
+/// A history read with a limit answers a 1 MB tool output small, in `turn` as well as in the parts;
+/// a kept tool stays whole, and one turn read without the limit gives the whole output back.
+#[tokio::test]
+async fn cuts_tool_output_in_turns_and_parts_when_asked() {
+    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    let registry = front(&stores);
+    let data = tempfile::tempdir().unwrap();
+    stores.channel().get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() }))
+        .await
+        .unwrap();
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let time = |second: u32| format!("2026-01-01T00:00:{second:02}.000Z");
+    let big = "line of shell output\n".repeat(50_000);
+    let call = |id: &str, name: &str| {
+        json!({
+            "id": id, "name": name, "status": "completed", "startTime": time(2),
+            "args": { "command": "cat big.log" }, "result": big,
+        })
+    };
+    let turns = json!([
+        { "role": "user", "content": "Go", "timestamp": time(1), "turnIndex": 0, "timeline": [] },
+        { "role": "assistant", "content": "Done", "timestamp": time(4), "turnIndex": 1,
+          "toolCalls": [call("a", "Bash"), call("b", "task_complete")], "timeline": [
+            { "type": "tool-complete", "timestamp": time(2), "toolCall": call("a", "Bash") },
+            { "type": "tool-complete", "timestamp": time(3), "toolCall": call("b", "task_complete") },
+        ] },
+    ]);
+    let chat = json!({
+        "id": "big", "type": "chat", "promptPreview": "Go", "fullPrompt": "Go", "status": "completed",
+        "startTime": time(0), "metadata": { "workspaceId": "w" },
+    });
+    insert_process_json(&node_side, &chat.to_string(), &turns.to_string()).unwrap();
+
+    let read = |extra: Value| {
+        let mut request =
+            json!({ "chatId": "big", "workspaceId": "w", "view": "MESSAGE_VIEW_FULL" });
+        request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        messages(&registry, request)
+    };
+    let cap = 16 * 1024;
+    let cut = read(json!({
+        "toolOutputMaxBytes": cap, "keepToolNames": ["task_complete"], "omitAttachmentData": true,
+    }))
+    .await;
+    let reply = &cut["messages"][1];
+    let results = |calls: &Value| -> Vec<usize> {
+        calls.as_array().unwrap().iter().map(|c| c["result"].as_str().unwrap().len()).collect()
+    };
+    assert_eq!(results(&reply["turn"]["toolCalls"]), [cap, big.len()]);
+    let timeline = reply["turn"]["timeline"].as_array().unwrap();
+    let in_timeline: Vec<usize> =
+        timeline.iter().map(|e| e["tool"]["call"]["result"].as_str().unwrap().len()).collect();
+    assert_eq!(in_timeline, [cap, big.len()]);
+    let parts = reply["parts"].as_array().unwrap();
+    let outputs: Vec<usize> =
+        parts.iter().filter_map(|p| p["toolCall"]["output"].as_str()).map(str::len).collect();
+    assert_eq!(outputs, [cap, big.len()]);
+    assert_eq!(reply["turn"]["toolCalls"][0]["args"]["command"], "cat big.log");
+
+    let whole = read(json!({ "pageSize": 1, "pageToken": "2" })).await;
+    // A page that starts with a reply also holds the prompt before it, as in Node; the caller picks by turn index.
+    let messages = whole["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    let reply = messages.iter().find(|m| m["turn"]["turnIndex"] == 1).unwrap();
+    assert_eq!(results(&reply["turn"]["toolCalls"]), [big.len(), big.len()]);
+}
+
 #[tokio::test]
 async fn reads_chats_with_the_part_node_knows() {
     let data = tempfile::tempdir().unwrap();

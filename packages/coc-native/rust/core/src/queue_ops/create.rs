@@ -25,7 +25,7 @@ use crate::shared_reference::is_style;
 
 const TYPES: [&str; 5] = ["chat", "run-workflow", "run-script", "dream-run", "custom"];
 pub const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
-pub(super) const EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+pub const EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 const DISPLAY_NAME: usize = 60;
 const AUTO_IS_OFF: &str = "Auto provider routing requires features.autoAgentProviderRouting: true.";
 

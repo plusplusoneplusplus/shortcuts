@@ -125,6 +125,7 @@ import { createCocClient, createCocTransport, ProjectService } from '@pluspluson
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
+import { frontThreadStarts } from '../sandboxes/front-thread-starts';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
@@ -184,6 +185,7 @@ import type { createAutoCompactionOrigins } from '../messaging/auto-compaction-o
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
 import { createTeamsIc3OwnCommandsRuntime } from '../messaging/teams-ic3-own-commands-runtime';
+import { resolveTeamsReactionDispatcher } from '../messaging/teams-reaction-dispatcher';
 import { createTeamsReactionLaunch } from '../messaging/teams-reaction-launch';
 import { createTeamsReactionExecution } from '../messaging/teams-reaction-execution';
 import { createTeamsReactionRuntime } from '../messaging/teams-reaction-runtime';
@@ -1098,16 +1100,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, decisionService,
         launch: launchTeamsOwnCommand,
     }) : undefined;
-    const teamsReactions = opts.runtimeConfigService && (() => {
+    const reactionConfig = () => opts.runtimeConfigService?.config ?? {};
+    const launchTeamsReaction = createTeamsReactionLaunch({
+        bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
+        getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
+        getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
+    }, dataDir, reactionConfig);
+    const teamsReactions = opts.runtimeConfigService && !frontMessaging ? (() => {
         const config = opts.runtimeConfigService!;
-        const execution = createTeamsReactionExecution({
-            queue: queueFacade,
-            launch: createTeamsReactionLaunch({
-                bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
-                getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
-                getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
-            }, dataDir, () => config.config),
-        });
+        const execution = createTeamsReactionExecution({ queue: queueFacade, launch: launchTeamsReaction });
         const runtime = createTeamsReactionRuntime({
             config, teams: teamsMessagingManager, store, dataDir, execution, decisionService,
             onResult: async (job, source, signal) => {
@@ -1126,7 +1127,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 return disposal ??= runtime.dispose().finally(() => execution.dispose());
             },
         };
-    })();
+    })() : undefined;
     const { manager: whatsappMessagingManager, ops: whatsappMessagingOps } = createWhatsAppMessaging({ dataDir });
     const enqueueWhatsAppChat: EnqueueWhatsAppChat = async ({ workspaceId, text, mode, processId, taskId, botControl, images }, admissionHeld = false) => {
         const followUp = processId !== toQueueProcessId(taskId);
@@ -1193,7 +1194,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 found: async () => !!bridge.getTask(taskId) || !!await store.getProcess(toQueueProcessId(taskId)),
                 queue: async () => {
                     await prepareEnqueueTask(input);
-                    await enqueueViaBridge(input, bridge, queueGlobalState, globalWorkspaceRootPath, store);
+                    await queueOps.add(input);
                 },
             });
             return toQueueProcessId(taskId);
@@ -1204,7 +1205,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             distro: sandboxesConfig()?.wslDistro,
             location: sandboxesConfig()?.location,
         }));
+        // Set when coc-server starts the sandbox threads, here and for other servers.
+        const threadStarts = frontThreadStarts();
         const sandboxService = new SandboxService({
+            starts: threadStarts,
             dataDir,
             store,
             // A sandbox hosted for another server signals it (peers/sandbox-changes.ts).
@@ -1277,16 +1281,17 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         // Other servers start their project threads here over the event channel.
-        if (opts.peerChannel) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
+        if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
         sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, peers: opts.peerChannel, localClient: () => localSandboxClient });
+        sendToConversationRuntime.localServerName = opts.hostname || 'This computer';
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             peers: opts.peerChannel,
             localStatus: () => sandboxService.status({ forThisServer: true }),
-            localName: () => opts.hostname || 'This computer',
+            localName: () => sendToConversationRuntime.localServerName!,
         });
         // After recovery, record PRs that sandbox chats opened before PRs were
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
@@ -1362,6 +1367,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
+            starts: threadStarts,
             peerThreads: peerChannel ? {
                 start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
             } : undefined,
@@ -1561,14 +1567,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             messagingFront: frontMessaging?.front({
                 controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
-                launchTeamsOwnCommand,
+                launchTeamsOwnCommand, launchTeamsReaction,
+                teamsReactionDispatcher: () => resolveTeamsReactionDispatcher(store, dataDir, reactionConfig(), new AbortController().signal),
             }),
             messagingConnections: {
                 teams: teamsMessagingOps,
                 whatsapp: whatsappMessagingOps,
                 teamsIc3OwnCommandsStatus: frontMessaging ? () => frontMessaging.ownCommandsStatus()
                     : teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
-                teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
+                teamsReactionsStatus: frontMessaging ? () => frontMessaging.reactionsStatus()
+                    : teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
             compactFromMessaging,
             workspaceDirectory,

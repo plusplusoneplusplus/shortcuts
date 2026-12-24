@@ -39,10 +39,10 @@ use super::chat_send::Sends;
 use super::cli_sessions;
 use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
-use crate::chat_messages::values::{is_true, text};
+use crate::chat_messages::values::{is_true, object, text};
 use crate::chat_messages::{
-    add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
-    whole_turn, Chat, Read,
+    add_file_edits, has_strayed_steer, limit_outputs, limit_turn_outputs, number_attachments,
+    pinned_at, turn_index, whole_turn, Chat, Read,
 };
 use crate::internal;
 use crate::services::ServiceContext;
@@ -265,6 +265,24 @@ impl History {
                 _ => {}
             }
         }
+        let pending = object(&history.process, "metadata")
+            .is_some_and(|metadata| is_true(metadata, "initialTurnPending"));
+        if pending && history.total == 0 {
+            if light {
+                // Reread a bounded page with its prompt; execution may have started.
+                return Self::page(database, chat, workspace.unwrap_or(""), limit, before, false);
+            }
+            history.total = 1;
+            if before.is_none_or(|before| before > 0) {
+                history.turns.push(Js::obj(vec![
+                    ("role", Js::str("user")),
+                    ("content", history.process.prop("fullPrompt")),
+                    ("timestamp", history.process.prop("startTime")),
+                    ("turnIndex", Js::Num(0.0)),
+                    ("timeline", Js::Arr(vec![])),
+                ]));
+            }
+        }
         Ok(Some(history))
     }
 
@@ -413,8 +431,17 @@ fn pinned_messages(
     Ok(ListMessagesResponse { messages, ..Default::default() })
 }
 
+/// A message of a FULL read as the caller capped it: its parts and its whole
+/// turn, and without attachment bytes when asked.
 fn limited(mut message: Message, req: &ListMessagesRequest) -> Message {
-    limit_outputs(&mut message, req.tool_output_max_bytes, &[]);
+    let (max, keep) = (req.tool_output_max_bytes, &req.keep_tool_names);
+    limit_outputs(&mut message, max, keep);
+    if let Some(turn) = &mut message.turn {
+        limit_turn_outputs(turn, max, keep);
+    }
+    if req.omit_attachment_data {
+        number_attachments(&mut message, true);
+    }
     message
 }
 

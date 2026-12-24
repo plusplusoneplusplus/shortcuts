@@ -135,9 +135,14 @@ pub(super) fn row(sandbox: &Js) -> Js {
     ])
 }
 
-/// What deleting a sandbox would cut short, from the host's close check;
-/// `undefined` when nothing.
-pub(super) fn blockers(check: &Js) -> Js {
+const DELETE_REFUSED: &str =
+    "Deleting would lose work or cut chats short (see blockers). Close it \
+    instead to keep its branch, or pass force: true to delete anyway (still refused while a chat \
+    runs).";
+
+/// `{ blockers, refused }`: what deleting a sandbox would cut short, from the
+/// host's close check; `undefined` when nothing.
+pub(super) fn delete_refusal(check: &Js) -> Js {
     let map = |key: &str, row: &dyn Fn(&Js) -> Js| -> Vec<Js> {
         items(check, key).iter().map(row).collect()
     };
@@ -160,9 +165,10 @@ pub(super) fn blockers(check: &Js) -> Js {
     if running.is_empty() && waiting.is_empty() && repos.is_empty() {
         return Js::Undef;
     }
-    Js::obj(vec![
+    let blockers = Js::obj(vec![
         ("running", Js::Arr(running)),
         ("waiting", Js::Arr(waiting)),
         ("repos", Js::Arr(repos)),
-    ])
+    ]);
+    Js::obj(vec![("blockers", blockers), ("refused", Js::str(DELETE_REFUSED))])
 }

@@ -208,7 +208,7 @@ async function admitCompaction(
     const instructions = resolveCompactionInstructions(customInstructions);
     const activeBinding = readActiveProviderSession(proc);
     const provider = activeBinding.provider as ChatProvider;
-    if (serverTurns().compacts(provider, proc.workingDirectory)) return compactInServer(store, proc, instructions);
+    if (serverTurns().compacts(provider)) return compactInServer(store, proc, instructions);
 
     // ── Persist in-progress compacting state (AC-01) ──
     // Mark the process running and record compaction metadata BEFORE the

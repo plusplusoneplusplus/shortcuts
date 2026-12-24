@@ -1203,14 +1203,21 @@ describe('ProcessMessageDeliveryService.steerNoticeOnce', () => {
 
     it('gives a message its receipt, once, and keeps it behind those that wait', async () => {
         const { store, service } = setup(running());
-        await expect(service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'result', true)).resolves.toBe(true);
+        await expect(service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'result', {})).resolves.toBe(true);
         expect(store.turns[0]).toMatchObject({ content: 'result', relayRequestId: 'r1', steered: true });
 
         const had = setup(running({ conversationTurns: [{ role: 'user', content: 'x', timestamp: new Date(), turnIndex: 0, timeline: [], relayRequestId: 'r1' } as ConversationTurn] }));
-        await expect(had.service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'result', true)).resolves.toBe(true);
+        await expect(had.service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'result', {})).resolves.toBe(true);
         const waits = setup(running({ pendingMessages: [{ id: 'm', content: 'first', createdAt: '' }] } as Partial<AIProcess>));
-        await expect(waits.service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'result', true)).resolves.toBe(false);
+        await expect(waits.service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'result', {})).resolves.toBe(false);
         for (const { steerProcess } of [had, waits]) {expect(steerProcess).not.toHaveBeenCalled();}
+    });
+
+    it('says which chat sent a message', async () => {
+        const { store, service } = setup(running());
+        const relayFrom = { processId: 'queue_lead', title: 'Lead' } as never;
+        await service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'go on', { relayFrom });
+        expect(store.turns[0]).toMatchObject({ turnSource: relayFrom });
     });
 
     it('rejects a chat outside the trigger workspace', async () => {

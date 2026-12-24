@@ -151,7 +151,7 @@ impl Run {
         lines: mpsc::UnboundedSender<Vec<Value>>,
         writes: Option<Writes>,
     ) -> Arc<Self> {
-        let win32 = cfg!(windows);
+        let win32 = cfg!(windows) && !request.prop("inWsl").truthy();
         Arc::new(Self {
             conn: Arc::downgrade(conn),
             shared,

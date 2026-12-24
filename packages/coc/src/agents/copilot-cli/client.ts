@@ -151,6 +151,11 @@ export class CopilotCliSession {
         Object.defineProperty(this, 'rpc', { value: rpcProxy((method, params) => this.request(method, params), 'session.', { sessionId }), enumerable: false });
     }
 
+    /** The CLI runs in a WSL distribution. */
+    get inWsl(): boolean {
+        return !!this.client.wsl;
+    }
+
     /**
      * A request for this session. Never starts the CLI: a session lives and
      * dies with the process it was opened on, so a late call after `stop()`

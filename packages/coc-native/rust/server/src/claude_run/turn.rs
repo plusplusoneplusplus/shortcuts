@@ -633,13 +633,14 @@ impl Turn<'_> {
         let pid = self.session.query.pid();
         let capture = tokio::task::spawn_blocking(move || capture(pid, &SystemHost));
         let (tx, rx) = oneshot::channel();
-        let out = Arc::clone(self.out);
+        let (out, query) = (Arc::clone(self.out), Arc::clone(&self.session.query));
         self.ending = Some(tokio::spawn(async move {
             let tree = capture.await;
             let _ = tx.send(());
             if let Ok(tree) = tree {
                 end_tree(tree, out).await;
             }
+            query.stop_in_wsl().await;
         }));
         let _ = tokio::time::timeout(CAPTURE_TIMEOUT, rx).await;
     }

@@ -5,7 +5,7 @@
  * COC_LLM_TOOLS_BRIDGE_PATH, the compiled `bridge.js`.
  */
 
-import { spawn, type ChildProcess } from 'child_process';
+import type { ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -15,7 +15,8 @@ import { CodexSDKService } from '../../../src/agents/codex-sdk-service';
 import { CopilotSDKService } from '../../../src/agents/copilot-sdk-service';
 import { defineTool } from '../../../src/agents/types';
 import { setWslAgentFolders } from '../../../src/agents/wsl/wsl-agent';
-import { probeWslDistro, runInWslOrThrow, wslCommand, wslHostPath, wslLinuxPath, type WslDistro } from '../../../src/agents/wsl/wsl-distro';
+import { probeWslDistro, runInWslOrThrow, wslHostPath, type WslDistro } from '../../../src/agents/wsl/wsl-distro';
+import { runningInDistro, startMockModel, type ModelCall } from './mock-model';
 
 // Vitest can't run the loader's native import().
 vi.mock('../../../src/agents/sdk-esm-loader', () => ({ dynamicImportModule: (name: string) => import(/* @vite-ignore */ name) }));
@@ -52,23 +53,12 @@ describe.skipIf(!DISTRO)('agents in a WSL distribution', () => {
         fs.rmSync(hostDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     });
 
-    /** The model API at an address WSL's own network reaches. */
-    async function mockModel(calls: Array<{ name: string; input: unknown }> = []): Promise<{ url: string; requests: () => Promise<string> }> {
-        const log = `${sandbox}/requests-${servers.length}`;
-        await inDistro('cp "$1" "$2"; : > "$3"', wslLinuxPath(DISTRO, path.join(__dirname, 'mock-model.py')), `${sandbox}/mock.py`, log);
-        const launch = wslCommand(DISTRO, ['python3', `${sandbox}/mock.py`, log, JSON.stringify(calls)], { cwd: '/' });
-        const server = spawn(launch.command, launch.args, { env: launch.env, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
-        servers.push(server);
-        const port = await new Promise<string>((resolve, reject) => {
-            server.stdout!.setEncoding('utf8').on('data', (text: string) => { const found = /port=(\d+)/.exec(text); if (found) {resolve(found[1]);} });
-            server.on('close', code => reject(new Error(`mock model ended with ${code}`)));
-        });
-        const address = (await inDistro('hostname -I')).trim().split(/\s+/)[0];
-        return { url: `http://${address}:${port}`, requests: () => inDistro('cat "$1"', log) };
-    }
-
-    /** Command lines in the distribution that match `pattern`. */
-    const running = async (pattern: string) => (await inDistro('ps -eo args | grep -E -- "$1" || true', pattern)).trim();
+    const mockModel = async (calls: ModelCall[] = []) => {
+        const model = await startMockModel(DISTRO, sandbox, calls);
+        servers.push(model.server);
+        return model;
+    };
+    const running = (pattern: string) => runningInDistro(DISTRO, pattern);
 
     it('Claude runs commands on Linux files and calls CoC\'s tools on this computer', async () => {
         const model = await mockModel([

@@ -8,6 +8,8 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig, SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ClaudeSDKService, getCodexBaseUrl, type Attachment, type ISDKService } from '../../agents';
+import { runsInWsl } from '../../agents/wsl/wsl-agent';
+import { wslCliVersion, type WslAgentProvider } from '../../agents/wsl/wsl-agent-cli';
 import { loadConfigFile } from '../../config';
 import type { FrontRegistration } from '../front-events';
 import { readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
@@ -119,6 +121,12 @@ export function turnFrontRegistration(deps: FrontTurnDeps): FrontRegistration {
                 ? orError(model(provider as ChatProvider, typeof id === 'string' ? id : undefined, own === true)) : undefined,
             /** The Claude Code CLI to run, or the `error` that stops the turn (`rust/server/src/claude_run/prepare.rs`). */
             'claude-cli': () => orError(claudeCli()),
+            /**
+             * The version of `provider`'s CLI to run in WSL for a chat in
+             * `folder`, missing when it runs on this computer (`rust/server/src/wsl_agent.rs`).
+             */
+            'wsl-agent': async ({ provider, folder }) => typeof provider === 'string' && typeof folder === 'string'
+                ? orError((async () => runsInWsl(folder) ? { version: wslCliVersion(provider as WslAgentProvider) } : {})()) : undefined,
         },
     };
 }

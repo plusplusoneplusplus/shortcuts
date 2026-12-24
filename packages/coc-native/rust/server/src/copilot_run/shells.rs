@@ -4,6 +4,8 @@
 //! Copilot runs shell commands inside its runtime, and `session.abort` does
 //! not end them. Stop therefore lists the session's own shells first and,
 //! after giving the CLI a moment, ends what is left of their process trees.
+//! A CLI in WSL ends with all it started instead ([`crate::wsl_agent`]): its
+//! process ids mean nothing on this computer.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -50,6 +52,9 @@ impl Run {
         self: &Arc<Self>,
         abort: impl Future<Output = Result<T, String>>,
     ) -> Result<T, String> {
+        if self.flag("inWsl") {
+            return abort.await;
+        }
         let shells = self.running_shells(STOP_LIST_TIMEOUT).await;
         let pids: Vec<u32> = shells.iter().map(|s| number(&s.prop("pid")) as u32).collect();
         let trees = tokio::task::spawn_blocking(move || {

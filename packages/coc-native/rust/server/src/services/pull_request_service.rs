@@ -5,8 +5,7 @@
 //! the caches, so reads and writes move together.
 //!
 //! Chats, review progress and recently opened pull requests are answered by
-//! `pull_request_state`. Every call about an Azure DevOps repo without a
-//! connected account that asks Azure DevOps stays in Node.
+//! `pull_request_state`.
 
 use std::future::Future;
 
