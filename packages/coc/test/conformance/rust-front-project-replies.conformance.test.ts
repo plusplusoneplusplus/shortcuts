@@ -6,7 +6,7 @@
  * messaging apps (`COC_STORE_OWNER_MESSAGING=server`), with none connected: Node
  * hands it the settled results while both still start. A fourth has coc-server
  * put the replies into the chats too (`COC_STORE_OWNER_CHAT_DELIVERY=server`),
- * and a fifth like it is killed a few times on the way.
+ * and others like it are killed on the way: a few times, or at a given step.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -26,7 +26,8 @@ interface Side { front: RustFront; store: SqliteProcessStore; jobs: DelegatedJob
 describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped: ${why}]` : ''}`, () => {
     let sides: Side[] = [];
 
-    async function start(owners: Record<string, string>, kills: readonly number[] = []): Promise<Side> {
+    /** `kills`: after how many ms each run is cut off, or by which query once it finds a row. */
+    async function start(owners: Record<string, string>, kills: readonly (number | string)[] = []): Promise<Side> {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-replies-')));
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
         fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ serverIdentity: '11111111-1111-4111-8111-111111111111' }));
@@ -61,9 +62,13 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         const serve = () => startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', ...owners,
         }, false, dataDir);
-        for (const ms of kills) {
+        for (const when of kills) {
             const cutOff = await serve();
-            await new Promise(resolve => setTimeout(resolve, ms));
+            if (typeof when === 'number') {await new Promise(resolve => setTimeout(resolve, when));}
+            else {
+                const step = store.getDatabase().prepare(when);
+                await vi.waitFor(() => expect(step.get()).toBeDefined(), { timeout: 60_000, interval: 1 });
+            }
             await cutOff.kill();
         }
         const front = await serve();
@@ -110,8 +115,14 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         expect(lost).toMatchObject({ terminal: { delivery: { state: 'failed' } }, told: [] });
     }, 90_000);
 
-    it('delivers each result once however often the servers are killed', async () => {
-        const side = await start({ COC_STORE_OWNER_PROJECT_REPLIES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' }, [0, 50, 100, 200, 400]);
+    // The steps of a reply: it waits in its chat, has a task, and the task starts.
+    it.each([
+        { cutOff: 'a few times', kills: [0, 50, 100, 200, 400] },
+        { cutOff: 'once a reply waits', kills: ["SELECT 1 FROM documents WHERE collection = 'chat-message-receipts'"] },
+        { cutOff: 'once a reply has its task', kills: ["SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-asks%'"] },
+        { cutOff: 'once the turn of a reply starts', kills: ["SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-asks%' AND started_at IS NOT NULL"] },
+    ])('delivers each result once when the servers are killed $cutOff', async ({ kills }) => {
+        const side = await start({ COC_STORE_OWNER_PROJECT_REPLIES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' }, kills);
         sides.push(side);
         const told = Object.fromEntries((await settled(side)).map(row => [row.id, row.told.length]));
         expect(told).toEqual({ answered: 1, failed: 1, cancelled: 1, lost: 0 });

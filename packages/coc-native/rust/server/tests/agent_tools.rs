@@ -142,6 +142,9 @@ async fn each_tool_runs_where_its_turn_registered_it() {
     assert!(again["result"]["error"].is_string(), "{again}");
     let missing = server.front.store("agent_tools/run", tap(json!({ "processId": "none" }))).await;
     assert_eq!(missing["result"]["error"], "chat none not found");
+    let forget = json!({ "tool": "browser.forget", "args": {}, "context": { "browserKey": "k" } });
+    let forgotten = server.front.store("agent_tools/run", forget).await;
+    assert!(forgotten["result"]["error"].is_null(), "{forgotten}");
     let other = json!({ "tool": "send_message", "args": {}, "context": {} });
     let other = server.front.store("agent_tools/run", other).await;
     assert_eq!(other["error"]["code"], "invalid_argument");

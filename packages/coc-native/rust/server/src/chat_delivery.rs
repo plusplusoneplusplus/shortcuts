@@ -22,8 +22,11 @@
 //!
 //! What an agent says to a chat is accepted once it is stored
 //! ([`ChatDelivery::accept`]): nobody sends it again, so this process sees to
-//! its task, after a restart too ([`ChatDelivery::start`]). Its receipt is
-//! `owed` until then.
+//! its task.
+//!
+//! A task that was cut off right after its start, before the message became
+//! the turn, does not run again. So each start gives every message that still
+//! waits in its chat its task ([`ChatDelivery::start`]), whoever sent it.
 //!
 //! What changes a chat's messages or its work does so with the chat's lock
 //! ([`ChatLocks`]). Both processes take it: Node's `ProcessOperationAdmission`
@@ -230,10 +233,12 @@ impl ChatDelivery {
         let (chat, receipt) = (message.chat.to_owned(), message.note.receipt.to_owned());
         match self.admit(node, message).await {
             Ok(Place::NoChat) => return Ok(Err(no_chat(&chat))),
-            Ok(_) => self.paid(&chat, &receipt).await,
+            Ok(_) => {}
             Err(error) => {
                 eprintln!("[coc-server] a message of chat {chat} has to wait: {error}");
-                tokio::spawn(self.clone().pay(node.clone(), chat, receipt));
+                tokio::spawn(
+                    self.clone().pay(node.clone(), Waiting { chat, receipt, wakes: true }),
+                );
             }
         }
         Ok(Ok(()))
@@ -241,54 +246,25 @@ impl ChatDelivery {
 
     /// See to the messages a restart left without a task.
     pub async fn start(self, node: Upstream) {
-        let owed = |database: &Database| {
-            let receipts = Documents::new(database.clone(), COLLECTION)?;
-            let mut owed = Vec::new();
-            for workspace in receipts.list_workspace_ids()? {
-                for (receipt, json) in receipts.list(&workspace)? {
-                    let stored = Js::parse(&json).unwrap_or(Js::Undef);
-                    if stored.prop("owed").truthy() {
-                        owed.push((stored.prop("chatId").js_string(), receipt));
-                    }
-                }
-            }
-            Ok::<_, Error>(owed)
-        };
-        match self.chats.transaction(owed).await {
-            Ok(owed) => {
-                for (chat, receipt) in owed {
-                    tokio::spawn(self.clone().pay(node.clone(), chat, receipt));
+        match self.chats.transaction(left_waiting).await {
+            Ok(left) => {
+                for message in left {
+                    tokio::spawn(self.clone().pay(node.clone(), message));
                 }
             }
             Err(error) => eprintln!("[coc-server] reading the messages of chats failed: {error}"),
         }
     }
 
-    /// Give an accepted message its task, however long that takes.
-    async fn pay(self, node: Upstream, chat: String, receipt: String) {
-        let kind = Kind::Chat { mode: None, effort: None };
+    /// Give a stored message its task, however long that takes.
+    async fn pay(self, node: Upstream, Waiting { chat, receipt, wakes }: Waiting) {
+        let kind = if wakes { Kind::Chat { mode: None, effort: None } } else { Kind::Reply };
         let note = Note { receipt: &receipt, text: "", model: None, source: Js::Undef, kind };
         let message = Message { chat: &chat, note, name: None };
         let mut wait = FIRST_RETRY;
         while self.admit(&node, &message).await.is_err() {
             tokio::time::sleep(wait).await;
             wait = (wait * 2).min(LAST_RETRY);
-        }
-        self.paid(&chat, &receipt).await;
-    }
-
-    /// The message has its task. If this can't be noted, the next start looks
-    /// again, and finds the task.
-    async fn paid(&self, chat: &str, receipt: &str) {
-        let (chat, receipt) = (chat.to_owned(), receipt.to_owned());
-        let noted = self.chats.transaction(move |database| {
-            let Some(head) = head(database, &chat)? else { return Ok(()) };
-            let json = json!({ "chatId": chat }).to_string();
-            let receipts = Documents::new(database.clone(), COLLECTION)?;
-            receipts.put(&workspace(&head), &receipt, &json, now_millis())
-        });
-        if let Err(error) = noted.await {
-            eprintln!("[coc-server] noting a message of a chat failed: {error}");
         }
     }
 
@@ -386,7 +362,7 @@ impl ChatDelivery {
             edit_pending_messages(database, &chat, PendingMessageEdit::Append(&waiting))?;
             let mut stored = json!({ "chatId": chat });
             if matches!(kind, Kind::Chat { .. }) {
-                stored["owed"] = true.into();
+                stored["wakes"] = true.into();
             }
             receipts.put(&workspace, &receipt, &stored.to_string(), now)?;
             Ok(Ok(true))
@@ -489,6 +465,38 @@ fn waiting_messages(chat: &Js) -> Vec<Js> {
         Js::Arr(messages) => messages,
         _ => Vec::new(),
     }
+}
+
+/// A message in a chat, by its receipt.
+struct Waiting {
+    chat: String,
+    receipt: String,
+    /// Whether it gets its turn in a chat that was stopped, too.
+    wakes: bool,
+}
+
+/// The messages with a receipt that wait in their chats, in the chats' order.
+fn left_waiting(database: &Database) -> Result<Vec<Waiting>, Error> {
+    let receipts = Documents::new(database.clone(), COLLECTION)?;
+    let mut chats: HashMap<String, HashMap<String, bool>> = HashMap::new();
+    for workspace in receipts.list_workspace_ids()? {
+        for (receipt, json) in receipts.list(&workspace)? {
+            let stored = Js::parse(&json).unwrap_or(Js::Undef);
+            let chat = chats.entry(stored.prop("chatId").js_string()).or_default();
+            chat.insert(receipt, stored.prop("wakes").truthy());
+        }
+    }
+    let mut left = Vec::new();
+    for (chat, receipts) in chats {
+        let Some(head) = head(database, &chat)? else { continue };
+        for message in waiting_messages(&head) {
+            let receipt = message.prop("id").js_string();
+            if let Some(&wakes) = receipts.get(&receipt) {
+                left.push(Waiting { chat: chat.clone(), receipt, wakes });
+            }
+        }
+    }
+    Ok(left)
 }
 
 fn has_task(database: &Database, id: &str) -> Result<bool, Error> {

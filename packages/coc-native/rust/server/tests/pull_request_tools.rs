@@ -19,7 +19,6 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 const GITHUB: &str = "https://github.com/acme/app.git";
-const AZURE: &str = "https://dev.azure.com/acme/web/_git/app";
 
 type Calls = Arc<Mutex<Vec<String>>>;
 
@@ -138,9 +137,6 @@ fn node(dir: &Path) -> [(&'static str, NodeAnswer); 4] {
         let request: Value = serde_json::from_str(body["request"].as_str().unwrap()).unwrap();
         let ok = match request["op"].as_str().unwrap() {
             "workspaces.list" => json!([{ "id": "ws", "rootPath": app }]),
-            // Only an Azure DevOps remote without an account is Node's.
-            "pullRequests.create" => json!({ "id": 9, "url": "from Node", "existing": false }),
-            "pullRequests.query" => json!("{\"from\":\"Node\"}"),
             "pullRequests.bind" => json!({ "originId": "o", "prId": "7", "taskId": "chat" }),
             _ => Value::Null,
         };
@@ -171,6 +167,8 @@ async fn an_agent_opens_and_looks_up_pull_requests() {
     let (url, calls) = github().await;
     // Only this test reads it.
     std::env::set_var("COC_TEST_GITHUB_API", url);
+    #[cfg(unix)]
+    let _signed_out = common::AzureCli::on_path();
     let taken = || std::mem::take(&mut *calls.lock().unwrap());
     let dir = tempfile::tempdir().unwrap();
     checkout(dir.path());
@@ -241,11 +239,15 @@ async fn an_agent_opens_and_looks_up_pull_requests() {
     assert_eq!(asked(&front), ["workspaces.list", "authRefusal.post"]);
     taken();
 
-    git(&app, &["remote", "set-url", "origin", AZURE]);
-    let azure = create(json!({ "title": "T" })).await;
-    assert_eq!(azure["url"], "from Node");
-    assert_eq!(asked(&front)[..2], ["workspaces.list", "pullRequests.create"]);
-    assert_eq!(query("ado", "acme/web/app").await, json!({ "from": "Node" }));
-    assert_eq!(asked(&front), ["pullRequests.query"]);
-    assert_eq!(taken(), Vec::<String>::new());
+    // No Azure DevOps account is connected, and the Azure CLI has none either.
+    #[cfg(unix)]
+    {
+        git(&app, &["remote", "set-url", "origin", "https://dev.azure.com/acme/web/_git/app"]);
+        let refused = create(json!({ "title": "T" })).await;
+        assert_eq!(refused["code"], "not-logged-in", "{refused}");
+        assert_eq!(asked(&front)[0], "workspaces.list");
+        assert_eq!(query("ado", "acme/web/app").await["code"], "credentials-missing");
+        assert_eq!(asked(&front), Vec::<String>::new());
+        assert_eq!(taken(), Vec::<String>::new());
+    }
 }
