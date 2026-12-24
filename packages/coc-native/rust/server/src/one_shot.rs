@@ -24,10 +24,13 @@ use crate::agent_catalog::Launch;
 use crate::claude_run::Runs;
 use crate::codex_turns::CodexTurns;
 use crate::copilot_cli::CopilotCli;
+use crate::copilot_request::configured_servers;
 use crate::copilot_run::{Run, Shared};
 
 /// How long a Copilot turn that should have ended may take to say so.
 const STUCK: Duration = Duration::from_secs(60);
+/// How long a Copilot turn may go without a sign of life.
+const IDLE: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Question {
     pub prompt: String,
@@ -35,6 +38,11 @@ pub(crate) struct Question {
     /// The chat mode it runs in; `None` for a caller that has none.
     pub mode: Option<&'static str>,
     pub limit: Duration,
+    /// It may use every tool, as nobody is there to allow one. `false` for one
+    /// that only answers.
+    pub work: bool,
+    /// Where it runs.
+    pub folder: Option<String>,
 }
 
 pub(crate) struct Reply {
@@ -74,7 +82,10 @@ impl OneShots {
             return timeout(question.limit, answer).await.unwrap_or_else(|_| Err(late()));
         }
         let cli = CopilotCli::start(launch).await?;
-        let servers = global_mcp_servers().await;
+        let servers = match question.folder.clone() {
+            Some(folder) => folder_mcp_servers(folder).await,
+            None => global_mcp_servers().await,
+        };
         // The turn ends by the limit itself, in Node's words.
         let deadline = Instant::now() + question.limit + STUCK;
         let answer = self.ask_copilot(&cli, question, servers, deadline).await;
@@ -99,9 +110,11 @@ impl OneShots {
             ("model", given(question.model.as_deref())),
             ("mode", given(question.mode)),
             ("mcpServers", mcp_servers),
-            ("timeoutMs", limit.clone()),
-            ("idleTimeoutMs", limit),
+            ("workingDirectory", given(question.folder.as_deref())),
+            ("timeoutMs", limit),
+            ("idleTimeoutMs", Js::Num(question.limit.min(IDLE).as_millis() as f64)),
         ]);
+        let allowed = if question.work { "approve-once" } else { "reject" };
         let (lines, mut told) = mpsc::unbounded_channel();
         let run = Run::new(cli.conn(), self.copilot.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
@@ -113,7 +126,7 @@ impl OneShots {
                         // Every question is for a permission.
                         Some("ask") => run.answer(
                             line["id"].as_u64().unwrap_or_default(),
-                            Ok(Js::obj(vec![("kind", Js::str("reject"))])),
+                            Ok(Js::obj(vec![("kind", Js::str(allowed))])),
                         ),
                         Some("done") => return line["result"].as_str().and_then(Js::parse),
                         _ => {}
@@ -150,6 +163,7 @@ impl OneShots {
                 "model": normalize_model(question.model.as_deref()),
                 "sandboxMode": SANDBOX_MODE,
                 "approvalPolicy": APPROVAL_POLICY,
+                "workingDirectory": question.folder,
             },
             "inputJson": json!(question.prompt).to_string(),
         });
@@ -166,6 +180,16 @@ impl OneShots {
             }
         }
         Err("Codex ended without a result".to_owned())
+    }
+}
+
+/// The MCP servers of a session in `folder`, if there are any.
+async fn folder_mcp_servers(folder: String) -> Js {
+    let home = coc_base::paths::home_dir().unwrap_or_default();
+    let servers = tokio::task::spawn_blocking(move || configured_servers(&folder, &home)).await;
+    match servers {
+        Ok(servers) if !servers.is_empty() => Js::from_value(&Value::Object(servers)),
+        _ => Js::Undef,
     }
 }
 

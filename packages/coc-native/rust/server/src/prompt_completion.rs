@@ -65,8 +65,14 @@ async fn ask_node(node: &Upstream, launch: bool) -> Result<Agent, Answer> {
 
 /// How the agent's tool starts.
 async fn launch(node: &Upstream) -> Result<Launch, String> {
+    agent(node).await.map(|(_, launch)| launch)
+}
+
+/// The agent the server runs on, and how its tool starts.
+pub(crate) async fn agent(node: &Upstream) -> Result<(String, Launch), String> {
     let agent = ask_node(node, true).await.map_err(|error| format!("{error:?}"))?;
-    agent.launch.ok_or_else(|| "Node did not say how it starts".to_owned())
+    let provider = agent.provider.ok_or("coc-server can't ask the agent this server runs on")?;
+    Ok((provider, agent.launch.ok_or("Node did not say how it starts")?))
 }
 
 /// Where a completion may come from.
@@ -286,6 +292,8 @@ impl PromptCompletion {
             mode: None,
             // Copilot's is the deadline below, which also stops the model.
             limit: if copilot { COPILOT_BACKSTOP } else { limit },
+            work: false,
+            folder: None,
         };
         let reply = if copilot {
             let deadline = Instant::now() + limit;

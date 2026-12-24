@@ -389,6 +389,8 @@ pub(crate) async fn query_model(
         model: Some(model.to_owned()).filter(|model| !model.is_empty()),
         mode: Some("interactive"),
         limit: Duration::from_millis(limit as u64),
+        work: false,
+        folder: None,
     };
     let launch = provider.launch.clone();
     let started = Instant::now();

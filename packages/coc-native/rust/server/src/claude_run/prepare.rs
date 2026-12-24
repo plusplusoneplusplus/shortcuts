@@ -310,8 +310,8 @@ fn start(
     Ok((launch, initialize.to_string()))
 }
 
-/// One question outside any chat: a new session in no folder, without CoC's
-/// tools and MCP servers.
+/// One question outside any chat: a new session, without CoC's tools and MCP
+/// servers.
 pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, String> {
     let host = Host::this();
     let plan = plan_session(&SessionInput {
@@ -320,6 +320,7 @@ pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, Str
         home_dir: host.home.to_string_lossy().into_owned(),
         temp_dir: host.temp.to_string_lossy().into_owned(),
         platform: platform(),
+        working_directory: asked.folder.clone(),
         ..SessionInput::default()
     });
     let session_id = uuid::Uuid::new_v4().to_string();
@@ -331,12 +332,13 @@ pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, Str
         "model": plan.model,
         "includePartialMessages": true,
         "permissionMode": plan.permission_mode,
+        "allowDangerouslySkipPermissions": plan.allow_dangerously_skip_permissions,
     });
     let options = options.as_object().cloned().unwrap_or_default();
     let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
     let command = (launch.command.as_str(), &launch.args[..]);
     let (launch, initialize) =
-        start(command, options, env, &launch.sdk_version, None, None, AFTER_TOOL)?;
+        start(command, options, env, &launch.sdk_version, None, asked.folder.clone(), AFTER_TOOL)?;
     Ok(Request {
         launch,
         initialize: Some(initialize),
