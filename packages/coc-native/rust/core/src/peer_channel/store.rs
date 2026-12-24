@@ -218,7 +218,7 @@ impl Store {
         if self.indexed.load(Ordering::Relaxed) {
             return Ok(true);
         }
-        let conn = self.conn.lock();
+        let mut conn = self.conn.lock();
         #[cfg(test)]
         let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
         if self.is_stopping() {
@@ -1248,13 +1248,17 @@ mod tests {
             .query_row("SELECT count(*) FROM seen WHERE seen_ms = 0", [], |row| row.get(0))
             .unwrap();
         assert_eq!(remaining, 127);
+        assert_eq!(
+            store.admit("remote", "", 0, "127").unwrap(),
+            Received::Duplicate(Some("x".repeat(512 * 1024)))
+        );
         assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
         assert_eq!(
             store.admit("remote", "", 0, "changing").unwrap(),
             Received::Duplicate(Some("first answer".into()))
         );
         store.expire(now).unwrap();
-        assert_eq!(store.admit("remote", "", 0, "0").unwrap(), Received::Run);
+        assert_eq!(store.admit("remote", "", 0, "127").unwrap(), Received::Run);
         assert_eq!(
             store.admit("remote", "", 0, "changing").unwrap(),
             Received::Duplicate(Some("first answer".into()))
