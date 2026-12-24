@@ -12,7 +12,8 @@
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
-//! ([`crate::kusto`]). The chat's timers and pull request watches are set here when
+//! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
+//! are read and changed here too. The chat's timers and pull request watches are set here when
 //! this process owns them ([`Timers`]). The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
@@ -25,6 +26,8 @@
 //!
 //! Nothing here logs what a call carries.
 
+mod documents;
+mod projects;
 mod scripts;
 mod timers;
 mod web_search;
@@ -151,6 +154,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// An MCP `CallToolResult` with one text.
 fn text_result(text: impl Into<String>, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text.into() }], "isError": is_error })
+}
+
+fn database_closed() -> ToolError {
+    ToolError::new("the chat database is not open yet")
 }
 
 fn turn_ended(tool: &str) -> Value {
@@ -361,6 +368,11 @@ impl AgentTools {
         result.unwrap_or_else(|error| text_result(error.message, true))
     }
 
+    fn data_dir(&self) -> Result<String, ToolError> {
+        let data_dir = self.0.chats.data_dir().ok_or_else(database_closed)?;
+        Ok(data_dir.to_string_lossy().into_owned())
+    }
+
     fn node(&self) -> Result<&Upstream, ToolError> {
         self.0.node.get().ok_or_else(|| ToolError::new("the CoC server is still starting"))
     }
@@ -377,8 +389,7 @@ impl AgentTools {
         &self,
         work: impl FnOnce(&Database) -> Result<T, SqliteError> + Send + 'static,
     ) -> Result<T, ToolError> {
-        let closed = || ToolError::new("the chat database is not open yet");
-        let database = self.0.chats.get().ok_or_else(closed)?;
+        let database = self.0.chats.get().ok_or_else(database_closed)?;
         tokio::task::spawn_blocking(move || work(&database))
             .await
             .map_err(|error| ToolError::new(error.to_string()))?
@@ -470,7 +481,11 @@ impl ServerHost<'_> {
             context.set("nowMs", Js::Num(now_millis() as f64));
         }
         let chat = context.prop("processId").js_string();
-        let host = BoundHost { host: self, chat, context: &context };
+        if tool == "reply_page_comment" {
+            return self.tools.reply_page_comment(args, &context).await;
+        }
+        let host =
+            BoundHost { host: self, chat, context: &context, shown_project: Mutex::default() };
         llm_tools::run(tool, args, &context, &host).await
     }
 
@@ -489,6 +504,8 @@ struct BoundHost<'a> {
     host: &'a ServerHost<'a>,
     chat: String,
     context: &'a Js,
+    /// The other project that `project_threads` was asked for.
+    shown_project: Mutex<Option<String>>,
 }
 
 async fn off_thread<T: Send + 'static>(
@@ -623,6 +640,10 @@ fn workspace_name(database: &Database, id: &str) -> Result<Js, SqliteError> {
 }
 
 impl BoundHost<'_> {
+    fn data_dir(&self) -> Result<String, ToolError> {
+        self.host.tools.data_dir()
+    }
+
     /// Runs the query for a canvas of the chat's repo and stores how it went.
     async fn run_canvas(&self, id: &str, asked: &Js) -> ToolResult {
         let refused = |reason: &str, error: Js| {
@@ -633,8 +654,7 @@ impl BoundHost<'_> {
             ]))
         };
         let tools = self.host.tools;
-        let data_dir = tools.0.chats.data_dir().unwrap_or_default();
-        let data_dir = data_dir.to_string_lossy().into_owned();
+        let data_dir = self.data_dir()?;
         let workspace = self.context.prop("workspaceId").js_string();
         let (folder, id) = (data_dir.clone(), id.to_owned());
         let record = off_thread(move || CanvasStore::new(&folder).get_canvas(&workspace, &id));
@@ -677,6 +697,12 @@ impl BoundHost<'_> {
 
     async fn answer(&self, op: &str, args: Vec<Js>) -> ToolResult {
         if let Some(answer) = self.timer_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.project_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.document_answer(op, &args).await {
             return answer;
         }
         let tools = self.host.tools;
@@ -750,7 +776,7 @@ impl BoundHost<'_> {
             }
             "tavily.apiKey" => match tools.0.chats.data_dir() {
                 Some(data_dir) => Ok(web_search::api_key(&data_dir).await),
-                None => Err(ToolError::new("the chat database is not open yet")),
+                None => Err(database_closed()),
             },
             "tavily.search" => web_search::search(self.context, &next()).await,
             "pad.set" => {
