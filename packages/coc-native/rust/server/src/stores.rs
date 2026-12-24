@@ -25,6 +25,7 @@ use crate::chat_skills::ChatSkills;
 use crate::chat_timers::ChatTimers;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::kusto::Kusto;
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
@@ -91,6 +92,8 @@ pub struct Stores {
     pub git_status: Option<RepoStatus>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
+    /// Runs the queries of the agents' tools and of Kusto canvases.
+    pub kusto: Kusto,
     pub chats: Option<ChatDatabase>,
     pub sandboxes: Option<Sandboxes>,
     /// The writes of `config.yaml` and the `preferences.json` files
@@ -133,6 +136,7 @@ impl Stores {
             }
             _ => None,
         };
+        let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
                 Some(ProjectReplies::new(chats.clone(), queue.clone()))
@@ -183,12 +187,13 @@ impl Stores {
             peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
-                AgentTools::new(chats, mcp, transforms.clone())
+                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone())
             }),
             mcp_client,
             transforms,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
+            kusto,
             chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
                 .map(ChatTimers::new),
             pr_watches: (chats.clone().filter(|_| owned(StoreId::PrWatches))).map(PrWatches::new),
