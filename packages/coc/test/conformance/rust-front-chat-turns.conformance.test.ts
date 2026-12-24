@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
@@ -757,7 +757,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 selection: { diffLineStart: 1, diffLineEnd: 1, side: 'added', startColumn: 1, endColumn: 2 },
                 context: { filePath: 'a.ts', oldRef: 'a', newRef: 'b', repositoryId: REPO },
             } });
-            const [storageKey, commentId] = JSON.parse(Buffer.from(comment!.id, 'base64url').toString()).slice(-2);
+            const { key: storageKey, commentId } = decodeCommentId(comment!.id)!;
             const id = await host.open('hello', {
                 context: { resolveDiffCommentsMulti: { files: [{ storageKey, commentIds: [commentId], filePath: 'a.ts' }], wsId: REPO, oldRef: 'a', newRef: 'b' } },
             });
