@@ -74,6 +74,7 @@ pub mod one_shot;
 pub mod own_answers;
 mod own_cards;
 mod own_changes;
+mod own_chat_edits;
 mod own_chat_ends;
 mod own_messages;
 mod own_projects;

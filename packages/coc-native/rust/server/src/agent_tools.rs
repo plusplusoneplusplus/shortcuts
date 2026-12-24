@@ -561,13 +561,17 @@ impl AgentTools {
                     })?;
                 let (args, context) =
                     (Js::from_value(&body["args"]), Js::from_value(&body["context"]));
-                let host = ServerHost { tools: &this, node_turn: None };
-                Ok(match host.run(tool, &args, context).await {
+                Ok(match this.run_shared(tool, &args, context).await {
                     Ok(value) => json!({ "ok": value.stringify() }),
                     Err(error) => json!({ "error": error.message }),
                 })
             }
         });
+    }
+
+    /// Run the operation `tool`, one of [`SHARED`], for no turn.
+    pub(crate) async fn run_shared(&self, tool: &str, args: &Js, context: Js) -> ToolResult {
+        ServerHost { tools: self, node_turn: None }.run(tool, args, context).await
     }
 }
 
