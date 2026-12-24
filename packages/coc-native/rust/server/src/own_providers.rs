@@ -18,7 +18,7 @@ use coc_native_core::agent_rules;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 
-use crate::agent_catalog::{AgentCatalog, Launch, Models};
+use crate::agent_catalog::{AgentCatalog, Asked, Launch, Models, Quota};
 use crate::chat_database::ChatDatabase;
 use crate::claude_run::proxy_env;
 use crate::codex_provider::find_codex;
@@ -74,6 +74,20 @@ impl OwnProviders {
         // Why a tool does not start is the turn's to report.
         let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
         Ok(self.catalog.models(provider, &launch).await)
+    }
+
+    /// How much of the enabled providers' plans is used, read now.
+    pub async fn usage(&self) -> Result<Quota, String> {
+        let mut asked = Vec::new();
+        for id in ["copilot", "codex", "claude"] {
+            if self.enabled(id)? {
+                let launch = self.launch(id)?;
+                let launch =
+                    launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+                asked.push(Asked { id: id.to_owned(), enabled: true, launch });
+            }
+        }
+        self.catalog.fresh_quota(asked).await
     }
 
     /// `claude-cli`: the Claude Code to start, or the `error` that stops the turn.
