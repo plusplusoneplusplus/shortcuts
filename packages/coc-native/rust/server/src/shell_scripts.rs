@@ -28,6 +28,8 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::agent_git;
+use crate::chat_database::ChatDatabase;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 
 const AREA: &str = "shell_scripts";
@@ -51,6 +53,8 @@ pub struct ShellScripts(Arc<Inner>);
 
 #[derive(Default)]
 struct Inner {
+    /// Says where the data folder is, for the accounts Git uses.
+    chats: Option<ChatDatabase>,
     /// What stops those Node asked for, by its id.
     stops: Mutex<HashMap<String, CancellationToken>>,
     closing: CancellationToken,
@@ -73,6 +77,10 @@ struct Stop {
 }
 
 impl ShellScripts {
+    pub fn new(chats: Option<ChatDatabase>) -> Self {
+        Self(Arc::new(Inner { chats, ..Default::default() }))
+    }
+
     fn stops(&self) -> MutexGuard<'_, HashMap<String, CancellationToken>> {
         self.0.stops.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -126,6 +134,9 @@ impl ShellScripts {
         }
         for (name, _) in std::env::vars_os().filter(|(name, _)| is_switch(name)) {
             command.env_remove(name);
+        }
+        if let Some(data_dir) = self.0.chats.as_ref().and_then(ChatDatabase::data_dir) {
+            command.envs(agent_git::env(&data_dir));
         }
         let mut child = tokio::process::Command::from(command)
             .spawn()

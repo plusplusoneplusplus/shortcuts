@@ -32,7 +32,7 @@ use coc_native_core::cron::{next_cron_time, resolve_time_zone};
 use coc_native_core::preferences::{read_repo_preferences, resolve_default_model, ToolPolicy};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::fire::{
-    chat_can_continue, ralph_reason_failed, summarize, FireRateLimiter,
+    chat_can_continue, ralph_reason_failed, summarize, verify_api_token, FireRateLimiter,
 };
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::schedules::repo_event_store::RepoEventStore;
@@ -525,8 +525,7 @@ impl ScheduleRuns {
         schedule: &str,
         text: &str,
     ) -> Result<Option<String>, String> {
-        // Node may not have named the workspace yet.
-        self.state().workspaces.entry(workspace.to_owned()).or_insert(root);
+        self.know(workspace, root);
         let key = Key { workspace: workspace.to_owned(), schedule: schedule.to_owned() };
         let mut what = Js::obj(vec![("trigger", Js::str("manual"))]);
         if !text.is_empty() {
@@ -537,6 +536,40 @@ impl ScheduleRuns {
         let Some(run) = fired["run"]["id"].as_str() else { return Ok(None) };
         let _ = ended.await;
         Ok(Some(run.to_owned()))
+    }
+
+    /// Whether `token` is that of the schedule's API trigger.
+    pub async fn token_fits(
+        &self,
+        workspace: &str,
+        root: Option<String>,
+        schedule: &str,
+        token: &str,
+    ) -> Result<bool, String> {
+        self.know(workspace, root);
+        let key = Key { workspace: workspace.to_owned(), schedule: schedule.to_owned() };
+        let schedule = self.schedule(&key).await?;
+        Ok(schedule.is_some_and(|own| verify_api_token(&own.prop("api"), &Js::str(token))))
+    }
+
+    /// Fire a schedule for a caller that has its token, with `text` from there.
+    pub async fn fire_from_outside(
+        &self,
+        workspace: &str,
+        schedule: &str,
+        text: Js,
+    ) -> Result<Value, String> {
+        let key = Key { workspace: workspace.to_owned(), schedule: schedule.to_owned() };
+        let mut what = Js::obj(vec![("trigger", Js::str("api"))]);
+        if !matches!(text, Js::Undef) {
+            what.set("text", text);
+        }
+        self.fire(key, Fire { what, over: None }).await
+    }
+
+    /// Note a workspace's folder, which Node may not have named yet.
+    fn know(&self, workspace: &str, root: Option<String>) {
+        self.state().workspaces.entry(workspace.to_owned()).or_insert(root);
     }
 
     /// Fire a schedule for a repo event: `what` is `{text, summary, event}`.

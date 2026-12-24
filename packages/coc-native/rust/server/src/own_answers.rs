@@ -1,7 +1,8 @@
 //! The questions of this process that it answers itself when no Node server
 //! runs (`without_node`): where the data and the repos are, what the settings
-//! page needs to know, and what this server is. Node's words for them are in
-//! coc's `server/preferences/front-registration.ts`,
+//! page needs to know, which connected account a repo uses, and what this server
+//! is. Node's words for them are in
+//! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`.
 //!
@@ -9,7 +10,7 @@
 //! form this process asks them in is answered: for the rest a client asks,
 //! their service has handlers of its own.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
@@ -18,12 +19,15 @@ use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
 use coc_base::logging::hostname;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::count_processes;
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
 
+use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
+use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::{Answer, Handler, Registry};
@@ -49,6 +53,7 @@ pub struct OwnAnswers {
     /// This program's file.
     program: String,
     build: Build,
+    git_roots: Option<GitRoots>,
 }
 
 impl OwnAnswers {
@@ -67,6 +72,8 @@ impl OwnAnswers {
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             build: Build::read(dist)?,
             calls: calls(&stores, &data_dir),
+            git_roots: (stores.chats.clone())
+                .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             stores,
             served,
             data_dir,
@@ -88,8 +95,55 @@ impl OwnAnswers {
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
                 json!({ "dataDir": self.data_dir, "repos": repos })
             }),
+            "account-context" => self.account(body["root"].as_str().unwrap_or_default()).await,
+            "github-token-store" => self.token_store().map(|scope| json!(scope)),
+            "github-repos" => {
+                let host = body["host"].as_str().unwrap_or_default().to_owned();
+                self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
+            }
             _ => return None,
         })
+    }
+
+    /// Hear the event `name`; false when only Node can do all it asks for.
+    pub async fn hear(&self, name: &str) -> bool {
+        let accounts = name == "accounts-changed";
+        if accounts || ["repo-changed", "project-changed"].contains(&name) {
+            self.refresh_git_roots().await;
+        }
+        accounts
+    }
+
+    /// Tell Git's credential helper which repo each folder is.
+    pub async fn refresh_git_roots(&self) {
+        if let Some(roots) = &self.git_roots {
+            roots.refresh().await;
+        }
+    }
+
+    /// Which connected account the folder `root` uses.
+    async fn account(&self, root: &str) -> Result<Value, String> {
+        let (data_dir, root) = (PathBuf::from(&self.data_dir), root.to_owned());
+        let of = data_dir.clone();
+        let context = self.read(move |database| account_context(database, &of, &root)).await?;
+        Ok(json!(AccountScope { data_dir, token_store: self.token_store()?, context }))
+    }
+
+    fn token_store(&self) -> Result<TokenStoreScope, String> {
+        TokenStoreScope::of(Path::new(&self.data_dir))
+            .map_err(|error| format!("cannot open where the GitHub tokens are: {error}"))
+    }
+
+    /// `work` on the chat database, away from the runtime's threads.
+    async fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Database) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let database = self.stores.chats.as_ref().and_then(ChatDatabase::get);
+        let database = database.ok_or("the repos are in the chat database")?;
+        tokio::task::spawn_blocking(move || work(&database))
+            .await
+            .map_err(|error| error.to_string())?
     }
 
     /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).

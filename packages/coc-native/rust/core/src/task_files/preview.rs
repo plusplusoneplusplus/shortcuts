@@ -27,7 +27,8 @@ const MAX_DIR_ENTRIES: usize = 30;
 const DEFAULT_LINES: usize = 20;
 const MAX_LINES: usize = 500;
 const HTML_TYPES: [&str; 2] = [".html", ".htm"];
-const IMAGE_TYPES: [(&str, &str); 8] = [
+/// The images that are shown, by extension.
+pub const IMAGE_TYPES: [(&str, &str); 8] = [
     (".svg", "image/svg+xml"),
     (".png", "image/png"),
     (".jpg", "image/jpeg"),
