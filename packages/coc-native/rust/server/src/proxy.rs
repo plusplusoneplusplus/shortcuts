@@ -209,8 +209,9 @@ async fn handle(
         let Some(body) = read_local(body).await else {
             return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
         };
+        let path = parts.uri.path().to_owned();
         let query = parts.uri.query().map(str::to_owned);
-        let call = services::HttpCall { query, headers: parts.headers.clone(), body };
+        let call = services::HttpCall { path, query, headers: parts.headers.clone(), body };
         let mut res = handler(call).await;
         services::add_http_cors(res.headers_mut(), &parts.headers);
         return res;

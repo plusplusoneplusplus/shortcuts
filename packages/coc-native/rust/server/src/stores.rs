@@ -59,6 +59,7 @@ use crate::tool_scripts::ToolScripts;
 use crate::transforms::Transforms;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
+use crate::web_pages::WebPages;
 use crate::whatsapp_connection::WhatsAppConnection;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -74,6 +75,7 @@ pub struct Stores {
     pub pairings: Option<PhonePairings>,
     /// The ways in for phones, and their gate.
     pub phone_ports: Option<PhonePorts>,
+    pub web_pages: Option<WebPages>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
@@ -208,6 +210,8 @@ impl Stores {
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
+            // `check_stores` refuses this one without the settings.
+            web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
             // `lib.rs` refuses this one without the database, which lists the repos.
@@ -279,6 +283,9 @@ impl Stores {
         }
         if let Some(ports) = &self.phone_ports {
             ports.register(&mut registry);
+        }
+        if let Some(pages) = &self.web_pages {
+            pages.register(&mut registry);
         }
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);
