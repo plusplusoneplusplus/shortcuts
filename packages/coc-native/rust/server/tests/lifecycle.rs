@@ -208,9 +208,13 @@ fn a_server_owned_service_is_answered_by_the_front() {
         &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")],
     );
     let port = front.port();
+    let line = front.line("[coc-server] answering here: ");
+    // ShareService exists only in coc-server, so no switch turns it on.
+    let switched: Vec<_> =
+        line.split(", ").filter(|method| !method.starts_with("coc.v1.ShareService/")).collect();
     assert_eq!(
-        front.line("[coc-server] answering here: "),
-        "coc.v1.SettingService/CheckClaudeProxy, coc.v1.SettingService/GetSettings"
+        switched,
+        ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]
     );
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);

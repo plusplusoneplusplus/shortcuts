@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 
 const CHAT: &str = "queue_task";
 /// The tools of these turns that need Node.
-const NODE_ONLY: [&str; 2] = ["run_tool_script", "create_pull_request"];
+const NODE_ONLY: [&str; 1] = ["run_tool_script"];
 
 struct Setup {
     dir: tempfile::TempDir,

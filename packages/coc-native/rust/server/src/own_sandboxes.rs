@@ -178,6 +178,13 @@ impl OwnSandboxes {
         });
     }
 
+    /// The sandbox follows `pull_request`, which its chat just opened from `repo`.
+    pub async fn opened(&self, id: &str, repo: Js, pull_request: Js) -> Result<(), String> {
+        let reads = self.0.reads().await?;
+        let args = vec![("repo", repo), ("pr", pull_request)];
+        self.0.change_record(&reads, id, "pullRequests.recordOpened", args, |record| record).await
+    }
+
     /// What follows from a list of the project's threads. Nobody is notified of
     /// a chat on another server yet: that takes the stream
     /// `project-chat-changes`, which needs Node.
@@ -617,13 +624,27 @@ impl Inner {
         if opened.is_empty() {
             return Ok(());
         }
+        let prs = vec![("prs", Js::Arr(opened))];
+        self.change_record(reads, id, "pullRequests.record", prs, |saved| saved.prop("record"))
+            .await
+    }
+
+    /// Saves what the rule `op` makes of the sandbox's record, if anything.
+    async fn change_record(
+        &self,
+        reads: &Reads,
+        id: &str,
+        op: &str,
+        mut args: Vec<(&str, Js)>,
+        changed: impl FnOnce(Js) -> Js,
+    ) -> Result<(), String> {
         let record = reads.record(id).await.map_err(reason)?;
         if record == Js::Undef || record.prop("status") == Js::str("removed") {
             return Ok(());
         }
-        let args = Js::obj(vec![("record", record), ("prs", Js::Arr(opened))]);
+        args.push(("record", record));
         let now = Js::obj(vec![("now", Js::Str(iso_from_millis(now_millis())))]);
-        let record = rule_at("pullRequests.record", args, &now)?.prop("record");
+        let record = changed(rule_at(op, Js::obj(args), &now)?);
         if record.truthy() {
             let (_, engine) = reads.engine().map_err(reason)?;
             engine.call("putRecord", vec![record]).await.map_err(|error| error.message)?;
