@@ -227,6 +227,9 @@ impl Stores {
             peers: peer_channel.clone(),
             ..Default::default()
         };
+        if let (Some(messaging), Some(remotes)) = (&messaging, machines.remotes()) {
+            messaging.use_remotes(remotes);
+        }
         let page_sockets = owned(StoreId::PageSockets).then(PageSockets::default);
         let server_browser = owned(StoreId::ServerBrowser).then(ServerBrowser::default);
         // Both, or Node runs the agents' `browser` tool.

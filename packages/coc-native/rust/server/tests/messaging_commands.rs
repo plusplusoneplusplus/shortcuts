@@ -324,6 +324,7 @@ impl Server {
             chats: database,
             catalog: AgentCatalog::default(),
             node,
+            remotes: None,
         };
         let commands = Commands::new(Arc::new(sources));
         Server { commands, chosen: Chosen::default(), seen, data_dir }
