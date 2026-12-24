@@ -46,6 +46,8 @@ interface DashboardConfig {
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
+    /** Big tasks as linked pull requests (feature flag `features.linkedPullRequests`, default off). */
+    linkedPullRequestsEnabled?: boolean;
     /** Whether opt-in Git worktree execution is enabled (feature flag). */
     gitWorktreeExecutionEnabled?: boolean;
     /**
@@ -322,6 +324,11 @@ export function isGitCommitLookupEnabled(): boolean {
 /** The Chat Pad card is opt-in (`features.chatPad`). */
 export function isChatPadEnabled(): boolean {
     return getConfig().chatPadEnabled === true;
+}
+
+/** Big tasks as linked pull requests are opt-in (`features.linkedPullRequests`). */
+export function isLinkedPullRequestsEnabled(): boolean {
+    return getConfig().linkedPullRequestsEnabled === true;
 }
 
 /** Returns true when opt-in Git worktree execution is enabled on the active server. */
