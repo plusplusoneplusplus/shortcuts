@@ -5,8 +5,9 @@
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
-//! [`crate::own_turn_tools`], and what ends a chat's work in
-//! [`crate::own_chat_ends`].
+//! [`crate::own_turn_tools`], what ends a chat's work in
+//! [`crate::own_chat_ends`], and the other changes to a chat in
+//! [`crate::own_chat_edits`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -35,6 +36,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -92,6 +94,7 @@ pub struct OwnAnswers {
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     ends: Option<ChatEnds>,
+    edits: Option<ChatEdits>,
     restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -117,6 +120,7 @@ impl OwnAnswers {
             changes.clone(),
             providers.clone(),
         );
+        let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
             started: Instant::now(),
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
@@ -125,7 +129,8 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
-            queues: OwnQueues::new(&stores, &data_dir, queues),
+            edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
+            queues,
             turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
@@ -241,20 +246,7 @@ impl OwnAnswers {
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
             "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
             "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
-            "chat-act" => match self.turn_tools.answer_card(body).await {
-                Some(answer) => answer,
-                None => match self.recovery.as_ref()?.act(body).await {
-                    Some(answer) => answer,
-                    None => match self.limits.as_ref()?.act(body).await {
-                        Some(answer) => answer,
-                        None => {
-                            let answer = self.ends.as_ref()?.act(body).await?;
-                            self.work_ended(body["chatId"].as_str().unwrap_or_default()).await;
-                            answer
-                        }
-                    },
-                },
-            },
+            "chat-act" => return self.act(body).await,
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
@@ -305,12 +297,41 @@ impl OwnAnswers {
         })
     }
 
+    /// `chat-act`: what the person does to a chat.
+    async fn act(&self, body: &Value) -> Option<Result<Value, String>> {
+        let settled = self.turn_tools.answer_card(body).await;
+        if settled.is_some() {
+            return settled;
+        }
+        if let Some(answer) = self.recovery.as_ref()?.act(body).await {
+            return Some(answer);
+        }
+        if let Some(answer) = self.limits.as_ref()?.act(body).await {
+            return Some(answer);
+        }
+        let chat = body["chatId"].as_str().unwrap_or_default();
+        let answer = match self.edits.as_ref()?.act(body).await {
+            Some(answer) => {
+                // The copy that was made.
+                let copies = matches!(body["act"].as_str(), Some("fork" | "move"));
+                let copy = answer.as_ref().ok().and_then(|answer| answer["done"].as_str());
+                if let Some(copy) = copy.filter(|_| copies) {
+                    self.changes.tell("chat-changed", &json!({ "chatId": copy }));
+                }
+                answer
+            }
+            None => self.ends.as_ref()?.act(body).await?,
+        };
+        self.work_changed(chat).await;
+        Some(answer)
+    }
+
     /// Stop `chat` as its Stop button does.
     fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
         async move {
             let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
             let stopped = ends.stop(&chat).await;
-            self.work_ended(&chat).await;
+            self.work_changed(&chat).await;
             match stopped? {
                 Stopped::Refused { message, .. } => Err(message),
                 Stopped::Done(_) | Stopped::Idle(_) => Ok(()),
@@ -319,8 +340,8 @@ impl OwnAnswers {
         .boxed()
     }
 
-    /// The pages see that work of `chat` ended; empty for that of any chat.
-    async fn work_ended(&self, chat: &str) {
+    /// The pages see that `chat` or its work changed; empty for any chat.
+    async fn work_changed(&self, chat: &str) {
         if !chat.is_empty() {
             self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;
         }
