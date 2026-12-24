@@ -226,7 +226,8 @@ pub(super) fn register(registry: &mut Registry, moves: &ThreadMoves) {
         let of = of.clone();
         async move {
             let known = of.list(&request.project_id).await.map_err(refused)?;
-            Ok(ListThreadMovesResponse { moves: known.into_iter().filter_map(message).collect() })
+            let moves = known.into_iter().filter_map(message).collect();
+            Ok(ListThreadMovesResponse { moves, enabled: of.0.parts.settings.feature(SWITCH) })
         }
     });
     let of = moves.clone();

@@ -799,6 +799,8 @@ message ListThreadMovesRequest {
 
 message ListThreadMovesResponse {
   repeated ThreadMove moves = 1;
+  // New moves can begin: features.moveThreads is on.
+  bool enabled = 2;
 }
 
 message DeleteThreadMoveRequest {
