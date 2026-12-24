@@ -113,6 +113,11 @@ impl ChatBindings {
     pub fn rebind(&self, scope: &str, from: &str, to: &str) -> Result<bool> {
         let (table, column) = (self.to.table(), self.to.key());
         self.database.transaction(|| {
+            // Nothing to move, so the destination keeps its own.
+            let found = self.get(scope, from)?.is_some();
+            if !found || from == to {
+                return Ok(found);
+            }
             // The row at the destination would fail the update.
             self.unbind(scope, to)?;
             let sql =

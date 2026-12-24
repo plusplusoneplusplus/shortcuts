@@ -8,13 +8,13 @@ import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
 import { projectUsageWithTimes } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
-import { gitInfoCache } from '../git/git-info-cache';
+import { invalidateGitStatus } from '../git/repo-git-status';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 import { readRepoGitSummaries } from './repo-git-summary';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'activeRepos' | 'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'pause' | 'notifier' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
@@ -45,11 +45,13 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             'repo-changed': {
                 fields: ['repoId', 'action'],
                 handle: async ({ repoId, action }) => {
-                    if (action === 'updated') {gitInfoCache.invalidate(repoId);}
+                    if (action === 'updated') {invalidateGitStatus(repoId);}
                     if (action === 'removed') {await disposeLanguageServersForWorkspace(repoId);}
                     deps.onRepoChanged?.(repoId, action as ChangeAction);
                 },
             },
+            /** The open pages show other repos than before; `repoIds` is a JSON list. */
+            'open-repos-changed': { fields: ['repoIds'], handle: ({ repoIds }) => deps.activeRepos?.setFromFront(JSON.parse(repoIds) as string[]) },
         },
         queries: {
             /** The threads a project's usage counts, with the answers of the other servers they run on. */
@@ -71,6 +73,8 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
                 exclusiveWriter: deps.exclusiveWriter?.() === true,
                 serverIds: (deps.remoteServers?.list() ?? []).map(server => server.id),
             }),
+            ...deps.pause?.front?.queries,
         },
+        streams: { ...deps.pause?.front?.streams, ...deps.notifier?.front.streams },
     };
 }

@@ -105,7 +105,7 @@ export const mcpScriptScopeSuite = (name: string, front?: () => McpFrontChannel)
         it('hides and blocks tools outside the config allowlist and the turn filter', async () => {
             const s = scope(
                 { fake: stdioServer({ tools: ['echo', 'pid', 'secret'] }) },
-                { isToolAllowed: (server, tool) => !(server === 'fake' && tool === 'secret') },
+                { excludedTools: ['fake-secret'] },
             );
             expect((await s.listTools('fake')).map(t => t.name)).toEqual(['echo', 'pid']);
             await expect(s.callTool('fake', 'secret', {})).rejects.toThrow('tool-not-allowed: fake/secret');

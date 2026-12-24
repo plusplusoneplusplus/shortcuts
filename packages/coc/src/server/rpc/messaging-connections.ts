@@ -14,6 +14,7 @@ import {
     CHAT_NETWORKS, ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
 import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
+import type { FrontAccountChats } from '../messaging/front-account-chats';
 import type { TeamsMessagingOps } from '../messaging/teams-messaging-handler';
 import type { WhatsAppMessagingOps } from '../messaging/whatsapp-messaging-handler';
 import { toConnectError } from './api-error';
@@ -24,6 +25,8 @@ export interface MessagingConnectionOps {
     whatsapp?: WhatsAppMessagingOps;
     /** One per network with accounts, such as Slack. */
     accounts?: Pick<AccountChatsRuntime, 'network' | 'getStatus' | 'updateConfig' | 'reconnect'>[];
+    /** The accounts when `coc-server` has them, instead of `accounts`. */
+    frontAccounts?: Pick<FrontAccountChats, 'isAbout' | 'connections'>;
     /** IC3 own-commands connectivity status, when that runtime runs. */
     teamsIc3OwnCommandsStatus?: () => unknown;
     /** Teams reactions runtime status, when that runtime runs. */
@@ -84,8 +87,9 @@ async function connect<T>(run: () => T | Promise<T>): Promise<T> {
 /** Connection RPCs over the messaging connection ops. */
 export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}): MessagingConnectionRpcs {
     return {
-        getMessagingConnection: req => connect(() => {
-            const current = struct(connection(ops, req.provider).getStatus());
+        getMessagingConnection: (req, context) => connect(async () => {
+            if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.getMessagingConnection(req, context);}
+            const current = struct(await connection(ops, req.provider).getStatus());
             if (req.provider !== MessagingProvider.TEAMS) {return { status: current };}
             return {
                 status: current,
@@ -94,7 +98,8 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
             };
         }),
 
-        updateMessagingConnection: req => connect(async () => {
+        updateMessagingConnection: (req, context) => connect(async () => {
+            if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.updateMessagingConnection(req, context);}
             const target = connection(ops, req.provider);
             const config: JsonObject = req.config ?? {};
             let next: unknown;
@@ -108,7 +113,7 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
                 throw new ConnectError('Provide config fields or reconnect', Code.InvalidArgument);
             }
             // WhatsApp's config write answers { ok }, so read the status after it.
-            if (!next || (next as { ok?: unknown }).ok === true) {next = target.getStatus();}
+            if (!next || (next as { ok?: unknown }).ok === true) {next = await target.getStatus();}
             return { status: struct(next) };
         }),
 
@@ -119,15 +124,15 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
             return { signIn: struct(await start()) };
         }),
 
-        listMessagingConnectionAttempts: req => connect(() => {
+        listMessagingConnectionAttempts: req => connect(async () => {
             teamsOnly(req.provider);
-            const page = teams(ops).listAttempts({ offset: Math.max(0, req.offset), limit: req.limit > 0 ? req.limit : 20 });
+            const page = await teams(ops).listAttempts({ offset: Math.max(0, req.offset), limit: req.limit > 0 ? req.limit : 20 });
             return { attempts: page.attempts.map(struct), total: page.total, nextOffset: page.nextOffset ?? -1 };
         }),
 
-        getMessagingConnectionAttempt: req => connect(() => {
+        getMessagingConnectionAttempt: req => connect(async () => {
             teamsOnly(req.provider);
-            return { attempt: struct(teams(ops).getAttempt(req.id).attempt) };
+            return { attempt: struct((await teams(ops).getAttempt(req.id)).attempt) };
         }),
 
         listMessagingGroups: req => connect(async () => {

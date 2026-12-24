@@ -939,10 +939,9 @@ describe('ConversationTurnBubble — ask_user history', () => {
         );
 
         expect(screen.getByTestId('ask-user-history-card')).toBeTruthy();
-        expect(screen.getByText('Asked user')).toBeTruthy();
         expect(screen.getByText('Which git tab should this capability live in?')).toBeTruthy();
         expect(screen.getByText('Existing CoC dashboard Git tab')).toBeTruthy();
-        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Existing CoC dashboard Git tab (coc-dashboard-git-tab)');
+        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Existing CoC dashboard Git tab');
         expect(container.querySelector('[data-testid="ask-user-submit-all-btn"]')).toBeNull();
         expect(container.querySelector('[data-testid="ask-user-skip-all-btn"]')).toBeNull();
         expect(container.querySelector('[data-tool-id="ask-1"]')).toBeNull();
@@ -1058,7 +1057,7 @@ describe('ConversationTurnBubble — ask_user history', () => {
 
         expect(screen.getByTestId('ask-user-history-card')).toBeTruthy();
         expect(screen.getByText('Which provider should handle this?')).toBeTruthy();
-        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Auto (auto)');
+        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Auto');
         expect(container.querySelector('[data-tool-id="ask-codex-nested"]')).toBeNull();
     });
 });

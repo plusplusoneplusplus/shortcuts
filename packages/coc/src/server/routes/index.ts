@@ -34,7 +34,7 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
-import type { PeerChannel } from '../peers/peer-channel';
+import type { PeerLinksApi } from '../peers/front-peer-channel';
 import { createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
@@ -167,11 +167,11 @@ import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
-import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
+import type { TeamsConnection } from '../messaging/teams-messaging-manager';
 import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
 import type { MessagingConnectionOps } from '../rpc/messaging-connections';
 import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
-import type { WhatsAppMessagingManager } from '../messaging/whatsapp-messaging-manager';
+import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
@@ -202,12 +202,12 @@ export interface RegisterRoutesOptions {
     /** Change signals for dashboards' `changes` streams (absent in some tests). */
     changeFeed?: ChangeFeed;
     /** Typed events to and from other CoC servers (absent in some tests). */
-    peerChannel?: PeerChannel;
+    peerChannel?: PeerLinksApi;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
     /** Source status and skip log for schedules' repo-event triggers. */
-    repoEventPoller?: RepoEventPoller;
+    repoEventPoller?: Pick<RepoEventPoller, 'status' | 'skips'>;
     notesGitTimerManager: NotesGitTimerManager;
     dataDir: string;
     configPath: string | undefined;
@@ -334,8 +334,8 @@ export interface RpcRouteDeps {
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
-    teamsMessagingManager: TeamsMessagingManager;
-    whatsappMessagingManager: WhatsAppMessagingManager;
+    teamsMessagingManager: TeamsConnection;
+    whatsappMessagingManager: WhatsAppConnection;
     autoPullManager: AutoPulls;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;

@@ -5,12 +5,14 @@
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
 //! `chat_queue` answers the queue's calls, `chat_delete` deletes a chat,
 //! `chat_create` makes new ones, `chat_send` sends a message to one and
-//! `chat_acts` stops, compacts and answers one.
+//! `chat_acts` stops, compacts and answers one, and `chat_edits` forks one,
+//! changes the rest of its record and edits or deletes a message.
+//! Side notes are in `chat_side_notes`, asked for with the queues here too.
 //! While this front starts the agents' tools too (`agent_catalog`),
 //! `prompt_completion` suggests how a prompt goes on.
 //! The Copilot CLI's sessions are in `cli_sessions`.
-//! Forking a chat, live updates and every other method are Node's, and so is
-//! what the database does not have: a chat still waiting in the queue, side notes.
+//! Live updates and every other method are Node's, and so is
+//! what the database does not have: a chat still waiting in the queue.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
@@ -27,6 +29,7 @@ use coc_native_core::store::process_ops::{
     get_pinned_turns_json, get_process_head_json, get_process_history_json,
 };
 
+use super::chat_edits::is_edit;
 use super::chat_lookups;
 use super::queue_rows::QUEUE_PREFIX;
 use super::chat_queue::{is_queue_change, ChatQueue};
@@ -65,6 +68,8 @@ pub const RETRY_NOW: &str = "coc.v1.ChatService/RetryNow";
 pub const DELETE_CHAT: &str = "coc.v1.ChatService/DeleteChat";
 pub const GET_QUEUE: &str = "coc.v1.ChatService/GetQueue";
 pub const UPDATE_QUEUE: &str = "coc.v1.ChatService/UpdateQueue";
+pub const DELETE_MESSAGE: &str = "coc.v1.ChatService/DeleteMessage";
+pub const FORK_CHAT: &str = "coc.v1.ChatService/ForkChat";
 pub const UPDATE_MESSAGE: &str = "coc.v1.ChatService/UpdateMessage";
 
 /// Turns read when the caller names no number.
@@ -96,6 +101,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         });
     }
     let queue = context.stores.queue.clone();
+    let notes = Arc::clone(&updates);
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default() }));
     if let Some(queue) = queue.clone() {
         let changes = Arc::clone(&queue);
@@ -110,6 +116,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             registry.allow_body(method, internal::MAX_BODY as u64);
         }
         let answers = Arc::clone(&queue);
+        let forks = Arc::clone(&queue);
+        let removals = Arc::clone(&queue);
+        registry.register_unary(FORK_CHAT, move |request| Arc::clone(&forks).fork(request));
+        registry.register_unary(DELETE_MESSAGE, move |request| {
+            Arc::clone(&removals).delete_message(request)
+        });
         let compactions = Arc::clone(&queue);
         let retries = Arc::clone(&queue);
         registry.register_unary(ANSWER_QUESTION, move |request| {
@@ -123,19 +135,38 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         registry.register_unary(GET_QUEUE, move |request| Arc::clone(&queue).get(request));
         registry.register_unary(UPDATE_QUEUE, move |request| Arc::clone(&changes).update(request));
     }
+    let edits = queue.clone();
     registry.register_unary(UPDATE_CHAT, move |request| {
-        let queue = queue.clone().filter(|_| is_queue_change(&request));
-        let updates = Arc::clone(&updates);
+        let (queue, updates) = (queue.clone(), Arc::clone(&updates));
         async move {
             match queue {
-                Some(queue) => queue.update_chat(request).await,
+                Some(queue) if is_queue_change(&request) => queue.update_chat(request).await,
+                Some(queue) => queue.edit_chat(request).await,
                 None => updates.update(request).await,
             }
         }
     });
-    registry
-        .register_unary(UPDATE_MESSAGE, move |request| Arc::clone(&marks).update_message(request));
-    register_read(registry, &chats, LIST_MESSAGES, list_messages);
+    registry.register_unary(UPDATE_MESSAGE, move |request| {
+        let (queue, marks) = (edits.clone(), Arc::clone(&marks));
+        async move {
+            match queue.filter(|_| is_edit(&request)) {
+                Some(queue) => queue.edit_message(request).await,
+                None => marks.update_message(request).await,
+            }
+        }
+    });
+    let database = chats.clone();
+    registry.register_unary(LIST_MESSAGES, move |request: ListMessagesRequest| {
+        let (database, notes) = (database.get(), Arc::clone(&notes));
+        async move {
+            if request.side_notes_only {
+                let messages = notes.side_notes(&request.workspace_id, &request.chat_id).await?;
+                return Ok(ListMessagesResponse { messages, ..Default::default() });
+            }
+            let database = database.ok_or(Answer::Decline)?;
+            blocking(move || list_messages(&database, &request)).await
+        }
+    });
     register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
     register_read(registry, &chats, LIST_RECENT_PROMPTS, chat_lookups::recent_prompts);
     register_read(registry, &chats, LIST_CHAT_GROUPS, chat_lookups::groups);
@@ -298,9 +329,6 @@ fn list_messages(
     database: &Database,
     req: &ListMessagesRequest,
 ) -> Result<ListMessagesResponse, Answer> {
-    if req.side_notes_only {
-        return Err(Answer::Decline);
-    }
     if req.pinned_only {
         return pinned_messages(database, req);
     }

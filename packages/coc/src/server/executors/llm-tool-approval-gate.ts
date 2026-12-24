@@ -12,10 +12,11 @@
  *
  * Which tools are gated, the card labels and the texts are fixed rules owned
  * by coc-native (`executor-policies`, `llmToolApprovalConstants`); this module
- * wraps the handlers and holds the prompt and session approvals.
+ * wraps the handlers and holds the prompt and session approvals. A gated tool
+ * that `coc-server` runs itself is settled here all the same.
  */
 
-import type { Tool, ToolInvocation, ToolResultObject } from '../../agents';
+import { heldForApproval, type Tool, type ToolInvocation, type ToolResultObject } from '../../agents';
 import type { ToolCallApprovalOutcome } from '@plusplusoneplusplus/forge';
 import type { AskUserApprovalDecision, AskUserLlmToolApproval } from '../llm-tools/ask-user-tool';
 import { gatedLlmTools, llmToolApprovalConstants, llmToolApprovalLabel } from '@plusplusoneplusplus/coc-native';
@@ -102,11 +103,9 @@ export function applyLlmToolApprovalGate(tools: Tool<any>[], input: LlmToolAppro
         const handler = tool.handler;
         if (!handler || !gated.has(tool.name)) return tool;
 
-        const gatedHandler = async (args: unknown, invocation: ToolInvocation): Promise<unknown> => {
-            const command = tool.name === KUSTO_COMMAND_TOOL;
-            // Hold the exact arguments shown for approval, even if the caller
-            // mutates its input while the user is deciding.
-            const callArgs = command ? structuredClone(args) : args;
+        const command = tool.name === KUSTO_COMMAND_TOOL;
+        /** The refusal, or nothing when the call may run. */
+        const settle = async (args: unknown, invocation: ToolInvocation): Promise<ToolResultObject | undefined> => {
             if (command) invocation?.signal?.throwIfAborted();
             const report = (outcome: LlmToolApprovalOutcome) => input.onDecision?.({
                 toolName: tool.name,
@@ -134,19 +133,19 @@ export function applyLlmToolApprovalGate(tools: Tool<any>[], input: LlmToolAppro
                     };
                 }
                 report('auto-allowed');
-                return handler(args, invocation);
+                return undefined;
             }
 
             if (!command && input.processId && approvals.has(input.processId, tool.name)) {
                 report('approve-session');
-                return handler(args, invocation);
+                return undefined;
             }
 
             const decision = await askApproval({
                 kind: 'llm-tool',
                 toolName: tool.name,
                 label: llmToolApprovalLabel(tool.name),
-                ...formatLlmToolApprovalArgs(callArgs),
+                ...formatLlmToolApprovalArgs(args),
             });
             report(decision);
 
@@ -157,9 +156,15 @@ export function applyLlmToolApprovalGate(tools: Tool<any>[], input: LlmToolAppro
             if (!command && decision === 'approve-session' && input.processId) {
                 approvals.add(input.processId, tool.name);
             }
-            return handler(callArgs, invocation);
+            return undefined;
+        };
+        const gatedHandler = async (args: unknown, invocation: ToolInvocation): Promise<unknown> => {
+            // Hold the exact arguments shown for approval, even if the caller
+            // mutates its input while the user is deciding.
+            const callArgs = command ? structuredClone(args) : args;
+            return await settle(callArgs, invocation) ?? handler(callArgs, invocation);
         };
 
-        return { ...tool, handler: gatedHandler };
+        return heldForApproval(tool, { ...tool, handler: gatedHandler }, settle);
     });
 }

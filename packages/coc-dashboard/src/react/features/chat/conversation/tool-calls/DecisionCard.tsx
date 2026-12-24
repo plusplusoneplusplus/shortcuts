@@ -2,13 +2,14 @@
  * DecisionCard — a `request_decision` call renders as a decision card, like the Claude app's: the question, two to
  * four options (one marked Recommended, each with what happens if picked) and why.
  *
- * An answered card collapses to the question and the chosen option; a card the agent withdrew (`close_decision`
+ * An answered card collapses to the question and the chosen option with what it does; a card the agent withdrew (`close_decision`
  * without a choice) greys out to the question and "Closed", and can no longer be answered.
  */
 import { createContext, useContext, useState } from 'react';
 import { normalizeToolName } from './toolNormalization';
 import { isRecord } from '../../../../utils/typeGuards';
 import { cn } from '../../../../ui';
+import { AnsweredCard, AnsweredQuestion } from '../../AnsweredCard';
 import { tr } from '../../../../../i18n';
 
 export const REQUEST_DECISION_TOOL = 'request_decision';
@@ -138,13 +139,16 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
     if (settled) {
         const chosen = settled.state === 'answered' && settled.chosen !== undefined ? decision.options[settled.chosen] : undefined;
         return (
-            <div data-testid="decision-card" data-state={settled.state}
-                className="my-2 w-full max-w-[640px] rounded-xl bg-[#f4f4f4] px-4 py-3 dark:bg-[#262626]">
-                <div className="text-[14px] text-[#8a8a8a] dark:text-[#8f8f8f]">{decision.question}</div>
-                <div className="mt-1 text-[12.5px] text-[#8a8a8a] dark:text-[#8f8f8f]" data-testid="decision-card-outcome">
-                    {settled.state === 'closed' ? tr('chat.closed') : chosen ? <><span aria-hidden>✓ </span>{chosen.label}</> : tr('chat.answered')}
-                </div>
-            </div>
+            <AnsweredCard testId="decision-card" state={settled.state}>
+                <AnsweredQuestion
+                    question={decision.question}
+                    answerTestId="decision-card-outcome"
+                    muted={!chosen}
+                    picks={[chosen
+                        ? { label: chosen.label, description: chosen.consequence }
+                        : { label: settled.state === 'closed' ? tr('chat.closed') : tr('chat.answered') }]}
+                />
+            </AnsweredCard>
         );
     }
 

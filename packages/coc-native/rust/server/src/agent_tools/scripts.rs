@@ -1,7 +1,8 @@
 //! `run_tool_script` of a turn that runs here: the script's process is started
 //! here, its calls are answered as the turn's own ([`AgentTools::call`]) and
-//! shown on the chat's live turn. The calls Node answers go to it one stream
-//! each, so that Node drops the ones whose script ended first.
+//! shown on the chat's live turn. The turn's MCP servers are asked from here
+//! when `mcp_client.rs` holds their connections. The calls Node answers go to it
+//! one stream each, so that Node drops the ones whose script ended first.
 
 use std::sync::Arc;
 
@@ -13,7 +14,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::{text_result, AgentTools, Tool};
+use super::{text_result, AgentTools, ServerHost, Tool};
+use crate::mcp_client::CLOSED;
 use crate::rpc;
 use crate::turn_writes::TurnWrites;
 
@@ -79,6 +81,47 @@ impl AgentTools {
     }
 }
 
+const MCP_LIST_TOOLS: &str = "mcp_list_tools";
+const MCP_CALL: &str = "mcp_call";
+
+/// A name the script gave. One that is not text names nothing.
+fn named(args: &Json, key: &str, unknown: &str) -> Result<String, String> {
+    match args.get(key) {
+        Some(Json::Str(name)) => Ok(name.clone()),
+        other => {
+            let other = other.map_or_else(|| "undefined".to_owned(), Json::stringify);
+            Err(format!("{unknown}{other}"))
+        }
+    }
+}
+
+impl AgentTools {
+    /// `mcp_list_tools` or `mcp_call`, over the scope Node opened for the turn.
+    async fn mcp(&self, turn: &str, tool: &str, args: &Json) -> Result<String, String> {
+        let host = ServerHost { tools: self, node_turn: Some((turn, tool)) };
+        let scope = host.node("mcp.scope", Vec::new()).await.map_err(|error| error.message)?;
+        let scope = self.0.mcp.get(&scope.js_string()).ok_or(CLOSED)?;
+        let server = named(args, "server", "unknown-server: ")?;
+        let cancel = CancellationToken::new();
+        // The script may end first: its request is then cancelled at the server.
+        let _ended = cancel.clone().drop_guard();
+        let (tool, args) = (tool.to_owned(), args.clone());
+        let asked = tokio::spawn(async move {
+            if tool == MCP_LIST_TOOLS {
+                let tools = scope.list_tools(&server, &cancel).await?;
+                let tools = Json::Arr(tools.iter().map(|tool| tool.to_json()).collect());
+                let listed =
+                    vec![("server".to_owned(), Json::Str(server)), ("tools".to_owned(), tools)];
+                return Ok(Json::Obj(listed).stringify());
+            }
+            let tool = named(&args, "tool", &format!("unknown-tool: {server}/"))?;
+            let args = args.get("args").filter(|args| !matches!(args, Json::Null)).cloned();
+            scope.call_tool(&server, &tool, args, &cancel).await
+        });
+        asked.await.map_err(|error| error.to_string())?
+    }
+}
+
 /// The calls of one script.
 struct Calls {
     tools: AgentTools,
@@ -102,12 +145,20 @@ impl ToolHost for Calls {
         let (tools, turn, id) = (self.tools.clone(), self.turn.clone(), id.to_owned());
         let name = name.to_owned();
         let tool = self.scripts.tools.iter().find(|tool| tool.name == name).cloned();
-        let args = serde_json::from_str(&args.stringify()).unwrap_or(Value::Null);
+        let args = args.clone();
         Box::pin(async move {
             let tool = tool.ok_or_else(|| format!("Unknown tool: {name}"))?;
+            let arguments = serde_json::from_str(&args.stringify()).unwrap_or(Value::Null);
+            if tool.context.is_some() && [MCP_LIST_TOOLS, MCP_CALL].contains(&name.as_str()) {
+                if let Err(refusal) = tools.approve(&turn, &tool, Some(&id), &arguments).await {
+                    return answer(&name, &refusal);
+                }
+                let text = tools.mcp(&turn, &name, &args).await;
+                return text.map(|text| ToolAnswer { text, images: 0 });
+            }
             let result = match tool.context {
-                Some(_) => tools.call(&turn, &tool, &args).await,
-                None => tools.script_call(&turn, &id, &name, &args).await,
+                Some(_) => tools.call(&turn, &tool, Some(&id), &arguments).await,
+                None => tools.script_call(&turn, &id, &name, &arguments).await,
             };
             answer(&name, &result)
         })

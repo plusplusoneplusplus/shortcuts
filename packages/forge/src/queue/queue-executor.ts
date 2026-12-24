@@ -58,6 +58,8 @@ export class QueueExecutor extends EventEmitter {
     private processingPromise: Promise<void> | null = null;
     /** Picks what starts, in place of the loop */
     private readonly dispatcher?: QueueDispatcher;
+    /** The work that goes on for each task, also once the task has ended or timed out. */
+    private readonly work = new Map<string, Promise<void>>();
 
     constructor(
         queueManager: TaskQueueManager,
@@ -279,6 +281,22 @@ export class QueueExecutor extends EventEmitter {
     }
 
     /**
+     * Ask the work of a task to stop without cancelling the task: its end is
+     * already recorded. Resolves when the work has ended, which is also when
+     * its slot is free. Undefined when nothing runs for the task.
+     */
+    stopWork(taskId: string): Promise<void> | undefined {
+        const work = this.work.get(taskId);
+        if (work) {this.taskExecutor.cancel?.(taskId);}
+        return work;
+    }
+
+    /** When the work of a task ends; undefined when nothing runs for it. */
+    workOf(taskId: string): Promise<void> | undefined {
+        return this.work.get(taskId);
+    }
+
+    /**
      * Check if a task has been cancelled
      */
     isTaskCancelled(taskId: string): boolean {
@@ -418,6 +436,8 @@ export class QueueExecutor extends EventEmitter {
                 this.state.forgetCancelled(taskId);
                 return;
             }
+            // Force-failed during execution: its end is recorded.
+            if (startedTask.status === 'failed') {return;}
 
             if (result.success) {
                 this.queueManager.markCompleted(taskId, result.result);
@@ -452,6 +472,10 @@ export class QueueExecutor extends EventEmitter {
         this.queueManager.beginExecution(task);
         const execution = Promise.resolve().then(() => this.taskExecutor.execute(task))
             .finally(() => this.queueManager.endExecution(task.id));
+        const work = execution.then(() => undefined, () => undefined).then(() => {
+            if (this.work.get(task.id) === work) {this.work.delete(task.id);}
+        });
+        this.work.set(task.id, work);
         if (timeoutMs === undefined) return execution;
 
         let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -497,6 +521,7 @@ export class QueueExecutor extends EventEmitter {
 
         if (plan.retry) {
             await this.delay(plan.delayMs as number);
+            if (task.status === 'failed') {return;}
 
             this.queueManager.markRetry(task.id, true);
             this.emit('taskRetry', task, plan.attempt);

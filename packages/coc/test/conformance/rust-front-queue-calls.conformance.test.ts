@@ -1,6 +1,7 @@
 /**
- * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, CreateChat, SendMessage,
- * StopChat, AnswerQuestion, CompactChat, RetryNow and DeleteChat answered by coc-server while it owns the task queues. Reads are compared with Node's
+ * GetQueue, UpdateQueue, UpdateChat, CreateChat, SendMessage, StopChat,
+ * AnswerQuestion, CompactChat, RetryNow, ForkChat, DeleteMessage, UpdateMessage's
+ * text and DeleteChat answered by coc-server while it owns the task queues. Reads are compared with Node's
  * answers byte for byte. A change is made by coc-server in one repo and by
  * Node (`?node`) in another with the same tasks, and both must end up alike.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -20,6 +21,7 @@ const why = rustFrontUnavailable();
 /** The repo coc-server changes, and the one Node does. */
 const [OURS, NODES] = ['ws-ours', 'ws-node'];
 const HOUR = 3_600_000;
+const CLAUDE_SESSION = '11111111-1111-4111-8111-111111111111';
 
 describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
@@ -83,7 +85,14 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
 
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-queue-calls-')));
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', CLAUDE_CONFIG_DIR: path.join(root, 'claude') }, false, undefined, ['features:', '  chatPad: true']);
+        // A Claude session whose last message, `u2`, can be taken back.
+        const sessions = path.join(root, 'claude', 'projects', '-here');
+        fs.mkdirSync(sessions, { recursive: true });
+        fs.writeFileSync(path.join(sessions, `${CLAUDE_SESSION}.jsonl`), [
+            { type: 'user', uuid: 'u1', parentUuid: null, message: { content: 'first' } }, { type: 'assistant', uuid: 'a1', parentUuid: 'u1' },
+            { type: 'user', uuid: 'u2', parentUuid: 'a1', message: { content: 'second' } }, { type: 'assistant', uuid: 'a2', parentUuid: 'u2' },
+        ].map(entry => `${JSON.stringify(entry)}\n`).join(''));
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const repo of [OURS, NODES]) {
             fs.mkdirSync(path.join(root, repo));
@@ -391,11 +400,11 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
     const send = (chat: (repo: string) => string, request: object) => act('SendMessage', chat, request);
 
     /** Ask the same of a chat of each repo, one through each server: the same answer, chat and queue after it. */
-    async function act(method: string, chat: (repo: string) => string, request: object): Promise<{ status: number; codes: (string | null)[]; body: Loose; chat: Loose; task?: Loose }> {
+    async function act(method: string, chat: (repo: string) => string, request: object | ((id: string) => object)): Promise<{ status: number; codes: (string | null)[]; body: Loose; chat: Loose; task?: Loose }> {
         const sides = [];
         for (const repo of [OURS, NODES]) {
             const answer = await fetch(`${front.url}/rpc/coc.v1.ChatService/${method}${repo === NODES ? '?node' : ''}`, {
-                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [method === 'StopChat' ? 'id' : 'chatId']: chat(repo), ...request }),
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(typeof request === 'function' ? request(chat(repo)) : { [method === 'StopChat' ? 'id' : 'chatId']: chat(repo), ...request }),
             });
             const stored = await store.getProcess(chat(repo));
             const rows = store.getDatabase().prepare('SELECT status, priority, display_name, payload, config FROM queue_tasks').all() as Loose[];
@@ -404,6 +413,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             sides.push(alike(repo, JSON.parse(JSON.stringify(side, (key, value) => {
                 // Node makes a folder for every message, coc-server only for its files.
                 if (key === 'imageTempDir') {return undefined;}
+                if (key === 'id' && /^[0-9a-f]{12}$/.test(value)) {return 'row';}
                 return typeof value === 'string' ? value.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'uuid').replace(/coc-(attach|images)-\w+/g, 'FOLDER') : value;
             }))));
         }
@@ -455,12 +465,12 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
     }, 120_000);
 
     /** A chat of each repo with a session and two turns. */
-    async function talk(id: string, over: Loose = {}): Promise<(repo: string) => string> {
+    async function talk(id: string, over: Loose = {}, message: Loose = {}): Promise<(repo: string) => string> {
         for (const repo of [OURS, NODES]) {
             await addProcess(`queue_${id}-${repo}`, repo, {
                 sdkSessionId: 'session-1', workingDirectory: path.join(root, repo), ...over, metadata: { provider: 'claude', ...over.metadata },
                 conversationTurns: [
-                    { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [] },
+                    { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [], ...message },
                     { role: 'assistant', content: 'So.', timestamp: new Date(1_790_000_001_000), turnIndex: 1, timeline: [] },
                 ],
             });
@@ -554,6 +564,138 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         await sameAnswer(front.url, 'retryNow', { chatId: 'unknown' });
     }, 60_000);
 
+    /** A chat whose message can be taken back. */
+    const rewindable = (id: string, message: Loose = {}) => talk(id, { sdkSessionId: CLAUDE_SESSION }, { sdkEventId: 'u2', ...message });
+
+    /** UpdateChat of a chat of each repo. */
+    const edit = (chat: (repo: string) => string, fields: object, updateMask: string, more: object = {}) =>
+        act('UpdateChat', chat, id => ({ chat: { id, ...fields }, updateMask, ...more }));
+
+    it('changes the same settings of chats', async () => {
+        const chat = await talk('settings');
+        const both = await edit(chat, { title: ' Mine ', pinned: true, metadata: { zebra: 1, apple: { b: 1, a: 2 } } }, 'title,pinned,metadata');
+        expect(both).toMatchObject({ status: 200, body: { chat: { title: 'Mine', pinned: true } }, chat: { metadata: { zebra: 1, apple: { a: 2, b: 1 } } } });
+        expect((await edit(chat, { autoCompact: { enabled: true, thresholdTokens: '50000' } }, 'autoCompact')).status).toBe(200);
+        await edit(chat, { autoCompact: { enabled: true, thresholdTokens: '-1' } }, 'autoCompact');
+        await edit(chat, {}, 'autoCompact.paused');
+        await edit(chat, { autoCompact: { pausedReason: 'still' } }, 'autoCompact.paused');
+        const pad = await edit(chat, { pad: { rows: [{ key: 'Branch', value: 'main' }], note: 'Mind the gap' }, state: 'CHAT_STATE_DONE' }, 'pad,state');
+        expect(pad).toMatchObject({ status: 200, body: { chat: { state: 'CHAT_STATE_DONE', pad: { rows: [{ key: 'Branch', value: 'main' }], note: 'Mind the gap' } } } });
+        // Someone else changed it meanwhile.
+        expect((await edit(chat, { pad: { note: 'Old' } }, 'pad', { padRevision: '7' })).body.code).toBe('aborted');
+        await edit(chat, { pad: { rows: [{ key: '', value: 'x' }] } }, 'pad', { padRevision: '1' });
+        for (const mask of ['restartResume', 'usageLimit']) {expect((await edit(chat, {}, mask)).body.code).toBe('failed_precondition');}
+        await edit(chat, { restartResume: {}, usageLimit: {} }, 'restartResume,usageLimit');
+        const waits = await talk('waits', { metadata: { restartResume: { wakeupId: 'gone', firesAt: '2030-01-01T00:00:00.000Z', attempt: 1 } } });
+        await edit(waits, {}, 'restartResume');
+
+        const noted = await talk('noted', { metadata: { payload: { context: { noteChat: { notePath: 'a.md' } } } } });
+        await edit(noted, { note: { path: 'plans/b.md', title: 'B' } }, 'note');
+        await edit(noted, { note: { path: 'plans/c.md' }, unread: true }, 'note,unread');
+        await edit(chat, { note: { path: 'b.md' } }, 'note');
+        await edit(repo => `queue_unknown-${repo}`, { note: { path: 'b.md' } }, 'note');
+    }, 60_000);
+
+    it('moves the same chats', async () => {
+        for (const [id, fields, mask] of [
+            ['out', {}, 'repoId'], ['out-named', { title: 'Moved' }, 'projectId,title'],
+        ] as const) {
+            const chat = await talk(id);
+            const moved = [];
+            for (const repo of [OURS, NODES]) {
+                const { status, body } = await call('ChatService', 'UpdateChat', { chat: { id: chat(repo), ...fields }, updateMask: mask }, repo === NODES);
+                expect(status, JSON.stringify(body)).toBe(200);
+                expect(body.chat.id).not.toBe(chat(repo));
+                expect(await store.getProcess(chat(repo))).toMatchObject({ archived: true });
+                moved.push(JSON.parse(JSON.stringify(alike(repo, body)).replaceAll(body.chat.id, 'COPY')));
+            }
+            expect(moved[0]).toEqual(moved[1]);
+        }
+        // Already there.
+        const stays = await talk('stays');
+        for (const repo of [OURS, NODES]) {
+            expect(await call('ChatService', 'UpdateChat', { chat: { id: stays(repo), repoId: repo }, updateMask: 'repoId' }, repo === NODES)).toMatchObject({ status: 200, body: { chat: { id: stays(repo) } } });
+        }
+        await edit(stays, { projectId: 'unknown' }, 'projectId');
+        await edit(stays, { repoId: 'unknown' }, 'repoId');
+        await edit(await talk('busy-move', { status: 'running', endTime: undefined }), {}, 'projectId');
+    }, 60_000);
+
+    it('refuses the same changes of a chat with the same words', async () => {
+        const id = `queue_settings-${OURS}`;
+        for (const [chat, updateMask] of [
+            [{}, 'title'], [{ id }, ''], [{ id }, 'title,kind,preview'], [{ id }, 'queue.nothing'], [{ id }, 'note'], [{ id, state: 'CHAT_STATE_WORKING' }, 'state,pad'],
+            [{ id }, 'projectId,repoId'], [{ id: 'unknown' }, 'pad'], [{ id: 'unknown' }, 'title'], [{ id: 'unknown' }, 'queue.provider'], [{ id }, 'queue.provider,title'],
+        ] as [object, string][]) {await sameAnswer(front.url, 'updateChat', { chat, updateMask });}
+        await sameAnswer(front.url, 'updateChat', {});
+    }, 60_000);
+
+    it('gives a waiting chat the same provider', async () => {
+        const chat = await talk('provider');
+        await send(chat, { text: 'Go on' });
+        for (const provider of ['copilot', 'codex', 'nobody', '']) {await edit(chat, { queue: { provider } }, 'queue.provider');}
+        const created = [];
+        for (const repo of [OURS, NODES]) {
+            await addTask(repo, { type: 'chat', payload: { kind: 'chat', mode: 'ask', prompt: 'Who?', provider: 'claude' } });
+            const { status, body } = await call('ChatService', 'UpdateChat', { chat: { id: chats[repo].at(-1), title: 'Named', queue: { provider: 'copilot' } }, updateMask: 'queue.provider' }, repo === NODES);
+            expect(status, JSON.stringify(body)).toBe(200);
+            created.push(alike(repo, body));
+        }
+        expect(created[0]).toEqual(created[1]);
+    }, 60_000);
+
+    it('forks the same chats', async () => {
+        const chat = await talk('fork', { sdkSessionId: undefined });
+        await act('ForkChat', chat, { messageId: 't0' });
+        await act('ForkChat', chat, { messageId: 'gone' });
+        await act('ForkChat', chat, { messageId: 't1' });
+        await act('ForkChat', chat, {});
+        await act('ForkChat', await talk('running-fork', { status: 'running', endTime: undefined }), {});
+        await sameAnswer(front.url, 'forkChat', { chatId: 'unknown' });
+    }, 60_000);
+
+    it('deletes the same messages', async () => {
+        const pendingMessages = [{ id: 'typed', content: 'And then?', createdAt: new Date(1_790_000_002_000).toISOString() }];
+        const waiting = await act('DeleteMessage', await talk('waiting-delete', { status: 'running', endTime: undefined, pendingMessages }), { messageId: 'typed' });
+        expect(waiting).toMatchObject({ status: 200, body: { text: 'And then?' } });
+        expect(waiting.chat.pendingMessages ?? []).toEqual([]);
+        const chat = await talk('delete');
+        for (const request of [{}, { messageId: 'gone' }, { messageId: 'gone', workspaceId: OURS }, { messageId: 't9' }, { messageId: 't1' }]) {
+            expect((await act('DeleteMessage', chat, request)).status, JSON.stringify(request)).toBeGreaterThanOrEqual(400);
+        }
+        const removed = await act('DeleteMessage', await rewindable('rewind-delete'), { messageId: 't0' });
+        expect(removed).toMatchObject({ status: 200, body: { text: 'Why?', messagesRemoved: 2 } });
+        await act('DeleteMessage', await talk('running-delete', { status: 'running', endTime: undefined }), { messageId: 't0' });
+        await sameAnswer(front.url, 'deleteMessage', { chatId: 'unknown', messageId: 't0' });
+        await sameAnswer(front.url, 'deleteMessage', { messageId: 't0' });
+    }, 60_000);
+
+    it('edits the same messages', async () => {
+        const file = '<attached_file name="a.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const change = (chat: (repo: string) => string, id: string, text: string, updateMask = 'text') =>
+            act('UpdateMessage', chat, chatId => ({ message: { id, chatId, parts: [{ text }] }, updateMask }));
+        const chat = await rewindable('edit');
+        expect((await change(await talk('fixed-edit'), 't0', 'Hi')).codes[1]).toBe('TURN_NOT_REWINDABLE');
+        for (const [id, text, mask] of [['t0', ' '], ['t1', 'Hi'], ['t9', 'Hi'], ['gone', 'Hi'], ['t0', 'Hi', 'text,pinned'], ['t0', 'Hi', 'text,role'], ['t0', 'Hi', '']]) {
+            const { status, chat: kept } = await change(chat, id, text, mask);
+            expect([status >= 400, kept.conversationTurns.length], JSON.stringify([id, text, mask])).toEqual([true, 2]);
+        }
+        const edited = await change(chat, 't0', 'Why not?');
+        expect(edited).toMatchObject({ status: 200, body: { message: { id: 't0', parts: [{ text: 'Why not?' }] }, chat: { state: 'CHAT_STATE_WORKING' } }, chat: { conversationTurns: [{ content: expect.stringMatching(/Why not\?$/) }] }, task: { payload: { prompt: 'Why not?' } } });
+        // It keeps its files and images, also when it has no text.
+        const image = `data:image/png;base64,${PNG}`;
+        for (const [id, content, text] of [['file-edit', `Look\n\n${file}`, 'See'], ['file-retry', file, ''], ['image-retry', '', '']]) {
+            const kept = await rewindable(id, { content, images: [image] });
+            const { status, chat: after, task } = await change(kept, 't0', text);
+            expect(task?.payload.images, id).toEqual([image]);
+            expect([status, after.conversationTurns.length], id).toEqual([200, 1]);
+            expect(after.conversationTurns[0].content).toContain(content && file);
+            expect(after.conversationTurns[0].images).toEqual([image]);
+        }
+        await sameAnswer(front.url, 'updateMessage', { message: { id: 't0', chatId: 'unknown', parts: [{ text: 'Hi' }] }, updateMask: 'text' });
+        await sameAnswer(front.url, 'updateMessage', { message: { id: 't0', chatId: 'unknown' }, updateMask: 'role' });
+    }, 60_000);
+
     it('sends a message with a key once', async () => {
         const id = 'queue_once';
         await addProcess(id, OURS, { sdkSessionId: 'session-1' });
@@ -583,10 +725,37 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const { status, codes, body } = await send(repo => `${chat}-${repo}`, request);
             expect([status >= 400, codes[1]], JSON.stringify([chat, request, body])).toEqual([true, code ?? null]);
         }
-        await sameAnswer(front.url, 'sendMessage', { chatId: `refuses-${OURS}`, text: 'Hi', sideNote: {} }, false);
     }, 60_000);
 
-    it('leaves the end of running tasks to Node', async () => {
-        await sameAnswer(front.url, 'updateQueue', { repoId: OURS, failRunning: true }, false);
-    }, 60_000);
+    it('ends the running tasks alike', async () => {
+        await call('ChatService', 'UpdateQueue', { clearQueued: true });
+        await call('ChatService', 'UpdateQueue', { controls: {}, updateMask: 'paused,autopilotPaused,taskDelayMinutes,autopilotTaskDelayMinutes' });
+        await sameAnswer(front.url, 'updateQueue', { repoId: OURS, failRunning: true });
+        const sides = [];
+        for (const [at, failReason] of ['Lost', 'Lost', '', ''].entries()) {
+            const repo = `ws-ends-${at}`;
+            const [beat, next] = ['beat', 'next'].map(file => path.join(root, `${repo}-${file}`));
+            chats[repo] = [];
+            fs.mkdirSync(path.join(root, repo));
+            expect((await call('ProjectService', 'CreateRepo', { id: repo, rootPath: path.join(root, repo), name: 'ends' })).status).toBe(200);
+            await addTask(repo, { type: 'run-script', displayName: 'Long', payload: { kind: 'run-script', script: `"${process.execPath}" -e "let beat = 0; setInterval(() => require('fs').writeFileSync(process.argv[1], String(++beat)), 20)" "${beat}"` } });
+            const id = chats[repo].at(-1)!;
+            // Runs once the first has ended, and writes whether that one still beats.
+            await addTask(repo, { type: 'run-script', displayName: 'Next', payload: { kind: 'run-script', script: `"${process.execPath}" -e "const beat = () => require('fs').readFileSync(process.argv[1], 'utf8'); const was = beat(); setTimeout(() => require('fs').writeFileSync(process.argv[2], String(was !== beat())), 500)" "${beat}" "${next}"` } });
+            const status = () => (store.getDatabase().prepare('SELECT status, error FROM queue_tasks WHERE id = ?').get(id.replace('queue_', '')) as Loose);
+            await vi.waitFor(() => expect(status().status).toBe('running'), 20_000);
+            await vi.waitFor(async () => expect((await store.getProcess(id))?.status).toBe('running'), 20_000);
+            await vi.waitFor(() => expect(fs.readFileSync(beat, 'utf8')).toMatch(/^\d+$/), 20_000);
+            expect(fs.existsSync(next)).toBe(false);
+            const { status: code, body } = await call('ChatService', 'UpdateQueue', { repoId: repo, failRunning: true, failReason }, at % 2 === 1);
+            expect([code, body.failed]).toEqual([200, 1]);
+            await vi.waitFor(() => expect(status().status).toBe('failed'), 10_000);
+            await vi.waitFor(() => expect(fs.readFileSync(next, 'utf8')).toBe('false'), 20_000);
+            const chat = await store.getProcess(id);
+            sides.push({ task: status(), chat: [chat?.status, chat?.error] });
+        }
+        expect(sides[0]).toEqual(sides[1]);
+        expect(sides[2]).toEqual(sides[3]);
+        expect(sides[0]).toMatchObject({ task: { status: 'failed' }, chat: ['failed', 'Lost'] });
+    }, 120_000);
 });

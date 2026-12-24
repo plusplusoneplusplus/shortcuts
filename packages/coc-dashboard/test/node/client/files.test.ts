@@ -52,4 +52,18 @@ describe('api/files over FileService', () => {
         expect(await serverFiles(client).readFile('/repo/a.png')).toMatchObject({ content: 'aGk=', binary: true, mimeType: 'image/png' });
         expect(calls[0]).toEqual({ url: 'http://owner.test/rpc/coc.v1.FileService/GetFile', body: { root: { kind: 'ROOT_KIND_SERVER' }, path: '/repo/a.png' } });
     });
+
+    it('carries read and saved revisions and sends base_revision to the owning server', async () => {
+        const { client, calls } = clientWith({
+            GetFile: { body: { content: 'one', file: { revision: 'r1' } } },
+            UpdateFile: { body: { file: { revision: 'r2' } } },
+        });
+        const files = repoFiles(client);
+        expect((await files.readBlob('ws', 'a')).revision).toBe('r1');
+        expect(await files.writeBlob('ws', 'a', 'two', 'r1')).toEqual({ success: true, revision: 'r2' });
+        expect(calls[1]).toEqual({
+            url: 'http://owner.test/rpc/coc.v1.FileService/UpdateFile',
+            body: { root: { kind: 'ROOT_KIND_REPO', id: 'ws' }, path: 'a', content: 'two', baseRevision: 'r1', updateMask: 'content' },
+        });
+    });
 });

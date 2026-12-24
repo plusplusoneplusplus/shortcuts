@@ -8,6 +8,10 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { Command } from 'commander';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createProgram } from '../../src/cli';
@@ -20,14 +24,18 @@ const COC = path.resolve(__dirname, '../../dist/index.js');
 type Owner = 'node' | 'server';
 interface Ended { stdout: string; stderr: string; code: number }
 
-function run(file: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Ended> {
+function run(file: string, args: string[], { input, ...options }: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string } = {}): Promise<Ended> {
     return new Promise((resolve, reject) => {
-        execFile(file, args, { ...options, encoding: 'utf8' }, (error, stdout, stderr) => {
+        const child = execFile(file, args, { ...options, encoding: 'utf8' }, (error, stdout, stderr) => {
             if (error && typeof error.code !== 'number') {reject(error); return;}
             resolve({ stdout, stderr, code: error ? Number(error.code) : 0 });
         });
+        child.stdin!.on('error', () => { /* It ended without reading. */ }).end(input);
     });
 }
+
+/** What a command gets besides its words; the folder is one of its side's. */
+interface Extra { input?: string; env?: NodeJS.ProcessEnv; cwd?: string }
 
 /** A home and a workspace for one owner. */
 class Side {
@@ -42,20 +50,21 @@ class Side {
         fs.writeFileSync(target, text);
     }
     /** What `coc <args>` did, without this side's folder and times in it. */
-    async coc(args: string[]): Promise<Ended> {
+    async coc(args: string[], { input, env = {}, cwd = 'work' }: Extra = {}): Promise<Ended> {
         const home = path.join(this.root, 'home');
         const { COC_DATA_DIR: _dataDir, ...rest } = process.env;
         const ended = await run(process.execPath, [COC, ...args], {
-            cwd: path.join(this.root, 'work'),
-            env: { ...rest, HOME: home, USERPROFILE: home, COC_SECRET_STORE: 'file', COC_CLI_OWNER: this.owner, COC_SERVER_BIN: builtCocServer() },
+            input, cwd: path.join(this.root, cwd),
+            env: { ...rest, HOME: home, USERPROFILE: home, COC_SECRET_STORE: 'file', COC_CLI_OWNER: this.owner, COC_SERVER_BIN: builtCocServer(), ...env },
         });
-        return { ...ended, stdout: this.plain(ended.stdout), stderr: this.plain(ended.stderr) };
+        // Node also logs what its chat database did as it opened.
+        return { ...ended, stdout: this.plain(ended.stdout), stderr: this.plain(ended.stderr).replace(/^\{"level":.*\n/gm, '') };
     }
     /** Every file with its content. */
     files(): Record<string, string> {
         const names = (fs.readdirSync(this.root, { recursive: true }) as string[]).sort();
         return Object.fromEntries(names
-            .filter(name => !name.endsWith('.lock') && fs.statSync(path.join(this.root, name)).isFile())
+            .filter(name => !/\.lock$|\.db/.test(name) && fs.statSync(path.join(this.root, name)).isFile())
             .map(name => [name, this.plain(fs.readFileSync(path.join(this.root, name), 'utf8'))]));
     }
     private plain(text: string): string {
@@ -85,8 +94,8 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
     });
 
     it('refuses a command it does not have instead of running it in Node', async () => {
-        const answer = await run(builtCocServer(), ['coc', '--', 'queue', 'list']);
-        expect(answer).toEqual({ stdout: '', stderr: 'Error: coc queue list is not in coc-server yet\n', code: 1 });
+        const answer = await run(builtCocServer(), ['coc', '--', 'serve', '--port', '1']);
+        expect(answer).toEqual({ stdout: '', stderr: 'Error: coc serve is not in coc-server yet\n', code: 1 });
     });
 
     describe('scenarios', () => {
@@ -96,8 +105,8 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
 
         const everywhere = (file: string, text: string) => sides.forEach(side => side.write(file, text));
         /** Both owners' answer to `coc <line>`, which must be one; `<root>` is each side's folder. */
-        async function same(line: string): Promise<Ended> {
-            const [node, rust] = await Promise.all(sides.map(side => side.coc(line.split(' ').filter(Boolean).map(word => word.replace('<root>', side.root)))));
+        async function same(line: string, extra?: Extra): Promise<Ended> {
+            const [node, rust] = await Promise.all(sides.map(side => side.coc(line.split(' ').filter(Boolean).map(word => word.replace('<root>', side.root)), extra)));
             expect(rust, line).toEqual(node);
             expect(sides[1].files(), line).toEqual(sides[0].files());
             return rust;
@@ -105,6 +114,7 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
 
         it('words mistakes alike', async () => {
             for (const line of [
+                '', '--help', 'help', 'nothing', 'skill list', '--version', 'help queue submit', 'queue', 'queue submit --mod ask', 'queue cancel', 'admin wipe', 'git-credential',
                 'skills', 'skills help', 'skills help list', 'skills help nothing', 'skills lst', 'skills zzzzzz', 'skills --gobal', 'skills list --gobal',
                 'skills list --verison', 'skills list -x', 'skills list extra', 'skills list -w', 'skills install', 'skills install a b', 'skills list --version', 'skills -V',
                 'skills list -- --all', 'plugin', 'plugins instal x', 'plugin marketplace', 'plugin marketplace ad', 'plugin enable', 'plugin remove --force x',
@@ -215,6 +225,181 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
                 stdout: '', code: 1,
                 stderr: 'Error: This repo uses the github.com account "me" (its token is missing or has ended), which is not signed in on this server. Sign in under Settings > Accounts.\n',
             });
+        });
+
+        it('asks a server for its queue tasks', async () => {
+            // Stands in for a CoC server: it keeps what it was asked and gives the answer it was told.
+            const asked: { url?: string; body: unknown }[] = [];
+            let answer: (url: string) => { status?: number; type?: string; body: unknown } = () => ({ body: {} });
+            const server = http.createServer((req, res) => {
+                let body = '';
+                req.on('data', chunk => { body += chunk; }).on('end', () => {
+                    asked.push({ url: req.url, body });
+                    const { status = 200, type = 'application/json', body: said } = answer(req.url!);
+                    res.writeHead(status, { 'content-type': type }).end(typeof said === 'string' ? said : JSON.stringify(said));
+                });
+            });
+            await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+            const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+            const env = { COC_SERVER_URL: `${url}/` };
+            /** Both ask the server the same and end alike. */
+            async function queue(line: string, extra: Extra = {}): Promise<Ended & { asked: string[] }> {
+                asked.length = 0;
+                const ended = await same(`queue ${line}`, { env, ...extra });
+                const calls = asked.map(call => `${call.url} ${call.body}`.split(sides[0].root).join('<root>').split(sides[1].root).join('<root>')).sort();
+                const once = calls.filter((_, index) => index % 2 === 0);
+                expect(calls, line).toEqual(once.flatMap(call => [call, call]));
+                return { ...ended, asked: once };
+            }
+            const task = (id: string, more: object = {}) => ({
+                id, type: 'chat', status: 'queued', details: { zeta: 1, id, type: 'chat', status: 'queued', priority: 'normal', createdAt: 1790000000123, 10: 'ten', 2: 'two', payload: { half: 0.5, none: null }, ...more },
+            });
+            const rows = {
+                queued: [{ task: task('a', { displayName: 'Näme 你好 🙂' }) }, { pauseMarker: { id: 'p' } }, { task: task('b-longer', { createdAt: 'soon', priority: 7 }) }],
+                running: [task('c', { status: 'running', displayName: 'x' }), { id: 'bare' }],
+                history: [task('d', { status: 'completed' }), task('e', { status: 'failed' })],
+            };
+            try {
+                answer = path => path.endsWith('/GetQueue') ? { body: { queue: rows } }
+                    : path.endsWith('/ListRepos') ? { body: { repos: [...sides.map(side => ({ id: 'ws-work', name: 'w', rootPath: `${side.root}/work/` })), ...sides.map(side => ({ id: 'ws-root', rootPath: side.root })), { id: 'none' }] } }
+                        : path.endsWith('/StopChat') ? { body: {} }
+                            : { body: { chat: { id: 'queue_t1', queue: task('t1', { displayName: 'Mine' }) } } };
+
+                expect((await queue('list')).stdout).toContain('Display Name');
+                for (const line of [
+                    'list -o json', 'list --limit 1', 'list --limit 0', 'list --limit x', 'list --limit 0x2', 'list --limit=', 'list --status running', 'list --status completed --limit 1', 'list --status failed -o json',
+                    'list --status nope', 'list --workspace-id w', 'list --repo-id r --status queued', 'list --repo-id r --workspace-id w', 'list -o xml',
+                    'status t1', 'status queue_t1 -o json', 'status t1 -o table', 'cancel t1', 'cancel t1 --reason why', 'cancel',
+                    'submit', 'submit hello --mode plan', 'submit hello --priority urgent', 'submit hello --provider other', 'submit hello --effort-tier max', 'submit hello --reasoning-effort none', 'submit hello -o xml',
+                ]) {await queue(line);}
+                expect((await queue('submit hello')).asked.join()).toContain('"workspaceId":"ws-work"');
+                expect((await queue('submit hello', { cwd: 'home' })).asked.join()).toContain('"workspaceId":"ws-root"');
+                expect((await queue('submit --workspace-id w', { input: ' two\nlines \n\n' })).asked.join()).toContain('"prompt":" two\\nlines"');
+                await queue('submit hello --workspace-id w -o json --mode ask --provider freehand --priority high --effort-tier high --reasoning-effort xhigh --model m --display-name Name');
+                for (const blank of ['', ' \n']) {expect((await queue('submit', { input: blank })).stderr).toContain('Prompt is required');}
+
+                answer = path => path.endsWith('/ListRepos') ? { body: {} } : { body: { chat: { id: 'queue_t2' } } };
+                for (const line of ['submit hello', 'submit hello --workspace-id w -o json', 'submit hello --workspace-id w', 'status t2', 'list', 'list -o json', 'list --status failed']) {await queue(line);}
+
+                for (const [status, type, body] of [
+                    [404, 'application/json', { code: 'not_found', message: 'no chat' }], [503, 'application/json', { code: 'unavailable', message: 'starting' }], [401, 'text/html', '<p>'], [502, 'text/html', '<p>'],
+                    [500, 'application/json', { code: 'internal', message: 'broke' }], [500, 'application/json', {}], [200, 'text/html', '<p>'],
+                ] as const) {
+                    answer = () => ({ status, type, body });
+                    for (const line of ['status t1', 'list', 'cancel t1']) {expect((await queue(line)).code).toBe(1);}
+                }
+            } finally {
+                await new Promise(resolve => server.close(resolve));
+            }
+            expect((await queue('list')).stderr).toBe('fetch failed. Is the CoC server running?\n');
+            await queue('list --server-url nonsense');
+        });
+
+        /** What a wipe or a compaction leaves of the database. */
+        const rowsOf = (side: Side, file: string) => {
+            const db = new NativeDatabase(path.join(side.root, file));
+            try {
+                return ['processes', 'workspaces', 'queue_repo_state', 'conversation_turns', 'process_results', 'schedule_runs']
+                    .map(table => [table, db.prepare(`SELECT * FROM ${table}`).all()]);
+            } finally {db.close();}
+        };
+        async function fill(file: string): Promise<void> {
+            for (const side of sides) {
+                fs.mkdirSync(path.dirname(path.join(side.root, file)), { recursive: true });
+                const store = new SqliteProcessStore({ dbPath: path.join(side.root, file) });
+                const at = new Date('2026-05-04T03:02:01.000Z');
+                const toolCalls = [{ id: 't1', name: 'bash', args: { command: 'ls '.repeat(300) }, status: 'completed', startTime: at, result: 'x'.repeat(3000) }];
+                await store.addProcess({
+                    id: 'chat-1', type: 'chat', promptPreview: 'Hi', fullPrompt: 'Hi', status: 'completed', startTime: at, result: 'done', metadata: { type: 'chat', workspaceId: 'ws' },
+                    conversationTurns: [
+                        { turnIndex: 0, role: 'user', content: 'Hi', timestamp: at, timeline: [] },
+                        { turnIndex: 1, role: 'assistant', content: 'Hello', timestamp: at, toolCalls, timeline: [{ type: 'tool-complete', timestamp: at, toolCall: toolCalls[0] }] },
+                    ],
+                } as never);
+                await store.registerWorkspace({ id: 'ws', name: 'W', rootPath: '/work/w' });
+                const db = store.getDatabase();
+                db.prepare("INSERT INTO queue_repo_state (repo_id) VALUES ('ws')").run();
+                // As stored before tool output was kept once.
+                const call = JSON.stringify(toolCalls[0]);
+                db.prepare('UPDATE conversation_turns SET tool_calls = ?, timeline = ? WHERE turn_index = 1').run(`[${call}]`, `[{"type":"tool-complete","toolCall":${call}}]`);
+                store.close();
+            }
+        }
+
+        it('compacts the chat database', async () => {
+            const data = 'home/.coc/processes.db';
+            const timeless = (text: string) => text.replace(/in \d+\.\d s/g, 'in 0 s');
+            /** The same but for how long it took. */
+            async function compact(line: string, extra?: Extra): Promise<Ended> {
+                const [node, rust] = (await Promise.all(sides.map(side => side.coc(['admin', 'compact-db', ...line.split(' ').filter(Boolean)], extra))))
+                    .map(ended => ({ ...ended, stderr: timeless(ended.stderr) }));
+                expect(rust, line).toEqual(node);
+                return rust;
+            }
+            expect((await compact('')).code).toBe(2);
+            await fill(data);
+            const open = sides.map(side => new NativeDatabase(path.join(side.root, data)));
+            open.forEach(db => db.prepare('SELECT COUNT(*) FROM processes').all());
+            expect((await compact('--vacuum')).stderr).toContain('open in another process');
+            open.forEach(db => db.close());
+            expect((await compact('--batch-size 1')).stderr).toContain('1/2 turns');
+            expect(rowsOf(sides[1], data)).toEqual(rowsOf(sides[0], data));
+            for (const line of ['--no-color --batch-size x', '--batch-size', '--vacuum', '--vacuum --no-color']) {await compact(line);}
+            for (const side of sides) {expect(fs.readdirSync(path.join(side.root, 'home/.coc')).filter(name => name.includes('.db'))).toEqual(['processes.db', 'processes.db.pre-vacuum.bak']);}
+            expect(rowsOf(sides[1], data)).toEqual(rowsOf(sides[0], data));
+
+            everywhere('home/.coc/config.yaml', 'serve:\n  dataDir: ~/other\nstore:\n  backend: file\n');
+            expect((await compact('')).stderr).toContain('other/processes.db');
+            everywhere('home/.coc/config.yaml', 'serve: [');
+            expect((await compact('--no-color')).code).toBe(1);
+            sides.forEach(side => fs.rmSync(path.join(side.root, 'home/.coc/config.yaml')));
+        });
+
+        it('wipes all data', async () => {
+            await fill('data/processes.db');
+            everywhere('data/config.yaml', 'store:\n  backend: file\nagentProviderRouting:\n  auto:\n    fallbackProvider: opencode\n');
+            for (const file of [
+                'preferences.json', 'skills/a/SKILL.md', 'repos/ws/preferences.json', 'repos/ws/git-ops.json', 'repos/ws/queues.json', 'repos/ws/schedules/a.yaml', 'repos/ws/notes/kept.md',
+                'sandbox-local-files/a/b', 'blobs/t.images.json',
+            ]) {everywhere(`data/${file}`, 'id: a');}
+            const wipe = (more = '', extra?: Extra) => same(`admin wipe-data -d ../data ${more}`, extra);
+            expect((await wipe('--dry-run')).stderr).toContain('Would delete');
+            await wipe('--dry-run --no-color');
+            await wipe('--dry-run', { env: { NO_COLOR: '' } });
+            expect((await wipe('', { input: 'yes\n' })).stderr).toContain('Aborted');
+            expect((await wipe('', { input: ' DELETE ALL DATA \n' })).stderr).toContain('All runtime data wiped successfully.');
+            expect(Object.keys(sides[1].files()).filter(name => name.startsWith('data/'))).toEqual(['data/config.yaml', 'data/repos/ws/notes/kept.md', 'data/skills/a/SKILL.md']);
+            expect(rowsOf(sides[1], 'data/processes.db')).toEqual(rowsOf(sides[0], 'data/processes.db'));
+            expect((await wipe('--confirm')).stderr).toContain('already clean');
+            // From the environment, on a folder that has no database yet.
+            sides.forEach(side => fs.mkdirSync(path.join(side.root, 'empty')));
+            await same('admin wipe-data --confirm', { env: { COC_DATA_DIR: '../empty' } });
+        });
+
+        it('gives Git the sign-in of the repo it runs in', async () => {
+            const account = (login: string) => ({ id: `github:github.com:${login}`, provider: 'github', host: 'github.com', login, source: 'pat', addedAt: '2026-01-01T00:00:00Z' });
+            everywhere('git/accounts.json', JSON.stringify({
+                version: 1, accounts: [account('me'), account('work'), account('gone'), { id: 'ado', provider: 'ado', host: 'dev.azure.com', login: 'a@b.c', source: 'azure-cli', addedAt: '2026-01-01T00:00:00Z' }],
+                defaults: { 'github.com': 'me', 'dev.azure.com': 'a@b.c' }, rules: [{ pattern: 'github.com/lost', login: 'gone' }], bindings: [{ scope: 'repo', key: 'ws-repo', host: 'github.com', login: 'work' }],
+            }));
+            everywhere('git/accounts-secrets.json', JSON.stringify({ 'github:github.com:me': 'ghp_me', 'github:github.com:work': 'ghp_work' }));
+            const repo = path.join(sides[1].root, 'work/repo');
+            fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+            await run('git', ['init', '-q', repo]);
+            everywhere('git/accounts-git-roots.json', JSON.stringify([{ root: `${repo}/`, repoId: 'ws-repo' }]));
+            // Node reads the token store through the SDK addon, which not every build has: its words, not its run.
+            const ask = (request: string, operation = 'get', cwd = 'work') => sides[1].coc(['git-credential', operation, '--data-dir', path.join(sides[1].root, 'git')], { input: request, cwd });
+            const github = (name: string) => `protocol=https\nhost=github.com\npath=${name}\n\n`;
+            expect(await ask(github('a/b.git'))).toEqual({ stdout: 'username=me\npassword=ghp_me\n', stderr: '', code: 0 });
+            for (const nothing of [ask(github('a/b.git'), 'store'), ask('protocol=http\nhost=github.com\n'), ask('protocol=https\nhost=example.test\n'), ask('')]) {
+                expect(await nothing).toEqual({ stdout: '', stderr: '', code: 0 });
+            }
+            expect(await ask(github('lost/b.git'))).toEqual({
+                stdout: '', code: 1,
+                stderr: 'coc git-credential: This repo uses the github.com account "gone" (its token is missing or has ended), which is not signed in on this server. Sign in under Settings > Accounts.\n',
+            });
+            expect((await ask(github('a/b.git'), 'get', 'work/repo/src')).stdout).toBe('username=work\npassword=ghp_work\n');
+            expect((await ask('protocol=https\nhost=dev.azure.com\npath=o/p\n')).stderr).toContain('its Azure CLI account is not known');
         });
     });
 });

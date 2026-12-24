@@ -79,9 +79,9 @@ beforeEach(() => {
     transport.clientCalls = [];
     editor.onChange = undefined;
     editor.markers = undefined;
-    mockExplorerApi.readBlob.mockResolvedValue({ content: 'const a = 1;', encoding: 'utf-8', mimeType: 'text/plain' });
+    mockExplorerApi.readBlob.mockResolvedValue({ content: 'const a = 1;', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
     mockExplorerApi.readTrustedBlob.mockResolvedValue({ content: 'const a = 1;', encoding: 'utf-8', mimeType: 'text/plain' });
-    mockExplorerApi.writeBlob.mockResolvedValue(undefined);
+    mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
 });
 
 afterEach(() => {
@@ -211,6 +211,8 @@ describe('PreviewPane — language document (AC-02)', () => {
                 'ws-1',
                 'src/app.pyw',
                 'print("still editable")',
+                undefined,
+                'r1',
             ));
         },
     );
