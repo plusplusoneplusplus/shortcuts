@@ -1,0 +1,51 @@
+# A trial on one branch only; never merged.
+name: Windows agent turn trial
+on:
+  push:
+    branches: ['claude/windows-turn-trial-179810552118532']
+permissions:
+  contents: read
+concurrency:
+  group: windows-turn-trial
+  cancel-in-progress: true
+jobs:
+  trial:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - id: bin
+        uses: actions/cache@v5
+        with:
+          path: |
+            packages/coc-native/coc-native.*.node
+            packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/coc-server.*
+          key: turn-trial-bin-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**') }}
+      - uses: Swatinem/rust-cache@v2
+        if: steps.bin.outputs.cache-hit != 'true'
+        with:
+          workspaces: packages/coc-native/rust
+          shared-key: coc-native-release
+          save-if: false
+      - if: steps.bin.outputs.cache-hit != 'true'
+        run: npm run build:native:core -w packages/coc-native
+      - shell: bash
+        run: |
+          (cd packages/coc-native && npx tsc)
+          for p in coc-shared coc-api coc-core forge coc; do npm run build -w packages/$p || exit 1; done
+      - name: Agent turns
+        working-directory: packages/coc
+        shell: bash
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          bin=$(ls ../coc-native/coc-server.*.exe)
+          export COC_SERVER_BIN=$(cygpath -wa "$bin")
+          npx vitest run test/conformance/rust-front-chat-turns.conformance.test.ts
