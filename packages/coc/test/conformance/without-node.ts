@@ -1,0 +1,42 @@
+/**
+ * A coc-server that runs without a Node server (`COC_SERVER_WITHOUT_NODE`), with everything of it on
+ * and the fake Copilot and Claude CLIs of other tests as its agents.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import { writeFakeProgram } from '../helpers/fake-program';
+import { everythingInRust } from '../helpers/rust-switches';
+import { startRustFront, type RustFront } from './targets';
+
+const FAKE_COPILOT = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
+const FAKE_CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-claude.cjs');
+
+/**
+ * Start one with its files in `dir`: `data`, the folder `repo` for the repo `repo`, whose settings are
+ * `preferences`, `cli.log` and `claude.log` with what the CLIs got, and `cli.pid` of the Copilot CLI.
+ * `config` is added to its settings.
+ */
+export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = ''): Promise<RustFront> {
+    for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
+    const program = path.join(dir, 'copilot.cjs');
+    fs.writeFileSync(program, `require('fs').writeFileSync(${JSON.stringify(path.join(dir, 'cli.pid'))}, String(process.pid));\nrequire(${JSON.stringify(FAKE_COPILOT)});\n`);
+    const platform = `${process.platform}-${process.arch}`;
+    writeFakeProgram(path.join(dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), program);
+    writeFakeProgram(path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
+    const entry = path.join(dir, 'entry.cjs');
+    fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
+    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + config);
+    fs.writeFileSync(path.join(dir, `data/repos/${repo}/preferences.json`), JSON.stringify(preferences));
+    return startRustFront('127.0.0.1', {
+        ...everythingInRust(),
+        COC_SERVER_WITHOUT_NODE: '1',
+        HOME: path.join(dir, 'home'),
+        USERPROFILE: path.join(dir, 'home'),
+        COPILOT_GITHUB_TOKEN: 'fake',
+        FAKE_COPILOT_LOG: path.join(dir, 'cli.log'),
+        FAKE_COPILOT_LAST_LINE: '1',
+        ANTHROPIC_API_KEY: 'fake',
+        FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'),
+        FAKE_CLAUDE_LAST_LINE: '1',
+    }, false, path.join(dir, 'data'), [], entry);
+}

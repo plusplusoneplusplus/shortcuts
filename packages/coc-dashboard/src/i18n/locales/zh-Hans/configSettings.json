@@ -111,6 +111,8 @@
     "copilot.transformTransport.hint": "用于 System One、标题和其他单次请求。“直接 HTTP”使用 Copilot CLI 登录。重启服务器后生效。",
     "features.chatPad.label": "对话便签",
     "features.chatPad.hint": "每个对话右上角的便签，AI 使用 pad_set 工具在其中保存关键信息（ID、账户、时间）。你可以复制、编辑、添加和删除行。",
+    "features.linkedPullRequests.label": "关联的拉取请求",
+    "features.linkedPullRequests.hint": "项目对话可以把大任务拆成相互依赖的 GitHub 拉取请求。你批准一次计划后，每个部分都有自己的线程，CoC 会在检查通过后按顺序合并它们。",
     "features.teamsMessages.label": "启用消息",
     "features.teamsMessages.hint": "在“消息”视图中显示你的 Teams 聊天，并提供桌面通知和未读标记。关闭后会立即停止所有 Teams 聊天同步和实时更新。Teams 频道桥接、@coc 自有命令和下方的表情回应有各自的设置。",
     "features.teamsBridgeObservability.label": "Teams 桥接可观测性",

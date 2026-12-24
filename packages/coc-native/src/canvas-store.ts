@@ -32,12 +32,18 @@ export interface NativeCanvasStoreAddon {
     parseKustoState: typeof Bindings.parseKustoState;
     createEmptyKustoState: typeof Bindings.createEmptyKustoState;
     readCanvasVersionMeta: typeof Bindings.readCanvasVersionMeta;
+    artifactsFolderSettings: typeof Bindings.artifactsFolderSettings;
+    moveArtifactsFolder: typeof Bindings.moveArtifactsFolder;
+    cancelArtifactsMove: typeof Bindings.cancelArtifactsMove;
+    followProjectArtifacts: typeof Bindings.followProjectArtifacts;
+    deleteWorkspaceArtifacts: typeof Bindings.deleteWorkspaceArtifacts;
 }
 
 const EXPORTS = [
     'NativeCanvasStore', 'isValidCanvasId', 'normalizeCanvasLanguage', 'generateCanvasId', 'hasEncodedPathEscape',
     'isSafeCanvasFilePath', 'normaliseExcalidrawScene', 'parseKustoState', 'createEmptyKustoState',
-    'readCanvasVersionMeta',
+    'readCanvasVersionMeta', 'artifactsFolderSettings', 'moveArtifactsFolder', 'cancelArtifactsMove',
+    'followProjectArtifacts', 'deleteWorkspaceArtifacts',
 ] as const;
 
 let cached: NativeCanvasStoreAddon | undefined;
@@ -333,6 +339,62 @@ export class CanvasRecordStore<
     /** True while this store is inside a record's critical section (tests). */
     isHeld(workspaceId: string, canvasId: string): boolean {
         return this.native.isHeld(workspaceId, canvasId);
+    }
+}
+
+// ============================================================================
+// A project's artifacts folder (`rust/core/src/canvas/{location,folder_moves}.rs`)
+// ============================================================================
+
+const hasCode = (error: unknown, code: string): error is Error => error instanceof Error && (error as NodeJS.ErrnoException).code === code;
+
+/** Every read and save of a project's artifacts fails with this while their folder is gone. */
+export const isArtifactsFolderMissing = (error: unknown): error is Error => hasCode(error, 'ARTIFACTS_FOLDER_MISSING');
+
+/** The folder asked for can't hold the project's artifacts. */
+export const isArtifactsMoveRefused = (error: unknown): error is Error => hasCode(error, 'ARTIFACTS_MOVE_REFUSED');
+
+export interface ArtifactsFolderSettings {
+    /** Empty = the default, inside the data folder. */
+    folder: string;
+    defaultFolder: string;
+    /** Why the folder can't be used now; empty when it can. */
+    missing: string;
+    artifacts: number;
+    bytes: number;
+    move?: { folder: string; copiedFiles: number; totalFiles: number; running: boolean; error: string };
+}
+
+/** Where a project's artifacts are; `sandboxes` are the workspaces of its threads on this server. */
+export async function artifactsFolderSettings(dataDir: string, projectId: string, sandboxes: string[]): Promise<ArtifactsFolderSettings> {
+    return JSON.parse(await loadNativeCanvasStore().artifactsFolderSettings(dataDir, projectId, sandboxes).catch(rethrow));
+}
+
+/** Starts moving a project's artifacts (empty `folder` = the default) and answers the settings; the move goes on in the background. */
+export async function moveArtifactsFolder(dataDir: string, projectId: string, sandboxes: string[], folder: string, leaveMissing: boolean): Promise<ArtifactsFolderSettings> {
+    return JSON.parse(await loadNativeCanvasStore().moveArtifactsFolder(dataDir, projectId, sandboxes, folder, leaveMissing).catch(rethrow));
+}
+
+/** Stops the project's running move; its artifacts stay where they were. */
+export function cancelArtifactsMove(dataDir: string, projectId: string): void {
+    loadNativeCanvasStore().cancelArtifactsMove(dataDir, projectId);
+}
+
+/** From now on the workspace saves its artifacts in the project's folder. Call it before the workspace's first save. */
+export function followProjectArtifacts(dataDir: string, workspaceId: string, projectId: string): void {
+    try {
+        loadNativeCanvasStore().followProjectArtifacts(dataDir, workspaceId, projectId);
+    } catch (error) {
+        rethrow(error);
+    }
+}
+
+/** Delete the artifacts of a workspace that is being deleted, wherever its project keeps them. */
+export function deleteWorkspaceArtifacts(dataDir: string, workspaceId: string): void {
+    try {
+        loadNativeCanvasStore().deleteWorkspaceArtifacts(dataDir, workspaceId);
+    } catch (error) {
+        rethrow(error);
     }
 }
 

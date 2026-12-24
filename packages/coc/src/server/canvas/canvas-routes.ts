@@ -1,3 +1,4 @@
+import { isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { sendError } from '../core/api-handler';
 import type { Route } from '../types';
 import { registerRawRoot } from '../raw/raw-route';
@@ -47,7 +48,14 @@ export function registerCanvasRoutes(
         const wsId = query.get('id') ?? '';
         const artifactId = query.get('name') ?? '';
         if (!isValidCanvasId(artifactId)) { sendError(res, 400, 'Invalid canvas ID'); return; }
-        const record = store.getCanvas(wsId, artifactId);
+        let record;
+        try {
+            record = store.getCanvas(wsId, artifactId);
+        } catch (error) {
+            if (!isArtifactsFolderMissing(error)) {throw error;}
+            sendError(res, 503, error.message);
+            return;
+        }
         if (record && query.get('thumb') === '1') {
             const thumb = artifactThumbnailResponse(record, req.headers['if-none-match']);
             if (thumb.status !== 200) {

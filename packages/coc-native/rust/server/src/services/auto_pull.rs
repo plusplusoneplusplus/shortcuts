@@ -30,12 +30,14 @@ use coc_native_core::storage_snapshot::layout::repo_data_path;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::time::{interval_at, Instant, MissedTickBehavior};
+use tokio_util::sync::CancellationToken;
 
 use super::git_run::{now_ms, pull_unattended};
 use super::git_service::time;
 use crate::credentials::Credentials;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
+use crate::startup_retry;
 use crate::stores::GitOps;
 
 /// Node's query for its repos and data directory (`server/git/front-registration.ts`).
@@ -108,15 +110,14 @@ impl AutoPull {
 
     /// Arm a timer for every repo that wants one. Repos that are overdue start
     /// a little apart, so they don't all pull at once.
-    pub async fn start(&self, node: Upstream) {
+    pub async fn start(&self, node: Upstream, stop: CancellationToken) {
         let _ = self.0.node.set(node.clone());
-        let Repos { data_dir, repos } = match repos(&node).await {
-            Ok(repos) => repos,
-            Err(error) => {
-                eprintln!("[coc-server] automatic pulls are off: cannot list the repos: {error}");
-                return;
-            }
-        };
+        let Some(Repos { data_dir, repos }) = startup_retry::until_ready(
+            &stop,
+            "[coc-server] automatic pulls: listing repos",
+            || repos(&node),
+        )
+        .await else { return };
         let mut overdue = 0;
         for repo in repos {
             overdue += u32::from(self.arm(&data_dir, &repo.id, overdue));
@@ -295,5 +296,33 @@ fn record(data_dir: &str, repo_id: &str, result: &PullResult) {
     state.extend(message.map(|message| ("message", Js::str(message))));
     if let Some(state) = Val::parse(&Js::obj(state).to_json()) {
         write_auto_pull_state(&state_file(data_dir, repo_id), &state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn starting_after_a_change_keeps_one_timer_per_repo() {
+        let data = tempfile::tempdir().unwrap();
+        for id in ["one", "two"] {
+            let folder = data.path().join("repos").join(id);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(
+                folder.join("preferences.json"),
+                r#"{"autoPull":{"enabled":true,"intervalMinutes":30}}"#,
+            )
+            .unwrap();
+        }
+        let pulls = AutoPull::new(Arc::new(GitOps::default()));
+        let data = data.path().to_str().unwrap();
+        pulls.arm(data, "one", 0);
+        for id in ["one", "two"] {
+            pulls.arm(data, id, 0);
+        }
+        let timers = pulls.timers();
+        assert_eq!(timers.by_repo.len(), 2);
+        assert_eq!(timers.armed, 2);
     }
 }

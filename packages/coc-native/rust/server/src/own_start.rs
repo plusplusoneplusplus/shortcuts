@@ -32,7 +32,7 @@ pub struct Home {
     config_file: String,
     config: Js,
     log: LogPlace,
-    options_left: Vec<String>,
+    mcp: bool,
     queues: QueueOptions,
     drain: Option<Duration>,
 }
@@ -59,9 +59,9 @@ impl Home {
         let folder = options.text("log-dir").map_or_else(|| data_dir.join("logs"), PathBuf::from);
         let log = LogPlace::of(level.as_deref(), folder, &config);
         let queues = queue_options(&options, &config)?;
-        let options_left = options_left(&options);
+        let mcp = options.flag("mcp");
         let drain = drain(&options)?;
-        Ok(Self { log, options_left, data_dir, config_file, config, queues, drain })
+        Ok(Self { log, mcp, data_dir, config_file, config, queues, drain })
     }
 
     pub fn log(&self) -> &LogPlace {
@@ -73,9 +73,9 @@ impl Home {
         self.drain
     }
 
-    /// The given options that nothing here reads yet.
-    pub fn options_left(&self) -> Vec<String> {
-        self.options_left.clone()
+    /// `--mcp`: CoC's own MCP server is on whatever the settings say.
+    pub fn mcp(&self) -> bool {
+        self.mcp
     }
 }
 
@@ -124,10 +124,6 @@ fn drain(options: &Parsed) -> Result<Option<Duration>, String> {
         true => Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX),
         false => DRAIN,
     }))
-}
-
-fn options_left(options: &Parsed) -> Vec<String> {
-    options.flag("mcp").then(|| "--mcp".to_owned()).into_iter().collect()
 }
 
 /// Open what this process owns in `home`. `entry` is the script that would

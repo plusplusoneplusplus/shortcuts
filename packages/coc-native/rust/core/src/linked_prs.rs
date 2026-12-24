@@ -14,6 +14,8 @@
 
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
+
 pub mod moves;
 pub mod plans;
 pub mod runner;
@@ -99,9 +101,11 @@ pub enum Step {
 }
 
 /// What the project page shows for a part.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PartState {
     /// Not started, or held by a stuck part below it.
+    #[default]
     Waiting,
     Working,
     /// Its own work is done; it waits for its checks or its turn to merge.

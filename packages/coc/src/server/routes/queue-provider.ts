@@ -8,7 +8,7 @@ import { serializeTask, type QueueRouteContext } from './queue-shared';
 /**
  * A queued chat's provider (GetChat include_queue_providers, UpdateChat
  * queue.provider). Provider edits apply only to independent first turns still
- * in their queue.
+ * in their queue. coc-server has the same rules in core `queue_ops/restart.rs`: change both.
  */
 export function createQueueProviderOps(ctx: QueueRouteContext) {
     function editableTask(taskId: string) {

@@ -141,7 +141,7 @@ async fn once_recovered_merged_pull_requests_are_stored_and_sandboxes_measured()
     // Node opens the engine before it recovers the sandboxes.
     let open = json!({ "dataDir": data, "op": "ensureReady", "args": r#"{"id":"none"}"# });
     front.store("sandboxes/call", open).await;
-    tokio::spawn(sandboxes.check_regularly());
+    tokio::spawn(sandboxes.check_regularly(tokio_util::sync::CancellationToken::new()));
 
     let done = tokio::time::timeout(Duration::from_secs(20), async {
         loop {

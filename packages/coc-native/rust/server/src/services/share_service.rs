@@ -24,7 +24,7 @@ use coc_native_core::cloud_storage::{Audience, Storage, StorageError, StorageErr
 use coc_native_core::transcripts::json::Json;
 use tokio::sync::OnceCell;
 
-use super::file_artifacts::{document, document_id};
+use super::file_artifacts::{document, document_id, unusable};
 use super::file_roots::Roots;
 use super::file_service::{blocking, required};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
@@ -308,8 +308,10 @@ impl Sharing {
         blocking(move || {
             let store = CanvasStore::new(&data_dir);
             let shares = shares.into_iter().map(|share| {
+                // A project's missing artifacts folder doesn't hide what is
+                // shared, since the person may want to stop that.
                 let record = store.get_canvas(&share.workspace_id, &share.artifact_id);
-                share_of(share, record.as_ref())
+                share_of(share, record.ok().flatten().as_ref())
             });
             Ok(ListSharesResponse { shares: shares.collect() })
         })
@@ -322,7 +324,7 @@ impl Sharing {
         let (workspace, id) = (workspace.to_owned(), id.to_owned());
         blocking(move || {
             let record = CanvasStore::new(&data_dir).get_canvas(&workspace, &id);
-            record.ok_or_else(|| gone(&document_id(&workspace, &id)))
+            record.map_err(unusable)?.ok_or_else(|| gone(&document_id(&workspace, &id)))
         })
         .await
     }

@@ -189,11 +189,15 @@ impl Server {
     }
 
     fn artifact(&self, fields: &str) -> String {
+        self.artifact_of("repo", fields)
+    }
+
+    fn artifact_of(&self, workspace: &str, fields: &str) -> String {
         let store = CanvasStore::new(self.dir.path().to_str().unwrap());
-        let input = Json::parse(&format!(r#"{{"workspaceId":"repo",{fields}}}"#)).unwrap();
+        let input = Json::parse(&format!(r#"{{"workspaceId":"{workspace}",{fields}}}"#)).unwrap();
         let record = store.create_canvas(&input, "2026-12-24T00:00:00.000Z").unwrap();
         let id = coc_native_core::transcripts::json::field_str(Some(&record), "id").unwrap();
-        document_id("repo", id)
+        document_id(workspace, id)
     }
 
     fn note(&self) -> String {
@@ -260,6 +264,37 @@ async fn an_artifact_is_shared_updated_and_no_longer_shared() {
         assert_eq!(server.cloud.names(), [""; 0]);
         assert_eq!(server.rpc("ListShares", json!({})).await, json!({}));
         assert_eq!(server.rpc("DeleteShare", of_note).await["code"], "not_found");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_artifacts_folder_is_named_and_sharing_can_still_be_stopped() {
+    for server in Server::each().await {
+        let account = server.connect(Who::Personal).await;
+        let note = r##""type":"markdown","title":"Plan","content":"# One","editor":"user""##;
+        let [shared, other] = [(); 2].map(|()| server.artifact_of("group-a", note));
+        let of_shared = json!({ "documentId": shared });
+        let asked = json!({ "documentId": shared, "accountId": account });
+        let share = server.rpc("CreateShare", asked).await["share"].clone();
+
+        let gone = server.dir.path().join("unplugged");
+        let setting = server.dir.path().join("repos/group-a/artifacts-folder.json");
+        let chosen = json!({ "chosen": { "folder": gone, "id": "drive" } });
+        std::fs::write(setting, chosen.to_string()).unwrap();
+        for (method, asked) in [
+            ("CreateShare", json!({ "documentId": other, "accountId": account })),
+            ("UpdateShare", of_shared.clone()),
+        ] {
+            let refused = server.rpc(method, asked).await;
+            assert_eq!(refused["code"], "failed_precondition", "{refused}");
+            let message = refused["message"].as_str().unwrap();
+            assert!(message.starts_with("Can't find the artifacts folder"), "{message}");
+        }
+        let listed = server.rpc("ListShares", json!({})).await;
+        assert_eq!(listed["shares"][0]["url"], share["url"], "{listed}");
+        assert_eq!(server.opened(&share).unwrap(), "# One");
+        assert_eq!(server.rpc("DeleteShare", of_shared).await, json!({}));
+        assert_eq!(server.opened(&share), None);
     }
 }
 

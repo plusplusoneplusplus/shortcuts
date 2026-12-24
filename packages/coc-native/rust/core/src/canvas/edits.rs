@@ -43,7 +43,7 @@ pub fn save(
     input: &Json,
     now: &str,
 ) -> Result<SaveOutcome, Failure> {
-    let current = store.get_canvas(ws, id);
+    let current = store.get_canvas(ws, id)?;
     let refused = match js::str_of(current.as_ref().and_then(|c| c.get("type"))) {
         Some("copilot-extension") => Some("Runtime canvas identity is read-only"),
         Some("image") if input.get("content").is_some() || input.get("edits").is_some() => {
@@ -60,7 +60,7 @@ pub fn save(
         UpdateResult::Ok(canvas) => SaveOutcome::Ok(canvas),
         UpdateResult::NotFound => SaveOutcome::NotFound,
         UpdateResult::RevisionConflict(revision) => {
-            SaveOutcome::RevisionConflict(revision, store.get_canvas(ws, id))
+            SaveOutcome::RevisionConflict(revision, store.get_canvas(ws, id)?)
         }
         UpdateResult::EditMismatch(error) => SaveOutcome::Invalid(error),
     })

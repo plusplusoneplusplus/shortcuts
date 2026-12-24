@@ -246,12 +246,11 @@ fn omitted_canvases(data_dir: &str, workspace_ids: Vec<String>) -> Result<Option
     let store = CanvasStore::new(data_dir);
     let is_extension =
         |canvas: &Json| canvas.get("type").and_then(Json::as_str) == Some("copilot-extension");
-    let omitted: usize = ids
-        .iter()
-        .map(|id| {
-            store.list_canvases(id, None).iter().filter(|canvas| is_extension(canvas)).count()
-        })
-        .sum();
+    let mut omitted = 0;
+    for id in &ids {
+        let canvases = store.list_runtimes(id, None).map_err(|error| error.message)?;
+        omitted += canvases.iter().filter(|canvas| is_extension(canvas)).count();
+    }
     Ok((omitted > 0).then(|| {
         format!(
             "Omitted {omitted} machine-local extension canvas records; \
