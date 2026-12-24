@@ -5,8 +5,8 @@
 //!
 //! Node still says which parts of Teams it runs (`teams-connection-parts`),
 //! connects (`teams-connection-connect`: its answers go on where they stopped
-//! once the channel is there), and signs in, so `StartMessagingSignIn` is not
-//! answered here.
+//! once the channel is there), and starts a sign-in (`teams-connection-sign-in`:
+//! it lists the ones that wait), which [`crate::teams_connection`] then makes.
 
 use std::sync::Arc;
 
@@ -16,7 +16,8 @@ use coc_api::v1::{
     GetMessagingConnectionAttemptRequest, GetMessagingConnectionAttemptResponse,
     GetMessagingConnectionResponse, ListChannelBindingChatsRequest,
     ListChannelBindingChatsResponse, ListMessagingConnectionAttemptsRequest,
-    ListMessagingConnectionAttemptsResponse, MessagingProvider, UpdateChannelBindingRequest,
+    ListMessagingConnectionAttemptsResponse, MessagingProvider, StartMessagingSignInRequest,
+    StartMessagingSignInResponse, UpdateChannelBindingRequest,
     UpdateChannelBindingResponse, UpdateMessagingConnectionRequest,
     UpdateMessagingConnectionResponse,
 };
@@ -92,6 +93,7 @@ pub fn register(registry: &mut Registry, bridge: &TeamsBridge) {
         })+};
     }
     serve! {
+        "StartMessagingSignIn" => start_sign_in,
         "ListMessagingConnectionAttempts" => list_attempts,
         "GetMessagingConnectionAttempt" => get_attempt,
         "GetChannelBinding" => get_binding,
@@ -151,6 +153,25 @@ impl TeamsBridge {
         }
         let status = js_struct(&self.0.connection.shown());
         Ok(UpdateMessagingConnectionResponse { status })
+    }
+
+    async fn start_sign_in(
+        self,
+        request: StartMessagingSignInRequest,
+    ) -> Answered<StartMessagingSignInResponse> {
+        teams_only(request.provider)?;
+        let nothing = json!({});
+        let asked = rpc::query_and_wait(&self.0.node, "teams-connection-sign-in", &nothing);
+        let answer = asked.await.map_err(|error| node_error("starting the sign-in", error))?;
+        if let Some(error) = answer["error"].as_str() {
+            let code = match answer["kind"].as_str() {
+                Some("unavailable") => Code::NotFound,
+                Some("invalid") => Code::InvalidArgument,
+                _ => Code::Internal,
+            };
+            return Err(refused(code, error));
+        }
+        Ok(StartMessagingSignInResponse { sign_in: js_struct(&answer["signIn"]) })
     }
 
     // The attempts to connect.
