@@ -183,7 +183,8 @@ impl Store {
     pub fn light_chat(&self, history: &History, node: Chat) -> Read<Chat> {
         let entry = Entry::whole(&history.process)?;
         let runs_commands = !node.background_commands.is_empty();
-        let workspace = self.workspace(entry.workspace)?;
+        let seen = history.seen.iter().map(|seen| (entry.id.to_owned(), seen.clone())).collect();
+        let workspace = Workspace { group: self.group(entry.workspace), seen };
         let mut chat = entry.chat(&workspace, runs_commands, &history.turns)?;
         complete(&mut chat, node);
         Ok(chat)

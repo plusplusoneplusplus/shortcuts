@@ -293,11 +293,12 @@ impl ChatQueue {
         }
         self.apply_settings(&chat, req.pad_revision, has).await?;
         if !record.is_empty() {
+            // It comes last, so its answer is the chat with every change.
             let changed = Arc::clone(&self.reads).update(update(&chat, record)).await;
-            changed.map_err(|answer| match answer {
+            return changed.map_err(|answer| match answer {
                 Answer::Decline => no_chat(&chat.id),
                 answer => answer,
-            })?;
+            });
         }
         let light = self.reads.light(chat.id.clone()).await?.ok_or_else(|| no_chat(&chat.id))?;
         Ok(UpdateChatResponse { chat: Some(light.chat) })

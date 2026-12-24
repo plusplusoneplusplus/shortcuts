@@ -50,9 +50,6 @@ const SHARED: f64 = 5.0;
 const EXCLUSIVE: f64 = 1.0;
 const PROMPT_PREVIEW: usize = 200;
 const WIN32: bool = cfg!(windows);
-/// Why a schedule's run that continues its chat is not queued here.
-pub const CONTINUES: &str =
-    "a schedule run that continues its chat needs the Node server: follow-up turns do not run without it yet";
 
 /// How the queues are kept, over a restart too.
 #[derive(Clone)]
@@ -166,10 +163,6 @@ impl OwnQueues {
     async fn schedule_task(&self, body: &Value) -> Answer {
         let task = body["task"].as_str().and_then(Js::parse);
         let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
-        let continues = [task.prop("processId"), task.prop("payload").prop("processId")];
-        if continues.iter().any(|chat| matches!(chat, Js::Str(_))) {
-            return Ok(Some(json!({ "error": CONTINUES })));
-        }
         let queued = self.blocking(move |inner| inner.add(task, Some(cwd()))).await;
         Ok(Some(match queued.and_then(|queued| queued) {
             Ok(id) => json!({ "id": id }),

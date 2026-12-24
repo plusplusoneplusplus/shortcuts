@@ -26,10 +26,11 @@ use base64::engine::DecodePaddingMode;
 use base64::Engine;
 use coc_api::v1::run_canvas_request::Op;
 use coc_api::v1::{
-    CreateFileRequest, DocumentInfo, DocumentKind, File, GetFileRequest, GetFileResponse,
+    CreateFileRequest, DocumentInfo, DocumentKind, ExtensionOpen, File, GetFileRequest, GetFileResponse,
     ListFilesRequest, ListFilesResponse, Root, RunCanvasRequest, RunCanvasResponse,
     UpdateFileRequest,
 };
+use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::canvas::edits::{save, SaveOutcome};
 use coc_native_core::canvas::{fsx::Failure, js, location::FOLDER_MISSING, CanvasStore};
 use coc_native_core::canvas::ids::{is_artifact_canvas_type, is_valid_canvas_id};
@@ -46,6 +47,7 @@ use super::file_roots::Roots;
 use super::file_service::{blocking, invalid, required};
 use super::sandbox_messages::{text, time};
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::kusto::{CanvasRun, Kusto, NotSaved, Overrides, Settings};
@@ -59,6 +61,8 @@ const DOCUMENT_ID: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
+/// The type of an extension's canvas.
+const EXTENSION_CANVAS: &str = "copilot-extension";
 /// Formats a phone can edit as text.
 const EDITABLE_FORMATS: [&str; 4] = ["markdown", "code", "svg", "html"];
 /// How long the query of a canvas the user runs may take.
@@ -81,6 +85,8 @@ pub struct Artifacts {
     /// The chat database, when this process owns it.
     pub chats: Option<ChatDatabase>,
     pub kusto: Kusto,
+    /// The canvas extensions, when this process runs them.
+    pub extensions: Option<CanvasExtensions>,
 }
 
 /// The workspace a root names, and the chat its records are of, if any.
@@ -305,7 +311,11 @@ impl Artifacts {
         }
         let asked = match req.op {
             Some(Op::Kusto(asked)) => asked,
-            Some(Op::OpenExtension(_)) => return Err(Answer::Decline),
+            Some(Op::OpenExtension(asked)) => {
+                let extensions = self.extensions.clone().ok_or(Answer::Decline)?;
+                let chat = req.root.unwrap_or_default().name;
+                return self.open_extension(extensions, chat, req.path, asked).await;
+            }
             None => return Err(invalid("op is required")),
         };
         required(&req.path, "path")?;
@@ -369,6 +379,70 @@ impl Artifacts {
         });
         let stored = stored.await.map_err(|error| failed("storing the run", error))??;
         stored.map_err(refused)
+    }
+
+    /// Opens the canvas `path` of an extension, or without one the first canvas
+    /// of an extension in `chat`.
+    async fn open_extension(
+        self,
+        extensions: CanvasExtensions,
+        chat: String,
+        path: String,
+        asked: ExtensionOpen,
+    ) -> Result<RunCanvasResponse, Answer> {
+        let off = || not_found("Canvas extensions are turned off".into());
+        let refuse = |message: String| ConnectError::new(Code::FailedPrecondition, message);
+        let (owner, canvas) = if path.is_empty() {
+            if chat.is_empty() || asked.extension_key.is_empty() {
+                return Err(invalid(
+                    "path, or root.name (a chat) and extension_key, required",
+                ));
+            }
+            if !extensions.enabled() {
+                return Err(off());
+            }
+            let root = Root { name: chat, ..Root::default() };
+            let scope = self.with(move |records| records.scope(root)).await?;
+            (Owner { workspace_id: scope.workspace, process_id: scope.chat }, None)
+        } else {
+            let place = document(&path);
+            let place = place.ok_or_else(|| not_found(format!("document {path} not found")))?;
+            if !is_valid_canvas_id(&place.1) {
+                return Err(invalid("Invalid canvas ID"));
+            }
+            if !extensions.enabled() {
+                return Err(off());
+            }
+            let of = place.clone();
+            let found = self.with(move |records| {
+                records.store.get_canvas(&of.0, &of.1).map_err(unusable)
+            });
+            let found = found.await?.filter(|canvas| field(canvas, "type") == EXTENSION_CANVAS);
+            let found = found.ok_or_else(|| not_found("Canvas not found".into()))?;
+            let chat = field(&found, "processId");
+            if chat.is_empty() {
+                return Err(refuse("Canvas has no owning conversation".into()).into());
+            }
+            (Owner { workspace_id: place.0, process_id: chat.to_owned() }, Some(place.1))
+        };
+        let workspace = owner.workspace_id.clone();
+        let opened = extensions.open_page(owner, canvas, asked.extension_key, asked.reload).await;
+        let opened = opened.map_err(|error| refuse(error.shown()))?;
+        let id = text(&opened.prop("canvasId"));
+        let record = self.with(move |records| {
+            records.store.get_canvas(&workspace, &id).map_err(unusable)
+        });
+        let record = record.await?;
+        let record =
+            record.ok_or_else(|| refuse("Canvas record is missing after opening".into()))?;
+        Ok(RunCanvasResponse {
+            file: Some(file_of(&record)),
+            url: text(&opened.prop("url")),
+            embed: text(&opened.prop("embed")),
+            instance_id: text(&opened.prop("instanceId")),
+            extension_key: text(&opened.prop("extensionKey")),
+            ..Default::default()
+        })
     }
 }
 

@@ -6,6 +6,8 @@ mod chat_database;
 
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter};
 use coc_native_core::sqlite::{Database, Error, Parameters, Result, Value};
+use coc_native_core::store::documents::Documents;
+use coc_native_core::store::process::{get_process_history, set_process_pinned};
 use coc_native_core::store::{project_chats::ProjectChats, schema};
 
 fn text(value: &str) -> Value {
@@ -274,4 +276,41 @@ fn search_ignores_accents_and_case_and_takes_a_huge_message() {
     assert_eq!(found("main.rs SÛR").len(), 1);
     assert_eq!(found("\"rs main\"").len(), 0);
     assert_eq!(found("word7").len(), 1);
+}
+
+#[test]
+fn a_change_takes_few_trips_to_the_server() {
+    let Some((database, _)) = open() else { return };
+    let trips = |work: &dyn Fn()| {
+        work(); // Prepares the statements.
+        let before = database.round_trips();
+        work();
+        database.round_trips() - before
+    };
+    add_chat(&database, "a").unwrap();
+    // The change and the commit; the begin goes along with the change.
+    let pin = || {
+        database.transaction(|| set_process_pinned(&database, "a", Some("2026"))).unwrap();
+    };
+    assert_eq!(trips(&pin), 2);
+    // The chat and its turns, at one moment.
+    let read = || {
+        let page = get_process_history(&database, "a", None, 50, None, true).unwrap();
+        assert_eq!(page.unwrap().total_turns, 0);
+    };
+    assert_eq!(trips(&read), 2);
+    // The tables a store asks for are there.
+    let open = || drop(Documents::new(database.clone(), "x").unwrap());
+    assert_eq!(trips(&open), 0);
+}
+
+#[test]
+fn a_read_at_one_moment_refuses_writes() {
+    let Some((database, _)) = open() else { return };
+    add_chat(&database, "a").unwrap();
+    // A read-only moment refuses a write, and the next change works again.
+    let refused = database.read_transaction(|| add_chat(&database, "b"));
+    assert!(matches!(refused, Err(Error::Postgres { .. })), "{refused:?}");
+    database.transaction(|| add_chat(&database, "c")).unwrap();
+    assert_eq!(count(&database), 2);
 }
