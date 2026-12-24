@@ -9,7 +9,9 @@
 //!
 //! Not used yet: Node answers until it no longer reads the receipts itself.
 
+mod notices;
 mod questions;
+pub mod requests;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -41,6 +43,10 @@ const HEADER_LIMIT: usize = 140;
 
 #[async_trait]
 impl MessagingChannel for WhatsAppConnection {
+    fn enabled(&self) -> bool {
+        self.is_enabled()
+    }
+
     fn connected(&self) -> bool {
         self.is_ready()
     }
@@ -50,10 +56,20 @@ impl MessagingChannel for WhatsAppConnection {
     }
 
     async fn send(&self, text: &str, reply_to: Option<&str>) -> Result<String, SendFailure> {
-        WhatsAppConnection::send(self, text, reply_to).await.map_err(|failure| match failure {
+        Ok(WhatsAppConnection::send(self, text, reply_to).await?)
+    }
+
+    async fn react(&self, message_id: &str) -> Result<(), SendFailure> {
+        Ok(WhatsAppConnection::react(self, message_id).await?)
+    }
+}
+
+impl From<Failure> for SendFailure {
+    fn from(failure: Failure) -> Self {
+        match failure {
             Failure::NotConnected => SendFailure::NotConnected,
             failure => SendFailure::Failed(failure.to_string()),
-        })
+        }
     }
 }
 

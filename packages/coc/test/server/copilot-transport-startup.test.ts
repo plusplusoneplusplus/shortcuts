@@ -6,6 +6,19 @@ import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT } from '../
 import { createExecutionServer } from '../../src/server/index';
 
 describe('Admin Copilot transport at server startup', () => {
+    it('tells coc-server the transport it started with, and how the CLI starts', async () => {
+        const direct = new CopilotSDKService({ transformTransport: 'direct' });
+        expect(await direct.transformLaunch()).toEqual({ transport: 'direct' });
+        expect((await direct.transformLaunch(true)).transport).toBe('sdk');
+        direct.dispose();
+        const sdk = new CopilotSDKService({ transformTransport: 'sdk' });
+        const launch = vi.spyOn(sdk, 'catalogLaunch').mockResolvedValue({ command: 'copilot', args: [], set: {}, unset: [] });
+        expect(await sdk.transformLaunch()).toEqual({ transport: 'sdk', launch: await sdk.catalogLaunch() });
+        launch.mockRejectedValue(new Error('no CLI'));
+        expect(await sdk.transformLaunch()).toEqual({ transport: 'sdk', launch: { error: 'no CLI' } });
+        sdk.dispose();
+    });
+
     describe.each(['injected', 'registered'] as const)('%s Copilot service', source => {
         it.each([undefined, 'sdk', 'direct'] as const)('applies %s configuration before one-shot consumers run', async transport => {
             const dir = await mkdtemp(join(tmpdir(), 'copilot-transport-startup-'));

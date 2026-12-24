@@ -39,6 +39,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::process_reads::{ProcessFilter, RecentFilter};
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter, SearchHit};
 use coc_native_core::sqlite::{Database, Error as SqliteError};
+use coc_native_core::store::chat_pads::{ChatPads, PadError};
 use coc_native_core::store::process_index::{recent_json, summaries_json, ReplyPreviews};
 use coc_native_core::store::process_ops::{
     get_conversation_turns_json, get_process_head_json, get_workspaces_json, update_process_json,
@@ -47,11 +48,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
+use crate::decisions;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
+use crate::transforms::Transforms;
 
 /// What Node may run here by name (`run`).
 const SHARED: [&str; 3] =
@@ -119,6 +122,7 @@ struct Inner {
     mcp: McpClients,
     pull_requests: Opener,
     lookup: Lookup,
+    transforms: Option<Transforms>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -153,14 +157,16 @@ fn tool_result(value: &Js) -> Value {
 }
 
 impl AgentTools {
-    /// `mcp` holds the MCP connections of the scripts that run here.
-    pub fn new(chats: ChatDatabase, mcp: McpClients) -> Self {
+    /// `mcp` holds the MCP connections of the scripts that run here. With
+    /// `transforms` the model of `system_one` is asked here, else by Node.
+    pub fn new(chats: ChatDatabase, mcp: McpClients, transforms: Option<Transforms>) -> Self {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
             mcp,
             pull_requests: Opener::default(),
             lookup: Lookup::default(),
+            transforms,
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
@@ -502,6 +508,9 @@ fn search_hit(hit: SearchHit) -> Js {
         ("promptPreview", Js::Str(hit.prompt_preview.unwrap_or_default())),
         ("processStatus", Js::Str(hit.process_status)),
         ("startTime", Js::Str(hit.start_time)),
+        ("turnIndex", Js::Num(hit.turn_index as f64)),
+        ("role", Js::Str(hit.role)),
+        ("timestamp", Js::Str(hit.timestamp)),
     ])
 }
 
@@ -521,6 +530,7 @@ fn search_filter(filter: &Js) -> SearchFilter {
         limit: number(filter, "limit").unwrap_or(50),
         offset: number(filter, "offset").unwrap_or(0),
         include_archived: flag(filter, "includeArchived") == Some(true),
+        earlier_in: text(filter, "earlierIn"),
         ..Default::default()
     }
 }
@@ -655,6 +665,33 @@ impl BoundHost<'_> {
                 None => Err(ToolError::new("the chat database is not open yet")),
             },
             "tavily.search" => web_search::search(self.context, &next()).await,
+            "pad.set" => {
+                let (key, value) = (next(), next());
+                let chat = self.chat.clone();
+                let workspace = self.context.prop("workspaceId").js_string();
+                let data_dir = tools.0.chats.data_dir().unwrap_or_default();
+                let set = tools.database(move |database| {
+                    let pads = ChatPads::new(database.clone(), data_dir.to_string_lossy())?;
+                    match pads.set_value(&workspace, &chat, &key, value, "ai") {
+                        Err(PadError::Database(error)) => Err(error),
+                        Err(PadError::Invalid(message)) => Ok(Err(message)),
+                        Ok(set) => Ok(Ok(set)),
+                    }
+                });
+                set.await?.map_err(|message| ToolError {
+                    message,
+                    name: Some("PadValidationError".to_owned()),
+                    host_id: None,
+                })
+            }
+            "decisions.evaluate" => match (&tools.0.transforms, tools.0.node.get()) {
+                (Some(transforms), Some(node)) => {
+                    let (state, questions) = (next(), next());
+                    let folder = self.context.prop("workingDirectory").js_string();
+                    Ok(decisions::evaluate(transforms, node, state, questions, &folder).await)
+                }
+                _ => self.host.node(op, args.collect()).await,
+            },
             _ => self.host.node(op, args.collect()).await,
         }
     }

@@ -39,6 +39,18 @@ pub struct Origin {
     pub place: Place,
 }
 
+impl Origin {
+    /// As a job's saved row has it.
+    pub fn to_js(&self) -> Js {
+        let mut fields = vec![
+            ("connector", Js::str(&self.platform)),
+            ("chatKey", Js::str(&self.place.chat_key)),
+        ];
+        fields.extend(self.place.thread_id.as_ref().map(|thread| ("threadId", Js::str(thread))));
+        Js::obj(fields)
+    }
+}
+
 /// Where a question is asked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {

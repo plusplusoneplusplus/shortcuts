@@ -2,6 +2,8 @@
 // `node fake-coc.cjs serve -p <port> -H <host> --no-open [test flags...]`.
 //   --health-delay-ms <n>  answer /api/health with 503 for the first n ms
 //   --secret <s>           name its port to the front with another secret
+//   --open-chats <dir>     ask the front to open the chat database there; exits
+//                          with 1 when it refuses
 //   --exit-now <code>      exit at once with <code>
 //   --stdin-commands       read stdin lines: `exit <n>` exits with <n>; the end
 //                          of stdin exits with 45
@@ -93,6 +95,15 @@ const server = http.createServer((req, res) => {
         res.end();
     }
 });
+if (flag('--open-chats') !== undefined) {
+    http.request({
+        host: '127.0.0.1', port: process.env.COC_FRONT_INTERNAL_PORT, method: 'POST', path: '/__coc_internal/v1/store/sqlite/open',
+        headers: { 'x-coc-front': process.env.COC_FRONT_SECRET },
+    }, answer => {
+        if (answer.statusCode !== 200) {process.exit(1);}
+        answer.resume();
+    }).end(JSON.stringify({ dataDir: flag('--open-chats') }));
+}
 server.listen(Number(flag('-p')), flag('-H'), () => {
     // Tell the front which port this server got, as coc's front.ts does.
     http.request({

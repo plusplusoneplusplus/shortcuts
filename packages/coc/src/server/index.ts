@@ -104,6 +104,7 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { FrontTeamsChats } from './messaging/front-teams-chats';
+import { FrontTeamsConnection } from './messaging/front-teams-connection';
 import { FrontWhatsApp } from './messaging/front-whatsapp';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
@@ -140,7 +141,7 @@ import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
-import { ChatPadStore } from './pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
@@ -972,7 +973,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1118,6 +1119,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         voice: rpcDeps.voice,
         admin: rpcDeps.admin,
     };
+    const canvasExtensions = createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime });
     let rpcMethods: () => string[] = () => [];
     const rpcContext: RpcServerContext = {
         dataDir,
@@ -1128,7 +1130,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         server: serverDeps,
         devices,
         canvases: canvasMutations,
-        canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
+        canvasExtensions,
         notes: notesFileOps,
         scheduleManager,
         teamsChats,
@@ -1153,17 +1155,22 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         projectUpkeep: projectUpkeep.front,
+        projectReplies: handOffs.front,
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        compactFromMessaging: rpcDeps.compactFromMessaging,
         chatActs: rpcDeps,
         chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
         canvases: canvasMutations,
+        canvasExtensions,
+        defaultAgent: rpcDeps.defaultAgent,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         accountChats: frontAccountChats,
         teamsChats: frontTeamsChats,
+        teamsConnection: teamsMessagingManager instanceof FrontTeamsConnection ? teamsMessagingManager : undefined,
         whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
@@ -1308,11 +1315,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
     tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
     server.on('close', () => { void tailnet?.close(); });
-    if (teamsMessagingManager.getStatus().enabled) {
-        void teamsMessagingManager.connect().catch(err => {
-            process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
-        });
-    }
+    void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
+        process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    });
     if (whatsappMessagingManager.getStatus().enabled) {
         void whatsappMessagingManager.connect().catch(err => {
             process.stderr.write(`[WhatsAppMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -1465,7 +1470,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, ClientMessage } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';

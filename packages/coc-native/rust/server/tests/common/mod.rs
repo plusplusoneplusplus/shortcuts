@@ -29,6 +29,7 @@ use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
 use coc_server::terminals::Terminals;
+use coc_server::transforms::Transforms;
 use coc_server::voice::Voice;
 use coc_server::whatsapp_connection::WhatsAppConnection;
 use http_body_util::{BodyExt, Full};
@@ -72,6 +73,15 @@ impl From<Value> for NodeAnswer {
     fn from(result: Value) -> Self {
         NodeAnswer::Result(result)
     }
+}
+
+/// Node's answer to `copilot-transform`: the scripted Copilot CLI, which says
+/// `reply` to any prompt.
+pub fn copilot_saying(reply: &str) -> NodeAnswer {
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    let launch = json!({ "command": "node", "args": [cli], "set": { "FAKE_COPILOT_SAYS": reply } });
+    json!({ "transport": "sdk", "launch": launch }).into()
 }
 
 /// Node's answers by query or stream name; any other query gets `"node"`.
@@ -190,6 +200,15 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The voice methods, with the AI model asked here on a CLI that says `reply`.
+    pub async fn with_voice_and_cli(voice: Voice, context: Value, reply: &str) -> Front {
+        let transforms = Some(Transforms::default());
+        let stores = Stores { voice: Some(voice), transforms, ..Stores::default() };
+        let answers =
+            [("voice-context", context.into()), ("copilot-transform", copilot_saying(reply))];
+        Self::start_with("SERVER_SERVICE", stores, answers.into(), None).await
+    }
+
     /// The setting methods, with Node's `settings-context`.
     pub async fn with_settings(context: Value) -> Front {
         let live = LiveConfig::default();
@@ -243,7 +262,8 @@ impl Front {
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
     ) -> Front {
         let chats = ChatDatabase::default();
-        let tools = AgentTools::new(chats.clone(), Default::default());
+        let transforms = Some(Transforms::default());
+        let tools = AgentTools::new(chats.clone(), Default::default(), transforms);
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
         Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }
@@ -272,6 +292,9 @@ impl Front {
         };
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
+        }
+        if let Some(connection) = &stores.teams_connection {
+            tokio::spawn(connection.clone().relay(node.clone()));
         }
         if let Some(whatsapp) = &stores.whatsapp {
             tokio::spawn(whatsapp.clone().relay(node.clone()));
@@ -305,6 +328,9 @@ impl Front {
         }
         if let Some(runs) = &stores.schedule_runs {
             tokio::spawn(runs.clone().start(node.clone()));
+        }
+        if let Some(replies) = &stores.project_replies {
+            tokio::spawn(replies.clone().start(node.clone()));
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();

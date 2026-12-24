@@ -10,7 +10,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatPadSchema, ChatSchema, ListChatsResponseSchema, sandboxRunLocation, serverRunLocation, type Chat, type RunLocation } from '@plusplusoneplusplus/coc-api';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import type { LiveStreamingTurn, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ChatPad as StoredPad } from '../pad/pad-store';
+import type { ChatPad as StoredPad } from '@plusplusoneplusplus/coc-native';
 import type { ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatUpdates } from '../processes/chat-updates';
 import type { QueueOps } from '../queue/queue-ops';

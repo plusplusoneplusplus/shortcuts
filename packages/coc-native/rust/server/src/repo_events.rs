@@ -88,7 +88,7 @@ impl RepoEvents {
         for workspace in items(&pass.prop("dropped")) {
             let workspace = workspace.js_string();
             self.retry_at.remove(&workspace);
-            tell(node, &workspace, vec![("state", Js::str("idle"))]).await;
+            tell(runs, node, &workspace, vec![("state", Js::str("idle"))]).await;
             self.stored(move |store| store.retain_cursors(&workspace, &[])).await?;
         }
         for repo in items(&pass.prop("repos")) {
@@ -109,7 +109,7 @@ impl RepoEvents {
                 let reason = Js::str("Polling failed; see the server log");
                 vec![("state", Js::str("error")), ("reason", reason)]
             });
-            tell(node, &workspace, status).await;
+            tell(runs, node, &workspace, status).await;
         }
         if now - self.pruned_at >= PRUNE_EVERY_MS {
             self.pruned_at = now;
@@ -386,9 +386,16 @@ async fn send(request: &Js, token: &auth::Secret) -> Option<Js> {
     ]))
 }
 
-/// Tell Node where a workspace's events come from.
-async fn tell(node: &Upstream, workspace: &str, status: Vec<(&'static str, Js)>) {
-    let status = Js::obj(status).stringify().unwrap_or_default();
+/// Say where a workspace's events come from.
+async fn tell(
+    runs: &ScheduleRuns,
+    node: &Upstream,
+    workspace: &str,
+    status: Vec<(&'static str, Js)>,
+) {
+    let status = Js::obj(status);
+    runs.set_event_source(workspace, status.clone());
+    let status = status.stringify().unwrap_or_default();
     let body = json!({ "workspaceId": workspace, "status": status });
     rpc::send_event(node, "repo-event-status", &body).await;
 }

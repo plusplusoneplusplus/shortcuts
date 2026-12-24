@@ -82,6 +82,14 @@ impl Shared {
 
 #[async_trait]
 impl MessagingChannel for Shared {
+    async fn react(&self, _message_id: &str) -> Result<(), SendFailure> {
+        Ok(())
+    }
+
+    fn enabled(&self) -> bool {
+        true
+    }
+
     fn connected(&self) -> bool {
         self.world().get("connected").truthy()
     }

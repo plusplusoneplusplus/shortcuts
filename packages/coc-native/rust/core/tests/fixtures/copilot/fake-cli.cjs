@@ -24,6 +24,8 @@
 //   session.send       -> { messageId }, then the turn's `session.event`s,
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
+//                         a prompt with no script gets FAKE_COPILOT_SAYS, else
+//                         an echo of itself
 //   session.abort      -> an `abort` event; session.detach -> { success }
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
@@ -40,6 +42,8 @@
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
 // as a JSON line (method and params, or the answer to a CLI request).
 'use strict';
+
+const { goalVerdict, withoutGoal } = require('../goal-verdict.cjs');
 
 function write(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -224,7 +228,7 @@ function turn(sessionId, prompt) {
         setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
         return;
     }
-    reply(sessionId, `echo: ${prompt}`);
+    reply(sessionId, process.env.FAKE_COPILOT_SAYS ?? `echo: ${prompt}`);
 }
 
 function onSession(id, method, params) {
@@ -249,7 +253,8 @@ function onSession(id, method, params) {
                 reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
-            turn(sessionId, process.env.FAKE_COPILOT_LAST_LINE ? params.prompt.trimEnd().split('\n').pop() : params.prompt);
+            turn(sessionId, goalVerdict(params.prompt)
+                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.trimEnd().split('\n').pop()) : params.prompt));
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });

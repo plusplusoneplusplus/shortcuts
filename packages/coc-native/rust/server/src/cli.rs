@@ -55,6 +55,25 @@ pub struct Options {
     /// Copy stdin to the child's stdin (else the child's is empty).
     pub forward_stdin: bool,
     pub extra: Vec<OsString>,
+    /// Made once the server answers; only `coc serve` asks for it.
+    pub ready_file: Option<PathBuf>,
+}
+
+impl Options {
+    /// The defaults; `env` reads the fallbacks.
+    pub fn new(env: impl Fn(&str) -> Option<OsString>) -> Self {
+        let filled = |key: &str| env(key).filter(|value| !value.is_empty());
+        Self {
+            port: 4000,
+            host: "127.0.0.1".into(),
+            node: filled("COC_SERVER_NODE").unwrap_or_else(|| "node".into()),
+            entry: filled("COC_SERVER_ENTRY").map(PathBuf::from),
+            ready_timeout: Duration::from_secs(120),
+            forward_stdin: false,
+            extra: Vec::new(),
+            ready_file: None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -68,15 +87,7 @@ pub fn parse(
     args: impl IntoIterator<Item = OsString>,
     env: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Parsed, String> {
-    let mut options = Options {
-        port: 4000,
-        host: "127.0.0.1".into(),
-        node: env("COC_SERVER_NODE").filter(|v| !v.is_empty()).unwrap_or_else(|| "node".into()),
-        entry: env("COC_SERVER_ENTRY").filter(|v| !v.is_empty()).map(PathBuf::from),
-        ready_timeout: Duration::from_secs(120),
-        forward_stdin: false,
-        extra: Vec::new(),
-    };
+    let mut options = Options::new(env);
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let text = arg.to_string_lossy().into_owned();

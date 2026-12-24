@@ -87,9 +87,9 @@ async function connect<T>(run: () => T | Promise<T>): Promise<T> {
 /** Connection RPCs over the messaging connection ops. */
 export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}): MessagingConnectionRpcs {
     return {
-        getMessagingConnection: (req, context) => connect(() => {
+        getMessagingConnection: (req, context) => connect(async () => {
             if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.getMessagingConnection(req, context);}
-            const current = struct(connection(ops, req.provider).getStatus());
+            const current = struct(await connection(ops, req.provider).getStatus());
             if (req.provider !== MessagingProvider.TEAMS) {return { status: current };}
             return {
                 status: current,
@@ -113,7 +113,7 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
                 throw new ConnectError('Provide config fields or reconnect', Code.InvalidArgument);
             }
             // WhatsApp's config write answers { ok }, so read the status after it.
-            if (!next || (next as { ok?: unknown }).ok === true) {next = target.getStatus();}
+            if (!next || (next as { ok?: unknown }).ok === true) {next = await target.getStatus();}
             return { status: struct(next) };
         }),
 
@@ -124,15 +124,15 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
             return { signIn: struct(await start()) };
         }),
 
-        listMessagingConnectionAttempts: req => connect(() => {
+        listMessagingConnectionAttempts: req => connect(async () => {
             teamsOnly(req.provider);
-            const page = teams(ops).listAttempts({ offset: Math.max(0, req.offset), limit: req.limit > 0 ? req.limit : 20 });
+            const page = await teams(ops).listAttempts({ offset: Math.max(0, req.offset), limit: req.limit > 0 ? req.limit : 20 });
             return { attempts: page.attempts.map(struct), total: page.total, nextOffset: page.nextOffset ?? -1 };
         }),
 
-        getMessagingConnectionAttempt: req => connect(() => {
+        getMessagingConnectionAttempt: req => connect(async () => {
             teamsOnly(req.provider);
-            return { attempt: struct(teams(ops).getAttempt(req.id).attempt) };
+            return { attempt: struct((await teams(ops).getAttempt(req.id)).attempt) };
         }),
 
         listMessagingGroups: req => connect(async () => {

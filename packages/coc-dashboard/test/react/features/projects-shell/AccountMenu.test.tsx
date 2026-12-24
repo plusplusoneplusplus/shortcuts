@@ -45,7 +45,7 @@ describe('buildUsageRows', () => {
             ['copilot', 'Copilot', 81],
             ['codex', 'Codex', null],
         ]);
-        expect(rows[0].detail).toBe('5h · Reset 2026-12-12 14:10 · 2h 10m left');
+        expect(rows[0].detail).toBe('5h · Reset Dec 12, 2026, 2:10 PM · 2h 10m left');
         expect(rows[2].detail).toBe('Unlimited');
         expect(rows).toHaveLength(3);
     });
@@ -192,5 +192,23 @@ describe('AccountMenuView', () => {
         expect(screen.getByTestId('projects-account-usage').textContent).toBe('Loading quota…');
         expect(screen.getByTestId('projects-account-ws').textContent).toBe('Disconnected');
         expect(screen.getByTestId('projects-account-version').textContent).toBe('CoC');
+    });
+
+    it('moves focus into the menu, steps through it with the arrow keys and returns focus on Escape', () => {
+        renderMenu();
+        const toggle = screen.getByTestId('projects-account-toggle');
+        toggle.focus();
+        fireEvent.click(toggle);
+        const items = Array.from(screen.getByTestId('projects-account-menu').querySelectorAll('button'));
+        expect(document.activeElement).toBe(items[0]);
+        fireEvent.keyDown(document, { key: 'ArrowDown' });
+        expect(document.activeElement).toBe(items[1]);
+        fireEvent.keyDown(document, { key: 'ArrowUp' });
+        fireEvent.keyDown(document, { key: 'ArrowUp' });
+        expect(document.activeElement).toBe(items[items.length - 1]);
+        expect(items.some(el => el.getAttribute('data-testid') === 'projects-settings')).toBe(true);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('projects-account-menu')).toBeNull();
+        expect(document.activeElement).toBe(toggle);
     });
 });

@@ -12,6 +12,7 @@ use coc_native_core::store::process_ops::get_process_head_json;
 use super::chat_reads::{blocking, ChatReads};
 use super::extension_service::not_found;
 use super::{failed, skills, Answer};
+use crate::chat_messages::values::text;
 use crate::chat_messages::Read;
 use crate::chats::Entry;
 
@@ -35,8 +36,12 @@ fn own_commands() -> [Command; 2] {
 }
 
 impl ChatReads {
-    /// The repo the chat is in; empty in a project and in no workspace.
-    async fn repo_of(&self, id: String) -> Read<String> {
+    /// What `pick` takes from a stored chat's head.
+    async fn read_head<T: Send + 'static>(
+        &self,
+        id: String,
+        pick: impl FnOnce(&Js) -> Read<T> + Send + 'static,
+    ) -> Read<T> {
         let store = self.store()?;
         blocking(move || {
             let head = get_process_head_json(&store.database, &id, true)
@@ -44,9 +49,19 @@ impl ChatReads {
             let head = head.as_deref().and_then(Js::parse);
             // One still in the queue has no commands of its own in Node either.
             let head = head.ok_or_else(|| not_found(format!("chat {id} not found")))?;
-            Ok(Entry::whole(&head)?.repo_id().to_owned())
+            pick(&head)
         })
         .await
+    }
+
+    /// The repo the chat is in; empty in a project and in no workspace.
+    async fn repo_of(&self, id: String) -> Read<String> {
+        self.read_head(id, |head| Ok(Entry::whole(head)?.repo_id().to_owned())).await
+    }
+
+    /// The repo or project the chat is in; empty in no workspace.
+    pub(super) async fn workspace_of(&self, id: String) -> Read<String> {
+        self.read_head(id, |head| Ok(text(&head.prop("metadata"), "workspaceId").to_owned())).await
     }
 
     pub async fn commands(

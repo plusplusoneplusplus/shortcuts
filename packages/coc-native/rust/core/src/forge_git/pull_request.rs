@@ -9,8 +9,8 @@
 use crate::forge_git::repo::{first_token, ExecOptions, RepoGit, RepoGitError, RepoResult};
 use crate::forge_git::transport::merge_env;
 use crate::forge_git::{
-    is_merge_tree_conflict, is_push_up_to_date, parse_git_version, parse_symref_default_branch,
-    push_failure_detail, split_whitespace_tokens,
+    check_git_argument, is_merge_tree_conflict, is_push_up_to_date, parse_git_version,
+    parse_symref_default_branch, push_failure_detail, split_whitespace_tokens,
 };
 use crate::forge_utils::js_trim;
 use crate::transcripts::json::Json;
@@ -114,6 +114,7 @@ impl<'a> PullRequestGit<'a> {
     }
 
     pub fn fetch_branch(&self, base: &str) -> RepoResult<String> {
+        check_git_argument("The base branch", base).map_err(RepoGitError::Message)?;
         self.run_with(&["fetch", "origin", base], LONG_RUNNING_TIMEOUT_MS, self.network())
     }
 
@@ -261,6 +262,7 @@ impl<'a> PullRequestGit<'a> {
     /// Otherwise `git push -u origin <branch> failed: <detail>` with progress
     /// and host hints dropped.
     pub fn push_branch(&self, branch: &str) -> RepoResult<String> {
+        check_git_argument("The branch", branch).map_err(RepoGitError::Message)?;
         let args = ["push", "-u", "origin", branch];
         let env = self.network();
         let error = match self.run_with(&args, LONG_RUNNING_TIMEOUT_MS, env.clone()) {

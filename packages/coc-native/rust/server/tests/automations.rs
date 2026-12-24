@@ -8,10 +8,17 @@ mod common;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::schedule_run::{upsert_run, ScheduleRunRow};
+use coc_native_core::store::trigger::{self, TriggerRecord};
+use coc_server::chat_database::ChatDatabase;
+use coc_server::chat_timers::ChatTimers;
+use coc_server::pr_watches::PrWatches;
+use coc_server::services::automation_service::automation_id;
+use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
-use common::{Front, NodeAnswer};
+use common::{Answers, Front, NodeAnswer};
 
 const CONTEXT: &str = "/__coc_internal/v1/query/schedule-context";
 const CHANGED: &str = "/__coc_internal/v1/event/schedule-changed";
@@ -198,4 +205,181 @@ async fn dream_cards_are_answered_here_while_node_says_they_are_on() {
     silent.store("sqlite/open", json!({ "dataDir": dir.path() })).await;
     let refused = silent.rpc("AutomationService/ListDreamCards", list).await;
     assert_eq!(refused["code"], "internal");
+}
+
+const NEVER: &str = "2099-01-01T00:00:00.000Z";
+
+fn cron(id: &str) -> CronRecord {
+    CronRecord {
+        id: id.into(),
+        process_id: "chat".into(),
+        description: "Look".into(),
+        interval_ms: 60_000.0,
+        status: "active".into(),
+        created_at: "2026-01-01T00:00:00.000Z".into(),
+        last_tick_at: None,
+        next_tick_at: Some(NEVER.into()),
+        tick_count: 0.0,
+        consecutive_failures: 0.0,
+        expires_at: NEVER.into(),
+        paused_reason: None,
+        prompt: "Check".into(),
+        model: None,
+        workspace_id: Some("ws".into()),
+    }
+}
+
+fn wakeup(id: &str) -> WakeupRecord {
+    WakeupRecord {
+        id: id.into(),
+        process_id: "chat".into(),
+        prompt: "\n Go on \nplease".into(),
+        model: None,
+        status: "pending".into(),
+        created_at: "2026-01-01T00:00:00.000Z".into(),
+        fires_at: NEVER.into(),
+        fired_at: None,
+        failure_reason: None,
+        workspace_id: Some("ws".into()),
+    }
+}
+
+fn watch(id: &str) -> TriggerRecord {
+    let event = json!({
+        "type": "condition-monitor", "monitor": "ci-failure", "originId": "o", "prId": "7",
+        "pollIntervalMs": 60_000, "lastSeenChecks": {},
+    });
+    TriggerRecord {
+        id: id.into(),
+        workspace_id: "ws".into(),
+        process_id: "other".into(),
+        status: "active".into(),
+        event: event.to_string(),
+        action: json!({ "type": "send-message", "prompt": "Fix" }).to_string(),
+        in_flight: false,
+        created_at: "2026-01-01T00:00:00.000Z".into(),
+        expires_at: Some(NEVER.into()),
+        last_tick_at: None,
+        next_tick_at: Some(NEVER.into()),
+        revision: 1.0,
+        binding: None,
+        outcome: None,
+        outcome_reason: None,
+        delivery: None,
+    }
+}
+
+#[tokio::test]
+async fn a_chats_own_automations_are_answered_here_with_their_timers() {
+    let data = tempfile::tempdir().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let database = chats.get().unwrap();
+    cron::ensure_crons_table(&database).unwrap();
+    trigger::ensure_table(&database).unwrap();
+    cron::insert_cron(&database, &cron("c1")).unwrap();
+    let old = CronRecord { workspace_id: None, ..cron("c2") };
+    cron::insert_cron(&database, &old).unwrap();
+    cron::insert_wakeup(&database, &wakeup("w1")).unwrap();
+    cron::insert_wakeup(&database, &wakeup("usage-retry_1")).unwrap();
+    trigger::insert(&database, &watch("t1")).unwrap();
+    let stores = Stores {
+        chat_timers: Some(ChatTimers::new(chats.clone())),
+        pr_watches: Some(PrWatches::new(chats.clone())),
+        chats: Some(chats),
+        ..Stores::default()
+    };
+    let answers = Answers::from([schedule_context(), ("chat-timers-on", json!(true).into())]);
+    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
+    front.store("schedules/open", json!({ "dataDir": data.path().to_str().unwrap() })).await;
+    let call = async |method: &str, request: Value| {
+        front.rpc(&format!("AutomationService/{method}"), request).await
+    };
+    let names = |listed: Value| -> Vec<String> {
+        let automations = listed["automations"].as_array().unwrap_or_else(|| panic!("{listed}"));
+        automations.iter().map(|one| one["name"].as_str().unwrap().to_owned()).collect()
+    };
+    // The timers say when crons are on.
+    let all = json!({ "repoId": "ws", "includeChats": true });
+    for _ in 0..200 {
+        if call("ListAutomations", all.clone()).await != "node" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let listed = names(call("ListAutomations", all).await);
+    assert_eq!(listed, ["Look", "Go on", "Fix CI on pull request 7"]);
+    let of_chat = names(call("ListAutomations", json!({ "chatId": "other" })).await);
+    assert_eq!(of_chat, ["Fix CI on pull request 7"]);
+
+    front.node_got();
+    let id = |key: &str| automation_id("ws", key);
+    let set = |key: &str, state: &str| {
+        let state = format!("AUTOMATION_STATE_{state}");
+        json!({ "automation": { "id": id(key), "state": state }, "updateMask": "state" })
+    };
+    for key in ["chat-cron:c1", "chat-watch:t1"] {
+        for state in ["PAUSED", "ACTIVE"] {
+            let update = set(key, state);
+            let updated = call("UpdateAutomation", update.clone()).await;
+            assert_eq!(updated["automation"]["state"], update["automation"]["state"], "{updated}");
+        }
+    }
+    let refused = call("UpdateAutomation", set("chat-wakeup:w1", "PAUSED")).await;
+    assert_eq!(refused["code"], "failed_precondition");
+    let renamed = json!({ "automation": { "id": id("chat-cron:c1") }, "updateMask": "name" });
+    assert_eq!(call("UpdateAutomation", renamed).await["code"], "invalid_argument");
+    let runs = call("ListAutomationRuns", json!({ "id": id("chat-cron:c1") })).await;
+    assert_eq!(runs, json!({}));
+    for key in ["chat-cron:c1", "chat-wakeup:w1", "chat-watch:t1"] {
+        assert_eq!(call("DeleteAutomation", json!({ "id": id(key) })).await, json!({}), "{key}");
+    }
+    assert_eq!(cron::get_cron(&database, "c1").unwrap().unwrap().status, "cancelled");
+    assert_eq!(cron::get_wakeup(&database, "w1").unwrap().unwrap().status, "cancelled");
+    assert!(trigger::get_by_id(&database, "t1").unwrap().is_none());
+    for key in ["chat-watch:t1", "chat-wakeup:usage-retry_1", "chat-cron:none"] {
+        assert_eq!(call("GetAutomation", json!({ "id": id(key) })).await["code"], "not_found");
+    }
+    let elsewhere = json!({ "id": automation_id("ws2", "chat-cron:c1") });
+    assert_eq!(call("GetAutomation", elsewhere).await["code"], "not_found");
+    let told: Vec<Value> = (front.node_got().into_iter())
+        .map(|(path, body)| {
+            assert!(path.contains("/event/"), "{path}");
+            serde_json::from_str::<Value>(&body).unwrap()["type"].clone()
+        })
+        .collect();
+    let expected = [
+        "cron-paused",
+        "cron-resumed",
+        "trigger-paused",
+        "trigger-updated",
+        "cron-cancelled",
+        "wakeup-cancelled",
+        "trigger-disarmed",
+    ];
+    assert_eq!(told, expected);
+
+    // Only Node finds the workspace of a cron stored without one.
+    let old = json!({ "id": id("chat-cron:c2") });
+    assert_eq!(call("GetAutomation", old).await, "node");
+}
+
+#[tokio::test]
+async fn a_schedule_takes_only_the_triggers_it_knows() {
+    let front = front().await;
+    let dir = tempfile::tempdir().unwrap();
+    front.store("schedules/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    for (trigger, kind) in [
+        (json!({ "interval": { "intervalMs": "1" } }), "interval"),
+        (json!({ "pullRequest": {} }), "pullRequest"),
+        (json!({ "once": {} }), "once"),
+        (json!({}), "unset"),
+    ] {
+        let mut automation = wanted();
+        automation["triggers"] = json!([trigger]);
+        let create = json!({ "repoId": "ws", "automation": automation });
+        let refused = front.rpc("AutomationService/CreateAutomation", create).await;
+        assert_eq!(refused["code"], "invalid_argument");
+        assert_eq!(refused["message"], format!("unsupported schedule trigger kind: {kind}"));
+    }
 }

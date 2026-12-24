@@ -31,7 +31,7 @@ import * as path from 'path';
 import { fork, spawn, ChildProcess, StdioOptions } from 'child_process';
 import { augmentPathWithBundledAgents } from './agent-bin-path';
 import { appendExecutableSearchPaths, pathEnvKey } from './executable-search-paths';
-import { frontArgs, FRONT_STOP_HINT, shutdownLine } from './server-front';
+import { DATABASE_MOVE_LIMIT_MS, frontArgs, FRONT_STOP_HINT, readFrontStart, shutdownLine } from './server-front';
 
 /** Default loopback bind address — the server is never exposed off-box. */
 export const DEFAULT_HOST = '127.0.0.1';
@@ -90,6 +90,8 @@ export interface AttachOrStartOptions {
      * never touches the external process. Absent → previous inherit behavior.
      */
     onServerOutput?: (chunk: string | Buffer) => void;
+    /** coc-server is moving the chat database, which can take minutes. */
+    onDatabaseMove?: () => void;
     /**
      * Installation-wide executable search paths (see `executable-search-paths.ts`)
      * appended to the forked server's PATH. Never applied to an attached server.
@@ -250,8 +252,9 @@ export class FrontStartError extends Error {
 
 /**
  * Resolve once `GET /api/health` answers through the front on host:port.
- * Rejects with {@link FrontStartError} when the front fails to spawn or exits
- * first, and with a plain Error after `timeoutMs`.
+ * Rejects with the reason the front gives when it exits first, with
+ * {@link FrontStartError} when it gives none or fails to spawn, and with a
+ * plain Error after `timeoutMs`.
  */
 function waitForHealthy(
     child: ChildProcess,
@@ -260,6 +263,7 @@ function waitForHealthy(
     port: number,
     timeoutMs: number,
     intervalMs: number,
+    reasonItStopped: () => Promise<string | undefined>,
 ): Promise<void> {
     return new Promise<void>((resolve, reject) => {
         let settled = false;
@@ -275,7 +279,9 @@ function waitForHealthy(
         };
         const onError = (err: Error) => finish(() => reject(new FrontStartError(`it could not be started (${err.message})`)));
         const onExit = (code: number | null, signal: NodeJS.Signals | null) =>
-            finish(() => reject(new FrontStartError(`it exited before the server was ready (code=${code}, signal=${signal})`)));
+            finish(() => void reasonItStopped().then(reason => reject(reason
+                ? new Error(reason)
+                : new FrontStartError(`it exited before the server was ready (code=${code}, signal=${signal})`))));
         const timer = setTimeout(
             () => finish(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for the server behind coc-server`))),
             timeoutMs,
@@ -383,10 +389,12 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
         if (options.onServerOutput) {
             forwardChildOutput(front, options.onServerOutput);
         }
+        const reasonItStopped = readFrontStart(front.stderr, options.onDatabaseMove);
         // The control pipe closing under a dead front must not crash the app.
         front.stdin?.on('error', () => { /* the front is gone; its exit is handled */ });
         try {
-            await waitForHealthy(front, probe, host, port, startTimeoutMs, deps.probeIntervalMs ?? 250);
+            // The front stops by itself after startTimeoutMs; this limit is for a front that hangs.
+            await waitForHealthy(front, probe, host, port, startTimeoutMs + DATABASE_MOVE_LIMIT_MS, deps.probeIntervalMs ?? 250, reasonItStopped);
         } catch (err) {
             try { front.kill(); } catch { /* best-effort */ }
             throw err;

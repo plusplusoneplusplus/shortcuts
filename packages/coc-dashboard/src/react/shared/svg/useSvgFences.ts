@@ -8,6 +8,7 @@
  */
 
 import { useEffect } from 'react';
+import { mountRunCode, releaseRunCode } from '../run-code/RunCode';
 import { sanitizeSvg } from './sanitizeSvg';
 
 function hydrateSvgFence(fence: HTMLElement): void {
@@ -30,6 +31,7 @@ function hydrateSvgFence(fence: HTMLElement): void {
         const content = document.createElement('div');
         content.innerHTML = sanitized.svg;
         shadow.replaceChildren(style, content);
+        mountRunCode(host, 'svg', source);
     } else {
         const err = document.createElement('div');
         err.className = 'md-svg-error';
@@ -50,7 +52,8 @@ function initSvgFences(root: HTMLElement): void {
 export function useSvgFences(rootRef: React.RefObject<HTMLElement | null>, contentKey?: unknown): void {
     useEffect(() => {
         const el = rootRef.current;
-        if (!el) return;
+        if (!el) return undefined;
         initSvgFences(el);
+        return releaseRunCode;
     }, [rootRef.current, contentKey]); // eslint-disable-line react-hooks/exhaustive-deps
 }
