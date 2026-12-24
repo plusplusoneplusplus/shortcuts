@@ -291,7 +291,7 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
     trigger::insert(&database, &watch("t1")).unwrap();
     let stores = Stores {
         chat_timers: Some(ChatTimers::new(chats.clone(), None)),
-        pr_watches: Some(PrWatches::new(chats.clone())),
+        pr_watches: Some(PrWatches::new(chats.clone(), None)),
         chats: Some(chats),
         ..Stores::default()
     };
@@ -401,7 +401,7 @@ async fn only_the_chat_that_owns_a_pull_request_can_watch_it() {
     chat(&database, "guest", "sandbox-s1", None);
     let stores = Stores {
         chat_timers: Some(ChatTimers::new(chats.clone(), None)),
-        pr_watches: Some(PrWatches::new(chats.clone())),
+        pr_watches: Some(PrWatches::new(chats.clone(), None)),
         chats: Some(chats),
         ..Stores::default()
     };

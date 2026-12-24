@@ -6,6 +6,7 @@
  * The CLIs are the fake ones of other tests, found where the real ones are installed.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -14,9 +15,14 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { NativeCronStore, NativeDatabase, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
+import { NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
+import { bareTaskIdForProcess } from '../../src/server/processes/record-pull-request-binding';
+import { TriggerStore } from '../../src/server/triggers/trigger-store';
+import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -999,5 +1005,74 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
             expect(JSON.parse(String(host.chat(id).metadata)).__pendingMessages ?? []).toEqual([]);
         }
         expect(steps.size).toBeGreaterThan(1);
+    }, 180_000);
+});
+
+describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** A chat whose pull request fails, watched by coc-server; `sender` sends it the fix. */
+    async function fixed(sender: 'node' | 'server', kills: readonly number[]) {
+        const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
+        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
+        try {
+            await host.start();
+            const id = await host.create('hello');
+            await host.settled(id, 'completed', 2);
+            await host.front.kill();
+            const remoteUrl = 'https://github.com/acme/app.git';
+            const cwd = path.join(host.dir, 'repo');
+            execFileSync('git', ['init', '-q'], { cwd });
+            execFileSync('git', ['remote', 'add', 'origin', remoteUrl], { cwd });
+            fs.writeFileSync(path.join(host.dir, 'data/providers.json'), JSON.stringify({ providers: { github: { token: GITHUB_TOKEN } } }));
+            const originId = resolveCanonicalOriginId({ remoteUrl, workspaceId: REPO });
+            const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+            const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+            try {
+                new PullRequestChatBindingStore(db).bind(originId, '4', bareTaskIdForProcess(id));
+                new TriggerStore(db).insert({
+                    id: 'watch', workspaceId: REPO, processId: id, status: 'active', inFlight: false, createdAt: at(0), expiresAt: at(86_400_000), lastTickAt: null, nextTickAt: at(-1000), revision: 1,
+                    event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId: '4', pollIntervalMs: 3_600_000, lastSeenChecks: {} },
+                    action: { type: 'send-message', processId: id, prompt: 'Fix it', mode: 'autopilot' },
+                } as Trigger);
+            } finally {
+                db.close();
+            }
+            for (const ms of kills) {
+                await host.serve();
+                await new Promise(resolve => setTimeout(resolve, ms));
+                await host.front.kill();
+            }
+            await host.serve();
+            const watch = () => host.query('SELECT in_flight, event FROM triggers')[0];
+            await until(() => {
+                // One whose turn was cut off counts as failed.
+                expect(String(watch().event)).toMatch(/Repair (completed|failed)/);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            });
+            const names = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(id, 'CHAT').replace(UUID, 'UUID').replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')) as Record<string, unknown>;
+            const event = names(JSON.parse(String(watch().event)));
+            return {
+                inFlight: watch().in_flight,
+                event,
+                said: host.turns(id).filter(({ role }) => role === 'user').map(({ content, turn_source: source, relay_request_id: receipt }) =>
+                    names({ content, source: JSON.parse(String(source ?? 'null')) as unknown, receipt })),
+                tasks: host.query("SELECT priority, status FROM queue_tasks WHERE json_extract(payload, '$.context.triggerId') = 'watch'"),
+            };
+        } finally {
+            await host.close();
+            await github.close();
+        }
+    }
+
+    it('come the same from coc-server and from Node', async () => {
+        const [node, server] = await Promise.all([fixed('node', []), fixed('server', [])]);
+        expect(server).toEqual(node);
+        expect(server.said).toHaveLength(2);
+        expect(server.said[1]).toMatchObject({ content: expect.stringContaining('CI for PR #4 is failing'), source: { source: 'trigger', triggerId: 'watch' } });
+        expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
+    }, 120_000);
+
+    it('come once however often the servers are killed', async () => {
+        const { said } = await fixed('server', [50, 200, 400, 600, 900]);
+        expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
 });
