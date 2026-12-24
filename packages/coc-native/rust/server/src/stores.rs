@@ -196,6 +196,9 @@ impl Stores {
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
+        // `lib.rs` refuses this one without the database, which says whose a chat is.
+        let canvas_extensions =
+            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
         // All of them, or Node starts the threads.
         let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
             (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
@@ -238,7 +241,7 @@ impl Stores {
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
             server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
-            canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
+            canvas_extensions: canvas_extensions.clone(),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog,
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
@@ -254,6 +257,7 @@ impl Stores {
                 let messages = Messages { delivery: chat_delivery.clone(), queues: queue.clone() };
                 AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
                     .with_machines(machines)
+                    .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
             }),
             mcp_client,
