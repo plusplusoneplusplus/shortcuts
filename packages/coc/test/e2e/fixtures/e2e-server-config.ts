@@ -12,5 +12,8 @@
  *   `compact-ai-settings-model-control`, which disappear in tier mode, and the
  *   enqueued tasks then carry a resolved tier model instead of the picker default.
  *   Pin it off so the suite exercises the model-picker UI it targets.
+ * - `features.projectsShell` (New look: Projects) is on by default, but most
+ *   specs drive the classic look's tabs and lists. Pin it off; specs for the new
+ *   look turn it on themselves.
  */
-export const E2E_SERVER_CONFIG_YAML = 'effortLevels:\n  enabled: false\n';
+export const E2E_SERVER_CONFIG_YAML = 'effortLevels:\n  enabled: false\nfeatures:\n  projectsShell: false\n';

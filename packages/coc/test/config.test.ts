@@ -893,7 +893,7 @@ timeout: 300
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "mcpServer": true,
-                    "projectsShell": false,
+                    "projectsShell": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
                     "sensitiveInput": false,
