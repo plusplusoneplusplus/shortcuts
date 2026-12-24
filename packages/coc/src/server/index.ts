@@ -1176,6 +1176,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         accountChats: frontAccountChats,
         teamsChats: frontTeamsChats,
         teamsConnection: teamsMessagingManager instanceof FrontTeamsConnection ? teamsMessagingManager : undefined,
+        messagingConnections: rpcDeps.messagingConnections,
         whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         chatTimers: cronInfra?.frontTimers,

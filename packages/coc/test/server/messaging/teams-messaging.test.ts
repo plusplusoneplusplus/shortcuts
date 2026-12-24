@@ -986,7 +986,7 @@ describe('Teams messaging ops (integration)', () => {
         try {
             const { ops } = createTeamsMessaging({ dataDir: tmpDir });
             expect(Object.keys(ops).sort()).toEqual([
-                'getAttempt', 'getChannelBinding', 'getStatus', 'listAttempts', 'listBindableChats',
+                'getAttempt', 'getChannelBinding', 'getFeatures', 'getStatus', 'listAttempts', 'listBindableChats',
                 'reconnect', 'setChannelBinding', 'updateConfig',
             ]);
             expect(ops.startSignIn).toBeUndefined();

@@ -36,6 +36,8 @@ export interface Networks { slackApiUrl?: string; telegramMockAddress?: string }
 export interface AccountsUnderTest {
     accounts: AccountChats[];
     connections: MessagingConnectionOps;
+    /** A server that answers EventService itself; the test's own server does otherwise. */
+    eventsUrl?: string;
     close(): void | Promise<void>;
 }
 
@@ -87,7 +89,7 @@ export function accountChatsSuite(open: (options: Networks & { dataDir: string }
         const seen: WatchMessagesResponse[] = [];
         const request = create(WatchRequestSchema, { subscriptions: [{ id: 'messages', target: { case: 'messages', value: {} } }] });
         void (async () => {
-            for await (const { event } of createCocClient(EventService, createCocTransport({ baseUrl })).watch(request)) {
+            for await (const { event } of createCocClient(EventService, createCocTransport({ baseUrl: accounts.eventsUrl ?? baseUrl })).watch(request)) {
                 if (event.case === 'messaging') {seen.push(event.value);}
             }
         })().catch(() => undefined);

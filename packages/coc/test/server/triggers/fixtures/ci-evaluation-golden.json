@@ -989,11 +989,79 @@
     "prNumber": "5",
     "prUrl": "https://github.com/acme/app/pull/5"
    },
-   "actionPrompt": "PR #5 has a confirmed merge conflict. This existing-PR repair is explicitly authorized.\nProvider-qualified PR: acme/app#5\nExpected source branch: \"topic\"; head: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\nExpected target branch: \"main\"; base: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\nRe-read the PR in this owning workspace/server before editing and before pushing. Stop if identity, head, base or permissions changed.\nUse an isolated PR worktree on the existing PR branch; never switch the active workspace branch or modify its unrelated work.\nCheck for other PR writers first. If the branch is already being repaired, wait; do not race it.\nInspect both sides and their commit history; preserve both sides' intended behavior when merging the target into the source.\nNo blind ours/theirs resolution, destructive resets, force pushes, weakened coverage, or unrelated commits.\nIf intent is genuinely ambiguous, do not guess or push: report the exact ambiguity and request human resolution.\nValidate the resolved behavior with the existing targeted tests/build, add regression coverage, then commit only the resolution and push normally to this same PR branch.\nDo NOT create another PR or invoke create_pull_request or the submission workflow to resolve conflicts.\nDo not bypass provider policies, approvals or permission blockers. Report them.\nAfter you push: check once that the push arrived (the PR head is your new commit), then end the turn.\nDo NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails.\nReport the new head SHA; this monitor checks fresh CI on that head, not stale green checks.",
+   "actionPrompt": "PR #5 has a confirmed merge conflict. This existing-PR repair is explicitly authorized.\nProvider-qualified PR: acme/app#5\nExpected source branch: \"topic\"; head: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\nObserved target branch: \"main\"; tip when the conflict was detected: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\nRe-read the PR in this owning workspace/server before editing and before pushing. Stop if the PR identity, PR head, target branch name or permissions changed; a newer target-branch commit alone is not a reason to stop.\nIf the conflict is already gone, report that and end without pushing.\nUse an isolated PR worktree on the existing PR branch; never switch the active workspace branch or modify its unrelated work.\nCheck for other PR writers first. If the branch is already being repaired, wait; do not race it.\nMerge the latest commit from the named target branch into the PR branch. Inspect both sides and their commit history; preserve both sides' intended behavior.\nIf the target branch advances again before the push, still attempt the normal push; stop only if the provider reports that the PR now conflicts.\nNo blind ours/theirs resolution, destructive resets, force pushes, weakened coverage, or unrelated commits.\nIf intent is genuinely ambiguous, do not guess or push: report the exact ambiguity and request human resolution.\nValidate the resolved behavior with the existing targeted tests/build, add regression coverage, then commit only the resolution and push normally to this same PR branch.\nDo NOT create another PR or invoke create_pull_request or the submission workflow to resolve conflicts.\nDo not bypass provider policies, approvals or permission blockers. Report them.\nAfter you push: check once that the push arrived (the PR head is your new commit), then end the turn.\nDo NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails.\nReport the new head SHA; this monitor checks fresh CI on that head, not stale green checks.",
    "headsUp": {
     "key": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
     "text": "PR #5 now has a merge conflict with `main` (head aaaaaaa, `main` at bbbbbbb). Before you finish this turn, merge the latest `main` into `topic`, resolve the conflict and push. A queued conflict-fix request is dropped on its own once the PR has a new commit."
    }
+  }
+ },
+ {
+  "name": "conflict repaired with a newer target commit",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "conflictAwaitingHead": "cccccccccccccccccccccccccccccccccccccccc",
+    "conflictAttempts": {
+     "k": 1
+    },
+    "conflictAttemptKey": "k"
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "dddddddddddddddddddddddddddddddddddddddd",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "success"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "success"
+    },
+    "repairScope": "ci-and-conflicts",
+    "conflictAwaitingHead": "cccccccccccccccccccccccccccccccccccccccc",
+    "conflictAttempts": {
+     "k": 1
+    },
+    "conflictAttemptKey": "k",
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Monitoring; provider merge policies still apply"
+   },
+   "changed": true
   }
  },
  {
