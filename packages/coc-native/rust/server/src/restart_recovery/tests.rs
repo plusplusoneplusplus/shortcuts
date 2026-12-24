@@ -1,6 +1,5 @@
 use coc_native_core::processes::restart_intent::read_restart_intent;
 use coc_native_core::store::process_ops::{insert_process_json, insert_turn_json};
-use serde_json::Value;
 
 use super::*;
 

@@ -26,7 +26,7 @@ use coc_native_core::store::cron::{self, WakeupRecord};
 use coc_native_core::store::process_ops::{get_turns_json, get_workspaces_json};
 use coc_native_core::transcripts::json::Json;
 use coc_native_core::triggers::lifecycle::random_uuid;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_timers::ChatTimers;
@@ -176,8 +176,20 @@ impl RestartRecovery {
         }
     }
 
+    /// `chat-act` for the plan to continue a chat; `None`: it is about
+    /// something else.
+    pub async fn act(&self, body: &Value) -> Option<Result<Value, String>> {
+        let chat = body["chatId"].as_str()?;
+        let done = match body["act"].as_str()? {
+            "resume-restart" => self.resume_now(chat).await,
+            "cancel-restart-resume" => self.cancel(chat).await,
+            _ => return None,
+        };
+        Some(done.map(|done| json!({ "done": done })))
+    }
+
     /// Continue `chat` now; false when it has no plan to.
-    pub async fn resume_now(&self, chat: &str) -> Result<bool, String> {
+    async fn resume_now(&self, chat: &str) -> Result<bool, String> {
         let Some((head, plan)) = self.planned(chat).await? else { return Ok(false) };
         let Some(timers) = self.timers().filter(|_| !plan.fired) else { return Ok(false) };
         if text(&head, "status") != Some("failed") {
@@ -195,7 +207,7 @@ impl RestartRecovery {
     }
 
     /// Don't continue `chat`; false when it has no plan to.
-    pub async fn cancel(&self, chat: &str) -> Result<bool, String> {
+    async fn cancel(&self, chat: &str) -> Result<bool, String> {
         let Some((_, plan)) = self.planned(chat).await? else { return Ok(false) };
         if plan.fired {
             return Ok(false);

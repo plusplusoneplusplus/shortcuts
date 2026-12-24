@@ -85,7 +85,7 @@ pub struct OwnAnswers {
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
     /// What the live pages hear.
-    pub(crate) changes: OwnChanges,
+    pub(crate) changes: Arc<OwnChanges>,
 }
 
 impl OwnAnswers {
@@ -99,6 +99,7 @@ impl OwnAnswers {
         dist: &Path,
         queues: QueueOptions,
     ) -> Result<Self, String> {
+        let changes = Arc::new(OwnChanges::new(data_dir.clone()));
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
             started: Instant::now(),
@@ -109,7 +110,7 @@ impl OwnAnswers {
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             queues: OwnQueues::new(&stores, &data_dir, queues),
-            turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone()),
+            turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone(), changes.clone()),
             chat_context: ChatContext::new(&stores),
             providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             skills: (stores.chats.clone())
@@ -118,7 +119,7 @@ impl OwnAnswers {
             recovery: RestartRecovery::new(&stores, &data_dir),
             stores,
             served,
-            changes: OwnChanges::new(data_dir.clone()),
+            changes,
             data_dir,
             config_file,
             host,
@@ -174,9 +175,13 @@ impl OwnAnswers {
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
             }
             "turn-tools" => self.turn_tools.open(body).await,
-            "turn-approval" => Ok(self.turn_tools.approve_command()),
-            "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body)),
-            "agent-tool-op" => Ok(self.turn_tools.operation(body)),
+            "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
+            "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
+            "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
+            "chat-act" => match self.turn_tools.answer_card(body).await {
+                Some(answer) => answer,
+                None => self.recovery.as_ref()?.act(body).await?,
+            },
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
@@ -192,15 +197,6 @@ impl OwnAnswers {
             "chat-timers-on" => {
                 let config = self.stores.settings.as_ref()?.snapshot()?.config;
                 Ok(json!(config.prop("cron").prop("enabled") == Js::Bool(true)))
-            }
-            "chat-act" => {
-                let (recovery, chat) = (self.recovery.as_ref()?, body["chatId"].as_str()?);
-                let done = match body["act"].as_str()? {
-                    "resume-restart" => recovery.resume_now(chat).await,
-                    "cancel-restart-resume" => recovery.cancel(chat).await,
-                    _ => return None,
-                };
-                done.map(|done| json!({ "done": done }))
             }
             "wipe-end" => {
                 self.hear(name, body).await;
@@ -266,7 +262,7 @@ impl OwnAnswers {
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
         if name == "turn-tools-ended" {
-            self.turn_tools.ended(body);
+            self.turn_tools.ended(body).await;
             return true;
         }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
