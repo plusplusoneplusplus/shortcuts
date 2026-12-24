@@ -152,7 +152,7 @@ fi
     it.skipIf(process.platform === 'win32')('lists Azure DevOps organizations, projects and pages of repos', async () => {
         const orgs = await same({ login: 'ann', adoOrgs: {} });
         expect(names(orgs)).toEqual(['Contoso', 'fabrikam']);
-        // Without a named account Node uses the Azure CLI's active one, for both.
+        // Without a named or connected account it is the Azure CLI's active one.
         expect((await same({ adoOrgs: {} })).requests[0]).toContain('Bearer az-active ');
         expect(orgs.requests[0]).toBe('Bearer az-ann application/json coc /_apis/profile/profiles/me?api-version=7.1');
         const projects = await same({ login: 'BOB', adoProjects: { org: ' contoso ' } });

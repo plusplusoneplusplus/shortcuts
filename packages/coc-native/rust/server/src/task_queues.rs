@@ -640,8 +640,6 @@ pub(crate) mod tests {
         pub queues: TaskQueues,
         /// What was asked of it and told it, a change of a queue by its name.
         pub asked: Vec<(String, Value)>,
-        /// Its answers about the pull request a plan waits for; the last one stays.
-        pub pull_requests: std::collections::VecDeque<Value>,
         seq: u64,
         _directory: tempfile::TempDir,
     }
@@ -654,7 +652,6 @@ pub(crate) mod tests {
             let mut node = Self {
                 queues: TaskQueues::new(chats),
                 asked: Vec::new(),
-                pull_requests: Default::default(),
                 seq: 0,
                 _directory: directory,
             };
@@ -1030,22 +1027,9 @@ pub(crate) mod tests {
                                     node.send(op, args);
                                     json!({ "results": [null] })
                                 }
-                                name @ ("plan-pr-checks" | "chat-changed") => {
-                                    node.asked.push((name.to_owned(), body));
-                                    match node.pull_requests.len() {
-                                        _ if name == "chat-changed" => json!({}),
-                                        0 | 1 => node.pull_requests[0].clone(),
-                                        _ => node.pull_requests.pop_front().unwrap(),
-                                    }
-                                }
-                                // An Azure DevOps repo without an account: Node reads it.
-                                "pull-request-scope" => {
-                                    let none = std::env::temp_dir().join("coc-no-accounts");
-                                    json!({
-                                        "dataDir": none, "localPath": "", "storageOriginId": "o",
-                                        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
-                                        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "repo" },
-                                    })
+                                "chat-changed" => {
+                                    node.asked.push(("chat-changed".to_owned(), body));
+                                    json!({})
                                 }
                                 _ => Value::Null,
                             };

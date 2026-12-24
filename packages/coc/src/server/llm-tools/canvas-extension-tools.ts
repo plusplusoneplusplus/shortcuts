@@ -1,14 +1,15 @@
 import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
 import { defineTool, type Tool, type ToolInvocation } from '../../agents';
 import { resolveOwnerCanvasExtensions, listGeneratedPackages } from '../canvas-extensions/generated-packages';
+import { FrontCanvasExtensions } from '../canvas-extensions/front-canvas-extensions';
 import { publishGeneratedCanvas, deleteGeneratedCanvas, type PublishGeneratedCanvasArgs } from '../canvas-extensions/generated-publication';
 import { listCanvasExtensionInstances } from '../canvas-extensions/instance-records';
 import {
     canvasExtensionFailure, openCanvasExtension, persistCanvasExtensionInstance, reloadCanvasExtensionInstances, runCanvasExtensionOperation,
-    type CanvasExtensionInstanceDeps, type OpenCanvasExtensionArgs,
+    type CanvasExtensionInstanceDeps, type CanvasExtensionRuntime, type OpenCanvasExtensionArgs,
 } from '../canvas-extensions/instance-service';
 
-export type CanvasExtensionToolsDeps = CanvasExtensionInstanceDeps;
+export type CanvasExtensionToolsDeps = Omit<CanvasExtensionInstanceDeps, 'hosts'> & Pick<CanvasExtensionRuntime, 'hosts'>;
 
 export type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 
@@ -26,9 +27,11 @@ function validateInput(input: unknown): void {
 }
 
 /** Fixed tools for every provider; the live gate also revokes already-created handlers. */
-export function createCanvasExtensionTools(deps: CanvasExtensionToolsDeps): Tool<unknown>[] {
-    if (!deps.config().canvasExtensions?.enabled) return [];
-    const owner = { workspaceId: deps.workspaceId, processId: deps.processId };
+export function createCanvasExtensionTools({ hosts, ...rest }: CanvasExtensionToolsDeps): Tool<unknown>[] {
+    if (!rest.config().canvasExtensions?.enabled) return [];
+    const owner = { workspaceId: rest.workspaceId, processId: rest.processId };
+    if (hosts instanceof FrontCanvasExtensions) return hosts.tools(owner);
+    const deps: CanvasExtensionInstanceDeps = { ...rest, hosts };
     const discover = () => resolveOwnerCanvasExtensions({
         config: deps.config(), store: deps.processStore, dataDir: deps.dataDir, workspaceId: owner.workspaceId, processId: owner.processId,
     });

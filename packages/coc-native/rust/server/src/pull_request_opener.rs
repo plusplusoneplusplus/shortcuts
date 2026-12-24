@@ -3,10 +3,8 @@
 //! `server_git::open_pull_request`. Was coc's `create-pull-request-service.ts`.
 //!
 //! The account is found as [`crate::credentials`] says, and nothing else signs
-//! in for it: a refused token is an error. An Azure DevOps remote without a
-//! connected account uses the Azure CLI's active one, which only Node may do,
-//! so [`Opener::create`] leaves that pull request to it before it changes
-//! anything.
+//! in for it: a refused token is an error. An Azure DevOps remote that no
+//! account is connected for uses the Azure CLI's active one.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -69,19 +67,19 @@ pub struct Opener {
 
 impl Opener {
     /// Open what `input` (coc's `CreatePullRequestInput`) describes. Answers
-    /// `CreatePullRequestResult` or `{ refused }`; `None` when Node has to.
-    /// Once started it runs to its end, also when the agent hangs up.
-    pub async fn create(&self, node: &Upstream, input: Js) -> Result<Option<Js>, ToolError> {
+    /// `CreatePullRequestResult` or `{ refused }`. Once started it runs to its
+    /// end, also when the agent hangs up.
+    pub async fn create(&self, node: &Upstream, input: Js) -> Result<Js, ToolError> {
         let (this, node) = (self.clone(), node.clone());
         let run = tokio::spawn(async move { this.run(&node, input).await });
         match run.await.map_err(|error| ToolError::new(error.to_string()))? {
             Ok(answer) => Ok(answer),
-            Err(Stopped::Refused(refused)) => Ok(Some(refused.to_js())),
+            Err(Stopped::Refused(refused)) => Ok(refused.to_js()),
             Err(Stopped::Failed(error)) => Err(error),
         }
     }
 
-    async fn run(&self, node: &Upstream, input: Js) -> Result<Option<Js>, Stopped> {
+    async fn run(&self, node: &Upstream, input: Js) -> Result<Js, Stopped> {
         let submission = Submission::from_js(&input)?;
         let checkout = checkout(input.prop("repoRoot").js_string()).await;
         let scope = account_scope(node, &checkout.root).await.map_err(|error| {
@@ -93,7 +91,7 @@ impl Opener {
         })
         .await?;
         let origin = origin?;
-        let Some(service) = self.service(&scope, &origin).await? else { return Ok(None) };
+        let service = self.service(&scope, &origin).await?;
         let network_env = self.network_env(&scope).await?;
         let provider = origin.provider;
         let (submission, published) = blocking(move || {
@@ -106,23 +104,23 @@ impl Opener {
             Service::GitHub(service) => open(service, provider, &submission, &published).await,
             Service::Ado(service) => open(service, provider, &submission, &published).await,
         };
-        Ok(Some(opened?))
+        Ok(opened?)
     }
 
-    /// The remote's provider, signed in; `None` when only Node may sign in.
+    /// The remote's provider, signed in.
     async fn service(
         &self,
         scope: &AccountScope,
         origin: &Origin,
-    ) -> Result<Option<Arc<Service>>, Stopped> {
+    ) -> Result<Arc<Service>, Stopped> {
         let remote_url = &origin.remote_url;
         // The remote alone picks the account, as in Node.
         let context =
             AccountContext { remote_url: remote_url.clone(), ..AccountContext::default() };
         let service = if origin.provider == "ado" {
             let accounts = read_accounts(&scope.data_dir).await?;
-            let Some(account) = picked_account(&accounts, &context)? else { return Ok(None) };
-            let token = self.credentials.ado_token(&scope.data_dir, &account).await;
+            let account = picked_account(&accounts, &context)?;
+            let token = self.credentials.ado_token(&scope.data_dir, account.as_ref()).await;
             let token = token.map_err(|error| match error {
                 CredentialError::NotSignedIn { .. } => error.into(),
                 error => no_sign_in(error),
@@ -136,13 +134,11 @@ impl Opener {
                 None => Ok(None),
             }
         };
-        let service = service.map_err(no_sign_in)?.ok_or_else(|| {
-            Refused::new(
-                "not-logged-in",
-                "No account is connected for this remote. Connect one in Settings > Accounts.",
-            )
-        })?;
-        Ok(Some(service))
+        service.map_err(no_sign_in)?.ok_or_else(|| {
+            let message =
+                "No account is connected for this remote. Connect one in Settings > Accounts.";
+            Refused::new("not-logged-in", message).into()
+        })
     }
 
     /// What signs Git in: the repo's account, and only that one.

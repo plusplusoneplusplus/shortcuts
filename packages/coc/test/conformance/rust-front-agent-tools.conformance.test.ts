@@ -50,7 +50,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const result = await answer();
         answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -64,13 +64,18 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const repo = path.join(dir, 'repo');
         fs.mkdirSync(data);
         fs.mkdirSync(repo);
+        for (const extension of ['counter', 'session-tools']) {
+            const folder = path.join(repo, '.github', 'extensions', extension);
+            fs.mkdirSync(folder, { recursive: true });
+            fs.copyFileSync(path.resolve('test/fixtures/canvas-extensions', extension === 'counter' ? 'minimal' : extension, 'extension.mjs'), path.join(folder, 'extension.mjs'));
+        }
         fs.writeFileSync(path.join(data, 'config.yaml'),
-            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nkusto:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nkusto:\n  enabled: true\ncanvasExtensions:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const freehand = path.join(dir, 'freehand');
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
         github = await startFakeGitHub([]);
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner,
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_CANVAS_EXTENSIONS: owner,
             COC_STORE_OWNER_CHAT_TIMERS: owner, COC_STORE_OWNER_PR_WATCHES: owner, COC_STORE_OWNER_COMMENTS: owner,
             COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
         }, false, data);
@@ -142,6 +147,21 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect(await json('save_artifact_file', { sourcePath: path.join(path.parse(dir).root, 'etc', 'dot.svg') })).toMatchObject({ success: false });
         await call('read_canvas', { canvasId: artifactId });
         await call('read_canvas', { canvasId: 'none' });
+    }, 120_000);
+
+    it('opens canvases of extensions, and runs the tools that extensions bring', async () => {
+        const json = async (name: string, args: object) => JSON.parse((await call(name, args)).text);
+        const [{ id }] = (await json('list_canvas_capabilities', {})).canvases;
+        const args = { action: 'open', canvasId: id, input: { count: 5 } };
+        const opened = await json('manage_canvas', { ...args, instanceId: 'one' });
+        expect(opened).toMatchObject({ success: true, reused: false, url: expect.stringContaining('http://127.0.0.1:') });
+        expect(await json('invoke_canvas_action', { instanceId: 'one', actionName: 'increment' })).toEqual({ success: true, result: 6 });
+        expect((await call('invoke_canvas_action', { instanceId: 'one', actionName: 'error' })).text).toContain('Counter failed');
+        expect(await json('manage_canvas', { action: 'close', instanceId: 'one' })).toEqual({ success: true, instanceId: 'one' });
+        const published = await json('extension_canvas', { sourcePath: path.resolve('test/fixtures/canvas-extensions/minimal/extension.mjs'), declaredCanvasId: 'counter' });
+        expect(published).toMatchObject({ success: false });
+        expect((await call('echo_tool', { text: 'hi' })).text).toContain('echo:hi');
+        await call('fail_tool', {});
     }, 120_000);
 
     it('answers a comment on a web page', async () => {

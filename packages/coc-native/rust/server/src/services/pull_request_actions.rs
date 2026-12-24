@@ -10,8 +10,7 @@
 //!
 //! Node's own caches are not used then, so its list refresher asks for a fresh
 //! list with the channel operation `pull_requests/refresh-list`, and what waits
-//! for a pull request's checks reads them with `pull_requests/checks`. They
-//! answer `false` and `null` when Node has to read it.
+//! for a pull request's checks reads them with `pull_requests/checks`.
 
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
@@ -19,7 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coc_api::v1::PullRequestAccessError;
-use coc_native_core::accounts;
 use coc_native_core::forge_git::local_patch::{
     load_local_patch, LocalPatchOptions, LocalPatchSource,
 };
@@ -33,7 +31,6 @@ use coc_native_core::git_file_content::{
     ContentError, FileContent,
 };
 use coc_native_core::language_servers::runtimes::npath::NodePath;
-use coc_native_core::providers::accounts::{resolve_account, AccountResolution};
 use coc_native_core::providers::dispatch::Service;
 use coc_native_core::providers::factory::{detect_provider_type, RemoteServices};
 use coc_native_core::providers::{
@@ -52,7 +49,9 @@ use tokio::task::{spawn_blocking, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
 use super::{node_query_failed, Answer, Code, ConnectError};
-use crate::credentials::{configured_ado_org, AccountScope, CredentialError, Credentials};
+use crate::credentials::{
+    configured_ado_org, picked_account, read_accounts, AccountScope, CredentialError, Credentials,
+};
 use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 
@@ -89,8 +88,6 @@ macro_rules! provider {
 /// Why an action failed.
 #[derive(Clone, Debug)]
 pub enum Failure {
-    /// Node answers this call.
-    Decline,
     /// An answer with an HTTP-like status (Node's `PullRequestRouteError`).
     Status {
         status: u16,
@@ -139,7 +136,6 @@ impl Failure {
 
     pub fn message(&self) -> String {
         match self {
-            Failure::Decline => String::new(),
             Failure::Query(error) => error.message.clone(),
             Failure::Status { message, .. } | Failure::Other(message) => message.clone(),
             Failure::Provider(error) => error.message(),
@@ -151,8 +147,7 @@ impl Failure {
     fn of_provider(self, write: bool) -> Self {
         if matches!(
             self,
-            Failure::Decline
-                | Failure::Query(_)
+            Failure::Query(_)
                 | Failure::Status { .. }
                 | Failure::Provider(ProviderError::RateLimited { .. })
         ) {
@@ -192,7 +187,6 @@ impl From<Failure> for Answer {
     fn from(failure: Failure) -> Self {
         let message = failure.message();
         let (code, access) = match failure {
-            Failure::Decline => return Answer::Decline,
             Failure::Query(error) => return error.into(),
             Failure::Provider(ProviderError::RateLimited { .. }) => (Code::ResourceExhausted, None),
             Failure::Status { status, access, .. } => {
@@ -347,6 +341,12 @@ pub struct Repo {
     scope: PullRequestScope,
 }
 
+fn repo_in(id: &str, scope: PullRequestScope) -> Arc<Repo> {
+    let context = scope.accounts.context.as_ref();
+    let remote_url = context.map(|context| context.remote_url.clone()).unwrap_or_default();
+    Arc::new(Repo { id: id.to_owned(), remote_url, scope })
+}
+
 impl Repo {
     fn origin(&self) -> &str {
         &self.scope.storage_origin_id
@@ -375,37 +375,20 @@ impl Actions {
         }
     }
 
-    /// The repo that `id` names now. Without a connected account, an Azure
-    /// DevOps repo uses the Azure CLI's active one, which only Node may do:
-    /// every call about such a repo is Node's.
+    /// The repo that `id` names now.
     async fn repo(&self, id: &str) -> Outcome<Arc<Repo>> {
         let scope = pull_request_scope(&self.node, id).await;
         let scope =
             scope.map_err(|error| match node_query_failed("asking Node for the repo", error) {
                 Answer::Error(error) => Failure::Query(error),
-                _ => Failure::Decline,
+                _ => Failure::Other("Node could not be asked for the repo".into()),
             })?;
         let scope = scope.ok_or_else(|| Failure::status(404, format!("Repo {id} not found")))?;
-        self.repo_in(id, scope).await
+        Ok(repo_in(id, scope))
     }
 
-    async fn repo_in(&self, id: &str, scope: PullRequestScope) -> Outcome<Arc<Repo>> {
-        let context = scope.accounts.context.clone().unwrap_or_default();
-        let remote_url = context.remote_url.clone();
-        if detect_provider_type(&remote_url) == Some(ProviderType::Ado) {
-            let data_dir = scope.accounts.data_dir.clone();
-            // A damaged file is reported when the token is needed.
-            let file = blocking(move || Ok(accounts::read(&data_dir).ok())).await?;
-            let none =
-                |file| matches!(resolve_account(&file, &context), AccountResolution::None { .. });
-            if file.is_some_and(none) {
-                return Err(Failure::Decline);
-            }
-        }
-        Ok(Arc::new(Repo { id: id.to_owned(), remote_url, scope }))
-    }
-
-    /// The provider of `repo`, signed in as the account it uses.
+    /// The provider of `repo`, signed in as the account it uses: the connected
+    /// one, else for Azure DevOps the Azure CLI's active one.
     async fn service(&self, repo: &Repo) -> Outcome<Arc<Service>> {
         let accounts = &repo.scope.accounts;
         let context = accounts.context.clone().unwrap_or_default();
@@ -420,9 +403,10 @@ impl Actions {
                 }
             }
             Some(ProviderType::Ado) => {
-                let found = self.credentials.find(accounts, &context).await?;
-                let token = found.ok_or(Failure::Decline)?.token.expose().to_owned();
                 let data_dir = accounts.data_dir.clone();
+                let account = picked_account(&read_accounts(&data_dir).await?, &context)?;
+                let token = self.credentials.ado_token(&data_dir, account.as_ref()).await?;
+                let token = token.expose().to_owned();
                 let org_url = blocking(move || Ok(configured_ado_org(&data_dir))).await?;
                 match self.remotes.ado(&repo.remote_url, org_url, token)? {
                     Some(service) => Some(service),
@@ -469,8 +453,8 @@ impl Actions {
     }
 
     /// Reads the open pull requests of a repo again and keeps them for
-    /// [`Self::list`]; false when Node answers for the repo.
-    pub async fn refresh_list(&self, repo_id: &str) -> Result<bool, ChannelError> {
+    /// [`Self::list`].
+    pub async fn refresh_list(&self, repo_id: &str) -> Result<(), ChannelError> {
         let refresh = async {
             let repo = self.repo(repo_id).await?;
             let (status, scope) = ("open", "mine");
@@ -478,29 +462,18 @@ impl Actions {
             let load = self.clone().load_list(repo, status, scope, false);
             self.caches.lists.load(&key, None, |_| LIST_LIFE, load).await
         };
-        match refresh.await {
-            Ok(_) => Ok(true),
-            Err(Failure::Decline) => Ok(false),
-            Err(error) => Err(ChannelError::new(ErrorCode::Internal, error.message())),
-        }
+        let refreshed = refresh.await.map(|_| ());
+        refreshed.map_err(|error: Failure| ChannelError::new(ErrorCode::Internal, error.message()))
     }
 
     /// A pull request with the state of its checks now, past every cache, as
-    /// Node's `prChecksSnapshot`; null when Node answers for the repo. Node
-    /// gives the scope, since a sandbox's repo is not a registered one.
+    /// Node's `prChecksSnapshot`. Node gives the scope, since a sandbox's repo
+    /// is not a registered one.
     pub async fn current_checks(&self, body: Value) -> Result<Value, ChannelError> {
         let ask: ChecksAsk = serde_json::from_value(body)
             .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;
-        match self.read_current_checks(ask).await {
-            Ok(snapshot) => Ok(snapshot),
-            Err(Failure::Decline) => Ok(Value::Null),
-            Err(error) => Err(ChannelError::new(ErrorCode::Internal, error.message())),
-        }
-    }
-
-    async fn read_current_checks(&self, ask: ChecksAsk) -> Outcome<Value> {
-        let repo = self.repo_in(&ask.repo_id, ask.scope).await?;
-        self.checks_in(&repo, &ask.number).await
+        let snapshot = self.checks_in(&repo_in(&ask.repo_id, ask.scope), &ask.number).await;
+        snapshot.map_err(|error| ChannelError::new(ErrorCode::Internal, error.message()))
     }
 
     /// [`Self::current_checks`] of a registered repo.

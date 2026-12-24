@@ -48,6 +48,7 @@ use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
+use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::shell_scripts::ShellScripts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
@@ -125,6 +126,8 @@ pub struct Stores {
     pub project_replies: Option<ProjectReplies>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
+    /// Starts the threads in sandboxes, here and on other servers.
+    pub thread_starts: Option<ThreadStarts>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -193,6 +196,23 @@ impl Stores {
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
+        // `lib.rs` refuses this one without the database, which says whose a chat is.
+        let canvas_extensions =
+            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
+        // All of them, or Node starts the threads.
+        let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
+            (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
+                Some(ThreadStarts::new(Parts {
+                    chats: chats.clone(),
+                    sandboxes: sandboxes.clone(),
+                    queues: queues.clone(),
+                    transforms: transforms.clone(),
+                    servers: servers.clone(),
+                    links: links.clone(),
+                }))
+            }
+            _ => None,
+        };
         let machines = Machines {
             sandboxes: sandboxes.clone(),
             servers: remote_servers.clone(),
@@ -221,7 +241,7 @@ impl Stores {
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
             server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
-            canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
+            canvas_extensions: canvas_extensions.clone(),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog,
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
@@ -237,6 +257,7 @@ impl Stores {
                 let messages = Messages { delivery: chat_delivery.clone(), queues: queue.clone() };
                 AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
                     .with_machines(machines)
+                    .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
             }),
             mcp_client,
@@ -256,6 +277,7 @@ impl Stores {
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
             thread_results,
+            thread_starts,
             messaging,
         }
     }
@@ -356,7 +378,7 @@ impl Stores {
             async move {
                 let repo = body["repoId"].as_str().unwrap_or_default();
                 match actions {
-                    Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
+                    Some(actions) => actions.refresh_list(repo).await.map(|()| Value::Bool(true)),
                     None => Ok(Value::Bool(false)),
                 }
             }
@@ -376,6 +398,9 @@ impl Stores {
         }
         if let Some(sandboxes) = &self.sandboxes {
             sandboxes.register(&mut registry);
+        }
+        if let Some(starts) = &self.thread_starts {
+            starts.register(&mut registry);
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
@@ -442,6 +467,12 @@ impl GitOps {
     pub fn store(&self) -> Option<Arc<GitOpsStore>> {
         let open = self.open.lock().unwrap_or_else(|p| p.into_inner());
         open.as_ref().map(|(_, store)| Arc::clone(store))
+    }
+
+    /// Open the store without Node, with as many jobs as Node keeps (coc-native's
+    /// `GitOpsStore`).
+    pub fn open_in(&self, data_dir: &str) -> Result<(), ChannelError> {
+        self.open(&serde_json::json!({ "dataDir": data_dir, "maxJobs": 10 })).map(drop)
     }
 
     fn open(&self, body: &Value) -> Result<Arc<GitOpsStore>, ChannelError> {

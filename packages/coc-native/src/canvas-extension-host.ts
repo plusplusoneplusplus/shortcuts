@@ -5,8 +5,8 @@
  * conversation as session events, the read-only `session.*` answers and the
  * loopback server for its `file://` pages. This wrapper answers what only
  * CoC's services know: the conversation, sending a message, running a tool.
- * The host itself runs in this process, or in `coc-server` when that owns it
- * ({@link StartCanvasExtensionChild}).
+ * An extension that `coc-server` runs asks the same
+ * ({@link followConversation}, {@link answerCanvasExtensionCall}).
  */
 
 import * as path from 'node:path';
@@ -169,20 +169,6 @@ export interface CanvasExtensionRuntime {
     protocolVersion: number;
 }
 
-/** The host as the wrapper uses it; the addon's, or one that `coc-server` runs. */
-export type CanvasExtensionChild = Pick<Bindings.NativeCanvasExtensionHost,
-    'running' | 'request' | 'cancel' | 'answer' | 'output' | 'cancelScripts'>;
-
-/** Starts the host. `env` is what the extension gets on top of this process's environment. */
-export type StartCanvasExtensionChild =
-    (start: Bindings.CanvasExtensionHostStart, onEvent: (event: Bindings.CanvasExtensionHostEvent) => void) => CanvasExtensionChild;
-
-const startInProcess: StartCanvasExtensionChild = ({ env, ...start }, onEvent) =>
-    new (loadNativeCanvasExtensionHost().NativeCanvasExtensionHost)({
-        ...start,
-        env: Object.entries({ ...process.env, ...Object.fromEntries(env) }).filter((entry): entry is [string, string] => entry[1] !== undefined),
-    }, onEvent);
-
 export interface CanvasExtensionHostStartOptions<ToolResult = unknown, ScriptOutcome = unknown> {
     extension: DiscoveredCanvasExtension;
     workspaceId: string;
@@ -236,8 +222,56 @@ function iso(value: Date | string | undefined): string | undefined {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** What the conversation puts out, for the extension's session events: in order, even when an event needs the conversation read first. */
+export function followConversation(source: SessionEventSource, emit: (event: string, snapshot?: string) => void, failed: (error: unknown) => void): () => void {
+    let unsubscribe: (() => void) | undefined;
+    let output: Promise<void> = Promise.resolve();
+    const follow = () => {
+        unsubscribe = source.subscribe(event => {
+            if (!Object.hasOwn(OUTPUT_EVENTS, event.type)) return;
+            output = output.then(async () => {
+                emit(JSON.stringify(event), OUTPUT_EVENTS[event.type] ? JSON.stringify(trimmed(await source.read())) : undefined);
+            }).catch(failed);
+            // A completed turn releases its output channel; the next turn opens a new one.
+            if (event.type === 'complete') queueMicrotask(() => {
+                if (!unsubscribe) return;
+                unsubscribe();
+                follow();
+            });
+        });
+    };
+    follow();
+    return () => {
+        unsubscribe?.();
+        unsubscribe = undefined;
+    };
+}
+
+/** What an extension may ask of the server. */
+export type CanvasExtensionCallbacks = Pick<CanvasExtensionHostStartOptions, 'send' | 'events' | 'listCanvases' | 'listExtensions'
+    | 'ephemeralQuery' | 'runScript' | 'listMcpServers' | 'getToolMetadata' | 'executeTool'>;
+
+/** Answers what the host asks (`HostEvent::Call`). */
+export async function answerCanvasExtensionCall(callbacks: CanvasExtensionCallbacks, method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+    switch (method) {
+        case 'read': return trimmed(await callbacks.events?.read());
+        case 'send': return callbacks.send(params.prompt as string);
+        case 'ephemeralQuery': return callbacks.ephemeralQuery(params.question as string);
+        case 'listCanvases': return callbacks.listCanvases?.();
+        case 'listExtensions': return callbacks.listExtensions?.();
+        case 'listMcpServers': return callbacks.listMcpServers?.();
+        case 'getToolMetadata': return callbacks.getToolMetadata?.(signal);
+        case 'executeTool': return callbacks.executeTool?.(params as unknown as CanvasExtensionToolRequest, signal);
+        case 'runScript': {
+            const { tools, ...request } = params;
+            return callbacks.runScript?.(request as unknown as CanvasExtensionScriptRequest, tools as string[], signal);
+        }
+        default: throw new Error(`Unknown canvas extension callback: ${method}`);
+    }
+}
+
 export class CanvasExtensionHost {
-    private readonly native: CanvasExtensionChild;
+    private readonly native: Bindings.NativeCanvasExtensionHost;
     private readonly requests = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
     private readonly aborts = new Map<number, AbortController>();
     private nextRequest = 1;
@@ -245,22 +279,19 @@ export class CanvasExtensionHost {
     private keepAlive?: NodeJS.Timeout;
     private unsubscribe?: () => void;
     private disposing?: Promise<void>;
-    /** Process output is handed over in order even when a step has to read the conversation. */
-    private output: Promise<void> = Promise.resolve();
     private settleStart?: (error?: Error) => void;
     readonly declarations: ExtensionCanvasDeclaration[] = [];
     readonly tools: ExtensionToolDeclaration[] = [];
     readonly commands: ExtensionCommandDeclaration[] = [];
 
     /** Runs the extension and waits until it joined; a failed start leaves no process behind. */
-    static async start(options: CanvasExtensionHostStartOptions, runtime: CanvasExtensionRuntime,
-        startChild: StartCanvasExtensionChild = startInProcess): Promise<CanvasExtensionHost> {
+    static async start(options: CanvasExtensionHostStartOptions, runtime: CanvasExtensionRuntime): Promise<CanvasExtensionHost> {
         options.signal?.throwIfAborted();
         let host!: CanvasExtensionHost;
         const abort = () => { void host.dispose(); };
         try {
             await new Promise<void>((resolve, reject) => {
-                host = new CanvasExtensionHost(options, runtime, startChild, error => (error ? reject(error) : resolve()));
+                host = new CanvasExtensionHost(options, runtime, error => (error ? reject(error) : resolve()));
                 options.signal?.addEventListener('abort', abort, { once: true });
             });
             return host;
@@ -272,7 +303,6 @@ export class CanvasExtensionHost {
     private constructor(
         private readonly options: CanvasExtensionHostStartOptions,
         runtime: CanvasExtensionRuntime,
-        startChild: StartCanvasExtensionChild,
         started: (error?: Error) => void,
     ) {
         this.settleStart = started;
@@ -281,19 +311,20 @@ export class CanvasExtensionHost {
             ...(['listCanvases', 'listExtensions', 'listMcpServers', 'getToolMetadata', 'executeTool', 'runScript'] as const)
                 .filter(name => options[name])];
         this.hold();
-        this.native = startChild({
+        const env = {
+            ...process.env, SESSION_ID: processId, COPILOT_HOME: path.join(dataDir, 'canvas-ext', 'home'),
+            ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+        };
+        this.native = new (loadNativeCanvasExtensionHost().NativeCanvasExtensionHost)({
             command: process.execPath,
             args: ['--import', runtime.sdkResolverUrl, extension.extensionPath],
-            env: [
-                ['SESSION_ID', processId],
-                ['COPILOT_HOME', path.join(dataDir, 'canvas-ext', 'home')],
-                ...(process.versions.electron ? [['ELECTRON_RUN_AS_NODE', '1']] : []),
-            ],
+            env: Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
             cwd: extension.cwd, workspaceId, processId, dataDir,
             extensionKey: extension.extensionKey, extensionPath: extension.extensionPath,
             generatedId: extension.generatedId, protocolVersion: runtime.protocolVersion, timeoutMs, callbacks,
         }, event => this.handleEvent(event));
-        if (events) this.follow(events);
+        if (events) this.unsubscribe = followConversation(events, (event, snapshot) => this.native.output(event, snapshot),
+            error => options.log(`[canvas-extension ${extension.extensionKey}] Canvas session event failed: ${error}`));
     }
 
     get running(): boolean { return this.native.running; }
@@ -362,23 +393,6 @@ export class CanvasExtensionHost {
         this.keepAlive = undefined;
     }
 
-    private follow(source: SessionEventSource): void {
-        this.unsubscribe = source.subscribe(event => {
-            if (!Object.hasOwn(OUTPUT_EVENTS, event.type)) return;
-            this.output = this.output.then(async () => {
-                const snapshot = OUTPUT_EVENTS[event.type] ? JSON.stringify(trimmed(await source.read())) : undefined;
-                this.native.output(JSON.stringify(event), snapshot);
-            }).catch(error => this.options.log(
-                `[canvas-extension ${this.options.extension.extensionKey}] Canvas session event failed: ${error}`));
-            // A completed turn releases its output channel; the next turn opens a new one.
-            if (event.type === 'complete') queueMicrotask(() => {
-                if (!this.unsubscribe) return;
-                this.unsubscribe();
-                this.follow(source);
-            });
-        });
-    }
-
     private handleEvent(event: Bindings.CanvasExtensionHostEvent): void {
         switch (event.kind) {
             case 'log':
@@ -429,31 +443,12 @@ export class CanvasExtensionHost {
         const controller = new AbortController();
         this.aborts.set(id, controller);
         try {
-            const result = await this.callback(method, params, controller.signal);
+            const result = await answerCanvasExtensionCall(this.options, method, params, controller.signal);
             this.native.answer(id, JSON.stringify(result ?? null));
         } catch (error) {
             this.native.answer(id, undefined, messageOf(error));
         } finally {
             this.aborts.delete(id);
-        }
-    }
-
-    private async callback(method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
-        const { options } = this;
-        switch (method) {
-            case 'read': return trimmed(await options.events?.read());
-            case 'send': return options.send(params.prompt as string);
-            case 'ephemeralQuery': return options.ephemeralQuery(params.question as string);
-            case 'listCanvases': return options.listCanvases?.();
-            case 'listExtensions': return options.listExtensions?.();
-            case 'listMcpServers': return options.listMcpServers?.();
-            case 'getToolMetadata': return options.getToolMetadata?.(signal);
-            case 'executeTool': return options.executeTool?.(params as unknown as CanvasExtensionToolRequest, signal);
-            case 'runScript': {
-                const { tools, ...request } = params;
-                return options.runScript?.(request as unknown as CanvasExtensionScriptRequest, tools as string[], signal);
-            }
-            default: throw new Error(`Unknown canvas extension callback: ${method}`);
         }
     }
 }
