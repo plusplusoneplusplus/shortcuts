@@ -44,7 +44,12 @@ test.beforeAll(async () => {
                 const root = createRoot(document.getElementById('fixture'));
                 if (params.get('view') === 'models') {
                     getOrFetchConfig(configCacheKey.models('copilot'), async () => ({ provider: 'copilot', models })).then(() => {
-                        root.render(<div className="admin-redesign"><div className="aip-page"><ProviderModelsSection provider="copilot" available /></div></div>);
+                        const dialog = params.get('dialog') === '1';
+                        root.render(<div className="admin-redesign" style={{ width: dialog ? 800 : '100%', height: 700 }}>
+                            <div className="ar-shell"><aside className="ar-sidebar" />
+                                <main className="ar-main"><div className="aip-page"><ProviderModelsSection provider="copilot" available /></div></main>
+                            </div>
+                        </div>);
                     });
                 } else {
                     const project = { selectionId: 'p', workspaceId: 'p', name: params.get('name') || 'CoC', kind: 'project', icon: '', color: '' };
@@ -73,6 +78,25 @@ async function open(page: Page, query: string, width: number, theme: 'light' | '
 async function shot(page: Page, name: string, width: number, theme: string): Promise<void> {
     if (SHOTS) {await page.screenshot({ path: path.join(SHOTS, `${name}-${width}-${theme}.png`) });}
 }
+
+test('model cards fit a narrow Admin pane on a wide screen', async ({ page }) => {
+    await open(page, 'view=models&dialog=1', 1440, 'light');
+    const pane = page.locator('.ar-main');
+    const rows = page.getByTestId('provider-model-card');
+    await expect(rows).toHaveCount(23);
+    const paneBox = (await pane.boundingBox())!;
+    expect(paneBox.width).toBeLessThanOrEqual(640);
+    await expect(rows.first()).toHaveCSS('display', 'grid');
+    for (let i = 0; i < 23; i++) {
+        const row = rows.nth(i);
+        for (const selector of ['.aip-model-name button', '[data-testid="provider-model-toggle"]']) {
+            const box = (await row.locator(selector).boundingBox())!;
+            expect(box.x).toBeGreaterThanOrEqual(paneBox.x);
+            expect(box.x + box.width).toBeLessThanOrEqual(paneBox.x + paneBox.width);
+        }
+    }
+    expect(await page.getByTestId('provider-models-grid').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
 
 for (const width of WIDTHS) {
     for (const theme of THEMES) {
