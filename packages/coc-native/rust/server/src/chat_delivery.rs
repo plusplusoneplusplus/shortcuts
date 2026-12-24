@@ -1,7 +1,7 @@
 //! The server's own messages to chats, when this front owns them
 //! (`COC_STORE_OWNER_CHAT_DELIVERY=server`, which needs the chat database and
 //! the task queues here too): what a due cron or wake-up says, and what a
-//! pull request watch does.
+//! pull request watch or a chat of another project does.
 //!
 //! A message has a receipt, a name that is the same whenever the same message
 //! is sent again. [`ChatDelivery::send`] stores the message in its chat
@@ -14,8 +14,9 @@
 //! A task's end is read from the stored queue, so [`ChatDelivery::outcome`]
 //! can be asked after a restart too.
 //!
-//! A pull request fix is only handed over ([`ChatDelivery::hand_over`]): Node
-//! says when it ended, and drops it first if it is out of date by then.
+//! A pull request fix or a reply is only handed over
+//! ([`ChatDelivery::hand_over`]): its sender hears of its end elsewhere. Node
+//! drops a fix that is out of date by its turn.
 //! [`ChatDelivery::post`] adds a line that no agent answers.
 //!
 //! What changes a chat's messages or its work does so with the chat's lock
@@ -58,7 +59,7 @@ const COLLECTION: &str = "chat-message-receipts";
 const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Why a message without a turn failed, as Node's `executeFollowUp` says it.
 const CANCELLED: &str = "Follow-up cancelled";
-/// Why a chat gets no fix, as Node's `deliverPrRepairOnce` says it.
+/// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
 const STOPPED: &str = "Review parent has been stopped";
 
 /// The lock of each chat that is changed now or waited for.
@@ -200,6 +201,7 @@ impl ChatDelivery {
         }
         Ok(match self.admit(node, message).await? {
             Place::NoChat => Err(no_chat(message.chat)),
+            Place::Over(Outcome::Removed) => Err(CANCELLED.to_owned()),
             Place::Waits(_) | Place::Queued | Place::Over(_) => Ok(()),
         })
     }
@@ -271,7 +273,7 @@ impl ChatDelivery {
         let note = message.note.clone();
         let (receipt, text, model) =
             (note.receipt.to_owned(), note.text.to_owned(), note.model.map(str::to_owned));
-        let (source, repair) = (note.source, note.repair);
+        let (source, kind) = (note.source, note.kind);
         let stored = self.chats.transaction(move |database| {
             let Some(head) = head(database, &chat)? else { return Ok(Ok(false)) };
             let receipts = Documents::new(database.clone(), COLLECTION)?;
@@ -284,11 +286,11 @@ impl ChatDelivery {
             if known {
                 return Ok(Ok(false));
             }
-            if repair && is_stopped(&head) {
+            if !kind.wakes_stopped() && is_stopped(&head) {
                 return Ok(Err(STOPPED.to_owned()));
             }
             let model = model.as_deref();
-            let note = Note { receipt: &receipt, text: &text, model, source, repair };
+            let note = Note { receipt: &receipt, text: &text, model, source, kind };
             let waiting = waiting_message::waiting(&head, &note, &iso_from_millis(now)).to_json();
             edit_pending_messages(database, &chat, PendingMessageEdit::Append(&waiting))?;
             receipts.put(&workspace, &receipt, &json!({ "chatId": chat }).to_string(), now)?;
@@ -324,7 +326,7 @@ impl ChatDelivery {
             return place(message.note.receipt).await;
         };
         // It waits until somebody goes on with the chat.
-        if message.note.repair && is_stopped(&chat_now) {
+        if !message.note.kind.wakes_stopped() && is_stopped(&chat_now) {
             return Ok(Place::Waits(chat_now));
         }
         let queue = queue.ok_or_else(|| format!("no queue for the repo of chat {chat}"))?;
