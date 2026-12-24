@@ -129,6 +129,7 @@ pub mod thread_results;
 pub mod timer_lane;
 pub mod tool_scripts;
 pub mod transforms;
+pub mod turn_after;
 mod turn_context;
 pub mod turn_end;
 pub mod turn_goal;
@@ -204,6 +205,11 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::Dreams, StoreId::Queue, "it runs them"),
         (StoreId::RunningWork, StoreId::Sqlite, "it says in the chats what still runs"),
         (StoreId::RunningWork, StoreId::Queue, "it ends the work of tasks there"),
+        (StoreId::TurnAfter, StoreId::Sqlite, "the chats are there"),
+        (StoreId::TurnAfter, StoreId::Queue, "it queues what follows a turn there"),
+        (StoreId::TurnAfter, StoreId::ChatDelivery, "it takes the chats' locks there"),
+        (StoreId::TurnAfter, StoreId::ChatTimers, "it tells the crons there"),
+        (StoreId::TurnAfter, StoreId::PrWatches, "it tells the pull request watches there"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
         (StoreId::NotesSync, StoreId::Settings, "it changes a repo's notes settings there"),
@@ -315,13 +321,17 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
     } else {
         None
     };
+    let turns = ChatTurns::new(
+        chats.clone(),
+        agent_tools.clone(),
+        prompt.clone(),
+        stores.shell_scripts.clone(),
+    );
+    if let Some(after) = &stores.turn_after {
+        turns.after_turns(after.clone());
+    }
     Ok(Some(TurnsHere {
-        turns: ChatTurns::new(
-            chats.clone(),
-            agent_tools.clone(),
-            prompt.clone(),
-            stores.shell_scripts.clone(),
-        ),
+        turns,
         copilot,
         codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),

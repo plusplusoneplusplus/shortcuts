@@ -45,7 +45,8 @@ use coc_native_core::triggers::create::{
     build_trigger, plan_monitor_reuse, validate_create_trigger_body,
 };
 use coc_native_core::triggers::lifecycle::{
-    self, ClaimExpectation, DeliveryStart, EvaluatedGate, Patch, TickGate, TickRoute, Trigger,
+    self, ClaimExpectation, DeliveryStart, EvaluatedGate, Patch, StaleCheck, TickGate, TickRoute,
+    Trigger,
 };
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
@@ -344,6 +345,67 @@ impl PrWatches {
             self.tell("trigger-updated", &id).await;
         }
         Ok(())
+    }
+
+    /// What Node's `done` does: a fix the watch sent ended
+    /// ([`crate::turn_after`] says so for a turn that ran here).
+    pub(crate) async fn action_done(
+        &self,
+        id: String,
+        success: bool,
+        delivery_id: Option<String>,
+    ) -> Result<(), String> {
+        self.patch(id, move |watch| {
+            lifecycle::complete_action(watch, success, delivery_id.as_deref())
+        })
+        .await
+    }
+
+    /// Why the fix `delivery_id` of watch `id`, which waits in its chat, is out
+    /// of date, if it is (coc's `findStaleRepairReason`). The pull request is
+    /// read with `checks`; when it can't be, the fix stays.
+    pub(crate) async fn stale_repair(
+        &self,
+        checks: &WatchChecks,
+        id: &str,
+        delivery_id: &str,
+    ) -> Result<Option<String>, String> {
+        let watch_id = id.to_owned();
+        let read = self.0.chats.transaction(move |database| {
+            let Some(watch) = Watch::read(database, &watch_id)? else { return Ok(None) };
+            Ok(Some((watch.view()?, watch.0)))
+        });
+        let Some((view, watch)) = read.await? else {
+            return Ok(None);
+        };
+        let mut check = lifecycle::stale_repair_check(Some(&view), delivery_id, true, None);
+        if check == StaleCheck::ReadPr {
+            let head = match checks.pr_head(&watch).await {
+                Ok(head) => head,
+                Err(error) => {
+                    eprintln!(
+                        "[coc-server] could not read the pull request of watch {id} again; the fix request goes on: {error}"
+                    );
+                    return Ok(None);
+                }
+            };
+            check = lifecycle::stale_repair_check(Some(&view), delivery_id, true, Some(&head));
+        }
+        Ok(match check {
+            StaleCheck::Stale(reason) => Some(reason),
+            StaleCheck::Current | StaleCheck::ReadPr => None,
+        })
+    }
+
+    /// What Node's `release` does: drop a fix that was out of date before it ran.
+    pub(crate) async fn release_stale(
+        &self,
+        id: String,
+        delivery_id: String,
+        reason: String,
+    ) -> Result<(), String> {
+        self.patch(id, move |watch| lifecycle::release_stale_repair(watch, &delivery_id, &reason))
+            .await
     }
 
     // ------------------------------------------------------------------
