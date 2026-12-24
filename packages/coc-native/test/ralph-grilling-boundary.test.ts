@@ -90,6 +90,7 @@ function snapshot(root: string, masked: boolean): Record<string, unknown> {
             const p = path.join(dir, name);
             const rel = [...segs, name].join('/');
             if (fs.statSync(p).isDirectory()) { out[rel + '/'] = null; walk(p, [...segs, name]); }
+            else if (name === 'ralph-sessions.lock') continue; // Newer than the recording.
             else if (masked && (rel.endsWith('session.json') || rel.endsWith('progress.md'))) out[rel] = '<written>';
             else out[rel] = scrub(fs.readFileSync(p, 'utf8'), root);
         }
