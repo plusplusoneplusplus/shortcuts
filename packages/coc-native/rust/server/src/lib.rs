@@ -116,6 +116,7 @@ pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
 pub mod without_node;
+pub mod workspace_directory;
 
 use std::io;
 use std::path::Path;
