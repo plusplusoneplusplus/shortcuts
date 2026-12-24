@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
+use coc_api::v1::AutoPullStatus;
 use coc_base::store_owner::StoreId;
 use coc_native_core::preferences::{read_repo_preferences, ToolPolicy, Val};
 use coc_native_core::providers::util::iso_from_millis;
@@ -31,6 +32,7 @@ use serde_json::{json, Value};
 use tokio::time::{interval_at, Instant, MissedTickBehavior};
 
 use super::git_run::{now_ms, pull_unattended};
+use super::git_service::time;
 use crate::credentials::Credentials;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
@@ -135,6 +137,32 @@ impl AutoPull {
             self.timers().by_repo.remove(repo_id);
         }
         Ok(())
+    }
+
+    /// The schedule and the last run, as coc's `auto-pull-service.ts` tells them.
+    pub(super) fn status(&self, data_dir: &str, repo_id: &str) -> AutoPullStatus {
+        let state = read_auto_pull_state(&state_file(data_dir, repo_id));
+        let state = state.and_then(|state| Js::parse(&state.stringify()));
+        let status = git_rules::run(&Js::obj(vec![
+            ("op", Js::str("autoPullStatus")),
+            ("preference", preference(data_dir, repo_id)),
+            ("state", state.unwrap_or(Js::Undef)),
+            ("nextRunAt", self.next_run(repo_id).map_or(Js::Undef, Js::Str)),
+        ]));
+        let status = status.expect("autoPullStatus is a rule");
+        let text = |key: &str| match status.prop(key) {
+            Js::Str(text) => text,
+            _ => String::new(),
+        };
+        let interval = status.prop("intervalMinutes");
+        AutoPullStatus {
+            enabled: status.prop("enabled").truthy(),
+            interval_minutes: if interval.is_nullish() { 0 } else { interval.to_number() as i32 },
+            next_run_at: time(&text("nextRunAt")),
+            last_run_at: time(&text("lastRunAt")),
+            outcome: text("outcome"),
+            message: text("message"),
+        }
     }
 
     /// When the repo is pulled next, as an ISO instant.

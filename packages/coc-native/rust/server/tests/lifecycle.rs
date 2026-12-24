@@ -5,7 +5,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpStream, UdpSocket};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -328,6 +328,10 @@ fn opens_its_data_folder_without_node() {
     std::fs::create_dir_all(&dashboard).unwrap();
     std::fs::write(dashboard.join("bundle.js"), "let page;").unwrap();
     std::fs::write(dashboard.join("bundle.css"), "body {}").unwrap();
+    let modules = dir.path().join("node_modules").join("@plusplusoneplusplus");
+    let shipped = modules.join("forge").join("resources").join("bundled-skills").join("grill-me");
+    std::fs::create_dir_all(&shipped).unwrap();
+    std::fs::write(shipped.join("SKILL.md"), "---\nname: grill-me\n---\n").unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
     std::fs::write(data.join("config.yaml"), "serve:\n  serverName: Lab\n").unwrap();
@@ -340,6 +344,11 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_SETTINGS", "server"),
             ("COC_STORE_OWNER_SQLITE", "server"),
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
+            ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_FILE_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_GIT_SERVICE", "server"),
         ],
     );
     let port = front.port();
@@ -349,6 +358,66 @@ fn opens_its_data_folder_without_node() {
     assert_eq!(status, 200, "{page}");
     assert!(page.contains("Lab"), "{page}");
     assert!(data.join("processes.db").is_file());
+
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    let ask = |method: &str, request: &str| {
+        let path = format!("/rpc/coc.v1.{method}");
+        let (status, body) = post_json(localhost, port, &path, request);
+        assert_eq!(status, 200, "{method}: {body}");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()
+    };
+    let server = ask("ServerService/GetServer", "{}")["server"].take();
+    assert_eq!((&server["name"], &server["version"]), (&"Lab".into(), &"dev".into()));
+    assert_eq!(server["dataDir"], data.to_str().unwrap());
+    let methods = server["methods"].as_array().unwrap();
+    assert!(methods.contains(&"coc.v1.ServerService/GetServer".into()), "{methods:?}");
+    let settings =
+        ask("SettingService/GetSettings", r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"}}"#);
+    assert_eq!(settings["values"]["serve"]["serverName"], "Lab", "{settings}");
+
+    let folder = dir.path().join("repo");
+    let init = Command::new("git").args(["init", "-q"]).arg(&folder).status();
+    assert!(init.unwrap().success());
+    std::fs::write(folder.join("a.txt"), "hi").unwrap();
+    let create = serde_json::json!({ "rootPath": folder });
+    let repo = ask("ProjectService/CreateRepo", &create.to_string())["repo"].take();
+    let status = ask("GitService/GetStatus", &format!(r#"{{"repoId":{}}}"#, repo["id"]));
+    assert_eq!(status["changes"][0]["path"], "a.txt", "{status}");
+    assert_eq!(status["rootPath"], repo["rootPath"]);
+    let root = serde_json::json!({ "kind": "ROOT_KIND_REPO", "id": repo["id"] });
+    let file = serde_json::json!({ "root": root, "path": "a.txt" });
+    assert_eq!(ask("FileService/GetFile", &file.to_string())["content"], "hi");
+
+    let (status, health) = get(port, "/api/health");
+    assert_eq!(status, 200, "{health}");
+    let health: serde_json::Value = serde_json::from_str(&health).unwrap();
+    // The workspaces that are there without a repo, and the skills CoC ships.
+    let all = ask("ProjectService/ListRepos", r#"{"all":true}"#);
+    let ids: Vec<_> = all["repos"].as_array().unwrap().iter().map(|repo| &repo["id"]).collect();
+    for id in ["global-workspace-00", "my_work"] {
+        assert!(ids.contains(&&serde_json::Value::from(id)), "{ids:?}");
+    }
+    assert!(data.join("global-workspace").is_dir());
+    assert!(!data.join("repos").join("my_work").join("notes").exists(), "My Work is off");
+    let appears = |file: &Path| {
+        let started = Instant::now();
+        while !file.is_file() {
+            assert!(started.elapsed() < Duration::from_secs(20), "no {}", file.display());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    appears(&data.join("skills").join("grill-me").join("SKILL.md"));
+    let turn_on =
+        r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"myWork.enabled":true}}"#;
+    ask("SettingService/UpdateSettings", turn_on);
+    appears(&data.join("repos").join("my_work").join("notes").join("Action Items.md"));
+
+    assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &0.into()));
+    assert_eq!(health["serverIdentity"], server["identity"]);
+
+    // What this server asks itself is not for its clients.
+    let (status, body) = post_json(localhost, port, "/__coc_internal/v1/query/data-dir", "{}");
+    assert_eq!(status, 501, "{body}");
 }
 
 #[test]

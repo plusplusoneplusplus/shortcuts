@@ -17,7 +17,7 @@ use coc_server::claude_turns::ClaudeTurns;
 use coc_server::codex_turns::CodexTurns;
 use coc_server::copilot_turns::CopilotTurns;
 use coc_server::internal::Registry;
-use coc_server::turn_writes::{TurnWrites, AREA};
+use coc_server::turn_writes::{Reply, TurnWrites, AREA};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
@@ -92,6 +92,15 @@ fn run_body(node: &str, prompt: &str, writes: bool) -> Value {
         "threadId": null, "options": {}, "inputJson": serde_json::to_string(prompt).unwrap(),
         "processId": "c", "writesTurn": writes,
     })
+}
+
+/// Waits until the stored reply of chat `c` is `content`.
+async fn stored(setup: &Setup, content: &str) {
+    let start = tokio::time::Instant::now();
+    while setup.turns().get(1).is_none_or(|turn| turn["content"] != content) {
+        assert!(start.elapsed() < WAIT, "{:?}", setup.turns());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 /// The run's lines up to its last, without events and pings.
@@ -595,4 +604,53 @@ async fn a_copilot_turn_whose_reply_cannot_be_stored_fails() {
         serde_json::from_str(run.last().unwrap()["result"].as_str().unwrap()).unwrap();
     assert_eq!(result["success"], false, "{result}");
     assert!(result["error"].as_str().unwrap().contains("conversation_turns"), "{result}");
+}
+
+/// A crash during a long command or script finds the text before it in the
+/// database: nothing more comes from the provider, and nobody reads the chat.
+#[tokio::test]
+async fn text_that_nothing_follows_is_stored_soon_after() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let (codex, claude, copilot_chat) = tokio::join!(setup(true), setup(true), setup(true));
+
+    let body = run_body(&node, "write files then stream", true);
+    whole(codex.stream("codex_turns", "run", body).await.unwrap()).await;
+    let body = claude_body(&node, "stream");
+    whole(claude.stream("claude_turns", "run", body).await.unwrap()).await;
+    whole(copilot(&copilot_chat, &node, "use a tool").await.unwrap()).await;
+
+    tokio::join!(
+        stored(&codex, "Hello\n\nWorld!\n\ndone"),
+        stored(&claude, "Hello there"),
+        stored(&copilot_chat, "listed: a b"),
+    );
+    for setup in [&codex, &claude, &copilot_chat] {
+        assert_eq!(setup.turns()[1]["streaming"], true);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_left_is_stored_five_seconds_after_the_last_write() {
+    let setup = setup(true).await;
+    let reply = Reply::of("c", Some(&setup.chats)).unwrap();
+    let content = || setup.turns()[1]["content"].as_str().unwrap().to_owned();
+    let seconds = |n: u64| tokio::time::sleep(Duration::from_millis(n * 1000 + 100));
+
+    reply.chunk("a").await.unwrap();
+    seconds(1).await;
+    // Enough of them for a second write, which puts off the one for later.
+    for _ in 0..400 {
+        reply.chunk("b").await.unwrap();
+    }
+    reply.chunk("c").await.unwrap();
+    seconds(4).await;
+    assert!(!content().ends_with('c'));
+    seconds(1).await;
+    assert!(content().ends_with("bc"));
+
+    // Once the turn's events are over, nothing is written any more.
+    reply.chunk("d").await.unwrap();
+    setup.call(AREA, "release", json!({ "processId": "c" })).await.unwrap();
+    seconds(6).await;
+    assert!(content().ends_with("bc"));
 }
