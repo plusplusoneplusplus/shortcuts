@@ -101,6 +101,36 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
     assert_eq!(missing["code"], "not_found");
 }
 
+/// A schedule saved with a form the check refuses but the scheduler runs keeps
+/// its next run, and says why it would be refused without saying it never runs.
+#[tokio::test]
+async fn a_saved_form_the_check_refuses_keeps_its_next_run() {
+    let front = front().await;
+    let dir = tempfile::tempdir().unwrap();
+    front.store("schedules/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    let created = front
+        .rpc("AutomationService/CreateAutomation", json!({ "repoId": "ws", "automation": wanted() }))
+        .await;
+    let id = created["automation"]["id"].as_str().unwrap().to_owned();
+    // The one schedule file the create wrote.
+    let file = std::fs::read_dir(dir.path().join("repos/ws/schedules"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "yaml"))
+        .unwrap();
+    let original = std::fs::read_to_string(&file).unwrap();
+    assert!(original.contains("0 9 * * *"));
+    for cron in ["0/15 * * * *", "1,60 * * * *", "0 9 * * 1,8"] {
+        std::fs::write(&file, original.replace("0 9 * * *", cron)).unwrap();
+        let got = front.rpc("AutomationService/GetAutomation", json!({ "id": id })).await;
+        let trigger = &got["automation"]["triggers"][0]["cron"];
+        assert_eq!(trigger["expression"], cron);
+        assert!(!trigger["error"].as_str().unwrap_or_default().is_empty(), "{cron}: {got}");
+        assert_eq!(trigger["stillRuns"], true, "{cron}");
+        assert!(got["automation"]["nextRunAt"].is_string(), "{cron}: {got}");
+    }
+}
+
 #[tokio::test]
 async fn what_node_keeps_is_left_to_node_before_anything_changes() {
     let front = front().await;

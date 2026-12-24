@@ -238,7 +238,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     const modeSummary = isScript ? '' : chatMode === 'ask' ? tr('schedules.modeAsk') : tr('schedules.modeAutopilot');
 
     // Create stays off until the server says the expression is right (unchecked or failed lookups block too).
-    const cronBlocked = preset === 'custom' && customTimingMode === 'cron' && (!customCron.trim() || cronCheck.state !== 'ok');
+    // A saved expression left as it is stays savable: the server only checks one that changed.
+    const cronUnchanged = formMode === 'edit' && !!initialValues?.cron && customCron.trim() === initialValues.cron.trim();
+    const cronBlocked = preset === 'custom' && customTimingMode === 'cron' && !cronUnchanged && (!customCron.trim() || cronCheck.state !== 'ok');
 
     const validate = (): string | null => {
         if (!name.trim()) return tr('schedules.giveYourRoutineAName');

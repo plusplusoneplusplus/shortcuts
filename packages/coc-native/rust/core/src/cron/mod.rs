@@ -130,10 +130,20 @@ pub fn cron_reason_at(expr: &str, now_ms: i64, tz: &TimeZone) -> Option<String> 
 
 /// What a person sees about `expr`: whether it can run, in words, and the next
 /// run. Never fails, so a schedule saved before the check existed still shows.
+///
+/// The check is strict for a new or changed expression, but a saved one keeps
+/// the run the scheduler reads from it: `next_ms` is the scheduler's
+/// [`next_cron_time`] whatever the check says (none when it has no run, as for
+/// `*/0`). Only a new or changed expression is refused with no next run; the
+/// form's check asks for that through `error`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CronReport {
-    /// Why it never runs, when it does not.
+    /// Why a new or changed expression like this is refused. A saved one may
+    /// still run (see `still_runs`).
     pub error: Option<String>,
+    /// Refused, yet the saved expression runs as the scheduler reads it (for
+    /// example `0/15 * * * *`, which runs at minute 0 of every hour).
+    pub still_runs: bool,
     /// [`describe_cron`] for a valid expression; the expression itself otherwise.
     pub description: String,
     /// The first run after the given instant, when there is one within a year.
@@ -142,13 +152,18 @@ pub struct CronReport {
 
 pub fn inspect_cron(expr: &str, after_ms: i64, tz: &TimeZone) -> CronReport {
     match cron_reason_at(expr, after_ms, tz) {
-        Some(reason) => CronReport {
-            error: Some(reason),
-            description: expr.trim_matches(parse::is_js_space).to_owned(),
-            next_ms: None,
-        },
+        Some(reason) => {
+            let next_ms = next_cron_time(expr, after_ms, tz).ok().flatten();
+            CronReport {
+                error: Some(reason),
+                still_runs: next_ms.is_some(),
+                description: expr.trim_matches(parse::is_js_space).to_owned(),
+                next_ms,
+            }
+        }
         None => CronReport {
             error: None,
+            still_runs: false,
             description: describe_cron(expr),
             next_ms: next_cron_time(expr, after_ms, tz).ok().flatten(),
         },

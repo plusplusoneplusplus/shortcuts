@@ -86,7 +86,7 @@ export function scheduleOf(a: Automation): Schedule {
         targetType: action?.kind === AutomationActionKind.SCRIPT ? 'script' : 'prompt',
         cron: cron?.kind.case === 'cron' ? cron.kind.value.expression : null,
         cronDescription: cron?.kind.case === 'cron' ? (language !== 'en' && describeCron(cron.kind.value.expression)) || cron.kind.value.text || null : null,
-        ...(cron?.kind.case === 'cron' && cron.kind.value.error ? { cronError: cron.kind.value.error } : {}),
+        ...(cron?.kind.case === 'cron' && cron.kind.value.error ? { cronError: cron.kind.value.error, ...(cron.kind.value.stillRuns ? { cronStillRuns: true } : {}) } : {}),
         ...(cron?.kind.case === 'cron' && cron.kind.value.timeZone ? { cronTimeZone: cron.kind.value.timeZone } : {}),
         api: api?.kind.case === 'api' ? { createdAt: iso(api.kind.value.createdAt) ?? '' } : null,
         events: a.triggers.flatMap(t => t.kind.case === 'repoEvent' ? [{

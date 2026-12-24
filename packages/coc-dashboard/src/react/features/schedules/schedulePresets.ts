@@ -40,7 +40,20 @@ export function presetToCron(preset: PromptSchedulePreset, hour: number, minute:
     }
 }
 
-export function inferPresetFromCron(cron: string): { preset: PromptSchedulePreset; hour: number; minute: number; dayOfWeek: string } {
+type InferredPreset = { preset: PromptSchedulePreset; hour: number; minute: number; dayOfWeek: string };
+
+/**
+ * The preset a saved cron reads as. Only one the preset writes back unchanged counts: `0/15 * * * *` would read as
+ * "hourly at :00" and saving would rewrite it, so it opens as Custom with its own text.
+ */
+export function inferPresetFromCron(cron: string): InferredPreset {
+    const inferred = readPresetFromCron(cron);
+    if (inferred.preset === 'custom') return inferred;
+    const written = presetToCron(inferred.preset, inferred.hour, inferred.minute, inferred.dayOfWeek);
+    return written === cron.trim().split(/\s+/).join(' ') ? inferred : { ...inferred, preset: 'custom' };
+}
+
+function readPresetFromCron(cron: string): InferredPreset {
     const parts = cron.trim().split(/\s+/);
     if (parts.length !== 5) {
         return { preset: 'custom', hour: 9, minute: 0, dayOfWeek: '1' };

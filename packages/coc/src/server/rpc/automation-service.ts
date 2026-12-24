@@ -154,7 +154,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         const next = s.status === 'active' ? report?.next ?? null : null;
         const last = withLastRun ? manager.getRunHistory(workspaceId, s.id)[0] : undefined;
         const triggers: AutomationTrigger[] = [
-            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: report?.error ? '' : report?.description ?? '', timeZone: serverTimeZone(), error: report?.error ?? '' } } } as AutomationTrigger] : []),
+            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: report?.error ? '' : report?.description ?? '', timeZone: serverTimeZone(), error: report?.error ?? '', stillRuns: report?.stillRuns ?? false } } } as AutomationTrigger] : []),
             ...(s.events ?? []).map(eventTriggerOf),
             ...(s.api ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'api', value: { $typeName: 'coc.v1.ApiTrigger', createdAt: ts(s.api.createdAt) } } } as AutomationTrigger] : []),
         ];
@@ -368,7 +368,8 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             return {
                 error: report.error ?? '',
                 text: report.error ? '' : report.description,
-                nextRunAt: report.next ? timestampFromDate(report.next) : undefined,
+                // A new or changed expression is strict: refused means no next run.
+                nextRunAt: report.next && !report.error ? timestampFromDate(report.next) : undefined,
                 timeZone: serverTimeZone(),
             };
         },

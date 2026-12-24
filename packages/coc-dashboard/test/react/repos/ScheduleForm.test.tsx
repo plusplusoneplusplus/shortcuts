@@ -453,6 +453,38 @@ describe('ScheduleForm — edit mode', () => {
         expect(mockSchedulesClient.create).not.toHaveBeenCalled();
     });
 
+    it('lets a saved expression the check refuses be renamed while it is unchanged, and blocks it once changed', async () => {
+        const user = userEvent.setup();
+        mockSchedulesClient.checkCron.mockResolvedValue({ error: 'A step needs a range', text: '', nextRun: null, timeZone: '' });
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-old',
+            initialValues: { name: 'Old', target: 'Do work', cron: '0/15 * * * *' },
+        });
+        const name = screen.getByTestId('prompt-name-input');
+        await user.clear(name);
+        await user.type(name, 'Renamed');
+        const save = screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
+        expect(save.disabled).toBe(false);
+        await user.click(save);
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockSchedulesClient.update).toHaveBeenCalledWith('ws-test', 'sched-old', expect.objectContaining({ name: 'Renamed', cron: '0/15 * * * *' }));
+    });
+
+    it('blocks saving a changed expression the check refuses', async () => {
+        const user = userEvent.setup();
+        mockSchedulesClient.checkCron.mockResolvedValue({ error: 'A step needs a range', text: '', nextRun: null, timeZone: '' });
+        await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-old',
+            initialValues: { name: 'Old', target: 'Do work', cron: '0/15 * * * *' },
+        });
+        const input = screen.getByPlaceholderText('0 9 * * *');
+        await user.type(input, ' ');
+        await user.type(input, '0');
+        await waitFor(() => expect((screen.getByRole('button', { name: /save/i }) as HTMLButtonElement).disabled).toBe(true));
+    });
+
     it('keeps unsaved edits and reports an error when the server rejects an update', async () => {
         const user = userEvent.setup();
         const { onCreated } = await renderPromptForm({

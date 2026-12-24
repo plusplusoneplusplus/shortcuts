@@ -7186,6 +7186,7 @@ export interface NativeCronEntry {
  */
 export interface NativeCronReport {
   error?: string
+  stillRuns: boolean
   description: string
   nextMs?: number
 }

@@ -92,22 +92,30 @@ export function describeCron(expr: string): string {
 
 /** What to show about a cron expression; see {@link inspectCron}. */
 export interface CronReport {
-    /** Why it never runs, or null when it can. */
+    /** Why a new or changed expression like this is refused, or null when accepted. */
     error: string | null;
-    /** The expression in words (the expression itself when it never runs). */
+    /** Refused, yet the saved expression still runs as the scheduler reads it (`0/15 * * * *`). */
+    stillRuns: boolean;
+    /** The expression in words (the expression itself when it is refused). */
     description: string;
-    /** The first run after `after`, or null when there is none within a year. */
+    /**
+     * The first run after `after` as the scheduler reads the expression, or
+     * null when there is none within a year. A saved expression keeps its run
+     * even when `error` is set; callers that check a new one treat `error` as
+     * no run.
+     */
     next: Date | null;
 }
 
 /**
  * Check `expr` for display: never throws, so a schedule saved before the check
- * existed still shows ("never runs: <reason>") and can be corrected.
+ * existed still shows and can be corrected: its reason, and its next run when it still runs.
  */
 export function inspectCron(expr: string, after: Date = new Date(), timeZone: string = localTimeZone()): CronReport {
     const report = loadNativeCron().inspectCronExpression(expr, after.getTime(), timeZone);
     return {
         error: report.error ?? null,
+        stillRuns: report.stillRuns === true,
         description: report.description,
         next: report.nextMs === null || report.nextMs === undefined ? null : new Date(report.nextMs),
     };

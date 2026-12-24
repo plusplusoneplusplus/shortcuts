@@ -12,7 +12,7 @@
 
 import { afterAll, describe, expect, it } from 'vitest';
 import * as ts from '@plusplusoneplusplus/coc-shared/coc';
-import { nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
+import { inspectCron, nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
 
 const ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'Asia/Kolkata', 'America/Santiago'];
 const FIELD_PARTS = [
@@ -51,6 +51,27 @@ describe('native cron parity with coc-shared cron-utils', () => {
             expect(nextCronTime(expr, after)?.getTime() ?? null, `${zone} ${expr} after ${after.toISOString()}`)
                 .toBe(expected?.getTime() ?? null);
         }
+    });
+
+    it('a saved form the check refuses keeps the run the scheduler reads, and the shown next run agrees', () => {
+        process.env.TZ = 'UTC';
+        const now = new Date('2026-12-24T05:00:00Z');
+        for (const [expr, next] of [
+            ['0/15 * * * *', '2026-12-24T06:00:00.000Z'],
+            ['1,60 * * * *', '2026-12-24T05:01:00.000Z'],
+            ['0 9 * * 1,8', '2026-12-28T09:00:00.000Z'],
+        ] as const) {
+            expect(() => validateCronExpression(expr), expr).toThrow();
+            const report = inspectCron(expr, now, 'UTC');
+            expect(report.error, expr).not.toBeNull();
+            expect(report.stillRuns, expr).toBe(true);
+            // What scheduleNextRun arms is what the automation shows.
+            expect(report.next?.toISOString(), expr).toBe(next);
+            expect(nextCronTime(expr, now, 'UTC')?.toISOString(), expr).toBe(next);
+        }
+        const zero = inspectCron('*/0 * * * *', now, 'UTC');
+        expect(zero.stillRuns).toBe(false);
+        expect(zero.next).toBeNull();
     });
 
     it('validation refuses everything the old parser refused, and wrong values too', () => {

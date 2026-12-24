@@ -241,6 +241,34 @@ fn the_configured_zone_decides_at_the_horizon_whatever_the_machine_zone_is() {
     assert!(parse_schedule_update_body_in(&update, &auckland).is_ok());
 }
 
+/// Forms the check refuses for a new or changed expression, yet the scheduler
+/// reads and runs. A saved one keeps its run; `CheckCronExpression` stays
+/// strict through `error`.
+#[test]
+fn a_saved_form_the_check_refuses_keeps_the_run_the_scheduler_reads() {
+    let utc = resolve_time_zone("UTC");
+    let now = 1_798_088_400_000; // 2026-12-24 05:00 UTC, a Thursday
+    for (expr, next) in [
+        ("0/15 * * * *", 1_798_092_000_000),  // minute 0 of every hour: 06:00
+        ("1,60 * * * *", 1_798_088_460_000),  // minute 1: 05:01
+        ("0 9 * * 1,8", 1_798_448_400_000),   // Mondays: 2026-12-28 09:00
+    ] {
+        assert!(validate_cron(expr).is_err(), "{expr} is refused when new or changed");
+        assert!(cron_reason(expr).is_some(), "{expr}");
+        let report = inspect_cron(expr, now, &utc);
+        assert!(report.error.is_some(), "{expr}");
+        assert!(report.still_runs, "{expr}");
+        assert_eq!(report.next_ms, Some(next), "{expr}");
+        assert_eq!(next_cron_time(expr, now, &utc).unwrap(), Some(next), "{expr}");
+    }
+    // No next run to keep: a zero step errors in the scheduler's parser.
+    let zero = inspect_cron("*/0 * * * *", now, &utc);
+    assert!(zero.error.is_some() && !zero.still_runs && zero.next_ms.is_none());
+    // A valid expression is not "still runs".
+    let valid = inspect_cron("0 9 * * MON", now, &utc);
+    assert!(valid.error.is_none() && !valid.still_runs && valid.next_ms.is_some());
+}
+
 #[test]
 fn huge_ranges_are_bounded() {
     let fields = parse_cron("0-99999999999999999999 0-4000000000/7 * * *").unwrap();

@@ -312,6 +312,7 @@ fn automation(
             text: if report.error.is_some() { String::new() } else { report.description },
             time_zone: time_zone.to_owned(),
             error: report.error.unwrap_or_default(),
+            still_runs: report.still_runs,
         });
         triggers.push(AutomationTrigger { kind: Some(kind) });
     }

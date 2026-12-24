@@ -44,12 +44,13 @@ pub fn describe_cron_expression(expr: String) -> String {
 }
 
 /// What the dashboard shows about `expr`: `error` is why it never runs, when it
-/// does not; `description` the expression in words; `nextMs` the first run
+/// is refused (`stillRuns`: it runs anyway, as saved); `description` the expression in words; `nextMs` the first run
 /// after `afterMs` in `timeZone`. Never throws, so a schedule saved before the
 /// check existed still reads.
 #[napi(object)]
 pub struct NativeCronReport {
     pub error: Option<String>,
+    pub still_runs: bool,
     pub description: String,
     pub next_ms: Option<f64>,
 }
@@ -61,6 +62,7 @@ pub fn inspect_cron_expression(expr: String, after_ms: f64, time_zone: String) -
     let report = inspect_cron(&expr, after, &tz);
     NativeCronReport {
         error: report.error,
+        still_runs: report.still_runs,
         description: report.description,
         next_ms: report.next_ms.map(|ms| ms as f64),
     }
