@@ -8,8 +8,10 @@
 //! may be given up, is decided and proved in `coc-api-core`'s `thread_move`.
 //!
 //! [`records`] keeps the moves, [`runner`] carries one forward, and
-//! [`checkout`] packs a sandbox's commits and changes and puts them back.
+//! [`checkout`] packs a sandbox's commits and changes and puts them back;
+//! [`sessions`] does the same for a chat's AI session.
 
 pub mod checkout;
 pub mod records;
 pub mod runner;
+pub mod sessions;
