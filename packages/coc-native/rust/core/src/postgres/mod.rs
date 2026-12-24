@@ -15,13 +15,16 @@ pub(crate) mod snippet;
 mod values;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::pin::Pin;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
+use futures_util::future::{join, join_all};
 use futures_util::TryStreamExt;
 use parking_lot::ReentrantMutex;
 use tokio::runtime::Handle;
@@ -51,6 +54,8 @@ const OLDEST_SERVER: i64 = 160_000;
 const SESSION: &str = "SET client_min_messages = warning; SET jit = off; \
      SET tcp_keepalives_idle = 30; SET tcp_keepalives_interval = 10; SET tcp_keepalives_count = 3";
 const READ_ONLY_SESSION: &str = "SET default_transaction_read_only = on";
+
+const BEGIN_SNAPSHOT: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
 
 /// The thread every connection runs on.
 fn runtime() -> &'static Handle {
@@ -120,16 +125,23 @@ impl Answer {
     }
 }
 
+type Sent<T> = std::result::Result<T, tokio_postgres::Error>;
+type Unanswered = Pin<Box<dyn Future<Output = Sent<()>> + Send>>;
+
 /// One connection with the statements prepared on it.
 pub struct Session {
     client: Arc<Client>,
+    /// What was sent without waiting for its answer (see [`Self::send`]).
+    ahead: RefCell<Vec<Unanswered>>,
+    /// How often a caller waited for the server.
+    trips: Arc<AtomicU64>,
     prepared: RefCell<HashMap<String, Arc<Prepared>>>,
     /// The tables' version its statements were prepared for.
     tables: u64,
 }
 
 impl Session {
-    fn open(config: &Config, read_only: bool) -> Result<Self> {
+    fn open(config: &Config, read_only: bool, trips: Arc<AtomicU64>) -> Result<Self> {
         let config = config.clone();
         let client = wait(async move {
             let client = if config.get_ssl_mode() == SslMode::Disable {
@@ -151,12 +163,50 @@ impl Session {
             Error::Postgres { code: None, message } => Error::Unreachable(message),
             error => error,
         })?;
-        Ok(Self { client: Arc::new(client), prepared: RefCell::default(), tables: 0 })
+        Ok(Self {
+            client: Arc::new(client),
+            ahead: RefCell::default(),
+            trips,
+            prepared: RefCell::default(),
+            tables: 0,
+        })
+    }
+
+    /// Wait for `work`, and for what was sent before it. The first failure of
+    /// those is the answer.
+    fn ask<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Sent<T>> + Send + 'static,
+    ) -> Result<T> {
+        self.trips.fetch_add(1, Ordering::Relaxed);
+        let ahead = self.ahead.take();
+        wait(async move {
+            let (ahead, answer) = join(join_all(ahead), work).await;
+            ahead.into_iter().collect::<Sent<()>>()?;
+            answer
+        })
+        .map_err(failed)
+    }
+
+    /// Send a statement without waiting for the server: the next one that
+    /// waits tells whether it failed. For statements that answer nothing, such
+    /// as `BEGIN`, on a database that is some milliseconds away.
+    fn send(&self, sql: &str) -> Result<()> {
+        let (client, sql) = (self.client.clone(), sql.to_owned());
+        let mut sent: Unanswered = Box::pin(async move { client.batch_execute(&sql).await });
+        // The first poll puts it on the connection, so in this order.
+        match sent.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(done) => done.map_err(failed),
+            Poll::Pending => {
+                self.ahead.borrow_mut().push(sent);
+                Ok(())
+            }
+        }
     }
 
     fn batch(&self, sql: &str) -> Result<()> {
         let (client, sql) = (self.client.clone(), sql.to_owned());
-        wait(async move { client.batch_execute(&sql).await }).map_err(failed)
+        self.ask(async move { client.batch_execute(&sql).await })
     }
 
     fn prepare(&self, sql: &str) -> Result<Arc<Prepared>> {
@@ -165,8 +215,7 @@ impl Session {
         }
         let translated = translate(sql);
         let client = self.client.clone();
-        let statement =
-            wait(async move { client.prepare(&translated.sql).await }).map_err(failed)?;
+        let statement = self.ask(async move { client.prepare(&translated.sql).await })?;
         let columns = statement.columns().iter().map(|column| column.name().to_owned()).collect();
         let prepared = Arc::new(Prepared { statement, names: translated.names, columns });
         let mut kept = self.prepared.borrow_mut();
@@ -201,7 +250,7 @@ impl Session {
         // What isn't given is NULL, as in SQLite.
         bound.resize_with(count, || Bound(Value::Null));
         let (client, statement) = (self.client.clone(), prepared.statement.clone());
-        let (rows, changes) = wait(async move {
+        let (rows, changes) = self.ask(async move {
             let stream = client.query_raw(&statement, &bound).await?;
             let mut stream = std::pin::pin!(stream);
             let mut rows = Vec::new();
@@ -209,8 +258,7 @@ impl Session {
                 rows.push(row);
             }
             Ok((rows, stream.rows_affected().unwrap_or(0)))
-        })
-        .map_err(failed)?;
+        })?;
         Ok(Answer { columns: prepared.columns.clone(), rows, changes })
     }
 
@@ -228,9 +276,9 @@ impl Session {
 
     /// Run reads that must all see the database at one moment.
     pub fn snapshot<T>(&self, reads: impl FnOnce() -> Result<T>) -> Result<T> {
-        self.batch("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")?;
+        self.send(BEGIN_SNAPSHOT)?;
         let value = reads();
-        self.batch(if value.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+        self.send(if value.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
         value
     }
 }
@@ -273,6 +321,9 @@ pub struct Server {
     version: AtomicI64,
     /// Counts changes of tables, after which statements are prepared anew.
     tables: AtomicU64,
+    /// What [`Self::define`] ran since tables last changed in another way.
+    defined: Mutex<HashSet<String>>,
+    trips: Arc<AtomicU64>,
 }
 
 impl Server {
@@ -302,6 +353,8 @@ impl Server {
             next_savepoint: AtomicU64::new(0),
             version: AtomicI64::new(0),
             tables: AtomicU64::new(0),
+            defined: Mutex::default(),
+            trips: Arc::default(),
         };
         server.write(|session| {
             let number = "SELECT current_setting('server_version_num')::int";
@@ -324,7 +377,7 @@ impl Server {
     }
 
     fn open_writer(&self) -> Result<Session> {
-        let session = Session::open(&self.config, false)?;
+        let session = Session::open(&self.config, false, self.trips.clone())?;
         let lock = "SELECT pg_try_advisory_lock(hashtext('coc'), hashtext(current_schema()))";
         match session.integer(lock, &Parameters::None)? {
             Some(1) => Ok(session),
@@ -398,22 +451,59 @@ impl Server {
         let mut place = Place { server: self, session: idle };
         if place.session.as_ref().is_none_or(|session| session.client.is_closed()) {
             place.session = None;
-            place.session = Some(Session::open(&self.config, true)?);
+            place.session = Some(Session::open(&self.config, true, self.trips.clone())?);
         }
         let session = place.session.as_mut().expect("opened above");
         self.refresh(session);
         operation(session)
     }
 
-    /// Run statements that define tables.
+    /// Run statements that define tables. The stores ask for the tables they
+    /// need each time they open, so what only creates missing ones runs once.
     pub fn define(&self, sql: &str) -> Result<()> {
+        let guard = self.writer.lock();
+        let defined = || self.defined.lock().unwrap_or_else(PoisonError::into_inner);
+        let only_creates = sql.split(';').map(str::trim).all(|statement| {
+            statement.is_empty()
+                || (statement.starts_with("CREATE ") && statement.contains(" IF NOT EXISTS "))
+        });
+        if only_creates && defined().contains(sql) {
+            return Ok(());
+        }
         let done = self.write(|session| session.batch(sql));
         self.tables.fetch_add(1, Ordering::SeqCst);
+        if !only_creates {
+            defined().clear();
+        } else if done.is_ok() && !guard.borrow().in_transaction {
+            // In one, it could still be rolled back.
+            defined().insert(sql.to_owned());
+        }
         done
     }
 
     pub fn transaction_with<T, E>(
         &self,
+        callback: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> Result<std::result::Result<T, E>> {
+        self.run_transaction(false, callback)
+    }
+
+    /// Run a callback that only reads, all of it at one moment.
+    pub fn snapshot_with<T, E>(
+        &self,
+        callback: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> Result<std::result::Result<T, E>> {
+        self.run_transaction(true, callback)
+    }
+
+    /// How often a caller waited for the server so far.
+    pub fn trips(&self) -> u64 {
+        self.trips.load(Ordering::Relaxed)
+    }
+
+    fn run_transaction<T, E>(
+        &self,
+        only_reads: bool,
         callback: impl FnOnce() -> std::result::Result<T, E>,
     ) -> Result<std::result::Result<T, E>> {
         let guard = self.writer.lock();
@@ -422,9 +512,10 @@ impl Server {
             .in_transaction
             .then(|| format!("coc_native_{}", self.next_savepoint.fetch_add(1, Ordering::Relaxed)));
         match &savepoint {
-            Some(name) => self.write(|session| session.batch(&format!("SAVEPOINT {name}")))?,
+            Some(name) => self.write(|session| session.send(&format!("SAVEPOINT {name}")))?,
             None => {
-                self.write(|session| session.batch("BEGIN"))?;
+                let begin = if only_reads { BEGIN_SNAPSHOT } else { "BEGIN" };
+                self.write(|session| session.send(begin))?;
                 let mut writer = guard.borrow_mut();
                 writer.in_transaction = true;
                 writer.broken = false;
@@ -440,11 +531,15 @@ impl Server {
                         "a statement of this transaction failed, so nothing of it was saved".into(),
                     ));
                 }
-                let end = match &open.savepoint {
-                    Some(name) => format!("RELEASE SAVEPOINT {name}"),
-                    None => "COMMIT".to_owned(),
+                match &open.savepoint {
+                    Some(name) => {
+                        let release = format!("RELEASE SAVEPOINT {name}");
+                        self.write(|session| session.send(&release))?
+                    }
+                    None if only_reads => self.write(|session| session.send("COMMIT"))?,
+                    // Only its answer says that the changes are saved.
+                    None => self.write(|session| session.batch("COMMIT"))?,
                 };
-                self.write(|session| session.batch(&end))?;
                 open.done = true;
                 Ok(Ok(value))
             }

@@ -92,6 +92,10 @@ pub fn get_process_history_json(
         Some(Value::Null) => out.push_str(",\"historyRevision\":null"),
         _ => {}
     }
+    if let Some(seen_at) = text_column(&page.process, "seen_at") {
+        out.push_str(",\"seenAt\":");
+        write_js_string(&mut out, seen_at);
+    }
     out.push('}');
     Ok(Some(out))
 }

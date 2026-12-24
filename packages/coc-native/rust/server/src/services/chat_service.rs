@@ -219,6 +219,8 @@ pub struct History {
     pub has_more: bool,
     pub total: i32,
     pub revision: i64,
+    /// When the chat was last seen.
+    pub seen: Option<String>,
 }
 
 impl History {
@@ -259,8 +261,14 @@ impl History {
         let Some(Js::Obj(fields)) = Js::parse(&page) else {
             return Err(failed("reading the chat's history", "not a JSON object"));
         };
-        let mut history =
-            History { process: Js::Null, turns: vec![], has_more: false, total: 0, revision: 0 };
+        let mut history = History {
+            process: Js::Null,
+            turns: vec![],
+            has_more: false,
+            total: 0,
+            revision: 0,
+            seen: None,
+        };
         for (name, value) in fields {
             match (name.as_str(), value) {
                 ("process", value) => history.process = value,
@@ -268,6 +276,7 @@ impl History {
                 ("hasMore", Js::Bool(more)) => history.has_more = more,
                 ("totalTurns", Js::Num(total)) => history.total = total as i32,
                 ("historyRevision", Js::Num(revision)) => history.revision = revision as i64,
+                ("seenAt", Js::Str(seen)) => history.seen = Some(seen),
                 _ => {}
             }
         }
@@ -500,6 +509,7 @@ mod tests {
             has_more: false,
             total: 2,
             revision: 0,
+            seen: None,
         };
         let live = js(r#"{"content":"old new","timeline":[{"type":"content"}]}"#);
         assert!(history.with_live(Some(&live)));
