@@ -20,7 +20,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({
         state: {
             activeTab: 'repos',
-            reposSidebarCollapsed: false,
             wsStatus: 'open',
         },
         dispatch: mockDispatch,

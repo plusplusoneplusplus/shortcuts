@@ -21,7 +21,6 @@ import { mergeConsecutiveContentItems } from './timeline-utils';
 import { CronIcon } from '../icons/CronIcon';
 import { CheckIcon, CopyIcon, EditIcon, MoreIcon, ReplyIcon } from './MessageActionIcons';
 import { useDisplaySettings } from '../../../hooks/preferences/useDisplaySettings';
-import { useHtmlEmbedPreference } from '../../../hooks/preferences/useHtmlEmbedPreference';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../../featureFlags';
 import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
@@ -1438,9 +1437,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
-    const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
+    const { toolCompactness, groupSingleLineMessages } = useDisplaySettings();
     const onArtifactLinkClick = useChatArtifactLinkClick(wsId, taskId);
-    const htmlEmbedEnabled = useHtmlEmbedPreference(wsId) && !turn.streaming;
+    const htmlEmbedEnabled = !!wsId && !turn.streaming;
     const canvasEmbedEnabled = !turn.streaming;
     const excalidrawEmbedEnabled = SHOW_EXCALIDRAW_DIAGRAMS && !turn.streaming;
     // Shared with nested chat-markdown renderers (e.g. the expanded task_complete
@@ -1774,25 +1773,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         const toolCall = assistantRender!.toolById.get(toolId);
         if (!toolCall) return null;
 
-        if (toolCall.toolName === 'report_intent') {
-            if (!showReportIntent) return null;
-            const intentText = typeof toolCall.args === 'object' && toolCall.args?.intent
-                ? String(toolCall.args.intent)
-                : typeof toolCall.args === 'string'
-                    ? (() => { try { return JSON.parse(toolCall.args).intent || ''; } catch { return ''; } })()
-                    : '';
-            return (
-                <div
-                    key={toolId}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f0f0f0] dark:bg-[#2d2d2d] text-xs italic text-[#848484] max-w-full"
-                    title="report_intent"
-                >
-                    <span>🏷</span>
-                    <span className="truncate">{intentText || tr('chat.intentLogged')}</span>
-                </div>
-            );
-        }
-
+        // Hide report_intent — it only feeds the live status line.
+        if (toolCall.toolName === 'report_intent') return null;
         // Hide suggest_follow_ups — its output is rendered as suggestion chips, not as a tool call.
         if (toolCall.toolName === 'suggest_follow_ups') return null;
         // Hide react — the emoji renders under the user's message.

@@ -9,7 +9,6 @@ import { resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
-    isCommitChatLensEnabled: vi.fn(() => false),
 }));
 
 

@@ -22,11 +22,6 @@ describe('E2E server boot config', () => {
             expect(runtime).not.toHaveProperty('remoteShellEnabled');
             expect(runtime).not.toHaveProperty('splitWorkspacePanelEnabled');
 
-            // The review chat lens reroutes unpinned commit/PR chat away from the
-            // inline commit-chat-panel that commit-chat-binding.spec.ts asserts,
-            // so it stays off at boot (commit-chat-lens.spec.ts re-enables it live).
-            expect(runtime.commitChatLensEnabled).toBe(false);
-
             // The effort-tier selector graduated to default-on, but it replaces the
             // model-picker chip / model control that ai-actions.spec.ts and
             // commit-chat-lens.spec.ts assert. Pin it off so the suite keeps

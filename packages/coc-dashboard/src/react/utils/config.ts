@@ -15,7 +15,6 @@ interface DashboardConfig {
     features?: Record<string, unknown>;
     terminalEnabled?: boolean;
     myWorkEnabled?: boolean;
-    myWorkTodayViewEnabled?: boolean;
     ralphEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
@@ -31,8 +30,6 @@ interface DashboardConfig {
     browserAppPreviewEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
-    commitChatLensEnabled?: boolean;
-    commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
     bindAddress?: string;
     /** Content hash of the dashboard bundle this page loaded. */
     buildId?: string;
@@ -257,11 +254,6 @@ export function isMyWorkEnabled(): boolean {
     return getConfig().myWorkEnabled === true;
 }
 
-/** Returns true when the My Work "Today view" tab is enabled (default off). */
-export function isMyWorkTodayViewEnabled(): boolean {
-    return getConfig().myWorkTodayViewEnabled === true;
-}
-
 export function isRalphEnabled(): boolean {
     return getConfig().ralphEnabled === true;
 }
@@ -309,20 +301,6 @@ export function isBrowserDemoRecordingEnabled(): boolean {
 
 export function isMcpOauthEnabled(): boolean {
     return getConfig().mcpOauthEnabled === true;
-}
-
-/** Returns true when commit chat lens placement is enabled. */
-export function isCommitChatLensEnabled(): boolean {
-    return getConfig().commitChatLensEnabled === true;
-}
-
-/**
- * Returns the dormant mode for the lens: 'ghost' (fade), 'pill' (collapse), or 'ghost-then-pill' (fade, then
- * auto-collapse to the pill after 15s). Falls back to 'ghost' for any unknown/absent value.
- */
-export function getCommitChatLensDormantMode(): 'ghost' | 'pill' | 'ghost-then-pill' {
-    const mode = getConfig().commitChatLensDormantMode;
-    return mode === 'pill' || mode === 'ghost-then-pill' ? mode : 'ghost';
 }
 
 /** Returns true when the Codex SDK provider feature flag is enabled. */

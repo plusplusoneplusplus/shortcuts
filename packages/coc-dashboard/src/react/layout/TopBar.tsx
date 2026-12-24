@@ -18,12 +18,11 @@ import { RemoteShellHeader } from '../features/remote-shell/RemoteShellHeader';
 import { ScopeSlideSwitcher } from '../features/remote-shell/ScopeSlideSwitcher';
 import { VirtualWorkspaceShellHeader } from '../features/remote-shell/VirtualWorkspaceShellHeader';
 import { useScopeNavigation } from '../hooks/useScopeNavigation';
-import { MY_WORK_WORKSPACE_ID, getMyWorkHeaderConfig } from '../repos/MyWorkView';
+import { MY_WORK_WORKSPACE_ID, MY_WORK_HEADER_CONFIG } from '../repos/MyWorkView';
 import { getRepoGroupHeaderConfig } from '../repos/RepoGroupView';
 import { resolveRepoGroupDisplayName } from '../repos/repoGroupName';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { useMyWorkEnabled } from '../hooks/feature-flags/useMyWorkEnabled';
-import { useMyWorkTodayViewEnabled } from '../hooks/feature-flags/useMyWorkTodayViewEnabled';
 import { RepoManagementPopover } from '../repos/RepoManagementPopover';
 import { findRepoBySelectionId, parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
@@ -50,7 +49,6 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const brandLabel = 'CoC';
     const brandTooltip = hostname ? `Copilot of Copilot @ ${hostname}` : 'Copilot of Copilot';
     const myWorkEnabled = useMyWorkEnabled();
-    const todayViewEnabled = useMyWorkTodayViewEnabled();
     // Locked pop-out window: when set, this window is pinned to one scope, so every cross-scope switcher (segmented
     // switcher, My Work / My Life toggles, classic repo tab strip, identity chip) is hidden.
     const isWindowLocked = !!useLockedWorkspaceId();
@@ -116,7 +114,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     // the repo-picker / clone-switcher clusters.
     const virtualHeaderConfig =
         myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
-            ? getMyWorkHeaderConfig(todayViewEnabled)
+            ? MY_WORK_HEADER_CONFIG
             : groupHeaderConfig;
     const showVirtualHeader = !isMobile && !!virtualHeaderConfig;
 

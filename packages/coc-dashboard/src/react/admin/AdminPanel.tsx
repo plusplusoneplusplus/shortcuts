@@ -543,18 +543,10 @@ export function AdminPanel() {
                         languageSetting={prefsCtl.languageSetting}
                         setLanguageSetting={prefsCtl.setLanguageSetting}
 
-                        reposSidebarCollapsed={prefsCtl.reposSidebarCollapsed}
-                        setReposSidebarCollapsed={prefsCtl.setReposSidebarCollapsed}
-                        htmlEmbedEnabled={prefsCtl.htmlEmbedEnabled}
-                        setHtmlEmbedEnabled={prefsCtl.setHtmlEmbedEnabled}
                         promptAutocompleteEnabled={prefsCtl.promptAutocompleteEnabled}
                         setPromptAutocompleteEnabled={prefsCtl.setPromptAutocompleteEnabled}
                         promptAutocompleteAiEnabled={prefsCtl.promptAutocompleteAiEnabled}
                         setPromptAutocompleteAiEnabled={prefsCtl.setPromptAutocompleteAiEnabled}
-                        taskCardDensity={prefsCtl.taskCardDensity}
-                        setTaskCardDensity={prefsCtl.setTaskCardDensity}
-                        showReportIntent={prefsCtl.showReportIntent}
-                        setShowReportIntent={prefsCtl.setShowReportIntent}
                         toolCompactness={prefsCtl.toolCompactness}
                         setToolCompactness={prefsCtl.setToolCompactness}
                         dirty={prefsCtl.appearanceDirty}

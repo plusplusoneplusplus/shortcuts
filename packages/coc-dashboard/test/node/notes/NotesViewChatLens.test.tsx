@@ -98,7 +98,6 @@ function setChatState(
         isPinned: presentation === 'side-panel',
         isMinimized: false,
         presentation,
-        lensEnabled: true,
         isDesktop: true,
     };
 }

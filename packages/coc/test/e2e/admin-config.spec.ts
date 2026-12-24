@@ -2,7 +2,7 @@
  * Admin Config, Display Settings, Chat Settings & Restart E2E Tests
  *
  * Covers the per-card save model: Task limits card (load, save, validation,
- * error state), Suggestions & questions card (intent toggle, tool compactness, follow-up
+ * error state), Suggestions & questions card (tool compactness, follow-up
  * save, count validation), Code & tools card (terminal toggle), and the
  * Server Restart flow.
  */
@@ -88,7 +88,6 @@ const MOCK_CONFIG_RESPONSE = {
         timeout: 3600,
         idleTimeout: 900,
         output: 'json',
-        showReportIntent: false,
         toolCompactness: 1,
         approvePermissions: false,
         mcpConfig: false,
@@ -102,7 +101,6 @@ const MOCK_CONFIG_RESPONSE = {
         timeout: 'default',
         idleTimeout: 'file',
         output: 'file',
-        showReportIntent: 'default',
         toolCompactness: 'default',
     },
     configFilePath: '/tmp/.coc/config.yaml',
@@ -279,49 +277,6 @@ test.describe('Admin: Configuration section', () => {
 // ================================================================
 
 test.describe('Admin: Display settings', () => {
-
-    test('toggle show intent announcements sends PUT via card save', async ({ page, serverUrl }) => {
-        await routeServerConfig(page, (route, req) => {
-            if (req.method() === 'GET') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify(MOCK_CONFIG_RESPONSE),
-                });
-            }
-            if (req.method() === 'PUT') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify(MOCK_CONFIG_RESPONSE),
-                });
-            }
-            return route.continue();
-        });
-
-        await navigateToAdmin(page, serverUrl);
-        await gotoSettingsSubTab(page, 'appearance');
-        // The AdminToggle input is sr-only (opacity:0, width:0, height:0), so
-        // toBeVisible() reports it as hidden and Playwright also refuses to
-        // click it because it has zero size. Use a direct DOM .click() on the
-        // checkbox instead.
-        await expect(page.locator('[data-testid="toggle-show-report-intent"]')).toBeAttached({ timeout: 5000 });
-        await page.locator('[data-testid="toggle-show-report-intent"]').evaluate((el) => (el as HTMLInputElement).click());
-
-        // Intercept PUT and click per-card save
-        const putPromise = page.waitForRequest(req =>
-            isServerConfigUpdate(req),
-        );
-        await page.click('[data-testid="settings-appearance-save"]');
-
-        const putReq = await putPromise;
-        const body = JSON.parse(putReq.postData() ?? '{}').values;
-        expect(typeof body.showReportIntent).toBe('boolean');
-
-        // Toast 'Settings saved'
-        await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.toast-success')).toContainText('Settings saved');
-    });
 
     test('tool compactness Minimal button sends PUT via card save', async ({ page, serverUrl }) => {
         await routeServerConfig(page, (route, req) => {
