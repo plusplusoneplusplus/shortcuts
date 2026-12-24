@@ -266,8 +266,8 @@ impl StoreId {
 }
 
 /// Whether an environment variable is one of the Rust switches
-/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*` and the two
-/// front ones). They belong to the CoC server alone: what it starts must not
+/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*`, the two
+/// front ones and `COC_SERVER_WITHOUT_NODE`). They belong to the CoC server alone: what it starts must not
 /// inherit them, or a CoC started there would run with them too (coc's
 /// `server/owner-switches.ts`).
 pub fn is_rust_switch(name: &str) -> bool {
@@ -275,7 +275,8 @@ pub fn is_rust_switch(name: &str) -> bool {
     ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"]
         .iter()
         .any(|prefix| name.starts_with(prefix))
-        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT"].contains(&name.as_str())
+        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT", "COC_SERVER_WITHOUT_NODE"]
+            .contains(&name.as_str())
 }
 
 impl fmt::Display for StoreId {
@@ -472,6 +473,7 @@ mod tests {
             "COC_TURN_OWNER_X",
             "coc_service_owner_y",
             "COC_SERVE_RUST_FRONT",
+            "COC_SERVER_WITHOUT_NODE",
         ] {
             assert!(is_rust_switch(name), "{name}");
         }
