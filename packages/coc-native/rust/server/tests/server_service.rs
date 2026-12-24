@@ -131,7 +131,10 @@ async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
     // The chat database stays in Node.
     assert!(registry(&Stores::default(), "server").handler(USAGE).is_none());
     let registry = registry(&stores, "server");
-    assert_eq!(registry.methods(), [USAGE, PERFORMANCE, RESTART], "every other method is Node's");
+    let mut methods = registry.methods();
+    // ShareService exists only in coc-server, so no switch turns it on.
+    methods.retain(|method| !method.starts_with("coc.v1.ShareService/"));
+    assert_eq!(methods, [USAGE, PERFORMANCE, RESTART], "every other method is Node's");
     // Node has not opened the database yet.
     assert_eq!(ask(&registry, USAGE, json!({})).await, Answer::Decline);
     assert_eq!(ask(&registry, PERFORMANCE, json!({})).await, Answer::Decline);
