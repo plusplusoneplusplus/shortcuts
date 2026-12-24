@@ -23,6 +23,7 @@ export * from './gen/coc/v1/remote_server_pb';
 export * from './gen/coc/v1/sandbox_pb';
 export * from './gen/coc/v1/server_pb';
 export * from './gen/coc/v1/setting_pb';
+export * from './gen/coc/v1/share_pb';
 export * from './gen/coc/v1/side_note_pb';
 export * from './gen/coc/v1/turn_pb';
 export * from './gen/coc/v1/work_item_pb';

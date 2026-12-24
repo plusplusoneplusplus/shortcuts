@@ -330,8 +330,8 @@ async fn a_dangerous_command_waits_on_a_card() {
         assert_eq!(tokio::join!(ask, user).0, said);
     }
     // An act of a chat that is not an answer is for others.
-    let stop = json!({ "chatId": CHAT, "act": "stop", "args": null });
-    assert!(server.own.answer("chat-act", &stop).await.is_none());
+    let compact = json!({ "chatId": CHAT, "act": "compact", "args": {} });
+    assert!(server.own.answer("chat-act", &compact).await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]

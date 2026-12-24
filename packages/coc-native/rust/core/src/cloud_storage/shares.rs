@@ -245,7 +245,9 @@ fn revision(record: &Json) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fake_onedrive::FakeOneDrive;
+    use mock_onedrive::{PERSONAL, WORK};
+
+    use super::super::mocked::{drive_of, mock};
     use super::super::StorageErrorKind;
     use super::*;
 
@@ -267,13 +269,13 @@ mod tests {
 
     #[tokio::test]
     async fn an_artifact_is_shared_updated_and_no_longer_shared() {
-        let fake = FakeOneDrive::start("personal").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
         let (dir, shares) = setup();
         let first = artifact(1, "# One");
         let share = shares.share(&drive, WS, &first, Audience::Anyone).await.unwrap();
         let url = share.link.clone().unwrap().url;
-        assert_eq!(fake.opened(&url).unwrap(), b"# One");
+        assert_eq!(fake.state().opened(&url).unwrap(), b"# One");
         let again = shares.share(&drive, WS, &first, Audience::Anyone).await;
         assert_eq!(again, Err(ShareError::AlreadyShared));
 
@@ -282,23 +284,23 @@ mod tests {
         let known = Shares::new(dir.path()).find(WS, "plan-1").unwrap().unwrap();
         assert_eq!(known, share);
         assert!(!known.is_out_of_date(&first) && known.is_out_of_date(&second));
-        assert_eq!(fake.opened(&url).unwrap(), b"# One");
+        assert_eq!(fake.state().opened(&url).unwrap(), b"# One");
         let updated = shares.update(&drive, WS, &second).await.unwrap();
         assert!(!updated.is_out_of_date(&second));
         assert_eq!(updated.link, share.link);
-        assert_eq!(fake.opened(&url).unwrap(), b"# Two");
+        assert_eq!(fake.state().opened(&url).unwrap(), b"# Two");
 
         shares.stop(&drive, WS, "plan-1").await.unwrap();
-        assert_eq!(fake.opened(&url), None);
-        assert!(fake.names().is_empty());
+        assert_eq!(fake.state().opened(&url), None);
+        assert!(fake.state().names().is_empty());
         assert_eq!(shares.list().unwrap(), []);
         assert_eq!(shares.stop(&drive, WS, "plan-1").await, Err(ShareError::NotShared));
     }
 
     #[tokio::test]
     async fn the_same_id_in_two_workspaces_is_two_shares() {
-        let fake = FakeOneDrive::start("personal").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
         let (_dir, shares) = setup();
         let record = artifact(1, "# One");
         let (one, two) = tokio::join!(
@@ -313,69 +315,72 @@ mod tests {
 
     #[tokio::test]
     async fn a_link_that_fails_leaves_no_copy() {
-        let fake = FakeOneDrive::start("business").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &WORK);
         let (_dir, shares) = setup();
-        fake.state().fail_links = Some(403);
+        fake.state().trouble.fail_links = Some(403);
         let refused = shares.share(&drive, WS, &artifact(1, "x"), Audience::Anyone).await;
         let Err(ShareError::Storage(error)) = refused else { panic!("{refused:?}") };
         assert_eq!(error.kind, StorageErrorKind::Forbidden);
-        assert!(fake.names().is_empty());
+        assert!(fake.state().names().is_empty());
         assert_eq!(shares.list().unwrap(), []);
     }
 
     #[tokio::test]
     async fn a_copy_that_could_not_be_deleted_stays_listed() {
-        let fake = FakeOneDrive::start("personal").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
         let (_dir, shares) = setup();
         let record = artifact(1, "x");
-        fake.state().fail_links = Some(503);
-        fake.state().fail = Some(("DELETE", 503));
+        fake.state().trouble.fail_links = Some(503);
+        fake.state().trouble.fail = Some(("DELETE", 503));
         shares.share(&drive, WS, &record, Audience::Anyone).await.unwrap_err();
         assert_eq!(shares.find(WS, "plan-1").unwrap().unwrap().link, None);
         assert_eq!(shares.update(&drive, WS, &record).await, Err(ShareError::NotShared));
         shares.stop(&drive, WS, "plan-1").await.unwrap_err();
 
-        fake.state().fail = None;
+        fake.state().trouble.fail = None;
         shares.stop(&drive, WS, "plan-1").await.unwrap();
-        assert!(fake.names().is_empty());
+        assert!(fake.state().names().is_empty());
         assert_eq!(shares.list().unwrap(), []);
     }
 
     #[tokio::test]
     async fn only_the_account_that_shared_it_changes_a_share() {
-        let fake = FakeOneDrive::start("personal").await;
+        let fake = mock().await;
         let (_dir, shares) = setup();
         let record = artifact(1, "x");
-        shares.share(&fake.drive(), WS, &record, Audience::Anyone).await.unwrap();
-        let other = fake.drive_of("someone-else");
+        shares.share(&drive_of(&fake, &PERSONAL), WS, &record, Audience::Anyone).await.unwrap();
+        let other = drive_of(&fake, &WORK);
         let update = shares.update(&other, WS, &record).await;
         assert_eq!(update, Err(ShareError::OtherAccount));
         assert_eq!(shares.stop(&other, WS, "plan-1").await, Err(ShareError::OtherAccount));
-        assert_eq!(fake.link_count(), 1);
+        assert_eq!(fake.state().link_count(), 1);
     }
 
     #[tokio::test]
     async fn a_canvas_is_not_shared() {
-        let fake = FakeOneDrive::start("personal").await;
+        let fake = mock().await;
         let (_dir, shares) = setup();
         let kusto = r#"{"id":"k","type":"kusto","revision":1,"content":"{}"}"#;
-        let refused =
-            shares.share(&fake.drive(), WS, &Json::parse(kusto).unwrap(), Audience::Anyone).await;
+        let refused = shares
+            .share(&drive_of(&fake, &PERSONAL), WS, &Json::parse(kusto).unwrap(), Audience::Anyone)
+            .await;
         assert_eq!(refused, Err(ShareError::NotShareable));
-        assert!(fake.names().is_empty());
+        assert!(fake.state().names().is_empty());
     }
 
     #[tokio::test]
     async fn a_damaged_list_is_an_error_and_stays_as_it_is() {
-        let fake = FakeOneDrive::start("personal").await;
+        let fake = mock().await;
         let (dir, shares) = setup();
         let file = dir.path().join(SHARES_FILE);
         std::fs::write(&file, "{ \"shares\": [").unwrap();
-        let refused = shares.share(&fake.drive(), WS, &artifact(1, "x"), Audience::Anyone).await;
+        let refused = shares
+            .share(&drive_of(&fake, &PERSONAL), WS, &artifact(1, "x"), Audience::Anyone)
+            .await;
         assert!(matches!(refused, Err(ShareError::List(_))), "{refused:?}");
-        assert!(fake.names().is_empty());
+        assert!(fake.state().names().is_empty());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ \"shares\": [");
     }
 }

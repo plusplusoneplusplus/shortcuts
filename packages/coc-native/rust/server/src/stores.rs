@@ -55,6 +55,7 @@ use crate::services::repo_status::RepoStatus;
 use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::services::thread_moves::{self, ThreadMoves};
 use crate::shell_scripts::ShellScripts;
+use crate::storage_accounts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
@@ -148,6 +149,9 @@ pub struct Stores {
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
+    /// Signs people in to the cloud storage they share artifacts with. Without
+    /// one, nothing can be shared.
+    pub storage_app: Option<storage_accounts::microsoft::App>,
 }
 
 impl Stores {
@@ -360,6 +364,7 @@ impl Stores {
             linked_plans,
             thread_moves,
             messaging,
+            storage_app: storage_accounts::microsoft::App::from_env(),
         }
     }
 

@@ -5,7 +5,8 @@
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
-//! [`crate::own_turn_tools`].
+//! [`crate::own_turn_tools`], and what ends a chat's work in
+//! [`crate::own_chat_ends`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -31,8 +32,10 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
+use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
@@ -87,6 +90,7 @@ pub struct OwnAnswers {
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
+    ends: Option<ChatEnds>,
     restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -134,6 +138,7 @@ impl OwnAnswers {
             turns: TurnStarts::new(&stores, &data_dir),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
+            ends: ChatEnds::new(&stores),
             providers,
             identity,
             restart: Notify::new(),
@@ -239,9 +244,18 @@ impl OwnAnswers {
                 Some(answer) => answer,
                 None => match self.recovery.as_ref()?.act(body).await {
                     Some(answer) => answer,
-                    None => self.limits.as_ref()?.act(body).await?,
+                    None => match self.limits.as_ref()?.act(body).await {
+                        Some(answer) => answer,
+                        None => {
+                            let answer = self.ends.as_ref()?.act(body).await?;
+                            self.work_ended(body["chatId"].as_str().unwrap_or_default()).await;
+                            answer
+                        }
+                    },
                 },
             },
+            // The queue's own signal has ended the work around the turn too.
+            "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
@@ -276,14 +290,31 @@ impl OwnAnswers {
 
     /// Stop `chat` as its Stop button does.
     fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
-        let body = json!({ "chatId": chat, "act": "stop", "args": null });
         async move {
-            let stopped = self.answer("chat-act", &body).await.unwrap_or_else(|| {
-                Err("this CoC server runs without Node, which stopping a chat still needs".into())
-            })?;
-            stopped["refused"]["message"].as_str().map_or(Ok(()), |why| Err(why.to_owned()))
+            let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
+            let stopped = ends.stop(&chat).await;
+            self.work_ended(&chat).await;
+            match stopped? {
+                Stopped::Refused { message, .. } => Err(message),
+                Stopped::Done(_) | Stopped::Idle(_) => Ok(()),
+            }
         }
         .boxed()
+    }
+
+    /// The pages see that work of `chat` ended; empty for that of any chat.
+    async fn work_ended(&self, chat: &str) {
+        if !chat.is_empty() {
+            self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;
+        }
+        self.changes.tell("queue-changed", &Value::Null);
+    }
+
+    /// `turns` are the ones that run in this process.
+    pub fn runs_turns(&self, turns: &ChatTurns) {
+        if let Some(ends) = &self.ends {
+            let _ = ends.turns.set(turns.clone());
+        }
     }
 
     /// The lines of the stream `run-task`: a task that its queue started runs
