@@ -560,7 +560,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
         env:
-          POSTGRES_PASSWORD: postgres
+          # No password: only this job can reach it.
+          POSTGRES_HOST_AUTH_METHOD: trust
         options: --health-cmd pg_isready --health-interval 2s --health-retries 15
     strategy:
       fail-fast: false
@@ -592,7 +593,7 @@ jobs:
       - name: Rust formatting, lint and crate suites
         shell: bash
         env:
-          COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres:postgres@postgres/postgres?sslmode=disable' || '' }}
+          COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres@postgres/postgres?sslmode=disable' || '' }}
         run: bash scripts/ci/native-rust-checks.sh
 
   # Saves native-rust-checks' compiled dependencies from main. That job skips
