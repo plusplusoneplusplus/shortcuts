@@ -799,7 +799,7 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
         assert.equal(existsSync(new URL(`${gone}/Cargo.toml`, rustRoot)), false, `${gone} moved to its own repo`);
     }
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
-    assert.match(workspace, /^members = \["api", "api-core", "base", "core", "lsp", "napi", "server"\]$/m);
+    assert.match(workspace, /^members = \["api", "api-core", "base", "core", "lsp", "mock-onedrive", "napi", "server"\]$/m);
     assert.match(workspace, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "\.\.\/sdks\/auth-sdk" \}$/m, 'teams uses the auth-sdk submodule too');
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);

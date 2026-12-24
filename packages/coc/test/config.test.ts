@@ -895,7 +895,7 @@ timeout: 300
                     "gitWorktreeExecution": true,
                     "linkedPullRequests": false,
                     "mcpServer": true,
-                    "projectsShell": false,
+                    "projectsShell": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
                     "sensitiveInput": false,
