@@ -753,7 +753,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                         await this.store.updateProcess(proc.id, { metadata: { ...current?.metadata!, compaction: {
                             ...proc.metadata!.compaction!, state: 'failed', completedAt: new Date().toISOString(),
                             error: error instanceof Error ? error.message : String(error),
-                        } } });
+                        } } }, current?.metadata);
                     }
                     return { success: false, error: error instanceof Error ? error : new Error(String(error)), durationMs: 0 };
                 } finally {

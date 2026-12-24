@@ -132,10 +132,10 @@ export class MultiRepoQueueRouter extends EventEmitter {
                         && proc.metadata.compaction.state === 'queued') {
                         await this.store.updateProcess(proc.id, { metadata: { ...autoCompactCancelledMetadata(proc.metadata, task.id), compaction: {
                             ...proc.metadata.compaction, state: 'cancelled', completedAt: new Date().toISOString(),
-                        } } });
+                        } } }, proc.metadata);
                     } else if (task.payload.kind === 'compact' && proc?.metadata) {
                         const metadata = autoCompactCancelledMetadata(proc.metadata, task.id);
-                        if (metadata !== proc.metadata) await this.store.updateProcess(proc.id, { metadata });
+                        if (metadata !== proc.metadata) await this.store.updateProcess(proc.id, { metadata }, proc.metadata);
                     }
                 }).catch(error => console.error('[Queue] Could not settle cancelled operation:', error));
             }

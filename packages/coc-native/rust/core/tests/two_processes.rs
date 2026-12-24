@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;
 use coc_native_core::sqlite::{Database, Error, Parameters, Value};
-use coc_native_core::store::{documents::Documents, schema};
+use coc_native_core::store::{documents::Documents, process_ops, schema};
 use tempfile::tempdir;
 
 const ROLE: &str = "COC_TEST_PROCESS_ROLE";
@@ -75,6 +75,26 @@ fn comment(database: &Database, who: &str) {
     }
 }
 
+fn metadata(database: &Database) -> serde_json::Value {
+    let head = process_ops::get_process_head_json(database, "chat", false).unwrap().unwrap();
+    serde_json::from_str::<serde_json::Value>(&head).unwrap()["metadata"].take()
+}
+
+/// Adds to a field of its own in a chat's metadata, from a read that is over.
+fn note(database: &Database, who: &str) {
+    for n in 1..=CHANGES {
+        let read = metadata(database);
+        let mut next = read.clone();
+        assert_eq!(next[who].as_i64().unwrap_or_default(), n - 1, "{who}'s own change was undone");
+        next[who] = n.into();
+        std::thread::sleep(Duration::from_micros(200));
+        let updates = serde_json::json!({ "metadata": next }).to_string();
+        let keys = ["metadata".to_owned()];
+        process_ops::change_process_json(database, "chat", &updates, &keys, &read.to_string())
+            .unwrap();
+    }
+}
+
 fn start(role: &str, file: &Path) -> Child {
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "other_process", "--nocapture"])
@@ -110,6 +130,10 @@ fn other_process() {
         "comment" => {
             ready();
             comment(&database, "other");
+        }
+        "note" => {
+            ready();
+            note(&database, "other");
         }
         "hold" => database
             .transaction(|| {
@@ -151,6 +175,22 @@ fn changes_that_depend_on_a_read_are_not_lost_and_do_not_fail() {
     count(&database);
     assert!(other.wait().unwrap().success());
     assert_eq!(value(&database), 2 * CHANGES);
+}
+
+#[test]
+fn both_processes_change_fields_of_a_chats_metadata() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    schema::initialize(&database).unwrap();
+    let chat = r#"{"id":"chat","type":"chat","promptPreview":"","fullPrompt":"","status":"running","startTime":"2026-01-01T00:00:00.000Z","metadata":{"type":"chat"}}"#;
+    process_ops::insert_process_json(&database, chat, "[]").unwrap();
+    let mut other = start("note", &file);
+    go(&mut other);
+    note(&database, "this");
+    assert!(other.wait().unwrap().success());
+    let expected = serde_json::json!({ "type": "chat", "this": CHANGES, "other": CHANGES });
+    assert_eq!(metadata(&database), expected);
 }
 
 #[test]

@@ -164,7 +164,7 @@ export async function sweepOrphanedRunningProcesses(
             await store.updateProcess(id, { status: recovery.status, metadata: { ...proc.metadata, compaction: {
                 ...compaction, state: 'failed', error: 'Compaction interrupted by server restart',
                 completedAt: new Date().toISOString(),
-            } } });
+            } } }, proc.metadata);
             finalized++;
             continue;
         }

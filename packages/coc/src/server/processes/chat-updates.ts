@@ -107,7 +107,7 @@ export function createChatUpdates({ store, layout, getWsServer }: ChatUpdateDeps
             const process = await find(id);
             // A turn after `at` shows the chat in its live state again.
             const threadResolution = { resolved, at: new Date().toISOString() };
-            await store.updateProcess(process.id, { metadata: { ...(process.metadata ?? {}), threadResolution } as AIProcess['metadata'] });
+            await store.updateProcess(process.id, { metadata: { ...(process.metadata ?? {}), threadResolution } as AIProcess['metadata'] }, process.metadata);
             // A Resolve or Reopen by hand settles the thread's own request either way.
             cancelThreadResolveRequest(store, process.id);
             // Resolving the thread ends a "GitHub refused the push" mark: the user has seen it.
@@ -150,7 +150,7 @@ export function createChatUpdates({ store, layout, getWsServer }: ChatUpdateDeps
                 await store.updateProcess(proc.id, {
                     archived: true,
                     metadata: { ...(proc.metadata ?? {}), movedToProcessId: moved.id, movedToWorkspaceId: target.id } as AIProcess['metadata'],
-                });
+                }, proc.metadata);
                 getWsServer?.()?.broadcastProcessEvent({
                     type: 'process-added',
                     process: {

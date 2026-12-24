@@ -177,7 +177,7 @@ export class UsageLimitRetryService {
         if (state) metadata[USAGE_LIMIT_RETRY_METADATA_KEY] = state;
         else if (USAGE_LIMIT_RETRY_METADATA_KEY in metadata) delete metadata[USAGE_LIMIT_RETRY_METADATA_KEY];
         else return;
-        await this.deps.store.updateProcess(processId, { metadata });
+        await this.deps.store.updateProcess(processId, { metadata }, current.metadata);
     }
 
     private workspaceOf(process: AIProcess): { workspaceId?: string } {

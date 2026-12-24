@@ -92,7 +92,7 @@ export function advanceActiveProviderSession(
  * segment id and segment start move together, and the legacy `sdkSessionId`
  * projection is written in the same operation so the two can never disagree.
  */
-export function activeProviderSessionUpdate(binding: ActiveProviderSession): Partial<AIProcess> {
+export function activeProviderSessionUpdate(binding: ActiveProviderSession): Pick<AIProcess, 'activeProviderSession' | 'sdkSessionId'> {
     return {
         activeProviderSession: binding,
         sdkSessionId: binding.sessionId,
