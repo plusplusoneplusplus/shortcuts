@@ -182,6 +182,31 @@ describe('exportAllData', () => {
         }
     });
 
+    it('is no valid import when an id is not a plain file name', async () => {
+        const payload = await exportAllData({ store, dataDir });
+        const cases: Array<[string, string, (id: string) => unknown]> = [
+            ['workspaces', 'id', id => ({ id })],
+            ['queueHistory', 'repoId', repoId => ({ repoId })],
+            ['imageBlobs', 'taskId', taskId => ({ taskId })],
+            ['repoPreferences', 'repoId', repoId => ({ repoId })],
+            ['scheduleHistory', 'repoId', repoId => ({ repoId })],
+        ];
+        for (const [key, idKey, entry] of cases) {
+            for (const id of ['a/b', 'a\\b', '..', '.. ', '.']) {
+                expect(validateExportPayload({ ...payload, [key]: [entry(id)] })).toEqual({
+                    valid: false,
+                    error: `Field "${key}" has an entry whose ${idKey} is not a plain name: ${JSON.stringify(id)}`,
+                });
+            }
+            for (const id of ['ws-1a2b', 'group-coc', 'my_work', 'queue_1-a.b', '日本語 repo', '..x']) {
+                expect(validateExportPayload({ ...payload, [key]: [entry(id)] })).toEqual({ valid: true });
+            }
+        }
+        const schedules = (id: string) => ({ ...payload, scheduleHistory: [{ repoId: 'ws-1', schedules: [{ id }], scheduleRuns: [] }] });
+        expect(validateExportPayload(schedules('sch_1'))).toEqual({ valid: true });
+        expect(validateExportPayload(schedules('../sch_1'))).toMatchObject({ valid: false });
+    });
+
     // ========================================================================
     // Server config
     // ========================================================================

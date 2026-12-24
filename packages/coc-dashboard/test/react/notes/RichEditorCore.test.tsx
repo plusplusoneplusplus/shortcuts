@@ -146,7 +146,7 @@ vi.mock('@plusplusoneplusplus/tiptap-react/image', () => ({
 }));
 vi.mock(
     '@plusplusoneplusplus/tiptap-react/mermaid',
-    () => ({ MermaidBlock: {} }),
+    () => ({ MermaidBlock: { extend: () => ({}) } }),
 );
 const mockMapBlock = vi.hoisted(() => ({}));
 vi.mock(

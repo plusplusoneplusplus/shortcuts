@@ -22,8 +22,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use coc_base::store_owner::StoreId;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::cron_policy::{
-    complete_cron_tick, cron_tick_action, expire_cron, pause_cron, wakeup_delay_ms, CronTickAction,
-    CronTickInput, CronTickOutcome,
+    cancel_cron, complete_cron_tick, cron_tick_action, expire_cron, pause_active_cron, pause_cron,
+    resume_cron, wakeup_delay_ms, CronResume, CronTickAction, CronTickInput, CronTickOutcome,
 };
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::shared_runtime;
@@ -90,6 +90,15 @@ enum Tick {
 struct Fired {
     /// Why the turn failed.
     error: Option<String>,
+}
+
+/// What a person does with a cron.
+#[derive(Clone, Copy, Debug)]
+pub enum CronChange {
+    Pause,
+    Resume,
+    /// For good; it stays listed.
+    Cancel,
 }
 
 impl ChatTimers {
@@ -208,6 +217,71 @@ impl ChatTimers {
                 if let Some(wakeup) = row {
                     self.arm_wakeup(&wakeup);
                 }
+            }
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // What a person changes
+    // ------------------------------------------------------------------
+
+    /// Whether Node said that crons are on.
+    pub fn on(&self) -> bool {
+        self.0.node.get().is_some()
+    }
+
+    /// Change a cron; answers it, or why it can't. `None`: it is gone.
+    pub async fn change_cron(
+        &self,
+        id: String,
+        change: CronChange,
+    ) -> Result<Option<Result<CronRecord, String>>, String> {
+        let cron_id = id.clone();
+        let changed = self.0.chats.transaction(move |database| {
+            let Some(mut cron) = cron::get_cron(database, &cron_id)? else { return Ok(None) };
+            let mut error = None;
+            let event = match change {
+                CronChange::Pause => match pause_active_cron(&mut cron, "user-paused") {
+                    Ok(()) => "cron-paused",
+                    Err(error) => return Ok(Some((None, Err(error)))),
+                },
+                CronChange::Resume => {
+                    let expires_at = date_parse(&cron.expires_at);
+                    match resume_cron(&mut cron, now_ms(), expires_at)
+                        .map_err(Error::InvalidArgument)?
+                    {
+                        CronResume::Resumed => "cron-resumed",
+                        CronResume::Refused(error) => return Ok(Some((None, Err(error)))),
+                        CronResume::Expired(why) => {
+                            error = Some(why);
+                            "cron-expired"
+                        }
+                    }
+                }
+                CronChange::Cancel => {
+                    cancel_cron(&mut cron);
+                    "cron-cancelled"
+                }
+            };
+            cron::update_cron(database, &cron)?;
+            Ok(Some((Some(event), error.map_or(Ok(cron), Err))))
+        });
+        let Some((event, changed)) = changed.await? else { return Ok(None) };
+        if let (Some(event), Some(node)) = (event, self.0.node.get()) {
+            self.changed(Timer::Cron(id.clone())).await?;
+            tell(node, event, &id).await;
+        }
+        Ok(Some(changed))
+    }
+
+    pub async fn cancel_wakeup(&self, id: String) -> Result<(), String> {
+        let wakeup_id = id.clone();
+        let cancel = move |database: &Database| cron::cancel_wakeup(database, &wakeup_id);
+        if self.0.chats.transaction(cancel).await? {
+            self.0.clocks.clear(&Timer::Wakeup(id.clone()));
+            if let Some(node) = self.0.node.get() {
+                tell(node, "wakeup-cancelled", &id).await;
             }
         }
         Ok(())

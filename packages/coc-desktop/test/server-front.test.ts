@@ -12,6 +12,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { attachOrStart, DEFAULT_HOST } from '../src/server-controller';
 import { shutdownServer } from '../src/lifecycle';
 import {
+    DATABASE_MOVE_LIMIT_MS,
     frontArgs,
     listenAddress,
     readControlLines,
@@ -202,6 +203,32 @@ describe('attachOrStart through the front', () => {
         expect(sink).toHaveBeenCalledWith('[coc-server] ready\n');
     });
 
+    it('says that the chats are being moved, and why coc-server stopped', async () => {
+        const front = new FakeFront({ piped: true });
+        const onDatabaseMove = vi.fn();
+        const started = attachOrStart({
+            frontBinary: '/app/coc-server',
+            onDatabaseMove,
+            deps: {
+                probeHealth: async () => false,
+                findFreePort: async () => 4000,
+                spawnFront: () => asChild(front),
+                probeIntervalMs: 1,
+            },
+        });
+        const failed = expect(started).rejects.toThrow(/^your chat database could not move$/);
+        await vi.waitFor(() => expect(front.stderr!.listenerCount('data')).toBeGreaterThan(0));
+        front.stderr!.emit('data', '[coc-server] moving the chat database: backing up 2.7 GB\n[coc-server] moving the chat ');
+        front.stderr!.emit('data', 'database: checking the backup\n');
+        expect(onDatabaseMove).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(front.listenerCount('exit')).toBeGreaterThan(0));
+        front.emit('exit', 78, null);
+        // The last output can come after the exit.
+        front.stderr!.emit('data', "[coc-server] CoC can't start: your chat database could not move\r\n");
+        front.stderr!.emit('end');
+        await failed;
+    });
+
     for (const [name, fail, reason] of [
         ['exits before the server is ready', (f: FakeFront) => f.emit('exit', 1, null), /it exited before the server was ready \(code=1/],
         ['fails to spawn', (f: FakeFront) => f.emit('error', new Error('spawn EACCES')), /it could not be started \(spawn EACCES\)/],
@@ -244,7 +271,8 @@ describe('attachOrStart through the front', () => {
     it('rejects on a readiness timeout and stops coc-server, without a second start', async () => {
         const front = new FakeFront();
         const fork = vi.fn();
-        await expect(attachOrStart({
+        vi.useFakeTimers();
+        const started = expect(attachOrStart({
             frontBinary: '/app/coc-server',
             startTimeoutMs: 50,
             deps: {
@@ -252,9 +280,15 @@ describe('attachOrStart through the front', () => {
                 findFreePort: async () => 4000,
                 spawnFront: () => asChild(front),
                 fork,
-                probeIntervalMs: 1,
+                probeIntervalMs: 10_000,
             },
-        })).rejects.toThrow(/Timed out after 50ms/);
+        })).rejects.toThrow(/Timed out after/);
+        // Long enough for coc-server to move a large chat database.
+        await vi.advanceTimersByTimeAsync(DATABASE_MOVE_LIMIT_MS);
+        expect(front.killed).toBe(false);
+        await vi.advanceTimersByTimeAsync(50);
+        await started;
+        vi.useRealTimers();
         expect(front.killed).toBe(true);
         expect(fork).not.toHaveBeenCalled();
     });

@@ -405,6 +405,27 @@ fn a_killed_front_does_not_leave_the_child_running() {
     }
 }
 
+#[test]
+fn a_chat_database_it_cannot_move_stops_the_start_with_the_reason_last() {
+    let Some(node) = node() else { return };
+    let folder = tempfile::tempdir().unwrap();
+    let chats = folder.path().join("processes.db");
+    let damaged = "not a database. ".repeat(1024);
+    std::fs::write(&chats, &damaged).unwrap();
+    let mut front = Front::start_with_env(
+        &node,
+        &["--open-chats", folder.path().to_str().unwrap()],
+        &[],
+        &[("COC_STORE_OWNER_SQLITE", "server")],
+    );
+    let reason = front.line("[coc-server] CoC can't start: ");
+    assert!(reason.contains("Your chats are unchanged"), "{reason}");
+    assert_eq!(front.wait().code(), Some(78));
+    assert_eq!(front.lines.recv_timeout(WAIT).ok(), None);
+    assert_eq!(std::fs::read_to_string(&chats).unwrap(), damaged);
+    assert!(!folder.path().join("processes.db.before-rust").exists());
+}
+
 /// Whether `pid` runs. A dead child of a parent that never reaps it (a
 /// container's PID 1) stays a zombie, which counts as dead.
 #[cfg(unix)]
