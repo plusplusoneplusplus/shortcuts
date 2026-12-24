@@ -645,7 +645,11 @@ async fn a_thread_goes_to_another_server_and_comes_back() {
         (read(&app, "a.txt"), read(&app, ".env")),
         ("changed there\n".into(), "KEY=1".into())
     );
-    assert_eq!(here.record(&third)["branch"], branch);
+    let record = here.record(&third);
+    assert_eq!(record["branch"], branch);
+    // Without it, the project's page takes the sandbox for deleted.
+    let origin = &record["origin"];
+    assert_eq!((&origin["server"], &origin["project"]), (&json!("here"), &json!(PROJECT)));
     assert_eq!(here.link()["serverId"], "local");
     let chat = here.has_chat().unwrap();
     assert_eq!(chat["metadata"]["workspaceId"], format!("sandbox-{third}"));
