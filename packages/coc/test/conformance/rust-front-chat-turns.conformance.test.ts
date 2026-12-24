@@ -1892,3 +1892,30 @@ describe.skipIf(why !== undefined)(`later messages of a chat without a Node serv
         expect(withNode[5]).toMatchObject({ role: 'user', turn_source: { source: 'cron', cronId: 'c1' } });
     }, 90_000);
 });
+
+describe.skipIf(why !== undefined)('the chat queue goes to Node and back', () => {
+    /** What everyone has who set no switch; the turns are Node's. */
+    const defaults = { COC_STORE_OWNER_QUEUE: '', COC_STORE_OWNER_AGENT_TOOLS: '' };
+    const switches: Record<string, string> = { ...defaults };
+    const host = new Host('node', switches);
+
+    beforeAll(() => host.start(), 180_000);
+    afterAll(() => host.close());
+
+    const pause = (paused: boolean) => host.client(ChatService).updateQueue({ controls: { paused }, updateMask: { paths: ['paused'] } });
+    const waiting = async () => (await host.client(ChatService).getQueue({ repoId: REPO })).queue!.stats!.queued;
+
+    it('with chats waiting, none lost and none run twice', async () => {
+        for (const next of ['node', '']) {
+            await pause(true);
+            const ids = [await host.create('hello'), await host.create('hello')];
+            expect(await waiting()).toBe(2);
+            switches.COC_STORE_OWNER_QUEUE = next;
+            await host.restart();
+            expect(await waiting()).toBe(2);
+            await pause(false);
+            for (const id of ids) {await host.settled(id, 'completed', 2);}
+            expect(await waiting()).toBe(0);
+        }
+    }, 180_000);
+});

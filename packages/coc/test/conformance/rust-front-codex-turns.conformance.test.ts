@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
 import { CodexSDKService } from '../../src/agents/codex-sdk-service';
 import type { SendMessageOptions } from '../../src/agents/types';
+import { defaultsInNode } from '../helpers/rust-switches';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const why = rustFrontUnavailable();
@@ -75,7 +76,7 @@ describe.skipIf(why !== undefined)(`Codex turns in coc-server${why ? ` [skipped:
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-remote-')));
         const info = path.join(dir, 'front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, COC_TURN_OWNER_CODEX: 'server', FRONT_INFO_FILE: info },
+            env: { ...process.env, ...defaultsInNode(), COC_TURN_OWNER_CODEX: 'server', FRONT_INFO_FILE: info },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';

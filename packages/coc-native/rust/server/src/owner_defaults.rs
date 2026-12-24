@@ -28,6 +28,12 @@ const STORES: &[StoreId] = &[
     StoreId::PrWatches,
     StoreId::Voice,
     StoreId::McpSignIns,
+    StoreId::Projects,
+    StoreId::Queue,
+    StoreId::ScheduleRuns,
+    StoreId::ProjectReplies,
+    StoreId::Dreams,
+    StoreId::LanguageServers,
 ];
 const SERVICES: &[&str] =
     &["SettingService", "FileService", "CommentService", "AutomationService", "WorkItemService"];
