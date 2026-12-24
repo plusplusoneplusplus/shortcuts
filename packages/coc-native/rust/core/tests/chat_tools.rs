@@ -33,7 +33,8 @@ fn autocomplete_chooses_only_available_catalog_models() {
         {"id":"small","billing":{"multiplier":0.25}},
         {"id":"unknown-cost"}
     ]"#;
-    assert_eq!(choose(models, "").prop("model"), Js::str("small"));
+    assert_eq!(choose(models, "").prop("model"), Js::str("reasoning"));
+    assert_eq!(choose(models, "").prop("reasoningEffort"), Js::str("low"));
     assert_eq!(choose(models, " large ").prop("model"), Js::str("large"));
     for model in ["disabled", "retired"] {
         let status = choose(models, model);
@@ -50,6 +51,81 @@ fn autocomplete_chooses_only_available_catalog_models() {
         choose(r#"[{"id":"only-reasoning","supportedReasoningEfforts":["low"]}]"#, "")
             .prop("model"),
         Js::str("only-reasoning")
+    );
+    let without_cost = r#"[
+        {"id":"auto"},
+        {"id":"old-small"},
+        {"id":"current-small","supportedReasoningEfforts":["low","high"]}
+    ]"#;
+    assert_eq!(choose(without_cost, "").prop("model"), Js::str("current-small"));
+    assert_eq!(choose(without_cost, "current-small").prop("reasoningEffort"), Js::Undef);
+    let select = |requested: &str, failures: f64| {
+        chat_tools::run(&Js::obj(vec![
+            ("op", Js::str("autocompleteModel")),
+            ("models", Js::parse(without_cost).unwrap()),
+            ("requested", Js::str(requested)),
+            ("failures", Js::obj(vec![("current-small", Js::Num(failures))])),
+        ]))
+        .unwrap()
+    };
+    assert_eq!(select("", 2.0).prop("model"), Js::str("current-small"));
+    assert_eq!(select("", 3.0).prop("model"), Js::str("old-small"));
+    assert_eq!(select("current-small", 4.0).prop("model"), Js::str("current-small"));
+}
+
+#[test]
+fn autocomplete_reads_recorded_haiku_json_without_accepting_plain_prose() {
+    let recorded =
+        Js::parse(include_str!("fixtures/chat_tools/haiku-4.5-autocomplete.json")).unwrap();
+    let run = |op: &str, fields: Vec<(&str, Js)>| {
+        let mut input = vec![("op", Js::str(op))];
+        input.extend(fields);
+        chat_tools::run(&Js::obj(input)).unwrap()
+    };
+    assert_eq!(
+        run(
+            "completionPrompt",
+            vec![("prefix", recorded.prop("prefix")), ("context", Js::obj(vec![])),]
+        ),
+        recorded.prop("prompt")
+    );
+    let parse = |response: Js| {
+        run(
+            "completion",
+            vec![
+                ("response", response),
+                ("prefix", recorded.prop("prefix")),
+                ("maxChars", Js::Num(160.0)),
+            ],
+        )
+    };
+    assert_eq!(parse(recorded.prop("response")), recorded.prop("completion"));
+    for response in [
+        "Here is the JSON:\n{\"completion\":\"edge cases\"}",
+        "Here is the JSON:\n```json\n{\"completion\":\"edge cases\"}\n```",
+        "```\n{\"completion\":\"edge cases\"}\n```",
+    ] {
+        assert_eq!(parse(Js::str(response)), Js::str("edge cases"));
+    }
+    assert_eq!(
+        parse(Js::str("Result: {\"completion\":\"a } boundary\"}")),
+        Js::str("a } boundary")
+    );
+    for response in [
+        "Add a regression test for null handling and edge cases.",
+        "Sure, here is more.",
+        "\"edge cases\"",
+        "{\"completion\":null}",
+        "```json\n{\"completion\":\"Sure, here is more.\"}\n```",
+        "Here is the JSON: {\"completion\":",
+        "} {",
+        "{\"completion\":\"edge cases\"} and then a long explanation",
+    ] {
+        assert_eq!(parse(Js::str(response)), Js::Null, "{response}");
+    }
+    assert_eq!(
+        parse(Js::str(format!("{}{{\"completion\":\"edge cases\"}}", "x".repeat(161)))),
+        Js::Null
     );
 }
 

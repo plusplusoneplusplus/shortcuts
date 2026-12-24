@@ -47,6 +47,112 @@ function makeContext() {
 }
 
 describe('PromptAutocompleteService', () => {
+    it('reads the recorded Haiku response and uses low effort on an automatic small model', async () => {
+        await writePrefs({ enabled: true });
+        const recorded = JSON.parse(await fs.readFile(path.resolve(__dirname,
+            '../../../coc-native/rust/core/tests/fixtures/chat_tools/haiku-4.5-autocomplete.json'), 'utf8'));
+        const aiService = {
+            listModels: vi.fn(async () => [
+                { id: 'auto', name: 'Auto' },
+                { id: 'current-small', name: 'Small', supportedReasoningEfforts: ['low', 'high'] },
+            ]),
+            sendMessage: vi.fn().mockResolvedValue({ success: true, response: recorded.response }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        expect(await service.getCompletion({ prefix: recorded.prefix, mode: 'ai' })).toEqual({ completion: recorded.completion, source: 'ai' });
+        expect(aiService.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+            model: 'current-small', reasoningEffort: 'low', prompt: recorded.prompt,
+        }));
+    });
+
+    it.each(['A normal sentence.', '{"completion":null}', '{"completion":""}', ''])('reports an unusable reply only in settings: %j', async response => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'small-model' }]),
+            sendMessage: vi.fn().mockResolvedValue({ success: true, response }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        expect(await service.getCompletion({ prefix: 'write a ', mode: 'ai' })).toEqual({ completion: null });
+        expect(await service.status()).toEqual({
+            model: 'small-model', error: 'Model "small-model" answered, but not with a usable suggestion.',
+        });
+    });
+
+    it('skips an automatic model after three unusable replies, not cache reads', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'first-small' }, { id: 'next-small' }]),
+            sendMessage: vi.fn().mockImplementation(async ({ model }) => ({
+                success: true, response: model === 'first-small' ? 'Not JSON.' : '{"completion":"test"}',
+            })),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        await service.getCompletion({ prefix: 'first prompt ', mode: 'ai' });
+        await service.getCompletion({ prefix: 'first prompt ', mode: 'ai' });
+        expect(aiService.sendMessage).toHaveBeenCalledTimes(1);
+        await service.getCompletion({ prefix: 'second prompt ', mode: 'ai' });
+        expect(await service.status()).toMatchObject({ model: 'first-small', error: expect.stringContaining('usable suggestion') });
+        await service.getCompletion({ prefix: 'third prompt ', mode: 'ai' });
+        expect(await service.status()).toEqual({ model: 'next-small' });
+        expect(await service.getCompletion({ prefix: 'fourth prompt ', mode: 'ai' })).toEqual({ completion: 'test', source: 'ai' });
+        expect(aiService.sendMessage.mock.calls.map(([options]) => options.model)).toEqual([
+            'first-small', 'first-small', 'first-small', 'next-small',
+        ]);
+    });
+
+    it('resets the consecutive failure count only after a usable suggestion', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'first-small' }, { id: 'next-small' }]),
+            sendMessage: vi.fn()
+                .mockResolvedValueOnce({ success: true, response: 'bad' })
+                .mockResolvedValueOnce({ success: true, response: 'bad' })
+                .mockResolvedValueOnce({ success: true, response: '{"completion":"test"}' })
+                .mockResolvedValue({ success: true, response: 'bad' }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        for (let i = 0; i < 5; i++) {
+            await service.getCompletion({ prefix: `prompt ${i} `, mode: 'ai' });
+        }
+        expect(await service.status()).toMatchObject({ model: 'first-small' });
+        await service.getCompletion({ prefix: 'prompt five ', mode: 'ai' });
+        expect(await service.status()).toEqual({ model: 'next-small' });
+    });
+
+    it('never replaces an explicit model, and a usable explicit retry restores automatic eligibility', async () => {
+        await writePrefs({ enabled: true, ai: { model: 'first-small' } });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'first-small' }, { id: 'next-small' }]),
+            sendMessage: vi.fn().mockResolvedValue({ success: true, response: 'bad' }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        for (let i = 0; i < 4; i++) {
+            await service.getCompletion({ prefix: `prompt ${i} `, mode: 'ai' });
+            expect(await service.status()).toMatchObject({ model: 'first-small', error: expect.stringContaining('usable suggestion') });
+        }
+        expect(aiService.sendMessage.mock.calls.every(([options]) => options.model === 'first-small')).toBe(true);
+        aiService.sendMessage.mockResolvedValue({ success: true, response: '{"completion":"test"}' });
+        await service.getCompletion({ prefix: 'retry prompt ', mode: 'ai' });
+        await writePrefs({ enabled: true });
+        expect(await service.status()).toEqual({ model: 'first-small' });
+    });
+
+    it('keeps the last unusable-model reason when every automatic candidate is skipped', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'only-small' }]),
+            sendMessage: vi.fn().mockResolvedValue({ success: true, response: 'bad' }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        for (let i = 0; i < 4; i++) {
+            await service.getCompletion({ prefix: `prompt ${i} `, mode: 'ai' });
+        }
+        expect(aiService.sendMessage).toHaveBeenCalledTimes(3);
+        expect(await service.status()).toEqual({
+            model: 'only-small', error: 'Model "only-small" answered, but not with a usable suggestion.',
+        });
+    });
+
     it('reads diagnostics from the completion owner, not the settings owner', async () => {
         await writePrefs({ enabled: true });
         const aiService = {

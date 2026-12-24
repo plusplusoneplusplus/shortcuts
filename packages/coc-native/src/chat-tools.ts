@@ -162,9 +162,13 @@ export interface PromptAutocompleteStatus {
     error?: string;
 }
 
+export interface PromptAutocompleteSelection extends PromptAutocompleteStatus {
+    reasoningEffort?: 'low';
+}
+
 /** An explicit available model, or a fast, low-cost model from this account's catalog. */
-export function promptAutocompleteModel(models: readonly { id: string }[], requested?: string): PromptAutocompleteStatus {
-    return run({ op: 'autocompleteModel', models, requested });
+export function promptAutocompleteModel(models: readonly { id: string }[], requested?: string, failures?: Readonly<Record<string, number>>): PromptAutocompleteSelection {
+    return run({ op: 'autocompleteModel', models, requested, failures });
 }
 
 /** The saved `promptAutocomplete.ai` settings with their defaults; `force` turns AI on whatever they say. */

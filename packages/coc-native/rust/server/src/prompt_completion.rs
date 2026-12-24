@@ -94,8 +94,14 @@ struct Inner {
     cli: tokio::sync::Mutex<Option<Arc<CopilotCli>>>,
     models: OneShots,
     catalog: AgentCatalog,
-    model_error: Mutex<Option<(String, String, String)>>,
+    health: Mutex<ModelHealth>,
     served_by: OnceLock<Upstream>,
+}
+
+#[derive(Default)]
+struct ModelHealth {
+    error: Option<(String, String, String)>,
+    unusable: HashMap<(String, String), u32>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -146,7 +152,7 @@ impl PromptCompletion {
             cli,
             models,
             catalog,
-            model_error: Mutex::new(None),
+            health: Mutex::new(ModelHealth::default()),
             served_by: OnceLock::new(),
         }))
     }
@@ -190,8 +196,9 @@ impl PromptCompletion {
         }
         let provider = ask_node(node, false).await?.provider.ok_or(Answer::Decline)?;
         let mut status = self.resolve_model(node, &provider, &ai.prop("model")).await;
+        status.remove("reasoningEffort");
         if status.prop("error").is_nullish() {
-            if let Some((agent, model, error)) = &*lock(&self.0.model_error) {
+            if let Some((agent, model, error)) = &lock(&self.0.health).error {
                 if agent == &provider && text(&status.prop("model")) == model {
                     status.set("error", Js::str(error));
                 }
@@ -210,7 +217,51 @@ impl PromptCompletion {
                 return Js::obj(vec![("model", requested.clone()), ("error", Js::str(error))]);
             }
         };
-        rule("autocompleteModel", vec![("models", models), ("requested", requested.clone())])
+        let health = lock(&self.0.health);
+        let failures: Vec<_> = health
+            .unusable
+            .iter()
+            .filter(|((agent, _), _)| agent == provider)
+            .map(|((_, model), count)| (model.clone(), Js::Num(*count as f64)))
+            .collect();
+        let had_failures = !failures.is_empty();
+        let selected = rule(
+            "autocompleteModel",
+            vec![
+                ("models", models),
+                ("requested", requested.clone()),
+                ("failures", Js::Obj(failures)),
+            ],
+        );
+        if selected.prop("model").is_nullish() && had_failures {
+            if let Some((agent, model, error)) = &health.error {
+                if agent == provider {
+                    return Js::obj(vec![("model", Js::str(model)), ("error", Js::str(error))]);
+                }
+            }
+        }
+        selected
+    }
+
+    fn record_usable(&self, provider: &str, model: &str) {
+        let mut health = lock(&self.0.health);
+        health.unusable.remove(&(provider.to_owned(), model.to_owned()));
+        if health
+            .error
+            .as_ref()
+            .is_some_and(|(agent, failed, _)| agent == provider && failed == model)
+        {
+            health.error = None;
+        }
+    }
+
+    fn record_unusable(&self, provider: &str, model: &str) {
+        let mut health = lock(&self.0.health);
+        let count = health.unusable.entry((provider.to_owned(), model.to_owned())).or_default();
+        *count = count.saturating_add(1);
+        let error = format!("Model \"{model}\" answered, but not with a usable suggestion.");
+        eprintln!("[coc-server] {error}");
+        health.error = Some((provider.to_owned(), model.to_owned(), error));
     }
 
     /// Start the CLI and ask it something small, when the user has this on.
@@ -228,7 +279,9 @@ impl PromptCompletion {
                 return;
             }
             let model = status.prop("model");
-            self.ask_model(&node, COPILOT, WARM_UP, text(&model), WARM_UP_TIMEOUT_MS).await;
+            let effort = status.prop("reasoningEffort");
+            let effort = Some(text(&effort)).filter(|effort| !effort.is_empty());
+            self.ask_model(&node, COPILOT, WARM_UP, text(&model), effort, WARM_UP_TIMEOUT_MS).await;
         }
     }
 
@@ -308,7 +361,10 @@ impl PromptCompletion {
             ],
         );
         let limit = number(&ai.prop("timeoutMs"));
-        let said = self.ask_model(node, &provider, text(&prompt), text(&model), limit).await;
+        let effort = status.prop("reasoningEffort");
+        let effort = Some(text(&effort)).filter(|effort| !effort.is_empty());
+        let said =
+            self.ask_model(node, &provider, text(&prompt), text(&model), effort, limit).await;
         let completion = said.map(|said| {
             let max = ai.prop("maxCompletionChars");
             let prefix = Js::str(&req.prefix);
@@ -319,9 +375,15 @@ impl PromptCompletion {
         });
         let answer = match completion {
             Some(Js::Str(completion)) if !completion.is_empty() => {
+                self.record_usable(&provider, text(&model));
                 CompletePromptResponse { completion, source: "ai".into(), ..Default::default() }
             }
-            _ => past.unwrap_or_default(),
+            other => {
+                if other.is_some() {
+                    self.record_unusable(&provider, text(&model));
+                }
+                past.unwrap_or_default()
+            }
         };
         self.keep(key, &answer);
         Some(answer)
@@ -364,6 +426,7 @@ impl PromptCompletion {
         provider: &str,
         prompt: &str,
         model: &str,
+        effort: Option<&str>,
         limit: f64,
     ) -> Option<String> {
         let limit = Duration::try_from_secs_f64(limit / 1000.0).unwrap_or_default();
@@ -371,6 +434,7 @@ impl PromptCompletion {
         let question = Question {
             prompt: prompt.to_owned(),
             model: Some(model.to_owned()).filter(|model| !model.is_empty()),
+            effort: effort.map(str::to_owned),
             // Copilot's is the deadline below, which also stops the model.
             limit: if copilot { COPILOT_BACKSTOP } else { limit },
             ..Question::default()
@@ -392,31 +456,20 @@ impl PromptCompletion {
                 Err(error) => Err(error),
             }
         };
-        match &reply {
-            Ok(_) => {
-                let mut error = lock(&self.0.model_error);
-                if error
-                    .as_ref()
-                    .is_some_and(|(agent, failed, _)| agent == provider && failed == model)
-                {
-                    *error = None;
-                }
-            }
-            Err(error) => {
-                *lock(&self.0.model_error) = Some((
-                    provider.to_owned(),
-                    model.to_owned(),
-                    if error.contains(&format!("\"{model}\"")) {
-                        error.clone()
-                    } else {
-                        format!("Model \"{model}\": {error}")
-                    },
-                ));
-                self.0.catalog.forget_models(Some(provider));
-                eprintln!("[coc-server] asking {provider} to complete a prompt: {error}");
-            }
+        if let Err(error) = &reply {
+            lock(&self.0.health).error = Some((
+                provider.to_owned(),
+                model.to_owned(),
+                if error.contains(&format!("\"{model}\"")) {
+                    error.clone()
+                } else {
+                    format!("Model \"{model}\": {error}")
+                },
+            ));
+            self.0.catalog.forget_models(Some(provider));
+            eprintln!("[coc-server] asking {provider} to complete a prompt: {error}");
         }
-        reply.ok().map(|reply| reply.text).filter(|text| !text.is_empty())
+        reply.ok().map(|reply| reply.text)
     }
 
     /// The CLI kept for this, started when there is none that runs.

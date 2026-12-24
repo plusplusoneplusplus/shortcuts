@@ -73,13 +73,23 @@ impl Server {
     }
 
     async fn complete(&self, mode: &str) -> Answer {
-        let request = json!({ "prefix": "fix the", "mode": mode }).to_string();
+        self.complete_at("fix the", mode).await
+    }
+
+    async fn complete_at(&self, prefix: &str, mode: &str) -> Answer {
+        let request = json!({ "prefix": prefix, "mode": mode }).to_string();
         self.registry.handler(COMPLETE_PROMPT).unwrap()(Codec::Json, Bytes::from(request)).await
     }
 
     /// The completion, and where it is from.
     async fn found(&self, mode: &str) -> (String, String) {
-        let Answer::Message(answer) = self.complete(mode).await else { panic!("no message") };
+        self.found_at("fix the", mode).await
+    }
+
+    async fn found_at(&self, prefix: &str, mode: &str) -> (String, String) {
+        let Answer::Message(answer) = self.complete_at(prefix, mode).await else {
+            panic!("no message")
+        };
         let answer: Value = serde_json::from_slice(&answer).unwrap();
         let text = |key: &str| answer[key].as_str().unwrap_or_default().to_owned();
         (text("completion"), text("source"))
@@ -122,7 +132,7 @@ async fn settings_name_a_missing_model_while_typing_stays_quiet() {
     }))
     .await;
     server.prefer(json!({ "enabled": true }));
-    assert_eq!(server.status().await, json!({ "model": "fake-small" }));
+    assert_eq!(server.status().await, json!({ "model": "fake-large" }));
     server.prefer(json!({ "enabled": true, "ai": { "model": "retired-model" } }));
     assert_eq!(
         server.status().await,
@@ -143,15 +153,72 @@ async fn settings_keep_a_model_failure_that_the_catalog_did_not_predict() {
     let server = Server::start(json!({
         "provider": "copilot",
         "launch": { "command": "node", "args": [cli],
-            "set": { "FAKE_COPILOT_UNAVAILABLE_MODEL": "fake-small" } }
+            "set": {             "FAKE_COPILOT_UNAVAILABLE_MODEL": "fake-large" } }
     }))
     .await;
     server.prefer(json!({ "enabled": true }));
     assert_eq!(server.found("ai").await, pair("", ""));
     let status = server.status().await;
-    assert_eq!(status["model"], "fake-small");
+    assert_eq!(status["model"], "fake-large");
     assert!(status["error"].as_str().unwrap().contains("not available"));
     assert_eq!(server.internal_status().await, json!({ "status": status }));
+}
+
+#[tokio::test]
+async fn unusable_answers_are_visible_and_only_automatic_models_are_skipped() {
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    let server = Server::start(json!({
+        "provider": "copilot", "launch": { "command": "node", "args": [cli] }
+    }))
+    .await;
+    server.prefer(json!({ "enabled": true }));
+    for i in 0..3 {
+        assert_eq!(server.found_at(&format!("Prompt number {i}"), "ai").await, pair("", ""));
+        if i < 2 {
+            assert_eq!(
+                server.status().await["error"],
+                "Model \"fake-large\" answered, but not with a usable suggestion."
+            );
+        }
+    }
+    assert_eq!(server.status().await, json!({ "model": "fake-small" }));
+    assert_eq!(server.found_at("Next complete: test", "ai").await, pair("test", "ai"));
+    server.prefer(json!({ "enabled": true, "ai": { "model": "fake-large" } }));
+    assert_eq!(server.found_at("Explicit complete: retry", "ai").await, pair("retry", "ai"));
+    assert_eq!(server.status().await, json!({ "model": "fake-large" }));
+    server.prefer(json!({ "enabled": true }));
+    assert_eq!(server.status().await["model"], "fake-large");
+}
+
+#[tokio::test]
+async fn explicit_models_are_not_replaced_and_usable_replies_reset_the_streak() {
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    let server = Server::start(json!({
+        "provider": "copilot", "launch": { "command": "node", "args": [cli] }
+    }))
+    .await;
+    server.prefer(json!({ "enabled": true, "ai": { "model": "fake-large" } }));
+    for i in 0..4 {
+        server.found_at(&format!("Explicit number {i}"), "ai").await;
+        assert_eq!(server.status().await["model"], "fake-large");
+    }
+    server.found_at("Reset complete: test", "ai").await;
+    server.prefer(json!({ "enabled": true }));
+    for i in 0..2 {
+        server.found_at(&format!("After reset number {i}"), "ai").await;
+        assert_eq!(server.status().await["model"], "fake-large");
+    }
+    server.found_at("Third after reset", "ai").await;
+    assert_eq!(server.status().await["model"], "fake-small");
+    for i in 0..3 {
+        server.found_at(&format!("Small number {i}"), "ai").await;
+    }
+    assert_eq!(
+        server.status().await["error"],
+        "Model \"fake-small\" answered, but not with a usable suggestion."
+    );
 }
 
 #[tokio::test]

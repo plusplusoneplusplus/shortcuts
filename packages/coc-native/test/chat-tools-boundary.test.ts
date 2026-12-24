@@ -55,6 +55,13 @@ describe('prompt autocomplete', () => {
         expect(promptAutocompleteModel([{ id: 'current-model' }], 'retired-model')).toEqual({
             model: 'retired-model', error: 'Model "retired-model" is not available.',
         });
+        const models = [
+            { id: 'old-small' },
+            { id: 'new-small', supportedReasoningEfforts: ['low', 'high'] },
+        ];
+        expect(promptAutocompleteModel(models)).toEqual({ model: 'new-small', reasoningEffort: 'low' });
+        expect(promptAutocompleteModel(models, '', { 'new-small': 3 })).toEqual({ model: 'old-small' });
+        expect(promptAutocompleteModel(models, 'new-small', { 'new-small': 4 })).toEqual({ model: 'new-small' });
     });
     it('fills in settings, builds the prompt and reads the answer', () => {
         expect(promptAutocompleteSettings(undefined).enabled).toBe(true);

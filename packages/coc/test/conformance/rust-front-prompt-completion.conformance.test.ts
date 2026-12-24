@@ -47,6 +47,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     let store: SqliteProcessStore;
     let node: PromptSuggestionOps;
     let copilot: CopilotSDKService;
+    let internal: InternalChannelClient;
     let agents: { codex: CodexSDKService; claude: ClaudeSDKService };
     const toolLog = () => path.join(dir, 'tools.log');
     const completionAi: { current?: ISDKService } = {};
@@ -139,7 +140,8 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         const channel = JSON.parse(fs.readFileSync(info, 'utf8')) as { port: number; secret: string };
         setFrontSecret(channel.secret);
         // As `coc serve` does before it opens the database.
-        await new InternalChannelClient(channel).call('sqlite', 'open', { dataDir });
+        internal = new InternalChannelClient(channel);
+        await internal.call('sqlite', 'open', { dataDir });
         up = true;
         while (!stderr.includes('[coc-server] ready')) {
             if (Date.now() > deadline || front.exitCode !== null) {throw new Error(`coc-server did not get ready: ${stderr}`);}
@@ -214,9 +216,27 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     it('chooses a model from the live catalog and never replaces an unavailable explicit model', async () => {
         prefer({ enabled: true });
         const found = await both({ prefix: 'Dynamic complete: model', mode: 'ai' });
-        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-small' });
+        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-large', reasoningEffort: 'low' });
         prefer({ enabled: true, ai: { model: 'retired-model' } });
         expect(await both({ prefix: 'Unavailable complete: hidden', mode: 'ai' })).toMatchObject({ completion: '', prompts: [] });
+        prefer({ enabled: true });
+    }, 60_000);
+
+    it('reports unusable replies and skips only automatic models after three in a row', async () => {
+        prefer({ enabled: true });
+        for (let i = 0; i < 3; i++) {
+            expect(await both({ prefix: `Unusable reply number ${i}`, mode: 'ai' })).toMatchObject({ completion: '' });
+            const status = (await internal.call<{ status: object }>('prompt_completion', 'status')).status;
+            expect(status).toEqual(await node.status!());
+            expect(status).toEqual(i < 2 ? {
+                model: 'fake-large', error: 'Model "fake-large" answered, but not with a usable suggestion.',
+            } : { model: 'fake-small' });
+        }
+        const next = await both({ prefix: 'After unusable replies complete: recovered', mode: 'ai' });
+        expect(next.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-small' });
+        prefer({ enabled: true, ai: { model: 'fake-large' } });
+        const explicit = await both({ prefix: 'Explicit retry complete: restored', mode: 'ai' });
+        expect(explicit.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-large' });
         prefer({ enabled: true });
     }, 60_000);
 

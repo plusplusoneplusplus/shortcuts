@@ -21,7 +21,9 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "sideNoteLabel" => Js::Str(side_notes::label(text(&op.prop("text")))),
         "fingerprint" => Js::Str(side_notes::fingerprint(text(&op.prop("text")))),
         "autocompleteSettings" => autocomplete::settings(&op.prop("ai"), op.prop("force").truthy()),
-        "autocompleteModel" => autocomplete::model(&op.prop("models"), &op.prop("requested")),
+        "autocompleteModel" => {
+            autocomplete::model(&op.prop("models"), &op.prop("requested"), &op.prop("failures"))
+        }
         "completionPrompt" => {
             Js::Str(autocomplete::prompt(text(&op.prop("prefix")), &op.prop("context")))
         }

@@ -19,12 +19,15 @@ function props(): AppearanceCardProps {
 }
 
 describe('typing suggestion settings', () => {
-    it('shows the unavailable model at the setting, without raising an alert', async () => {
+    it.each([
+        'Model "retired-model" is not available.',
+        'Model "retired-model" answered, but not with a usable suggestion.',
+    ])('shows a model failure at the setting, without raising an alert: %s', async error => {
         vi.mocked(getPromptAutocompleteStatus).mockResolvedValue({
-            model: 'retired-model', error: 'Model "retired-model" is not available.',
+            model: 'retired-model', error,
         });
         const view = render(<AppearanceCard {...props()} />);
-        expect((await screen.findByTestId('prompt-autocomplete-error')).textContent).toBe('Model "retired-model" is not available.');
+        expect((await screen.findByTestId('prompt-autocomplete-error')).textContent).toBe(error);
         expect(getPromptAutocompleteStatus).toHaveBeenCalledWith(client);
         expect(screen.queryByRole('alert')).toBeNull();
         view.rerender(<AppearanceCard {...props()} promptAutocompleteEnabled={false} />);

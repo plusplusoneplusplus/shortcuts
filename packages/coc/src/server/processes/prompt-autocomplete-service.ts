@@ -13,6 +13,7 @@ import {
     readPromptCompletion,
     type PromptAutocompleteSettings,
     type PromptAutocompleteStatus,
+    type PromptAutocompleteSelection,
 } from '@plusplusoneplusplus/coc-native';
 import { denyAllPermissions } from '../../agents';
 import { readGlobalPreferences, type GlobalPreferences } from '../preferences-handler';
@@ -66,6 +67,7 @@ export class PromptAutocompleteService {
     private warmClientPromise: Promise<unknown> | null = null;
     private modelList: { expiresAt: number; promise: ReturnType<AutocompleteAiService['listModels']> } | undefined;
     private modelError: PromptAutocompleteStatus | undefined;
+    private readonly unusable = new Map<string, number>();
 
     constructor(private readonly options: PromptAutocompleteServiceOptions) {}
 
@@ -110,7 +112,7 @@ export class PromptAutocompleteService {
         const warmClient = await this.getOrCreateWarmClient();
         if (!warmClient || !this.options.aiService) return;
         try {
-            const result = await this.askModel('Reply with JSON only: {"completion":null}', status.model, 30_000);
+            const result = await this.askModel('Reply with JSON only: {"completion":null}', status.model, 30_000, status.reasoningEffort);
             if (!result.success) {this.recordModelError(status.model, result.error ?? 'AI request failed');}
         } catch (error) {
             this.recordModelError(status.model, error);
@@ -122,11 +124,12 @@ export class PromptAutocompleteService {
         if (prefs.promptAutocomplete?.enabled !== true || prefs.promptAutocomplete.ai?.enabled === false) {return {};}
         const remote = await this.options.serverStatus?.();
         if (remote) {return remote;}
-        const status = await this.resolveModel(resolveAiConfig(prefs, 'hybrid').model);
+        const { model, error } = await this.resolveModel(resolveAiConfig(prefs, 'hybrid').model);
+        const status = { ...(model ? { model } : {}), ...(error ? { error } : {}) };
         return !status.error && this.modelError && this.modelError.model === status.model ? this.modelError : status;
     }
 
-    private async resolveModel(requested: string): Promise<PromptAutocompleteStatus> {
+    private async resolveModel(requested: string): Promise<PromptAutocompleteSelection> {
         requested = this.options.model ?? requested;
         try {
             const ai = this.options.aiService;
@@ -134,7 +137,8 @@ export class PromptAutocompleteService {
             if (!this.modelList || this.modelList.expiresAt <= Date.now()) {
                 this.modelList = { expiresAt: Date.now() + MODEL_LIST_TTL_MS, promise: ai.listModels() };
             }
-            return promptAutocompleteModel(await this.modelList.promise, requested);
+            const selected = promptAutocompleteModel(await this.modelList.promise, requested, Object.fromEntries(this.unusable));
+            return !selected.model && this.unusable.size && this.modelError ? this.modelError : selected;
         } catch (error) {
             this.modelList = undefined;
             const message = error instanceof Error ? error.message : String(error);
@@ -150,8 +154,15 @@ export class PromptAutocompleteService {
         getServerLogger().warn({ model, err: message }, 'typing suggestion model failed');
     }
 
+    private recordUnusable(model: string): void {
+        const error = `Model "${model}" answered, but not with a usable suggestion.`;
+        this.modelError = { model, error };
+        this.unusable.set(model, (this.unusable.get(model) ?? 0) + 1);
+        getServerLogger().warn({ model, err: error }, 'typing suggestion reply unusable');
+    }
+
     /** The model's reply; rejects after `limitMs`, while the model is being stopped. */
-    private async askModel(prompt: string, model: string, limitMs: number): Promise<SDKInvocationResult> {
+    private async askModel(prompt: string, model: string, limitMs: number, reasoningEffort?: PromptAutocompleteSelection['reasoningEffort']): Promise<SDKInvocationResult> {
         const controller = new AbortController();
         let timeout: NodeJS.Timeout | undefined;
         const late = new Promise<never>((_, reject) => {
@@ -166,6 +177,7 @@ export class PromptAutocompleteService {
             return await this.options.aiService!.sendMessage({
                 prompt,
                 model,
+                ...(reasoningEffort ? { reasoningEffort } : {}),
                 timeoutMs: limitMs + STOP_GRACE_MS,
                 signal: controller.signal,
                 loadDefaultMcpConfig: false,
@@ -224,6 +236,7 @@ export class PromptAutocompleteService {
             prefix,
             context,
             aiConfig,
+            status.reasoningEffort,
         );
         const response = aiResponse ?? historyFallback ?? { completion: null };
         this.writeCache(cacheKey, response);
@@ -249,17 +262,22 @@ export class PromptAutocompleteService {
         prefix: string,
         context: PromptAutocompleteContext,
         config: PromptAutocompleteSettings,
+        reasoningEffort?: PromptAutocompleteSelection['reasoningEffort'],
     ): Promise<PromptAutocompleteResponse | null> {
         try {
-            const result = await this.askModel(promptCompletionPrompt(prefix, context), config.model, config.timeoutMs);
+            const result = await this.askModel(promptCompletionPrompt(prefix, context), config.model, config.timeoutMs, reasoningEffort);
             if (!result.success) {
                 this.recordModelError(config.model, result.error ?? 'AI request failed');
                 return null;
             }
+            const completion = readPromptCompletion(result.response ?? '', prefix, config.maxCompletionChars);
+            if (!completion) {
+                this.recordUnusable(config.model);
+                return null;
+            }
+            this.unusable.delete(config.model);
             if (this.modelError?.model === config.model) {this.modelError = undefined;}
-            if (!result.response) {return null;}
-            const completion = readPromptCompletion(result.response, prefix, config.maxCompletionChars);
-            return completion ? { completion, source: 'ai' } : null;
+            return { completion, source: 'ai' };
         } catch (error) {
             this.recordModelError(config.model, error);
             return null;

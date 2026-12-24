@@ -41,19 +41,27 @@ pub(super) fn settings(ai: &Js, force: bool) -> Js {
     ])
 }
 
-/// Choose only from this account's live catalog. Prefer models without a
-/// reasoning pass, then the lowest advertised request cost. Ties keep the
-/// provider's ordering; no model name is a fallback.
-pub(super) fn model(models: &Js, requested: &Js) -> Js {
+/// Cost first, then small/fast catalog labels and a selectable low effort.
+/// Ties keep provider order; three unusable answers exclude automatic choices.
+pub(super) fn model(models: &Js, requested: &Js, failures: &Js) -> Js {
     let requested = js_trim(text(requested));
     let available = |model: &&Js| {
         !text(&model.prop("id")).is_empty()
             && model.prop("policy").prop("state") != Js::str("disabled")
+            && (!requested.is_empty()
+                || !matches!(failures.prop(text(&model.prop("id"))), Js::Num(count) if count >= 3.0))
     };
     let models: Vec<_> = items(models).iter().filter(available).collect();
-    let reasoning = |model: &Js| {
-        model.prop("capabilities").prop("supports").prop("reasoningEffort").truthy()
-            || !items(&model.prop("supportedReasoningEfforts")).is_empty()
+    let small = |model: &Js| {
+        let label = format!("{} {}", text(&model.prop("id")), text(&model.prop("name")))
+            .to_ascii_lowercase();
+        label.split(|c: char| !c.is_ascii_alphanumeric()).any(|word| {
+            matches!(word, "small" | "mini" | "nano" | "haiku" | "flash" | "lite" | "fast")
+        })
+    };
+    let effort = |model: &Js| {
+        let efforts = model.prop("supportedReasoningEfforts");
+        items(&efforts).contains(&Js::str("low")).then_some("low")
     };
     let cost = |model: &Js| match model.prop("billing").prop("multiplier") {
         Js::Num(cost) if cost.is_finite() && cost >= 0.0 => cost,
@@ -61,13 +69,24 @@ pub(super) fn model(models: &Js, requested: &Js) -> Js {
     };
     let chosen = if requested.is_empty() {
         models.into_iter().min_by(|a, b| {
-            reasoning(a).cmp(&reasoning(b)).then_with(|| cost(a).total_cmp(&cost(b)))
+            cost(a)
+                .total_cmp(&cost(b))
+                .then_with(|| small(b).cmp(&small(a)))
+                .then_with(|| effort(a).is_none().cmp(&effort(b).is_none()))
         })
     } else {
         models.into_iter().find(|model| text(&model.prop("id")) == requested)
     };
     match chosen {
-        Some(model) => Js::obj(vec![("model", model.prop("id"))]),
+        Some(model) => {
+            let mut selected = Js::obj(vec![("model", model.prop("id"))]);
+            if requested.is_empty() {
+                if let Some(effort) = effort(model) {
+                    selected.set("reasoningEffort", Js::str(effort));
+                }
+            }
+            selected
+        }
         None if requested.is_empty() => {
             Js::obj(vec![("error", Js::str("No available model for typing suggestions."))])
         }
@@ -104,7 +123,23 @@ pub(super) fn prompt(prefix: &str, context: &Js) -> String {
 /// The text to show after `prefix`, or `None` when the answer is no usable
 /// completion.
 pub(super) fn completion(response: &str, prefix: &str, max_chars: usize) -> Option<String> {
-    let answer = Js::parse(js_trim(response))?.prop("completion");
+    let response = js_trim(response);
+    let parsed = Js::parse(response).or_else(|| {
+        let (start, end) = (response.find('{')?, response.rfind('}')?);
+        if start > end {
+            return None;
+        }
+        let lead_in = &response[..start];
+        let trailing = js_trim(&response[end + 1..]);
+        if utf16_len(lead_in) > 160
+            || lead_in.lines().count() > 3
+            || (!trailing.is_empty() && trailing != "```")
+        {
+            return None;
+        }
+        Js::parse(&response[start..=end])
+    })?;
+    let answer = parsed.prop("completion");
     let Js::Str(_) = &answer else { return None };
     let answer = text(&answer);
     let repeats_prefix = answer.to_lowercase().starts_with(&prefix.to_lowercase());

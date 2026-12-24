@@ -41,7 +41,7 @@ Check an option against the installed SDK or CLI before relying on it, and test 
 
 Model ids are validated against the selected provider and never cross providers. Effort tiers (`very-low` to `high`) expand to a model and reasoning effort per provider. Catalogs come from the provider at run time; static metadata is only a fallback.
 
-Typing suggestions choose a fast, low-cost model from the provider's catalog unless one is set explicitly. Model failures appear in the suggestion settings, never as pop-ups in the composer. Node and coc-server use the same selection rule.
+Typing suggestions choose by advertised cost, then small/fast catalog labels and a selectable low effort; automatic calls use `low` when the catalog supports it. An explicit model is never replaced. Fenced JSON and JSON after a short lead-in are accepted, but plain prose is not. Unusable replies appear as failures in settings, never as pop-ups in the composer. Three consecutive unusable replies exclude a model from automatic selection until a usable explicit retry or server restart; cache hits and startup warm-up do not count. Node and coc-server use the same rules.
 
 ## Tools and MCP
 
