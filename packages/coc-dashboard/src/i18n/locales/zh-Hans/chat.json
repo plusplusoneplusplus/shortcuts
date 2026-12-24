@@ -1,4 +1,5 @@
 {
+    "attachmentNoLongerAvailable": "此文件已不可用",
     "auto": "自动",
     "loadingAgentProviders": "正在加载智能体提供商",
     "agentSelectedLabelClickToSwitch": "智能体：{{selectedLabel}}（点击切换）",

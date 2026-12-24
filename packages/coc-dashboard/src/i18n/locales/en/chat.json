@@ -720,6 +720,7 @@
     "switchToLabel": "Switch to {{label}}",
     "restartOnLabel": "Restart on {{label}}",
     "restartWithAuto": "Restart with Auto",
+    "attachmentNoLongerAvailable": "This file is no longer available",
     "modelNoLongerAvailableOnCopilot": "{{model}} is no longer available on Copilot.",
     "switching": "Switching…",
     "restarting": "Restarting…",

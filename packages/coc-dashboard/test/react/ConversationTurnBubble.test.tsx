@@ -137,6 +137,36 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         await act(async () => { fireEvent.click(btn); });
         expect(spy).toHaveBeenCalledWith('Copy me!');
     });
+
+    it('shows trailing files beside images and copies only the typed text', async () => {
+        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const content = 'Read this\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>'
+            + '\n\n<attached_file name="data.bin" path="/tmp/data.bin" type="application/octet-stream" size="2">\nbinary\n</attached_file>';
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content, images: ['data:image/png;base64,aaaa'] })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toBe('Read this');
+        expect(screen.getAllByTestId('sent-file-chip').map(chip => chip.textContent)).toEqual([
+            expect.stringContaining('a "b"<.txt'), expect.stringContaining('data.bin'),
+        ]);
+        expect(screen.getByTestId('image-gallery').parentElement).toBe(screen.getByTestId('sent-file-chips').parentElement);
+        await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
+        expect(spy).toHaveBeenCalledWith('Read this');
+    });
+
+    it('keeps middle and incomplete attachment-shaped text visible', () => {
+        const content = '<attached_file name="typed.txt">\ncontent\n</attached_file>\n\nMore text';
+        const { rerender } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toContain('<attached_file');
+        expect(screen.queryByTestId('sent-file-chip')).toBeNull();
+        rerender(<ConversationTurnBubble turn={makeTurn({ content: 'Example\n\n<attached_file name="cut' })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toContain('<attached_file');
+    });
+
+    it('allows an attachment-shaped block typed at the end to be opened', () => {
+        const content = '<attached_file name="typed.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        fireEvent.click(screen.getByTestId('sent-file-chip'));
+        expect(screen.getByText('hi')).toBeTruthy();
+    });
 });
 
 describe('ConversationTurnBubble — whitespace-only content suppression', () => {
