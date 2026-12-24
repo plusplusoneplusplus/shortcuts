@@ -210,7 +210,8 @@ require(${JSON.stringify(COC_ENTRY)});
     /**
      * {@link sent} after its first `count` lines, but for what still ends chats of
      * before: the end of a session that was open then, and of a CLI told nothing else.
-     * What CLIs without a chat are told comes last: a look at the plan's usage runs beside the chat's next turn.
+     * What CLIs without a chat are told comes last, and of those the looks at the plan's
+     * usage, which run beside the chat's turns, at any moment of them.
      */
     sentSince(count: number): Sent[] {
         const all = this.sentTo();
@@ -219,7 +220,9 @@ require(${JSON.stringify(COC_ENTRY)});
         const lines = all.slice(count).filter(line => !earlier.has(session(line)));
         const told = new Set(lines.filter(({ method }) => method !== 'runtime.shutdown').map(({ cli }) => cli));
         const chats = new Set(lines.filter(session).map(({ cli }) => cli));
-        const order = [true, false].flatMap(chat => lines.filter(({ cli }) => told.has(cli) && chats.has(cli) === chat));
+        const usage = new Set(lines.filter(({ method }) => method === 'account.getQuota').map(({ cli }) => cli));
+        const kind = (cli: string | undefined) => (chats.has(cli) ? 0 : usage.has(cli) ? 2 : 1);
+        const order = [0, 1, 2].flatMap(rank => lines.filter(({ cli }) => told.has(cli) && kind(cli) === rank));
         return order.map(({ cli: _cli, ...line }) => line);
     }
 
