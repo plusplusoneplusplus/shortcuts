@@ -1140,9 +1140,9 @@ mod tests {
         headers.remove(header::CONTENT_TYPE);
         let refused = StatusCode::UNSUPPORTED_MEDIA_TYPE;
         assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Err(refused)));
-        // Nothing is answered here with the default owners.
+        // With the default owners only what Node can't answer is answered here.
         let default = Registry::for_owners(&ServiceOwners::default(), &node, &stores);
-        assert!(default.is_empty());
+        assert_eq!(default.methods(), methods[..2]);
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
     }
 
