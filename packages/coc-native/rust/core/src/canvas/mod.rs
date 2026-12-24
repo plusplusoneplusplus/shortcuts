@@ -11,6 +11,7 @@
 
 pub mod edits;
 pub mod excalidraw;
+pub mod file;
 pub mod fsx;
 pub mod ids;
 pub mod js;

@@ -5,6 +5,7 @@
 //   stream   streamed deltas, the finished message, a result with usage
 //   tool     a Bash tool call, the PostToolUse hooks, its result, a reply
 //   fail     an error result
+//   hit the limit  an error result: the plan is used up
 //   crash    exit 2 with stderr
 //   hold     a Bash tool call that never ends
 //   wait     nothing until a second message (a steer) or an interrupt
@@ -118,6 +119,9 @@ async function onUser(message) {
         waitingTurn = true;
     } else if (text.includes('fail')) {
         write({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['quota hit'] });
+        state('idle');
+    } else if (text.includes('hit the limit')) {
+        write({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your usage limit." });
         state('idle');
     } else if (text.includes('crash')) {
         process.stderr.write('boom\n');

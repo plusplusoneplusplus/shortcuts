@@ -34,6 +34,7 @@ use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::sandbox_checks::{self, DiskState};
+pub use crate::sandbox_pull_requests::RepoPullRequests;
 use crate::sandbox_pull_requests::{branch_merged, state};
 use crate::services::sandbox_reads::Reads;
 use crate::services::sandbox_service::Context;
@@ -265,6 +266,13 @@ impl EngineHost {
         let body = json!({ "workspaceId": workspace });
         rpc::send_event(&self.node().await?, "sandbox-saved", &body).await;
         Ok(stored)
+    }
+
+    /// The pull requests of the GitHub repo at `url`, signed in as the account
+    /// connected for it.
+    pub async fn pull_requests(&self, url: &str) -> Result<RepoPullRequests, String> {
+        let scope = self.scope().await.map_err(|error| error.message)?;
+        RepoPullRequests::open(&self.credentials, &scope, url).await
     }
 
     async fn node(&self) -> Result<Upstream, ToolError> {
