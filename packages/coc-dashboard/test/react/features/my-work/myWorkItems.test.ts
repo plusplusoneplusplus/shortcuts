@@ -1,3 +1,4 @@
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.unmock('../../../../src/react/features/my-work/myWorkItems');
@@ -54,5 +55,20 @@ describe('myWorkItems', () => {
         expect((await readMyWorkTimeline()).entries.map(e => e.text)).toEqual(['cutover slipped']);
         answers.GetFile = () => json({ code: 'not_found', message: 'gone' }, 404);
         expect(await readMyWorkTimeline()).toEqual({ entries: [], total: 0, notePath: 'Work/timeline.md' });
+    });
+
+    describe('addedDay time zones', () => {
+        const originalTz = process.env.TZ;
+        afterEach(() => {
+            if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz;
+        });
+
+        it.each([
+            ['America/Los_Angeles', '2026-12-24T07:30:00Z'],
+            ['Asia/Shanghai', '2026-12-23T15:30:00Z'],
+        ])('names the local day an item created at 23:30 Dec 23 in %s', (tz, createdAt) => {
+            process.env.TZ = tz;
+            expect(addedDay({ createdAt: timestampFromDate(new Date(createdAt)) } as any)).toBe('2026-12-23');
+        });
     });
 });

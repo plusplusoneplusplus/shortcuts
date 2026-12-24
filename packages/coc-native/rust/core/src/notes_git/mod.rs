@@ -22,6 +22,7 @@ use std::time::UNIX_EPOCH;
 
 use coc_base::workspace::{node_path_resolve_from, Host};
 
+use crate::forge_git::check_git_argument;
 use crate::forge_skills::node_fs::{node_error, remove_all};
 use crate::forge_skills::node_path::{dirname, join};
 use crate::store::task_group_domain::now_iso;
@@ -261,6 +262,13 @@ pub struct NotesGit<'a> {
     runner: &'a mut dyn NotesGitRunner,
 }
 
+/// Refuse a remote or branch that git would read as an option.
+fn check_origin(url: &str, branch: &str) -> NotesGitResult<()> {
+    check_git_argument("The notes remote URL", url)
+        .and_then(|()| check_git_argument("The notes branch", branch))
+        .map_err(|message| NotesGitError::refused(400, message))
+}
+
 impl<'a> NotesGit<'a> {
     pub fn new(notes_dir: impl Into<String>, runner: &'a mut dyn NotesGitRunner) -> Self {
         NotesGit { notes_dir: notes_dir.into(), runner }
@@ -376,6 +384,7 @@ impl<'a> NotesGit<'a> {
             ));
         }
         let target = branch.map(js_trim).filter(|b| !b.is_empty()).unwrap_or("main").to_owned();
+        check_origin(url, &target)?;
         remove_all(&self.notes_dir)?;
         mkdir_p(&dirname(&self.notes_dir))?;
         let args = vec![
@@ -406,6 +415,8 @@ impl<'a> NotesGit<'a> {
             return Err(NotesGitError::other("Cannot sync notes: no remote URL configured"));
         }
         let target = branch.map(js_trim).filter(|b| !b.is_empty()).unwrap_or("main").to_owned();
+
+        check_origin(url, &target)?;
 
         let committed = self.commit_all(None)?.committed;
         self.ensure_origin_remote(url)?;

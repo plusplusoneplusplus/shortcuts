@@ -6,7 +6,7 @@
  */
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentLaunch } from '../../agents/server-agent-catalog';
-import { serverAgentQuota, type QuotaAsk } from '../../agents/server-agent-catalog';
+import { launchOrError, serverAgentQuota, type QuotaAsk } from '../../agents/server-agent-catalog';
 import type { FrontRegistration } from '../front-events';
 import { getResolvedInstallState, noteProviderInstall, providerInstallPlan, type ProviderInstallState } from '../providers/provider-install';
 import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
@@ -20,8 +20,7 @@ async function launches(ctx: LaunchContext): Promise<QuotaAsk[]> {
     const none = { error: 'its tool is not started here' };
     const ask = async (id: string, enabled: boolean, service?: { catalogLaunch(): Promise<AgentLaunch> }): Promise<QuotaAsk> => {
         if (!enabled || !service) {return { id, enabled, launch: none };}
-        const launch = await service.catalogLaunch().catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
-        return { id, enabled, launch };
+        return { id, enabled, launch: await launchOrError(service) };
     };
     return Promise.all([
         ask('copilot', true, ctx.getCopilotSdkService?.()),
@@ -54,6 +53,8 @@ export function agentProvidersFrontRegistration({ agentProviders: deps }: { agen
         },
         queries: {
             'provider-install': async ({ provider }) => typeof provider === 'string' ? providerInstallPlan(provider, deps.cocInstallDir) : undefined,
+            /** How coc-server asks Copilot for a small one-off answer (`rust/server/src/transforms.rs`). */
+            'copilot-transform': async () => await ctx.getCopilotSdkService?.()?.transformLaunch() ?? { transport: 'sdk', launch: { error: 'Copilot is not set up' } },
             /** The providers' state and how their tools start; with `checkSdk` also whether each one answers. */
             'agent-providers': async ({ checkSdk }) => {
                 const [{ providers }, asks, sdks] = await Promise.all([

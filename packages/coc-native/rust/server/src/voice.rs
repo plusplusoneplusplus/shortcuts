@@ -5,8 +5,9 @@
 //! server live in memory, and the learned fixes are read once and kept.
 //!
 //! `register` answers the voice methods of `ServerService`. The configuration
-//! and the data folder come from Node on every call (`voice-context`), and Node
-//! asks the AI model for the last pass of `FixDictation` (`dictation-ai`). Node
+//! and the data folder come from Node on every call (`voice-context`). The AI
+//! model for the last pass of `FixDictation` is asked here ([`Transforms`]) when
+//! this process starts the agents' tools, else by Node (`dictation-ai`). Node
 //! uses the same operations over the internal channel for `GetServer` with
 //! `read_mask` `voice` and for the calls the registry leaves to it.
 //!
@@ -40,11 +41,14 @@ use crate::internal::{self, ChannelError, ErrorCode};
 use crate::json;
 use crate::rpc::{self, Upstream};
 use crate::services::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::transforms::{Transform, Transforms};
 
 /// Node's `voice-context` query: the live configuration and the data folder.
 const CONTEXT_QUERY: &str = "voice-context";
 /// Node's `dictation-ai` query: a small AI model's reply to a prompt.
 const AI_QUERY: &str = "dictation-ai";
+/// The model asked here (coc's `ONE_SHOT_DEFAULT_MODEL`).
+const AI_MODEL: &str = "gpt-6-luna";
 /// 25 MB is about 13 minutes of 16 kHz 16-bit mono audio.
 const MAX_AUDIO: usize = 25 * 1024 * 1024;
 /// The largest `TranscribeVoice` body read here: [`MAX_AUDIO`] as base64, with
@@ -374,8 +378,13 @@ fn download(progress: models::DownloadProgress) -> VoiceDownload {
 }
 
 /// Serve the voice methods of `coc.v1.ServerService`.
-pub fn register(registry: &mut Registry, node: &Upstream, voice: &Voice) {
-    let service = Service { node: node.clone(), voice: voice.clone() };
+pub fn register(
+    registry: &mut Registry,
+    node: &Upstream,
+    voice: &Voice,
+    transforms: Option<Transforms>,
+) {
+    let service = Service { node: node.clone(), voice: voice.clone(), transforms };
     macro_rules! serve {
         ($method:literal, $handler:ident) => {
             let handler = service.clone();
@@ -397,6 +406,8 @@ pub fn register(registry: &mut Registry, node: &Upstream, voice: &Voice) {
 struct Service {
     node: Upstream,
     voice: Voice,
+    /// `None` when Node starts the agents' tools, and asks the AI model.
+    transforms: Option<Transforms>,
 }
 
 impl Service {
@@ -457,9 +468,20 @@ impl Service {
             return text;
         }
         let around = Some(around).filter(|around| !around.is_empty());
-        let prompt = json!({ "prompt": build_dictation_fix_prompt(&text, around, known) });
-        let asked = rpc::query(&self.node, AI_QUERY, &prompt);
+        let prompt = build_dictation_fix_prompt(&text, around, known);
         let limit = Duration::from_millis(DICTATION_AI_TIMEOUT_MS.into());
+        if let Some(transforms) = &self.transforms {
+            let asked = Transform { prompt, model: AI_MODEL.to_owned(), folder: None, limit };
+            return match transforms.run(&self.node, asked).await {
+                Ok(said) => apply_dictation_edits(&text, &parse_dictation_edits(&said.text)),
+                Err(error) => {
+                    eprintln!("[coc-server] no AI fixes for the dictation: {error}");
+                    text
+                }
+            };
+        }
+        let prompt = json!({ "prompt": prompt });
+        let asked = rpc::query(&self.node, AI_QUERY, &prompt);
         match tokio::time::timeout(limit, asked).await {
             Ok(Ok(answer)) => match answer["reply"].as_str() {
                 Some(reply) => apply_dictation_edits(&text, &parse_dictation_edits(reply)),

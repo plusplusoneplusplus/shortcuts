@@ -6,7 +6,7 @@ import { isTeamsCommandChat, normalizeTeamsRobotReaction, TeamsIc3Session } from
 import { TrouterClient, type TrouterStatus } from '@plusplusoneplusplus/coc-native';
 import { Ic3ReactionClient, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import type { TeamsMessagingManager } from './teams-messaging-manager';
+import type { TeamsConnection } from './teams-messaging-manager';
 import type { TeamsIc3CommandSource } from './teams-ic3-own-command-reply';
 import type { createTeamsReactionExecution } from './teams-reaction-execution';
 import { resolveTeamsReactionDispatcher } from './teams-reaction-dispatcher';
@@ -20,7 +20,7 @@ type Result = Extract<Awaited<ReturnType<Pickup['handle']>>, { admitted: true }>
 type Failure = 'configuration' | 'connection' | 'notification' | 'pickup' | 'delivery' | 'capacity';
 
 interface Options {
-    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'>;
+    teams: Pick<TeamsConnection, 'getIc3Region' | 'onIc3RegionChange'>;
     config: Pick<RuntimeConfigService, 'config' | 'onChange'>;
     store: ProcessStore;
     dataDir: string;

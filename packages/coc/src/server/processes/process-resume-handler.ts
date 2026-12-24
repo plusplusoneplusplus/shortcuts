@@ -5,6 +5,7 @@
 
 import { spawn, type SpawnOptions } from 'child_process';
 import { translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-native';
+import type { FrontRegistration } from '../front-events';
 
 export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 
@@ -201,5 +202,20 @@ export function createChatTerminalLauncher(
         const result = await launcher({ workingDirectory, provider });
         process.stderr.write(`[Chat] launch-terminal workingDirectory=${workingDirectory} provider=${provider} launched=${result.launched}\n`);
         return { workingDirectory, provider, launched: result.launched, terminal: result.terminal, reason: result.reason, command: result.command };
+    };
+}
+
+/**
+ * What coc-server's LaunchTerminal (`rust/server/src/services/chat_programs.rs`)
+ * asks this process for: the default agent and the folder the server runs in.
+ */
+export function chatTerminalFrontRegistration({ defaultAgent }: { defaultAgent: () => Promise<ResumeProvider> }): FrontRegistration {
+    return {
+        queries: {
+            'terminal-launch': () => defaultAgent().then(
+                provider => ({ known: { provider: normalizeResumeProvider(provider), folder: process.cwd() } }),
+                (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }),
+            ),
+        },
     };
 }

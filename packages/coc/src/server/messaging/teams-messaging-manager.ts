@@ -82,6 +82,14 @@ export interface TeamsMessagingStatus {
     authStatus: string | null;
 }
 
+/** The channel bridge, whichever process has it. */
+export type TeamsConnection = Omit<{ [K in keyof TeamsMessagingManager]: TeamsMessagingManager[K] },
+    'adoptIc3Region' | 'getAttemptHistory' | 'recordMirrorOutbound' | 'sendDirectMessage'> & {
+    adoptIc3Region(region: Ic3DirectMessageRegion): boolean | Promise<boolean>;
+    /** `null` without a history. */
+    getAttemptHistory(): TeamsAttempt[] | null | Promise<TeamsAttempt[]>;
+};
+
 export class TeamsMessagingManager {
     private readonly ic3RegionListeners = new Set<() => void>();
 
@@ -247,6 +255,8 @@ export class TeamsMessagingManager {
             authStatus,
         };
     }
+
+    async readStatus(): Promise<TeamsMessagingStatus> { return this.getStatus(); }
 
     /** Connection-scoped target, backend and notification changes require reconnect. */
     async updateConfig(patch: Partial<TeamsMessagingConfig>): Promise<void> {

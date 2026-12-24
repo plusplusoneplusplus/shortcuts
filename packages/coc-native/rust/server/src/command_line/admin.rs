@@ -7,10 +7,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use coc_native_core::ado::response::parse_int;
-use coc_native_core::config_file;
 use coc_native_core::executors::js_trim;
-use coc_native_core::forge_skills::node_fs::{exists, node_error, read_text, remove_all};
-use coc_native_core::forge_skills::node_path::{join, resolve};
+use coc_native_core::forge_skills::node_fs::{exists, node_error, remove_all};
+use coc_native_core::forge_skills::node_path::join;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::to_fixed;
 use coc_native_core::sqlite::{Database, Error};
@@ -22,6 +21,7 @@ use coc_native_core::store::tool_output::{
 
 use super::console::{ask, Console};
 use super::parser::Parsed;
+use super::place::Place;
 use crate::chat_database;
 
 /// `EXIT_CODES` of coc's `exit-codes.ts`.
@@ -48,76 +48,30 @@ pub fn run(command: &str, parsed: &Parsed) -> u8 {
     done.unwrap_or_else(|error| console.thrown(&error))
 }
 
-/// Where the data is, and the config file that may say so.
-struct Place {
-    config_file: String,
-    data_dir: String,
+fn database_file(place: &Place) -> String {
+    join(&[&place.data_dir, "processes.db"])
 }
 
-impl Place {
-    fn of(parsed: &Parsed, console: Console) -> Result<Self, String> {
-        let text = |path: &Path| path.to_string_lossy().into_owned();
-        let failed = |error: std::io::Error| error.to_string();
-        let cwd = text(&std::env::current_dir().map_err(failed)?);
-        let home = coc_base::paths::home_dir().map(|home| text(&home)).unwrap_or_default();
-        let filled = |path: &&str| !path.is_empty();
-        let env = std::env::var("COC_DATA_DIR").ok();
-        let chosen = parsed.text("data-dir").filter(filled).or(env.as_deref().filter(filled));
-        let path = |given: &str| match given.strip_prefix('~') {
-            Some(rest) => join(&[&home, rest]),
-            None => resolve(&cwd, &[given]),
-        };
-        // A chosen data folder has its own config file.
-        let config_file =
-            join(&[&chosen.map_or_else(|| join(&[&home, ".coc"]), path), "config.yaml"]);
-        let mut place = Self { config_file, data_dir: String::new() };
-        let saved = match place.config(console)?.prop("serve").prop("dataDir") {
-            Js::Str(dir) if !dir.is_empty() => Some(dir),
-            _ => None,
-        };
-        place.data_dir = path(chosen.or(saved.as_deref()).unwrap_or("~/.coc"));
-        Ok(place)
+/// Open the chat database, made and upgraded first when that is due.
+fn open(place: &Place, console: Console) -> Result<Database, String> {
+    if place.read_again(console)?.prop("store").prop("backend") == Js::str("file") {
+        console.warning("store.backend: file is unsupported; using the SQLite process store.");
     }
-
-    /// The config file's settings; no file has none.
-    fn config(&self, console: Console) -> Result<Js, String> {
-        let file = &self.config_file;
-        if !exists(file) {
-            return Ok(Js::Undef);
-        }
-        let text = read_text(file).map_err(|error| node_error(&error, "open", Some(file), None))?;
-        let read = config_file::parse(&text, file)?;
-        if read.dropped_retired_routing {
-            console.warning(&format!("Ignoring removed OpenCode provider routing in {file}. Save routing settings to remove it from the file."));
-        }
-        Ok(read.config.unwrap_or(Js::Undef))
-    }
-
-    fn database_file(&self) -> String {
-        join(&[&self.data_dir, "processes.db"])
-    }
-
-    /// Open the chat database, made and upgraded first when that is due.
-    fn open(&self, console: Console) -> Result<Database, String> {
-        if self.config(console)?.prop("store").prop("backend") == Js::str("file") {
-            console.warning("store.backend: file is unsupported; using the SQLite process store.");
-        }
-        let database = chat_database::open_and_upgrade(Path::new(&self.database_file()));
-        let database = database.map_err(|error| match error {
-            Error::SchemaTooOld(version) => chat_database::too_old(version),
-            error => error.to_string(),
-        })?;
-        // Only what the chat list shows; it is tried again at the next start.
-        let _ = repair_injected_prompt_previews(&database);
-        Ok(database)
-    }
+    let database = chat_database::open_and_upgrade(Path::new(&database_file(place)));
+    let database = database.map_err(|error| match error {
+        Error::SchemaTooOld(version) => chat_database::too_old(version),
+        error => error.to_string(),
+    })?;
+    // Only what the chat list shows; it is tried again at the next start.
+    let _ = repair_injected_prompt_previews(&database);
+    Ok(database)
 }
 
 // ── wipe-data ───────────────────────────────────────────────────────────────
 
 fn wipe_data(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, String> {
     console.info(&format!("Data directory: {}", place.data_dir));
-    let database = place.open(console)?;
+    let database = open(place, console)?;
     let done = wipe(&database, &place.data_dir, parsed, console);
     let _ = database.close();
     Ok(done.unwrap_or_else(|error| {
@@ -234,7 +188,7 @@ impl std::fmt::Display for Compacted {
 }
 
 fn compact_db(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, String> {
-    let file = place.database_file();
+    let file = database_file(place);
     if !exists(&file) {
         console.error(&format!("No process database at {file}"));
         return Ok(CONFIG_ERROR);
@@ -254,7 +208,7 @@ fn compact_db(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, St
 
     let batch_size = parsed.text("batch-size").map_or(BATCH_SIZE, |text| parse_int(text) as i64);
     let copy = format!("{file}.vacuum-tmp");
-    let database = place.open(console)?;
+    let database = open(place, console)?;
     let done = compact(&database, batch_size.max(1), console).and_then(|()| {
         if vacuum {
             swap_in(&database, &file, &copy, console)

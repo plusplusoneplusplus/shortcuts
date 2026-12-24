@@ -44,12 +44,12 @@ function sqlOracle(store: SqliteProcessStore, raw: string, filter: SearchFilter 
     const rows = store.getDatabase().prepare(`SELECT ct.process_id, ct.turn_index, ct.role,
         snippet(conversation_search, 0, '<mark>', '</mark>', '…', 48) AS snippet,
         cs.rank, p.title AS process_title, p.prompt_preview, p.status AS process_status,
-        p.type AS process_type, p.workspace_id, p.start_time
+        p.type AS process_type, p.workspace_id, p.start_time, ct.timestamp
         ${from} ORDER BY cs.rank LIMIT ? OFFSET ?`
     ).all(...params, filter.limit ?? 50, filter.offset ?? 0) as Array<{
         process_id: string; turn_index: number; role: string; snippet: string; rank: number;
         process_title: string | null; prompt_preview: string | null; process_status: string;
-        process_type: string; workspace_id: string; start_time: string;
+        process_type: string; workspace_id: string; start_time: string; timestamp: string;
     }>;
     return {
         results: rows.map(row => ({
@@ -64,6 +64,7 @@ function sqlOracle(store: SqliteProcessStore, raw: string, filter: SearchFilter 
             processType: row.process_type,
             workspaceId: row.workspace_id,
             startTime: row.start_time,
+            timestamp: row.timestamp,
         })),
         total,
     };

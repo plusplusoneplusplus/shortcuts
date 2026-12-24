@@ -33,6 +33,7 @@ export * from './canvas-extension-host';
 export * from './canvas-extensions';
 export * from './canvas-store';
 export * from './chat-bindings';
+export * from './chat-pads';
 export * from './chat-layout';
 export * from './chat-rules';
 export * from './chat-tools';
