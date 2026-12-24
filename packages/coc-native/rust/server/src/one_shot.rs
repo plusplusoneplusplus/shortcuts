@@ -40,6 +40,8 @@ pub(crate) struct Question {
     pub mode: Option<&'static str>,
     /// Where Copilot works.
     pub folder: Option<String>,
+    /// Files for Copilot, as `session.send` takes them.
+    pub attachments: Js,
     pub limit: Duration,
 }
 
@@ -126,6 +128,7 @@ impl OneShots {
             ("mode", given(question.mode)),
             ("workingDirectory", given(question.folder.as_deref())),
             ("mcpServers", mcp_servers),
+            ("attachments", question.attachments.clone()),
             ("timeoutMs", limit.clone()),
             ("idleTimeoutMs", limit),
         ]);

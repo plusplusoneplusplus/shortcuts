@@ -3,9 +3,11 @@
 //! note. A note is a short answer about a selection in a reply, kept beside the
 //! chat (core's `chat_tools::side_notes`); without a chat the answer is not
 //! kept. The rules are those of coc's `processes/chat-sidenotes/side-note-ops.ts`
-//! and `rpc/side-notes.ts`. Node asks the model (`side-note-ask`).
+//! and `rpc/side-notes.ts`. The model is asked here (`transforms`) when this
+//! process starts the agents' tools, else by Node (`side-note-ask`).
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use coc_api::v1::{
     part, Message, Part, Role, SendMessageRequest, SendMessageResponse, SideNote, SideNoteAnchor,
@@ -31,7 +33,8 @@ use super::chat_service::resolve_with;
 use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::units;
 use crate::chat_messages::values::{date, int32, items, slice, string, text, text_of, timestamp, Read};
-use crate::rpc::slow_query;
+use crate::rpc::{slow_query, Upstream};
+use crate::transforms::{Failure, Transform, Transforms};
 
 /// UTF-16 units kept of the text on each side of a selection.
 const MAX_CONTEXT: usize = 400;
@@ -39,6 +42,12 @@ const MAX_CONTEXT: usize = 400;
 const MIN_SELECTION: usize = 2;
 /// Earlier turns a question without a chat may carry; the last ones count.
 const MAX_HISTORY: usize = 10;
+/// How long the model may take, and the model without a choice of the repo:
+/// those of coc's `core/one-shot-ai.ts`.
+const LIMIT: Duration = Duration::from_secs(60);
+const DEFAULT_MODEL: &str = "gpt-6-luna";
+/// The model has no way over Copilot's own endpoint.
+const UNSUPPORTED_MODEL: &str = "DIRECT_UNSUPPORTED_MODEL";
 const READING: &str = "Failed to read side-notes";
 const SAVING: &str = "Failed to persist side-note";
 
@@ -329,6 +338,10 @@ impl ChatReads {
 
     async fn ask_model(&self, prompt: &str, model: Option<&str>, image: Option<&str>) -> Read<String> {
         const ASKING: &str = "asking the model";
+        if let Some(transforms) = &self.transforms {
+            let answer = ask_copilot(transforms, &self.node, prompt, model, image).await;
+            return answer.map_err(|error| refuse(Code::Unknown, error));
+        }
         let body = json!({ "prompt": prompt, "model": model, "image": image });
         let asked = slow_query(&self.node, "side-note-ask", &body).await;
         let asked = asked.map_err(|error| node_query_failed(ASKING, error))?;
@@ -338,6 +351,44 @@ impl ChatReads {
             Asked::Refused { error, .. } => Err(refuse(Code::Unknown, error)),
         }
     }
+}
+
+/// Copilot's answer. A model its own endpoint does not serve, as a chat's may
+/// be, is replaced by the default one.
+async fn ask_copilot(
+    transforms: &Transforms,
+    node: &Upstream,
+    prompt: &str,
+    model: Option<&str>,
+    image: Option<&str>,
+) -> Result<String, String> {
+    let model = model.map(js_trim).filter(|model| !model.is_empty());
+    let answer = match image {
+        Some(path) => {
+            let model = model.map(str::to_owned);
+            transforms.run_with_picture(node, prompt.to_owned(), model, path, LIMIT).await
+        }
+        None => {
+            let ask = |model: &str| {
+                let (prompt, model) = (prompt.to_owned(), model.to_owned());
+                transforms.run(node, Transform { prompt, model, folder: None, limit: LIMIT })
+            };
+            let model = model.unwrap_or(DEFAULT_MODEL);
+            match ask(model).await {
+                Err(Failure::Unavailable { code: Some(code), .. })
+                    if code == UNSUPPORTED_MODEL && model != DEFAULT_MODEL =>
+                {
+                    ask(DEFAULT_MODEL).await
+                }
+                answer => answer,
+            }
+        }
+    };
+    answer.map(|answer| answer.text).map_err(|failure| match failure {
+        Failure::TimedOut => format!("Request timed out after {}ms", LIMIT.as_millis()),
+        Failure::Unavailable { error, .. } => error.unwrap_or_default(),
+        Failure::Failed { error, .. } => error,
+    })
 }
 
 /// A folder that goes with the question it was made for.

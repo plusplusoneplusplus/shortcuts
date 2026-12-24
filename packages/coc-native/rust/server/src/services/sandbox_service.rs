@@ -123,8 +123,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             reads.get(request).await
         }
     });
+    let transforms = &context.stores.transforms;
     let queue = context.stores.queue.clone().map(|queues| {
-        let reads = ChatReads::new(reads.chats.clone(), reads.node.clone());
+        let reads = ChatReads::new(reads.chats.clone(), reads.node.clone(), transforms.clone());
         Arc::new(ChatQueue { reads, queues, sends: Sends::default() })
     });
     let writes = reads.clone();
