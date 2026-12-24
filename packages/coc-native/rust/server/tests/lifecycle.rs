@@ -432,6 +432,8 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_SETTINGS", "server"),
             ("COC_STORE_OWNER_SQLITE", "server"),
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
+            ("COC_STORE_OWNER_SCHEDULES", "server"),
+            ("COC_STORE_OWNER_CANVAS_EXTENSIONS", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
@@ -547,6 +549,16 @@ fn opens_its_data_folder_without_node() {
         let (status, body) = post_json(localhost, port, &path, "{}");
         assert_eq!(status, 501, "{body}");
     }
+
+    // A wipe deletes the chats and repos, and open pages hear of it.
+    let mut page = Page::watch(port, &["schedules", "queue", "chats"]);
+    page.hears(r#""synced":true"#);
+    let deleted = ask("ServerService/WipeData", "{}")["deleted"].take();
+    assert_eq!(deleted["processes"], "1", "{deleted}");
+    assert!(deleted.get("errors").is_none(), "{deleted}");
+    page.hears(r#""topic":"schedules""#);
+    let all = ask("ProjectService/ListRepos", r#"{"all":true}"#);
+    assert!(!all.to_string().contains(folder.to_str().unwrap()), "{all}");
 }
 
 #[test]

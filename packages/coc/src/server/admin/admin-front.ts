@@ -70,7 +70,7 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
                 admin.broadcast({ type: 'data-imported', timestamp: Date.now(), mode });
                 return { queueError };
             },
-            /** Before the front deletes all data for good: close the canvases. The queue stays, as in `AdminDataOps.wipe`. */
+            /** Before the front deletes all data for good, unless it runs the canvases itself: close them. The queue stays, as in `AdminDataOps.wipe`. */
             'wipe-begin': async () => {
                 hold(await importSteps.closeCanvases());
                 return {};

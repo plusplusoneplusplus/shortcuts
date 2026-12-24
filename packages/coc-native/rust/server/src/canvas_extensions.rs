@@ -189,6 +189,15 @@ struct Inner {
     deleting: tokio::sync::Mutex<()>,
 }
 
+/// Keeps canvases closed while all data is wiped.
+pub struct WipeHold(CanvasExtensions);
+
+impl Drop for WipeHold {
+    fn drop(&mut self) {
+        self.0.wiped();
+    }
+}
+
 /// The canvas extensions this process runs.
 #[derive(Clone)]
 pub struct CanvasExtensions(Arc<Inner>);
@@ -204,6 +213,13 @@ impl CanvasExtensions {
             queues: Mutex::default(),
             deleting: tokio::sync::Mutex::default(),
         }))
+    }
+
+    /// Closes every canvas and deletes what the extensions kept, for a wipe of
+    /// all data. None opens until the answer is dropped.
+    pub async fn hold_for_wipe(&self) -> Result<WipeHold, String> {
+        self.prepare_wipe().await.map_err(|error| error.shown())?;
+        Ok(WipeHold(self.clone()))
     }
 
     /// The Node server that answers what the extensions ask.
