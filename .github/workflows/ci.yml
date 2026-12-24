@@ -976,20 +976,21 @@ jobs:
           name: server-build
       - name: Unpack the server build output
         run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      # coc-server comes from coc-native-linux, which built it from the same
+      # commit; compiling another copy here took 3 to 5 minutes.
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-      - name: Compile the coc-server Rust front
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+          executables: 'coc-server.*'
       - name: Run the conformance suite with everything in Rust
         working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
           COC_CONFORMANCE_OWNERS: all
-        run: npx vitest run test/conformance
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
@@ -1032,21 +1033,17 @@ jobs:
 
       # The Rust front (packages/coc-native/rust/server): coc-server spawns the
       # built `coc serve` above and proxies to it, and the Connect conformance
-      # suite runs through it. A debug build is enough and needs no cache: the
-      # crate's dependencies are tokio and hyper only.
-      - uses: dtolnay/rust-toolchain@master
-        if: runner.os == 'Linux'
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-      - name: Compile the coc-server Rust front
-        if: runner.os == 'Linux'
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+      # suite runs through it. The coc-server is the one coc-native-linux built
+      # from the same commit; compiling another copy here took 4 to 5 minutes.
       - name: Run the conformance suite through the Rust front
         if: runner.os == 'Linux'
         working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
-        run: npx vitest run test/conformance
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance
       # Windows paths (drives, UNC, backslashes, junctions) are where the Rust
       # and Node answers could differ, so compare them there too, with the
       # coc-server the coc-native job built.

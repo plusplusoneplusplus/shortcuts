@@ -139,7 +139,7 @@ mod tests {
         assert_eq!(marked("one two", "\"two\" \"one\"", 8), "<one> <two>");
         assert_eq!(marked("red fox, fox red", "\"fox red\"", 8), "red fox, <fox red>");
         assert_eq!(marked("diagnostic diagnose", "\"diagnos\"*", 8), "<diagnostic> <diagnose>");
-        assert_eq!(marked("node.javascript", "\"node.js\"*", 8), "<node.javascript>");
+        assert_eq!(marked("node.jsx", "\"node.js\"*", 8), "<node.jsx>");
     }
 
     #[test]

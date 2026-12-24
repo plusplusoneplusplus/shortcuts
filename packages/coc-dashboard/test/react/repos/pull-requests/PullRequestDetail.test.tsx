@@ -9,7 +9,15 @@ vi.unmock('../../../../src/react/api/pullRequests');
 
 const panelOwner = vi.hoisted(() => ({ destination: undefined as string | undefined, workspace: undefined as string | undefined }));
 
+const reviewTesting = vi.hoisted(() => ({ on: false }));
+vi.mock('../../../../src/react/features/pull-requests/PrReviewButton', () => ({
+    PrReviewButton: ({ baseSha, headSha, onStarted }: any) => (
+        <button data-testid="pr-review-button" onClick={onStarted}>{`${baseSha}...${headSha}`}</button>
+    ),
+}));
+
 vi.mock('../../../../src/react/utils/config', () => ({
+    isReviewTestingEnabled: () => reviewTesting.on,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
@@ -286,6 +294,7 @@ async function renderDetail(props: Partial<any> = {}) {
 beforeEach(() => {
     vi.resetModules();
     vi.resetAllMocks();
+    reviewTesting.on = false;
     prefsMocks.getWorkspacePreferences.mockResolvedValue({});
     prefsMocks.patchWorkspacePreferences.mockResolvedValue(undefined);
     mockDispatch.mockReset();
@@ -448,16 +457,39 @@ describe('hero metadata', () => {
         expect(screen.queryByTestId('pr-merge-when-ready')).not.toBeInTheDocument();
         expect(screen.queryByTestId('pr-request-changes')).not.toBeInTheDocument();
         // Secondary actions stay hidden until the menu opens.
-        for (const id of ['pr-run-ai-pass', 'pr-copy-summary', 'pr-refresh']) {
+        for (const id of ['pr-copy-summary', 'pr-refresh']) {
             expect(screen.queryByTestId(id)).not.toBeInTheDocument();
         }
         fireEvent.click(screen.getByTestId('pr-more-actions'));
-        for (const id of ['pr-run-ai-pass', 'pr-copy-summary', 'pr-refresh']) {
+        for (const id of ['pr-copy-summary', 'pr-refresh']) {
             expect(screen.getByTestId(id)).toBeInTheDocument();
         }
         // Outside click closes the menu.
         fireEvent.mouseDown(document.body);
         expect(screen.queryByTestId('pr-more-menu')).not.toBeInTheDocument();
+    });
+
+    it('has a Review button only when AI review is on', async () => {
+        mockFetchDetail(makePr({ baseSha: 'aaa', headSha: 'bbb' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
+        expect(screen.queryByTestId('pr-review-button')).not.toBeInTheDocument();
+    });
+
+    it('shows a started review in the chat of the pull request, also when that chat is open', async () => {
+        reviewTesting.on = true;
+        mockFetchDetail(makePr({ baseSha: 'aaa', headSha: 'bbb' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-review-button')).toHaveTextContent('aaa...bbb'));
+        const chatReads = () => vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/ListPullRequestChats')).length;
+
+        await act(async () => { fireEvent.click(screen.getByTestId('pr-review-button')); });
+        await waitFor(() => expect(screen.getByTestId('pr-chat-panel')).toBeInTheDocument());
+        const before = chatReads();
+
+        await act(async () => { fireEvent.click(screen.getByTestId('pr-review-button')); });
+        expect(screen.getByTestId('pr-chat-panel')).toBeInTheDocument();
+        await waitFor(() => expect(chatReads()).toBe(before + 1));
     });
 
     it('hides the grouped-threads sidebar when there are no threads', async () => {

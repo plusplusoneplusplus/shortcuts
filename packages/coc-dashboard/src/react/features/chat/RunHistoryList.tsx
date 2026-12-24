@@ -133,6 +133,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                             </span>
                                             {run.summary && <span data-testid={`run-summary-${run.id}`}>{run.summary}</span>}
                                         </span>
+                                        {run.error && <span className="block mt-0.5 text-[#cf222e] dark:text-red-400" data-testid={`run-error-${run.id}`}>{run.error}</span>}
                                     </span>
                                     <span className="text-right font-mono text-[11px] text-[#656d76] dark:text-[#848484] flex-shrink-0 mt-[2px] tabular-nums">
                                         {run.durationMs != null ? formatDuration(run.durationMs) : '—'}

@@ -1,8 +1,9 @@
 //! What a chat turn asks about the agents' tools when no Node server runs
 //! ([`crate::own_answers`]): the entry of its model, which Claude Code to
-//! start, which version runs in WSL, and whether a provider is there. Node's
-//! words for them are in coc's `server/executors/front-turns.ts` and
-//! `server/queue/front-queue.ts`.
+//! start, which version runs in WSL, whether a provider is there, and how
+//! Copilot is asked for a small answer. Node's words for them are in coc's
+//! `server/executors/front-turns.ts`, `server/queue/front-queue.ts` and
+//! `server/agent-providers/front-agent-providers.ts`.
 //!
 //! A tool is looked for on every question, so one installed meanwhile is found.
 //! On purpose unlike Node:
@@ -136,6 +137,23 @@ impl OwnProviders {
             None
         };
         Ok(json!({ "unavailable": why }))
+    }
+
+    /// `copilot-transform`: over Copilot's own endpoint, or with its CLI, which
+    /// a question with `cli` always needs.
+    pub fn copilot_transform(&self, body: &Value) -> Result<Value, String> {
+        let way = self.setting("copilot", "transformTransport")?;
+        match &way {
+            Js::Str(way) if way == "direct" && body["cli"] != true => {
+                return Ok(json!({ "transport": "direct" }));
+            }
+            Js::Undef => {}
+            Js::Str(way) if way == "sdk" || way == "direct" => {}
+            _ => return Err(format!("unknown copilot.transformTransport: {}", way.js_string())),
+        }
+        let launch = self.launch("copilot")?;
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(json!({ "transport": "sdk", "launch": launch }))
     }
 
     /// The answer of `provider`'s model, outside any chat and with no tools of
@@ -452,6 +470,23 @@ mod tests {
         ] {
             let version = if inside { json!({ "version": CLAUDE_VERSION }) } else { json!({}) };
             assert_eq!(providers.wsl_agent(&asked(folder)).await, version, "{folder}");
+        }
+    }
+
+    #[test]
+    fn asks_copilot_the_way_the_settings_say() {
+        let dir = tempfile::tempdir().unwrap();
+        let ask = |config: &str, cli: bool| {
+            providers(dir.path(), config).copilot_transform(&json!({ "cli": cli }))
+        };
+        let sdk = "copilot:\n  transformTransport: sdk\n";
+        assert_eq!(ask("{}\n", false), Ok(json!({ "transport": "direct" })));
+        for (config, cli) in [("{}\n", true), (sdk, false)] {
+            let answer = ask(config, cli).unwrap();
+            assert_eq!(answer["transport"], "sdk");
+            // A computer without the CLI has the reason instead.
+            let launch: Launch = serde_json::from_value(answer["launch"].clone()).unwrap();
+            assert_ne!(launch.command.is_empty(), launch.error.is_none());
         }
     }
 

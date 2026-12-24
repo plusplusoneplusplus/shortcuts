@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { RunLocationKind, SandboxChatSchema, SandboxSchema, SandboxState, SandboxThreadReportState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
-import { sandboxChatJson, sandboxChatMessage, sandboxJson, sandboxMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
+import { sandboxChatJson, sandboxChatMessage, sandboxJson, sandboxListMessage, sandboxMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 describe('sandbox thread messages', () => {
+    it('omits origin instructions from list rows but keeps them on one-sandbox reads', () => {
+        const sandbox = {
+            id: 'sb1', title: 'Fix it', status: 'ready' as const, workspaceId: 'sandbox-sb1', rootPath: '/sb/sb1', branch: 'coc/fix',
+            repos: [], createdAt: '2026-12-13T10:00:00.000Z', updatedAt: '2026-12-13T10:00:00.000Z', chats: [],
+            origin: { server: 'srv-a', project: 'p1', instructions: 'Keep PRs small.' },
+        };
+        const roundTrip = (message: ReturnType<typeof sandboxMessage>) => sandboxJson(fromBinary(SandboxSchema, toBinary(SandboxSchema, message)));
+        expect(roundTrip(sandboxListMessage(sandbox)).origin).toEqual({ server: 'srv-a', project: 'p1' });
+        expect(roundTrip(sandboxMessage(sandbox)).origin).toEqual(sandbox.origin);
+    });
+
     it('carries the limit provider and retry time across a connected server, tolerating an older host', () => {
         const chat = { processId: 'p', status: 'failed', usageLimitRetryAt: '2026-12-21T09:07:00.000Z', usageLimitProvider: 'claude' };
         expect(sandboxChatJson(fromBinary(SandboxChatSchema, toBinary(SandboxChatSchema, sandboxChatMessage(chat))))).toEqual(chat);

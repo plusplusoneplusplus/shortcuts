@@ -49,8 +49,6 @@ export interface ServerFixture {
     slackApiUrl: string | undefined;
     /** A mock Telegram's address, to use instead of Telegram. */
     telegramMockAddress: string | undefined;
-    /** Override coc-server ownership switches for this test. */
-    switches: Record<string, string>;
 }
 
 /**
@@ -118,10 +116,16 @@ export async function patchApiResponses(page: Page): Promise<void> {
     });
 }
 
-export const test = base.extend<ServerFixture & { _context: ServerContext }>({
+export const test = base.extend<ServerFixture & { _context: ServerContext }, {
+    /**
+     * Owners that differ from coc-server's defaults, by switch. A process reads the
+     * switches once, so this holds for a whole file: `test.use` at its top level.
+     */
+    switches: Record<string, string>;
+}>({
+    switches: [{}, { option: true, scope: 'worker' }],
     slackApiUrl: [undefined, { option: true }],
     telegramMockAddress: [undefined, { option: true }],
-    switches: [{}, { option: true }],
 
     _context: async ({ slackApiUrl, telegramMockAddress, switches }, use) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-'));

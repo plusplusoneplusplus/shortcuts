@@ -282,7 +282,7 @@ async fn fires_wait_their_turn_and_node_hears_when_each_is_over() {
     let task = server.tasks().remove(1);
     server.end(&task, "cancelTask", json!([task["id"]])).await;
     server.until("the last", || server.settled().len() == 4).await;
-    assert_eq!(server.told().last().unwrap(), "schedule-run-complete failed Task cancelled");
+    assert_eq!(server.told().last().unwrap(), "schedule-run-complete cancelled");
 }
 
 #[tokio::test]
@@ -329,6 +329,39 @@ async fn a_failure_stops_a_schedule_that_asks_for_it() {
     assert_eq!(entry.get("status").and_then(Json::as_str), Some("stopped"));
     let changed = json!({ "workspaceId": "ws", "scheduleId": id });
     assert_eq!(server.asked("event/schedule-changed"), [changed]);
+}
+
+#[tokio::test]
+async fn a_script_timeout_fails_the_run_and_stops_its_schedule() {
+    let server = start(answers(), now_ms).await;
+    let id = server.schedule(json!({ "onFailure": "stop", "targetType": "script" })).await;
+    server.fire(&id, "hand", json!({ "trigger": "manual" })).await;
+    server.until("the task", || !server.tasks().is_empty()).await;
+    let task = server.tasks().remove(0);
+    server.end(&task, "markFailed", json!([task["id"], "Timed out after 60 s"])).await;
+    server.until("the end", || server.settled() == ["hand"]).await;
+    let run = server.runs(&id).remove(0);
+    assert_eq!(
+        (run.status.as_str(), run.error.as_deref()),
+        ("failed", Some("Timed out after 60 s"))
+    );
+    let entry = server.files().get(&id, now_ms()).unwrap().unwrap();
+    assert_eq!(entry.get("status").and_then(Json::as_str), Some("stopped"));
+}
+
+#[tokio::test]
+async fn cancelling_a_run_does_not_stop_its_schedule() {
+    let server = start(answers(), now_ms).await;
+    let id = server.schedule(json!({ "onFailure": "stop", "targetType": "script" })).await;
+    server.fire(&id, "hand", json!({ "trigger": "manual" })).await;
+    server.until("the task", || !server.tasks().is_empty()).await;
+    let task = server.tasks().remove(0);
+    server.end(&task, "cancelTask", json!([task["id"]])).await;
+    server.until("the end", || server.settled() == ["hand"]).await;
+    let run = server.runs(&id).remove(0);
+    assert_eq!((run.status.as_str(), run.error), ("cancelled", None));
+    let entry = server.files().get(&id, now_ms()).unwrap().unwrap();
+    assert_eq!(entry.get("status").and_then(Json::as_str), Some("active"));
 }
 
 #[tokio::test]

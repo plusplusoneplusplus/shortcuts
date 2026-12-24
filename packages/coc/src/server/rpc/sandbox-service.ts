@@ -4,7 +4,7 @@ import { createCocClient, SandboxService, SandboxState, type SandboxThread } fro
 import type { SandboxChat, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
-    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
+    sandboxListMessage, sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
 } from '../sandboxes/sandbox-messages';
 import type { FrontRegistration } from '../front-events';
 import { answerRequests } from '@plusplusoneplusplus/coc-native';
@@ -91,7 +91,7 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
 
     return {
         listSandboxes: req => run(async () => req.origin
-            ? { sandboxes: (await hosting().list(req.origin)).map(sandboxMessage) }
+            ? { sandboxes: (await hosting().list(req.origin)).map(sandboxListMessage) }
             : { sandboxes: (await host().overview()).map(sandboxOverviewMessage) }),
 
         getSandboxCapacity: () => run(async () => capacityMessage(await host().status())),

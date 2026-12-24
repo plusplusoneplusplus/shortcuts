@@ -188,6 +188,8 @@ export interface RuntimeDashboardConfig {
     linkedPullRequestsEnabled?: boolean;
     /** Moving threads to another computer (`features.moveThreads`), default off. */
     moveThreadsEnabled?: boolean;
+    /** AI reviews on pull requests (`features.reviewTesting`), default off. */
+    reviewTestingEnabled?: boolean;
     effortLevelsEnabled: boolean;
     /** Ask-mode dangerous shell command approval gate (feature flag, default off). */
     dangerousCommandGuardEnabled: boolean;
