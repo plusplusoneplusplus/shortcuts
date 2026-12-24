@@ -416,6 +416,7 @@ fn chat_fact(process: &Js) -> Js {
         ("endTime", date("endTime")),
         ("pendingAskUser", pending),
         ("decisions", decisions),
+        ("pendingMessages", process.prop("pendingMessages")),
         (
             "metadata",
             Js::obj(vec![
