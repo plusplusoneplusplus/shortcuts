@@ -258,14 +258,30 @@ impl ChatDelivery {
     /// and answer how its turn ended. An error leaves open how far it got:
     /// send it again.
     pub async fn send(&self, node: &Upstream, message: &Message<'_>) -> Result<Outcome, String> {
+        self.send_then(node, message, || {}).await
+    }
+
+    /// [`ChatDelivery::send`], calling `handed_over` once the chat has the
+    /// message (queued, waiting or already over) and before its turn is awaited.
+    pub async fn send_then(
+        &self,
+        node: &Upstream,
+        message: &Message<'_>,
+        handed_over: impl FnOnce(),
+    ) -> Result<Outcome, String> {
         // Before the first look, so that no end is missed.
         let mut ended = self.queues.listen();
         let receipt = message.note.receipt;
         if let Err(refused) = self.store(node, message).await? {
             return Ok(Outcome::Failed(refused));
         }
+        let mut handed_over = Some(handed_over);
         loop {
-            match self.admit(node, message).await? {
+            let place = self.admit(node, message).await?;
+            if let Some(handed_over) = handed_over.take() {
+                handed_over();
+            }
+            match place {
                 Place::NoChat => return Ok(Outcome::Failed(no_chat(message.chat))),
                 Place::Over(outcome) => return Ok(outcome),
                 Place::Waits(_) | Place::Queued => {}

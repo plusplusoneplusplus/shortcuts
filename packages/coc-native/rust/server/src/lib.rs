@@ -114,6 +114,7 @@ pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
 pub mod thread_results;
+pub mod timer_lane;
 pub mod tool_scripts;
 pub mod transforms;
 pub mod turn_end;

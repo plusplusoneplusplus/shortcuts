@@ -169,6 +169,39 @@ async fn a_due_cron_sends_its_message_and_waits_for_the_turn() {
     assert_eq!(server.told(), ["cron-tick late"]);
 }
 
+/// Node's queries for the timers' messages, as `kind id`, in the order Node got them.
+fn fired(server: &Server) -> Vec<String> {
+    let mut got = server.got.lock().unwrap();
+    got.extend(server.front.node_got());
+    got.iter()
+        .filter_map(|(path, body)| {
+            let kind =
+                ["cron-fire", "wakeup-fire"].into_iter().find(|kind| path.ends_with(kind))?;
+            let body: Value = serde_json::from_str(body).unwrap();
+            Some(format!("{kind} {}", body["id"].as_str().unwrap()))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn timers_due_at_the_start_send_their_messages_earliest_due_first() {
+    // Written in another order than they are due, crons and wake-ups mixed.
+    let server = start(answers(), |database| {
+        cron::insert_cron(database, &cron("c3", -MINUTE)).unwrap();
+        cron::insert_wakeup(database, &wakeup("w2", -3.0 * MINUTE)).unwrap();
+        cron::insert_cron(database, &cron("c5", -0.1 * MINUTE)).unwrap();
+        cron::insert_cron(database, &cron("c1", -9.0 * MINUTE)).unwrap();
+        cron::insert_wakeup(database, &wakeup("w4", -0.5 * MINUTE)).unwrap();
+        cron::insert_cron(database, &cron("later", 30.0 * MINUTE)).unwrap();
+    })
+    .await;
+    server.until("five messages", || fired(&server).len() == 5).await;
+    assert_eq!(
+        fired(&server),
+        ["cron-fire c1", "wakeup-fire w2", "cron-fire c3", "wakeup-fire w4", "cron-fire c5"]
+    );
+}
+
 #[tokio::test]
 async fn a_cron_that_keeps_failing_pauses_itself() {
     let failing = NodeAnswer::reply(|_| {
