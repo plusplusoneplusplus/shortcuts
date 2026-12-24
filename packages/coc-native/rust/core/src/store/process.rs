@@ -301,7 +301,8 @@ pub fn get_pending_ask_user_counts(
 /// newest), extended by one user turn when the page would otherwise start
 /// with its answer. `None` for a missing process or another workspace's.
 /// `light` leaves out the process's stored result and full prompt (NULL), which
-/// can be megabytes and which chat views never show.
+/// can be megabytes and which chat views never show. Soft-deleted turns are
+/// not part of the history: no page, count or `has_more` tells of them.
 pub fn get_process_history(
     database: &Database,
     id: &str,
@@ -322,7 +323,10 @@ pub fn get_process_history(
             return Ok(None);
         }
         let total_turns = database
-            .prepare("SELECT COUNT(*) AS total FROM conversation_turns WHERE process_id = ?")
+            .prepare(
+                "SELECT COUNT(*) AS total FROM conversation_turns \
+                 WHERE process_id = ? AND deleted_at IS NULL",
+            )
             .get(&positional(vec![text(id)]))?
             .and_then(|row| integer(&row, "total"))
             .unwrap_or(0);
@@ -337,7 +341,8 @@ pub fn get_process_history(
         values.push(Value::Integer(limit + 1));
         let mut rows = database
             .prepare(format!(
-                "SELECT * FROM conversation_turns WHERE process_id = ?{cursor} ORDER BY turn_index DESC LIMIT ?"
+                "SELECT * FROM conversation_turns WHERE process_id = ? AND deleted_at IS NULL{cursor} \
+                 ORDER BY turn_index DESC LIMIT ?"
             ))
             .all(&positional(values))?;
         let page_size = usize::try_from(limit).unwrap_or(0);
@@ -353,7 +358,10 @@ pub fn get_process_history(
         let rows = tool_output::unpack_turn_rows(rows);
         let has_more = match rows.first().and_then(|row| integer(row, "turn_index")) {
             Some(oldest) => database
-                .prepare("SELECT 1 FROM conversation_turns WHERE process_id = ? AND turn_index < ? LIMIT 1")
+                .prepare(
+                    "SELECT 1 FROM conversation_turns \
+                     WHERE process_id = ? AND turn_index < ? AND deleted_at IS NULL LIMIT 1",
+                )
                 .get(&positional(vec![text(id), Value::Integer(oldest)]))?
                 .is_some(),
             None => false,

@@ -1,0 +1,480 @@
+//! Carries plans of linked pull requests forward (core's `linked_prs`) with the
+//! threads, sandboxes and sign-ins of this server. Only while the switch
+//! `features.linkedPullRequests` is on, and only where this process owns all of
+//! them: see [`LinkedPlans`].
+//!
+//! While a part's commits move, no turn may start in its checkout. Whoever
+//! gives a chat a message takes the chat's lock first ([`ChatDelivery::locks`]),
+//! so the move holds the locks of the sandbox's chats and then looks once more
+//! that none of them works.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use coc_native_core::dreams::now_millis;
+use coc_native_core::linked_prs::moves::{self, Move, Moved};
+use coc_native_core::linked_prs::plans::{Plan, PlanPart, Plans};
+use coc_native_core::linked_prs::runner::{
+    advance, Host, PullRequestState, Sandbox, SeenPullRequest, Thread,
+};
+use coc_native_core::linked_prs::Checks;
+use coc_native_core::processes::waiting_message::{Kind, Note};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::queue::has_open_task;
+use futures_util::future::join_all;
+use serde_json::{json, Value};
+use tokio::sync::OwnedMutexGuard;
+use uuid::Uuid;
+
+use super::sandbox_first_chats::reason;
+use super::sandbox_messages::{items, text};
+use super::sandbox_reads::{rule, Reads};
+use super::sandbox_service::{blocking, chat_facts};
+use super::sandbox_thread_asks::ThreadStarts;
+use super::sandbox_threads::LOCAL;
+use super::sandbox_writes::{detached, status_is};
+use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::{ChatDelivery, Message};
+use crate::live_config::LiveConfig;
+use crate::rpc::Upstream;
+use crate::sandboxes::{RepoPullRequests, Sandboxes};
+
+const SWITCH: &str = "linkedPullRequests";
+/// How long between two looks at the plans.
+pub const EVERY: Duration = Duration::from_secs(30);
+/// How often in a row a plan is looked at while each look finds more to do.
+const LOOKS: usize = 5;
+/// When the checks of a pull request's tip were first seen passed, by its URL.
+type Passed = Arc<Mutex<HashMap<String, (String, Instant)>>>;
+
+#[derive(Clone)]
+pub struct LinkedPlans {
+    pub chats: ChatDatabase,
+    pub sandboxes: Sandboxes,
+    pub starts: ThreadStarts,
+    pub delivery: ChatDelivery,
+    pub settings: LiveConfig,
+    /// [`EVERY`], but in tests.
+    pub every: Duration,
+}
+
+impl LinkedPlans {
+    /// Looks at the plans now and then. Node must be up.
+    pub async fn start(self, node: Upstream) {
+        let mut reads = Reads::new(self.chats.clone(), node, Some(self.sandboxes.clone()));
+        reads.prepared = Some(self.starts.prepared());
+        reads.starts = Some(self.starts.clone());
+        let passed = Passed::default();
+        // What went wrong last time, so that it is logged once.
+        let mut known = Vec::new();
+        loop {
+            // Node opens the sandboxes when it starts.
+            if self.settings.feature(SWITCH) && self.sandboxes.opened().is_some() {
+                let errors = self.look(&reads, &passed).await;
+                for error in errors.iter().filter(|error| !known.contains(*error)) {
+                    eprintln!("[coc-server] linked pull requests: {error}");
+                }
+                known = errors;
+            }
+            tokio::time::sleep(self.every).await;
+        }
+    }
+
+    /// One look at every plan; what failed.
+    async fn look(&self, reads: &Reads, passed: &Passed) -> Vec<String> {
+        let plans = match self.plans() {
+            Ok(plans) => plans,
+            Err(error) => return vec![error],
+        };
+        let read = plans.clone();
+        let found = blocking(move || {
+            let mut found = Vec::new();
+            for project in read.projects()? {
+                found.extend(read.list(&project)?.into_iter().map(|plan| (project.clone(), plan)));
+            }
+            Ok(found)
+        });
+        let found = match found.await {
+            Ok(found) => found,
+            Err(error) => return vec![error],
+        };
+        let open = found.into_iter().filter(|(_, plan)| plan.parts.iter().any(|part| !part.merged));
+        let carried = open.map(|(project, plan)| {
+            let host = ServerHost {
+                reads: reads.clone(),
+                delivery: self.delivery.clone(),
+                plans: plans.clone(),
+                passed: Arc::clone(passed),
+                every: self.every,
+                project,
+                id: plan.id.clone(),
+                repo_url: plan.repo_url.clone(),
+            };
+            async move {
+                let title = plan.title.clone();
+                let errors = host.carry(plan).await.unwrap_or_else(|error| vec![error]);
+                errors.into_iter().map(move |error| format!("{title}: {error}")).collect::<Vec<_>>()
+            }
+        });
+        join_all(carried).await.concat()
+    }
+
+    fn plans(&self) -> Result<Plans, String> {
+        Plans::new(self.chats.get().ok_or("the chat database is not open yet")?)
+    }
+}
+
+/// This server for the plan `id` of `project`.
+struct ServerHost {
+    reads: Reads,
+    delivery: ChatDelivery,
+    plans: Plans,
+    passed: Passed,
+    every: Duration,
+    project: String,
+    id: String,
+    repo_url: String,
+}
+
+impl ServerHost {
+    async fn carry(&self, mut plan: Plan) -> Result<Vec<String>, String> {
+        for _ in 1..LOOKS {
+            let pass = advance(plan, self).await?;
+            if !pass.acted || !pass.errors.is_empty() {
+                return Ok(pass.errors);
+            }
+            let Some(now) = self.stored().await? else { return Ok(vec![]) };
+            plan = now;
+        }
+        advance(plan, self).await.map(|pass| pass.errors)
+    }
+
+    async fn stored(&self) -> Result<Option<Plan>, String> {
+        let (plans, project, id) = (self.plans.clone(), self.project.clone(), self.id.clone());
+        blocking(move || plans.get(&project, &id)).await
+    }
+
+    async fn pull_requests(&self) -> Result<RepoPullRequests, String> {
+        let (_, host) = self.reads.engine().map_err(reason)?;
+        host.pull_requests(&self.repo_url).await
+    }
+
+    /// The newest pull request from `branch`, an open one first.
+    async fn pull_request(&self, branch: &str) -> Result<Option<SeenPullRequest>, String> {
+        let provider = self.pull_requests().await?;
+        for status in ["open", "closed"] {
+            let wanted = json!({ "status": status, "sourceBranch": branch, "top": 1 });
+            let found = provider.call("listPullRequests", vec![wanted]).await?;
+            let Some(number) = found.get(0).map(|found| found["number"].clone()) else { continue };
+            // Only this one says whether it can merge.
+            let read = provider.call("getPullRequest", vec![number.clone()]).await?;
+            let head = read["headSha"].as_str().unwrap_or_default();
+            let mut seen = seen(&read)?;
+            if seen.state == PullRequestState::Open {
+                let checks = provider.call("getChecks", vec![number, json!(head)]).await?;
+                let mut passed = self.passed.lock().unwrap_or_else(PoisonError::into_inner);
+                seen.checks = settled(&mut passed, &seen, checks_of(&checks), self.every);
+                // It waits for a review or another rule of the repo.
+                if seen.checks == Checks::Passed && read["mergeability"]["state"] == "blocked" {
+                    seen.checks = Checks::Pending;
+                }
+            }
+            return Ok(Some(seen));
+        }
+        Ok(None)
+    }
+
+    /// The thread's link and its sandbox, brought back if it was put aside.
+    async fn ready(&self, thread: &str) -> Result<(Js, Js), String> {
+        let link = self.reads.thread(&self.project, thread).await.map_err(reason)?;
+        let id = text(&link.prop("sandboxId"));
+        let mut record = self.reads.record(&id).await.map_err(reason)?;
+        if status_is(&record, "parked") {
+            record = self.reads.change("restore", &id, vec![]).await.map_err(reason)?;
+        }
+        if !status_is(&record, "ready") {
+            return Err("its sandbox is not ready".into());
+        }
+        Ok((link, record))
+    }
+
+    /// Holds the chats of the sandbox `workspace` still: no turn starts in it
+    /// until the locks are dropped. An error when one works already.
+    async fn hold(&self, workspace: Js) -> Result<Vec<OwnedMutexGuard<()>>, String> {
+        let database = self.reads.store().map_err(reason)?.database;
+        let (chats, of) = (database.clone(), workspace.clone());
+        let mut ids = blocking(move || {
+            let chats = chat_facts(&chats, &of)?;
+            Ok(items(&chats).iter().map(|chat| text(&chat.prop("id"))).collect::<Vec<_>>())
+        })
+        .await?;
+        ids.sort();
+        let locks = self.delivery.locks();
+        let mut held = Vec::new();
+        for id in &ids {
+            held.push(locks.hold(id).await.0);
+        }
+        if blocking(move || works(&database, &workspace)).await? {
+            return Err("its thread has just started to work".into());
+        }
+        Ok(held)
+    }
+}
+
+impl Host for ServerHost {
+    async fn look(&self, thread: &str) -> Result<Thread, String> {
+        let link = self.reads.thread(&self.project, thread).await.map_err(reason)?;
+        if link == Js::Undef {
+            return Ok(Thread::Missing);
+        }
+        let failed = |why: &Js, otherwise: &str| {
+            let why = text(why);
+            Ok(Thread::Failed(if why.is_empty() { otherwise.to_owned() } else { why }))
+        };
+        match text(&link.prop("state")).as_str() {
+            "preparing" => return Ok(Thread::Preparing),
+            "started" => {}
+            _ => return failed(&link.prop("error"), "Its thread could not start."),
+        }
+        let record = self.reads.record(&text(&link.prop("sandboxId"))).await.map_err(reason)?;
+        let branch = text(&record.prop("branch"));
+        let repos = record.prop("repos");
+        // Its own repo is checked out first.
+        let Some(repo) = items(&repos).first().filter(|_| !branch.is_empty()) else {
+            return failed(&record.prop("error"), "Its sandbox is gone.");
+        };
+        let pull_request = self.pull_request(&branch).await?;
+        let merged =
+            pull_request.as_ref().is_some_and(|pr| pr.state == PullRequestState::Merged);
+        // A sandbox may be closed as soon as its pull request has merged.
+        if !merged && !status_is(&record, "ready") && !status_is(&record, "parked") {
+            return failed(&record.prop("error"), "Its sandbox was closed.");
+        }
+        let database = self.reads.store().map_err(reason)?.database;
+        let (workspace, first) = (record.prop("workspaceId"), text(&link.prop("processId")));
+        let busy = blocking(move || {
+            let open = has_open_task(&database, &first).map_err(|error| error.to_string())?;
+            Ok(open || works(&database, &workspace)?)
+        });
+        Ok(Thread::Ready(Sandbox {
+            busy: busy.await?,
+            branch,
+            base: text(&repo.prop("baseSha")),
+            pull_request,
+        }))
+    }
+
+    async fn change(
+        &self,
+        part: &str,
+        change: impl FnOnce(&mut PlanPart) + Send + 'static,
+    ) -> Result<(), String> {
+        let (plans, part) = (self.plans.clone(), part.to_owned());
+        let (project, id) = (self.project.clone(), self.id.clone());
+        blocking(move || plans.change_part(&project, &id, &part, now_millis(), change)).await
+    }
+
+    fn new_thread_id(&self) -> String {
+        super::sandbox_thread_starts::new_id()
+    }
+
+    async fn start(&self, part: &PlanPart, thread: &str, from: &str) -> Result<(), String> {
+        let request = Js::obj(vec![
+            ("content", Js::Str(first_message(part, from))),
+            ("title", Js::str(&part.title)),
+            ("serverId", Js::str(LOCAL)),
+            (
+                "mainRepo",
+                Js::obj(vec![("url", Js::str(&self.repo_url)), ("baseRef", Js::str(from))]),
+            ),
+        ]);
+        let (reads, project) = (self.reads.clone(), self.project.clone());
+        let thread = thread.to_owned();
+        let started = detached(async move { reads.start(&project, thread, request).await });
+        started.await.map(drop).map_err(reason)
+    }
+
+    async fn tell(&self, thread: &str, message: String) -> Result<(), String> {
+        let (link, _) = self.ready(thread).await?;
+        let (chat, receipt) = (text(&link.prop("processId")), Uuid::new_v4().to_string());
+        let kind = Kind::Chat { mode: None, effort: None };
+        let note =
+            Note { receipt: &receipt, text: &message, model: None, source: Js::Undef, kind };
+        let message = Message { chat: &chat, note, name: None };
+        self.delivery.accept(&self.reads.node, &message).await?
+    }
+
+    async fn retarget(&self, url: &str, to: &str) -> Result<(), String> {
+        let change = json!({ "targetBranch": to });
+        let provider = self.pull_requests().await?;
+        provider.call("updatePullRequest", vec![number_of(url)?, change]).await.map(drop)
+    }
+
+    async fn move_commits(
+        &self,
+        thread: &str,
+        onto: &str,
+        own_from: &str,
+    ) -> Result<Moved, String> {
+        let (_, record) = self.ready(thread).await?;
+        let repos = record.prop("repos");
+        let cwd = text(&items(&repos).first().ok_or("its sandbox has no repo")?.prop("path"));
+        let branch = text(&record.prop("branch"));
+        let (_, host) = self.reads.engine().map_err(reason)?;
+        let _held = self.hold(record.prop("workspaceId")).await?;
+        let part =
+            Move { cwd: &cwd, repo_url: &self.repo_url, branch: &branch, onto, own_from };
+        moves::move_commits(part, &host).await.map_err(|error| error.message)
+    }
+
+    async fn merge(&self, url: &str, head: &str) -> Result<(), String> {
+        let how = json!({ "mergeMethod": "squash", "expectedHeadSha": head });
+        let provider = self.pull_requests().await?;
+        provider.call("mergePullRequest", vec![number_of(url)?, how]).await.map(drop)
+    }
+}
+
+/// What a part's thread is asked first.
+fn first_message(part: &PlanPart, from: &str) -> String {
+    format!(
+        "{}\n\nThis is one part of a larger task that is split into pull requests that build on \
+         each other. Your branch starts from {from}. Open one pull request for your work, against \
+         {from}, once it is ready for review. CoC moves it onto newer commits and merges it when \
+         its turn comes, so don't merge it, don't turn on auto-merge and don't change its target \
+         branch.",
+        part.brief
+    )
+}
+
+fn number_of(url: &str) -> Result<Value, String> {
+    let number = url.rsplit('/').next().and_then(|number| number.parse::<u64>().ok());
+    number.map(|number| json!(number)).ok_or_else(|| format!("{url} is no pull request"))
+}
+
+/// A pull request as the provider answers it, its checks still unread.
+fn seen(read: &Value) -> Result<SeenPullRequest, String> {
+    let field = |name: &str| read[name].as_str().unwrap_or_default().to_owned();
+    let (url, status) = (field("url"), field("status"));
+    let state = match status.as_str() {
+        "open" | "draft" => PullRequestState::Open,
+        "merged" => PullRequestState::Merged,
+        "closed" => PullRequestState::Closed,
+        _ => return Err(format!("{url} was answered without its state")),
+    };
+    Ok(SeenPullRequest {
+        state,
+        draft: status == "draft" || read["isDraft"] == true,
+        target: field("targetBranch"),
+        head: field("headSha"),
+        checks: Checks::Pending,
+        conflicts: read["mergeability"]["state"] == "conflicting",
+        url,
+    })
+}
+
+/// A failure wins, then anything not known to have ended. No check at all may
+/// mean that none has started yet.
+fn checks_of(checks: &Value) -> Checks {
+    let checks = checks.as_array().map(Vec::as_slice).unwrap_or_default();
+    let has = |states: &[&str]| {
+        checks.iter().any(|check| states.contains(&check["status"].as_str().unwrap_or("unknown")))
+    };
+    if has(&["failure", "cancelled"]) {
+        Checks::Failed
+    } else if has(&["pending", "running", "unknown"]) || !has(&["success"]) {
+        Checks::Pending
+    } else {
+        Checks::Passed
+    }
+}
+
+/// `now` for the pull request's tip, but `Passed` only when an earlier look
+/// found that too: a check that waits for another one only shows up a moment
+/// after that one has ended.
+fn settled(
+    passed: &mut HashMap<String, (String, Instant)>,
+    pr: &SeenPullRequest,
+    now: Checks,
+    every: Duration,
+) -> Checks {
+    if now != Checks::Passed {
+        passed.remove(&pr.url);
+        return now;
+    }
+    let first = passed.entry(pr.url.clone()).or_insert_with(|| (pr.head.clone(), Instant::now()));
+    if first.0 != pr.head {
+        *first = (pr.head.clone(), Instant::now());
+    }
+    // Looks right after each other are no two looks.
+    if first.1.elapsed() >= every {
+        Checks::Passed
+    } else {
+        Checks::Pending
+    }
+}
+
+/// Whether a chat of the sandbox `workspace` works, will go on by itself or
+/// waits for the user.
+fn works(database: &Database, workspace: &Js) -> Result<bool, String> {
+    let chats = chat_facts(database, workspace)?;
+    for chat in items(&chats) {
+        let open = has_open_task(database, &text(&chat.prop("id")));
+        if open.map_err(|error| error.to_string())? || !items(&chat.prop("pendingMessages")).is_empty() {
+            return Ok(true);
+        }
+    }
+    let rows = rule("chats.rows", Js::obj(vec![("chats", chats)]))?;
+    Ok(items(&rows).iter().any(|row| {
+        let working = ["created", "queued", "running", "cancelling"];
+        let waits = [
+            "pendingAskUserCount",
+            "openDecisionCount",
+            "restartResumeAt",
+            "usageLimitRetryAt",
+        ];
+        working.contains(&text(&row.prop("status")).as_str())
+            || waits.iter().any(|key| row.prop(key).truthy())
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checks(states: &[&str]) -> Checks {
+        checks_of(&states.iter().map(|state| json!({ "status": state })).collect())
+    }
+
+    #[test]
+    fn checks_pass_only_when_all_have_ended_well() {
+        assert_eq!(checks(&[]), Checks::Pending);
+        assert_eq!(checks(&["skipped"]), Checks::Pending);
+        assert_eq!(checks(&["success", "running"]), Checks::Pending);
+        assert_eq!(checks(&["success", "unknown"]), Checks::Pending);
+        assert_eq!(checks(&["success", "skipped", "warning"]), Checks::Passed);
+        assert_eq!(checks(&["success", "running", "failure"]), Checks::Failed);
+    }
+
+    #[test]
+    fn passed_checks_count_after_a_while_and_only_for_the_same_commit() {
+        let read = |head: &str| {
+            let read = json!({
+                "url": "https://github.com/acme/app/pull/7", "status": "open", "headSha": head,
+            });
+            seen(&read).unwrap()
+        };
+        let every = Duration::from_millis(20);
+        let mut passed = HashMap::new();
+        let mut at = |head: &str, now: Checks| settled(&mut passed, &read(head), now, every);
+        assert_eq!(at("a", Checks::Passed), Checks::Pending);
+        std::thread::sleep(every);
+        assert_eq!(at("a", Checks::Passed), Checks::Passed);
+        assert_eq!(at("b", Checks::Passed), Checks::Pending, "another commit");
+        std::thread::sleep(every);
+        assert_eq!(at("b", Checks::Pending), Checks::Pending, "a later check came");
+        assert_eq!(at("b", Checks::Passed), Checks::Pending);
+        assert_eq!(at("b", Checks::Failed), Checks::Failed);
+    }
+}
