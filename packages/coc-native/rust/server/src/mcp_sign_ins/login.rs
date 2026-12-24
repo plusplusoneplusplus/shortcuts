@@ -80,14 +80,14 @@ impl Login {
                 return Err(error);
             }
         };
-        let request = asked.lock().unwrap_or_else(PoisonError::into_inner).take();
-        match session.is_done(page.as_deref(), request.is_some()).await {
+        match session.is_done(page.as_deref(), &asked).await {
             Ok(false) => {}
             done => {
                 session.end().await;
                 return done.map(|_| Started::SignedIn);
             }
         }
+        let request = asked.lock().unwrap_or_else(PoisonError::into_inner).take();
         let login = &session.login;
         let entry = all.add(RegisterMcpOAuthInput {
             request_id: request
@@ -204,15 +204,20 @@ impl Session {
     }
 
     /// Whether the login signed in without a page, as a broker can. An answer
-    /// without a page alone doesn't prove it.
-    async fn is_done(&self, page: Option<&str>, asked: bool) -> Result<bool, String> {
+    /// without a page alone doesn't prove it. `asked` is what the server's
+    /// wish for a sign-in is kept in.
+    async fn is_done(
+        &self,
+        page: Option<&str>,
+        asked: &Mutex<Option<String>>,
+    ) -> Result<bool, String> {
         if page.is_some() {
             return Ok(false);
         }
         if self.connected().await? {
             return Ok(true);
         }
-        if asked {
+        if asked.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
             return Ok(false);
         }
         match self.login.signed_in() {

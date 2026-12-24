@@ -153,6 +153,11 @@ impl ChatDelivery {
         Self { chats, queues, locks: ChatLocks::default() }
     }
 
+    /// The chats' locks, which Node's changes of a chat take too.
+    pub fn locks(&self) -> ChatLocks {
+        self.locks.clone()
+    }
+
     /// The lock Node takes.
     pub fn register(&self, registry: &mut Registry) {
         let locks = self.locks.clone();
