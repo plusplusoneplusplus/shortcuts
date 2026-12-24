@@ -174,7 +174,7 @@ export class DreamInternalProcessExecutor {
                 mode: 'ask',
                 dreamStep,
             },
-        });
+        }, current?.metadata);
     }
 
     private async executeReadOnlyAiStep(

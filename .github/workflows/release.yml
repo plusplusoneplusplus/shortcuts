@@ -121,35 +121,11 @@ jobs:
           submodules: recursive
           ref: ${{ github.event.inputs.tag || github.ref }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24.x
-          cache: 'npm'
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-
       # Tag runs restore what the nightly main run saved (same job id + key).
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/native-release-build
         with:
-          workspaces: |
-            packages/coc-native/rust
-            packages/coc-native/sdks/addon
-          key: ${{ matrix.triple }}
-
-      - name: Install dependencies
-        run: npm ci
-
-      # coc-server's lifecycle tests spawn `node` (set up above) as its child.
-      - name: Run Rust unit tests
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core -p coc-server
-
-      - name: Build the addon
-        run: npm run build:native -w packages/coc-native
+          triple: ${{ matrix.triple }}
+          run-tests: 'true'
 
       - name: Verify the binaries match the target triple
         shell: bash

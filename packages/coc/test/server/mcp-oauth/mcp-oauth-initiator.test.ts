@@ -11,8 +11,10 @@
  * branch. The unit under test never talks to the real Copilot SDK.
  */
 
+import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { CopilotCliClient } from '../../../src/agents/copilot-cli/client';
 import { initiateMcpOAuth } from '../../../src/server/mcp-oauth/mcp-oauth-initiator';
 
 // Mock the token cache so scheduleSessionRelease can be tested without
@@ -86,6 +88,20 @@ describe('initiateMcpOAuth', () => {
         mockReadMcpServerAuthInfo.mockReturnValue({ status: 'required' });
     });
     afterEach(() => vi.useRealTimers());
+
+    it('gets the sign-in page from a Copilot CLI (regression)', async () => {
+        const cli = path.resolve(__dirname, '../../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
+        const client = new CopilotCliClient({ command: process.execPath, args: [cli] });
+        try {
+            const result = await initiateMcpOAuth({
+                serverName: 'remote', serverConfig: { type: 'http', url: 'https://example.test/mcp' },
+                aiService: { isAvailable: async () => ({ available: true }), createClient: async () => client } as any, manager,
+            });
+            expect(result).toMatchObject({ alreadyAuthenticated: false, authorizationUrl: 'https://sign-in.example/remote' });
+        } finally {
+            await client.stop();
+        }
+    });
 
     it('accepts completed broker sign-in without a URL or token file (regression)', async () => {
         const { service, session } = makeFakeAiService({ loginResult: {} });

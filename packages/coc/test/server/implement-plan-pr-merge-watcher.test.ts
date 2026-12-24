@@ -37,8 +37,8 @@ function restoredSubmittedGate(): TaskQueueManager {
     return manager;
 }
 
-function snapshot(status: ImplementPlanPrMergeSnapshot['status']): ImplementPlanPrMergeSnapshot {
-    return { status, autoMerge: ARMED_AUTO_MERGE, checks: [] };
+function snapshot(status: ImplementPlanPrMergeSnapshot['prStatus']): ImplementPlanPrMergeSnapshot {
+    return { prStatus: status, autoMerge: ARMED_AUTO_MERGE, checks: [] };
 }
 
 describe('ImplementPlanPrMergeWatcher', () => {

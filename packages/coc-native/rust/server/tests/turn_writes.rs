@@ -237,6 +237,20 @@ async fn a_stopped_written_turn_fails_its_open_tool_calls() {
 }
 
 #[tokio::test]
+async fn a_turn_that_waits_stores_no_reply_until_it_begins() {
+    let setup = setup(true).await;
+    let begin = json!({ "processId": "c", "begin": true, "waiting": true });
+    let mut follow = setup.stream(AREA, "follow", begin).await.unwrap();
+    next(&mut follow).await.unwrap();
+    let flush = || setup.call(AREA, "flush", json!({ "processId": "c", "streaming": true }));
+    flush().await.unwrap();
+    assert_eq!(setup.turns().len(), 1);
+    setup.chats.live_turns().get("c").unwrap().set_waiting(false);
+    flush().await.unwrap();
+    assert_eq!(setup.turns().len(), 2);
+}
+
+#[tokio::test]
 async fn a_turn_that_cannot_be_written_here_fails_naming_the_switch() {
     let Some(node) = node() else { return eprintln!("skipped: node not found") };
     // The chat database was never opened.

@@ -276,6 +276,8 @@ export interface FollowUpMessageInput {
     pasteExternalized: boolean;
     /** Process metadata to persist only after this request wins admission. */
     metadataUpdate?: GenericProcessMetadata;
+    /** The metadata `metadataUpdate` was made from; the chat's current one when absent. */
+    metadataMadeFrom?: GenericProcessMetadata;
     /**
      * Concrete provider this message runs on, resolved once when the request
      * was accepted (the requested provider, or the conversation's active one
@@ -777,7 +779,7 @@ export class ProcessMessageDeliveryService {
             if (input.metadataUpdate) {
                 await this.store.updateProcess(id, { metadata: { ...input.metadataUpdate,
                     chatStyleContext: proc.metadata?.chatStyleContext,
-                    ...(proc.metadata?.compaction ? { compaction: proc.metadata.compaction } : {}) } });
+                    ...(proc.metadata?.compaction ? { compaction: proc.metadata.compaction } : {}) } }, input.metadataMadeFrom ?? proc.metadata);
             }
             const parentTask = this.bridge.findTaskByProcessId?.(id);
             // Only a real mode change needs its own turn. A follow-up that

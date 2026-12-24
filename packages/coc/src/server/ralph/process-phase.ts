@@ -27,6 +27,6 @@ export async function setRalphProcessPhase(
     if (ralph.phase === phase) return true;
     await store.updateProcess(processId, {
         metadata: { ...metadata, ralph: { ...ralph, phase } } as any,
-    });
+    }, proc.metadata);
     return true;
 }

@@ -111,7 +111,7 @@ export async function ensureOrchestratorAutoCompact(
         const proc = await store.getProcess(processId);
         const metadata = proc && planOrchestratorAutoCompact(proc.metadata, thresholdTokens) as GenericProcessMetadata | undefined;
         if (!proc || !metadata) return proc;
-        await store.updateProcess(proc.id, { metadata });
+        await store.updateProcess(proc.id, { metadata }, proc.metadata);
         return { ...proc, metadata };
     });
 }
@@ -240,7 +240,7 @@ export async function saveAutoCompactSettings(
         const proc = await store.getProcess(processId, workspaceId);
         if (!proc) return undefined;
         const write = planAutoCompactSave<ProcessAutoCompactState>(proc.metadata, parsed);
-        await store.updateProcess(proc.id, { metadata: write.metadata as GenericProcessMetadata });
+        await store.updateProcess(proc.id, { metadata: write.metadata as GenericProcessMetadata }, proc.metadata);
         return write.state;
     });
 }
@@ -254,7 +254,7 @@ export async function resumeAutoCompact(
         const plan = planAutoCompactResume<ProcessAutoCompactState>(proc?.metadata);
         if (plan && 'error' in plan) throw new APIError(409, plan.error, 'AUTO_COMPACT_UNSUPPORTED_STATE');
         if (!proc || !plan) return undefined;
-        await store.updateProcess(proc.id, { metadata: plan.metadata as GenericProcessMetadata });
+        await store.updateProcess(proc.id, { metadata: plan.metadata as GenericProcessMetadata }, proc.metadata);
         return plan.state;
     });
 }
@@ -283,7 +283,7 @@ export async function maybeAutoCompactAfterResponse(
                 getTask: bridge.getTask ? (taskId) => bridge.getTask!(taskId) : undefined,
                 hasCompactionTask: () => !!bridge.findCompactionTask?.(proc.id),
             });
-            const persist = (metadata: Record<string, unknown>) => store.updateProcess(proc.id, { metadata: metadata as GenericProcessMetadata });
+            const persist = (metadata: Record<string, unknown>) => store.updateProcess(proc.id, { metadata: metadata as GenericProcessMetadata }, proc.metadata);
             const { outcome } = plan;
             if (outcome.action === 'failed') {
                 getLogger().warn(LogCategory.AI, `[AutoCompact] Check failed for ${proc.id}: ${outcome.error}`);
@@ -333,7 +333,7 @@ export async function settleAutoCompaction(
             metadata: proc.metadata, taskId, result, currentTokens: proc.currentTokens, tokenLimit: proc.tokenLimit,
         });
         if (!proc || !write) return undefined;
-        await store.updateProcess(proc.id, { metadata: write.metadata as GenericProcessMetadata });
+        await store.updateProcess(proc.id, { metadata: write.metadata as GenericProcessMetadata }, proc.metadata);
         return write.state;
     });
 }

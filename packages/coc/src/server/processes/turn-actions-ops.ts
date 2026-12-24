@@ -137,7 +137,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
                     const baseMetadata = (proc.metadata ?? { type: proc.type ?? 'chat' }) as GenericProcessMetadata;
                     const startedAt = new Date().toISOString();
                     const rewindReservation = { state: 'running', priorStatus: proc.status, startedAt, turnIndex };
-                    await store.updateProcess(proc.id, { status: 'running', metadata: { ...baseMetadata, rewind: rewindReservation } });
+                    await store.updateProcess(proc.id, { status: 'running', metadata: { ...baseMetadata, rewind: rewindReservation } }, proc.metadata);
                     reservationStartedAt = startedAt;
                     let rewound: { newSessionId?: string } | undefined;
                     try {
@@ -162,7 +162,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
                                     rewind: rewindReservation,
                                     rewindHistory: [...prior, { previousSessionId: activeBinding.sessionId, newSessionId, turnIndex, rewoundAt: new Date().toISOString() }],
                                 } as any,
-                            });
+                            }, proc.metadata);
                         } catch (err: any) {
                             console.warn(`[rewind] Failed to persist forked session id for ${proc.id}: ${err?.message || err}`);
                         }
@@ -196,7 +196,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
                             await store.updateProcess(current.id, {
                                 status: rewind.priorStatus && TERMINAL_STATUSES.has(rewind.priorStatus) ? rewind.priorStatus : 'completed',
                                 metadata: metadata as GenericProcessMetadata,
-                            });
+                            }, current.metadata);
                         }
                     }
                 }

@@ -1273,9 +1273,11 @@ export declare class NativeProcessStoreHandle {
   insertProcessJson(process: string, turns: string): void
   insertTurnJson(processId: string, turn: string): void
   /** * Apply `JSON.stringify(updates)`; `keys` is `Object.keys(updates)`.
-   * False when there was nothing to write.
+   * With `madeFrom`, the metadata (JSON) that new `metadata` was made from,
+   * only the fields that differ between the two are written. False when
+   * there was nothing to write.
    */
-  updateProcessJson(id: string, updates: string, keys: Array<string>): boolean
+  updateProcessJson(id: string, updates: string, keys: Array<string>, madeFrom?: string | undefined | null): boolean
   getWorkspacesJson(): string
   registerWorkspaceJson(workspace: string): void
   /** Apply a workspace update; the workspace afterwards, or null when missing.  */

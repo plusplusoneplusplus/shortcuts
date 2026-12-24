@@ -63,7 +63,7 @@ export function createQueueInfrastructure(
     queueConfig: QueueRuntimeConfig,
     getWsServer: () => ProcessWebSocketServer,
     getCronInfra?: () => import('../executors/executor-runtime-contracts').CronInfraDeps | undefined,
-    getMcpOauthManager?: () => import('../mcp-oauth').McpOauthManager | undefined,
+    getMcpOauthManager?: () => import('../mcp-oauth').PendingSignIns | undefined,
     provider?: 'copilot' | 'codex' | 'claude' | 'freehand',
     resolveAiServiceForProvider?: (provider: import('../tasks/task-types').ChatProvider) => import('../../agents').ISDKService,
     getGlobalSystemPrompt?: () => string | undefined,

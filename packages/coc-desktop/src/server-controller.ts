@@ -31,7 +31,7 @@ import * as path from 'path';
 import { fork, spawn, ChildProcess, StdioOptions } from 'child_process';
 import { augmentPathWithBundledAgents } from './agent-bin-path';
 import { appendExecutableSearchPaths, pathEnvKey } from './executable-search-paths';
-import { DATABASE_MOVE_LIMIT_MS, frontArgs, FRONT_STOP_HINT, readFrontStart, shutdownLine } from './server-front';
+import { DATABASE_MOVE_LIMIT_MS, frontArgs, FRONT_STOP_HINT, frontStopError, readFrontStart, shutdownLine } from './server-front';
 
 /** Default loopback bind address — the server is never exposed off-box. */
 export const DEFAULT_HOST = '127.0.0.1';
@@ -104,6 +104,8 @@ export interface AttachOrStartOptions {
      * server-front.ts). Absent → fork the server directly.
      */
     frontBinary?: string;
+    /** Added to the environment of a server we start. */
+    env?: NodeJS.ProcessEnv;
     deps?: AttachOrStartDeps;
 }
 
@@ -280,7 +282,7 @@ function waitForHealthy(
         const onError = (err: Error) => finish(() => reject(new FrontStartError(`it could not be started (${err.message})`)));
         const onExit = (code: number | null, signal: NodeJS.Signals | null) =>
             finish(() => void reasonItStopped().then(reason => reject(reason
-                ? new Error(reason)
+                ? frontStopError(reason)
                 : new FrontStartError(`it exited before the server was ready (code=${code}, signal=${signal})`))));
         const timer = setTimeout(
             () => finish(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for the server behind coc-server`))),
@@ -366,6 +368,7 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
     }
 
     const serverEnv: NodeJS.ProcessEnv = {
+        ...options.env,
         ELECTRON_RUN_AS_NODE: '1',
         COC_DESKTOP_HOST: host,
         COC_DESKTOP_DATA_DIR: dataDir,

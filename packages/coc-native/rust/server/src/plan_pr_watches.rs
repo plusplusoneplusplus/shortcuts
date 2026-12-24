@@ -3,9 +3,10 @@
 //! gate; one that can't merge by itself pauses the repo and says why. The Node
 //! implementation is coc's `queue/implement-plan-pr-merge-watcher.ts`.
 //!
-//! The gates are in [`TaskQueues`]. Node reads the pull request
-//! (`plan-pr-checks`), which knows the repo's accounts and can use the Azure
-//! CLI, and makes each change of its queue first, as always (`queue-change`).
+//! The gates are in [`TaskQueues`]. Node says which repo it is and makes each
+//! change of its queue first, as always (`queue-change`). An Azure DevOps repo
+//! without a connected account uses the Azure CLI's active one, which only Node
+//! may do: Node reads its pull requests (`plan-pr-checks`).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -22,6 +23,7 @@ use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
+use crate::services::pull_request_actions::{Actions, Failure};
 use crate::task_queues::{change, TaskQueues};
 
 /// Between two looks at a pull request.
@@ -70,6 +72,7 @@ impl PlanPrWatches {
 
     /// Follows the gates for as long as this process runs.
     pub async fn run(self, node: Upstream) {
+        let pull_requests = Actions::new(node.clone());
         let mut waits = BTreeMap::<u64, Wait>::new();
         let mut looks = JoinSet::new();
         loop {
@@ -97,8 +100,10 @@ impl PlanPrWatches {
                 }
                 wait.due = None;
                 let (watches, node, wait) = (self.clone(), node.clone(), wait.clone());
+                let pull_requests = pull_requests.clone();
                 looks.spawn(async move {
-                    if let Err(error) = watches.look(&node, queue, &repo, &wait).await {
+                    let look = watches.look(&node, &pull_requests, queue, &repo, &wait);
+                    if let Err(error) = look.await {
                         eprintln!(
                             "[coc-server] the pull request {repo} waits for was not looked at: {error}"
                         );
@@ -125,6 +130,7 @@ impl PlanPrWatches {
     async fn look(
         &self,
         node: &Upstream,
+        pull_requests: &Actions,
         queue: u64,
         repo: &str,
         wait: &Wait,
@@ -132,14 +138,11 @@ impl PlanPrWatches {
         let gate = self.gates(Some(queue)).pop().map(|(_, (_, gate))| gate);
         let Some(gate) = gate.filter(|gate| gate.chain_id == wait.chain) else { return Ok(()) };
         let failed = |error: rpc::RpcError| error.to_string();
-        let ask = json!({ "workspaceId": repo, "prNumber": wait.number });
-        let answer = rpc::query_and_wait(node, "plan-pr-checks", &ask).await.map_err(failed)?;
-        let looked = serde_json::from_value(answer).map_err(|error| error.to_string())?;
-        let blocked = match looked {
+        let blocked = match read(node, pull_requests, repo, wait.number).await? {
             Looked::Error(error) => Some(format!("status unavailable ({error})")),
             Looked::Snapshot(snapshot) => {
                 let snapshot = Js::from_value(&snapshot);
-                if snapshot.prop("status") == Js::str("merged") {
+                if snapshot.prop("prStatus") == Js::str("merged") {
                     self.note_merged(node, &gate, wait.number).await;
                     let args = [Js::str(repo), Js::str(&*wait.chain)];
                     change(node, queue, "releaseRepoGate", args.into()).await.map_err(failed)?;
@@ -190,6 +193,30 @@ impl PlanPrWatches {
     }
 }
 
+/// The pull request as it is now. Fails when Node could not be asked.
+async fn read(
+    node: &Upstream,
+    pull_requests: &Actions,
+    repo: &str,
+    number: f64,
+) -> Result<Looked, String> {
+    match pull_requests.checks_of(repo, &Js::Num(number).js_string()).await {
+        Ok(snapshot) => Ok(Looked::Snapshot(snapshot)),
+        Err(Failure::Decline) => {
+            let ask = json!({ "workspaceId": repo, "prNumber": number });
+            let answer = rpc::query_and_wait(node, "plan-pr-checks", &ask).await;
+            let answer = answer.map_err(|error| error.to_string())?;
+            serde_json::from_value(answer).map_err(|error| error.to_string())
+        }
+        Err(Failure::Query(error)) => Err(error.message),
+        // Only a repo that isn't registered; a provider's 404 is its own error.
+        Err(Failure::Status { status: 404, .. }) => {
+            Ok(Looked::Error(format!("Workspace {repo} not found")))
+        }
+        Err(error) => Ok(Looked::Error(error.message())),
+    }
+}
+
 /// Whether there is such a chat.
 fn annotate(database: &Database, chat: &str, mark: Js) -> Result<bool, SqliteError> {
     let head = get_process_head_json(database, chat, true)?;
@@ -207,7 +234,7 @@ fn annotate(database: &Database, chat: &str, mark: Js) -> Result<bool, SqliteErr
 /// Why a pull request will not merge by itself, if so.
 fn blocked_state(snapshot: &Js) -> Option<String> {
     let is = |value: &Js, text: &str| *value == Js::str(text);
-    let status = snapshot.prop("status");
+    let status = snapshot.prop("prStatus");
     if is(&status, "closed") {
         return Some("closed without merging".into());
     }
@@ -256,7 +283,7 @@ mod tests {
 
     fn open(status: &str) -> Value {
         let auto_merge = json!({ "enabled": true, "state": "armed", "mergeMethod": "squash" });
-        json!({ "snapshot": { "status": status, "autoMerge": auto_merge, "checks": [] } })
+        json!({ "snapshot": { "prStatus": status, "autoMerge": auto_merge, "checks": [] } })
     }
 
     fn gate(chain: &str, status: &str) -> Value {
