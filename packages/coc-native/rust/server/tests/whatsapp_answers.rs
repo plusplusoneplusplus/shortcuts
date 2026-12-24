@@ -76,6 +76,10 @@ impl Shared {
 
 #[async_trait]
 impl MessagingChannel for Shared {
+    fn enabled(&self) -> bool {
+        true
+    }
+
     fn connected(&self) -> bool {
         self.world().connected
     }

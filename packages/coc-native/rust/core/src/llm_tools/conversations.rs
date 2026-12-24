@@ -59,8 +59,9 @@ pub(super) fn parse_remote_key(key: &str) -> Option<(String, String)> {
 // search_conversations
 // ---------------------------------------------------------------------------
 
-/// Three modes: a displayed-title lookup (`title`), the recent chats (no
-/// `query`) and a full-text search. `ctx`: `workspaceId`, `currentProcessId`.
+/// Four modes: this chat's own earlier messages (`in_this_chat`), a
+/// displayed-title lookup (`title`), the recent chats (no `query`) and a
+/// full-text search of the other chats. `ctx`: `workspaceId`, `currentProcessId`.
 pub(super) async fn search(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     let source = args.prop("source");
     if is(&source, "dashboard") {
@@ -84,11 +85,20 @@ pub(super) async fn search(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult 
         limit: number("limit", DEFAULT_LIMIT).clamp(1.0, MAX_RESULTS),
         offset: number("offset", 0.0).max(0.0),
         current: ctx.prop("currentProcessId"),
-        archived: matches!(args.prop("include_archived"), Js::Bool(true)),
+        archived: is_true(&args.prop("include_archived")),
     };
     let query = args.prop("query");
     let query = trimmed(&query);
 
+    if is_true(&args.prop("in_this_chat")) {
+        if query.is_empty() || args.prop("title") != Js::Undef {
+            return Ok(coded_error(
+                "Searching this chat requires a nonempty query, without title.",
+                "invalid",
+            ));
+        }
+        return search.in_this_chat(query, ctx, host).await;
+    }
     if args.prop("title") != Js::Undef {
         let title = args.prop("title");
         let title = trimmed(&title);
@@ -106,6 +116,10 @@ pub(super) async fn search(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult 
         return search.recent(ctx, host).await;
     }
     search.by_keyword(query, args.prop("summarize").truthy(), ctx, host).await
+}
+
+fn is_true(value: &Js) -> bool {
+    matches!(value, Js::Bool(true))
 }
 
 /// An optional ISO date-time argument, as an ISO string in UTC.
@@ -212,6 +226,45 @@ impl Search {
             ("query", Js::str(query)),
             ("limit", Js::Num(self.limit)),
             ("offset", Js::Num(self.offset)),
+        ]))
+    }
+
+    /// This chat's messages from before the one being answered. They stay in
+    /// the store when the provider compacts them out of the model's context.
+    async fn in_this_chat(&self, query: &str, ctx: &Js, host: &impl Host) -> ToolResult {
+        if !can(ctx, "search") || !self.current.truthy() {
+            return Ok(coded_error("Searching this chat is not available here.", "unavailable"));
+        }
+        let filter = self.filter(
+            self.limit,
+            self.offset,
+            vec![("workspaceId", Js::Undef), ("earlierIn", self.current.clone())],
+        );
+        let found = host.call("chats.search", vec![Js::str(query), filter]).await?;
+        let hits = found.prop("results");
+        let rows = items(&hits).iter().map(|hit| {
+            Js::obj(vec![
+                ("turnIndex", hit.prop("turnIndex")),
+                ("role", hit.prop("role")),
+                ("timestamp", hit.prop("timestamp")),
+                ("snippet", Js::Str(strip_marks(&hit.prop("snippet").js_string()))),
+            ])
+        });
+        let total = found.prop("total");
+        let message = if total.truthy() {
+            "Read around a hit with get_conversation: this processId, fromTurn and toTurn."
+        } else {
+            "No earlier message has all these words. Try fewer words, or synonyms joined by OR."
+        };
+        Ok(Js::obj(vec![
+            ("mode", Js::str("this_chat")),
+            ("processId", self.current.clone()),
+            ("results", Js::Arr(rows.collect())),
+            ("total", total),
+            ("query", Js::str(query)),
+            ("limit", Js::Num(self.limit)),
+            ("offset", Js::Num(self.offset)),
+            ("message", Js::str(message)),
         ]))
     }
 
@@ -447,7 +500,8 @@ async fn search_dashboard(args: &Js, ctx: &Js, host: &impl Host) -> Js {
         _ => false,
     };
     let title = args.prop("title");
-    let others = ["workspaceId", "query", "since", "until", "summarize", "include_archived"];
+    let others =
+        ["workspaceId", "query", "since", "until", "summarize", "include_archived", "in_this_chat"];
     if !exact_target
         || !text(&target.prop("serverIdentity"))
         || !text(&target.prop("workspaceId"))

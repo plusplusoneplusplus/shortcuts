@@ -25,7 +25,7 @@ impl WhatsAppAnswers {
         Some((key, receipt.text("inboundId").to_owned(), receipt.text("groupJid").to_owned()))
     }
 
-    fn may_ask(&self, group: &str) -> bool {
+    pub(super) fn may_ask(&self, group: &str) -> bool {
         let channel = &self.0.channel;
         channel.connected() && channel.chat_key().as_deref() == Some(group)
     }

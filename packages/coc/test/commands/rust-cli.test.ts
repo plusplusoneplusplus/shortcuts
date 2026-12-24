@@ -16,7 +16,7 @@ function child() {
 }
 
 describe('usesRustCli', () => {
-    it('sends every command but serve, and only when switched on', () => {
+    it('sends every command but serve, which has its own launcher, and only when switched on', () => {
         for (const words of [['skills', 'list'], ['queue', 'list'], ['admin', 'wipe-data'], ['git-credential', 'get'], ['--help'], []]) {
             expect(usesRustCli(argv(...words), on)).toBe(true);
             expect(usesRustCli(argv(...words), {})).toBe(false);

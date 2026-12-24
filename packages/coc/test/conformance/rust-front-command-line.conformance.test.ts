@@ -4,7 +4,7 @@
  * it leaves. Each scenario runs the built `coc` twice, once for each owner,
  * from the same start in folders of its own. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -49,14 +49,14 @@ class Side {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, text);
     }
-    /** What `coc <args>` did, without this side's folder and times in it. */
-    async coc(args: string[], { input, env = {}, cwd = 'work' }: Extra = {}): Promise<Ended> {
+    env(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
         const home = path.join(this.root, 'home');
         const { COC_DATA_DIR: _dataDir, ...rest } = process.env;
-        const ended = await run(process.execPath, [COC, ...args], {
-            input, cwd: path.join(this.root, cwd),
-            env: { ...rest, HOME: home, USERPROFILE: home, COC_SECRET_STORE: 'file', COC_CLI_OWNER: this.owner, COC_SERVER_BIN: builtCocServer(), ...env },
-        });
+        return { ...rest, HOME: home, USERPROFILE: home, COC_SECRET_STORE: 'file', COC_CLI_OWNER: this.owner, COC_SERVER_BIN: builtCocServer(), ...extra };
+    }
+    /** What `coc <args>` did, without this side's folder and times in it. */
+    async coc(args: string[], { input, env = {}, cwd = 'work' }: Extra = {}): Promise<Ended> {
+        const ended = await run(process.execPath, [COC, ...args], { input, cwd: path.join(this.root, cwd), env: this.env(env) });
         // Node also logs what its chat database did as it opened.
         return { ...ended, stdout: this.plain(ended.stdout), stderr: this.plain(ended.stderr).replace(/^\{"level":.*\n/gm, '') };
     }
@@ -72,6 +72,14 @@ class Side {
         return text.split(escaped).join('<root>').split(this.root).join('<root>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>');
     }
     remove(): void { fs.rmSync(this.root, { recursive: true, force: true }); }
+}
+
+async function freePort(): Promise<number> {
+    const server = http.createServer();
+    await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+    const { port } = server.address() as AddressInfo;
+    await new Promise(resolve => { server.close(resolve); });
+    return port;
 }
 
 /** Every command, the program first, with the words that name it. */
@@ -93,9 +101,62 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
         }));
     });
 
-    it('refuses a command it does not have instead of running it in Node', async () => {
-        const answer = await run(builtCocServer(), ['coc', '--', 'serve', '--port', '1']);
-        expect(answer).toEqual({ stdout: '', stderr: 'Error: coc serve is not in coc-server yet\n', code: 1 });
+    describe('coc serve through coc-server', () => {
+        const env = { COC_SERVE_RUST_FRONT: '1' };
+        const CANNOT_START = /coc serve: coc-server can't start: /;
+        let sides: Side[];
+        beforeAll(() => { sides = [new Side('node'), new Side('server')]; });
+        afterAll(() => { sides.forEach(side => side.remove()); });
+        const everywhere = (file: string, text: string) => sides.forEach(side => side.write(file, text));
+        const both = (...words: string[]) => Promise.all(sides.map(side => side.coc(['serve', ...words], { env })));
+
+        it('answers help and mistakes alike, and starts nothing', async () => {
+            everywhere('broken.yaml', 'serve: [');
+            everywhere('wrong.yaml', 'serve:\n  port: many\n');
+            for (const words of [['--help'], ['--prot', '1'], ['--port'], ['extra', '-x'], ['--config', '../broken.yaml'], ['--config', '../wrong.yaml']]) {
+                const [node, rust] = await both(...words);
+                expect(rust, words.join(' ')).toEqual(node);
+            }
+        }, 120_000);
+
+        it('ends with 78 and says why when it cannot listen', async () => {
+            const taken = http.createServer();
+            await new Promise<void>(resolve => { taken.listen(0, '127.0.0.1', resolve); });
+            try {
+                for (const port of [String((taken.address() as AddressInfo).port), 'none', '70000']) {
+                    // Node's launcher fails with 1 on a port too high to ask.
+                    for (const ended of (await both('--port', port)).slice(port === '70000' ? 1 : 0)) {
+                        expect(ended.code, port).toBe(78);
+                        expect(ended.stderr, port).toMatch(CANNOT_START);
+                    }
+                }
+            } finally {
+                await new Promise(resolve => { taken.close(resolve); });
+            }
+        }, 120_000);
+
+        it.skipIf(process.platform === 'win32')('listens where the config file says, hands on the other options and stops when asked', async () => {
+            const done = await Promise.all(sides.map(async side => {
+                const port = await freePort();
+                side.write('chosen/config.yaml', `serve:\n  host: 0.0.0.0\n  port: ${port}\n`);
+                const child = spawn(process.execPath, [COC, 'serve', '--no-open', '--data-dir', '../chosen'], { cwd: path.join(side.root, 'work'), env: side.env(env) });
+                let printed = '';
+                child.stdout.on('data', chunk => { printed += String(chunk); });
+                child.stderr.on('data', chunk => { printed += String(chunk); });
+                const ended = new Promise<number | null>(resolve => { child.once('exit', resolve); });
+                try {
+                    await expect.poll(() => printed, { timeout: 90_000, interval: 100 }).toContain('coc serve: started through coc-server (');
+                    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+                    const data = fs.existsSync(path.join(side.root, 'chosen', 'processes.db'));
+                    child.kill('SIGTERM');
+                    return { health: health.status, data, code: await ended };
+                } finally {
+                    child.kill('SIGTERM');
+                }
+            }));
+            expect(done[1]).toEqual(done[0]);
+            expect(done[1]).toMatchObject({ health: 200, data: true });
+        }, 120_000);
     });
 
     describe('scenarios', () => {

@@ -8,6 +8,7 @@
  */
 
 import type { editor as monacoEditor, IMarkdownString } from 'monaco-editor';
+import { toLocalISODate } from '../../../utils/format';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { BlameResponse, Commit } from '@plusplusoneplusplus/coc-api';
 
@@ -36,7 +37,7 @@ function fit(text: string, width: number): string {
 }
 
 function formatDay(date: Timestamp | undefined): string {
-    return date ? timestampDate(date).toISOString().slice(0, 10) : '';
+    return date ? toLocalISODate(timestampDate(date)) : '';
 }
 
 const commitsBySha = (blame: FileBlameData) => new Map(blame.commits.map(c => [c.sha, c as BlameCommit]));

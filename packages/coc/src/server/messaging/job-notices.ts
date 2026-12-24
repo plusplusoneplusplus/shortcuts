@@ -115,6 +115,11 @@ interface NoticeJob {
 const FILE = 'messaging-job-notices-native.json';
 const ARCHIVED_FILE = 'messaging-job-notices.json';
 const MAX_DONE = 50;
+
+/** Never ends in half an emoji: the ledger could not be read again. */
+function cutResult(body: string): string {
+    return (body.slice(0, 16_000) as string & { toWellFormed(): string }).toWellFormed();
+}
 const startKey = (taskId: string) => `${taskId}:start`;
 
 function isAutoCompactionTask(task: QueuedTask): boolean {
@@ -243,7 +248,7 @@ export class MessagingJobNotices {
         rows.push({ processId: job.processId, workspaceId: job.workspaceId, origin: { ...job.origin },
             taskId: job.receiptId, createdAt: new Date().toISOString(), done: [], noticeIds: [],
             pending: [{ taskId: job.receiptId, status: job.status }],
-            result: { repo: job.repo, title: job.title, body: job.body.slice(0, 16_000), status: job.status },
+            result: { repo: job.repo, title: job.title, body: cutResult(job.body), status: job.status },
         });
         try { this.save(job.workspaceId); }
         catch (error) { rows.pop(); throw error; }
