@@ -480,6 +480,14 @@ impl CodexTurns {
         self.runs.lock().unwrap_or_else(|e| e.into_inner()).get(run).cloned()
     }
 
+    /// Stop the turn of [`Self::run`] `run`, if it still runs; its lines end
+    /// once it has.
+    pub(crate) fn stop(&self, run: &str) {
+        if let Some(running) = self.running(run) {
+            running.stop();
+        }
+    }
+
     pub(crate) async fn run(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
         let run_id = text_field(&body, "run")?.to_owned();
         let spawn = spawn_options(&body)?;

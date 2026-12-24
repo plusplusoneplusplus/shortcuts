@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coc_native_core::codex::client::INTERRUPT_GRACE;
 use coc_native_core::codex::options::{APPROVAL_POLICY, SANDBOX_MODE};
 use coc_native_core::codex::service::normalize_model;
 use coc_native_core::mcp_config::{self, McpSource};
@@ -26,10 +27,13 @@ use crate::codex_turns::CodexTurns;
 use crate::copilot_cli::CopilotCli;
 use crate::copilot_run::{Run, Shared};
 use crate::copilot_turns::Conn;
-use crate::proxy_check::{self, Problem};
+use crate::proxy_check;
 
 /// How long a Copilot turn that should have ended may take to say so.
 pub(crate) const STUCK: Duration = Duration::from_secs(60);
+/// How much longer than the client's own grace a stopped Codex turn may take
+/// to end before the answer stops waiting for it.
+const STOP_SLACK: Duration = Duration::from_secs(1);
 /// The limit of a Copilot question whose caller has a deadline of its own,
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
@@ -81,10 +85,12 @@ impl OneShots {
         let answer = async {
             match provider {
                 "claude" => self.claude.ask(launch, question).await,
-                "codex" => self.ask_codex(launch, question).await,
                 other => Err(format!("{other} can't be asked here")),
             }
         };
+        if provider == "codex" {
+            return self.ask_codex(launch, question).await.unwrap_or_else(|| Err(late()));
+        }
         if provider != "copilot" {
             return timeout(question.limit, answer).await.unwrap_or_else(|_| Err(late()));
         }
@@ -174,17 +180,29 @@ impl OneShots {
         })
     }
 
-    async fn ask_codex(&self, launch: &Launch, question: &Question) -> Result<Reply, String> {
+    /// Codex's answer, or `None` when it has none within the question's
+    /// limit. A turn past the limit is interrupted, and the answer waits for it
+    /// to end, as Node's does: the model has been told to stop by then.
+    async fn ask_codex(
+        &self,
+        launch: &Launch,
+        question: &Question,
+    ) -> Option<Result<Reply, String>> {
+        let deadline = Instant::now() + question.limit;
         if !launch.proxy.is_empty() {
-            proxy_check::check(&launch.proxy).await.map_err(Problem::into_text)?;
+            let checked = timeout_at(deadline, proxy_check::check(&launch.proxy)).await.ok()?;
+            if let Err(problem) = checked {
+                return Some(Err(problem.into_text()));
+            }
         }
         let spawn = launch.codex();
         let env: Map<String, Value> =
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
+        let run = uuid::Uuid::new_v4().to_string();
         let turn = json!({
             "client": "questions",
             "idleClose": true,
-            "run": uuid::Uuid::new_v4().to_string(),
+            "run": run,
             "spawn": { "command": spawn.command, "prefixArgs": spawn.prefix_args, "env": env },
             "options": {
                 "model": normalize_model(question.model.as_deref()),
@@ -193,21 +211,36 @@ impl OneShots {
             },
             "inputJson": json!(question.prompt).to_string(),
         });
-        // Dropping the lines cancels the turn.
-        let mut lines = self.codex.run(turn).await.map_err(|error| error.message)?;
+        // Starting it only hands it to the client. Dropping the lines cancels
+        // the turn too, but without waiting for it.
+        let mut lines = match self.codex.run(turn).await {
+            Ok(lines) => lines,
+            Err(error) => return Some(Err(error.message)),
+        };
         let mut session_id = String::new();
-        while let Some(line) = lines.recv().await {
-            let text = |key: &str| line[key].as_str().unwrap_or_default().to_owned();
-            match line["kind"].as_str() {
-                Some("sessionId") => session_id = text("text"),
-                Some("done") => {
-                    return Ok(Reply { text: text("response"), session_id, ..Reply::default() })
+        let answer = async {
+            while let Some(line) = lines.recv().await {
+                let text = |key: &str| line[key].as_str().unwrap_or_default().to_owned();
+                match line["kind"].as_str() {
+                    Some("sessionId") => session_id = text("text"),
+                    Some("done") => {
+                        return Ok(Reply { text: text("response"), session_id, ..Reply::default() })
+                    }
+                    Some("error") => return Err(text("message")),
+                    _ => {}
                 }
-                Some("error") => return Err(text("message")),
-                _ => {}
             }
+            Err("Codex ended without a result".to_owned())
+        };
+        if let Ok(answer) = timeout_at(deadline, answer).await {
+            return Some(answer);
         }
-        Err("Codex ended without a result".to_owned())
+        // The client gives an interrupted turn INTERRUPT_GRACE to end, then
+        // ends it itself.
+        self.codex.stop(&run);
+        let ended = async { while lines.recv().await.is_some() {} };
+        let _ = timeout(INTERRUPT_GRACE + STOP_SLACK, ended).await;
+        None
     }
 }
 
@@ -230,7 +263,45 @@ async fn global_mcp_servers() -> Js {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::process::Command;
+
     use super::*;
+
+    fn node() -> Option<String> {
+        let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
+        let ran = Command::new(&node).arg("--version").output().ok();
+        ran.filter(|output| output.status.success()).map(|_| node)
+    }
+
+    #[tokio::test]
+    async fn a_codex_question_past_its_limit_has_told_the_model_to_stop_by_its_answer() {
+        let Some(node) = node() else { return eprintln!("skipped: node not found") };
+        let data = tempfile::tempdir().unwrap();
+        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../core/tests/fixtures/codex_client/fake-app-server.mjs");
+        let log = data.path().join("codex.log");
+        let launch = Launch {
+            command: node,
+            args: vec![script.to_string_lossy().into_owned()],
+            set: HashMap::from([("FAKE_CODEX_LOG".into(), log.to_string_lossy().into_owned())]),
+            ..Launch::default()
+        };
+        let question = Question {
+            prompt: "please wait".into(),
+            limit: Duration::from_millis(1500),
+            ..Question::default()
+        };
+        let answer = OneShots::default().ask("codex", &launch, &question).await;
+        assert_eq!(answer.err().as_deref(), Some("Request timed out after 1500ms"));
+        // Read the moment the answer is there: the model was told before it.
+        let told = std::fs::read_to_string(&log).unwrap();
+        let methods: Vec<&str> = told.lines().map(|line| line.split(' ').next().unwrap()).collect();
+        assert_eq!(
+            methods,
+            ["spawn", "initialize", "initialized", "thread/start", "turn/start", "turn/interrupt"]
+        );
+    }
 
     #[tokio::test]
     async fn codex_is_not_started_when_its_proxy_does_not_answer() {
