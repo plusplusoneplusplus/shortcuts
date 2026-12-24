@@ -25,6 +25,7 @@ use coc_server::internal::Registry;
 use coc_server::rpc::Upstream;
 use coc_server::turn_prompt::TurnPrompt;
 use coc_server::turns::{Outcome, Turn};
+use coc_server::wsl_agent::WslAgents;
 use http_body_util::channel::{Channel, Sender};
 use http_body_util::{BodyExt, Either, Full};
 use hyper::body::Incoming;
@@ -224,7 +225,8 @@ impl Setup {
             home: home.clone(),
             env,
         };
-        let provider: Arc<dyn Provider> = Arc::new(CodexProvider::new(launch, chats.clone()));
+        let provider: Arc<dyn Provider> =
+            Arc::new(CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap()));
         let agent_tools = AgentTools::new(
             chats.clone(),
             Default::default(),

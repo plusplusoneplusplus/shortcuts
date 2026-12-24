@@ -1234,7 +1234,7 @@ jobs:
           docker run --rm --entrypoint gh coc:ci --version
 
   # Sandboxes and agents inside a real WSL distribution, driven from Windows.
-  # Both suites skip themselves where COC_WSL_DISTRO is not set.
+  # The suites skip themselves where COC_WSL_DISTRO is not set.
   wsl-sandbox-test:
     runs-on: windows-latest
     if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
@@ -1276,7 +1276,7 @@ jobs:
         shell: bash
         env:
           COC_LLM_TOOLS_BRIDGE_PATH: ${{ github.workspace }}\packages\coc\dist\agents\llm-tools\bridge.js
-        run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts
+        run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts test/agents/wsl/wsl-agent-turns.test.ts
 
   # The single required check.
   ci:

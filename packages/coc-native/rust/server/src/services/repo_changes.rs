@@ -4,7 +4,7 @@
 //!
 //! Node hears of each change (`repo-changed`), since it runs the language
 //! servers, caches git status and tells the open pages. A new repo's id is
-//! made from the computer's name as Node reads it.
+//! made from the computer's name.
 
 use std::path::Path;
 
@@ -12,6 +12,7 @@ use coc_api::v1::{
     CreateRepoRequest, CreateRepoResponse, DeleteRepoRequest, DeleteRepoResponse, Repo,
     UpdateRepoRequest, UpdateRepoResponse,
 };
+use coc_base::logging::hostname;
 use coc_base::workspace::node_path_resolve;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_skills::node_path::{basename, is_absolute};
@@ -23,8 +24,8 @@ use coc_native_core::store::workspace::remove_workspace;
 use coc_native_core::workspace_id::compute_workspace_id;
 use serde_json::json;
 
-use super::project_service::{full_repo, text, with_database, Known, WslHost, CLONES_QUERY};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::project_service::{full_repo, text, with_database, Known, WslHost};
+use super::{failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::rpc::{self, Upstream};
@@ -72,11 +73,6 @@ impl Changes {
             return Err(invalid("root_path must be absolute"));
         }
         let root = resolve(root);
-        let hostname = rpc::query(&self.node, CLONES_QUERY, &json!({}))
-            .await
-            .map_err(|error| node_query_failed("asking Node for this computer's name", error))?;
-        let hostname = hostname["hostname"].as_str().map(str::to_owned);
-        let hostname = hostname.ok_or_else(|| failed("reading this computer's name", "none"))?;
         let (own, added) = with_database(&self.chats, move |database, data_dir| {
             // A folder that is registered keeps its registration, unless the
             // request names an id.
@@ -104,7 +100,7 @@ impl Changes {
                 false => Some(req.remote_url),
             };
             let mut own = vec![
-                ("id", Js::Str(or(id, &|| compute_workspace_id(Some(&hostname), &root)))),
+                ("id", Js::Str(or(id, &|| compute_workspace_id(Some(&hostname()), &root)))),
                 ("name", Js::Str(or(js_trim(&req.name), &folder_name))),
                 ("rootPath", Js::str(&root)),
             ];

@@ -2,14 +2,20 @@
 //! file, and open the stores there, which Node's first calls do otherwise.
 //!
 //! Stores that need more than the folder (the phones' ports, the chat apps,
-//! the queue, ...) stay closed, and each call to them says so.
+//! the queue, ...) stay closed, and each call to them says so. The questions
+//! that only need the folder are answered by [`OwnAnswers`].
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use coc_native_core::ralph::json::Js;
 
 use crate::command_line;
+use crate::live_config::Snapshot;
+use crate::own_answers::OwnAnswers;
+use crate::services::Registry;
+use crate::start_chores;
 use crate::stores::Stores;
 
 /// Where the built dashboard is in the coc package.
@@ -39,31 +45,49 @@ impl Home {
 }
 
 /// Open what this process owns in `home`. `entry` is the script that would
-/// have started Node, `host` and `port` where this server listens.
+/// have started Node, `host` and `port` where this server listens, `served` the
+/// calls it answers.
 pub async fn open(
     stores: Stores,
     home: Home,
     entry: PathBuf,
     (host, port): (String, u16),
-) -> Result<(), String> {
-    let work = move || open_all(&stores, home, &entry, &host, port);
-    tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
+    served: Arc<OnceLock<Registry>>,
+) -> Result<OwnAnswers, String> {
+    let live = stores.settings.clone();
+    let (folder, dist) = (home.data_dir.clone(), coc_dist(&entry));
+    let work = move || {
+        open_all(&stores, &home, &entry, &host, port)?;
+        let Home { data_dir, config_file, .. } = home;
+        start_chores::workspaces(&stores, &data_dir)?;
+        let place = (data_dir.to_string_lossy().into_owned(), config_file);
+        OwnAnswers::new(stores, served, place, host, &coc_dist(&entry))
+    };
+    let opened = tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())??;
+    if let Some(live) = live {
+        if let Some(Snapshot { config, .. }) = live.snapshot() {
+            let folder = folder.clone();
+            tokio::task::spawn_blocking(move || start_chores::skills(&config, &folder, &dist));
+        }
+        tokio::spawn(start_chores::my_work_notes(live, folder));
+    }
+    Ok(opened)
 }
 
 fn open_all(
     stores: &Stores,
-    home: Home,
+    home: &Home,
     entry: &Path,
     host: &str,
     port: u16,
 ) -> Result<(), String> {
     let Home { data_dir, config_file, config } = home;
     let shown = data_dir.display();
-    std::fs::create_dir_all(&data_dir).map_err(|error| format!("cannot make {shown}: {error}"))?;
+    std::fs::create_dir_all(data_dir).map_err(|error| format!("cannot make {shown}: {error}"))?;
     let folder = data_dir.to_str().ok_or_else(|| format!("{shown} is not valid Unicode"))?;
     if let Some(live) = &stores.settings {
-        let config = (!config.is_nullish()).then_some(config);
-        live.open(&config_file, config)?;
+        let config = (!config.is_nullish()).then(|| config.clone());
+        live.open(config_file, config)?;
         live.set_address(host, port.into());
     }
     for files in [&stores.comments, &stores.schedules, &stores.accounts].into_iter().flatten() {
@@ -82,20 +106,26 @@ fn open_all(
     Ok(())
 }
 
-/// The built dashboard: of the repository's dashboard package, else the copy in
-/// the coc package (coc's `spa/dashboard-dist.ts`). The desktop app has its own
-/// `entry` beside the coc package, and leaves the files unpacked next to its
-/// archive.
-fn dashboard(entry: &Path) -> PathBuf {
-    let inside = |dist: &Path| dist.join(DASHBOARD.iter().collect::<PathBuf>());
+/// The coc package's `dist`: `entry`'s folder, or in the desktop app, which has
+/// its own `entry`, that of the package beside it. What a program outside the
+/// app's archive reads is unpacked next to it.
+fn coc_dist(entry: &Path) -> PathBuf {
     let dist = entry.parent().unwrap_or(entry);
-    let modules = Path::new("node_modules").join("@plusplusoneplusplus").join("coc").join("dist");
-    let of_the_repository =
-        dist.ancestors().nth(2).map(|packages| packages.join("coc-dashboard").join("dist"));
-    let installed = dist.ancestors().map(|dir| inside(&unpacked(&dir.join(&modules))));
-    let copy = inside(&unpacked(dist));
-    let mut places = of_the_repository.into_iter().chain([copy.clone()]).chain(installed);
-    places.find(|place| place.join("bundle.js").is_file()).unwrap_or(copy)
+    let coc = Path::new("node_modules").join("@plusplusoneplusplus").join("coc").join("dist");
+    let installed = dist.ancestors().map(|dir| unpacked(&dir.join(&coc)));
+    let mut places = [unpacked(dist)].into_iter().chain(installed);
+    places.find(|dist| dist.join("server").is_dir()).unwrap_or_else(|| unpacked(dist))
+}
+
+/// The built dashboard: of the repository's dashboard package, else the copy in
+/// the coc package (coc's `spa/dashboard-dist.ts`).
+fn dashboard(entry: &Path) -> PathBuf {
+    let dist = coc_dist(entry);
+    let packages = dist.ancestors().nth(2);
+    let of_the_repository = packages.map(|dir| dir.join("coc-dashboard").join("dist"));
+    of_the_repository
+        .filter(|dir| dir.join("bundle.js").is_file())
+        .unwrap_or_else(|| dist.join(DASHBOARD.iter().collect::<PathBuf>()))
 }
 
 fn unpacked(path: &Path) -> PathBuf {

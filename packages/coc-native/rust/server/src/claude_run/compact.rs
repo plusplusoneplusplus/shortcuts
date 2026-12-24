@@ -35,14 +35,16 @@ struct Report {
 
 impl ClaudeProvider {
     pub(super) async fn compact_session(&self, asked: &Compaction) -> Result<Js, CompactError> {
-        let cli = self.cli(&asked.working_directory).await?;
+        let (cli, wsl) = self.cli(&asked.working_directory).await?;
         let launch = {
-            let asked = asked.clone();
-            tokio::task::spawn_blocking(move || prepare::compact(&asked, &cli, &Host::this()))
+            let (asked, wsl) = (asked.clone(), wsl.clone());
+            tokio::task::spawn_blocking(move || {
+                prepare::compact(&asked, &cli, &Host::this(), wsl.as_deref())
+            })
         };
         let Compact { launch, initialize, context_usage_timeout } =
             launch.await.map_err(|error| error.to_string())??;
-        let (query, lines) = Query::start(&launch, Some(&initialize), true)?;
+        let (query, lines) = Query::start(&launch, Some(&initialize), true, wsl)?;
         let compacted = compact(&query, lines, asked, context_usage_timeout).await;
         // Its next turn reads what this CLI wrote.
         query.close().await;

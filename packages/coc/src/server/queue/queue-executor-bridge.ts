@@ -1,5 +1,5 @@
 import * as os from 'os';
-import { computeWorkspaceId, nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
+import { computeWorkspaceId, nextPendingToDrain, storeOwner } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode, ChatProvider } from '../tasks/task-types';
 import {
@@ -401,9 +401,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      *
      * When the completed task is a final-check task (context.ralph.finalCheck
      * is set), routes to handleFinalCheckCompletion instead.
+     *
+     * coc-server does all of it when the queue is its own
+     * (`rust/server/src/services/ralph_follow.rs`).
      */
     private async enqueueRalphNextIteration(processId: string, completedTask: QueuedTask, responseText: string): Promise<void> {
-        if (!this.queueManager) return;
+        if (!this.queueManager || storeOwner('queue') === 'server') return;
 
         const payload = completedTask.payload;
         if (!isChatPayload(payload)) throw new Error('Ralph completion requires a chat payload.');
@@ -738,7 +741,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 });
                 const auto = task.payload.trigger === 'auto';
                 try {
-                    if (!serverTurns().compacts(resolveActiveProvider(proc), proc.workingDirectory)) await serverTurns().leave(task, proc.id);
+                    if (!serverTurns().compacts(resolveActiveProvider(proc))) await serverTurns().leave(task, proc.id);
                     // Later admitted messages are deferred queue tasks, not part of this operation's idle guard.
                     const outcome = await compactProcess(this.store, { ...proc, status: proc.status === 'queued' ? 'completed' : proc.status, pendingMessages: [] }, task.payload.customInstructions as string | undefined);
                     if (auto) await settleAutoCompaction(this.store, proc.id, task.id, { tokensBefore: outcome.tokensBefore });
@@ -873,10 +876,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         if (!isChatPayload(task.payload)) return undefined;
         const chat = await getProcessInfo(this.store, processId);
         const provider = resolveChatProvider(task.payload.provider) ?? resolveChatProvider(chat && readActiveProviderSession(chat).provider);
-        // coc-server starts no agent in a WSL distribution.
-        const folder = chat?.workingDirectory ?? this.executors.getWorkingDirectory(task);
-        const inWsl = resolveWorkspaceExecutionContext(folder).kind === 'wsl';
-        if (provider && !inWsl && serverTurns().takes(task, provider)) return provider;
+        if (provider && serverTurns().takes(task, provider)) return provider;
         await serverTurns().leave(task, processId);
         return undefined;
     }
@@ -944,6 +944,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     /** Failed/cancelled execution does not pass through successful Ralph orchestration. */
     private async settleInterruptedRalphTask(task: QueuedTask, result: TaskExecutionResult): Promise<void> {
+        // coc-server does this for the tasks of its queue (`services/ralph_follow.rs`).
+        if (storeOwner('queue') === 'server') return;
         const payload = task.payload as unknown as ChatPayload;
         const ctx = payload.context?.ralph;
         const kind = getRalphTaskKind(ctx);

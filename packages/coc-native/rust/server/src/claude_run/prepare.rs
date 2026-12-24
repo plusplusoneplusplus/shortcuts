@@ -4,6 +4,7 @@
 //! rules are core's `claude::options` and `agent_rules`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -26,6 +27,7 @@ use crate::agent_catalog::Launch;
 use crate::chat_turns::{Compaction, Prepared};
 use crate::one_shot::Question;
 use crate::turn_writes::Reply;
+use crate::wsl_agent::{host_folder, Launch as Launched, WslAgent};
 
 const CONTEXT_USAGE_TIMEOUT_MS: f64 = 5_000.0;
 const BACKGROUND_DRAIN_TIMEOUT_MS: f64 = 60.0 * 60_000.0;
@@ -140,12 +142,6 @@ pub(super) fn content(text: &str, attachments: &[Value]) -> Value {
     Value::Array(images)
 }
 
-/// Whether `folder` is in a WSL distribution, where the CLI would have to run.
-pub(super) fn in_wsl(folder: &str) -> bool {
-    let args = Js::obj(vec![("dir", Js::str(folder)), ("roots", Js::Arr(vec![Js::str(folder)]))]);
-    agent_rules::run("wsl.agentFolder", &args) == Ok(Js::Bool(true))
-}
-
 fn rule(op: &str, args: Value) -> Result<Value, String> {
     let answer = agent_rules::run(op, &Js::from_value(&args))?;
     Ok(serde_json::from_str(&answer.to_json()).unwrap_or(Value::Null))
@@ -240,26 +236,35 @@ fn add_plugins(
     Ok(())
 }
 
-fn plan(turn: &Prepared, host: &Host) -> SessionPlan {
+fn plan(turn: &Prepared, host: &Host, wsl: Option<&WslAgent>) -> SessionPlan {
     let (settings, prompt) = (&turn.settings, &turn.prompt);
-    let system = |key: &str| {
-        prompt.system_message.as_ref().and_then(|message| message[key].as_str()).map(str::to_owned)
+    let message = match wsl {
+        Some(wsl) => Some(wsl.with_note(prompt.system_message.as_ref())),
+        None => prompt.system_message.clone(),
     };
+    let system =
+        |key: &str| message.as_ref().and_then(|message| message[key].as_str()).map(str::to_owned);
+    // As the CLI opens them.
+    let path = |path: &str| wsl.map_or_else(|| path.to_owned(), |wsl| wsl.path(path));
+    let paths = |paths: &[String]| paths.iter().map(|dir| path(dir)).collect();
     plan_session(&SessionInput {
         model: settings.model.clone(),
         reasoning_effort: settings.reasoning_effort.clone(),
         mode: Some(settings.mode.clone()),
-        working_directory: Some(settings.working_directory.clone()),
-        additional_directories: settings.additional_directories.clone(),
-        read_only_directories: settings.read_only_directories.clone(),
+        working_directory: Some(path(&settings.working_directory)),
+        additional_directories: paths(&settings.additional_directories),
+        read_only_directories: paths(&settings.read_only_directories),
         excluded_tools: prompt.excluded_tools.clone(),
         tool_names: turn.tools.as_ref().map(|tools| tools.names.clone()).unwrap_or_default(),
         system_message: system("content"),
         system_message_mode: system("mode"),
         dangerous_command_guard: settings.guard_commands,
-        home_dir: host.home.to_string_lossy().into_owned(),
-        temp_dir: host.temp.to_string_lossy().into_owned(),
-        platform: platform(),
+        home_dir: path(&host.home.to_string_lossy()),
+        temp_dir: match wsl {
+            Some(_) => "/tmp".to_owned(),
+            None => host.temp.to_string_lossy().into_owned(),
+        },
+        platform: if wsl.is_some() { "linux".to_owned() } else { platform() },
     })
 }
 
@@ -273,28 +278,46 @@ fn platform() -> String {
     .to_owned()
 }
 
-/// How the CLI starts with `options`, after its `command` (whose own arguments
+/// How the CLI starts with `options` in a folder, on this computer or in WSL, after its `command` (whose own arguments
 /// come first), and its `initialize` request, with the hook the CLI calls here.
 fn start(
     (command, own): (&str, &[String]),
-    options: Map<String, Value>,
+    mut options: Map<String, Value>,
     env: Map<String, Value>,
     sdk_version: &str,
     system_prompt: Option<&SystemPrompt>,
-    cwd: Option<String>,
+    (folder, wsl): (Option<&str>, Option<&WslAgent>),
     hook: &str,
 ) -> Result<(ClaudeSpawnOptions, String), String> {
+    if let Some(wsl) = wsl {
+        for key in ["additionalDirectories", "plugins", "settings"] {
+            if let Some(value) = options.get_mut(key) {
+                *value = wsl.to_linux(value);
+            }
+        }
+        if let Some(servers) = options.get_mut("mcpServers") {
+            *servers = wsl.mcp_servers(servers)?;
+        }
+    }
     let args = rule("claude.cliArgs", Value::Object(options))?;
     let args: Vec<String> = serde_json::from_value(args).map_err(|error| error.to_string())?;
     let stream = STREAM_JSON_ARGS.iter().map(|arg| (*arg).to_owned());
     let env = rule("claude.cliEnv", json!({ "env": env, "sdkVersion": sdk_version }))?;
     let env = env.as_object().into_iter().flatten();
     let env = env.filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
-    let launch = ClaudeSpawnOptions {
-        command: command.to_owned(),
-        args: own.iter().cloned().chain(args).chain(stream).collect(),
-        cwd,
-        env: Some(env.collect()),
+    let env: Vec<(String, String)> = env.collect();
+    let args: Vec<String> = own.iter().cloned().chain(args).chain(stream).collect();
+    let launch = match wsl {
+        Some(wsl) => {
+            let launch = wsl.launch(&args, env.iter().map(|(name, value)| (name, value)))?;
+            let Launched { command, args, env } = launch;
+            ClaudeSpawnOptions { command, args, cwd: None, env: Some(env) }
+        }
+        None => {
+            let folder = folder.filter(|folder| !folder.is_empty());
+            let cwd = folder.map(host_folder).transpose()?;
+            ClaudeSpawnOptions { command: command.to_owned(), args, cwd, env: Some(env) }
+        }
     };
 
     let system_prompt = match system_prompt {
@@ -351,10 +374,12 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
             ((cli.command.as_str(), &[][..]), env, &cli.sdk_version)
         }
     };
-    let folder = asked.folder.clone();
-    let (launch, initialize) = start(command, options, env, sdk_version, None, folder, AFTER_TOOL)?;
+    let folder = asked.folder.as_deref();
+    let (launch, initialize) =
+        start(command, options, env, sdk_version, None, (folder, None), AFTER_TOOL)?;
     Ok(Request {
         launch,
+        wsl: None,
         initialize: Some(initialize),
         bidirectional: true,
         content: json!(asked.prompt),
@@ -393,7 +418,12 @@ pub(super) struct Compact {
 
 /// The CLI for a compaction, which calls the `PostCompact` hook with the
 /// summary. Reads files: not for an async thread.
-pub(super) fn compact(asked: &Compaction, cli: &Cli, host: &Host) -> Result<Compact, String> {
+pub(super) fn compact(
+    asked: &Compaction,
+    cli: &Cli,
+    host: &Host,
+    wsl: Option<&WslAgent>,
+) -> Result<Compact, String> {
     let (launch, initialize) = start(
         (&cli.command, &[]),
         resume(&asked.session_id, cli, &host.claude_config()),
@@ -401,7 +431,7 @@ pub(super) fn compact(asked: &Compaction, cli: &Cli, host: &Host) -> Result<Comp
         &cli.sdk_version,
         None,
         // The CLI finds the session by the folder it is in.
-        Some(asked.working_directory.clone()).filter(|folder| !folder.is_empty()),
+        (Some(&asked.working_directory), wsl),
         "PostCompact",
     )?;
     Ok(Compact { launch, initialize, context_usage_timeout: host.context_usage_timeout()? })
@@ -412,10 +442,11 @@ pub(super) fn ready(
     turn: &Prepared,
     cli: &Cli,
     host: &Host,
+    wsl: Option<Arc<WslAgent>>,
     reply: Option<Reply>,
 ) -> Result<Ready, String> {
     let settings = &turn.settings;
-    let plan = plan(turn, host);
+    let plan = plan(turn, host, wsl.as_deref());
     let config = host.claude_config();
     let mut options = Map::new();
     let new_session = uuid::Uuid::new_v4().to_string();
@@ -480,7 +511,7 @@ pub(super) fn ready(
         env,
         &cli.sdk_version,
         plan.system_prompt.as_ref(),
-        Some(settings.working_directory.clone()).filter(|folder| !folder.is_empty()),
+        (Some(&settings.working_directory), wsl.as_deref()),
         AFTER_TOOL,
     )?;
 
@@ -508,6 +539,7 @@ pub(super) fn ready(
 
     let request = Request {
         launch,
+        wsl,
         initialize: Some(initialize),
         bidirectional: true,
         content: content(&turn.prompt.prompt, &settings.attachments),
@@ -675,7 +707,7 @@ mod tests {
                     overrides: Vec::new(),
                 }),
             };
-            let request = ready(&prepared, &cli, &host, None).unwrap().request;
+            let request = ready(&prepared, &cli, &host, None, None).unwrap().request;
             let mut args = request.launch.args;
             args.truncate(args.len() - STREAM_JSON_ARGS.len());
             let session = match prepared.settings.session_id {

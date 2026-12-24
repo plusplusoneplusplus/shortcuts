@@ -30,9 +30,12 @@
 //!   (`~/.codex/sessions`, `COC_CODEX_SESSIONS_DIR`): read every
 //!   [`USAGE_POLL`] during the turn, and once more at its end.
 //!
-//! Not here yet (the turn fails with a message that says so): a working
-//! folder in WSL, and a Codex found only as `node codex.js` (the native
-//! binary of `@openai/codex` is looked for from CoC's Node entry up).
+//! - A chat of a sandbox in WSL has its process there ([`crate::wsl_agent`]),
+//!   on this computer's Codex config and sessions.
+//!
+//! Not here yet (the turn fails with a message that says so): a Codex found
+//! only as `node codex.js` (the native binary of `@openai/codex` is looked for
+//! from CoC's Node entry up).
 
 pub mod clients;
 
@@ -43,7 +46,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_base::claude_proxy::codex_args;
-use coc_base::workspace::{ExecutionContext, Host};
 use coc_native_core::agent_rules;
 use coc_native_core::agent_rules::models::context_window;
 use coc_native_core::agent_turn::TurnTimersConfig;
@@ -67,6 +69,7 @@ use crate::one_shot::{OneShots, Question};
 use crate::proxy_check::{self, Problem};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
+use crate::wsl_agent::{host_folder, host_images, WslAgent, WslAgents};
 
 use clients::{CodexClients, Lease};
 
@@ -127,17 +130,14 @@ impl CodexLaunch {
     }
 
     /// How the process starts, with `extra` added to its environment and its
-    /// requests sent to the proxy at `base_url`, if any.
+    /// requests sent to the proxy at `base_url`, if any; in a distribution
+    /// with `wsl`.
     fn spawn(
         &self,
         base_url: &str,
         extra: Option<&Map<String, Value>>,
+        wsl: Option<&WslAgent>,
     ) -> Result<CodexAppServerSpawnOptions, String> {
-        let (command, mut prefix_args) = match &self.program {
-            Some(program) => program.clone(),
-            None => (find_codex(&self.start_dir)?.to_string_lossy().into_owned(), Vec::new()),
-        };
-        prefix_args.extend(codex_args(base_url));
         let mut env: Vec<(String, String)> = self
             .env
             .iter()
@@ -156,6 +156,18 @@ impl CodexLaunch {
             env.push((key.clone(), value));
         }
         env.sort();
+        let (command, mut prefix_args) = match (wsl, &self.program) {
+            (Some(wsl), _) => {
+                let launch = wsl.launch(&[], env.iter().map(|(name, value)| (name, value)))?;
+                env = launch.env;
+                (launch.command, launch.args)
+            }
+            (None, Some(program)) => program.clone(),
+            (None, None) => {
+                (find_codex(&self.start_dir)?.to_string_lossy().into_owned(), Vec::new())
+            }
+        };
+        prefix_args.extend(codex_args(base_url));
         Ok(CodexAppServerSpawnOptions { command, prefix_args, env: Some(env) })
     }
 }
@@ -201,6 +213,7 @@ pub struct CodexProvider {
     clients: CodexClients,
     chats: ChatDatabase,
     questions: OneShots,
+    wsl: WslAgents,
 }
 
 /// The thread config of CoC's tools (Node's `threadConfig`).
@@ -219,19 +232,30 @@ fn tools_config(tools: &CocTools) -> Value {
 }
 
 /// The thread config the turn's threads load with, as JSON text.
-fn thread_config(settings: &Settings, tools: Option<&CocTools>) -> Option<String> {
+fn thread_config(
+    settings: &Settings,
+    tools: Option<&CocTools>,
+    wsl: Option<&WslAgent>,
+) -> Result<Option<String>, String> {
     let mut config = match &settings.codex_thread_config {
         Some(Value::Object(config)) if !config.is_empty() => config.clone(),
         _ => Map::new(),
     };
     if let Some(tools) = tools.filter(|tools| !tools.names.is_empty()) {
-        config.insert("mcp_servers".into(), tools_config(tools));
+        let servers = tools_config(tools);
+        let servers = wsl.map_or(Ok(servers.clone()), |wsl| wsl.mcp_servers(&servers))?;
+        config.insert("mcp_servers".into(), servers);
     }
-    (!config.is_empty()).then(|| Value::Object(config).to_string())
+    Ok((!config.is_empty()).then(|| Value::Object(config).to_string()))
 }
 
 /// Node's `buildCodexInput`: text, or text and images.
-fn input(prompt: &str, system_message: Option<&str>, attachments: &[Value]) -> String {
+fn input(
+    prompt: &str,
+    system_message: Option<&str>,
+    attachments: &[Value],
+    wsl: Option<&WslAgent>,
+) -> String {
     let files: Vec<String> = attachments
         .iter()
         .filter(|attachment| attachment["type"] == "file")
@@ -246,6 +270,7 @@ fn input(prompt: &str, system_message: Option<&str>, attachments: &[Value]) -> S
         parts.push(json!({ "type": "text", "text": turn.text }));
     }
     for path in turn.image_paths {
+        let path = wsl.map_or_else(|| path.clone(), |wsl| wsl.path(&path));
         parts.push(json!({ "type": "local_image", "path": path }));
     }
     Value::Array(parts).to_string()
@@ -336,6 +361,7 @@ enum End {
 struct Turn<'a> {
     handle: TurnHandle,
     lease: &'a Lease,
+    wsl: Option<Arc<WslAgent>>,
     events: mpsc::UnboundedSender<Event>,
     guard: Guard,
     thread: Option<String>,
@@ -364,7 +390,7 @@ impl Turn<'_> {
                     match message {
                         Some(message) => {
                             let (client, thread) = (self.lease.client(), self.thread.clone());
-                            tasks.spawn(steer(client, thread, message));
+                            tasks.spawn(steer(client, thread, message, self.wsl.clone()));
                         }
                         None => steerable = false,
                     }
@@ -452,10 +478,11 @@ async fn steer(
     client: Arc<coc_native_core::codex::client::CodexClient>,
     thread: Option<String>,
     steer: Steer,
+    wsl: Option<Arc<WslAgent>>,
 ) {
     let taken = match thread {
         Some(thread) => {
-            let input = input(&steer.text, None, &steer.attachments);
+            let input = input(&steer.text, None, &steer.attachments, wsl.as_deref());
             client.steer(thread, input).await.unwrap_or(false)
         }
         None => false,
@@ -464,7 +491,7 @@ async fn steer(
 }
 
 impl CodexProvider {
-    pub fn new(launch: CodexLaunch, chats: ChatDatabase) -> Self {
+    pub fn new(launch: CodexLaunch, chats: ChatDatabase, wsl: WslAgents) -> Self {
         let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
         let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
         Self {
@@ -472,6 +499,7 @@ impl CodexProvider {
             clients: CodexClients::new(ttl, pinned),
             chats,
             questions: OneShots::default(),
+            wsl,
         }
     }
 
@@ -494,10 +522,16 @@ impl CodexProvider {
                     .into(),
             );
         }
-        let cwd = Some(settings.working_directory.as_str()).filter(|cwd| !cwd.is_empty());
-        if let ExecutionContext::Wsl { .. } = Host::current().resolve_context(cwd) {
-            return failed(format!("Codex in WSL cannot run in coc-server yet ({SWITCH})"));
-        }
+        let wsl = match self.wsl.find("codex", &settings.working_directory).await {
+            Ok(wsl) => wsl,
+            Err(message) => return failed(message),
+        };
+        let (cwd, attachments) = match host_folder(&settings.working_directory).and_then(|cwd| {
+            Ok((cwd, host_images(&settings.working_directory, &settings.attachments)?))
+        }) {
+            Ok((cwd, attachments)) => (Some(cwd).filter(|cwd| !cwd.is_empty()), attachments),
+            Err(message) => return failed(message),
+        };
         let reply = match turn_writes::Reply::of(&turn.ask.turn.process_id, Some(&self.chats)) {
             Ok(reply) => reply,
             Err(message) => return failed(message),
@@ -509,7 +543,7 @@ impl CodexProvider {
             }
         }
         let env = settings.environment_variables.as_ref().filter(|env| !env.is_empty());
-        let spawn = match self.launch.spawn(proxy, env) {
+        let spawn = match self.launch.spawn(proxy, env, wsl.as_deref()) {
             Ok(spawn) => spawn,
             Err(message) => return failed(message),
         };
@@ -517,19 +551,26 @@ impl CodexProvider {
         // A turn with its own environment gets a process of its own.
         let warm =
             (settings.keep_warm && env.is_none()).then_some(turn.ask.turn.process_id.as_str());
-        let lease = match self.clients.acquire(warm, settings.pin_warm, &spawn).await {
+        let config = match thread_config(settings, turn.tools.as_ref(), wsl.as_deref()) {
+            Ok(config) => config,
+            Err(message) => return failed(message),
+        };
+        let acquired = self.clients.acquire(warm, settings.pin_warm, &spawn, wsl.clone());
+        let lease = match acquired.await {
             Ok(lease) => lease,
             Err(message) => return failed(message),
         };
         let client = lease.client();
-        client.set_thread_config(thread_config(settings, turn.tools.as_ref()));
+        client.set_thread_config(config);
         let skills = find_effective_skills_folder(&turn.prompt.skill_directories);
-        client.set_skill_roots(skills.map(|folder| vec![folder.root]).unwrap_or_default());
+        // As Codex opens them.
+        let path = |path: String| wsl.as_ref().map_or(path.clone(), |wsl| wsl.path(&path));
+        client.set_skill_roots(skills.map(|folder| vec![path(folder.root)]).unwrap_or_default());
 
         let guard = links.guard.clone();
         let options = ThreadOptions {
             model: model.clone(),
-            working_directory: cwd.map(str::to_owned),
+            working_directory: cwd.clone().map(path),
             sandbox_mode: Some(SANDBOX_MODE.into()),
             approval_policy: Some(
                 if guard.enabled { ASKING_POLICY } else { APPROVAL_POLICY }.into(),
@@ -538,8 +579,9 @@ impl CodexProvider {
             base_instructions: None,
             ephemeral: false,
         };
-        let system =
-            turn.prompt.system_message.as_ref().and_then(|message| message["content"].as_str());
+        let message = turn.prompt.system_message.as_ref();
+        let noted = wsl.as_ref().map(|wsl| wsl.with_note(message));
+        let system = noted.as_ref().or(message).and_then(|message| message["content"].as_str());
         let session = settings.session_id.clone().filter(|id| !id.is_empty());
         let mut rollout = Some(Rollout {
             root: self.launch.sessions_root(),
@@ -557,7 +599,7 @@ impl CodexProvider {
             spawn,
             thread_id: session.clone(),
             options,
-            input: input(&turn.prompt.prompt, system, &settings.attachments),
+            input: input(&turn.prompt.prompt, system, &attachments, wsl.as_deref()),
             context_window: model.as_ref().and_then(|model| {
                 match context_window(&Js::str(model)) {
                     Js::Num(size) => Some(size),
@@ -569,7 +611,7 @@ impl CodexProvider {
                 idle_ms: settings.idle_timeout_ms,
                 grace_ms: 0.0,
             },
-            diff_directory: cwd.map(str::to_owned),
+            diff_directory: cwd,
             reply: Some(reply),
         };
         let (handle, mut outputs) = match start_turn(&client, start).await {
@@ -583,6 +625,7 @@ impl CodexProvider {
         let mut run = Turn {
             handle,
             lease: &lease,
+            wsl,
             events: links.events.clone(),
             guard,
             thread: session.clone(),
@@ -677,7 +720,8 @@ impl Provider for CodexProvider {
         };
         let proxy = settings.codex_base_url.as_str();
         // The answer keeps to the limit itself, and stops the turn past it.
-        let answer = self.questions.ask_codex(self.launch.spawn(proxy, None)?, proxy, &question);
+        let answer =
+            self.questions.ask_codex(self.launch.spawn(proxy, None, None)?, proxy, &question);
         answer.await.map(|reply| reply.text)
     }
 

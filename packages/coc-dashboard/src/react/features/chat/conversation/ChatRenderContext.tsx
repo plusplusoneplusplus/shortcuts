@@ -19,6 +19,8 @@ export interface ChatRenderContextValue {
     chatId?: string;
     /** Resolved server/workspace owner, including remote endpoint identity. */
     conversationOwnerKey?: string;
+    /** Index of the turn being rendered, for reads of that turn (a tool call's full output). */
+    turnIndex?: number;
     htmlEmbedEnabled?: boolean;
     excalidrawEmbedEnabled?: boolean;
     canvasEmbedEnabled?: boolean;

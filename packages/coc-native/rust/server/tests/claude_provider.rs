@@ -21,6 +21,7 @@ use coc_server::claude_turns::ClaudeTurns;
 use coc_server::internal::Registry;
 use coc_server::turn_guard::{Approvals, Approver, Decision, Guard};
 use coc_server::turns::Turn;
+use coc_server::wsl_agent::WslAgents;
 use common::{node_answering, NodeAnswer};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
@@ -88,7 +89,7 @@ async fn setup(cli: Value) -> Setup {
     insert_process_json(&chats.get().unwrap(), &chat.to_string(), "[]").unwrap();
     let turns = ClaudeTurns::writing_to(Some(chats.clone()));
     let (node, _) = node_answering([("claude-cli", NodeAnswer::from(cli))]).await;
-    let provider = turns.provider(node);
+    let provider = turns.provider(node, WslAgents::for_process().unwrap());
     Setup { turns, chats, provider, folder }
 }
 
@@ -204,10 +205,6 @@ async fn failures_say_why() {
     let (reply, events) = missing.reply(missing.turn("hi")).await;
     assert_eq!(reply.error.as_deref(), Some("Claude Code is not installed."));
     assert!(events.is_empty());
-    let mut wsl = scripted.turn("hi");
-    wsl.settings.working_directory = r"\\wsl.localhost\Ubuntu\home\me".into();
-    let (reply, _) = scripted.reply(wsl).await;
-    assert!(reply.error.unwrap().contains("COC_TURN_OWNER_CLAUDE=server"));
 }
 
 #[tokio::test]

@@ -85,11 +85,14 @@ use crate::claude_turns::{
 };
 use crate::internal::{ChannelError, Registry};
 use crate::turn_writes::Reply;
+use crate::wsl_agent::WslAgent;
 use turn::{Command, Done};
 
 /// A turn's fields (see the module docs).
 pub(crate) struct Request {
     launch: ClaudeSpawnOptions,
+    /// What `launch` runs in, when that is a WSL distribution.
+    wsl: Option<Arc<WslAgent>>,
     initialize: Option<String>,
     bidirectional: bool,
     content: Value,
@@ -133,6 +136,7 @@ impl Request {
         };
         Ok(Self {
             launch: launch(body)?,
+            wsl: None,
             initialize: initialize(body)?.map(str::to_owned),
             bidirectional: flag("bidirectional"),
             content: json_text(body, "content")?,
@@ -418,8 +422,10 @@ impl Runs {
         request: &'a Request,
         closed: &mut Vec<String>,
     ) -> Result<(Session, Option<&'a str>), String> {
-        let open =
-            || Query::start(&request.launch, request.initialize.as_deref(), request.bidirectional);
+        let open = || {
+            let (initialize, wsl) = (request.initialize.as_deref(), request.wsl.clone());
+            Query::start(&request.launch, initialize, request.bidirectional, wsl)
+        };
         let cold = |(query, lines)| Session { query, lines, retire: Arc::default(), reused: false };
         let Some(live) = &request.live else { return Ok((cold(open()?), None)) };
         let mut sessions = lock(&self.live);
