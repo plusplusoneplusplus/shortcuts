@@ -10,6 +10,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
+use coc_api::v1::watch_messages_response::Event;
+use coc_server::account_chats::AccountChats;
+use coc_server::services::watch_messaging::WatchedMessaging;
 use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
 use coc_server::teams_chats::{Pace, TeamsChats};
@@ -48,6 +51,7 @@ impl TokenSource for SignIn {
 struct Setup {
     teams: MockController,
     sign_in: Arc<SignIn>,
+    chats: TeamsChats,
     front: Front,
     dir: tempfile::TempDir,
 }
@@ -67,7 +71,7 @@ impl Setup {
         };
         let chats = TeamsChats::new(Some(network), pace);
         let front = Front::with_teams(&chats).await;
-        Setup { teams, sign_in, front, dir: tempfile::tempdir().unwrap() }
+        Setup { teams, sign_in, chats, front, dir: tempfile::tempdir().unwrap() }
     }
 
     async fn ready(pace: Pace) -> Setup {
@@ -455,4 +459,65 @@ async fn other_networks_and_the_shared_policy_are_nodes() {
     assert!(!setup.dir.path().join("messaging").join("teams-chats.json").exists());
     let teams = json!({ "provider": "MESSAGING_PROVIDER_TEAMS" });
     assert_eq!(setup.rpc("GetMessagingStatus", teams).await["state"], "MESSAGING_STATE_READY");
+}
+
+/// A stream made here, without Node: the connection runs for as long as
+/// anybody looks, here or in Node.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_made_here_follows_the_chats_beside_node() {
+    let setup = Setup::ready(IMMEDIATE).await;
+    let teams = &setup.teams;
+    let chat = teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
+    let connected = |count: usize| async move {
+        until("the connections", || async { (teams.connections() == count).then_some(()) }).await
+    };
+    let open = || WatchedMessaging::open(&setup.chats, &AccountChats::default());
+    let (mut watched, first) = open();
+    let first: Vec<_> = first.into_iter().map(|event| event.event.unwrap()).collect();
+    // Every account's state, then Teams'.
+    let [.., account, Event::StatusChanged(status), Event::Reconcile(reconcile)] = &first[..]
+    else {
+        panic!("{first:?}")
+    };
+    assert!(matches!(account, Event::NetworkStatusChanged(_)));
+    assert_eq!(status.state(), coc_api::v1::MessagingState::Ready);
+    assert_eq!(reconcile.reason, "startup");
+    connected(1).await;
+
+    let added = async |watched: &mut WatchedMessaging, text: &str| loop {
+        let next = tokio::time::timeout(Duration::from_secs(10), watched.next()).await;
+        for event in next.expect("an event in time") {
+            if matches!(&event.event, Some(Event::MessageAdded(added)) if added.text.trim() == text)
+            {
+                return;
+            }
+        }
+    };
+    teams.post_as(ANN, &chat, "<p>one</p>");
+    added(&mut watched, "one").await;
+    assert_eq!(setup.events(), Vec::<Value>::new(), "Node has no viewers");
+
+    // Node's viewers come and go beside it.
+    setup.watch(true).await;
+    teams.post_as(ANN, &chat, "<p>two</p>");
+    added(&mut watched, "two").await;
+    setup.event("two").await;
+    setup.watch(false).await;
+    teams.post_as(ANN, &chat, "<p>three</p>");
+    added(&mut watched, "three").await;
+
+    // One that does not keep up is told to read again, then goes on.
+    let (mut slow, _) = open();
+    for n in 0..300 {
+        teams.post_as(ANN, &chat, &format!("<p>{n} of many</p>"));
+        added(&mut watched, &format!("{n} of many")).await;
+    }
+    let next = slow.next().await;
+    assert!(matches!(&next[0].event, Some(Event::Reconcile(it)) if it.reason == "overflow"));
+    teams.post_as(ANN, &chat, "<p>after</p>");
+    added(&mut slow, "after").await;
+    drop(slow);
+    assert_eq!(teams.connections(), 1);
+    drop(watched);
+    connected(0).await;
 }

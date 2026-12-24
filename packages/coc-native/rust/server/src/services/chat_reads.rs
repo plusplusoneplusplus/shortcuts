@@ -15,6 +15,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::{
@@ -38,7 +39,7 @@ use super::{failed, node_query_failed, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
-use crate::rpc::{query, Upstream};
+use crate::rpc::{query_within, Upstream, SLOW_QUERY_TIMEOUT};
 use crate::transforms::Transforms;
 
 const CONTEXT_QUERY: &str = "chat-context";
@@ -95,8 +96,18 @@ pub struct Context {
 
 impl Context {
     pub async fn ask(node: &Upstream, chats: &[Asked], parts: Parts) -> Read<Self> {
+        // Give a busy Node time to answer, but end the read if it stays stuck.
+        Self::ask_within(node, chats, parts, SLOW_QUERY_TIMEOUT).await
+    }
+
+    async fn ask_within(
+        node: &Upstream,
+        chats: &[Asked],
+        parts: Parts,
+        limit: Duration,
+    ) -> Read<Self> {
         let body = json!({ "chats": chats, "parts": parts });
-        let answer = query(node, CONTEXT_QUERY, &body)
+        let answer = query_within(node, CONTEXT_QUERY, &body, limit)
             .await
             .map_err(|error| node_query_failed("asking Node for the chats' context", error))?;
         serde_json::from_value(answer).map_err(|error| failed("reading Node's chat context", error))
@@ -191,11 +202,7 @@ pub async fn blocking<T: Send + 'static>(
 }
 
 impl ChatReads {
-    pub fn new(
-        chats: ChatDatabase,
-        node: Upstream,
-        transforms: Option<Transforms>,
-    ) -> Arc<Self> {
+    pub fn new(chats: ChatDatabase, node: Upstream, transforms: Option<Transforms>) -> Arc<Self> {
         Arc::new(Self { chats, node, transforms, previews: ReplyPreviews::default() })
     }
 
@@ -288,8 +295,7 @@ impl ChatReads {
         })
         .await?;
         let asked = chats.iter().zip(&workspaces).map(|(chat, at)| Asked::of(&chat.id, at));
-        let (parts, _) =
-            node_parts(&self.node, &asked.collect::<Vec<_>>(), Parts::Row).await?;
+        let (parts, _) = node_parts(&self.node, &asked.collect::<Vec<_>>(), Parts::Row).await?;
         for (chat, part) in chats.iter_mut().zip(parts) {
             complete(chat, part);
         }
@@ -368,7 +374,8 @@ impl ChatReads {
             let page =
                 summaries_json(&store.database, &self.previews, &filter, &context.last_output);
             let page = page.map_err(|error| failed("reading the chat list", error))?;
-            let page = Js::parse(&page).ok_or_else(|| failed("reading the chat list", "not JSON"))?;
+            let page =
+                Js::parse(&page).ok_or_else(|| failed("reading the chat list", "not JSON"))?;
             match page.prop("entries") {
                 Js::Arr(entries) => Ok(entries),
                 _ => Err(failed("reading the chat list", "it has no entries")),
@@ -380,7 +387,8 @@ impl ChatReads {
         }
         let heads = heads_json(&store.database, workspace, &[])
             .map_err(|error| failed("reading the chat heads", error))?;
-        let heads = Js::parse(&heads).ok_or_else(|| failed("reading the chat heads", "not JSON"))?;
+        let heads =
+            Js::parse(&heads).ok_or_else(|| failed("reading the chat heads", "not JSON"))?;
         let listed = Listed {
             include_done: req.include_done,
             include_archived: req.include_archived,
@@ -394,5 +402,102 @@ impl ChatReads {
             entries.extend(read(ProcessFilter { ids: Some(ids.to_vec()), ..Default::default() })?);
         }
         Ok(entries)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use hyper::header::HeaderValue;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::{node_parts, Asked, Context, Parts, Upstream};
+    use crate::services::{Answer, Code, ConnectError};
+
+    /// Well under any limit of a call, and enough for Windows, which needs
+    /// about two seconds to report a refused connection.
+    const PROMPT: Duration = Duration::from_secs(8);
+
+    async fn node(delay: Duration, drop_body: bool) -> Upstream {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 4096];
+            assert!(stream.read(&mut request).await.unwrap() > 0);
+            tokio::time::sleep(delay).await;
+            let body = r#"{"result":{"chats":"","live":"working"}}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                if drop_body { &body[..10] } else { body }
+            );
+            let _ = stream.write_all(response.as_bytes()).await;
+        });
+        Upstream { addr, secret: HeaderValue::from_static("test") }
+    }
+
+    fn error(result: Result<Context, Answer>) -> Answer {
+        match result {
+            Err(error) => error,
+            Ok(_) => panic!("expected a failed chat context read"),
+        }
+    }
+
+    #[tokio::test]
+    async fn slow_node_answers_after_the_old_limit_and_timeout_says_busy() {
+        let asked = [Asked::of("chat", "workspace")];
+        let old_limit = Duration::from_millis(100);
+        let delay = Duration::from_millis(120);
+        let slow = node(delay, false).await;
+        let timed_out = Context::ask_within(&slow, &asked, Parts::Whole, old_limit).await;
+        assert_eq!(
+            error(timed_out),
+            Answer::Error(ConnectError::new(
+                Code::Unavailable,
+                "the CoC server is busy and took too long to respond"
+            ))
+        );
+
+        let slow = node(delay, false).await;
+        let answer = tokio::time::timeout(PROMPT, Context::ask(&slow, &asked, Parts::Whole))
+            .await
+            .expect("Node should answer")
+            .unwrap();
+        assert_eq!(answer.live.as_deref(), Some("working"));
+    }
+
+    #[tokio::test]
+    async fn refused_and_dropped_connections_are_unreachable_without_waiting_for_a_deadline() {
+        let asked = [Asked::of("chat", "workspace")];
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let dropped = node(Duration::ZERO, true).await;
+        drop(listener);
+        let refused = Upstream { addr, secret: HeaderValue::from_static("test") };
+        for node in [refused, dropped] {
+            let result = tokio::time::timeout(PROMPT, Context::ask(&node, &asked, Parts::Whole))
+                .await
+                .expect("a failed connection should not wait for a read deadline");
+            assert_eq!(
+                error(result),
+                Answer::Error(ConnectError::new(
+                    Code::Unavailable,
+                    "the CoC server is not reachable"
+                ))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_broken_context_read_is_not_omitted_from_the_chat() {
+        let asked = [Asked::of("chat", "workspace")];
+        let dropped = node(Duration::ZERO, true).await;
+        let result = tokio::time::timeout(PROMPT, node_parts(&dropped, &asked, Parts::Folder))
+            .await
+            .expect("the broken connection should fail promptly");
+        assert!(matches!(result, Err(Answer::Error(ConnectError { code: Code::Unavailable, .. }))));
     }
 }

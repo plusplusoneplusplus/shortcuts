@@ -6,10 +6,16 @@ import { FrontTeamsConnection, teamsConnectionFrontRegistration } from '../../..
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
 import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
 import type { TeamsOAuthFlow } from '../../../src/server/messaging/teams-oauth-flow';
+import type { MessagingConnectionOps } from '../../../src/server/rpc/messaging-connections';
 
 const SHOWN = { status: 'disconnected', error: null, enabled: true, ic3Region: null as string | null, teamId: 't1', channelId: 'c1', tenantId: null };
 const STATUS = { revision: 0, connection: 1, accountId: null as string | null, accountKey: null as string | null, shown: SHOWN };
 const MESSAGE = { channelId: 'c1', messageId: 'm1', text: 'hi', senderAadId: 'ME', botAuthored: false };
+const CONNECTIONS = {
+    teams: { getFeatures: () => ({ oauthAvailable: true }) },
+    teamsIc3OwnCommandsStatus: () => { throw new Error('not running'); },
+    teamsReactionsStatus: () => ({ status: 'idle' }),
+} as unknown as MessagingConnectionOps;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 
 /** coc-server's side: what it was asked, and what `answer` says. */
@@ -27,7 +33,7 @@ function setup(answer: (op: string, body: any) => object = () => ({ value: null 
             },
         },
     });
-    const { events, queries } = teamsConnectionFrontRegistration({ teamsConnection: teams });
+    const { events, queries } = teamsConnectionFrontRegistration({ teamsConnection: teams, messagingConnections: CONNECTIONS });
     const seen: string[] = [];
     teams.setImageLifecycle({ start: () => { seen.push('start'); }, stop: () => { seen.push('stop'); } });
     teams.onIc3RegionChange(() => { seen.push(`region ${teams.getIc3Region()}`); });
@@ -154,8 +160,18 @@ describe('a Teams connection that coc-server owns', () => {
         await expect(images[1].download({ maxBytes: 5 })).rejects.toEqual(new ImageDownloadError('unsupported'));
     });
 
+    it('tells which parts of Teams run here, and connects with its answers', async () => {
+        const { teams, queries, calls } = setup(op => op === 'connect' && calls.length > 2 ? { error: { kind: 'failed', message: 'Teams integration is disabled' } } : { value: null });
+        const answers = relay();
+        teams.setAnswerRelay(answers, undefined, () => true);
+        expect(await queries['teams-connection-parts']({})).toEqual({ features: { oauthAvailable: true }, ownCommands: undefined, reactions: { status: 'idle' } });
+        expect(await queries['teams-connection-connect']({})).toEqual({});
+        expect(answers.reconnected).toHaveBeenCalledOnce();
+        expect(await queries['teams-connection-connect']({})).toEqual({ error: 'Teams integration is disabled' });
+    });
+
     it('answers nothing while Node owns the connection', async () => {
-        const { events, queries } = teamsConnectionFrontRegistration({ teamsConnection: undefined });
+        const { events, queries } = teamsConnectionFrontRegistration({ teamsConnection: undefined, messagingConnections: {} });
         events!['teams-connection-status'].handle({ status: '{}' });
         for (const query of Object.values(queries!)) {expect(await query({})).toBeUndefined();}
     });

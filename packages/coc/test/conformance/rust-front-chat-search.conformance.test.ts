@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID, SqliteTaskGroupStore, createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CHATS, addChat, at, ended, iso, mixed, numbers, reply, type Loose } from './front-chats';
-import { sameAnswer, type ChatMethod } from './front-parity';
+import { oneAnswer, sameAnswer, type ChatMethod } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -64,6 +64,18 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         for (const query of ['', '  ', 'needle other', "it's", 'needle AND', '*']) {await search({ query, messagesOnly: true });}
     }, 60_000);
 
+    it('finds punctuation and quoted phrases through both servers', async () => {
+        await addChat(store, 'literal-search', project, { ...ended, conversationTurns: [
+            reply({ content: 'Literal marker node.js 100% C++ and exact phrase' }),
+        ] });
+        for (const query of ['node.js', '100%', 'C++', '"exact phrase"']) {
+            const result = await search({ query, messagesOnly: true, workspaceId: project });
+            expect(result.results?.some(hit => hit.chat.id === 'literal-search'), query).toBe(true);
+        }
+        const absent = await search({ query: '"phrase exact"', messagesOnly: true, workspaceId: project });
+        expect(absent.results?.some(hit => hit.chat.id === 'literal-search')).toBeFalsy();
+    });
+
     it('reads the same attachments', async () => {
         const saved = path.join(front.dataDir, 'saved.bin');
         fs.writeFileSync(saved, Buffer.from([0, 255, 10, 13]));
@@ -105,5 +117,16 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         // A time that is no date is left out.
         add('odd', 'g5', { createdAt: 'not a date' });
         await same('listChatGroups', { projectId: 'odd' });
+    });
+
+    it('reports database failures from both servers', async () => {
+        store.getDatabase().exec('DROP TABLE conversation_search');
+        for (const node of [false, true]) {
+            for (const messagesOnly of [false, true]) {
+                const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly }, node);
+                expect(answer.status).not.toBe(200);
+                expect(JSON.stringify(answer.body)).toContain('conversation_search');
+            }
+        }
     });
 });

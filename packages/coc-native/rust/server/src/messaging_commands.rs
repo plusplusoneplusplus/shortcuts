@@ -7,8 +7,6 @@
 //! bridge's ([`Selection`]), as are threads and sending the reply. The numbers
 //! of a list are remembered here for each chat, so `select topic 2` means
 //! what was shown.
-//!
-//! Not used yet: Node answers the commands.
 
 mod git_status;
 mod remotes;
@@ -42,6 +40,8 @@ const MAX_REMEMBERED: usize = 200;
 pub const NO_WORKSPACE: &str =
     "❌ The Global workspace is unavailable. Use `list repos`, then `select repo <n|name>`.";
 pub const CHAT_NOT_FOUND: &str = "Chat not found. Use `list topics` to pick one.";
+const CHANNEL_CHAT_NOT_FOUND: &str =
+    "The channel's chat is unavailable. Update the channel binding.";
 const NO_TOPIC: &str = "❌ No topic selected. Use `list topics`, then `select topic <n>`.";
 const NO_QUOTA: &str = "Quota data is unavailable.";
 
@@ -231,7 +231,9 @@ impl Commands {
                 let target = request.compact_target.clone().or_else(selected);
                 let Some(target) = target else { return Ok(NO_TOPIC.into()) };
                 let origin = request.origin.as_ref();
-                Ok(self.compact(&target, &command.args, origin, style, CHAT_NOT_FOUND).await)
+                let not_found =
+                    if style.fixed_channel { CHANNEL_CHAT_NOT_FOUND } else { CHAT_NOT_FOUND };
+                Ok(self.compact(&target, &command.args, origin, style, not_found).await)
             }
             "list-repos" => {
                 let row = |workspace: &Js| {

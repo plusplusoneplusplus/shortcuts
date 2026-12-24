@@ -11,7 +11,7 @@ use std::time::Duration;
 use coc_server::internal::Registry;
 use coc_server::phone_ports::PhonePorts;
 use coc_server::proxy::{Front, Readiness};
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full};
 use hyper::header::HeaderValue;
 use hyper::{HeaderMap, Response};
 use hyper_util::rt::TokioIo;
@@ -25,7 +25,7 @@ const TAILSCALE: &str = "X-Coc-Device: dev-ts secret\r\n";
 const TUNNEL: &str = "X-Coc-Device: dev-tunnel secret\r\n";
 const SERVICE: &str = "/rpc/coc.v1.ServerService";
 
-/// Answers `Node: <path> <what marks a phone>`, or passes a WebSocket.
+/// Answers `Node: <path> <what marks a phone>` once it has the whole request.
 async fn node() -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -33,10 +33,11 @@ async fn node() -> SocketAddr {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let service = hyper::service::service_fn(|req| async move {
-                let req: hyper::Request<hyper::body::Incoming> = req;
-                let mark = |name: &str| req.headers().get(name).map(|v| v.to_str().unwrap());
+                let (req, body) = hyper::Request::<hyper::body::Incoming>::into_parts(req);
+                let _ = body.collect().await;
+                let mark = |name: &str| req.headers.get(name).map(|v| v.to_str().unwrap());
                 let (device, relayed) = (mark("x-coc-device"), mark("x-coc-phone"));
-                let text = format!("Node: {} {device:?} {relayed:?}", req.uri());
+                let text = format!("Node: {} {device:?} {relayed:?}", req.uri);
                 Ok::<_, Infallible>(Response::new(Full::new(bytes::Bytes::from(text))))
             });
             let http = hyper::server::conn::http1::Builder::new();

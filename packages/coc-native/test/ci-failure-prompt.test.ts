@@ -41,11 +41,15 @@ describe('buildBranchDeliveryContract (AC-03)', () => {
                 headRef: 'feature', headSha: 'head', baseRef: 'main', baseSha: 'base' });
             for (const required of ['isolated PR worktree', 'existing PR branch', 'commit history', "both sides' intended behavior",
                 'No blind ours/theirs', 'weakened coverage', 'unrelated commits', 'ambiguous', 'before pushing',
-                'targeted tests/build', 'push normally', 'submission workflow', 'approvals', 'fresh CI']) {
+                'targeted tests/build', 'push normally', 'submission workflow', 'approvals', 'fresh CI',
+                'a newer target-branch commit alone is not a reason to stop', 'If the conflict is already gone',
+                'Merge the latest commit from the named target branch', 'still attempt the normal push']) {
                 expect(prompt).toContain(required);
             }
+            expect(prompt).toContain('Stop if the PR identity, PR head, target branch name or permissions changed');
+            expect(prompt).not.toContain('Stop if identity, head, base or permissions changed');
             expect(prompt).toContain('head: head');
-            expect(prompt).toContain('base: base');
+            expect(prompt).toContain('tip when the conflict was detected: base');
         });
     });
 
@@ -176,6 +180,8 @@ describe('repair turns end after the push', () => {
         expect(ciPrompt).toMatch(/older commit, say so and end the turn/);
         expect(ciPrompt).toMatch(/Never run `gh run rerun` on a run that is not for the PR's newest commit/);
         expect(ciPrompt).toMatch(/also fails on `main`, or a package server is broken\), say so and end the turn/);
+        expect(ciPrompt).toContain('verify the PR identity and head before editing and pushing');
+        expect(ciPrompt).not.toContain('Stop if identity, head, base or permissions changed');
     });
 });
 
