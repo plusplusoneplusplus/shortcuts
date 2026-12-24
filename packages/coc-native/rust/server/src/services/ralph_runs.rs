@@ -24,6 +24,7 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::preferences::{read_repo_preferences, ToolPolicy, Val, RALPH_DEFAULT_MAX_ITERATIONS};
 use coc_native_core::queue_ops::create::PROVIDERS;
+use coc_native_core::ralph::groups;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::ralph::progress::parse_progress_sections;
 use coc_native_core::ralph::session_store::{self, session_paths, StoreError, StoreErrorKind};
@@ -275,6 +276,26 @@ pub(super) fn show_phase(database: &Database, chat: &str, phase: &str) -> Read<b
             .map_err(write_failed)
     };
     database.transaction_with(step).map_err(write_failed)?
+}
+
+/// Groups the session's chats in the chat list. The session goes on without
+/// it, so a failure is only logged.
+pub(super) fn group_chats(database: &Database, data_dir: &str, repo: &str, session: &str) {
+    let op = Js::obj(vec![
+        ("op", Js::str("readSessionRecord")),
+        ("ws", Js::str(repo)),
+        ("sid", Js::str(session)),
+    ]);
+    let grouped = match session_store::run(data_dir, &op, &now()) {
+        Ok(record) if record.truthy() => {
+            groups::sync(database, &record, &now()).map_err(|error| error.to_string())
+        }
+        Ok(_) => Ok(()),
+        Err(error) => Err(error.message),
+    };
+    if let Err(error) = grouped {
+        eprintln!("[Ralph] grouping the chats of {session} failed: {error}");
+    }
 }
 
 /// How many iterations a loop in `repo` may have.
@@ -559,6 +580,14 @@ impl RalphRuns {
     }
 
     pub(super) async fn changed(&self, session: &Session) {
+        if let Ok(database) = self.database() {
+            let of = session.clone();
+            let _ = blocking(move || {
+                group_chats(&database, &of.data_dir, &of.repo, &of.id);
+                Ok(())
+            })
+            .await;
+        }
         let body = json!({ "workspaceId": session.repo, "sessionId": session.id });
         send_event(&self.node, "ralph-session-changed", &body).await;
     }

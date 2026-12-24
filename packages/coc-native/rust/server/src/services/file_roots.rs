@@ -58,9 +58,9 @@ pub struct Roots {
 }
 
 /// One workspace as `createNotesRootOps` sees it.
-struct Workspace {
+pub(super) struct Workspace {
     id: String,
-    root: String,
+    pub(super) root: String,
     data_dir: String,
 }
 
@@ -165,7 +165,7 @@ impl Roots {
 
     /// Node's `workspace`: the registered workspace `id`, else `Workspace not
     /// found`; and the data folder.
-    async fn workspace(&self, id: &str) -> Result<Workspace, Answer> {
+    pub(super) async fn workspace(&self, id: &str) -> Result<Workspace, Answer> {
         let repo = rpc::registered_repo(self.node.addr, id, false)
             .await
             .map_err(|error| node_query_failed("asking Node for the workspace", error))?;

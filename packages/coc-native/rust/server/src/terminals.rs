@@ -16,7 +16,7 @@
 //! Node's side is coc's `server/terminal/front-terminals.ts`.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -39,6 +39,7 @@ use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::agent_git;
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
@@ -290,7 +291,7 @@ impl Terminals {
                 }
             })?;
             let size = (DEFAULT_COLS as u16, DEFAULT_ROWS as u16);
-            let new = terminals.spawn(&mut state, &of, &plan.cwd, size);
+            let new = terminals.spawn(&mut state, &of, &plan.cwd, &context.data_dir, size);
             let new = new.map_err(Refusal::Failed)?;
             state.registry(context).finish_restart(&id, &new, now());
             let info = state.info_of(&new).ok_or_else(no_session)?;
@@ -321,6 +322,7 @@ impl Terminals {
         state: &mut State,
         repo: &str,
         cwd: &str,
+        data_dir: &str,
         (cols, rows): (u16, u16),
     ) -> Result<String, String> {
         if state.stopped {
@@ -335,7 +337,7 @@ impl Terminals {
             file: shell.clone(),
             args,
             cwd: Some(PathBuf::from(cwd)),
-            env: Some(shell_env(cwd)),
+            env: Some(shell_env(cwd, Path::new(data_dir))),
             cols,
             rows,
         };
@@ -515,8 +517,8 @@ impl Terminals {
             "terminal-create" => {
                 let root = context.root_path.as_deref().expect("checked by `serve`");
                 let mut state = self.state();
-                let created =
-                    size(message, true).and_then(|size| self.spawn(&mut state, repo, root, size));
+                let created = size(message, true)
+                    .and_then(|size| self.spawn(&mut state, repo, root, &context.data_dir, size));
                 match created {
                     Ok(id) => attach(&mut state, client, &id, false),
                     Err(message) => reply(&state, client, &error(None, &message)),
@@ -667,7 +669,7 @@ fn shell_for(cwd: &str) -> Result<(String, Vec<String>), String> {
 
 /// This process's environment without the Rust switches, which a CoC started
 /// in the terminal must not inherit (coc's `server/owner-switches.ts`).
-fn shell_env(cwd: &str) -> Vec<(String, String)> {
+fn shell_env(cwd: &str, data_dir: &Path) -> Vec<(String, String)> {
     let own = |name: &str| {
         cfg!(windows) || !(INHERITED_VARS.contains(&name) || name == "PWD" || name == "TERM")
     };
@@ -680,6 +682,9 @@ fn shell_env(cwd: &str) -> Vec<(String, String)> {
         env.push(("PWD".into(), cwd.into()));
         env.push(("TERM".into(), "xterm-256color".into()));
     }
+    let accounts = agent_git::env(data_dir);
+    env.retain(|(name, _)| accounts.iter().all(|(own, _)| own != name));
+    env.extend(accounts);
     env
 }
 

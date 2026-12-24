@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coc_native_core::codex::client::INTERRUPT_GRACE;
-use coc_native_core::codex::options::{APPROVAL_POLICY, SANDBOX_MODE};
+use coc_native_core::codex::options::{turn_input, APPROVAL_POLICY, SANDBOX_MODE};
 use coc_native_core::codex::service::normalize_model;
 use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::mcp_config::{self, McpSource};
@@ -43,9 +43,14 @@ const IDLE: Duration = Duration::from_secs(60 * 60);
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Default)]
-pub(crate) struct Question {
+pub struct Question {
     pub prompt: String,
+    /// In place of the agent's own system prompt. Copilot and Claude then have
+    /// no tools at all; Codex gets the text in front of the prompt and keeps
+    /// its own, as with Node.
+    pub instructions: Option<String>,
     pub model: Option<String>,
+    pub effort: Option<String>,
     /// The chat mode it runs in; `None` for a caller that has none.
     pub mode: Option<&'static str>,
     /// Files for Copilot, as `session.send` takes them.
@@ -59,12 +64,12 @@ pub(crate) struct Question {
 }
 
 #[derive(Default)]
-pub(crate) struct Reply {
+pub struct Reply {
     pub text: String,
     pub session_id: String,
     /// The model that answered; only Copilot says.
     pub model: Option<String>,
-    /// Copilot's `{ inputTokens, outputTokens, totalTokens, … }`.
+    /// `{ inputTokens, outputTokens, totalTokens, … }`.
     pub usage: Js,
 }
 
@@ -140,9 +145,19 @@ impl OneShots {
     ) -> Option<Result<Reply, String>> {
         let limit = Js::Num(question.limit.as_millis() as f64);
         let given = |text: Option<&str>| text.map_or(Js::Undef, Js::str);
+        let (system, tools, mcp_servers) = match &question.instructions {
+            Some(text) => {
+                let system = vec![("mode", Js::str("replace")), ("content", Js::str(text))];
+                (Js::obj(system), Js::Arr(Vec::new()), Js::obj(Vec::new()))
+            }
+            None => (Js::Undef, Js::Undef, mcp_servers),
+        };
         let request = Js::obj(vec![
             ("prompt", Js::str(&question.prompt)),
+            ("systemMessage", system),
+            ("availableTools", tools),
             ("model", given(question.model.as_deref())),
+            ("reasoningEffort", given(question.effort.as_deref())),
             ("mode", given(question.mode)),
             ("mcpServers", mcp_servers),
             ("workingDirectory", given(question.folder.as_deref())),
@@ -210,6 +225,7 @@ impl OneShots {
         let env: Map<String, Value> =
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
         let run = uuid::Uuid::new_v4().to_string();
+        let input = turn_input(&question.prompt, question.instructions.as_deref(), &[]);
         let turn = json!({
             "client": "questions",
             "idleClose": true,
@@ -217,11 +233,12 @@ impl OneShots {
             "spawn": { "command": spawn.command, "prefixArgs": spawn.prefix_args, "env": env },
             "options": {
                 "model": normalize_model(question.model.as_deref()),
+                "modelReasoningEffort": question.effort,
                 "sandboxMode": SANDBOX_MODE,
                 "approvalPolicy": APPROVAL_POLICY,
                 "workingDirectory": question.folder,
             },
-            "inputJson": json!(question.prompt).to_string(),
+            "inputJson": json!(input.text).to_string(),
         });
         // Starting it only hands it to the client. Dropping the lines cancels
         // the turn too, but without waiting for it.
@@ -236,7 +253,13 @@ impl OneShots {
                 match line["kind"].as_str() {
                     Some("sessionId") => session_id = text("text"),
                     Some("done") => {
-                        return Ok(Reply { text: text("response"), session_id, ..Reply::default() })
+                        let usage = line["tokenUsage"].as_str().and_then(Js::parse);
+                        return Ok(Reply {
+                            text: text("response"),
+                            session_id,
+                            usage: usage.unwrap_or(Js::Undef),
+                            ..Reply::default()
+                        });
                     }
                     Some("error") => return Err(text("message")),
                     _ => {}

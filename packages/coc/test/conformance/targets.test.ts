@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { conformanceTargets, newestFile, rustFrontUnavailable } from './targets';
+import { newestFile } from '../helpers/stand-in-front';
+import { conformanceTargets, rustFrontUnavailable } from './targets';
 
 describe('conformance targets', () => {
     afterEach(() => { vi.unstubAllEnvs(); });

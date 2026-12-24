@@ -19,7 +19,6 @@ import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-reg
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import { chatTimersFrontRegistration, type FrontChatTimers } from './cron/front-chat-timers';
-import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
@@ -99,6 +98,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** What coc-server asks and tells about dreams. */
+    dreams: FrontRegistration;
     /** What coc-server asks and tells while it keeps projects tidy. */
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
@@ -197,7 +198,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatTimersFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
-        dreamsFrontRegistration(deps),
+        deps.dreams,
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         kustoFrontRegistration(deps),

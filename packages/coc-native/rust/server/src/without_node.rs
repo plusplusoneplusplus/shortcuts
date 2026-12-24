@@ -4,11 +4,10 @@
 //! Handlers know the Node server by an address ([`Upstream`](crate::rpc::Upstream)).
 //! Here that address is this module's own loopback port, which refuses every
 //! request in the form its caller reads and names in the log, once, what was
-//! asked of Node. Only the questions in [`OwnAnswers`] get an answer.
+//! asked of Node. Only what [`OwnAnswers`] knows gets an answer.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
-use std::ffi::OsString;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -35,12 +34,10 @@ use crate::streams;
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
-    "the start chores for connected accounts: the Git credential helper and its repos, old tokens' move to the system's store",
     "bringing back the chats a restart cut off",
-    "/api/raw, CoC's own MCP server at /mcp and schedules fired from outside",
+    "CoC's own MCP server at /mcp",
     "callers that are not on this computer, and calls in encodings only Node reads",
     "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
-    "log files",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -48,7 +45,7 @@ pub fn missing(
     stores: &StoreOwners,
     services: &ServiceOwners,
     turns: &TurnOwners,
-    options: &[OsString],
+    options: &[String],
 ) -> Vec<String> {
     let node = StoreOwner::Node;
     let mut switches: Vec<String> = stores
@@ -63,8 +60,7 @@ pub fn missing(
         lines.push(format!("what these leave to Node: {}", switches.join(", ")));
     }
     if !options.is_empty() {
-        let options: Vec<_> = options.iter().map(|option| option.to_string_lossy()).collect();
-        lines.push(format!("these options, which only Node reads: {}", options.join(" ")));
+        lines.push(format!("these options, which only Node reads: {}", options.join(", ")));
     }
     lines
 }
@@ -139,6 +135,10 @@ async fn own_answer(
         };
     }
     let path = path.strip_prefix(internal::PATH_PREFIX)?;
+    if let Some(name) = path.strip_prefix("event/") {
+        let answer = serde_json::json!({ "result": null });
+        return answers.hear(name).await.then(|| json_answer(StatusCode::OK, answer.to_string()));
+    }
     let name = path.strip_prefix("query/")?;
     let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
     let body = serde_json::from_slice(&body).unwrap_or_default();
@@ -222,7 +222,7 @@ mod tests {
     fn names_the_switches_and_options_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let options = ["--log-level".into(), "debug".into()];
+        let options = ["--mcp".into(), "--no-drain".into()];
         let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
         let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
         assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
@@ -231,7 +231,7 @@ mod tests {
         assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
         assert_eq!(
             lines.last().unwrap(),
-            "these options, which only Node reads: --log-level debug"
+            "these options, which only Node reads: --mcp, --no-drain"
         );
     }
 

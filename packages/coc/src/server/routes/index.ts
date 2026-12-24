@@ -350,7 +350,9 @@ export interface RegisteredRoutes {
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
     activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
-    dreamIdleScheduler: DreamIdleScheduler;
+    dreamIdleScheduler: DreamIdleScheduler | undefined;
+    /** What coc-server asks and tells about dreams. */
+    dreamsFront: FrontRegistration;
     repoTreeService: RepoTreeService;
     startupReady: Promise<void>;
     teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
@@ -1512,7 +1514,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
-    const { dreamIdleScheduler, dreamOps } = registerDreamArea({
+    const { dreamIdleScheduler, dreamOps, dreamsFront } = registerDreamArea({
         config: opts,
         store,
         bridge,
@@ -1524,6 +1526,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         taskGroupService,
         prepareEnqueueTask,
         backgroundScheduler: opts.backgroundScheduler,
+        queueStored: opts.queueStored,
     });
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
@@ -1554,7 +1557,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     );
 
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
-    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
+    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.

@@ -97,6 +97,18 @@ describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${
         expect(node.log()).not.toContain('GET /*');
     });
 
+    it('says what browsers may send like Node', async () => {
+        const asked = { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' };
+        for (const target of ['/', '/api/raw?root=repo', '/api/none', '/rpc/coc.v1.FileService/GetFile', '/rpc/none', '/%', '/a%00b', '/mcp', '/remote/x', '/__coc_internal/v1/query/x']) {
+            for (const origin of ['http://localhost:5173', 'https://example.com', undefined]) {
+                const headers = { ...asked, ...(origin ? { origin } : {}) };
+                await same(target, { method: 'OPTIONS', headers });
+                const [n, r] = [await ask(node, target, { method: 'OPTIONS', headers }), await ask(rust, target, { method: 'OPTIONS', headers })];
+                expect(r.headers['access-control-allow-headers'], target).toBe(n.headers['access-control-allow-headers']);
+            }
+        }
+    });
+
     it('sends nothing again that the browser has', async () => {
         for (const target of ['/', '/editor.worker.js', '/assets/bundle.0000000000000000.css']) {
             for (const front of [node, rust]) {
