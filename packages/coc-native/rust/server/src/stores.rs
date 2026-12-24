@@ -179,7 +179,8 @@ impl Stores {
                 Some(queue),
                 Some(catalog),
             ) if owned(StoreId::Messaging) => {
-                let apps = Apps { whatsapp, teams, settings, transforms };
+                let locks = chat_delivery.as_ref().map(ChatDelivery::locks);
+                let apps = Apps { whatsapp, teams, settings, transforms, locks };
                 Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,

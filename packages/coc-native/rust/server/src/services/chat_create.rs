@@ -40,7 +40,7 @@ use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::values::{slice, string, text, timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::json::struct_json;
-use crate::rpc::{query_and_wait, send_event, slow_query};
+use crate::rpc::{query_and_wait, send_event, slow_query, RpcError, Upstream};
 
 /// The limits on files sent with one message.
 const MAX_ATTACHMENTS: usize = 10;
@@ -60,9 +60,10 @@ struct NewChat {
     models: Value,
 }
 
+/// What Node's `queue-add` answers: the task's id, or why its queue refused it.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Added {
+pub(crate) enum Added {
     Id(String),
     Refused(String),
 }
@@ -73,6 +74,37 @@ fn invalid(message: impl Into<String>) -> Answer {
 
 fn from_node(value: &Value) -> Js {
     Js::parse(&value.to_string()).unwrap_or(Js::Undef)
+}
+
+/// Why Node did not tell what a new chat's settings depend on.
+pub(crate) enum NoSettings {
+    Query(RpcError),
+    Answer(serde_json::Error),
+}
+
+/// What Node knows that a task's provider, model and effort depend on
+/// (`queue-new-chat`), for core `prepare_chat`.
+pub(crate) async fn new_chat_settings(node: &Upstream, task: &Js) -> Result<Settings, NoSettings> {
+    let (payload, config) = (task.prop("payload"), task.prop("config"));
+    let own = payload.prop("provider");
+    let starts =
+        text(&payload, "kind") == "chat" && js_trim(text(&payload, "processId")).is_empty();
+    let body = json!({
+        "workspaceId": string(&payload, "workspaceId"),
+        "provider": provider(&own),
+        "starts": starts,
+        // An effort tier takes its model from what the provider has.
+        "models": config.prop("effortTier").truthy() && text(&config, "model").is_empty(),
+    });
+    let answer = slow_query(node, "queue-new-chat", &body).await.map_err(NoSettings::Query)?;
+    let known: NewChat = serde_json::from_value(answer).map_err(NoSettings::Answer)?;
+    Ok(Settings {
+        auto_routing: known.auto_routing,
+        default_provider: known.default_provider,
+        browser: known.browser,
+        tiers: from_node(&known.tiers),
+        models: Some(from_node(&known.models)).filter(|models| matches!(models, Js::Arr(_))),
+    })
 }
 
 /// The files as the task keeps them, `{name, mimeType, size, dataUrl}`.
@@ -461,28 +493,10 @@ impl ChatQueue {
     }
 
     async fn settings(&self, task: &Js) -> Read<Settings> {
-        let (payload, config) = (task.prop("payload"), task.prop("config"));
-        let own = payload.prop("provider");
-        let starts = text(&payload, "kind") == "chat"
-            && js_trim(text(&payload, "processId")).is_empty();
-        let body = json!({
-            "workspaceId": string(&payload, "workspaceId"),
-            "provider": provider(&own),
-            "starts": starts,
-            // An effort tier takes its model from what the provider has.
-            "models": config.prop("effortTier").truthy() && text(&config, "model").is_empty(),
-        });
         let what = "asking Node for a new chat's settings";
-        let answer = slow_query(&self.reads.node, "queue-new-chat", &body)
-            .await
-            .map_err(|error| node_query_failed(what, error))?;
-        let known: NewChat = serde_json::from_value(answer).map_err(|error| failed(what, error))?;
-        Ok(Settings {
-            auto_routing: known.auto_routing,
-            default_provider: known.default_provider,
-            browser: known.browser,
-            tiers: from_node(&known.tiers),
-            models: Some(from_node(&known.models)).filter(|models| matches!(models, Js::Arr(_))),
+        new_chat_settings(&self.reads.node, task).await.map_err(|error| match error {
+            NoSettings::Query(error) => node_query_failed(what, error),
+            NoSettings::Answer(error) => failed(what, error),
         })
     }
 

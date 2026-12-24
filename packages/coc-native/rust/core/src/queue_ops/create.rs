@@ -45,7 +45,7 @@ pub fn provider(value: &Js) -> Option<&str> {
     text(value).filter(|name| PROVIDERS.contains(name))
 }
 
-pub(crate) fn chat_mode(value: &Js) -> Option<&'static str> {
+pub fn chat_mode(value: &Js) -> Option<&'static str> {
     match text(value)? {
         "ask" | "plan" | "sentinel" => Some("ask"),
         "autopilot" => Some("autopilot"),
