@@ -17,7 +17,10 @@ use coc_api::v1::{
     RemoteEntry,
 };
 use coc_api_core::paging;
-use coc_native_core::github::request::encode_uri_component;
+use coc_native_core::github::{
+    classify_error, request::encode_uri_component, response::rate_limit_message, ErrorKind,
+    RateLimit,
+};
 use coc_native_core::project_activity;
 use coc_native_core::providers::accounts::{
     github_api_base, untimed_fetch, AccountContext, AccountsFetch, FetchRequest, ADO_HOST,
@@ -65,6 +68,7 @@ enum Failure {
         status: u16,
         message: String,
     },
+    RateLimited(String),
     Other(String),
 }
 
@@ -85,6 +89,9 @@ impl From<Failure> for Answer {
                     _ => Code::Unavailable,
                 };
                 ConnectError::new(code, message).into()
+            }
+            Failure::RateLimited(message) => {
+                ConnectError::new(Code::ResourceExhausted, message).into()
             }
             Failure::Other(message) => failed("listing the remote repos", message),
         }
@@ -163,6 +170,17 @@ fn target(url: &str) -> String {
     fake.unwrap_or_else(|| url.to_owned())
 }
 
+fn github_resource(url: &str) -> &'static str {
+    let path = url.split('?').next().unwrap_or_default();
+    if path.ends_with("/graphql") {
+        "graphql"
+    } else if path.contains("/search/") {
+        "search"
+    } else {
+        "core"
+    }
+}
+
 /// An Azure DevOps account's token, and which account it is.
 struct AdoAccess {
     account: String,
@@ -203,8 +221,23 @@ impl Listing {
     }
 
     /// The JSON at `url`. An error never holds the token.
-    async fn get(&self, url: &str, token: &auth::Secret, limit: Duration) -> Result<Js, Failure> {
+    async fn get(
+        &self,
+        url: &str,
+        token: &auth::Secret,
+        limit: Duration,
+        github: bool,
+    ) -> Result<Js, Failure> {
         let host = url.split('/').nth(2).unwrap_or_default();
+        if github {
+            if let Some(message) = coc_native_core::github::client::current_request_limit(
+                &target(url),
+                token.expose(),
+                github_resource(url),
+            ) {
+                return Err(Failure::RateLimited(message));
+            }
+        }
         let request = FetchRequest {
             url: target(url),
             method: "GET".into(),
@@ -221,6 +254,27 @@ impl Listing {
         let response =
             response.map_err(|error| Failure::Other(format!("asking {host}: {error}")))?;
         if !response.ok() {
+            let headers: Vec<_> =
+                response.headers.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+            if github
+                && classify_error(response.status, &headers, &response.body)
+                    == ErrorKind::RateLimited
+            {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                let limit = RateLimit::from_headers(&headers);
+                let retry_at = limit.as_ref().and_then(|limit| limit.retry_at_ms(now));
+                coc_native_core::github::client::remember_request_limit(
+                    &target(url),
+                    token.expose(),
+                    github_resource(url),
+                    limit.as_ref(),
+                    limit.as_ref().is_some_and(|limit| limit.retry_after_seconds.is_some()),
+                );
+                return Err(Failure::RateLimited(rate_limit_message(retry_at)));
+            }
             let detail = String::from_utf16_lossy(
                 &response.body.encode_utf16().take(200).collect::<Vec<_>>(),
             );
@@ -262,14 +316,14 @@ impl Listing {
         let base = github_api_base(&host);
         let query = js_trim(&request.query).to_lowercase();
         let url = format!("{base}/user/repos?per_page={MAX_GITHUB_REPOS}&sort=pushed");
-        let list = self.get(&url, &token, TIMEOUT).await?;
+        let list = self.get(&url, &token, TIMEOUT, true).await?;
         let of = |exact: Js| {
             let input = vec![("list", list.clone()), ("query", Js::str(&query)), ("exact", exact)];
             rule("githubRepos", input)
         };
         let mut found = of(Js::Undef)?;
         if found.prop("lookUp").truthy() {
-            match self.get(&format!("{base}/repos/{query}"), &token, TIMEOUT).await {
+            match self.get(&format!("{base}/repos/{query}"), &token, TIMEOUT, true).await {
                 Ok(exact) => found = of(exact)?,
                 Err(Failure::Status { status: 404, .. }) => {}
                 Err(error) => return Err(error.into()),
@@ -305,13 +359,13 @@ impl Listing {
     ) -> Result<Vec<RemoteEntry>, Answer> {
         let access = self.ado_access(data_dir, login, "").await?;
         let url = format!("{ADO_PROFILES}/_apis/profile/profiles/me?{ADO_VERSION}");
-        let me = self.get(&url, &access.token, TIMEOUT).await?.prop("id");
+        let me = self.get(&url, &access.token, TIMEOUT, false).await?.prop("id");
         if !me.truthy() {
             return Ok(Vec::new());
         }
         let member = encode_uri_component(&me.js_string());
         let url = format!("{ADO_PROFILES}/_apis/accounts?memberId={member}&{ADO_VERSION}");
-        let json = self.get(&url, &access.token, TIMEOUT).await?;
+        let json = self.get(&url, &access.token, TIMEOUT, false).await?;
         Ok(named(&rule("adoNames", vec![("json", json), ("key", Js::str("accountName"))])?))
     }
 
@@ -325,7 +379,7 @@ impl Listing {
         let access = self.ado_access(data_dir, login, org).await?;
         let org = encode_uri_component(org);
         let url = format!("{ADO}/{org}/_apis/projects?$top=500&{ADO_VERSION}");
-        let json = self.get(&url, &access.token, TIMEOUT).await?;
+        let json = self.get(&url, &access.token, TIMEOUT, false).await?;
         Ok(named(&rule("adoNames", vec![("json", json), ("key", Js::str("name"))])?))
     }
 
@@ -353,7 +407,7 @@ impl Listing {
                 let url = format!("{ADO}/{org}/{project}/_apis/git/repositories?{ADO_VERSION}");
                 let listing = self.clone();
                 let read = async move {
-                    let json = listing.get(&url, &access.token, ADO_REPOS_TIMEOUT).await?;
+                    let json = listing.get(&url, &access.token, ADO_REPOS_TIMEOUT, false).await?;
                     Ok(items(rule("adoRepos", vec![("json", json)])?))
                 };
                 self.ado_repos.load(&key, None, |_| ADO_REPOS_LIFE, read).await?
@@ -459,6 +513,43 @@ mod tests {
         match answer {
             Err(Answer::Error(error)) => error.code,
             other => panic!("not an error: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn github_limits_return_a_safe_resource_exhausted_error() {
+        for (status, headers) in [
+            (403, vec![("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1893456000")]),
+            (429, vec![("retry-after", "120")]),
+        ] {
+            let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let count = calls.clone();
+            let fetch: AccountsFetch = Arc::new(move |_| {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let headers = headers
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect();
+                Box::pin(async move {
+                    Ok(FetchResponse {
+                        status,
+                        headers,
+                        body: "API rate limit for user ID 12345".into(),
+                    })
+                })
+            });
+            let listing = listing(fetch);
+            let url = format!("http://127.0.0.1:{status}/repos");
+            let fixture = tempfile::tempdir().unwrap();
+            let token = auth::Secret::new(fixture.path().display().to_string());
+            let failure = listing.get(&url, &token, TIMEOUT, true).await.unwrap_err();
+            let Answer::Error(error) = Answer::from(failure) else { panic!("expected an error") };
+            assert_eq!(error.code, Code::ResourceExhausted);
+            assert!(error.message.starts_with("GitHub's request limit"));
+            assert!(!error.message.contains("12345"));
+            let failure = listing.get(&url, &token, TIMEOUT, true).await.unwrap_err();
+            assert!(matches!(failure, Failure::RateLimited(_)));
+            assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         }
     }
 

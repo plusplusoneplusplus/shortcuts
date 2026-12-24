@@ -1,4 +1,4 @@
-//! The `claude.baseUrl` address rule, shared by the config registry
+//! The `claude.baseUrl` and `codex.baseUrl` address rules, shared by the config registry
 //! (`coc-native-core`'s setting validation) and `coc-server`'s
 //! `SettingService.CheckClaudeProxy`.
 //!
@@ -29,6 +29,27 @@ pub fn is_valid_base_url(url: &str) -> bool {
             .any(|host| rest.strip_prefix(host).is_some_and(port_and_path));
     }
     false
+}
+
+/// The message for an address [`is_valid_codex_base_url`] refuses.
+pub const INVALID_CODEX_BASE_URL: &str =
+    "Enter an http:// address on this computer (localhost or 127.0.0.1).";
+
+/// True when `url` is an allowed `codex.baseUrl` (the empty string is). Codex
+/// sends its OpenAI sign-in with every request, so the proxy must be on this
+/// machine.
+pub fn is_valid_codex_base_url(url: &str) -> bool {
+    url.is_empty() || (url.starts_with("http://") && is_valid_base_url(url))
+}
+
+/// The arguments that make `codex` send its requests to CoC Proxy at
+/// `base_url`, before any subcommand; none for the empty string.
+pub fn codex_args(base_url: &str) -> Vec<String> {
+    if base_url.is_empty() {
+        return Vec::new();
+    }
+    let url = base_url.trim_end_matches('/');
+    vec!["-c".into(), format!("openai_base_url=\"{url}/codex\"")]
 }
 
 /// `(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?$`
@@ -70,6 +91,19 @@ mod tests {
         ] {
             assert!(is_valid_base_url(url), "{url}");
         }
+    }
+
+    #[test]
+    fn codex_goes_only_to_this_machine() {
+        for url in ["", "http://localhost:8080/", "http://127.0.0.1:8080", "http://[::1]:1/x"] {
+            assert!(is_valid_codex_base_url(url), "{url}");
+        }
+        for url in ["https://proxy.example.com", "https://localhost", "http://h", "localhost:1"] {
+            assert!(!is_valid_codex_base_url(url), "{url}");
+        }
+        assert!(codex_args("").is_empty());
+        let args = ["-c", "openai_base_url=\"http://localhost:8080/codex\""];
+        assert_eq!(codex_args("http://localhost:8080/"), args);
     }
 
     #[test]

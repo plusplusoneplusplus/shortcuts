@@ -16,6 +16,9 @@
 //!   idle lifetime of Node's warm registry, `COC_WARM_CLIENT_TTL_MS`); a turn
 //!   with its own environment variables gets a process of its own, stopped
 //!   with it.
+//! - With `codex.baseUrl` set, the process sends its requests to that proxy,
+//!   and a turn fails when the proxy does not answer. A changed address gives
+//!   the chat a new process.
 //! - The turn runs on `codex_turns`' loop ([`start_turn`]): text and tool
 //!   events go into the chat's live turn, the idle and wall-clock timers stop
 //!   it with Node's messages, a stop interrupts it (`Request aborted`), a
@@ -39,6 +42,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use coc_base::claude_proxy::codex_args;
 use coc_base::workspace::{ExecutionContext, Host};
 use coc_native_core::agent_rules;
 use coc_native_core::agent_rules::models::context_window;
@@ -55,10 +59,13 @@ use coc_native_core::skills::effective::find_effective_skills_folder;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
+use tokio::time::timeout;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{CocTools, Event, Links, Prepared, Provider, Reply, Settings, Steer};
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
+use crate::one_shot::{OneShots, Question};
+use crate::proxy_check::{self, Problem};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
 
@@ -120,15 +127,18 @@ impl CodexLaunch {
         }
     }
 
-    /// How the process starts, with `extra` added to its environment.
+    /// How the process starts, with `extra` added to its environment and its
+    /// requests sent to the proxy at `base_url`, if any.
     fn spawn(
         &self,
+        base_url: &str,
         extra: Option<&Map<String, Value>>,
     ) -> Result<CodexAppServerSpawnOptions, String> {
-        let (command, prefix_args) = match &self.program {
+        let (command, mut prefix_args) = match &self.program {
             Some(program) => program.clone(),
             None => (find_codex(&self.start_dir)?.to_string_lossy().into_owned(), Vec::new()),
         };
+        prefix_args.extend(codex_args(base_url));
         let mut env: Vec<(String, String)> = self
             .env
             .iter()
@@ -191,6 +201,7 @@ pub struct CodexProvider {
     launch: Arc<CodexLaunch>,
     clients: CodexClients,
     chats: ChatDatabase,
+    questions: OneShots,
 }
 
 /// The thread config of CoC's tools (Node's `threadConfig`).
@@ -457,7 +468,12 @@ impl CodexProvider {
     pub fn new(launch: CodexLaunch, chats: ChatDatabase) -> Self {
         let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
         let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
-        Self { launch: Arc::new(launch), clients: CodexClients::new(ttl, pinned), chats }
+        Self {
+            launch: Arc::new(launch),
+            clients: CodexClients::new(ttl, pinned),
+            chats,
+            questions: OneShots::default(),
+        }
     }
 
     /// The warm processes (tests).
@@ -487,8 +503,14 @@ impl CodexProvider {
             Ok(reply) => reply,
             Err(message) => return failed(message),
         };
+        let proxy = settings.codex_base_url.as_str();
+        if !proxy.is_empty() {
+            if let Err(problem) = proxy_check::check(proxy).await.map_err(Problem::into_text) {
+                return failed(problem);
+            }
+        }
         let env = settings.environment_variables.as_ref().filter(|env| !env.is_empty());
-        let spawn = match self.launch.spawn(env) {
+        let spawn = match self.launch.spawn(proxy, env) {
             Ok(spawn) => spawn,
             Err(message) => return failed(message),
         };
@@ -640,6 +662,24 @@ fn turn_usage(usage: Value, current: f64, limit: Option<f64>) -> Value {
 impl Provider for CodexProvider {
     async fn run(&self, turn: &Prepared, links: Links) -> Reply {
         self.turn(turn, links).await
+    }
+
+    async fn answer(
+        &self,
+        prompt: &str,
+        settings: &Settings,
+        limit: Duration,
+    ) -> Result<String, String> {
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: settings.model.clone(),
+            limit,
+            ..Question::default()
+        };
+        let proxy = settings.codex_base_url.as_str();
+        let answer = self.questions.ask_codex(self.launch.spawn(proxy, None)?, proxy, &question);
+        let late = |_| Err(format!("Request timed out after {}ms", limit.as_millis()));
+        timeout(limit, answer).await.unwrap_or_else(late).map(|reply| reply.text)
     }
 
     async fn leave(&self, chat: &str) {

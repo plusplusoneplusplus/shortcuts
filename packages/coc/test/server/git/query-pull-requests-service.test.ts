@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 
 const ghAdapterMocks = vi.hoisted(() => ({
     getPullRequest: vi.fn(),
@@ -274,6 +274,13 @@ describe('runPrQuery query mode (stub client)', () => {
     it('fails with auth-failed when "me" cannot be resolved, without listing', async () => {
         const { client, listPullRequests } = pagedClient([[]], { resolveCurrentUser: vi.fn(async () => { throw new Error('nope'); }) });
         await expect(query({ author: 'me' }, client)).rejects.toMatchObject({ code: 'auth-failed' });
+        expect(listPullRequests).not.toHaveBeenCalled();
+    });
+
+    it('reports the GitHub limit when resolving "me" is rate limited', async () => {
+        const error = new GitHubRateLimitError(Date.parse('2030-01-01T00:00:00Z'));
+        const { client, listPullRequests } = pagedClient([[]], { resolveCurrentUser: vi.fn(async () => { throw error; }) });
+        await expect(query({ author: 'me' }, client)).rejects.toMatchObject({ code: 'resource_exhausted', message: error.message });
         expect(listPullRequests).not.toHaveBeenCalled();
     });
 

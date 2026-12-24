@@ -171,16 +171,16 @@ import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler
 import type { MessagingConnectionOps } from '../rpc/messaging-connections';
 import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
 import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
-import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
+import type { FrontRegistration } from '../front-events';
+import { FrontMessaging } from '../messaging/front-messaging';
+import { connectWhatsAppBridge, type EnqueueWhatsAppChat } from '../messaging/whatsapp-bridge';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
-import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
 import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import type { MessagingCompactor } from '../messaging/messaging-commands';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
-import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';
-import { MessagingJobNotices, type ConnectorEcho } from '../messaging/job-notices';
-import { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
+import { MessagingJobNotices, type ConnectorEcho, type JobNoticeCalls } from '../messaging/job-notices';
+import type { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
 import { createTeamsIc3OwnCommandsRuntime } from '../messaging/teams-ic3-own-commands-runtime';
@@ -275,6 +275,8 @@ export interface RegisterRoutesOptions {
      * mode "ralph".
      */
     setLaunchRalph?: (fn: LaunchRalphFn) => void;
+    /** Resolves once `coc-server` has stored every queue change made so far; unset while this server owns the queue. */
+    queueStored?: () => Promise<void>;
     /** Publish the WhatsApp/Teams ask_user question relay to the executor runtime. */
     setAskUserQuestionRelay?: (relay: AskUserQuestionRelay) => void;
 }
@@ -308,6 +310,8 @@ export interface RpcRouteDeps {
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Compacts a chat for somebody in a chat app. */
     compactFromMessaging: MessagingCompactor;
+    /** What `coc-server` asks while it answers the chat apps. */
+    messagingFront: FrontRegistration | undefined;
     /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
     messagingConnections: MessagingConnectionOps;
     notesMirror: NotesMirrorOps;
@@ -554,11 +558,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     store.removeWorkspace = canvasRemoveWorkspace;
     // Bound after the WhatsApp connector is wired below.
     let autoCompactionOrigins: ReturnType<typeof createAutoCompactionOrigins> | undefined;
-    const jobNotices = new MessagingJobNotices({
-        dataDir, store, queue: queueFacade, delegatedJobs,
-        locateAutoCompactionOrigin: async (proc, turnIndex) => autoCompactionOrigins?.locate(proc, turnIndex),
-        authorizeAutoCompactionOrigin: async (origin, owner) => autoCompactionOrigins?.authorize(origin, owner) ?? 'wait',
-    });
+    // Either this process answers the chat apps, or `coc-server` does.
+    const frontMessaging = storeOwner('messaging') === 'server' ? new FrontMessaging({ store, queueStored: opts.queueStored }) : undefined;
+    const ownMessaging = frontMessaging ? undefined : {
+        jobNotices: new MessagingJobNotices({
+            dataDir, store, queue: queueFacade, delegatedJobs,
+            locateAutoCompactionOrigin: async (proc, turnIndex) => autoCompactionOrigins?.locate(proc, turnIndex),
+            authorizeAutoCompactionOrigin: async (origin, owner) => autoCompactionOrigins?.authorize(origin, owner) ?? 'wait',
+        }),
+        questions: new AskUserQuestionRelayHub({
+            store,
+            submitAnswers: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+        }),
+    };
+    const jobNotices: JobNoticeCalls = frontMessaging ?? ownMessaging!.jobNotices;
     // Messages between this server's projects and other servers' (needs the remote servers, below).
     let projectMessages: ProjectMessages | undefined;
     const handOffs = createHandOffs({
@@ -1025,12 +1038,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined);
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
-    const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
-    const questionRelay = new AskUserQuestionRelayHub({
-        store,
-        submitAnswers: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
-    });
-    opts.setAskUserQuestionRelay?.(questionRelay);
+    const isOwnDesktopMessagingPost = (message: ConnectorEcho) => ownMessaging?.jobNotices.isOwnDesktopResultMessage(message) ?? false;
+    opts.setAskUserQuestionRelay?.(frontMessaging ?? ownMessaging!.questions);
     // Teams/WhatsApp connection ops MessagingService calls (rpc/messaging-connections.ts).
     const { manager: teamsMessagingManager, ops: teamsMessagingOps } = createTeamsMessaging({
         isOwnMirrorMessage: (message, teamId, accountKey, isSelf) => isOwnDesktopMessagingPost({
@@ -1038,8 +1047,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             threadId: message.replyToMessageId, text: message.text, accountKey, isSelf,
         }),
         dataDir,
-        questionRelay,
-        jobNotices,
+        questionRelay: ownMessaging?.questions,
+        jobNotices: ownMessaging?.jobNotices,
         getObservabilityEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsBridgeObservability === true,
         getAnswerRelayEnabled: () => ((opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsAiAnswerRelay
             ?? DEFAULT_CONFIG.features.teamsAiAnswerRelay) === true,
@@ -1121,121 +1130,38 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         };
     })();
     const { manager: whatsappMessagingManager, ops: whatsappMessagingOps } = createWhatsAppMessaging({ dataDir });
-    const whatsappBindings = new WhatsAppBindings(dataDir, { store, queue: queueFacade });
-    let whatsappBindingRestore: Promise<void> | undefined;
-    const ensureWhatsAppBindingsReady = () => whatsappBindingRestore ??= whatsappBindings.restore(store).catch(error => {
-        whatsappBindingRestore = undefined;
-        throw error;
-    });
-    const restoreWhatsAppBindings = async () => {
-        try {
-            await whatsappBindings.restore(store);
-        } catch (error) {
-            if (!(error instanceof WhatsAppBindingReleaseError)) throw error;
-            console.error('[whatsapp-messaging] Binding release reconciliation failed');
-        }
+    const enqueueWhatsAppChat: EnqueueWhatsAppChat = async ({ workspaceId, text, mode, processId, taskId, botControl, images }, admissionHeld = false) => {
+        const followUp = processId !== toQueueProcessId(taskId);
+        return enqueueWithResolvedDefaults({
+            ...messagingChatInput(workspaceId, text, taskId, true),
+            botControl,
+            processId,
+            payload: {
+                kind: 'chat',
+                mode: await resolveMessagingChatMode(followUp ? processId : undefined, mode),
+                prompt: text, workspaceId,
+                ...(followUp ? { processId } : {}),
+                ...(!followUp && projectOrchestratorContext(workspaceId, mode) ? { context: projectOrchestratorContext(workspaceId, mode) } : {}),
+                relayRequestId: taskId,
+                ...images,
+            },
+        }, admissionHeld);
     };
-    void ensureWhatsAppBindingsReady().catch(() =>
-        console.error('[whatsapp-messaging] Failed to restore binding lifecycle'));
-    const whatsappRelay = new WhatsAppAnswerRelay({
-        bindings: whatsappBindings,
-        store,
-        queue: queueFacade,
-        connected: () => {
-            const status = whatsappMessagingManager.getStatus();
-            return status.enabled && status.status === 'connected' && !!status.groupJid;
-        },
-        groupJid: () => whatsappMessagingManager.getStatus().groupJid,
-        send: (text, quotedId) => whatsappMessagingManager.send(text, quotedId),
-        onSettled: () => { void jobNotices.reconcile('whatsapp').catch(error =>
-            console.error('[job-notices] Could not reconcile notices:', error)); },
+    const controlsChats = () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.botManagedConversations === true;
+    const whatsappBridge = ownMessaging && connectWhatsAppBridge({
+        dataDir, store, queue: queueFacade, connection: whatsappMessagingManager, jobNotices: ownMessaging.jobNotices, questions: ownMessaging.questions,
+        controlsChats, isOwnDesktopMessagingPost,
+        commands: { getQuota: getMessagingQuota, compact: compactFromMessaging, remotes: workspaceDirectory, projectOrchestrator },
+        enqueue: enqueueWhatsAppChat,
     });
-    autoCompactionOrigins = createAutoCompactionOrigins({
-        bindings: whatsappBindings,
-        ready: ensureWhatsAppBindingsReady,
-        whatsappGroup: () => {
-            const status = whatsappMessagingManager.getStatus();
-            return status.enabled ? status.groupJid : undefined;
-        },
-        isDeliveringAnswer: inboundId => whatsappRelay.isDelivering(inboundId),
-    });
-    questionRelay.register(createWhatsAppQuestionTransport({
-        bindings: whatsappBindings,
-        connected: () => {
-            const status = whatsappMessagingManager.getStatus();
-            return status.enabled && status.status === 'connected' && !!status.groupJid;
-        },
-        groupJid: () => whatsappMessagingManager.getStatus().groupJid,
-        send: (text, quotedId) => whatsappMessagingManager.send(text, quotedId),
-    }));
-    jobNotices.register(createWhatsAppNoticeTransport({
-        bindings: whatsappBindings,
-        connected: () => {
-            const status = whatsappMessagingManager.getStatus();
-            return status.enabled && status.status === 'connected' && !!status.groupJid;
-        },
-        groupJid: () => whatsappMessagingManager.getStatus().groupJid,
-        send: (text, quotedId) => whatsappMessagingManager.send(text, quotedId),
-    }));
+    autoCompactionOrigins = whatsappBridge?.autoCompactionOrigins;
     // Registered transports can now drain restored notices and recovered result receipts.
-    void delegatedResultsRestored.then(() => jobNotices.reconcile()).catch(error =>
-        console.error('[job-notices] Could not reconcile notices:', error));
-    const whatsappRouter = new WhatsAppCommandRouter({
-        isOwnMirrorMessage: message => message.fromMe && isOwnDesktopMessagingPost({
-            connector: 'whatsapp', chatKey: message.chatJid, threadId: message.quotedMessageId,
-            text: message.text, accountKey: whatsappMessagingManager.getMirrorAccountKey(), isSelf: message.fromMe,
-        }),
-        store,
-        dataDir,
-        bindings: whatsappBindings,
-        getBotManagedConversationsEnabled: () =>
-            (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.botManagedConversations === true,
-        groupJid: () => whatsappMessagingManager.getStatus().groupJid ?? undefined,
-        send: (text, quotedId) => whatsappMessagingManager.send(text, quotedId),
-        react: messageId => whatsappMessagingManager.react(messageId),
-        getQuota: getMessagingQuota,
-        compact: compactFromMessaging,
-        remotes: workspaceDirectory,
-        questions: questionRelay,
-        getTask: taskId => queueFacade.getTask(taskId),
-        topicQueue: queueFacade,
-        projectOrchestrator,
-        enqueue: async (workspaceId, message, mode, processId, taskId, botControl, images, admissionHeld = false) => {
-            const followUp = processId !== toQueueProcessId(taskId);
-            return enqueueWithResolvedDefaults({
-                ...messagingChatInput(workspaceId, message, taskId, true),
-                botControl,
-                processId,
-                payload: {
-                    kind: 'chat',
-                    mode: await resolveMessagingChatMode(followUp ? processId : undefined, mode),
-                    prompt: message, workspaceId,
-                    ...(followUp ? { processId } : {}),
-                    ...(!followUp && projectOrchestratorContext(workspaceId, mode) ? { context: projectOrchestratorContext(workspaceId, mode) } : {}),
-                    relayRequestId: taskId,
-                    ...incomingImageTaskPayload(images),
-                },
-            }, admissionHeld);
-        },
-        queued: binding => { void whatsappRelay.reconcileTask(binding.taskId).catch(() =>
-            console.error('[whatsapp-answer-relay] Could not reconcile queued request')); },
-    });
-    whatsappMessagingManager.setConnectionResetHandler(() => whatsappRouter.resetPendingImages());
-    whatsappMessagingManager.setMessageHandler(async (message, signal) => {
-        await restoreWhatsAppBindings();
-        if (signal) await whatsappRouter.handle(message, signal);
-        else await whatsappRouter.handle(message);
-    });
-    whatsappMessagingManager.setConnectedHandler(async () => {
-        await restoreWhatsAppBindings();
-        await whatsappRelay.reconnected();
-        await jobNotices.reconcile('whatsapp');
-    });
+    if (ownMessaging) {void delegatedResultsRestored.then(() => jobNotices.reconcile()).catch(error =>
+        console.error('[job-notices] Could not reconcile notices:', error));}
     // Server shutdown: drop both queue subscriptions.
     whatsappMessagingManager.setDisposeHandler(() => {
-        whatsappRouter.dispose();
-        whatsappRelay.dispose();
-        jobNotices.dispose();
+        whatsappBridge?.dispose();
+        ownMessaging?.jobNotices.dispose();
         handOffs.dispose();
         if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
@@ -1633,6 +1559,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
+            messagingFront: frontMessaging?.front({
+                controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat }, getTask: taskId => queueFacade.getTask(taskId),
+                answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+            }),
             messagingConnections: {
                 teams: teamsMessagingOps,
                 whatsapp: whatsappMessagingOps,

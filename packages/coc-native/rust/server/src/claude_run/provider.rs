@@ -27,7 +27,9 @@ use tokio::time::timeout;
 use super::prepare::{content, in_wsl, ready, Asker, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
-use crate::chat_turns::{CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Steer};
+use crate::chat_turns::{
+    CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Settings, Steer,
+};
 use crate::one_shot::Question;
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
@@ -206,13 +208,13 @@ impl Provider for ClaudeProvider {
     async fn answer(
         &self,
         prompt: &str,
-        model: Option<&str>,
+        settings: &Settings,
         limit: Duration,
     ) -> Result<String, String> {
         let cli = self.cli("").await?;
         let question = Question {
             prompt: prompt.to_owned(),
-            model: model.map(str::to_owned),
+            model: settings.model.clone(),
             limit,
             ..Question::default()
         };

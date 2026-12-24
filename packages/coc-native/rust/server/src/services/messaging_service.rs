@@ -204,7 +204,7 @@ pub async fn detached<T: Send + 'static>(
 
 /// Answer the methods on the public port.
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    super::messaging_connections::register(registry, &context.stores);
+    super::messaging_connections::register(registry, context);
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(chats) = &context.stores.teams_chats else { return };
     let accounts = &context.stores.account_chats;

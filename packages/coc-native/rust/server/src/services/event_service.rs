@@ -7,11 +7,11 @@
 //! the chat database (`sqlite`), the `chats` ones from `watch_chats`, the
 //! `projects` ones from `watch_projects`, a chat's `activity` from
 //! `watch_chat`, its messages from `watch_messages` and the `notifications`
-//! from `project_notifications`.
-//! `messages` are still made by Node, which has the messaging connections:
-//! they run as one `Watch` between this front and Node, whose events are
-//! passed on byte for byte. When that part breaks, the client's stream ends
-//! with an error.
+//! from `project_notifications`. The `messages` ones come from
+//! `watch_messaging` when it owns both the Teams chats and the accounts.
+//! What it doesn't own is still made by Node: those subscriptions run as one
+//! `Watch` between this front and Node, whose events are passed on byte for
+//! byte. When that part breaks, the client's stream ends with an error.
 //!
 //! The Node implementation is `createEventService` in coc-api's `events.ts`
 //! and `watchChanges` in its `change-feed.ts`; both must send the same events
@@ -31,10 +31,12 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+use crate::account_chats::AccountChats;
 use crate::chat_database::ChatDatabase;
 use crate::live::{ChangeFeed, TOPICS};
 use crate::rpc::{self, Upstream};
 use crate::streams::{self, Item};
+use crate::teams_chats::TeamsChats;
 
 use super::chat_reads::ChatReads;
 use super::project_notifications::{ProjectNotifications, Subscription as Notified};
@@ -42,6 +44,7 @@ use super::watch_chat::WatchedChat;
 use super::watch_chats::{Stopped, WatchedChats};
 use super::watch_files::FileWatches;
 use super::watch_messages::WatchedMessages;
+use super::watch_messaging::WatchedMessaging;
 use super::watch_projects::WatchedProjects;
 use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext};
 
@@ -61,7 +64,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         database.clone().map(|chats| ProjectNotifications::follow(chats, node.clone()));
     let feed = ChangeFeed::follow(node.clone());
     let files = FileWatches::default();
-    let sources = Sources { node, feed, files, chats, database, notifications };
+    let messaging = context.stores.teams_chats.clone().zip(context.stores.account_chats.clone());
+    let sources = Sources { node, feed, files, chats, database, notifications, messaging };
     registry.register_stream(WATCH, move |codec, request, out| {
         watch(sources.clone(), codec, request, out)
     });
@@ -78,6 +82,8 @@ struct Sources {
     /// That database, which has the projects too.
     database: Option<ChatDatabase>,
     notifications: Option<ProjectNotifications>,
+    /// The chats of the Messages view, when this process owns all of them.
+    messaging: Option<(TeamsChats, AccountChats)>,
 }
 
 /// A subscription's encoded events, or the end of the whole stream.
@@ -133,6 +139,10 @@ async fn watch(
                     from_node.push(Subscription { id: events.id, target });
                 }
             },
+            (Some(Target::Messages(_)), _) if sources.messaging.is_some() => {
+                let messaging = sources.messaging.clone();
+                running.spawn(async move { watch_messaging(messaging, events).await });
+            }
             (target, _) => from_node.push(Subscription { id: events.id, target }),
         }
     }
@@ -235,6 +245,20 @@ async fn watch_notifications(mut sent: Notified, events: Tagged) {
         events.send(Event::Notification(notification)).await;
     }
     events.lost().await;
+}
+
+/// What happens in the chats of the Messages view, from now on.
+async fn watch_messaging(messaging: Option<(TeamsChats, AccountChats)>, events: Tagged) {
+    let Some((teams, accounts)) = messaging else { return };
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| eprintln!("[coc-server] first Messages view followed here"));
+    let (mut watched, mut found) = WatchedMessaging::open(&teams, &accounts);
+    loop {
+        for event in found {
+            events.send(Event::Messaging(event)).await;
+        }
+        found = watched.next().await;
+    }
 }
 
 /// A `chats` subscription. A list this front does not model is Node's from

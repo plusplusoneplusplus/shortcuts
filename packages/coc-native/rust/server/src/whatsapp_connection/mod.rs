@@ -4,11 +4,12 @@
 //! `messaging/whatsapp-messaging-manager.ts`. It must not be made for a store
 //! owned here; `FrontWhatsApp` takes its place in Node.
 //!
-//! Node still has the commands and the answers, so what they need goes to it in
-//! order ([`WhatsAppConnection::relay`]): each inbound message, and after every
-//! change the whole [`State`] as Node shows it. That one also counts how often
-//! the connection was reset and made, so Node misses neither when it gets only
-//! the newest state.
+//! What happens here is told to Node in order ([`WhatsAppConnection::relay`]):
+//! after every change the whole [`State`] as Node shows it, and each inbound
+//! message, as long as Node has the commands and the answers. The state also
+//! counts how often the connection was reset and made, so Node misses neither
+//! when it gets only the newest state. When this process owns the `messaging`
+//! store too, it hears the messages itself ([`WhatsAppConnection::hear`]).
 //!
 //! Message text, pairing codes and account ids are never logged.
 //!
@@ -27,6 +28,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_base::store_owner::StoreId;
+use coc_native_core::messaging::incoming_images::Image;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use messaging_connector::{ErrorCode as Kind, ImageDownloadOptions, ImageSource};
@@ -38,9 +40,10 @@ use whatsapp::{
     WhatsAppBackend, WhatsAppConnector, WhatsAppError, WhatsAppGroup,
 };
 
-use crate::incoming_images::DownloadFailure;
+use crate::incoming_images::{DownloadFailure, IncomingImage};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::whatsapp_answers::requests::Message;
 
 #[cfg(test)]
 mod tests;
@@ -307,6 +310,39 @@ struct State {
     /// Ends with the next reset.
     lifetime: CancellationToken,
     images: VecDeque<(String, Arc<dyn ImageSource>)>,
+    /// Who hears the messages in this process instead of Node.
+    heard: Option<mpsc::UnboundedSender<Inbound>>,
+}
+
+/// What somebody in this process hears, in order.
+pub enum Inbound {
+    /// The connection ended: what is kept for it has to go.
+    Reset,
+    Connected,
+    /// A message, and what ends with its connection.
+    Message(Message, CancellationToken),
+}
+
+/// An image of a message heard here.
+struct HeardImage {
+    mime_type: String,
+    source: Arc<dyn ImageSource>,
+    /// Ends with the connection.
+    lifetime: CancellationToken,
+}
+
+#[async_trait]
+impl IncomingImage for HeardImage {
+    async fn download(&self, options: ImageDownloadOptions) -> Result<Image, DownloadFailure> {
+        let options =
+            ImageDownloadOptions { timeout: options.timeout.min(MAX_IMAGE_WAIT), ..options };
+        let bytes = tokio::select! {
+            biased;
+            () = self.lifetime.cancelled() => return Err(DownloadFailure::Cancelled),
+            bytes = self.source.download(options) => bytes?,
+        };
+        Ok(Image { mime_type: self.mime_type.clone(), bytes })
+    }
 }
 
 impl State {
@@ -315,6 +351,13 @@ impl State {
         self.lifetime = CancellationToken::new();
         self.images.clear();
         self.resets += 1;
+        self.hear(Inbound::Reset);
+    }
+
+    fn hear(&self, inbound: Inbound) {
+        if let Some(heard) = &self.heard {
+            let _ = heard.send(inbound);
+        }
     }
 
     fn connected_bot(&self) -> Outcome<Bot> {
@@ -399,6 +442,14 @@ impl WhatsAppConnection {
         state.revision += 1;
         let _ = self.0.told.send(Told::State);
         result
+    }
+
+    /// What comes in from now on, which Node is not told any more. Only the last
+    /// caller hears it.
+    pub fn hear(&self) -> mpsc::UnboundedReceiver<Inbound> {
+        let (heard, inbound) = mpsc::unbounded_channel();
+        self.state().heard = Some(heard);
+        inbound
     }
 
     pub fn status(&self) -> Js {
@@ -613,7 +664,7 @@ impl WhatsAppConnection {
         image.download(options).await.map_err(|error| DownloadFailure::from(error).code())
     }
 
-    /// A message for Node, unless it says nothing or where it was said is unclear.
+    /// Passes a message on, unless it says nothing or where it was said is unclear.
     fn inbound(
         &self,
         observer: &Observer,
@@ -629,6 +680,23 @@ impl WhatsAppConnection {
         }
         let mut state = self.state();
         if !observer.is_current(&state) || !state.config.enabled || !is_up(state.status) {
+            return;
+        }
+        if state.heard.is_some() {
+            let lifetime = &state.lifetime;
+            let image = |(mime_type, source)| {
+                let lifetime = lifetime.clone();
+                Arc::new(HeardImage { mime_type, source, lifetime }) as Arc<dyn IncomingImage>
+            };
+            let heard = Message {
+                chat: message.chat_jid,
+                id: message.message_id,
+                text: message.text,
+                from_me: message.from_me,
+                quoted: message.quoted_message_id.filter(|id| !id.is_empty()),
+                images: images.into_iter().map(image).collect(),
+            };
+            state.hear(Inbound::Message(heard, state.lifetime.clone()));
             return;
         }
         let mut told = json!({
@@ -827,6 +895,7 @@ impl ConnectorObserver for Observer {
             if status == ConnectorStatus::Connected && previous != ConnectorStatus::CreatingGroup {
                 state.qr = None;
                 state.connects += 1;
+                state.hear(Inbound::Connected);
             }
         });
     }

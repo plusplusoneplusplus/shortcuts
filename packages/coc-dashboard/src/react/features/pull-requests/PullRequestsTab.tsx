@@ -221,10 +221,6 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     );
 
     const fetchPrs = useCallback((reset = false, force = false) => {
-        if (force) {
-            prListCache.delete(cacheKey);
-        }
-
         if (reset && !force) {
             const cached = prListCache.get(cacheKey);
             if (cached) {
@@ -248,8 +244,10 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         if (reset) {
             setError(null);
             setUnconfigured(null);
-            setPrs([]);
-            skipRef.current = 0;
+            if (!force) {
+                setPrs([]);
+                skipRef.current = 0;
+            }
         }
 
         prReads(cloneClient).listForOrigin(
@@ -796,7 +794,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 )}
 
                 <div className="flex-1 overflow-y-auto" data-testid="pr-list">
-                    {!error && !unconfigured && !(loading && prs.length === 0) && filteredByPill.length > 0 && (
+                    {!unconfigured && !(loading && prs.length === 0) && filteredByPill.length > 0 && (
                         filteredByPill.map(pr => {
                             const sessionContextPayload = createPullRequestContextDragPayload(pr, { activeWorkspaceId: workspaceId });
                             return (

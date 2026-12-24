@@ -141,6 +141,9 @@ pub struct Settings {
     pub infinite_sessions: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codex_thread_config: Option<Value>,
+    /// The proxy Codex sends its requests to (`codex.baseUrl`); empty for none.
+    #[serde(skip)]
+    pub codex_base_url: String,
     pub timeout_ms: f64,
     pub idle_timeout_ms: f64,
     /// Keep the provider's process for the chat's next turn, and never let it
@@ -371,13 +374,14 @@ pub trait Provider: Send + Sync {
         Err(CompactError::Unsupported)
     }
 
-    /// The model's answer to a question outside any chat, asked in a new
-    /// session without tools and MCP servers, where it may do nothing.
+    /// The answer of the model in a chat's `settings` to a question outside
+    /// the chat, asked in a new session without CoC's tools. Copilot and Claude
+    /// may do nothing there; Codex keeps its own tools, as with Node.
     /// Dropping the call stops the model.
     async fn answer(
         &self,
         _prompt: &str,
-        _model: Option<&str>,
+        _settings: &Settings,
         _limit: Duration,
     ) -> Result<String, String> {
         Err("This provider answers no questions outside a chat.".to_owned())

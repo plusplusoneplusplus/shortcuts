@@ -4,6 +4,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '@plusplusoneplusplus/coc-api';
 import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, validateCustomSetting } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
+import { proxyProblem } from '../../agents/proxy-check';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
 import {
     applyGlobalPreferencesPatch,
@@ -113,14 +114,8 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
         async checkClaudeProxy({ baseUrl }) {
             const invalid = baseUrl ? validateCustomSetting('claude.baseUrl', baseUrl) : 'Enter the proxy address first.';
             if (invalid) {throw new ConnectError(invalid, Code.InvalidArgument);}
-            let response: Response;
-            try {
-                response = await fetch(`${baseUrl.replace(/\/+$/, '')}/health`, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
-            } catch {
-                throw new ConnectError(`Nothing answered at ${baseUrl}. Check that the proxy is running.`, Code.Unavailable);
-            }
-            await response.body?.cancel();
-            if (!response.ok) {throw new ConnectError(`${baseUrl} answered with HTTP ${response.status}, so it may not be a Claude proxy.`, Code.FailedPrecondition);}
+            const problem = await proxyProblem(baseUrl);
+            if (problem) {throw new ConnectError(problem.message, problem.answered ? Code.FailedPrecondition : Code.Unavailable);}
             return {};
         },
 
