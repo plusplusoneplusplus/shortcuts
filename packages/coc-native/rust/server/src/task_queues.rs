@@ -1084,7 +1084,9 @@ pub(crate) mod tests {
         let node = Arc::new(Mutex::new(Node::new()));
         let queues = node.lock().unwrap().queues.clone();
         let runner = Arc::new(Scripted(Mutex::default()));
-        queues.start(serve(Arc::clone(&node)).await, vec![runner.clone()]);
+        let upstream = serve(Arc::clone(&node)).await;
+        let of_node = Arc::new(crate::turns::NodeRunner { node: upstream.clone() });
+        queues.start(upstream, vec![runner.clone(), of_node]);
         let enqueue = |id: &str, provider: &str, script: Value, config: Value| {
             let payload =
                 json!({ "kind": "chat", "mode": "ask", "provider": provider, "script": script });
