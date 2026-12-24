@@ -3,8 +3,9 @@
  * asked. This process does it ({@link DelegatedJobResults} records results,
  * {@link DelegatedJobReviews} delivers them), or `coc-server` does with
  * `COC_STORE_OWNER_PROJECT_REPLIES=server` (`rust/server/src/project_replies.rs`);
- * then this process only says when a row of the ledger changed, and puts a
- * reply into a chat or on the channel between servers when asked.
+ * then this process only says when a row of the ledger changed, and when asked
+ * puts a reply on the channel between servers or into a chat (the latter only
+ * while it sends the chats their messages, `COC_STORE_OWNER_CHAT_DELIVERY`).
  */
 
 import { internalChannel, storeOwner, type StoreOwner } from '@plusplusoneplusplus/coc-native';

@@ -13,10 +13,8 @@ pub mod credentials;
 pub mod graph_images;
 pub mod graph_policy;
 pub mod graph_request;
-#[cfg(feature = "napi")]
-mod ic3_client;
-#[cfg(feature = "napi")]
-mod ic3_policy;
+pub mod ic3_client;
+pub mod ic3_policy;
 #[cfg(feature = "napi")]
 mod mcp_policy;
 #[cfg(feature = "napi")]

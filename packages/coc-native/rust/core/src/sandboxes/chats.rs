@@ -121,7 +121,7 @@ fn restart_resume_at(chat: &Js) -> Js {
 }
 
 /// When a chat stopped by a usage limit runs again, and whose limit it is.
-fn usage_limit_wait(chat: &Js) -> (Js, Js) {
+pub(super) fn usage_limit_wait(chat: &Js) -> (Js, Js) {
     let retry = chat.prop("metadata").prop("usageLimitRetry");
     let json = |value: &Js| {
         value.stringify().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()

@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
-use coc_native_core::processes::waiting_message::{start_of, Note};
+use coc_native_core::processes::waiting_message::{start_of, Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::cron_policy::{
@@ -404,7 +404,7 @@ impl ChatTimers {
                     text: &cron.prompt,
                     model: filled(cron.model.as_deref()),
                     source: source("cron", "cronId", &id),
-                    repair: false,
+                    kind: Kind::Timer,
                 },
                 name: Some(&format!("[Cron] {what}")),
             };
@@ -563,7 +563,7 @@ impl ChatTimers {
                     text: &text,
                     model: filled(wakeup.model.as_deref()),
                     source: source("wakeup", "wakeupId", id),
-                    repair: false,
+                    kind: Kind::Timer,
                 },
                 name: None,
             };

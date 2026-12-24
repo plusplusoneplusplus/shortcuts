@@ -35,6 +35,7 @@ use crate::messaging::{Apps, Messaging};
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
+use crate::phone_ports::PhonePorts;
 use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
@@ -53,6 +54,7 @@ use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
 use crate::teams_connection::TeamsConnection;
 use crate::terminals::Terminals;
+use crate::thread_results::ThreadResults;
 use crate::tool_scripts::ToolScripts;
 use crate::transforms::Transforms;
 use crate::turn_prompt::TurnPrompt;
@@ -70,6 +72,8 @@ pub struct Stores {
     pub teams_connection: Option<TeamsConnection>,
     pub whatsapp: Option<WhatsAppConnection>,
     pub pairings: Option<PhonePairings>,
+    /// The ways in for phones, and their gate.
+    pub phone_ports: Option<PhonePorts>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
@@ -117,6 +121,8 @@ pub struct Stores {
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
+    /// What threads bring back to their chats; there with `chat_delivery`.
+    pub thread_results: Option<ThreadResults>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -156,21 +162,27 @@ impl Stores {
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
-                Some(ProjectReplies::new(chats.clone(), queue.clone()))
+                Some(ProjectReplies::new(chats.clone(), queue.clone(), chat_delivery.clone()))
             }
             _ => None,
         };
+        let thread_results = (chats.clone().zip(chat_delivery.clone()))
+            .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
         let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
             .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
-        let apps = whatsapp.clone().zip(teams_connection.clone()).zip(settings.clone());
+        let bridges = whatsapp.clone().zip(teams_connection.clone());
+        let apps = bridges.zip(settings.clone()).zip(transforms.clone());
         let messaging = match (apps, &chats, &queue, &agent_catalog) {
-            (Some(((whatsapp, teams), settings)), Some(chats), Some(queue), Some(catalog))
-                if owned(StoreId::Messaging) =>
-            {
-                let apps = Apps { whatsapp, teams, settings };
+            (
+                Some((((whatsapp, teams), settings), transforms)),
+                Some(chats),
+                Some(queue),
+                Some(catalog),
+            ) if owned(StoreId::Messaging) => {
+                let apps = Apps { whatsapp, teams, settings, transforms };
                 Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,
@@ -185,6 +197,7 @@ impl Stores {
             teams_connection,
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
             // `lib.rs` refuses this one without the database, which lists the repos.
@@ -227,6 +240,7 @@ impl Stores {
             shell_scripts: ShellScripts::default(),
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
+            thread_results,
             messaging,
         }
     }
@@ -251,6 +265,9 @@ impl Stores {
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);
+        }
+        if let Some(ports) = &self.phone_ports {
+            ports.register(&mut registry);
         }
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);
@@ -360,6 +377,9 @@ impl Stores {
         }
         if let Some(projects) = &self.projects {
             projects.register(&mut registry);
+        }
+        if let Some(results) = &self.thread_results {
+            results.register(&mut registry);
         }
         if let Some(replies) = &self.project_replies {
             replies.register(&mut registry);

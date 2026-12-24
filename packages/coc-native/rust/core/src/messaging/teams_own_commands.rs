@@ -5,6 +5,7 @@ use super::js::{string, units};
 use super::teams::{
     escape, format_answer_chunks, format_outbound, AnswerError, AnswerLabels, ANSWER_MAX_BYTES,
 };
+use super::teams_rich_text::rich_text;
 use super::without_blockquotes;
 use crate::connector::js::is_js_whitespace;
 use crate::preferences::Val;
@@ -66,10 +67,11 @@ pub fn refusal(reader: &Reader<'_>, message: &Val) -> Option<&'static str> {
     None
 }
 
-/// What a message's visible text asks CoC; `None` unless it starts with a
-/// literal `@coc`, quotations aside.
-pub fn command_prompt(text: &str) -> Option<String> {
-    let text = without_blockquotes(text);
+/// What a message asks CoC, read from its HTML when it has any; `None` unless
+/// it starts with a literal `@coc`, quotations aside.
+pub fn command_prompt(text: &str, html: Option<&str>) -> Option<String> {
+    let read = html.map(rich_text);
+    let text = without_blockquotes(read.as_deref().unwrap_or(text));
     let rest =
         text.get(..4).filter(|name| name.eq_ignore_ascii_case("@coc")).map(|_| &text[4..])?;
     let prompt = js_trim(rest);
