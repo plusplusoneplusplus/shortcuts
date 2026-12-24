@@ -15,7 +15,7 @@ import { WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
 import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
-import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
+import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState, ThreadMoveState } from '../src';
 import { RemoteServerAction, RemoteServerKind, RemoteServerStatus } from '../src';
 import { SettingScopeKind, SettingService, SettingSource } from '../src';
 import { CheckoutState, ContextKind } from '../src';
@@ -817,6 +817,18 @@ describe('mock CoC server', () => {
         await ext.deleteExtension({ id: 'mcp:docs', repoId });
         await expect(ext.getExtension({ id: 'mcp:docs', repoId })).rejects.toMatchObject({ code: Code.NotFound });
     });
+    it('moves a thread to another computer until it is cancelled', async () => {
+        const sbx = client(SandboxService);
+        const projectId = 'project-coc';
+        const { thread } = await sbx.createSandboxThread({ projectId, content: 'Go' });
+        const files = (await sbx.listThreadLocalFiles({ projectId, threadId: thread!.id })).files;
+        expect(files.map(f => [f.path, f.tooBig])).toEqual([['app/.env', false], ['app/data.db', true]]);
+        const { move } = await sbx.createThreadMove({ projectId, threadId: thread!.id, serverId: 'server-mac' });
+        expect(await sbx.listThreadMoves({ projectId })).toMatchObject({ enabled: true, moves: [{ sandboxId: thread!.sandboxId, serverId: 'server-mac', state: ThreadMoveState.PREPARING }] });
+        await sbx.deleteThreadMove({ projectId, id: move!.id });
+        expect((await sbx.listThreadMoves({ projectId })).moves).toEqual([]);
+    });
+
     it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
         const sbx = client(SandboxService);
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);
