@@ -393,6 +393,13 @@ impl Pairing {
         pairing
     }
 
+    /// A phone's call that Node's gate let in: the answer, or its code and message.
+    async fn call(&self, method: &str, request: Value) -> Value {
+        let body = json!({ "method": method, "request": request.to_string() });
+        let answer = self.front.store("pairings/call", body).await["result"].take();
+        answer.as_str().map_or(answer.clone(), |text| serde_json::from_str(text).unwrap())
+    }
+
     fn keys_file(&self) -> std::path::PathBuf {
         self.dir.path().join("authorized_keys")
     }
@@ -437,22 +444,24 @@ async fn pairs_over_ssh_with_a_key_that_reaches_only_the_pairing_port() {
 
     // Node hands on what the phone sends.
     let secret = &payload["pairingSecret"];
-    let peeked = pairing.front.store("pairings/peek", json!({ "secret": secret })).await;
-    assert_eq!(peeked, json!({ "result": { "value": "ssh" } }));
-    let bad_key =
-        json!({ "secret": secret, "name": "p", "publicKey": "ssh-rsa AAAA", "port": 4000 });
-    let refused = pairing.front.store("pairings/claim", bad_key).await;
-    assert_eq!(refused["result"]["error"]["kind"], "InvalidArgument");
+    let bad_key = json!({ "pairingSecret": secret, "name": "p", "publicKey": "ssh-rsa AAAA" });
+    let refused = pairing.call("CreateDevice", bad_key).await;
+    assert_eq!(refused["code"], "invalid_argument");
+    // The window is still there, and so is the way in.
+    assert_eq!(pairing.node_got(), ["pairing-door"]);
 
     let id = &created["pairingId"];
     let ended = pairing.front.rpc("ServerService/DeletePairing", json!({ "pairingId": id })).await;
     assert_eq!(ended, json!({}));
     assert_eq!(pairing.keys(), ["mine"]);
     assert_eq!(pairing.node_got(), ["pairing-idle"]);
+    let late = json!({ "pairingSecret": secret, "name": "p", "publicKey": "ssh-rsa AAAA" });
+    assert_eq!(pairing.call("CreateDevice", late).await["code"], "permission_denied");
+    assert_eq!(pairing.node_got(), [""; 0], "no way in opens for a wrong secret");
 }
 
 #[tokio::test]
-async fn lists_and_deletes_the_phones_node_registers() {
+async fn registers_lists_and_deletes_a_phone() {
     let mut door = door();
     door["url"] = "http://100.64.0.1:4000".into();
     let pairing = Pairing::start(60_000, door).await;
@@ -462,19 +471,30 @@ async fn lists_and_deletes_the_phones_node_registers() {
     let created = pairing.front.rpc("ServerService/CreatePairing", tailscale).await;
     let payload = qr(&created);
     assert_eq!(payload["tailscale"]["url"], "http://100.64.0.1:4000");
-    let phone = json!({ "secret": payload["pairingSecret"], "name": " iPhone ", "port": 4000 });
-    let claimed = pairing.front.store("pairings/claim", phone).await["result"]["value"].take();
-    assert!(!claimed.to_string().contains("secretHash"), "{claimed}");
+    pairing.node_got();
+    let phone = json!({ "pairingSecret": payload["pairingSecret"], "name": " iPhone " });
+    let claimed = pairing.call("CreateDevice", phone.clone()).await;
+    assert!(claimed["deviceSecret"].is_string() && claimed.get("tunnelToken").is_none());
+    assert_eq!(pairing.node_got(), ["pairing-door", "pairing-idle"]);
+    // The secret works once, here as through Node.
+    let again = pairing.front.rpc("ServerService/CreateDevice", phone).await;
+    assert_eq!(again["code"], "permission_denied");
 
     let listed = pairing.front.rpc("ServerService/ListDevices", json!({})).await;
     let device = &listed["devices"][0];
     assert_eq!(device["name"], "iPhone");
     assert_eq!(device["mode"], "PAIRING_MODE_TAILSCALE");
     assert_eq!(instant(&device["pairedAt"]), instant(&claimed["device"]["pairedAt"]));
-    let seen =
-        json!({ "id": device["id"], "secret": claimed["deviceSecret"], "mode": "tailscale" });
-    let seen = pairing.front.store("pairings/authenticate", seen).await;
-    assert_eq!(seen["result"]["value"]["id"], device["id"]);
+    // Only a Dev Tunnel phone gets a token.
+    let renew = json!({ "deviceId": device["id"], "deviceSecret": claimed["deviceSecret"] });
+    let unknown = json!({ "code": "permission_denied", "message": "unknown device" });
+    assert_eq!(pairing.call("RenewTunnelAccess", renew.clone()).await, unknown);
+    assert_eq!(pairing.front.rpc("ServerService/RenewTunnelAccess", renew).await, unknown);
+    assert_eq!(pairing.node_got(), [""; 0]);
+    // Nothing but a phone's own calls is handed on.
+    let other = json!({ "method": "DeleteDevice", "request": "{}" });
+    let other = pairing.front.store("pairings/call", other).await;
+    assert_eq!(other["error"]["code"], "invalid_argument");
 
     let id = json!({ "id": device["id"] });
     assert_eq!(pairing.front.rpc("ServerService/DeleteDevice", id.clone()).await, json!({}));
@@ -498,7 +518,7 @@ async fn an_expired_window_loses_its_key_although_nobody_calls() {
 }
 
 #[tokio::test]
-async fn refuses_what_it_cannot_pair_and_leaves_dev_tunnels_to_node() {
+async fn refuses_what_it_cannot_pair() {
     let mut no_way_in = door();
     no_way_in["error"] = "No Tailscale address".into();
     let pairing = Pairing::start(60_000, no_way_in).await;
@@ -513,5 +533,4 @@ async fn refuses_what_it_cannot_pair_and_leaves_dev_tunnels_to_node() {
     );
     let open = pairing.front.store("pairings/has-open-windows", json!({})).await;
     assert_eq!(open, json!({ "result": { "value": false } }));
-    assert_eq!(create(json!({ "mode": "PAIRING_MODE_DEV_TUNNEL" })).await, json!("node"));
 }
