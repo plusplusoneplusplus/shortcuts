@@ -11,7 +11,8 @@
 //! never changes: a call that fails here has failed. A tool answered here runs
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
 //! database holds is read and written here, pull requests are opened and looked
-//! up here, and the web is searched here ([`web_search`]); the few operations
+//! up here, the web is searched here ([`web_search`]), and Kusto is asked here
+//! ([`crate::kusto`]); the few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -32,7 +33,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
 use coc_native_core::agent_rules;
+use coc_native_core::canvas::{js, CanvasStore};
 use coc_native_core::dreams::now_millis;
+use coc_native_core::llm_tools::kusto::ROW_SAMPLE;
 use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError, ToolResult};
 use coc_native_core::mcp_bridge::{BridgeRegistration, HostRequest, McpBridge, ToolHost};
 use coc_native_core::ralph::json::Js;
@@ -44,12 +47,14 @@ use coc_native_core::store::process_index::{recent_json, summaries_json, ReplyPr
 use coc_native_core::store::process_ops::{
     get_conversation_turns_json, get_process_head_json, get_workspaces_json, update_process_json,
 };
+use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::decisions;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::kusto::{self, CanvasRun, Kusto, NotSaved, Overrides, Query};
 use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
@@ -59,6 +64,9 @@ use crate::transforms::Transforms;
 /// What Node may run here by name (`run`).
 const SHARED: [&str; 3] =
     ["decisions.answer", "decisions.postAuthRefusal", "decisions.clearAuthRefusal"];
+/// The tools whose work is given up when their turn ends, so that a stopped
+/// turn keeps no late result.
+const END_WITH_TURN: [&str; 3] = ["kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -123,6 +131,7 @@ struct Inner {
     pull_requests: Opener,
     lookup: Lookup,
     transforms: Option<Transforms>,
+    kusto: Kusto,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -137,6 +146,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// An MCP `CallToolResult` with one text.
 fn text_result(text: impl Into<String>, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text.into() }], "isError": is_error })
+}
+
+fn turn_ended(tool: &str) -> Value {
+    text_result(format!("The turn has ended; cannot call tool \"{tool}\""), true)
 }
 
 /// A tool's value as an MCP `CallToolResult`, as coc's `normalizeToolResult`.
@@ -159,7 +172,12 @@ fn tool_result(value: &Js) -> Value {
 impl AgentTools {
     /// `mcp` holds the MCP connections of the scripts that run here. With
     /// `transforms` the model of `system_one` is asked here, else by Node.
-    pub fn new(chats: ChatDatabase, mcp: McpClients, transforms: Option<Transforms>) -> Self {
+    pub fn new(
+        chats: ChatDatabase,
+        mcp: McpClients,
+        transforms: Option<Transforms>,
+        kusto: Kusto,
+    ) -> Self {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
@@ -167,6 +185,7 @@ impl AgentTools {
             pull_requests: Opener::default(),
             lookup: Lookup::default(),
             transforms,
+            kusto,
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
@@ -279,13 +298,14 @@ impl AgentTools {
                             Ok(()) => self.run_script(&turn, scripts, &arguments, &stop).await,
                             Err(refusal) => refusal,
                         },
+                        None if END_WITH_TURN.contains(&tool.name.as_str()) => tokio::select! {
+                            answer = self.call(&turn, &tool, None, &arguments) => answer,
+                            () = stop.cancelled() => turn_ended(&name),
+                        },
                         None => self.call(&turn, &tool, None, &arguments).await,
                     },
                     (Some(_), None) => text_result(format!("Unknown tool: {name}"), true),
-                    (None, _) => {
-                        let ended = format!("The turn has ended; cannot call tool \"{name}\"");
-                        text_result(ended, true)
-                    }
+                    (None, _) => turn_ended(&name),
                 }
             }
         }
@@ -464,6 +484,12 @@ struct BoundHost<'a> {
     context: &'a Js,
 }
 
+async fn off_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ToolError> {
+    tokio::task::spawn_blocking(work).await.map_err(|error| ToolError::new(error.to_string()))
+}
+
 fn parsed(json: &str) -> Js {
     Js::parse(json).unwrap_or(Js::Undef)
 }
@@ -590,6 +616,58 @@ fn workspace_name(database: &Database, id: &str) -> Result<Js, SqliteError> {
 }
 
 impl BoundHost<'_> {
+    /// Runs the query for a canvas of the chat's repo and stores how it went.
+    async fn run_canvas(&self, id: &str, asked: &Js) -> ToolResult {
+        let refused = |reason: &str, error: Js| {
+            Ok(Js::obj(vec![
+                ("ok", Js::Bool(false)),
+                ("reason", Js::str(reason)),
+                ("error", error),
+            ]))
+        };
+        let tools = self.host.tools;
+        let data_dir = tools.0.chats.data_dir().unwrap_or_default();
+        let data_dir = data_dir.to_string_lossy().into_owned();
+        let workspace = self.context.prop("workspaceId").js_string();
+        let (folder, id) = (data_dir.clone(), id.to_owned());
+        let record = off_thread(move || CanvasStore::new(&folder).get_canvas(&workspace, &id));
+        let Some(record) = record.await? else { return refused("not-found", Js::Undef) };
+        let asked = Query::of(asked, "query");
+        let overrides = Overrides {
+            query: Some(asked.text),
+            cluster_url: Some(asked.cluster_url),
+            database: Some(asked.database),
+        };
+        let Ok(run) = CanvasRun::of(record, overrides) else {
+            return refused("wrong-type", Js::Undef);
+        };
+        let outcome = async {
+            let settings = kusto::Settings::ask(tools.node().map_err(|error| error.message)?);
+            tools.0.kusto.query(&settings.await?, run.query()?).await
+        };
+        let outcome = outcome.await;
+        match off_thread(move || run.save(&data_dir, "ai", outcome)).await? {
+            Ok((canvas, mut state)) => {
+                // The tool shows the model a few rows; the canvas has them all.
+                let rows = js::get(&state, "rows").and_then(Json::as_array).unwrap_or_default();
+                let sample = rows.iter().take(ROW_SAMPLE).cloned().collect();
+                js::set(&mut state, "rows", Json::Arr(sample));
+                let field = |key| (key, js::get(&canvas, key).map_or(Js::Undef, kusto::to_js));
+                Ok(Js::obj(vec![
+                    ("ok", Js::Bool(true)),
+                    ("canvas", Js::obj(["id", "title", "revision", "type"].map(field).to_vec())),
+                    ("state", kusto::to_js(&state)),
+                ]))
+            }
+            Err(NotSaved::Changed(_)) => refused(
+                "revision-conflict",
+                Js::str("Canvas changed while the query was running. Reload before running again."),
+            ),
+            Err(NotSaved::Failed(error)) => refused("persist-failed", Js::Str(error)),
+            Err(NotSaved::WrongType) => refused("wrong-type", Js::Undef),
+        }
+    }
+
     async fn answer(&self, op: &str, args: Vec<Js>) -> ToolResult {
         let tools = self.host.tools;
         let mut args = args.into_iter();
@@ -684,6 +762,18 @@ impl BoundHost<'_> {
                     host_id: None,
                 })
             }
+            "kusto.query" | "kusto.command" => {
+                let asked = next();
+                let settings = kusto::Settings::ask(tools.node()?).await.map_err(ToolError::new)?;
+                let answer = match op {
+                    "kusto.query" => {
+                        tools.0.kusto.query(&settings, Query::of(&asked, "query")).await
+                    }
+                    _ => tools.0.kusto.command(&settings, Query::of(&asked, "command")).await,
+                };
+                Ok(kusto::to_js(&answer.map_err(ToolError::new)?.into_json()))
+            }
+            "kusto.runCanvas" => self.run_canvas(&next().js_string(), &next()).await,
             "decisions.evaluate" => match (&tools.0.transforms, tools.0.node.get()) {
                 (Some(transforms), Some(node)) => {
                     let (state, questions) = (next(), next());

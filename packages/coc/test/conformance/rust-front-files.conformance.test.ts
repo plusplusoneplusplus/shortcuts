@@ -102,7 +102,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             const dataDir = path.join(base, String(side), 'data');
             const box = path.join(base, String(side), 'box');
             fs.mkdirSync(dataDir, { recursive: true });
-            fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'terminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'terminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\nkusto:\n  enabled: true\n');
             fs.mkdirSync(path.join(box, 'one', 'src'), { recursive: true });
             fs.writeFileSync(path.join(box, 'one', 'src', 'in-box.ts'), 'boxed\n');
             const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
@@ -736,10 +736,64 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await createIn({ id: REPO }, { name: '  New one ', content: '# New' });
         await createIn({ name: CHAT }, { format: 'markdown' });
         await createIn({}, {});
-        for (const req of [{ format: 'html' }, { format: 'kusto', name: 'Q' }]) {await call('CreateFile', { root, ...req });}
+        await createIn({ name: CHAT }, { format: 'kusto', name: 'Q', content: '{}' });
+        await createIn({ id: REPO }, { format: 'kusto' });
+        await call('CreateFile', { root, format: 'html' });
         await call('CreateFile', { root: { ...root, id: '', name: 'no-chat' }, content: 'x' });
         await call('ListFiles', { root: { ...root, id: '', name: CHAT } });
         await call('DeleteFile', { root, path: known });
         await call('SearchFiles', { root, query: 'x' });
+    }, 120_000);
+
+    it('runs Kusto canvases like the Node server', async () => {
+        const CHAT = 'kusto-chat';
+        for (const front of [node, rust]) {
+            const processes = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+            try {
+                await processes.addProcess({ id: CHAT, type: 'chat', status: 'completed', promptPreview: 'x', fullPrompt: 'x', startTime: new Date(), metadata: { type: 'chat', workspaceId: REPO } });
+            } finally {processes.close();}
+            const records = new CanvasStore(front.dataDir);
+            const stored = JSON.stringify({ query: 'mock: {"columns":[{"name":"a","type":"dynamic"},{"type":"real"}],"rows":[[{"b":1},2.5],["é"]]}', clusterUrl: 'https://c.kusto.windows.net', database: 'D', chartConfig: { type: 'bar', x: 'a' } });
+            const add = (id: string, more: object) => records.createCanvas({ id, workspaceId: REPO, type: 'kusto', title: id, content: stored, processId: CHAT, editor: 'ai', ...more } as CreateCanvasInput);
+            add('run-1', {});
+            add('run-empty', { content: '' });
+            add('run-alone', { processId: undefined });
+            add('run-gone', { processId: 'no-chat' });
+            add('run-text', { type: 'markdown' });
+        }
+        const plain = (text: string) => text.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME');
+        const run = async (request: object) => {
+            const [fromNode, fromRust] = await Promise.all([node.url, rust.url].map(url => post(url, 'RunCanvas', json, JSON.stringify(request))));
+            expect({ status: fromRust.status, body: plain(fromRust.body.toString()) }, JSON.stringify(request)).toEqual({ status: fromNode.status, body: plain(fromNode.body.toString()) });
+            return JSON.parse(fromRust.body.toString()) as { content?: string; message?: string };
+        };
+        const artifacts = { kind: 'ROOT_KIND_ARTIFACTS' };
+        const at = (id: string) => ({ root: artifacts, path: recordDocumentId(REPO, id) });
+        const ran = await run({ ...at('run-1'), kusto: {} });
+        expect(JSON.parse(ran.content!)).toMatchObject({ rows: [['{"b":1}', 2.5], ['é', null]], lastRun: { status: 'success', rowCount: 2 } });
+        const big = await run({ ...at('run-1'), kusto: { query: 'mock: big' } });
+        expect(JSON.parse(big.content!)).toMatchObject({ truncated: true, lastRun: { rowCount: 10_050 } });
+        for (const kusto of [
+            { query: 'mock: error: no luck' }, { query: ' .drop table T' }, { query: '' }, { database: 'E' },
+            // Refused before anything is sent.
+            { query: 'T', clusterUrl: 'https://example.com' }, { clusterUrl: 'nowhere' },
+        ]) {await run({ ...at('run-1'), kusto });}
+        await run({ ...at('run-empty'), kusto: {} });
+        for (const id of ['run-alone', 'run-gone']) {expect((await run({ ...at(id), kusto: {} })).message).toContain('owner chat is unavailable');}
+        for (const request of [{ ...at('run-text'), kusto: {} }, { ...at('no-canvas'), kusto: {} }, { root: artifacts, path: 'x', kusto: {} }, { root: artifacts, kusto: {} }, at('run-1'), { ...at('run-1'), root, kusto: {} }, { kusto: {} }, {}]) {await run(request);}
+        for (const id of ['run-1', 'run-gone']) {await compareRecord(id);}
+
+        for (const front of [node, rust]) {
+            const off = { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'kusto.enabled': false } };
+            const saved = await fetch(`${front.url}/rpc/coc.v1.SettingService/UpdateSettings`, { method: 'POST', headers: json, body: JSON.stringify(off) });
+            expect(saved.status, await saved.text()).toBe(200);
+        }
+        expect((await run({ ...at('run-1'), kusto: {} })).message).toBe('Kusto is turned off');
+        await run({ root: artifacts, path: recordDocumentId(REPO, 'run-text'), kusto: {} });
+
+        async function compareRecord(id: string) {
+            const [n, r] = [node, rust].map(front => plain(JSON.stringify(new CanvasStore(front.dataDir).listVersions(REPO, id))));
+            expect(r).toBe(n);
+        }
     }, 120_000);
 });
