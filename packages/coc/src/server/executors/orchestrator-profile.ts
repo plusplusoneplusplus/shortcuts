@@ -22,6 +22,7 @@
 import { getProcessInfo } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
+import { serverTurns } from './server-turns';
 
 // The tool lists an orchestrator turn drops and its guidance live in
 // `@plusplusoneplusplus/coc-native` (`executorPromptConstants()`), read
@@ -62,19 +63,32 @@ export interface WarmClientProviders {
 }
 
 /**
- * Orchestrator turns pin their warm provider client (no idle TTL), so nothing
- * would ever stop it once the chat is gone. Stop it when an orchestrator chat
- * is deleted or archived, on every provider (the chat may have switched).
- * Best-effort and fire-and-forget: never throws.
+ * Release a chat on all providers and on the server that runs whole turns.
+ * Each failure is logged without preventing the other providers from closing.
  */
+export async function closeWarm(processId: string, providers: WarmClientProviders): Promise<void> {
+    const jobs = providers.getProviderNames().map(async name => {
+        try {
+            await providers.get(name)?.evictWarm?.({ warmKey: processId });
+        } catch (error) {
+            console.error(`[Warm] failed to close ${name} for ${processId}:`, error);
+        }
+    });
+    jobs.push(serverTurns().closeWarm(processId).catch(error => {
+        console.error(`[Warm] failed to close coc-server for ${processId}:`, error);
+    }));
+    await Promise.all(jobs);
+}
+
 export function releaseOrchestratorWarmClients(
     event: Parameters<NonNullable<ProcessStore['onProcessChange']>>[0],
     providers: WarmClientProviders,
 ): void {
     const process = event.process;
-    if (!process || (process.metadata as { orchestrator?: unknown } | undefined)?.orchestrator !== true) return;
-    if (event.type !== 'process-removed' && !(event.type === 'process-updated' && process.archived)) return;
-    for (const name of providers.getProviderNames()) {
-        void providers.get(name)?.evictWarm?.({ warmKey: process.id }).catch(() => undefined);
-    }
+    if (!process) return;
+    if (event.type !== 'process-removed' && !(event.type === 'process-updated' && process.archived
+        && (process.metadata as { orchestrator?: unknown } | undefined)?.orchestrator === true)) return;
+    void closeWarm(process.id, providers).catch(error => {
+        console.error(`[Warm] failed to close chat ${process.id}:`, error);
+    });
 }

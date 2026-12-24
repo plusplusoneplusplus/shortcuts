@@ -105,6 +105,18 @@ describe('ServerTurns', () => {
         await turns.leave(task(), 'p1');
         expect(call).toHaveBeenCalledWith('chat_turns', 'leave', { processId: 'p1' });
     });
+
+    it('releases an idle chat in coc-server without a task offer', async () => {
+        const { turns, call, withdraw } = setup();
+        withdraw();
+        Object.assign(owners, { queue: 'server', turns: 'server' });
+        await turns.closeWarm('p1');
+        expect(call).toHaveBeenCalledWith('chat_turns', 'leave', { processId: 'p1' });
+        Object.assign(owners, { queue: 'node', turns: 'node' });
+        call.mockClear();
+        await turns.closeWarm('p1');
+        expect(call).not.toHaveBeenCalled();
+    });
 });
 
 describe('ServerTurnResult', () => {

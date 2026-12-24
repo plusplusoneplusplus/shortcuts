@@ -181,6 +181,14 @@ export class ServerTurns {
     async leave(task: QueuedTask, processId: string): Promise<void> {
         if (this.#offers.get(task.id)?.providers.size) {await this.channel().call(AREA, 'leave', { processId });}
     }
+
+    /** Release the chat's warm client when this server owns whole chat turns. */
+    async closeWarm(processId: string): Promise<void> {
+        if (storeOwner('queue') === 'server' && storeOwner('sqlite') === 'server'
+            && (turnOwner('copilot') === 'server' || turnOwner('claude') === 'server' || turnOwner('codex') === 'server')) {
+            await this.channel().call(AREA, 'leave', { processId });
+        }
+    }
 }
 
 let shared: ServerTurns | undefined;

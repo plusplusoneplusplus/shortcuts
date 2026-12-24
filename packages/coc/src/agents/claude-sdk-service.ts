@@ -1965,7 +1965,9 @@ export class ClaudeSDKService implements ISDKService {
     public async evictWarm(options: WarmClientRef): Promise<void> {
         if (!options.warmKey) return;
         this.retireLiveSessions(session => session.warmKey === options.warmKey);
-        await this.closeServerSessions({ key: options.warmKey }).catch(() => {});
+        await this.closeServerSessions({ key: options.warmKey }).catch(error => {
+            getSDKLogger().warn({ err: error, provider: CLAUDE_PROVIDER }, 'Could not close the warm Claude session');
+        });
     }
 
     /** Number of live sessions kept open (test/diagnostics helper). */

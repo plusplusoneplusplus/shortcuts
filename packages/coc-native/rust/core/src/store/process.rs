@@ -376,6 +376,22 @@ const CLEAR_FOR: Duration = Duration::from_millis(100);
 /// returns the number deleted, 0 when none is left. Call it until then: many
 /// chats take many seconds, longer than another process's write waits.
 pub fn clear_processes(database: &Database, filter: &ProcessFilter) -> Result<u64> {
+    clear_processes_batch(database, filter, false).map(|(count, _)| count)
+}
+
+/// Delete a batch and return the heads of the processes actually removed.
+pub fn clear_processes_with_heads(
+    database: &Database,
+    filter: &ProcessFilter,
+) -> Result<Vec<String>> {
+    clear_processes_batch(database, filter, true).map(|(_, heads)| heads)
+}
+
+fn clear_processes_batch(
+    database: &Database,
+    filter: &ProcessFilter,
+    include_heads: bool,
+) -> Result<(u64, Vec<String>)> {
     let (sql, values) = where_clause(filter, false);
     database.transaction(|| {
         let started = Instant::now();
@@ -383,13 +399,25 @@ pub fn clear_processes(database: &Database, filter: &ProcessFilter) -> Result<u6
             .prepare(format!("SELECT id FROM processes {sql} LIMIT 500"))
             .all(&positional(values))?;
         let mut deleted = 0;
+        let mut heads = Vec::new();
         for id in rows.iter().filter_map(|row| text_column(row, "id")) {
-            deleted += delete_process(database, id)?;
+            let head = if include_heads {
+                super::process_ops::get_process_head_json(database, id, true)?
+            } else {
+                None
+            };
+            let count = delete_process(database, id)?;
+            deleted += count;
+            if count > 0 {
+                if let Some(head) = head {
+                    heads.push(head);
+                }
+            }
             if started.elapsed() >= CLEAR_FOR {
                 break;
             }
         }
-        Ok(deleted)
+        Ok((deleted, heads))
     })
 }
 

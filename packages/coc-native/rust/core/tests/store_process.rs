@@ -150,6 +150,29 @@ fn filters_count_list_and_clear_processes() {
 }
 
 #[test]
+fn clearing_returns_only_the_removed_process_heads() {
+    let database = open();
+    for (id, status) in [("done", "completed"), ("active", "running")] {
+        let mut row = process_row(id, "ws", status, "2026-01-01T00:00:00.000Z");
+        row.insert("metadata".into(), text(r#"{"workspaceId":"ws"}"#));
+        process::insert_process(
+            &database,
+            &row,
+            &[],
+        )
+        .unwrap();
+    }
+    let filter = ProcessFilter { statuses: Some(vec!["completed".into()]), ..Default::default() };
+    let heads = process::clear_processes_with_heads(&database, &filter).unwrap();
+    assert_eq!(heads.len(), 1);
+    let head: serde_json::Value = serde_json::from_str(&heads[0]).unwrap();
+    assert_eq!(head["id"], "done");
+    assert_eq!(head["metadata"]["workspaceId"], "ws");
+    assert!(process::get_process(&database, "active").unwrap().is_some());
+    assert!(process::clear_processes_with_heads(&database, &filter).unwrap().is_empty());
+}
+
+#[test]
 fn clears_many_processes_in_short_writes() {
     let database = open();
     process::insert_process(&database, &process_row("live", "ws", "running", ""), &[]).unwrap();

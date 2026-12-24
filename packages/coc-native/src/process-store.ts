@@ -384,6 +384,11 @@ export class NativeProcessStore {
         return withSqliteError(() => this.handle.clearProcesses(filter));
     }
 
+    /** Delete a batch and return the removed process heads. */
+    public clearProcessesWithHeads(filter?: NativeProcessFilter): NativeDomainObject[] {
+        return withSqliteError(() => this.handle.clearProcessesWithHeads(filter).map(json => reviveProcess(JSON.parse(json))));
+    }
+
     public deleteProcess(id: string): number {
         return withSqliteError(() => this.handle.deleteProcess(id));
     }

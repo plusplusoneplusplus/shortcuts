@@ -276,6 +276,19 @@ describe('SqliteProcessStore — Process CRUD', () => {
     it('removeProcess with unknown ID is a no-op', async () => {
         await expect(store.removeProcess('ghost')).resolves.not.toThrow();
     });
+
+    it('emits a removal for each process cleared from history', async () => {
+        await store.addProcess(makeProcess('clear-a', { status: 'completed' }));
+        await store.addProcess(makeProcess('clear-b', { status: 'completed' }));
+        await store.addProcess(makeProcess('keep', { status: 'running' }));
+        const removed: string[] = [];
+        store.onProcessChange = event => {
+            if (event.type === 'process-removed' && event.process) removed.push(event.process.id);
+        };
+        expect(await store.clearProcesses({ status: 'completed' })).toBe(2);
+        expect(removed.sort()).toEqual(['clear-a', 'clear-b']);
+        expect(await store.getProcess('keep')).toBeDefined();
+    });
 });
 
 // ============================================================================
@@ -807,6 +820,7 @@ describe('SqliteProcessStore — EventEmitter bus', () => {
             'process-updated',
             'process-removed',
             'process-added',
+            'process-removed',
             'processes-cleared',
         ]);
     });

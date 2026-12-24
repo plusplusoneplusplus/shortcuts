@@ -1175,6 +1175,8 @@ export declare class NativeProcessStoreHandle {
   getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   /** Deletes some of the matching processes; call it until it returns 0. */
   clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number
+  /** Deletes a batch and returns the heads of the removed processes. */
+  clearProcessesWithHeads(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   deleteProcess(id: string): number
   /**
    * Assign `columns[i] = values[i]`; `syncSessionId` also moves the active
