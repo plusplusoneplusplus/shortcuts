@@ -92,7 +92,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         }
     });
     remote_repos::register(registry, &context.node, &chats);
-    project_changes::register(registry, &context.node, &chats);
+    let sandboxes = context.stores.sandboxes.as_ref();
+    project_changes::register(registry, &context.node, &chats, sandboxes);
     repo_changes::register(registry, &context.node, &chats);
     // Kept with the git status; Node answers while it keeps that.
     if let Some(status) = &context.stores.git_status {
