@@ -406,6 +406,10 @@ fn opens_its_data_folder_without_node() {
     assert!(roots.contains(&format!(r#""repoId":{}"#, repo["id"])), "{roots}");
     assert!(!old_paste.exists());
 
+    // The log is where Node's is.
+    let log = std::fs::read_to_string(data.join("logs").join("coc-service.ndjson")).unwrap();
+    assert!(log.contains(r#""component":"coc-server","msg":"data folder: "#), "{log}");
+
     let (status, health) = get(port, "/api/health");
     assert_eq!(status, 200, "{health}");
     let health: serde_json::Value = serde_json::from_str(&health).unwrap();

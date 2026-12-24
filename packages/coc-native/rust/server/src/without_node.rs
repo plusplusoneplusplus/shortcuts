@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
-use std::ffi::OsString;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -39,7 +38,6 @@ const NOT_MOVED: &[&str] = &[
     "CoC's own MCP server at /mcp and schedules fired from outside",
     "callers that are not on this computer, and calls in encodings only Node reads",
     "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
-    "log files",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -47,7 +45,7 @@ pub fn missing(
     stores: &StoreOwners,
     services: &ServiceOwners,
     turns: &TurnOwners,
-    options: &[OsString],
+    options: &[String],
 ) -> Vec<String> {
     let node = StoreOwner::Node;
     let mut switches: Vec<String> = stores
@@ -62,8 +60,7 @@ pub fn missing(
         lines.push(format!("what these leave to Node: {}", switches.join(", ")));
     }
     if !options.is_empty() {
-        let options: Vec<_> = options.iter().map(|option| option.to_string_lossy()).collect();
-        lines.push(format!("these options, which only Node reads: {}", options.join(" ")));
+        lines.push(format!("these options, which only Node reads: {}", options.join(", ")));
     }
     lines
 }
@@ -225,7 +222,7 @@ mod tests {
     fn names_the_switches_and_options_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let options = ["--log-level".into(), "debug".into()];
+        let options = ["--mcp".into(), "--no-drain".into()];
         let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
         let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
         assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
@@ -234,7 +231,7 @@ mod tests {
         assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
         assert_eq!(
             lines.last().unwrap(),
-            "these options, which only Node reads: --log-level debug"
+            "these options, which only Node reads: --mcp, --no-drain"
         );
     }
 

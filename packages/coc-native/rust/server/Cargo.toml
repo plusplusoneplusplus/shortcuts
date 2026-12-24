@@ -76,6 +76,9 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 iana-time-zone = "0.1"
 
+# The log file without a Node server (`log_lines`).
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
 # Teams chats for the Messages view (`teams_chats`): the crates the SDK addon
 # links for Node, without their N-API bindings.
 async-trait = "0.1"

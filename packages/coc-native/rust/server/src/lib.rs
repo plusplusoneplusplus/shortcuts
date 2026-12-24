@@ -11,6 +11,10 @@
 //! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
 //! turns it writes to the chat database it owns (`turn_writes`).
 
+// First: its `eprintln!` is that of every module after it.
+#[macro_use]
+pub mod log_lines;
+
 pub mod account_chats;
 pub mod accounts;
 pub mod acp_turns;
@@ -437,7 +441,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
-    let missing = |options: &[_]| match (process_store_owners(), process_turn_owners()) {
+    let missing = |options: &[String]| match (process_store_owners(), process_turn_owners()) {
         (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns, options),
         // A bad switch has stopped the start above.
         _ => Vec::new(),
@@ -525,10 +529,15 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 return Ended::before_ready(CANNOT_START_EXIT);
             }
         };
+        if let Err(error) = log_lines::open(home.log(), stores.logs.clone()) {
+            eprintln!("{CANNOT_START}{error}");
+            return Ended::before_ready(CANNOT_START_EXIT);
+        }
         Some(home)
     } else {
         None
     };
+    let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
 
     if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
         // A parent's control channel (the desktop app's shutdown requests):
@@ -756,7 +765,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if options.without_node {
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing(&command.extra) {
+                        for line in missing(&left) {
                             eprintln!("[coc-server]   - {line}");
                         }
                         continue;
