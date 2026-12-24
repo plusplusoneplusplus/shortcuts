@@ -23,6 +23,7 @@ pub mod chat_layout;
 pub mod chat_move;
 pub mod chat_pads;
 pub mod conversation;
+pub mod copy;
 pub mod cron;
 pub mod documents;
 pub mod domain;

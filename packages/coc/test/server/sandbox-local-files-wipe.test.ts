@@ -26,8 +26,8 @@ describe('private sandbox files wipe', () => {
         expect(fs.existsSync(file)).toBe(false);
     });
 
-    it('deletes the chat database backup on wipe only', async () => {
-        const backup = path.join(dataDir, 'processes.db.before-rust');
+    it.each(['before-rust', 'before-postgres'])('deletes the chat database backup %s on wipe only', async kind => {
+        const backup = path.join(dataDir, `processes.db.${kind}`);
         fs.mkdirSync(dataDir, { recursive: true });
         fs.writeFileSync(backup, 'chats');
         const wiper = new DataWiper(dataDir, {} as ProcessStore);

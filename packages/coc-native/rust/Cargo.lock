@@ -706,6 +706,7 @@ dependencies = [
  "notify",
  "object_store",
  "parking_lot 0.12.5",
+ "percent-encoding",
  "portable-pty",
  "psl",
  "rayon",
