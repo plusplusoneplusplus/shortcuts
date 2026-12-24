@@ -146,7 +146,7 @@ import { createProcessWorkspaceResolver } from '../processes/process-workspace-r
 import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
-import type { McpOauthManager } from '../mcp-oauth';
+import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
@@ -241,7 +241,7 @@ export interface RegisterRoutesOptions {
     triggerStore?: TriggerStore;
     triggerManager?: TriggerWatches;
     triggerEmit?: TriggerEventEmit;
-    mcpOauthManager?: McpOauthManager;
+    mcpOauthManager?: PendingSignIns;
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
     cronEmit?: CronEventEmit;
     hostname?: string;

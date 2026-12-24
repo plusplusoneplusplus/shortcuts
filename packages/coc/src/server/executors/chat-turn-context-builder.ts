@@ -284,7 +284,7 @@ export async function projectThreadsTurnDigest(
                     : { ...previous!, entries };
                 await store.updateProcess(processId, {
                     metadata: { type: process.metadata?.type ?? 'chat', ...process.metadata, projectThreadsDigest: next },
-                });
+                }, process.metadata);
             }
             return text;
         });
@@ -463,7 +463,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             if (activated && process && process.metadata?.browserMode !== true) {
                 await input.store.updateProcess(processId, {
                     metadata: { type: process.metadata?.type ?? 'chat', ...process.metadata, browserMode: true },
-                });
+                }, process.metadata);
             }
             return activated || process?.metadata?.browserMode === true
                 ? browserModePrompt(input.browserRuntime?.getGuidance?.())

@@ -24,14 +24,15 @@
 //!
 //! Operations, on the internal channel as `store/turn_writes/<op>`:
 //!
-//! - `follow` (streamed) `{processId, begin?}`: first `{"live": <json>|null}`
+//! - `follow` (streamed) `{processId, begin?, waiting?}`: first `{"live": <json>|null}`
 //!   (the reply so far, as coc's `getLiveStreamingTurn`), then
 //!   `{"event": <json>, "item"?: <json>}` for each event (`item`: the timeline
 //!   item it added to the reply), `{"finalized": true}` once the final turn
 //!   is stored; the stream ends when the turn's events end (`complete`, or
 //!   `release`). With `begin` it starts the chat's live turn when it has none
 //!   (or only a finished one): Node's server opens it before the run, so its
-//!   own event bus carries every event of the turn.
+//!   own event bus carries every event of the turn. With `waiting` there is
+//!   no reply to store until the turn itself begins (`LiveTurn::set_waiting`).
 //! - `publish` `{processId, eventJson}`: an event Node made for the chat.
 //! - `flush` `{processId, streaming}`: store the reply's row now
 //!   (`streaming: false` settles it, as Node's safety net did).
@@ -131,6 +132,11 @@ impl LiveTurns {
     /// `process`'s live turn; a new one when it has none or only a finished
     /// one (whose readers' streams end).
     pub fn begin(&self, process: &str) -> Arc<LiveTurn> {
+        self.begin_with(process, false)
+    }
+
+    /// [`LiveTurns::begin`], a new one [`LiveTurn::set_waiting`] from the start.
+    fn begin_with(&self, process: &str, waiting: bool) -> Arc<LiveTurn> {
         let mut turns = self.lock();
         if let Some(turn) = turns.get(process) {
             if !turn.finalized() {
@@ -139,6 +145,7 @@ impl LiveTurns {
             turn.close();
         }
         let turn = Arc::new(LiveTurn::new(process));
+        turn.set_waiting(waiting);
         turns.insert(process.to_owned(), Arc::clone(&turn));
         turn
     }
@@ -1099,7 +1106,10 @@ impl TurnWrites {
                 let process = process_field(&body)?;
                 let live = writes.chats.live_turns();
                 let turn = match body["begin"].as_bool().unwrap_or(false) {
-                    true => Some(live.begin(&process)),
+                    true => {
+                        let waiting = body["waiting"].as_bool().unwrap_or(false);
+                        Some(live.begin_with(&process, waiting))
+                    }
                     false => live.get(&process),
                 };
                 let (out, lines) = mpsc::channel(LINE_QUEUE);

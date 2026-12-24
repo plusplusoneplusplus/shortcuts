@@ -61,7 +61,7 @@ export async function noteAskUserAnswers(store: Pick<ProcessStore, 'getProcess' 
     if (notes.length === 0) return;
     const process = await getProcessInfo(store as ProcessStore, processId);
     if (!process) return;
-    await store.updateProcess(processId, { metadata: metadataWithAskUserAnswers(process, notes, pending) as typeof process.metadata });
+    await store.updateProcess(processId, { metadata: metadataWithAskUserAnswers(process, notes, pending) as typeof process.metadata }, process.metadata);
 }
 
 const isTool = (name: string | undefined, tool: string) => !!name && (name === tool || name.endsWith(`__${tool}`) || name.endsWith(`-${tool}`));

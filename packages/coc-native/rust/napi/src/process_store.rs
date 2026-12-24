@@ -939,7 +939,9 @@ impl NativeProcessStoreHandle {
 
     /**
      * Apply `JSON.stringify(updates)`; `keys` is `Object.keys(updates)`.
-     * False when there was nothing to write.
+     * With `madeFrom`, the metadata (JSON) that new `metadata` was made from,
+     * only the fields that differ between the two are written. False when
+     * there was nothing to write.
      */
     #[napi]
     pub fn update_process_json(
@@ -947,9 +949,15 @@ impl NativeProcessStoreHandle {
         id: String,
         updates: String,
         keys: Vec<String>,
+        made_from: Option<String>,
     ) -> Result<bool> {
-        process_ops::update_process_json(&self.database, &id, &updates, &keys)
-            .map_err(to_napi_error)
+        match made_from {
+            Some(from) => {
+                process_ops::change_process_json(&self.database, &id, &updates, &keys, &from)
+            }
+            None => process_ops::update_process_json(&self.database, &id, &updates, &keys),
+        }
+        .map_err(to_napi_error)
     }
 
     #[napi]

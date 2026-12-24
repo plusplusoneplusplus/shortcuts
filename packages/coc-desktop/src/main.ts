@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, shell, clipboard, ipcMain, globalShortcut, powerMonitor } from 'electron';
 import { attachOrStart, buildServerEnv, defaultDataDir, ServerHandle } from './server-controller';
-import { rustFrontBinary } from './server-front';
+import { ChatDatabaseError, oldServerEnv, rustFrontBinary } from './server-front';
 import {
     createRotatingFileLogger,
     installConsoleTee,
@@ -25,7 +25,7 @@ import {
     DESKTOP_LOG_FILENAME,
     RotatingFileLogger,
 } from './desktop-logging';
-import { splashDataUrl } from './splash';
+import { OLD_SERVER_URL, splashDataUrl } from './splash';
 import { messagesChatHash, startMessagesNotifier } from './messages-notifier';
 import { startProjectNotifier } from './project-notifier';
 import { detectAgentClis, missingAgentClis, runFirstRunPreflight } from './agent-preflight';
@@ -196,6 +196,13 @@ function createSplashWindow(): BrowserWindow {
             contextIsolation: true,
             nodeIntegration: false,
         },
+    });
+    win.webContents.on('will-navigate', (event, url) => {
+        event.preventDefault();
+        if (url.startsWith(OLD_SERVER_URL)) {
+            void win.loadURL(splashDataUrl({ phase: 'loading' }));
+            void startServer(oldServerEnv(process.env));
+        }
     });
     void win.loadURL(splashDataUrl({ phase: 'loading' }));
     return win;
@@ -569,11 +576,11 @@ async function promptForUpdate(prompt: UpdatePrompt, release: ReleaseInfo): Prom
 }
 
 /** Surface a fatal startup error in the (re-shown) splash window. */
-function showSplashError(message: string): void {
+function showSplashError(message: string, oldServer = false): void {
     if (!splashWindow || splashWindow.isDestroyed()) {
         splashWindow = createSplashWindow();
     }
-    void splashWindow.loadURL(splashDataUrl({ phase: 'error', message }));
+    void splashWindow.loadURL(splashDataUrl({ phase: 'error', message, oldServer }));
     splashWindow.show();
 }
 
@@ -1146,7 +1153,11 @@ async function bootstrap(): Promise<void> {
 
     // Show the loading splash immediately, before the (slower) server boot.
     splashWindow = createSplashWindow();
+    await startServer();
+}
 
+/** Attach to or start the server and show it, or the error. `env` is added to a server we start. */
+async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
     try {
         // Validate supplied profiles on every platform before attach or server startup.
         const tunnel = getDevTunnelGlue();
@@ -1170,6 +1181,7 @@ async function bootstrap(): Promise<void> {
             tunnelProfileFile: devTunnelProfileFile,
             executableSearchPaths,
             frontBinary,
+            env,
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)
                 : undefined,
@@ -1212,7 +1224,7 @@ async function bootstrap(): Promise<void> {
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[coc-desktop] failed to start CoC server: ${message}\n`);
-        showSplashError(tr('app.failedToStartServer', { error: message }));
+        showSplashError(tr('app.failedToStartServer', { error: message }), err instanceof ChatDatabaseError);
     }
 }
 

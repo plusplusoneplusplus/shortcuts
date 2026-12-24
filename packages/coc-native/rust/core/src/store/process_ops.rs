@@ -232,20 +232,46 @@ pub fn insert_turn_json(database: &Database, process_id: &str, turn_json: &str) 
 /// Apply a partial update (`JSON.stringify(updates)`, `Object.keys(updates)`).
 /// Envelope fields merge into the stored metadata. Returns false when there
 /// was nothing to write (no statement ran).
+///
+/// New `metadata` replaces the stored one, so the caller must have read that in
+/// the same transaction; otherwise see [`change_process_json`].
 pub fn update_process_json(
     database: &Database,
     id: &str,
     updates_json: &str,
     present_keys: &[String],
 ) -> Result<bool> {
+    write_process_update(database, id, updates_json, present_keys, None)
+}
+
+/// [`update_process_json`] with metadata made from `made_from` (JSON), which was
+/// read before: only the fields that differ between the two are written, so what
+/// coc-server or Node changed in others since then stays.
+pub fn change_process_json(
+    database: &Database,
+    id: &str,
+    updates_json: &str,
+    present_keys: &[String],
+    made_from: &str,
+) -> Result<bool> {
+    write_process_update(database, id, updates_json, present_keys, Some(made_from))
+}
+
+fn write_process_update(
+    database: &Database,
+    id: &str,
+    updates_json: &str,
+    present_keys: &[String],
+    made_from: Option<&str>,
+) -> Result<bool> {
     if !present_keys.iter().any(|key| domain::is_envelope_key(key)) {
-        return apply_process_update(database, id, updates_json, present_keys, None);
+        return apply_process_update(database, id, updates_json, present_keys, None, None);
     }
     // One step with the read, or a change another process makes to the
     // metadata in between would be lost.
     database.transaction(|| {
         let existing = process::get_process_row(database, id)?;
-        apply_process_update(database, id, updates_json, present_keys, existing.as_ref())
+        apply_process_update(database, id, updates_json, present_keys, made_from, existing.as_ref())
     })
 }
 
@@ -254,10 +280,11 @@ fn apply_process_update(
     id: &str,
     updates_json: &str,
     present_keys: &[String],
+    made_from: Option<&str>,
     existing: Option<&Row>,
 ) -> Result<bool> {
     let existing_metadata = existing.map(|row| text_column(row, "metadata"));
-    let update = domain::process_update(updates_json, present_keys, existing_metadata)?;
+    let update = domain::process_update(updates_json, present_keys, made_from, existing_metadata)?;
     if update.assignments.is_empty() && update.sync_session_id.is_none() {
         return Ok(false);
     }

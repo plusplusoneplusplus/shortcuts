@@ -98,6 +98,9 @@ pub enum StoreId {
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
     McpClient,
+    /// The sign-ins to MCP servers that wait for somebody, in memory
+    /// (`rust/server/src/mcp_sign_ins.rs`). Needs `Sqlite` moved too.
+    McpSignIns,
     /// The running scripts of `run_tool_script`.
     ToolScripts,
     /// The models and plan usage the agents' command line tools report.
@@ -155,7 +158,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 35] = [
+    pub const ALL: [StoreId; 36] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -173,6 +176,7 @@ impl StoreId {
         StoreId::ServerBrowser,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
+        StoreId::McpSignIns,
         StoreId::ToolScripts,
         StoreId::AgentCatalog,
         StoreId::ChatSkills,
@@ -213,6 +217,7 @@ impl StoreId {
             StoreId::ServerBrowser => "server_browser",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
+            StoreId::McpSignIns => "mcp_sign_ins",
             StoreId::ToolScripts => "tool_scripts",
             StoreId::AgentCatalog => "agent_catalog",
             StoreId::ChatSkills => "chat_skills",
@@ -418,6 +423,7 @@ mod tests {
                 "server_browser",
                 "canvas_extensions",
                 "mcp_client",
+                "mcp_sign_ins",
                 "tool_scripts",
                 "agent_catalog",
                 "chat_skills",

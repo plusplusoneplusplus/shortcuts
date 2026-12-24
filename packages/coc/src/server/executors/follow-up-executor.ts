@@ -215,7 +215,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         const metadata: Record<string, unknown> = { type: current.metadata?.type ?? 'chat', ...(current.metadata ?? {}) };
         if (effort) metadata.reasoningEffort = effort;
         else delete metadata.reasoningEffort;
-        await this.store.updateProcess(processId, { metadata: metadata as typeof current.metadata });
+        await this.store.updateProcess(processId, { metadata: metadata as typeof current.metadata }, current.metadata);
     }
 
     protected async buildModeOptions(
@@ -363,7 +363,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     ...(process.metadata ?? {}),
                     ...metadataUpdates,
                 },
-            });
+            }, process.metadata);
         }
         return { previousMode, currentMode, processModel, providerModel };
     }
@@ -459,7 +459,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 manager: this.runtime.getMcpOauthManager?.(), logLabel: FOLLOW_UP_LOG_LABEL,
             });
             // From here the store's events of this chat are the ones coc-server publishes.
-            await turnWrites().begin(processId);
+            await turnWrites().begin(processId, true);
             unfollow = this.store.onProcessOutput(processId, event => this.noteServerTurnOutput(processId, event));
             const end = await turns.run(task, { ...start, signIns: !!onSignIn }, event => {
                 switch (event.kind) {

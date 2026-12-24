@@ -50,7 +50,7 @@ async function syncBoundProcessCommitHash(store: ProcessStore, workspaceId: stri
                 ...(existing?.commitMessage ? { commitMessage: existing.commitMessage } : {}),
             },
         },
-    });
+    }, proc.metadata);
 }
 
 export function createCommitChatOps(deps: { store: ProcessStore; db: NativeDatabase }): CommitChatOps {

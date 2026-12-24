@@ -106,7 +106,7 @@ export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
                     && typeof workspaceId === 'string'
                     && !(dataDir && readEffectiveDisabledLlmTools(dataDir, workspaceId).includes('browser'));
                 const updates = nativeRule(() => planChatPatch(patch, existing.metadata, browserEnabled)) as Partial<AIProcess>;
-                if (Object.keys(updates).length > 0) {await store.updateProcess(existing.id, updates);}
+                if (Object.keys(updates).length > 0) {await store.updateProcess(existing.id, updates, existing.metadata);}
                 // Keep the queue task's display name in step with a renamed chat.
                 if (updates.customTitle !== undefined && isQueueProcessId(existing.id) && bridge) {
                     const displayName = updates.customTitle || existing.title || existing.promptPreview || existing.id;

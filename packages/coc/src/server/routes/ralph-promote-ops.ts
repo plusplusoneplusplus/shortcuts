@@ -149,7 +149,7 @@ export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
             const existingMetadata = procMetadata as Record<string, unknown>;
             const nextMetadata = { ...existingMetadata, ralph: ralphMetadata };
             try {
-                await store.updateProcess(proc.id, { metadata: nextMetadata as any });
+                await store.updateProcess(proc.id, { metadata: nextMetadata as any }, proc.metadata);
             } catch (err) {
                 getLogger().warn(
                     LogCategory.AI,
@@ -246,7 +246,7 @@ export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
                 // Rollback: best-effort detach of the freshly attached ralph
                 // metadata so the chat returns to a clean ask-mode state.
                 try {
-                    await store.updateProcess(proc.id, { metadata: existingMetadata as any });
+                    await store.updateProcess(proc.id, { metadata: existingMetadata as any }, nextMetadata as any);
                 } catch { /* swallow rollback failure */ }
                 getLogger().warn(
                     LogCategory.AI,

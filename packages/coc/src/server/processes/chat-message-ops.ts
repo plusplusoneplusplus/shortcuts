@@ -120,7 +120,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
                 notePath,
                 noteTitle,
             },
-        });
+        }, proc.metadata);
 
         return { notePath, noteTitle };
     }
@@ -386,7 +386,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             ...(resumeSessionId ? { resumeSessionId } : {}),
             ...(fields.optimisticId !== undefined ? { optimisticId: fields.optimisticId } : {}),
             pasteExternalized: isPasteExternalized,
-            ...(metadataUpdate ? { metadataUpdate } : {}),
+            ...(metadataUpdate ? { metadataUpdate, metadataMadeFrom: proc.metadata } : {}),
             // Resolved once, here. Every delivery path carries this value
             // with the message, so a metadata change after acceptance
             // cannot retarget a queued or buffered follow-up.

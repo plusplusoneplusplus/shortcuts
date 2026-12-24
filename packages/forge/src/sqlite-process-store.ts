@@ -400,13 +400,13 @@ export class SqliteProcessStore implements ProcessStore {
         return this.native.getProcessIds(nativeProcessFilter(filter));
     }
 
-    async updateProcess(id: string, updates: Partial<AIProcess>): Promise<void> {
+    async updateProcess(id: string, updates: Partial<AIProcess>, madeFrom?: AIProcess['metadata']): Promise<void> {
         if ('conversationTurns' in updates) {
             throw new Error('Use appendConversationTurn/upsertStreamingTurn/updateTurnContent to modify conversationTurns');
         }
 
         // Metadata fields merge into the stored envelope in the same native call.
-        if (!this.native.updateDomainProcess(id, updates)) return;
+        if (!this.native.updateDomainProcess(id, updates, 'metadata' in updates ? madeFrom ?? {} : undefined)) return;
 
         this.emitProcessUpdated(id);
     }
