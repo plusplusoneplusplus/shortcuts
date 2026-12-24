@@ -232,6 +232,25 @@ describe('FollowUpInputArea — minimal toolbar width', () => {
         expect(selectors.onChatStyleChange).toHaveBeenCalledWith('direct');
     });
 
+    it('moves focus into "More composer actions", steps with the arrow keys and returns focus on Escape', () => {
+        render(<FollowUpInputArea {...makeFollowUpProps(selectors)} />);
+        const button = screen.getByTestId('chat-toolbar-overflow-btn');
+        button.focus();
+        fireEvent.click(button);
+        const items = within(screen.getByTestId('chat-toolbar-overflow-menu')).getAllByRole('menuitem');
+        const first = document.activeElement as HTMLElement;
+        expect(screen.getByTestId('chat-toolbar-overflow-menu').contains(first)).toBe(true);
+        fireEvent.keyDown(document, { key: 'ArrowDown' });
+        expect(document.activeElement).not.toBe(first);
+        expect(screen.getByTestId('chat-toolbar-overflow-menu').contains(document.activeElement)).toBe(true);
+        fireEvent.keyDown(document, { key: 'End' });
+        expect(document.activeElement).toBe(screen.getByTestId('chat-toolbar-overflow-attach'));
+        expect(items.length).toBeGreaterThan(1);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('chat-toolbar-overflow-menu')).toBeNull();
+        expect(document.activeElement).toBe(button);
+    });
+
     it('keeps effort and style inline at 500px', () => {
         toolbarWidthMock.value = 500;
         render(<FollowUpInputArea {...makeFollowUpProps({ isActiveGeneration: true, onStop: vi.fn(), ...selectors })} />);

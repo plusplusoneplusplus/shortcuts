@@ -5,6 +5,7 @@
 //! the ledger, makes the ids and the times, and talks to the other server.
 
 mod jobs;
+pub mod replies;
 mod shapes;
 
 use crate::js_schema::{Issue, Schema};
@@ -42,6 +43,7 @@ pub fn run(op: &Js) -> Answer {
     let name = string(&op.prop("op"));
     match name.split_once('.') {
         Some(("jobs", step)) => jobs::run(step, op),
+        Some(("replies", step)) => replies::run(step, op),
         _ => unknown(&name),
     }
 }

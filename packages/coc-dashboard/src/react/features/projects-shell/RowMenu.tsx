@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { useMenuKeyboard } from '../../hooks/ui/useMenuKeyboard';
 import { tr } from '../../../i18n';
 
 export interface RowMenuItem {
@@ -69,20 +70,14 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
 
     useDismiss(open, [menuRef, buttonRef], close, { returnFocusTo: buttonRef });
 
+    useMenuKeyboard(open, menuRef, '[role="menuitem"]');
+
     useEffect(() => {
         if (!open) return;
-        menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
         const onKey = (e: KeyboardEvent) => {
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             const item = items.find(i => i.key && (i.key.length === 1 ? i.key === e.key.toLowerCase() : i.key === e.key || (i.key === 'Backspace' && e.key === 'Delete')));
-            if (item) { e.preventDefault(); run(item.id); return; }
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                const els = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-                const at = els.indexOf(document.activeElement as HTMLElement);
-                const next = e.key === 'ArrowDown' ? (at + 1) % els.length : (at - 1 + els.length) % els.length;
-                els[next]?.focus();
-            }
+            if (item) { e.preventDefault(); run(item.id); }
         };
         const onResize = () => close();
         document.addEventListener('keydown', onKey);

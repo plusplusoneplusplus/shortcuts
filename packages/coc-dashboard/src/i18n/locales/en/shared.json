@@ -493,5 +493,13 @@
     "fileCount_one": "{{count}} file",
     "fileCount_other": "{{count}} files",
     "foldersAndFiles": "{{folders}}, {{files}}",
-    "openLabel": "Open {{label}}"
+    "openLabel": "Open {{label}}",
+    "runCode": "Run code",
+    "runCodeStop": "Stop",
+    "runCodeDiagram": "This diagram contains code, which CoC left out.",
+    "runCodePicture": "This picture contains code, which CoC left out.",
+    "runCodeDiagramWarning": "This diagram contains code its author wrote. If you run it, it stays in a closed-off frame on this page and can't read or change anything in CoC. Only run it if you trust where the diagram came from.",
+    "runCodePictureWarning": "This picture contains code its author wrote. If you run it, it stays in a closed-off frame on this page and can't read or change anything in CoC. Only run it if you trust where the picture came from.",
+    "runCodeRunning": "Running in a closed-off frame.",
+    "runCodeFailed": "This diagram could not be drawn: {{message}}"
 }
