@@ -28,7 +28,7 @@ describe('thread.run', () => {
     });
     afterEach(() => store.close());
 
-    const follow = (send = vi.fn(() => 'id')) => startThreadRuns({ store, channel: { send }, local: (project, run) => { told.push([project, run]); } }).then(() => send);
+    const follow = (send = vi.fn(async () => 'id')) => startThreadRuns({ store, channel: { send }, local: (project, run) => { told.push([project, run]); } }).then(() => send);
     const end = (id: string, content: string, updates: object = {}) => store.appendConversationTurn(id,
         turnIndex => ({ role: 'assistant', content, timestamp: new Date(clock), turnIndex, timeline: [] }),
         { additionalUpdates: { status: 'completed', endTime: new Date(clock += 60_000), ...updates } });
@@ -41,7 +41,7 @@ describe('thread.run', () => {
         await store.updateProcess('c1', { customTitle: 'Renamed' });
         await store.updateProcess('c1', { status: 'running' });
         await end('c1', 'Two');
-        expect(replies()).toEqual([['g1', 's1', 'c1', 'One'], ['g1', 's1', 'c1', 'Two']]);
+        await vi.waitFor(() => expect(replies()).toEqual([['g1', 's1', 'c1', 'One'], ['g1', 's1', 'c1', 'Two']]));
         expect(send).not.toHaveBeenCalled();
     });
 
@@ -50,7 +50,7 @@ describe('thread.run', () => {
         await end('c1', 'Which one?', { pendingAskUser: [{ batchId: 'b1', detached: true, questionId: 'q1', question: 'Which?' }] });
         expect(told).toEqual([]);
         await store.updateProcess('c1', { status: 'running', pendingAskUser: [] } as never);
-        expect(replies()).toEqual([['g1', 's1', 'c1', 'Which one?']]);
+        await vi.waitFor(() => expect(replies()).toEqual([['g1', 's1', 'c1', 'Which one?']]));
     });
 
     it('tells a stopped run once, with its last end', async () => {
@@ -58,20 +58,23 @@ describe('thread.run', () => {
         await store.updateProcess('c1', { status: 'cancelled', endTime: new Date(clock) });
         await end('c1', 'Half a', { status: 'cancelled' });
         await store.updateProcess('c1', { status: 'running' });
-        expect(told.map(([, run]) => run.sandbox.chats?.[0].endTime)).toEqual([new Date(clock).toISOString()]);
+        await vi.waitFor(() => expect(told.map(([, run]) => run.sandbox.chats?.[0].endTime)).toEqual([new Date(clock).toISOString()]));
     });
 
     it('tells a run again at the chat\'s next change when it could not be told', async () => {
         await store.updateProcess('c1', { status: 'running' });
         let full = true;
+        let attempts = 0;
         await startThreadRuns({ store, local: (project, run) => {
+            attempts++;
             if (full) throw new Error('disk full');
             told.push([project, run]);
         } });
         await end('c1', 'One');
+        await vi.waitFor(() => expect(attempts).toBe(1));
         full = false;
         await store.updateProcess('c1', { status: 'running' });
-        expect(replies()).toEqual([['g1', 's1', 'c1', 'One']]);
+        await vi.waitFor(() => expect(replies()).toEqual([['g1', 's1', 'c1', 'One']]));
     });
 
     it('keeps the event queued on its server while the thread is still starting here', () => {

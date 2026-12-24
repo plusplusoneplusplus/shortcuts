@@ -47,9 +47,9 @@ export function registerPeerService(router: ConnectRouter, channel: PeerChannel)
                 yield create(PeerServiceStreamResponseSchema, { item: 'event' in item ? { case: 'event', value: event } : { case: 'request', value: event } });
             }
         },
-        ack: req => {
+        ack: async req => {
             addressedHere(channel, req.to);
-            channel.ack(requireIdentity(req.peer, 'peer'), Number(req.upToSeq));
+            await channel.ack(requireIdentity(req.peer, 'peer'), Number(req.upToSeq));
             return {};
         },
         fetch: async req => {

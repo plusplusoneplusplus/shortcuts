@@ -7,6 +7,10 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import peerRpcMethods from '../rust/core/src/peer_channel/rpc-methods.json';
+
+/** The receiver's allowlist and read policy are shared with Rust's channel. */
+export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([...peerRpcMethods.read, ...peerRpcMethods.write]);
 
 export type NativePeerEvent = Bindings.NativePeerEvent;
 export type NativePeerInbound = Bindings.NativePeerInbound;
