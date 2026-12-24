@@ -18,7 +18,7 @@ import { randomUUID } from 'crypto';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { captureProcessTree, forgeQueueTaskTimeout, internalChannel, storeOwner, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
+import { captureProcessTree, forgeQueueTaskTimeout, internalChannel, InternalChannelError, storeOwner, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
 import type { RunScriptPayload } from '../tasks/task-types';
 import { BaseExecutor } from './base-executor';
 import { formatScriptResponse } from '../task-strategies/run-script-strategy';
@@ -107,6 +107,12 @@ export class ShellExecutor extends BaseExecutor {
                 durationMs,
                 timedOut,
             };
+        } catch (error) {
+            if (error instanceof InternalChannelError && error.code === 'internal' && error.message.startsWith('coc-server: ')) {
+                getLogger().warn(LogCategory.AI, `[ShellExecutor] Script of ${task.id} failed: ${error.message}`);
+                throw new Error(error.message.slice('coc-server: '.length), { cause: error });
+            }
+            throw error;
         } finally {
             stop?.removeEventListener('abort', end);
         }

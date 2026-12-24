@@ -8,6 +8,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { spawn } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase, NativeRepoScheduleOverrideStore, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
@@ -98,8 +99,15 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
 
     it('stops a schedule that failed and asks for it', async () => {
         const seen = await onBoth(async side => {
-            const { id } = await create(side, 'fails', 0, { onFailureStop: true }, { workingDirectory: path.join(side.root, 'nowhere') });
+            const cwd = path.join(side.root, 'nowhere');
+            const expected = await new Promise<string>((resolve, reject) => {
+                const child = spawn('echo', [], { shell: true, cwd });
+                child.once('error', error => resolve(error.message));
+                child.once('spawn', () => reject(new Error('The missing working directory unexpectedly exists')));
+            });
+            const { id } = await create(side, 'fails', 0, { onFailureStop: true }, { workingDirectory: cwd });
             const { run } = await call(side, 'RunAutomation', { id });
+            expect(run.error).toBe(expected);
             let state = '';
             await until(async () => {
                 const { automations } = await call(side, 'ListAutomations', { repoId: REPO });

@@ -5,6 +5,8 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { EventEmitter } from 'events';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { InternalChannelError } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ShellExecutor } from '../../../src/server/executors/shell-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -271,6 +273,28 @@ describe('ShellExecutor', () => {
             server.call.mockRejectedValue(new Error('no such folder'));
             await expect(new ShellExecutor(store).execute(task)).rejects.toThrow('no such folder');
             expect(mockSpawn).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            'spawn /bin/sh ENOENT',
+            'spawn C:\\Windows\\system32\\cmd.exe ENOENT',
+        ])('keeps the channel error in the log but returns %s', async reason => {
+            const full = `coc-server: ${reason}`;
+            const warn = vi.spyOn(getLogger(), 'warn');
+            try {
+                const error = new InternalChannelError('internal', full, 500);
+                server.call.mockRejectedValue(error);
+                await expect(new ShellExecutor(store).execute(task)).rejects.toMatchObject({ message: reason, cause: error });
+                expect(warn).toHaveBeenCalledWith(LogCategory.AI, expect.stringContaining(full));
+            } finally {
+                warn.mockRestore();
+            }
+        });
+
+        it('preserves transport errors unchanged', async () => {
+            const error = new InternalChannelError('unavailable', 'coc-server internal channel unreachable (ECONNREFUSED)');
+            server.call.mockRejectedValue(error);
+            await expect(new ShellExecutor(store).execute(task)).rejects.toBe(error);
         });
 
         it('ends the script when the task is stopped', async () => {
