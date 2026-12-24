@@ -590,6 +590,87 @@ impl ThreadReports {
         tokio::spawn(async move { reports.report().await });
     }
 
+    /// The links of `project`'s threads.
+    pub async fn links(&self, project: &str) -> Result<Vec<Js>, String> {
+        let (threads, project) = (self.threads()?, project.to_owned());
+        blocking(move || {
+            let links = threads.list(&project).map_err(|error| error.to_string())?;
+            let links = links.iter().map(|(id, link)| {
+                parse_link(id, link).map_err(|_| format!("the thread {id} is not JSON"))
+            });
+            links.collect::<Result<Vec<_>, _>>()
+        })
+        .await
+    }
+
+    /// The identity of the registered server `id`, as its last check saw it.
+    pub fn peer_identity(&self, id: &str) -> Option<String> {
+        let server = self.0.parts.servers.list().into_iter().find(|server| text(&server.prop("id")) == id);
+        server.map(|server| text(&server.prop("serverIdentity"))).filter(|identity| !identity.is_empty())
+    }
+
+    /// A run of one of `project`'s threads ended, told by the server `from`
+    /// that ran it (coc's `RemoteProjectChats.runEnded`). It is in the thread's
+    /// ledger once this returns, and the report pass that this wakes hands it
+    /// back. False when it can't be placed yet: the thread is still starting,
+    /// or its server has not identified itself since this one started.
+    pub async fn run_ended(&self, project: &str, run: Js, from: &str) -> Result<bool, String> {
+        let sandbox = run.prop("sandbox");
+        let first = match sandbox.prop("chats") {
+            Js::Arr(chats) => chats.first().map(|chat| chat.prop("processId")).unwrap_or(Js::Undef),
+            _ => Js::Undef,
+        };
+        let (threads, of) = (self.threads()?, project.to_owned());
+        let servers = self.0.parts.servers.list();
+        let from = from.to_owned();
+        let placed = blocking(move || {
+            write(&threads, || {
+                let mut ours = vec![];
+                for (id, link) in threads.list(&of)? {
+                    let link = parse_link(&id, &link)?;
+                    let there = text(&link.prop("serverId")) != LOCAL;
+                    let named = link.prop("sandboxId") == sandbox.prop("id")
+                        || link.prop("id") == sandbox.prop("requestId");
+                    if there && named {
+                        ours.push(link);
+                    }
+                }
+                let state = |link: &Js, state: &str| link.prop("state") == Js::str(state);
+                let started = ours.iter().find(|link| {
+                    state(link, "started") && first.truthy() && link.prop("processId") == first
+                });
+                let Some(link) = started else {
+                    return Ok(!ours.iter().any(|link| state(link, "preparing")));
+                };
+                let server = text(&link.prop("serverId"));
+                let host = servers.iter().find(|row| text(&row.prop("id")) == server);
+                let identity = host.map(|host| text(&host.prop("serverIdentity")));
+                let Some(identity) = identity.filter(|identity| !identity.is_empty()) else {
+                    return Ok(host.is_none());
+                };
+                if identity != from {
+                    return Ok(true);
+                }
+                let label = host.map_or(Js::Undef, |host| host.prop("label"));
+                let args = Js::obj(vec![
+                    ("link", link.clone()),
+                    ("sandbox", sandbox),
+                    ("result", run.prop("result")),
+                    ("serverIdentity", Js::Str(identity)),
+                    ("label", label),
+                ]);
+                let put = rule_at("threads.runEnded", args, &now())?;
+                store(&threads, &of, link, &put)?;
+                Ok(true)
+            })
+        })
+        .await?;
+        if placed {
+            self.0.wake.notify_one();
+        }
+        Ok(placed)
+    }
+
     /// Every link, by project.
     async fn all_links(&self) -> Result<Vec<(String, Vec<Js>)>, String> {
         let threads = self.threads()?;
