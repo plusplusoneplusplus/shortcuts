@@ -52,10 +52,6 @@ const HEARTBEAT: Duration = Duration::from_secs(15);
 const STREAM_BATCH: u32 = 100;
 /// A handler that never answers is treated as failed after this long.
 const HANDLER_TIMEOUT: Duration = Duration::from_secs(600);
-/// A piece of shared data is 1 MB.
-const PUT_BODY: u64 = 4 * 1024 * 1024;
-/// A `Deliver` holds up to a batch of events of at most 256 KB each.
-const DELIVER_BODY: u64 = 64 * 1024 * 1024;
 
 const SERVICE: &str = "coc.v1.PeerService";
 
@@ -788,8 +784,6 @@ pub fn register(registry: &mut Registry, links: &PeerLinks) {
     serve!("Answer", |links, req| links.answer(req));
     serve!("Fetch", |links, req| links.fetch(req).await);
     serve!("Put", |links, req| links.put(req).await);
-    registry.allow_body("coc.v1.PeerService/Put", PUT_BODY);
-    registry.allow_body("coc.v1.PeerService/Deliver", DELIVER_BODY);
     let handler = links.clone();
     registry.register_stream("coc.v1.PeerService/Stream", move |codec, request, out| {
         let links = handler.clone();

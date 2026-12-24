@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use auth::pairing::gate::Door;
 use bytes::Bytes;
-use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
+use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
@@ -31,6 +31,8 @@ type UpstreamBody = BoxBody<Bytes, hyper::Error>;
 
 /// How long a body answered locally may take to arrive.
 const LOCAL_BODY_TIMEOUT: Duration = Duration::from_secs(30);
+/// The bytes a second that a long body may take at most.
+const SLOWEST_BODY: u64 = 64 * 1024;
 
 /// Where the upstream is in its start-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,8 +216,9 @@ async fn handle(
         .and_then(|local| local.http(req.method(), req.uri(), req.headers(), peer));
     if let Some(handler) = here {
         let (parts, body) = req.into_parts();
-        let Some(body) = read_local(body).await else {
-            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        let body = match read_local(body).await {
+            Ok(body) => body,
+            Err(refusal) => return refusal,
         };
         let path = parts.uri.path().to_owned();
         let query = parts.uri.query().map(str::to_owned);
@@ -230,8 +233,9 @@ async fn handle(
         .and_then(|local| local.route(req.method(), req.uri(), req.headers(), peer));
     if let Some((handler, codec)) = here {
         let (parts, body) = req.into_parts();
-        let Some(bytes) = read_local(body).await else {
-            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        let bytes = match read_local(body).await {
+            Ok(bytes) => bytes,
+            Err(refusal) => return refusal,
         };
         match handler(codec, bytes.clone()).await {
             services::Answer::Decline => {
@@ -248,8 +252,9 @@ async fn handle(
         .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), peer));
     if let Some((handler, codec)) = stream {
         let (parts, body) = req.into_parts();
-        let Some(bytes) = read_local(body).await else {
-            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        let bytes = match read_local(body).await {
+            Ok(bytes) => bytes,
+            Err(refusal) => return refusal,
         };
         return match streams::only_message(&bytes).and_then(|message| handler(codec, message)) {
             Some(items) => streams::respond(items, codec, &parts.headers),
@@ -264,8 +269,9 @@ async fn handle(
     let Some(local) = may_split else {
         return forward(shared, upstream, parts, body.boxed(), peer).await;
     };
-    let Some(bytes) = read_local(body).await else {
-        return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+    let bytes = match read_local(body).await {
+        Ok(bytes) => bytes,
+        Err(refusal) => return refusal,
     };
     let Some(split) = batch::split(local, &bytes) else {
         return forward(shared, upstream, parts, full(bytes), peer).await;
@@ -277,15 +283,19 @@ async fn handle(
     })
 }
 
-/// The body of a call that may be answered here; `None` when it did not
-/// arrive whole. Its declared length, more than which hyper never reads, was
-/// checked before; a long one (a recording) gets more time.
-async fn read_local(body: Incoming) -> Option<Bytes> {
-    let length = body.size_hint().upper().unwrap_or_default();
-    let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / services::MAX_BODY);
-    match tokio::time::timeout(timeout, body.collect()).await {
-        Ok(Ok(collected)) => Some(collected.to_bytes()),
-        _ => None,
+/// The body of a call that may be answered here, or the answer when it did not
+/// arrive whole. A length it declares was checked before; a long one (a
+/// recording) gets more time.
+async fn read_local(body: Incoming) -> Result<Bytes, Response<ProxyBody>> {
+    let limit = services::MAX_BODY;
+    let length = body.size_hint().upper().unwrap_or(limit);
+    let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / SLOWEST_BODY);
+    match tokio::time::timeout(timeout, Limited::new(body, limit as usize).collect()).await {
+        Ok(Ok(collected)) => Ok(collected.to_bytes()),
+        Ok(Err(error)) if error.is::<LengthLimitError>() => {
+            Err(local_error(StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large"))
+        }
+        _ => Err(local_error(StatusCode::BAD_REQUEST, "the request body did not arrive")),
     }
 }
 

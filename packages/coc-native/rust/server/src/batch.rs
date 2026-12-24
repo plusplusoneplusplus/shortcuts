@@ -24,7 +24,7 @@ use tokio::task::JoinSet;
 
 use crate::json;
 use crate::proxy::ProxyBody;
-use crate::services::{Answer, Code, Codec, Compression, Handler, Registry};
+use crate::services::{Answer, Code, Codec, Handler, Registry};
 use crate::streams::{
     self, envelope, put_envelope, unreachable, Envelopes, Out, ACCEPT, COMPRESSED, ENCODING,
     END_STREAM,
@@ -47,12 +47,7 @@ pub fn is_plain(headers: &HeaderMap) -> bool {
     let is = |name: &str, wanted: &str| headers.get(name).is_some_and(|value| value == wanted);
     is("content-type", CONTENT_TYPE)
         && headers.get("connect-protocol-version").is_none_or(|version| version == "1")
-        // Node keeps the deadline.
-        && !headers.contains_key("connect-timeout-ms")
-        && matches!(
-            Compression::accepted(headers, &ACCEPT),
-            Some(Compression::None | Compression::Gzip)
-        )
+        && streams::timeout(headers).is_ok()
 }
 
 /// The reads in `body`, or `None` when none is ours or the batch is one Node
