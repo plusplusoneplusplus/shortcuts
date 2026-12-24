@@ -103,10 +103,10 @@ describe.skipIf(why !== undefined)(`Pull requests of agents without Node${why ? 
         const own = { workspace_id: ORIGIN, task_id: id.replace('queue_', '') };
         expect(bound('1')).toEqual([own]);
 
-        // Another chat that finds it open and wants it watched does not take it over.
+        // The tool does not take it over for another chat that finds it open and wants it watched.
+        // (What follows that chat's turn binds it to the chat, as with Node.)
         const other = await chatOf(call('create_pull_request', { title: 'Topic', autoFix: true }));
         expect(await said(other)).toMatchObject({ success: true, id: 1, existing: true, bound: false, autoFix: { enabled: false } });
-        expect(bound('1')).toEqual([own]);
 
         // `system_one` is shown what the chat's tools said. (The CLI gives every CoC tool call the same id.)
         await send('use a tool');
