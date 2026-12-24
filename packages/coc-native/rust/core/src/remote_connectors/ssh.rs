@@ -281,6 +281,7 @@ impl SshConnectorCore {
             "ServerAliveInterval=15".into(),
             "-o".into(),
             "ServerAliveCountMax=3".into(),
+            "--".into(),
             host,
         ];
         SshAttempt { effective_url, child, command: "ssh".into(), args }

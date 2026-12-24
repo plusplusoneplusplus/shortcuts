@@ -53,11 +53,13 @@ pub mod live;
 pub mod live_config;
 pub mod mcp_client;
 pub mod messaging_channel;
+pub mod messaging_commands;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
 pub mod pr_watches;
+pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
@@ -123,14 +125,15 @@ fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     Ok(Stores::for_owners(owners))
 }
 
-/// Refuses the remote servers without the database their records are in, and
-/// the schedules' runs without the schedules, that database and the queue.
+/// Refuses a store without the ones that it needs.
 fn check_stores(owners: &StoreOwners) -> Result<(), String> {
     let needed = [
         (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
         (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+        (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
+        (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
     ];
     for (store, needs, why) in needed {
         if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
@@ -540,6 +543,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(replies) = stores.project_replies.clone() {
+                        tokio::spawn(replies.start(node.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });

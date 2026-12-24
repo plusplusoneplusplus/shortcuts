@@ -101,6 +101,19 @@ pub fn get_queue_task_rows(
     database.prepare(sql).all(&positional(values))
 }
 
+/// The task that carries a message, by its relay request id: one that is not
+/// over before one that is, then the newest.
+pub fn get_request_task_row(database: &Database, request_id: &str) -> Result<Option<Row>> {
+    database
+        .prepare(
+            "SELECT * FROM queue_tasks
+             WHERE (kind IS NULL OR kind = 'task')
+               AND json_extract(payload, '$.relayRequestId') = ?
+             ORDER BY status IN ('completed', 'failed', 'cancelled'), created_at DESC",
+        )
+        .get(&positional(vec![text(request_id)]))
+}
+
 /// Delete one repo's queue rows, or every row; returns the number deleted.
 pub fn clear_queue_tasks(database: &Database, repo_id: Option<&str>) -> Result<u64> {
     let run = match repo_id {
