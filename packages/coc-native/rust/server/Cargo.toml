@@ -13,22 +13,102 @@ path = "src/main.rs"
 # hyper, hyper-util and tokio are already in the workspace lockfile (napi's
 # `tokio_rt`, and reqwest's hyper stack in core); the server and signal
 # features add only `httpdate` and `signal-hook-registry`.
-# It does not depend on coc-native-core: its child-process helper is sync
-# std::process with a polling thread, and linking gix, tree-sitter and SQLite
-# into a reverse proxy would only slow its build.
+# coc-native-core brings gix, tree-sitter and SQLite into this binary's link; the
+# handlers need its path containment and file reads, and a second copy of those
+# rules would be worse than the extra link time.
 [dependencies]
+# The GitHub token store Node also reads, and Azure CLI tokens
+# (`credentials.rs`). Without the SDK's own command line tool.
+auth = { path = "../../sdks/auth-sdk", default-features = false }
 bytes = "1"
 # The `coc.v1` messages the front sends and reads when it calls the Node
 # server's RPCs; hand-written request or response types do not belong here.
 coc-api = { path = "../api" }
+# Page tokens, the same proved rules Node uses through the addon.
+coc-api-core = { path = "../api-core" }
+# Service owners (`COC_SERVICE_OWNER_*`) and the rules handlers share with the
+# Node side (`claude.baseUrl`). No N-API: the `napi` feature stays off.
+coc-base = { path = "../base" }
+# The operations the Node server runs through the addon (repo file reads, the
+# folder picker), so both processes share one implementation. No N-API here
+# either.
+coc-native-core = { path = "../core" }
+# Connect JSON for any `coc.v1` message (`json.rs`). In the lockfile already:
+# protox compiles the schema with it, and coc-native-core has base64.
+base64 = "0.22"
+prost-reflect = { version = "0.16", default-features = false }
+prost-types = "0.14"
+# The patterns of chat text, read as JavaScript reads them; coc-native-core's
+# version.
+regress = { version = "0.12", features = ["utf16"] }
+# This machine's Tailscale address (`phone_ports`).
+if-addrs = { version = "0.16", default-features = false }
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
-tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+# Outbound HTTPS for handlers that call out (SettingService.CheckClaudeProxy):
+# the same reqwest on rustls with webpki roots that coc-native-core uses, so
+# it adds no new crates to the lockfile.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# coc-native-core's version.
+regex = "1"
+# The internal channel's JSON bodies; already in the workspace lockfile.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+# auth-sdk's calls take its cancellation token.
+tokio-util = "0.7"
+url = "2"
+
+# The dashboard's streams (`websocket.rs`) and the terminals: messaging-sdk's version,
+# without its client. `futures-util` reads and writes such a socket.
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+
+# Gzip for answers connect-node would compress; coc-native-core's zlib.
+zlib-rs = "0.6"
+# The dashboard's scripts, compressed as Node compresses them (`web_pages`).
+brotli = { version = "9", default-features = false, features = ["std"] }
+# Ids of new comments and replies; coc-native-core's version.
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+iana-time-zone = "0.1"
+
+# The log file without a Node server (`log_lines`).
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
+# Teams chats for the Messages view (`teams_chats`): the crates the SDK addon
+# links for Node, without their N-API bindings.
+async-trait = "0.1"
+# The rules for Teams requests that the SDK addon has for Node, without its bots.
+coc-connector = { path = "../../sdks/connector", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+messaging-connector = { path = "../../sdks/messaging-sdk/crates/messaging-connector" }
+messaging-core = { path = "../../sdks/messaging-sdk/crates/messaging-core" }
+messaging-session = { path = "../../sdks/messaging-sdk/crates/messaging-session" }
+messaging-store = { path = "../../sdks/messaging-sdk/crates/messaging-store" }
+slack = { path = "../../sdks/messaging-sdk/crates/slack" }
+teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client"] }
+telegram-user = { path = "../../sdks/messaging-sdk/crates/telegram-user" }
+# The WhatsApp connection (`whatsapp_connection`).
+whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp" }
 
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` to forward signals to the child's process group, and Linux's
 # `prctl(PR_SET_PDEATHSIG)`.
 libc = "0.2"
+
+[dev-dependencies]
+# Signs the made-up Microsoft account (`tests/common/microsoft.rs`).
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+# A Node server that streams (`tests/event_service.rs`).
+http-body-util = { version = "0.1", features = ["channel"] }
+# The in-memory Teams service.
+teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client", "mock"] }
+# The in-memory WhatsApp.
+whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp", features = ["mock"] }
+tempfile = "3"
+# A paused clock for time limits.
+tokio = { version = "1", features = ["test-util"] }

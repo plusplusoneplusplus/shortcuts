@@ -18,10 +18,13 @@ import type { AIProcess, ProcessCompactionState } from '@plusplusoneplusplus/for
 import type { MarkdownComment } from '@plusplusoneplusplus/coc-shared';
 import { getServerLogger } from '../logging/server-logger';
 import { isLoopbackOrigin } from '../shared/cors';
+import { protectWebSocketMessage } from '../shared/websocket-message';
+import { InvalidRequestAddress, parseRequestPath, respondToUpgradeError } from '../shared/request-boundary';
 import { clientAddress } from '../front';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
 import { BrowserControlRelay } from './browser-control-relay';
+import type { FrontPageSockets } from './front-page-sockets';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
 import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
@@ -89,33 +92,6 @@ export interface ProcessSummary {
     autoCompact?: ProcessAutoCompactState;
 }
 
-/** Lightweight queue task summary for WebSocket messages. */
-export interface QueueTaskSummary {
-    botControl?: BotControlPresentation;
-    id: string;
-    type: string;
-    processId?: string;
-    priority: string;
-    status: string;
-    displayName?: string;
-    createdAt: number;
-    startedAt?: number;
-}
-
-/** Queue state snapshot sent via WebSocket. */
-export interface QueueSnapshot {
-    repoId?: string;
-    queued: QueueTaskSummary[];
-    running: QueueTaskSummary[];
-    stats: {
-        queued: number;
-        running: number;
-        total: number;
-        isPaused: boolean;
-        isDraining: boolean;
-    };
-}
-
 /** Server → Client message types */
 export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'browser-command'; request: BrowserCommandRequest }
@@ -131,7 +107,7 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'tool-inventory-changed'; workspaceId: string; processId: string; turnId: string; state: 'pending' | 'captured' }
     | { type: 'process-removed'; processId: string }
     | { type: 'processes-cleared'; count: number }
-    | { type: 'queue-updated'; queue: QueueSnapshot }
+    | { type: 'queue-updated'; repoId: string }
     | { type: 'drain-start'; queued: number; running: number }
     | { type: 'drain-progress'; queued: number; running: number }
     | { type: 'drain-complete'; outcome: 'completed'; queued: number; running: number }
@@ -196,15 +172,18 @@ const HEARTBEAT_INTERVAL_MS = 60_000;
  * server's change feed through {@link ProcessWebSocketServer.onProcessEvent}.
  */
 export class ProcessWebSocketServer {
-    readonly browserControl = new BrowserControlRelay();
-    readonly dashboardDiscovery = new DashboardDiscoveryRelay();
+    readonly browserControl: BrowserControlRelay;
+    readonly dashboardDiscovery: DashboardDiscoveryRelay;
     private clients: Set<WSClient> = new Set();
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private wss: WebSocketServer;
     private gitChangedListeners: Array<(workspaceId: string) => void> = [];
     private processEventListeners: Array<(message: ServerMessage, workspaceId: string | undefined) => void> = [];
 
-    constructor() {
+    /** `frontPages` when `coc-server` owns the sockets; this server then only checks who asks. */
+    constructor(readonly frontPages?: FrontPageSockets) {
+        this.browserControl = frontPages?.browserControl ?? new BrowserControlRelay();
+        this.dashboardDiscovery = frontPages?.dashboardDiscovery ?? new DashboardDiscoveryRelay();
         this.wss = new WebSocketServer({ noServer: true });
     }
 
@@ -228,6 +207,7 @@ export class ProcessWebSocketServer {
      * Called by the upgrade dispatch function.
      */
     handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+        if (this.frontPages) {return this.frontPages.sockets.handleUpgrade(req, socket, head);}
         this.wss.handleUpgrade(req, socket, head, (ws) => {
             this.wss.emit('connection', ws, req);
         });
@@ -269,15 +249,21 @@ export class ProcessWebSocketServer {
 
             ws.on('pong', () => { (ws as any).isAlive = true; });
 
-            ws.on('message', (data: Buffer | string) => {
+            ws.on('message', protectWebSocketMessage(ws, (data: Buffer | string) => {
+                let parsed: ClientMessage;
                 try {
                     const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    const parsed = JSON.parse(text) as ClientMessage;
-                    this.handleClientMessage(client, parsed);
+                    parsed = JSON.parse(text) as ClientMessage;
                 } catch {
                     getServerLogger().debug({ clientId }, 'WebSocket message parse error');
+                    return;
                 }
-            });
+                try {
+                    return this.handleClientMessage(client, parsed);
+                } catch (err) {
+                    getServerLogger().warn({ clientId, err }, 'WebSocket message failed');
+                }
+            }));
 
             ws.on('close', (code: number, reason: Buffer) => {
                 this.disconnectClient(client);
@@ -304,6 +290,7 @@ export class ProcessWebSocketServer {
         if (message.type === 'process-updated') {
             const data = JSON.stringify(message);
             for (const client of this.clients) client.send(data);
+            this.frontPages?.tell({ all: data });
         }
         for (const listener of this.processEventListeners) {
             try { listener(message, eventWorkspaceId); } catch { /* listener errors are non-fatal */ }
@@ -369,13 +356,11 @@ export class ProcessWebSocketServer {
     /**
      * Publish a file-scoped event (a file comment change) to the change feed.
      *
-     * File paths are normalized via `decodeURIComponent` so that callers
-     * may pass either encoded (`folder%2Ffile.md`) or decoded (`folder/file.md`)
-     * forms.
+     * File paths come from comment storage, not a URL; keep literal percent
+     * signs and percent-like sequences in file names unchanged.
      */
     broadcastFileEvent(filePath: string, message: ServerMessage): void {
-        const normalizedPath = decodeURIComponent(filePath);
-        const event = { ...message, filePath: normalizedPath } as ServerMessage;
+        const event = { ...message, filePath } as ServerMessage;
         for (const listener of this.processEventListeners) {
             try { listener(event, undefined); } catch { /* listener errors are non-fatal */ }
         }
@@ -393,6 +378,7 @@ export class ProcessWebSocketServer {
             client.close();
         }
         this.clients.clear();
+        this.frontPages?.sockets.closeAll();
         try { this.wss.close(); } catch { /* ignore double-close */ }
     }
 
@@ -576,26 +562,37 @@ export function attachWebSocketUpgradeHandler(
     browserWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): void {
     server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
-        if (!isWebSocketOriginAllowed(req.headers['origin'])) {
-            // Reject cross-origin (non-loopback) browser upgrades before handing
-            // off to any ws server. Reply with 403 then destroy the socket.
-            socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-            socket.destroy();
-            return;
-        }
-        const url = new URL(req.url!, `http://${req.headers.host}`);
-        if (url.pathname === '/ws') {
-            processWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/terminal' && terminalWs) {
-            terminalWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/language-server' && languageServerWs) {
-            languageServerWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/rpc' && rpcWs) {
-            rpcWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/browser' && browserWs) {
-            browserWs.handleUpgrade(req, socket, head);
-        } else {
-            socket.destroy();
+        try {
+            parseRequestPath(req.url);
+            if (!isWebSocketOriginAllowed(req.headers['origin'])) {
+                // Reject cross-origin (non-loopback) browser upgrades before handing
+                // off to any ws server. Reply with 403 then destroy the socket.
+                socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+                socket.destroy();
+                return;
+            }
+            let url: URL;
+            try {
+                url = new URL(req.url!, `http://${req.headers.host}`);
+            } catch (error) {
+                if (error instanceof TypeError) {throw new InvalidRequestAddress();}
+                throw error;
+            }
+            if (url.pathname === '/ws') {
+                processWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/terminal' && terminalWs) {
+                terminalWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/language-server' && languageServerWs) {
+                languageServerWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/rpc' && rpcWs) {
+                rpcWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/browser' && browserWs) {
+                browserWs.handleUpgrade(req, socket, head);
+            } else {
+                socket.destroy();
+            }
+        } catch (error) {
+            respondToUpgradeError(req, socket, error);
         }
     });
 }

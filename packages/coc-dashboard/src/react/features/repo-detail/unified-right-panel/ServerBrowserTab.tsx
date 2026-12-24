@@ -6,14 +6,16 @@ import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnota
 import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { getBrowserSearchEngine } from '../../../utils/config';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
+import { AppPreviewBar } from './AppPreviewBar';
 import { BrowserAddressBar } from './BrowserAddressBar';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
-import { acquireServerBrowser, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
 import { isLoopbackUrl, resolveTypedBrowserAddress } from './unifiedBrowserTabs';
 import { isCocAddressText } from './unifiedPanelAddresses';
+import { tr } from '../../../../i18n';
 
 /**
  * A panel browser tab. While the chat beside the panel uses its server's own browser, local
@@ -37,7 +39,7 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
         const reply = await bridge.shareSignIn!(viewId, props.sessionKey, await signInServerName(shown.chat));
         if (!reply.ok) {
             if (reply.reason === 'cancelled') return;
-            throw new Error(reply.message ?? `Could not share the sign-in: ${reply.reason}.`);
+            throw new Error(reply.message ?? tr('repoDetail.couldNotShareTheSignIn', { reason: reply.reason }));
         }
         const { connection, release } = acquireServerBrowser(shown.chat);
         // The page shows up in the chat's tab list, which opens its panel tab.
@@ -73,14 +75,17 @@ function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
 }
 
 function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
-    const { connected, off, tabs, comments } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
-    const tab = tabs?.find(candidate => candidate.id === viewId);
+    const { connected, off, tabs, comments, apps, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const showsApp = viewId === appViewId(connection.chat.processId);
+    // The page of an app that does not run is dead.
+    const tab = showsApp && app?.status !== 'running' ? undefined : tabs?.find(candidate => candidate.id === viewId);
     const [error, setError] = useState<string | null>(null);
     const [seen, markSeen] = useReducer(() => true, false);
     const address = useRef<HTMLInputElement>(null);
     const wanted = useRef<string>();
     // The tab's stored address can still be the one it leaves when this view first shows.
-    if (wanted.current === undefined && isLoopbackUrl(url)) wanted.current = url;
+    if (showsApp) wanted.current ??= app?.url;
+    else if (wanted.current === undefined && isLoopbackUrl(url)) wanted.current = url;
 
     useEffect(() => connection.onMessage(message => { if (message.type === 'error' && message.tab === viewId) setError(message.message); }), [connection, viewId]);
 
@@ -96,7 +101,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
         if (!connected || asked.current || !wanted.current) return;
         asked.current = true;
         connection.send({ type: 'open', tab: viewId, url: wanted.current });
-    }, [connected, connection, tab, viewId, url]);
+    }, [connected, connection, tab, viewId, url, app?.url]);
 
     const pageUrl = tab?.url;
     const title = tab?.title;
@@ -105,8 +110,8 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
     useEffect(() => {
         if (pageUrl === undefined) return;
         wanted.current = pageUrl;
-        reportPage.current(tabId, { url: pageUrl, title: title ?? '' });
-    }, [tabId, pageUrl, title]);
+        reportPage.current(tabId, { url: pageUrl, title: showsApp ? tr('repoDetail.app') : title ?? '' });
+    }, [tabId, pageUrl, title, showsApp]);
 
     const nav = (action: 'back' | 'forward' | 'reload') => {
         setError(null);
@@ -137,7 +142,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
 
     const signedIn = useRef(tab?.signedIn);
     signedIn.current = tab ? tab.signedIn : signedIn.current;
-    const message = !tab && connected && signedIn.current ? 'Sign-in sharing ended.' : error ?? (seen && !tab && connected ? 'This page was closed.' : null);
+    const message = !tab && connected && signedIn.current ? tr('repoDetail.signInSharingEnded') : error ?? (seen && !tab && connected && (!showsApp || app?.status === 'running') ? tr('repoDetail.thisPageWasClosed') : null);
     return (
         <div
             className="flex min-h-0 flex-1 flex-col bg-white text-[#1f1f1f] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
@@ -153,7 +158,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
                 event.stopPropagation();
             }}
         >
-            <div className={`flex min-w-0 flex-wrap ${nativeViewToolbar}`} data-testid="browser-toolbar">
+            {(tab || !showsApp) && <div className={`flex min-w-0 flex-wrap ${nativeViewToolbar}`} data-testid="browser-toolbar">
                 <NativeViewNavButtons
                     canGoBack={tab?.canGoBack ?? false}
                     canGoForward={tab?.canGoForward ?? false}
@@ -175,22 +180,25 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
                     active={active && visible} ready={connected && Boolean(tab) && !tab?.loading} excluded={false}
                     documentKey={pageUrl ?? ''} chatOwner={chat} onComment={pageComments.onComment} />}
                 {pageComments.toggle}
-            </div>
+            </div>}
+            {showsApp && connected && (apps
+                ? <AppPreviewBar connection={connection} viewId={viewId} app={app} onStart={() => setError(null)} />
+                : <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.appPreviewsAreTurnedOff')}</div>)}
             {tab?.signedIn && (
                 <div className="flex items-center gap-2 px-3 py-1 text-[11px] text-[#616161] dark:text-[#9d9d9d]" data-testid="server-browser-signed-in">
-                    <span className="min-w-0 flex-1 truncate">Shared sign-in: {tab.signedIn.join(', ')}</span>
-                    <button className={nativeViewToolbarButton} type="button" disabled={!connected} onClick={() => connection.stopSharing()}>Stop sharing</button>
+                    <span className="min-w-0 flex-1 truncate">{tr('repoDetail.sharedSignInSignedIn', { signedIn: tab.signedIn.join(', ') })}</span>
+                    <button className={nativeViewToolbarButton} type="button" disabled={!connected} onClick={() => connection.stopSharing()}>{tr('repoDetail.stopSharing')}</button>
                 </div>
             )}
             {!connected && (off || tabs) && (
                 <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]">
-                    {off ? "The browser on the chat's server is turned off." : 'Reconnecting…'}
+                    {off ? tr('repoDetail.theBrowserOnTheChatsServer') : tr('repoDetail.reconnecting')}
                 </div>
             )}
             {message && (
                 <div role="alert" className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="server-browser-error">
                     <span className="min-w-0 break-words">{message}</span>
-                    {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>Open again</button>}
+                    {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>{tr('repoDetail.openAgain')}</button>}
                 </div>
             )}
             {tab && (

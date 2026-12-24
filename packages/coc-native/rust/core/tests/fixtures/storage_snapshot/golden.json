@@ -1,0 +1,2459 @@
+[
+ {
+  "name": "validate payloads",
+  "steps": [
+   {
+    "op": "validate",
+    "payload": null
+   },
+   {
+    "op": "validate",
+    "payload": "payload"
+   },
+   {
+    "op": "validate",
+    "payload": 42
+   },
+   {
+    "op": "validate",
+    "payload": true
+   },
+   {
+    "op": "validate",
+    "payload": []
+   },
+   {
+    "op": "validate",
+    "payload": {}
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "extra": {
+      "nested": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": "1",
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 2,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1.5,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1e+21,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 0,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": null,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": 5,
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": null,
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": "m",
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": [],
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": "0",
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": {},
+     "queueHistory": [],
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": null,
+     "preferences": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": []
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": []
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": "p"
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "imageBlobs": []
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "imageBlobs": null
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "imageBlobs": {}
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "repoPreferences": "x"
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "scheduleHistory": 3
+    }
+   },
+   {
+    "op": "validate",
+    "payload": {
+     "version": 1,
+     "exportedAt": "2026-01-01T00:00:00.000Z",
+     "metadata": {
+      "processCount": 0,
+      "workspaceCount": 0,
+      "queueFileCount": 0
+     },
+     "processes": [],
+     "workspaces": [],
+     "queueHistory": [],
+     "preferences": {},
+     "scheduleHistory": [],
+     "repoPreferences": []
+    }
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "valid": false,
+     "error": "Payload must be a non-null object"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Payload must be a non-null object"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Payload must be a non-null object"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Payload must be a non-null object"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing required field: version"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing required field: version"
+    }
+   },
+   {
+    "result": {
+     "valid": true
+    }
+   },
+   {
+    "result": {
+     "valid": true
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing required field: version"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"version\" must be a number"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Unsupported schema version 2 (expected 1)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Unsupported schema version 1.5 (expected 1)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Unsupported schema version 1e+21 (expected 1)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Unsupported schema version 0 (expected 1)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"version\" must be a number"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: exportedAt (expected string)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: exportedAt (expected string)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: metadata (expected object)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: metadata (expected object)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: metadata (expected object)"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "metadata.processCount must be a number"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "metadata.workspaceCount must be a number"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "metadata.queueFileCount must be a number"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"processes\" must be an array"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"workspaces\" must be an array"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"queueHistory\" must be an array"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: preferences (expected object)"
+    }
+   },
+   {
+    "result": {
+     "valid": true
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Missing or invalid field: preferences (expected object)"
+    }
+   },
+   {
+    "result": {
+     "valid": true
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"imageBlobs\" must be an array when present"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"imageBlobs\" must be an array when present"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"repoPreferences\" must be an array when present"
+    }
+   },
+   {
+    "result": {
+     "valid": false,
+     "error": "Field \"scheduleHistory\" must be an array when present"
+    }
+   },
+   {
+    "result": {
+     "valid": true
+    }
+   }
+  ],
+  "after": []
+ },
+ {
+  "name": "layout listings",
+  "tree": {
+   "data/repos/b-repo/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/work/b\",\n  \"repoId\": \"b-repo\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\",\n      \"n\": 1.5\n    }\n  ],\n  \"isPaused\": true\n}",
+   "data/repos/a-repo/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/work/a\",\n  \"repoId\": \"a-repo\",\n  \"pending\": [],\n  \"history\": []\n}",
+   "data/repos/a-repo/git-ops.json": "[]",
+   "data/repos/a-repo/preferences.json": "{}",
+   "data/repos/a-repo/browser-screenshots/shot.png": "png",
+   "data/repos/c-repo": null,
+   "data/repos/not-a-dir.txt": "file",
+   "data/repos/Z-upper/git-ops.json": "[]",
+   "data/repos/_under/queues.json": "{\"repoRootPath\": 7, \"pending\": \"nope\", \"isPaused\": \"yes\"}",
+   "data/blobs/t2.images.json": "[{\"data\":\"b\"}]",
+   "data/blobs/t1.images.json": "[{\"data\":\"a\"}]",
+   "data/blobs/other.json": "[]",
+   "data/blobs/obj.images.json": "{\"not\":\"array\"}",
+   "data/config.yaml": "model: x\n"
+  },
+  "steps": [
+   {
+    "op": "listRepoDirs",
+    "dataDir": "<root>/data"
+   },
+   {
+    "op": "listRepoDirs",
+    "dataDir": "<root>/data/"
+   },
+   {
+    "op": "listRepoDirs",
+    "dataDir": "<root>/data/repos/../"
+   },
+   {
+    "op": "listRepoDirs",
+    "dataDir": "<root>/missing"
+   },
+   {
+    "op": "listRepoDirs",
+    "dataDir": "<root>/data/config.yaml"
+   },
+   {
+    "op": "listRepoFiles",
+    "dataDir": "<root>/data",
+    "filename": "queues.json"
+   },
+   {
+    "op": "listRepoFiles",
+    "dataDir": "<root>/data",
+    "filename": "git-ops.json"
+   },
+   {
+    "op": "listRepoFiles",
+    "dataDir": "<root>/data",
+    "filename": "browser-screenshots"
+   },
+   {
+    "op": "listRepoFiles",
+    "dataDir": "<root>/data",
+    "filename": "canvas-ext/generated"
+   },
+   {
+    "op": "listBlobFiles",
+    "dataDir": "<root>/data"
+   },
+   {
+    "op": "listBlobFiles",
+    "dataDir": "<root>/missing"
+   },
+   {
+    "op": "isDirectory",
+    "path": "<root>/data/repos"
+   },
+   {
+    "op": "isDirectory",
+    "path": "<root>/data/config.yaml"
+   },
+   {
+    "op": "isDirectory",
+    "path": "<root>/nothing"
+   },
+   {
+    "op": "readRepoRootPath",
+    "path": "<root>/data/repos/b-repo"
+   },
+   {
+    "op": "readRepoRootPath",
+    "path": "<root>/data/repos/_under"
+   },
+   {
+    "op": "readRepoRootPath",
+    "path": "<root>/data/repos/c-repo"
+   },
+   {
+    "op": "preservedFiles",
+    "dataDir": "<root>/data"
+   },
+   {
+    "op": "preservedFiles",
+    "dataDir": "<root>/missing"
+   }
+  ],
+  "results": [
+   {
+    "result": [
+     {
+      "repoId": "Z-upper",
+      "dir": "<root>/data/repos/Z-upper"
+     },
+     {
+      "repoId": "_under",
+      "dir": "<root>/data/repos/_under"
+     },
+     {
+      "repoId": "a-repo",
+      "dir": "<root>/data/repos/a-repo"
+     },
+     {
+      "repoId": "b-repo",
+      "dir": "<root>/data/repos/b-repo"
+     },
+     {
+      "repoId": "c-repo",
+      "dir": "<root>/data/repos/c-repo"
+     }
+    ]
+   },
+   {
+    "result": [
+     {
+      "repoId": "Z-upper",
+      "dir": "<root>/data/repos/Z-upper"
+     },
+     {
+      "repoId": "_under",
+      "dir": "<root>/data/repos/_under"
+     },
+     {
+      "repoId": "a-repo",
+      "dir": "<root>/data/repos/a-repo"
+     },
+     {
+      "repoId": "b-repo",
+      "dir": "<root>/data/repos/b-repo"
+     },
+     {
+      "repoId": "c-repo",
+      "dir": "<root>/data/repos/c-repo"
+     }
+    ]
+   },
+   {
+    "result": [
+     {
+      "repoId": "Z-upper",
+      "dir": "<root>/data/repos/Z-upper"
+     },
+     {
+      "repoId": "_under",
+      "dir": "<root>/data/repos/_under"
+     },
+     {
+      "repoId": "a-repo",
+      "dir": "<root>/data/repos/a-repo"
+     },
+     {
+      "repoId": "b-repo",
+      "dir": "<root>/data/repos/b-repo"
+     },
+     {
+      "repoId": "c-repo",
+      "dir": "<root>/data/repos/c-repo"
+     }
+    ]
+   },
+   {
+    "result": []
+   },
+   {
+    "result": []
+   },
+   {
+    "result": [
+     "<root>/data/repos/_under/queues.json",
+     "<root>/data/repos/a-repo/queues.json",
+     "<root>/data/repos/b-repo/queues.json"
+    ]
+   },
+   {
+    "result": [
+     "<root>/data/repos/Z-upper/git-ops.json",
+     "<root>/data/repos/a-repo/git-ops.json"
+    ]
+   },
+   {
+    "result": [
+     "<root>/data/repos/a-repo/browser-screenshots"
+    ]
+   },
+   {
+    "result": []
+   },
+   {
+    "result": [
+     "<root>/data/blobs/obj.images.json",
+     "<root>/data/blobs/t1.images.json",
+     "<root>/data/blobs/t2.images.json"
+    ]
+   },
+   {
+    "result": []
+   },
+   {
+    "result": true
+   },
+   {
+    "result": false
+   },
+   {
+    "result": false
+   },
+   {
+    "result": "/work/b"
+   },
+   {
+    "result": ""
+   },
+   {
+    "result": ""
+   },
+   {
+    "result": [
+     "<root>/data/config.yaml"
+    ]
+   },
+   {
+    "result": []
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/blobs",
+    null
+   ],
+   [
+    "data/blobs/obj.images.json",
+    "{\"not\":\"array\"}"
+   ],
+   [
+    "data/blobs/other.json",
+    "[]"
+   ],
+   [
+    "data/blobs/t1.images.json",
+    "[{\"data\":\"a\"}]"
+   ],
+   [
+    "data/blobs/t2.images.json",
+    "[{\"data\":\"b\"}]"
+   ],
+   [
+    "data/config.yaml",
+    "model: x\n"
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/Z-upper",
+    null
+   ],
+   [
+    "data/repos/Z-upper/git-ops.json",
+    "[]"
+   ],
+   [
+    "data/repos/_under",
+    null
+   ],
+   [
+    "data/repos/_under/queues.json",
+    "{\"repoRootPath\": 7, \"pending\": \"nope\", \"isPaused\": \"yes\"}"
+   ],
+   [
+    "data/repos/a-repo",
+    null
+   ],
+   [
+    "data/repos/a-repo/browser-screenshots",
+    null
+   ],
+   [
+    "data/repos/a-repo/browser-screenshots/shot.png",
+    "png"
+   ],
+   [
+    "data/repos/a-repo/git-ops.json",
+    "[]"
+   ],
+   [
+    "data/repos/a-repo/preferences.json",
+    "{}"
+   ],
+   [
+    "data/repos/a-repo/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/work/a\",\n  \"repoId\": \"a-repo\",\n  \"pending\": [],\n  \"history\": []\n}"
+   ],
+   [
+    "data/repos/b-repo",
+    null
+   ],
+   [
+    "data/repos/b-repo/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/work/b\",\n  \"repoId\": \"b-repo\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\",\n      \"n\": 1.5\n    }\n  ],\n  \"isPaused\": true\n}"
+   ],
+   [
+    "data/repos/c-repo",
+    null
+   ],
+   [
+    "data/repos/not-a-dir.txt",
+    "file"
+   ]
+  ]
+ },
+ {
+  "name": "preserved skills dir",
+  "tree": {
+   "data/skills/x/SKILL.md": "# x",
+   "data/config.yaml": ""
+  },
+  "steps": [
+   {
+    "op": "preservedFiles",
+    "dataDir": "<root>/data"
+   }
+  ],
+  "results": [
+   {
+    "result": [
+     "<root>/data/config.yaml",
+     "<root>/data/skills"
+    ]
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/config.yaml",
+    ""
+   ],
+   [
+    "data/skills",
+    null
+   ],
+   [
+    "data/skills/x",
+    null
+   ],
+   [
+    "data/skills/x/SKILL.md",
+    "# x"
+   ]
+  ]
+ },
+ {
+  "name": "collect queues and blobs",
+  "tree": {
+   "data/repos/b-repo/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/work/b\",\n  \"repoId\": \"b-repo\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\",\n      \"n\": 1.5\n    }\n  ],\n  \"isPaused\": true\n}",
+   "data/repos/a-repo/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/work/a\",\n  \"repoId\": \"a-repo\",\n  \"pending\": [],\n  \"history\": []\n}",
+   "data/repos/a-repo/git-ops.json": "[]",
+   "data/repos/a-repo/preferences.json": "{}",
+   "data/repos/a-repo/browser-screenshots/shot.png": "png",
+   "data/repos/c-repo": null,
+   "data/repos/not-a-dir.txt": "file",
+   "data/repos/Z-upper/git-ops.json": "[]",
+   "data/repos/_under/queues.json": "{\"repoRootPath\": 7, \"pending\": \"nope\", \"isPaused\": \"yes\"}",
+   "data/blobs/t2.images.json": "[{\"data\":\"b\"}]",
+   "data/blobs/t1.images.json": "[{\"data\":\"a\"}]",
+   "data/blobs/other.json": "[]",
+   "data/blobs/obj.images.json": "{\"not\":\"array\"}",
+   "data/config.yaml": "model: x\n",
+   "data/repos/bad/queues.json": "{\"pending\": [",
+   "data/repos/bom/queues.json": "﻿{}",
+   "data/repos/lone/queues.json": "{\"repoRootPath\":\"/w/\\ud83d\",\"repoId\":\"lone\",\"pending\":[{\"id\":\"\\udc00\",\"2\":1,\"1\":2,\"a\":-0,\"b\":1e400}],\"history\":null}",
+   "data/repos/arr/queues.json": "[1,2]",
+   "data/blobs/bad.images.json": "nope",
+   "data/blobs/str.images.json": "\"s\""
+  },
+  "steps": [
+   {
+    "op": "collectQueues",
+    "dataDir": "<root>/data"
+   },
+   {
+    "op": "collectBlobs",
+    "dataDir": "<root>/data"
+   },
+   {
+    "op": "collectQueues",
+    "dataDir": "<root>/missing"
+   },
+   {
+    "op": "collectBlobs",
+    "dataDir": "<root>/missing"
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "items": [
+      {
+       "repoRootPath": "",
+       "repoId": "",
+       "pending": [],
+       "history": []
+      },
+      {
+       "repoRootPath": "/work/a",
+       "repoId": "a-repo",
+       "pending": [],
+       "history": []
+      },
+      {
+       "repoRootPath": "",
+       "repoId": "",
+       "pending": [],
+       "history": []
+      },
+      {
+       "repoRootPath": "/work/b",
+       "repoId": "b-repo",
+       "pending": [
+        {
+         "id": "p1"
+        }
+       ],
+       "history": [
+        {
+         "id": "h1",
+         "n": 1.5
+        }
+       ],
+       "isPaused": true
+      },
+      {
+       "repoRootPath": "/w/\ud83d",
+       "repoId": "lone",
+       "pending": [
+        {
+         "1": 2,
+         "2": 1,
+         "id": "\udc00",
+         "a": 0,
+         "b": null
+        }
+       ],
+       "history": []
+      }
+     ],
+     "count": 5,
+     "warnings": [
+      "Skipped queue file <root>/data/repos/bad/queues.json: Unexpected end of JSON input",
+      "Skipped queue file <root>/data/repos/bom/queues.json: Unexpected token '﻿', \"﻿{}\" is not valid JSON"
+     ]
+    }
+   },
+   {
+    "result": {
+     "items": [
+      {
+       "taskId": "obj",
+       "images": []
+      },
+      {
+       "taskId": "str",
+       "images": []
+      },
+      {
+       "taskId": "t1",
+       "images": [
+        {
+         "data": "a"
+        }
+       ]
+      },
+      {
+       "taskId": "t2",
+       "images": [
+        {
+         "data": "b"
+        }
+       ]
+      }
+     ],
+     "count": 4,
+     "warnings": [
+      "Skipped image blob file <root>/data/blobs/bad.images.json: Unexpected token 'o', \"nope\" is not valid JSON"
+     ]
+    }
+   },
+   {
+    "result": {
+     "items": [],
+     "count": 0,
+     "warnings": []
+    }
+   },
+   {
+    "result": {
+     "items": [],
+     "count": 0,
+     "warnings": []
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/blobs",
+    null
+   ],
+   [
+    "data/blobs/bad.images.json",
+    "nope"
+   ],
+   [
+    "data/blobs/obj.images.json",
+    "{\"not\":\"array\"}"
+   ],
+   [
+    "data/blobs/other.json",
+    "[]"
+   ],
+   [
+    "data/blobs/str.images.json",
+    "\"s\""
+   ],
+   [
+    "data/blobs/t1.images.json",
+    "[{\"data\":\"a\"}]"
+   ],
+   [
+    "data/blobs/t2.images.json",
+    "[{\"data\":\"b\"}]"
+   ],
+   [
+    "data/config.yaml",
+    "model: x\n"
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/Z-upper",
+    null
+   ],
+   [
+    "data/repos/Z-upper/git-ops.json",
+    "[]"
+   ],
+   [
+    "data/repos/_under",
+    null
+   ],
+   [
+    "data/repos/_under/queues.json",
+    "{\"repoRootPath\": 7, \"pending\": \"nope\", \"isPaused\": \"yes\"}"
+   ],
+   [
+    "data/repos/a-repo",
+    null
+   ],
+   [
+    "data/repos/a-repo/browser-screenshots",
+    null
+   ],
+   [
+    "data/repos/a-repo/browser-screenshots/shot.png",
+    "png"
+   ],
+   [
+    "data/repos/a-repo/git-ops.json",
+    "[]"
+   ],
+   [
+    "data/repos/a-repo/preferences.json",
+    "{}"
+   ],
+   [
+    "data/repos/a-repo/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/work/a\",\n  \"repoId\": \"a-repo\",\n  \"pending\": [],\n  \"history\": []\n}"
+   ],
+   [
+    "data/repos/arr",
+    null
+   ],
+   [
+    "data/repos/arr/queues.json",
+    "[1,2]"
+   ],
+   [
+    "data/repos/b-repo",
+    null
+   ],
+   [
+    "data/repos/b-repo/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/work/b\",\n  \"repoId\": \"b-repo\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\",\n      \"n\": 1.5\n    }\n  ],\n  \"isPaused\": true\n}"
+   ],
+   [
+    "data/repos/bad",
+    null
+   ],
+   [
+    "data/repos/bad/queues.json",
+    "{\"pending\": ["
+   ],
+   [
+    "data/repos/bom",
+    null
+   ],
+   [
+    "data/repos/bom/queues.json",
+    "﻿{}"
+   ],
+   [
+    "data/repos/c-repo",
+    null
+   ],
+   [
+    "data/repos/lone",
+    null
+   ],
+   [
+    "data/repos/lone/queues.json",
+    "{\"repoRootPath\":\"/w/\\ud83d\",\"repoId\":\"lone\",\"pending\":[{\"id\":\"\\udc00\",\"2\":1,\"1\":2,\"a\":-0,\"b\":1e400}],\"history\":null}"
+   ],
+   [
+    "data/repos/not-a-dir.txt",
+    "file"
+   ]
+  ]
+ },
+ {
+  "name": "collect queues with a directory as the file",
+  "only": "posix",
+  "tree": {
+   "data/repos/a/queues.json/inner": "x",
+   "data/blobs/d.images.json/inner": "x"
+  },
+  "steps": [
+   {
+    "op": "collectQueues",
+    "dataDir": "<root>/data"
+   },
+   {
+    "op": "collectBlobs",
+    "dataDir": "<root>/data"
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "items": [],
+     "count": 0,
+     "warnings": [
+      "Skipped queue file <root>/data/repos/a/queues.json: EISDIR: illegal operation on a directory, read"
+     ]
+    }
+   },
+   {
+    "result": {
+     "items": [],
+     "count": 0,
+     "warnings": [
+      "Skipped image blob file <root>/data/blobs/d.images.json: EISDIR: illegal operation on a directory, read"
+     ]
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/blobs",
+    null
+   ],
+   [
+    "data/blobs/d.images.json",
+    null
+   ],
+   [
+    "data/blobs/d.images.json/inner",
+    "x"
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/a",
+    null
+   ],
+   [
+    "data/repos/a/queues.json",
+    null
+   ],
+   [
+    "data/repos/a/queues.json/inner",
+    "x"
+   ]
+  ]
+ },
+ {
+  "name": "collect queues throws on a null file",
+  "tree": {
+   "data/repos/a/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/a\",\n  \"repoId\": \"a\"\n}",
+   "data/repos/n/queues.json": "null"
+  },
+  "steps": [
+   {
+    "op": "collectQueues",
+    "dataDir": "<root>/data"
+   }
+  ],
+  "results": [
+   {
+    "thrown": {
+     "name": "TypeError",
+     "message": "Cannot read properties of null (reading 'repoRootPath')"
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/a",
+    null
+   ],
+   [
+    "data/repos/a/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/a\",\n  \"repoId\": \"a\"\n}"
+   ],
+   [
+    "data/repos/n",
+    null
+   ],
+   [
+    "data/repos/n/queues.json",
+    "null"
+   ]
+  ]
+ },
+ {
+  "name": "replace queues",
+  "tree": {
+   "data/repos/old/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/old\",\n  \"repoId\": \"old\",\n  \"pending\": [\n    {\n      \"id\": \"x\"\n    }\n  ]\n}"
+  },
+  "steps": [
+   {
+    "op": "writeQueues",
+    "mode": "replace",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "repoRootPath": "/r1",
+      "repoId": "r1",
+      "pending": [
+       {
+        "id": "a",
+        "prompt": "é\u0001"
+       }
+      ],
+      "history": [
+       {
+        "id": "b"
+       }
+      ],
+      "isPaused": true
+     },
+     {
+      "repoRootPath": "/old",
+      "repoId": "old",
+      "pending": [],
+      "history": []
+     },
+     {
+      "repoRootPath": "",
+      "repoId": "skip1",
+      "pending": []
+     },
+     {
+      "repoRootPath": "/r2",
+      "repoId": "",
+      "pending": []
+     },
+     {
+      "repoRootPath": "/r3",
+      "repoId": "r3",
+      "isPaused": null
+     },
+     {
+      "repoRootPath": "/r4",
+      "repoId": "r4",
+      "pending": "str",
+      "history": {
+       "a": 1
+      },
+      "isPaused": "maybe"
+     },
+     "not-an-object",
+     7,
+     [
+      1,
+      2
+     ],
+     {
+      "repoRootPath": [
+       "a",
+       null,
+       [
+        "b"
+       ]
+      ],
+      "repoId": 5
+     },
+     {
+      "repoRootPath": {
+       "a": 1
+      },
+      "repoId": true
+     },
+     {
+      "repoRootPath": 1e+21,
+      "repoId": [
+       "x"
+      ]
+     },
+     {
+      "repoRootPath": "/r5",
+      "repoId": {
+       "id": 1
+      }
+     },
+     {
+      "repoRootPath": "/r6",
+      "repoId": "nested/../r6b"
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "written": 5,
+     "errors": [
+      "Failed to write queue file for a,,b: The \"path\" argument must be of type string. Received type number (5)",
+      "Failed to write queue file for [object Object]: The \"path\" argument must be of type string. Received type boolean (true)",
+      "Failed to write queue file for 1e+21: The \"path\" argument must be of type string. Received an instance of Array",
+      "Failed to write queue file for /r5: The \"path\" argument must be of type string. Received an instance of Object"
+     ]
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/old",
+    null
+   ],
+   [
+    "data/repos/old/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/old\",\n  \"repoId\": \"old\",\n  \"pending\": [],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ],
+   [
+    "data/repos/r1",
+    null
+   ],
+   [
+    "data/repos/r1/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/r1\",\n  \"repoId\": \"r1\",\n  \"pending\": [\n    {\n      \"id\": \"a\",\n      \"prompt\": \"é\\u0001\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"b\"\n    }\n  ],\n  \"isPaused\": true\n}"
+   ],
+   [
+    "data/repos/r3",
+    null
+   ],
+   [
+    "data/repos/r3/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/r3\",\n  \"repoId\": \"r3\",\n  \"isPaused\": false\n}"
+   ],
+   [
+    "data/repos/r4",
+    null
+   ],
+   [
+    "data/repos/r4/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/r4\",\n  \"repoId\": \"r4\",\n  \"pending\": \"str\",\n  \"history\": {\n    \"a\": 1\n  },\n  \"isPaused\": \"maybe\"\n}"
+   ],
+   [
+    "data/repos/r6b",
+    null
+   ],
+   [
+    "data/repos/r6b/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/r6\",\n  \"repoId\": \"nested/../r6b\",\n  \"isPaused\": false\n}"
+   ]
+  ]
+ },
+ {
+  "name": "replace queues throws on a null snapshot",
+  "steps": [
+   {
+    "op": "writeQueues",
+    "mode": "replace",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "repoRootPath": "/a",
+      "repoId": "a",
+      "pending": []
+     },
+     null,
+     {
+      "repoRootPath": "/b",
+      "repoId": "b"
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "thrown": {
+     "name": "TypeError",
+     "message": "Cannot read properties of null (reading 'repoRootPath')"
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/a",
+    null
+   ],
+   [
+    "data/repos/a/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/a\",\n  \"repoId\": \"a\",\n  \"pending\": [],\n  \"isPaused\": false\n}"
+   ]
+  ]
+ },
+ {
+  "name": "replace queues into a data dir that is a file",
+  "only": "posix",
+  "tree": {
+   "data": "file"
+  },
+  "steps": [
+   {
+    "op": "writeQueues",
+    "mode": "replace",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "repoRootPath": "/a",
+      "repoId": "a",
+      "pending": []
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "written": 0,
+     "errors": [
+      "Failed to write queue file for /a: ENOTDIR: not a directory, mkdir '<root>/data/repos/a'"
+     ]
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    "file"
+   ]
+  ]
+ },
+ {
+  "name": "merge queues",
+  "tree": {
+   "data/repos/m/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/m\",\n  \"repoId\": \"m\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    },\n    {\n      \"id\": 3\n    },\n    {\n      \"noId\": true\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\"\n    },\n    {\n      \"id\": {\n        \"o\": 1\n      }\n    }\n  ],\n  \"isPaused\": false\n}",
+   "data/repos/paused/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/p\",\n  \"repoId\": \"paused\",\n  \"pending\": [],\n  \"history\": [],\n  \"isPaused\": true\n}",
+   "data/repos/bad/queues.json": "{oops",
+   "data/repos/nil/queues.json": "null",
+   "data/repos/arr/queues.json": "[]",
+   "data/repos/lone/queues.json": "{\"pending\":[{\"id\":\"\\ud83d\"}],\"history\":[]}"
+  },
+  "steps": [
+   {
+    "op": "writeQueues",
+    "mode": "merge",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "repoRootPath": "/m",
+      "repoId": "m",
+      "pending": [
+       {
+        "id": "p1",
+        "dup": true
+       },
+       {
+        "id": "p2"
+       },
+       {
+        "id": 3
+       },
+       {
+        "id": 0
+       },
+       {
+        "other": 1
+       },
+       {
+        "id": "p2"
+       },
+       5,
+       null
+      ],
+      "history": [
+       {
+        "id": "h1"
+       },
+       {
+        "id": {
+         "o": 1
+        }
+       },
+       {
+        "id": "h2"
+       }
+      ],
+      "isPaused": "x"
+     },
+     {
+      "repoRootPath": "/p",
+      "repoId": "paused",
+      "pending": [
+       {
+        "id": "n"
+       }
+      ],
+      "history": [],
+      "isPaused": false
+     },
+     {
+      "repoRootPath": "/new",
+      "repoId": "fresh",
+      "pending": [
+       {
+        "id": "a"
+       }
+      ],
+      "history": []
+     },
+     {
+      "repoRootPath": "/new2",
+      "repoId": "fresh2",
+      "pending": [],
+      "history": [],
+      "isPaused": null
+     },
+     {
+      "repoRootPath": "/bad",
+      "repoId": "bad",
+      "pending": [],
+      "history": []
+     },
+     {
+      "repoRootPath": "/nil",
+      "repoId": "nil",
+      "pending": [],
+      "history": []
+     },
+     {
+      "repoRootPath": "/arr",
+      "repoId": "arr",
+      "pending": [
+       {
+        "id": 1
+       }
+      ],
+      "history": []
+     },
+     {
+      "repoRootPath": "/lone",
+      "repoId": "lone",
+      "pending": [
+       {
+        "id": "\ud83d"
+       },
+       {
+        "id": "😀"
+       }
+      ],
+      "history": []
+     },
+     {
+      "repoRootPath": "/s",
+      "repoId": "strs",
+      "pending": "a😀b",
+      "history": []
+     },
+     {
+      "repoRootPath": "/u",
+      "repoId": "undef",
+      "history": []
+     },
+     {
+      "repoRootPath": "/h",
+      "repoId": "hnum",
+      "pending": [],
+      "history": 4
+     },
+     {
+      "repoRootPath": "",
+      "repoId": "skipped"
+     },
+     "skip",
+     0
+    ]
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "written": 7,
+     "errors": [
+      "Failed to merge queue file for /bad: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "Failed to merge queue file for /nil: Cannot read properties of null (reading 'pending')",
+      "Failed to merge queue file for /u: snap.pending is not iterable",
+      "Failed to merge queue file for /h: snap.history is not iterable"
+     ]
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/arr",
+    null
+   ],
+   [
+    "data/repos/arr/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/arr\",\n  \"repoId\": \"arr\",\n  \"pending\": [\n    {\n      \"id\": 1\n    }\n  ],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ],
+   [
+    "data/repos/bad",
+    null
+   ],
+   [
+    "data/repos/bad/queues.json",
+    "{oops"
+   ],
+   [
+    "data/repos/fresh",
+    null
+   ],
+   [
+    "data/repos/fresh/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/new\",\n  \"repoId\": \"fresh\",\n  \"pending\": [\n    {\n      \"id\": \"a\"\n    }\n  ],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ],
+   [
+    "data/repos/fresh2",
+    null
+   ],
+   [
+    "data/repos/fresh2/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/new2\",\n  \"repoId\": \"fresh2\",\n  \"pending\": [],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ],
+   [
+    "data/repos/lone",
+    null
+   ],
+   [
+    "data/repos/lone/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/lone\",\n  \"repoId\": \"lone\",\n  \"pending\": [\n    {\n      \"id\": \"\\ud83d\"\n    },\n    {\n      \"id\": \"😀\"\n    }\n  ],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ],
+   [
+    "data/repos/m",
+    null
+   ],
+   [
+    "data/repos/m/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/m\",\n  \"repoId\": \"m\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    },\n    {\n      \"id\": 3\n    },\n    {\n      \"noId\": true\n    },\n    {\n      \"id\": \"p2\"\n    },\n    {\n      \"id\": 0\n    },\n    {\n      \"id\": \"p2\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\"\n    },\n    {\n      \"id\": {\n        \"o\": 1\n      }\n    },\n    {\n      \"id\": {\n        \"o\": 1\n      }\n    },\n    {\n      \"id\": \"h2\"\n    }\n  ],\n  \"isPaused\": \"x\"\n}"
+   ],
+   [
+    "data/repos/nil",
+    null
+   ],
+   [
+    "data/repos/nil/queues.json",
+    "null"
+   ],
+   [
+    "data/repos/paused",
+    null
+   ],
+   [
+    "data/repos/paused/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/p\",\n  \"repoId\": \"paused\",\n  \"pending\": [\n    {\n      \"id\": \"n\"\n    }\n  ],\n  \"history\": [],\n  \"isPaused\": true\n}"
+   ],
+   [
+    "data/repos/strs",
+    null
+   ],
+   [
+    "data/repos/strs/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/s\",\n  \"repoId\": \"strs\",\n  \"pending\": [\n    \"a\",\n    \"😀\",\n    \"b\"\n  ],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ]
+  ]
+ },
+ {
+  "name": "merge queues throws on a non-string repo id",
+  "steps": [
+   {
+    "op": "writeQueues",
+    "mode": "merge",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "repoRootPath": "/a",
+      "repoId": "a",
+      "pending": [],
+      "history": []
+     },
+     {
+      "repoRootPath": "/b",
+      "repoId": 12,
+      "pending": [],
+      "history": []
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "thrown": {
+     "name": "TypeError",
+     "message": "The \"path\" argument must be of type string. Received type number (12)"
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/a",
+    null
+   ],
+   [
+    "data/repos/a/queues.json",
+    "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/a\",\n  \"repoId\": \"a\",\n  \"pending\": [],\n  \"history\": [],\n  \"isPaused\": false\n}"
+   ]
+  ]
+ },
+ {
+  "name": "merge queues throws on a null snapshot",
+  "steps": [
+   {
+    "op": "writeQueues",
+    "mode": "merge",
+    "dataDir": "<root>/data",
+    "items": [
+     null
+    ]
+   }
+  ],
+  "results": [
+   {
+    "thrown": {
+     "name": "TypeError",
+     "message": "Cannot read properties of null (reading 'repoRootPath')"
+    }
+   }
+  ],
+  "after": []
+ },
+ {
+  "name": "replace and merge blobs",
+  "tree": {
+   "data/blobs/keep.images.json": "[{\"old\":true}]"
+  },
+  "steps": [
+   {
+    "op": "writeBlobs",
+    "mode": "replace",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "taskId": "t1",
+      "images": [
+       {
+        "data": "x",
+        "n": 1
+       }
+      ]
+     },
+     {
+      "taskId": "keep",
+      "images": []
+     },
+     {
+      "taskId": "",
+      "images": []
+     },
+     {
+      "taskId": "noimages"
+     },
+     {
+      "taskId": "obj",
+      "images": {
+       "a": 1
+      }
+     },
+     {
+      "taskId": 0,
+      "images": []
+     },
+     {
+      "taskId": 9,
+      "images": []
+     },
+     {
+      "taskId": [
+       "a",
+       "b"
+      ],
+      "images": []
+     },
+     {
+      "taskId": {
+       "a": 1
+      },
+      "images": []
+     },
+     "str",
+     3
+    ]
+   },
+   {
+    "op": "writeBlobs",
+    "mode": "merge",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "taskId": "t1",
+      "images": [
+       "changed"
+      ]
+     },
+     {
+      "taskId": "t3",
+      "images": [
+       "new"
+      ]
+     },
+     {
+      "taskId": "noimages2"
+     },
+     {
+      "taskId": null,
+      "images": []
+     }
+    ]
+   },
+   {
+    "op": "collectBlobs",
+    "dataDir": "<root>/data"
+   }
+  ],
+  "results": [
+   {
+    "result": {
+     "written": 6,
+     "errors": [
+      "Failed to write blob file for task noimages: The \"data\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined"
+     ]
+    }
+   },
+   {
+    "result": {
+     "written": 1,
+     "errors": [
+      "Failed to write blob file for task noimages2: The \"data\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined"
+     ]
+    }
+   },
+   {
+    "result": {
+     "items": [
+      {
+       "taskId": "9",
+       "images": []
+      },
+      {
+       "taskId": "[object Object]",
+       "images": []
+      },
+      {
+       "taskId": "a,b",
+       "images": []
+      },
+      {
+       "taskId": "keep",
+       "images": []
+      },
+      {
+       "taskId": "obj",
+       "images": []
+      },
+      {
+       "taskId": "t1",
+       "images": [
+        {
+         "data": "x",
+         "n": 1
+        }
+       ]
+      },
+      {
+       "taskId": "t3",
+       "images": [
+        "new"
+       ]
+      }
+     ],
+     "count": 7,
+     "warnings": []
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/blobs",
+    null
+   ],
+   [
+    "data/blobs/9.images.json",
+    "[]"
+   ],
+   [
+    "data/blobs/[object Object].images.json",
+    "[]"
+   ],
+   [
+    "data/blobs/a,b.images.json",
+    "[]"
+   ],
+   [
+    "data/blobs/keep.images.json",
+    "[]"
+   ],
+   [
+    "data/blobs/obj.images.json",
+    "{\n  \"a\": 1\n}"
+   ],
+   [
+    "data/blobs/t1.images.json",
+    "[\n  {\n    \"data\": \"x\",\n    \"n\": 1\n  }\n]"
+   ],
+   [
+    "data/blobs/t3.images.json",
+    "[\n  \"new\"\n]"
+   ]
+  ]
+ },
+ {
+  "name": "blobs throw on a null entry",
+  "steps": [
+   {
+    "op": "writeBlobs",
+    "mode": "replace",
+    "dataDir": "<root>/data",
+    "items": [
+     {
+      "taskId": "a",
+      "images": []
+     },
+     null
+    ]
+   },
+   {
+    "op": "writeBlobs",
+    "mode": "merge",
+    "dataDir": "<root>/data",
+    "items": [
+     null
+    ]
+   }
+  ],
+  "results": [
+   {
+    "thrown": {
+     "name": "TypeError",
+     "message": "Cannot read properties of null (reading 'taskId')"
+    }
+   },
+   {
+    "thrown": {
+     "name": "TypeError",
+     "message": "Cannot read properties of null (reading 'taskId')"
+    }
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/blobs",
+    null
+   ],
+   [
+    "data/blobs/a.images.json",
+    "[]"
+   ]
+  ]
+ },
+ {
+  "name": "wipe deletions",
+  "tree": {
+   "data/repos/a/queues.json": "{}",
+   "data/repos/a/git-ops.json": "[]",
+   "data/repos/a/preferences.json": "{}",
+   "data/repos/a/browser-screenshots/x/y.png": "p",
+   "data/repos/a/page-comments": null,
+   "data/blobs/t.images.json": "[]",
+   "data/preferences.json": "{}",
+   "data/teams-channel-bindings.json": "{}"
+  },
+  "steps": [
+   {
+    "op": "delete",
+    "kind": "queue",
+    "paths": [
+     "<root>/data/repos/a/queues.json",
+     "<root>/data/repos/b/queues.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "blob",
+    "paths": [
+     "<root>/data/blobs/t.images.json",
+     "<root>/data/blobs/gone.images.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "gitOps",
+    "paths": [
+     "<root>/data/repos/a/git-ops.json",
+     "<root>/data/repos/a/git-ops.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "repoPreferences",
+    "paths": [
+     "<root>/data/repos/a/preferences.json",
+     "<root>/data/repos/z/preferences.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "globalPreferences",
+    "paths": [
+     "<root>/data/preferences.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "globalPreferences",
+    "paths": [
+     "<root>/data/preferences.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "teams",
+    "paths": [
+     "<root>/data/teams-channel-bindings.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "teams",
+    "paths": [
+     "<root>/data/teams-channel-bindings.json"
+    ]
+   },
+   {
+    "op": "delete",
+    "kind": "directories",
+    "paths": [
+     "<root>/data/repos/a/browser-screenshots",
+     "<root>/data/repos/a/page-comments",
+     "<root>/data/repos/a/none"
+    ]
+   }
+  ],
+  "results": [
+   {
+    "result": [
+     "Failed to delete queue file <root>/data/repos/b/queues.json: ENOENT: no such file or directory, unlink '<root>/data/repos/b/queues.json'"
+    ]
+   },
+   {
+    "result": [
+     "Failed to delete blob file <root>/data/blobs/gone.images.json: ENOENT: no such file or directory, unlink '<root>/data/blobs/gone.images.json'"
+    ]
+   },
+   {
+    "result": [
+     "Failed to delete <root>/data/repos/a/git-ops.json: ENOENT: no such file or directory, unlink '<root>/data/repos/a/git-ops.json'"
+    ]
+   },
+   {
+    "result": [
+     "Failed to delete repo preferences <root>/data/repos/z/preferences.json: ENOENT: no such file or directory, unlink '<root>/data/repos/z/preferences.json'"
+    ]
+   },
+   {
+    "result": []
+   },
+   {
+    "result": [
+     "Failed to delete preferences: ENOENT: no such file or directory, unlink '<root>/data/preferences.json'"
+    ]
+   },
+   {
+    "result": []
+   },
+   {
+    "result": []
+   },
+   {
+    "result": []
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/blobs",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/a",
+    null
+   ]
+  ]
+ },
+ {
+  "name": "wipe deletion of a directory as a file",
+  "only": "linux",
+  "tree": {
+   "data/repos/a/git-ops.json/inner": "x"
+  },
+  "steps": [
+   {
+    "op": "delete",
+    "kind": "gitOps",
+    "paths": [
+     "<root>/data/repos/a/git-ops.json"
+    ]
+   }
+  ],
+  "results": [
+   {
+    "result": [
+     "Failed to delete <root>/data/repos/a/git-ops.json: EISDIR: illegal operation on a directory, unlink '<root>/data/repos/a/git-ops.json'"
+    ]
+   }
+  ],
+  "after": [
+   [
+    "data",
+    null
+   ],
+   [
+    "data/repos",
+    null
+   ],
+   [
+    "data/repos/a",
+    null
+   ],
+   [
+    "data/repos/a/git-ops.json",
+    null
+   ],
+   [
+    "data/repos/a/git-ops.json/inner",
+    "x"
+   ]
+  ]
+ }
+]

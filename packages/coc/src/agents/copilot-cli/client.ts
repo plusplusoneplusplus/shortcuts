@@ -12,11 +12,17 @@
  * Permission prompts and MCP OAuth arrive as `session.event`s and are
  * answered through RPC; user input arrives as the CLI request
  * `userInput.request`.
+ *
+ * With `COC_TURN_OWNER_COPILOT=server` the CLI child runs in coc-server
+ * (`RemoteCopilotCliConnection`), and so do whole chat turns on it
+ * (`../copilot-server-run.ts`); the calls that are not turns still go through
+ * this client, with the same messages. It never falls back to a child of this
+ * process.
  */
 
 import { randomUUID } from 'crypto';
 import { statSync } from 'fs';
-import { CopilotCliConnection } from '@plusplusoneplusplus/coc-native';
+import { CopilotCliConnection, RemoteCopilotCliConnection, copilotModels, copilotSessionParams, turnOwner } from '@plusplusoneplusplus/coc-native';
 import type { WslAgent } from '../wsl/wsl-agent';
 import type { McpAuthHandler, McpAuthRequest, PermissionHandler, SessionEvent, UserInputHandler, UserInputRequest } from './types';
 
@@ -43,7 +49,15 @@ export interface CopilotCliLaunchOptions {
     useLoggedInUser?: boolean;
     /** Sent with `connect` (the CLI's own Entra sign-in for Microsoft accounts). */
     entra?: { clientId?: string; matsAppName?: string };
+    /**
+     * Where the CLI child runs: here (`node`) or in coc-server (`server`).
+     * Default: `COC_TURN_OWNER_COPILOT`, read once per process.
+     */
+    turnOwner?: 'node' | 'server';
 }
+
+/** The CLI connection: a child of this process, or one in coc-server. */
+type CliConnection = CopilotCliConnection | RemoteCopilotCliConnection;
 
 
 /** The `SessionConfig` fields CoC sets; handlers stay local, the rest goes on the wire. */
@@ -68,34 +82,6 @@ export interface CopilotSessionConfig {
     [key: string]: unknown;
 }
 
-/** SDK `toWireMcpServers`: `workingDirectory` goes on the wire as `cwd`. */
-export function toWireMcpServers(servers: CopilotSessionConfig['mcpServers']): Record<string, unknown> | undefined {
-    if (!servers) return undefined;
-    return Object.fromEntries(Object.entries(servers).map(([name, server]) => {
-        if ('workingDirectory' in server) {
-            const { workingDirectory, ...rest } = server as { workingDirectory?: unknown };
-            return [name, { ...rest, cwd: workingDirectory }];
-        }
-        return [name, server];
-    }));
-}
-
-/**
- * Other `SessionConfig` fields the pinned SDK sends unchanged. Anything not
- * listed here or mapped below is dropped, as the SDK drops unknown keys.
- */
-const SAME_NAME_KEYS = [
-    'allowedModels', 'name', 'clientName', 'allowMultipleToolCalls', 'reasoningSummary', 'toolSearch', 'imageGeneration',
-    'provider', 'capi', 'providers', 'models', 'enableSessionTelemetry', 'enableCitations', 'enableFileChangeTracking',
-    'sessionLimits', 'autopilot', 'modelCapabilities', 'askUserVariant', 'githubMcpToolConfig', 'trustWorkingDirectory',
-    'additionalDirectories', 'mcpOAuthTokenStorage', 'authClientIdMetadataUrl', 'customAgentsLocalOnly', 'defaultAgent',
-    'agent', 'enableConfigDiscovery', 'refreshCustomInstructions', 'skipEmbeddingRetrieval', 'embeddingCacheStorage',
-    'organizationCustomInstructions', 'enableOnDemandInstructionDiscovery', 'enableFileHooks', 'enableHostGitOperations',
-    'enableSessionStore', 'enableSkills', 'agentDirectories', 'hookDirectories', 'disabledMcpServers', 'sandboxConfig',
-    'gitHubToken', 'cloud', 'featureFlags', 'expAssignments', 'enableManagedSettings', 'excludedManagedSettings',
-    'enforceManagedModelDefaults', 'interactiveUser', 'permissionMode', 'managedSettings',
-] as const;
-
 /** `config` with this computer's paths as the CLI in WSL opens them. */
 function wslSessionConfig(config: CopilotSessionConfig, wsl: WslAgent): CopilotSessionConfig {
     const { workingDirectory, skillDirectories, pluginDirectories, instructionDirectories, mcpServers, ...rest } = config;
@@ -104,43 +90,6 @@ function wslSessionConfig(config: CopilotSessionConfig, wsl: WslAgent): CopilotS
         ...wsl.toLinux({ workingDirectory, skillDirectories, pluginDirectories, instructionDirectories }),
         ...(mcpServers ? { mcpServers: wsl.mcpServers(mcpServers) } : {}),
     };
-}
-
-/** The `session.create` / `session.resume` params for `config`, in the SDK's field order. */
-export function sessionWireParams(sessionId: string, config: CopilotSessionConfig): Record<string, unknown> {
-    const known: Record<string, unknown> = {
-        sessionId,
-        model: config.model,
-        reasoningEffort: config.reasoningEffort,
-        contextTier: config.contextTier,
-        systemMessage: config.systemMessage,
-        availableTools: config.availableTools,
-        excludedTools: config.excludedTools,
-        requestPermission: !!config.onPermissionRequest,
-        requestUserInput: !!config.onUserInputRequest,
-        requestElicitation: false,
-        requestExitPlanMode: false,
-        requestAutoModeSwitch: false,
-        hooks: false,
-        workingDirectory: config.workingDirectory,
-        streaming: config.streaming,
-        includeSubAgentStreamingEvents: true,
-        mcpServers: toWireMcpServers(config.mcpServers),
-        envValueMode: 'direct',
-        skillDirectories: config.skillDirectories,
-        pluginDirectories: config.pluginDirectories,
-        instructionDirectories: config.instructionDirectories,
-        disabledSkills: config.disabledSkills,
-        infiniteSessions: config.infiniteSessions,
-        // Fields the SDK renames on the wire.
-        configDir: config.configDirectory,
-        ...(config.enableMcpApps ? { requestMcpApps: true } : {}),
-    };
-    for (const key of SAME_NAME_KEYS) {
-        if (config[key] !== undefined) known[key] = config[key];
-    }
-    // `JSON.stringify` drops `undefined`, as the SDK's wire did.
-    return known;
 }
 
 /** Any `rpc.<path>(params)` call; the CLI's `api.schema.json` lists them. */
@@ -188,6 +137,8 @@ export class CopilotCliSession {
     private readonly handlers = new Set<(event: SessionEvent) => void>();
     private readonly typedHandlers = new Map<string, Set<(event: SessionEvent) => void>>();
     private disconnected = false;
+    /** Set while the CLI is asked to detach. */
+    private detaching?: Promise<void>;
     /** The `workspacePath` the CLI answered with. */
     workspacePath: string | undefined;
 
@@ -198,6 +149,11 @@ export class CopilotCliSession {
     ) {
         // Not enumerable, so printing or cloning a session does not walk the proxy.
         Object.defineProperty(this, 'rpc', { value: rpcProxy((method, params) => this.request(method, params), 'session.', { sessionId }), enumerable: false });
+    }
+
+    /** The CLI runs in a WSL distribution. */
+    get inWsl(): boolean {
+        return !!this.client.wsl;
     }
 
     /**
@@ -243,6 +199,12 @@ export class CopilotCliSession {
     /** Detach from the CLI session (two tries, like the SDK); later events are dropped. */
     async disconnect(): Promise<void> {
         if (this.disconnected) return;
+        // A turn that timed out may be detached by its timer and by its end.
+        this.detaching ??= this.detach().finally(() => { this.detaching = undefined; });
+        await this.detaching;
+    }
+
+    private async detach(): Promise<void> {
         let response: { success?: boolean; error?: string } = { success: false };
         for (let attempt = 0; attempt < 2 && !response.success; attempt++) {
             response = await this.request('session.detach', { sessionId: this.sessionId });
@@ -330,7 +292,7 @@ export class CopilotCliClient {
     // Set in the constructor as a non-enumerable property (no `declare`:
     // Playwright's Babel transform rejects declare fields).
     readonly rpc!: RpcProxy;
-    private connection: CopilotCliConnection | undefined;
+    private connection: CliConnection | undefined;
     private startPromise: Promise<void> | undefined;
     private readonly sessions = new Map<string, CopilotCliSession>();
     private models: Promise<any[]> | undefined;
@@ -366,10 +328,15 @@ export class CopilotCliClient {
         }
         if (this.options.useLoggedInUser === false) args.push('--no-auto-login');
         const wsl = this.options.wsl;
+        const remote = this.runsInServer;
+        if (remote && wsl) {
+            throw new Error('Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)');
+        }
         const launch = wsl?.launch(args, env);
-        const connection = new CopilotCliConnection(launch
+        const spec = launch
             ? { command: launch.command, args: launch.args, env: launch.env }
-            : { command: this.options.command, args, cwd, env });
+            : { command: this.options.command, args, cwd, env };
+        const connection: CliConnection = remote ? await RemoteCopilotCliConnection.open(spec) : new CopilotCliConnection(spec);
         this.connection = connection;
         connection.onNotification('session.event', params => this.onSessionEvent(params));
         connection.onNotification('session.lifecycle', () => { /* CoC reads none */ });
@@ -388,6 +355,20 @@ export class CopilotCliClient {
             connection.dispose();
             throw new Error(`Copilot CLI speaks protocol ${String(result?.protocolVersion)}; CoC needs ${COPILOT_PROTOCOL_VERSION}`);
         }
+    }
+
+    /** Whether the CLI, and chat turns on it, run in coc-server. */
+    get runsInServer(): boolean {
+        return (this.options.turnOwner ?? turnOwner('copilot')) === 'server';
+    }
+
+    /** The started CLI in coc-server, to run a turn on; only when {@link runsInServer}. */
+    async serverConnection(): Promise<RemoteCopilotCliConnection> {
+        await this.start();
+        if (!(this.connection instanceof RemoteCopilotCliConnection)) {
+            throw new Error('The Copilot CLI does not run in coc-server');
+        }
+        return this.connection;
     }
 
     /** @internal A request on the running CLI; rejects instead of starting one. */
@@ -425,7 +406,9 @@ export class CopilotCliClient {
         const session = new CopilotCliSession(sessionId, this, config);
         this.sessions.set(sessionId, session);
         try {
-            const response = await this.request<{ sessionId?: string; workspacePath?: string }>(method, sessionWireParams(sessionId, config));
+            const response = await this.request<{ sessionId?: string; workspacePath?: string }>(method, copilotSessionParams({
+                sessionId, config, requestPermission: !!config.onPermissionRequest, requestUserInput: !!config.onUserInputRequest,
+            }));
             if (!response?.sessionId) throw new Error(`${method} response did not include a sessionId`);
             if (response.sessionId !== sessionId) {
                 throw new Error(`${method} returned sessionId ${response.sessionId} but the caller requested ${sessionId}`);
@@ -446,16 +429,7 @@ export class CopilotCliClient {
      * model without capabilities gets empty `supports` and a 0 context window.
      */
     listModels(): Promise<any[]> {
-        this.models ??= this.request<{ models?: any[] }>('models.list', {}).then(result => {
-            const models = result.models ?? [];
-            for (const model of models) {
-                model.capabilities ??= {};
-                model.capabilities.supports ??= {};
-                model.capabilities.limits ??= {};
-                model.capabilities.limits.max_context_window_tokens ??= 0;
-            }
-            return models;
-        });
+        this.models ??= this.request<{ models?: any[] }>('models.list', {}).then(copilotModels);
         this.models.catch(() => { this.models = undefined; });
         return this.models.then(models => [...models]);
     }

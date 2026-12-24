@@ -39,12 +39,6 @@ describe('parseSettingsSubTabFromHash', () => {
         // Each page folds its own advanced settings now.
         expect(parseSettingsSubTabFromHash('#admin/settings/advanced')).toBeNull();
     });
-
-    // Chat Style lives as a card inside the Chat tab; its old sub-tab id is gone.
-    it('no longer accepts a chat-style sub-tab', () => {
-        expect(parseSettingsSubTabFromHash('#admin/settings/chat-style')).toBeNull();
-        expect(parseSettingsSubTabFromHash('#admin/settings/chat')).toBe('chat');
-    });
 });
 
 describe('Chat sub-tab registration', () => {
@@ -60,13 +54,6 @@ describe('Chat sub-tab registration', () => {
         expect(SETTINGS_SUBTABS.map(t => t.id)).toEqual([
             'appearance', 'chat', 'ai', 'features', 'providers', 'integrations',
         ]);
-    });
-});
-
-describe('removed Editors sub-tab', () => {
-    it('is no longer listed and its old deep link is not a settings tab', () => {
-        expect(SETTINGS_SUBTABS.map(t => t.id)).not.toContain('editors');
-        expect(parseSettingsSubTabFromHash('#admin/settings/editors')).toBeNull();
     });
 });
 
@@ -88,7 +75,7 @@ describe('buildAdminNavGroups', () => {
             General: ['Appearance', 'Chat', 'Voice'],
             AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
             Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
-            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
+            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'Slack', 'Telegram', 'WhatsApp'],
             System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],
         });
     });

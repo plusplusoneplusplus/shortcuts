@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../../src/server/triggers/trigger-types';
-import { MAX_ACTIVE_TRIGGERS } from '../../../src/server/triggers/trigger-types';
+import { MAX_ACTIVE_TRIGGERS } from '@plusplusoneplusplus/coc-native';
 
 function createDb(): Database {
     return new Database(':memory:');

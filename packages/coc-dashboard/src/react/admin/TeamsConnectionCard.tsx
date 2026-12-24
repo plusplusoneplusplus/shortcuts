@@ -7,6 +7,8 @@ import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';
 import { useAdminDirtyGuard, useAdminServer, type AdminServerAccess } from './adminTarget';
 import { messagingFetch } from '../api/messagingConnections';
 import { startLiveRead } from '../api/liveRead';
+import { locale, tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 interface TeamsStatus {
     connectionId?: string | null;
@@ -59,24 +61,24 @@ interface AttemptPage {
 }
 
 const stageLabels: Record<AttemptStage, string> = {
-    started: 'Starting',
-    authenticating: 'Authenticating',
-    resolving: 'Resolving team/channel',
-    'starting-polling': 'Starting polling',
-    connected: 'Connected',
+    started: tr('admin.starting'),
+    authenticating: tr('admin.authenticating'),
+    resolving: tr('admin.resolvingTeamChannel'),
+    'starting-polling': tr('admin.startingPolling'),
+    connected: tr('common.connected'),
 };
 
 function attemptLabel(attempt: AttemptSummary): string {
-    if (attempt.result === 'failed') return 'Failed';
-    if (attempt.result === 'interrupted') return 'Interrupted by restart';
-    if (attempt.result === 'superseded') return 'Superseded';
-    if (attempt.result === 'disconnected') return 'Disconnected';
-    if (attempt.degraded) return 'Connected · degraded';
+    if (attempt.result === 'failed') return tr('admin.failed');
+    if (attempt.result === 'interrupted') return tr('admin.interruptedByRestart');
+    if (attempt.result === 'superseded') return tr('admin.superseded');
+    if (attempt.result === 'disconnected') return tr('admin.disconnected');
+    if (attempt.degraded) return tr('admin.connectedDegraded');
     return stageLabels[attempt.stage];
 }
 
 function localTime(value: string): string {
-    return new Date(value).toLocaleString();
+    return new Date(value).toLocaleString(locale);
 }
 
 function duration(start: string, end?: string): string {
@@ -89,7 +91,7 @@ function timeline(detail: AttemptDetail): Array<{ at: string; label: string }> {
         ...detail.phases.map(phase => ({ at: phase.at, label: stageLabels[phase.stage] })),
         ...detail.events.map(event => ({
             at: event.at,
-            label: `${event.type === 'reply-accepted' ? 'Teams accepted reply' : event.type.replace(/-/g, ' ')}${event.category ? ` · ${event.category}` : ''}`,
+            label: `${event.type === 'reply-accepted' ? tr('admin.teamsAcceptedReply') : event.type.replace(/-/g, ' ')}${event.category ? ` · ${event.category}` : ''}`,
         })),
         ...(detail.endedAt && detail.result
             ? [{ at: detail.endedAt, label: attemptLabel(detail) }]
@@ -98,13 +100,13 @@ function timeline(detail: AttemptDetail): Array<{ at: string; label: string }> {
 }
 
 const guidance: Record<string, string> = {
-    configuration: 'Check the bridge configuration.',
-    authentication: 'Check Microsoft sign-in.',
-    resolution: 'Check team and channel access.',
-    polling: 'Check polling availability.',
-    dispatch: 'Check command processing.',
-    send: 'Check reply delivery and outbound credentials.',
-    unknown: 'Check bridge health and try reconnecting.',
+    configuration: tr('admin.checkTheBridgeConfiguration'),
+    authentication: tr('admin.checkMicrosoftSignIn'),
+    resolution: tr('admin.checkTeamAndChannelAccess'),
+    polling: tr('admin.checkPollingAvailability'),
+    dispatch: tr('admin.checkCommandProcessing'),
+    send: tr('admin.checkReplyDeliveryAndOutboundCredentials'),
+    unknown: tr('admin.checkBridgeHealthAndTryReconnecting'),
 };
 
 async function request<T>(admin: AdminServerAccess, path: string, body?: object): Promise<T> {
@@ -209,49 +211,49 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
         }
     };
     useAdminDirtyGuard('teams-channel-binding', {
-        label: 'Teams channel binding',
+        label: tr('admin.teamsChannelBinding'),
         dirty: !!(workspaceId || processId) && (workspaceId !== (binding?.workspaceId ?? '')
             || processId !== (binding?.processId ?? '')),
         saving: busy,
         save,
     });
     return (
-        <section className="ar-teams-section" aria-label="Channel binding">
-            <h4>Channel binding</h4>
-            <p className="ar-teams-hint">Every channel thread uses the same chat. In-flight requests keep their original destination.</p>
-            <p className="ar-teams-hint">From the connected Teams account, use /binding show or /binding set with the workspace and chat IDs.</p>
-            <p role="status">{status.status !== 'connected' ? 'Connect Teams to configure the binding.'
-                : !bindingReady ? error ? 'Binding unavailable' : 'Loading binding…'
-                    : binding ? `${unavailable ? 'Unavailable' : 'Bound'}: ${binding.workspaceId} / ${binding.title}` : 'Not configured'}</p>
-            {unavailable && <p role="alert" className="ar-teams-error">The workspace or chat is unavailable. Select another binding.</p>}
+        <section className="ar-teams-section" aria-label={tr('admin.channelBinding')}>
+            <h4>{tr('admin.channelBinding')}</h4>
+            <p className="ar-teams-hint">{tr('admin.everyChannelThreadUsesTheSame')}</p>
+            <p className="ar-teams-hint">{tr('admin.fromTheConnectedTeamsAccountUse')}</p>
+            <p role="status">{status.status !== 'connected' ? tr('admin.connectTeamsToConfigureTheBinding')
+                : !bindingReady ? error ? tr('admin.bindingUnavailable') : tr('admin.loadingBinding')
+                    : binding ? `${unavailable ? tr('admin.unavailable2') : tr('admin.bound')}: ${binding.workspaceId} / ${binding.title}` : tr('admin.notConfigured')}</p>
+            {unavailable && <p role="alert" className="ar-teams-error">{tr('admin.theWorkspaceOrChatIsUnavailable')}</p>}
             {error && <p role="alert" className="ar-teams-error">{error}</p>}
             {!bindingReady && status.status === 'connected' && error && <Button size="sm" variant="secondary"
-                onClick={() => setRetryBinding(value => value + 1)}>Retry binding</Button>}
+                onClick={() => setRetryBinding(value => value + 1)}>{tr('admin.retryBinding')}</Button>}
             {bindingReady && <>
-            <label className="ar-teams-field">Workspace</label>
-            <AdminWorkspaceSelect value={workspaceId} includeRepoGroups label="Channel workspace"
+            <label className="ar-teams-field">{tr('admin.workspace')}</label>
+            <AdminWorkspaceSelect value={workspaceId} includeRepoGroups label={tr('admin.channelWorkspace')}
                 data-testid="teams-channel-workspace" onChange={value => { setWorkspaceId(value); setProcessId(''); }} />
-            <label className="ar-teams-field">Chat
-                <select className="ar-select ar-med" aria-label="Channel chat" value={processId}
+            <label className="ar-teams-field">{tr('common.chat')}
+                <select className="ar-select ar-med" aria-label={tr('admin.channelChat')} value={processId}
                     data-testid="teams-channel-chat" disabled={!workspaceId}
                     onChange={event => setProcessId(event.target.value)}>
-                    <option value="">Select an Ask chat</option>
+                    <option value="">{tr('admin.selectAnAskChat')}</option>
                     {processId && !chats.some(item => item.id === processId)
-                        && <option value={processId}>{processId} (unavailable)</option>}
+                        && <option value={processId}>{tr('admin.processIdUnavailable', { processId })}</option>}
                     {chats.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
                 </select>
             </label>
             {nextOffset !== null && <Button size="sm" variant="secondary" disabled={loadingMore}
-                onClick={() => void loadMore()}>Load more chats</Button>}
+                onClick={() => void loadMore()}>{tr('admin.loadMoreChats')}</Button>}
             <Button size="sm" disabled={busy || status.status !== 'connected' || !workspaceId
                 || !chats.some(item => item.id === processId)}
                 onClick={() => binding && (binding.workspaceId !== workspaceId || binding.processId !== processId)
-                    ? setConfirm(true) : void save()}>Save binding</Button>
+                    ? setConfirm(true) : void save()}>{tr('admin.saveBinding')}</Button>
             </>}
-            <Dialog open={confirm} onClose={() => setConfirm(false)} title="Change channel binding" trapFocus
-                footer={<><Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
-                    <Button onClick={() => void save()}>Change binding</Button></>}>
-                Future channel requests use the new chat. Requests already accepted keep their original destination.
+            <Dialog open={confirm} onClose={() => setConfirm(false)} title={tr('admin.changeChannelBinding')} trapFocus
+                footer={<><Button variant="secondary" onClick={() => setConfirm(false)}>{tr('common.cancel')}</Button>
+                    <Button onClick={() => void save()}>{tr('admin.changeBinding')}</Button></>}>
+                {tr('admin.futureChannelRequestsUseTheNew')}
             </Dialog>
         </section>
     );
@@ -380,7 +382,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
 
     // Machine switch guard: saves whichever of the endpoint/channel drafts changed.
     useAdminDirtyGuard('teams-connection', {
-        label: 'Teams connection',
+        label: tr('admin.teamsConnection'),
         dirty,
         saving: busy,
         save: () => run(async () => {
@@ -408,11 +410,11 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
             const response = await request<{
                 requestId: string; authorizationUrl: string;
             }>(adminServer, '/messaging/teams/auth/start', {});
-            if (!response.requestId) throw new Error('OAuth did not return a request ID');
-            if (!response.authorizationUrl) throw new Error('OAuth did not return a sign-in link');
+            if (!response.requestId) throw new Error(tr('admin.oAuthDidNotReturnARequest'));
+            if (!response.authorizationUrl) throw new Error(tr('admin.oAuthDidNotReturnASign'));
             setAuthorizationUrl(response.authorizationUrl);
             oauth.current.startPolling({
-                key: 'Microsoft Teams', requestId: response.requestId, apiBase: adminServer.rawApiBase,
+                key: tr('admin.microsoftTeams'), requestId: response.requestId, apiBase: adminServer.rawApiBase,
                 isStale: () => !mounted.current,
             }, {
                 onCompleted: () => { setAuthorizationUrl(null); setAuthorizing(false); void load(); },
@@ -426,87 +428,84 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
 
     return (
         <>
-            <section className="ar-teams-status-grid" aria-label="Teams status">
-                <SettingsCard title="Channel bridge status" description="Channel connection, Microsoft sign-in and inbound notifications."
+            <section className="ar-teams-status-grid" aria-label={tr('admin.teamsStatus')}>
+                <SettingsCard title={tr('admin.channelBridgeStatus')} description={tr('admin.channelConnectionMicrosoftSignInAnd')}
                     data-testid="teams-bridge-status">
                     <div className="ar-teams">
                         <div className="ar-teams-overview">
                             <div role="status" className="ar-teams-status">
                                 <span className={`ar-badge ${status?.status === 'connected' ? 'ar-badge-success' : status?.status === 'error' ? 'ar-badge-danger' : ''}`}>
-                                    Connection: {status?.status ?? 'Loading…'}
+                                    {tr('admin.connectionStatus', { status: status?.status ?? tr('common.loading') })}
                                 </span>
                                 <span className={`ar-badge ${status?.authStatus === 'authenticated' ? 'ar-badge-success' : 'ar-badge-warning'}`}>
-                                    OAuth: {status ? status.authStatus ?? 'not configured' : 'Loading…'}
+                                    {tr('admin.oAuthAuthStatus', { authStatus: status ? status.authStatus ?? tr('admin.notConfigured2') : tr('common.loading') })}
                                 </span>
                             </div>
                             <Button size="sm" variant="ghost" className="ar-btn ar-btn-ghost ar-btn-sm"
-                                disabled={busy} onClick={() => void load()}>Refresh status</Button>
+                                disabled={busy} onClick={() => void load()}>{tr('admin.refreshStatus')}</Button>
                         </div>
                         <p role="status" className="ar-teams-hint" data-testid="teams-notification-status">
-                            Channel bridge Trouter: {!status ? 'Status unavailable' : status.enableTrouter
-                                ? status.notificationStatus?.state ?? 'Status unavailable' : 'disabled'}
-                            {status?.enableTrouter && ' · 60-second fallback reads'}
+                            {tr('admin.channelBridgeTrouterValue', { value: !status ? tr('admin.statusUnavailable') : status.enableTrouter
+                                ? status.notificationStatus?.state ?? tr('admin.statusUnavailable') : tr('admin.disabled') })}
+                            {status?.enableTrouter && ` · ${tr('admin.fallbackReads')}`}
                         </p>
                         {status?.enableTrouter && status.notificationStatus?.error
                             && <p role="alert" className="ar-teams-warning">{status.notificationStatus.error.message}</p>}
                         {status?.error && <p role="alert" className="ar-teams-error">{status.error}</p>}
                         {error && <p role="alert" className="ar-teams-error">{error}</p>}
                         <dl className="ar-teams-status-facts">
-                            <div><dt>Bridge</dt><dd>{status ? status.enabled ? 'Enabled' : 'Disabled' : 'Loading…'}</dd></div>
-                            <div><dt>Channel reads</dt><dd>{status ? 'Microsoft Graph' : 'Loading…'}</dd></div>
-                            <div><dt>Channel writes</dt><dd>{status ? 'Microsoft Graph' : 'Loading…'}</dd></div>
-                            <div><dt>Channel</dt><dd>{status ? `${status.teamName} / ${status.channelName}` : 'Loading…'}</dd></div>
-                            <div><dt>IC3 region</dt><dd>{status ? status.ic3Region ?? 'Unconfigured' : 'Loading…'}</dd></div>
+                            <div><dt>{tr('admin.bridge')}</dt><dd>{status ? status.enabled ? tr('common.enabled') : tr('common.disabled') : tr('common.loading')}</dd></div>
+                            <div><dt>{tr('admin.channelReads')}</dt><dd>{status ? tr('admin.microsoftGraph') : tr('common.loading')}</dd></div>
+                            <div><dt>{tr('admin.channelWrites')}</dt><dd>{status ? tr('admin.microsoftGraph') : tr('common.loading')}</dd></div>
+                            <div><dt>{tr('admin.channel')}</dt><dd>{status ? `${status.teamName} / ${status.channelName}` : tr('common.loading')}</dd></div>
+                            <div><dt>{tr('admin.ic3Region')}</dt><dd>{status ? status.ic3Region ?? tr('admin.unconfigured') : tr('common.loading')}</dd></div>
                         </dl>
-                        <p className="ar-teams-hint">Read and write backends show the saved configuration, not a delivery test.</p>
+                        <p className="ar-teams-hint">{tr('admin.readAndWriteBackendsShowThe')}</p>
                     </div>
                 </SettingsCard>
                 {children}
             </section>
-        <SettingsCard title="Microsoft Teams setup" description="Sign in, choose a channel, then connect. Optional transports are under Advanced options."
-            badge="Global" data-testid="teams-connection-card">
+        <SettingsCard title={tr('admin.microsoftTeamsSetup')} description={tr('admin.signInChooseAChannelThen')}
+            badge={tr('admin.badgeGlobal')} data-testid="teams-connection-card">
             <div className="ar-teams">
-                <section className="ar-teams-section" aria-label="Account and sign-in">
-                    <h4><span className="ar-teams-step" aria-hidden="true">1</span> Account &amp; sign-in</h4>
-                    <p className="ar-teams-hint">Save your tenant and optional Entra application ID, then sign in with the messaging account.</p>
-                    <label className="ar-teams-field" htmlFor="teams-tenant-id">Tenant ID</label>
+                <section className="ar-teams-section" aria-label={tr('admin.accountAndSignIn')}>
+                    <h4><Tr k="admin.n1AccountSignIn" tags={{ span: <span className="ar-teams-step" aria-hidden="true" /> }} /></h4>
+                    <p className="ar-teams-hint">{tr('admin.saveYourTenantAndOptionalEntra')}</p>
+                    <label className="ar-teams-field" htmlFor="teams-tenant-id">{tr('admin.tenantId')}</label>
                     <div className="ar-teams-endpoint">
                         <input id="teams-tenant-id" className="ar-input ar-full ar-mono" value={tenantId}
                             disabled={busy || !status} onChange={e => setTenantId(e.target.value)}
-                            placeholder="Tenant GUID" />
+                            placeholder={tr('admin.tenantGuid')} />
                         <Button size="sm" variant="secondary" className="ar-btn ar-btn-secondary ar-btn-sm"
                             disabled={busy || !tenantId.trim()} onClick={() => void run(async () => {
                                 await request(adminServer, '/messaging/teams/config', { tenantId: tenantId.trim(), clientId: clientId.trim() });
-                            })}>Save account settings</Button>
+                            })}>{tr('admin.saveAccountSettings')}</Button>
                     </div>
-                    <label className="ar-teams-field" htmlFor="teams-client-id">Entra application ID (optional)</label>
+                    <label className="ar-teams-field" htmlFor="teams-client-id">{tr('admin.entraApplicationIdOptional')}</label>
                     <input id="teams-client-id" className="ar-input ar-full ar-mono" value={clientId}
-                        disabled={busy || !status} onChange={e => setClientId(e.target.value)} placeholder="Default Microsoft client" />
+                        disabled={busy || !status} onChange={e => setClientId(e.target.value)} placeholder={tr('admin.defaultMicrosoftClient')} />
                     <div className="ar-teams-actions">
                         <Button size="sm" variant="secondary" className="ar-btn ar-btn-secondary ar-btn-sm"
                             disabled={busy || authorizing || dirty || !status?.tenantId || !status?.teamsOAuthAvailable}
-                            onClick={() => void authenticate()}>{authorizing ? 'Authorizing…' : 'Authenticate'}</Button>
-                        {authorizationUrl && <a className="ar-teams-auth-link" href={authorizationUrl} target="_blank" rel="noopener noreferrer">Continue Microsoft sign-in</a>}
+                            onClick={() => void authenticate()}>{authorizing ? tr('admin.authorizing') : tr('admin.authenticate')}</Button>
+                        {authorizationUrl && <a className="ar-teams-auth-link" href={authorizationUrl} target="_blank" rel="noopener noreferrer">{tr('admin.continueMicrosoftSignIn')}</a>}
                     </div>
                     {status && !status.teamsOAuthAvailable && <p className="ar-teams-warning">
-                        Native Teams authentication is unavailable on this server. Rebuild the native package and restart CoC.
+                        {tr('admin.nativeTeamsAuthenticationIsUnavailableOn')}
                     </p>}
-                    {authorizationUrl && <p className="ar-teams-warning">Open the sign-in link on the same computer as CoC; the callback uses localhost.</p>}
+                    {authorizationUrl && <p className="ar-teams-warning">{tr('admin.openTheSignInLinkOn')}</p>}
                     <p className="ar-teams-hint" data-testid="teams-reader-hint">
-                        Channel messages and enabled thread replies are read through Microsoft Graph.
-                        Microsoft sign-in requests Graph consent for team/channel discovery and creation, messages, chat membership and images.
-                        Your tenant may require administrator consent. IC3 Likes, direct messages and Trouter use separate
-                        Azure CLI credentials pinned to this same account. The AI Teams MCP integration is configured separately.
+                        {tr('admin.channelMessagesAndEnabledThreadReplies')}
                     </p>
                 </section>
-                <section className="ar-teams-section" aria-label="Channel settings">
-                    <h4><span className="ar-teams-step" aria-hidden="true">2</span> Choose a channel</h4>
-                    <p className="ar-teams-hint">A missing team or channel is created when you connect.</p>
+                <section className="ar-teams-section" aria-label={tr('admin.channelSettings')}>
+                    <h4><Tr k="admin.n2ChooseAChannel" tags={{ span: <span className="ar-teams-step" aria-hidden="true" /> }} /></h4>
+                    <p className="ar-teams-hint">{tr('admin.aMissingTeamOrChannelIs')}</p>
                     <div className="ar-teams-fields">
                         {([
-                            ['Team', teamName, setTeamName],
-                            ['Channel', channelName, setChannelName],
-                            ['Bot name', botName, setBotName],
+                            [tr('admin.teamField'), teamName, setTeamName],
+                            [tr('admin.channelField'), channelName, setChannelName],
+                            [tr('admin.botName'), botName, setBotName],
                         ] as const).map(([label, value, setter]) => (
                             <label key={label} className="ar-teams-field">{label}
                                 <input className="ar-input ar-full" value={value} disabled={busy || !status}
@@ -515,40 +514,35 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                         ))}
                     </div>
                     <p className="ar-teams-hint">
-                        Use a different channel on each machine (including machines with the same name) to avoid duplicate replies.
+                        {tr('admin.useADifferentChannelOnEach')}
                     </p>
                     <details className="ar-teams-advanced">
-                        <summary>Advanced options <span className="ar-teams-hint">Optional</span></summary>
+                        <summary><Tr k="admin.advancedOptionsOptional" tags={{ span: <span className="ar-teams-hint" /> }} /></summary>
                         <div className="ar-teams-advanced-body">
-                            <div className="ar-teams-field">Outbound backend: Microsoft Graph</div>
+                            <div className="ar-teams-field">{tr('admin.outboundBackendMicrosoftGraph')}</div>
                             <p id="teams-outbound-hint" className="ar-teams-hint">
-                                Graph sends and replies use the selected messaging account with delegated ChannelMessage.Send consent.
-                                Graph also handles discovery and channel creation.
-                                Save, then reconnect. Failed writes never fall back; ambiguous receipts are not replayed.
+                                {tr('admin.graphSendsAndRepliesUseThe')}
                             </p>
-                            <label className="ar-teams-field">IC3 region
+                            <label className="ar-teams-field">{tr('admin.ic3Region')}
                                 <select className="ar-input ar-full" value={ic3Region} disabled={busy || !status}
                                     onChange={e => setIc3Region(e.target.value)} aria-describedby="teams-region-hint">
-                                    <option value="">Unconfigured</option>
-                                    <option value="amer">Americas</option>
-                                    <option value="emea">Europe-Middle East-Africa</option>
-                                    <option value="apac">Asia-Pacific</option>
+                                    <option value="">{tr('admin.unconfigured')}</option>
+                                    <option value="amer">{tr('admin.americas')}</option>
+                                    <option value="emea">{tr('admin.europeMiddleEastAfrica')}</option>
+                                    <option value="apac">{tr('admin.asiaPacific')}</option>
                                 </select>
                             </label>
                             <p id="teams-region-hint" className="ar-teams-hint">
-                                Shared by IC3 Likes, self sends and @coc own commands; Graph reads and ordinary sends work unconfigured.
-                                Choose your account's region; automatic discovery is not available. Save to restart own commands; reconnect the bridge.
+                                {tr('admin.sharedByIc3LikesSelfSends')}
                             </p>
                             <label className="ar-teams-checkbox">
                                 <input type="checkbox" checked={enableTrouter} disabled={busy || !status}
                                     onChange={e => setEnableTrouter(e.target.checked)}
                                     data-testid="teams-trouter-enabled" aria-describedby="teams-trouter-hint" />
-                                <span>Experimental notification-driven inbound (Trouter)</span>
+                                <span>{tr('admin.experimentalNotificationDrivenInboundTrouter')}</span>
                             </label>
                             <p id="teams-trouter-hint" className="ar-teams-hint">
-                                Off by default. Uses separate IC3 credentials from the server's Azure CLI sign-in, for the same
-                                account as MCP. Notifications trigger authoritative Graph reads with a 60-second fallback.
-                                This private protocol is best-effort, not durable catch-up. Save, then reconnect.
+                                {tr('admin.offByDefaultUsesSeparateIc3')}
                             </p>
                         </div>
                     </details>
@@ -562,17 +556,17 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                                     enableTrouter,
                                     outboundBackend,
                                 });
-                            })}>Save channel</Button>
+                            })}>{tr('admin.saveChannel')}</Button>
                     </div>
                 </section>
                 {status && <TeamsChannelBinding status={status} />}
-                <section className="ar-teams-section" aria-label="Connect">
-                    <h4><span className="ar-teams-step" aria-hidden="true">3</span> Connect</h4>
+                <section className="ar-teams-section" aria-label={tr('common.connect')}>
+                    <h4><Tr k="admin.n3Connect" tags={{ span: <span className="ar-teams-step" aria-hidden="true" /> }} /></h4>
                     <div className="ar-teams-connect">
                         <p className={dirty ? 'ar-teams-warning' : 'ar-teams-hint'}>
-                            {dirty ? 'Save endpoint and channel changes before connecting.'
-                                : status?.status === 'connected' ? 'Connected. Send a message in your Teams channel to get started.'
-                                    : 'Once your endpoint and channel are saved, connect to start receiving messages.'}
+                            {dirty ? tr('admin.saveEndpointAndChannelChangesBefore')
+                                : status?.status === 'connected' ? tr('admin.connectedSendAMessageInYour')
+                                    : tr('admin.onceYourEndpointAndChannelAre')}
                         </p>
                         <div className="ar-teams-actions">
                             <Button size="sm" className="ar-btn ar-btn-primary ar-btn-sm"
@@ -580,34 +574,28 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                                 onClick={() => void run(async () => {
                                     if (!status?.enabled) await request(adminServer, '/messaging/teams/config', { enabled: true });
                                     await request(adminServer, '/messaging/teams/reconnect', {});
-                                })}>{status?.enabled ? 'Reconnect' : 'Enable & connect'}</Button>
+                                })}>{status?.enabled ? tr('admin.reconnect') : tr('admin.enableConnect')}</Button>
                             {status?.enabled && <Button size="sm" variant="ghost" className="ar-btn ar-btn-ghost ar-btn-sm"
                                 disabled={busy} onClick={() => void run(async () => {
                                     await request(adminServer, '/messaging/teams/config', { enabled: false });
-                                })}>Disable</Button>}
+                                })}>{tr('admin.disable')}</Button>}
                         </div>
                     </div>
                 </section>
                 <details className="ar-teams-help">
-                    <summary>How workspace routing works</summary>
-                    <p className="ar-teams-hint">
-                        This bridge reads a team channel for inbound messages; it does not relay agent output to a self-chat.
-                        AI answer relay is enabled by default for a connected bridge: completed Ask answers and safe terminal
-                        notices return to the original Teams thread. Turn it off in Teams features below to stop
-                        answer relay and thread reply polling without restarting or reconnecting.
-                        Users can run <code>/list repos</code> and <code>/select repo &lt;name&gt;</code> to choose their workspace.
-                    </p>
+                    <summary>{tr('admin.howWorkspaceRoutingWorks')}</summary>
+                    <p className="ar-teams-hint"><Tr k="admin.thisBridgeReadsATeamChannel" tags={{ code: <code /> }} /></p>
                 </details>
                 {status?.teamsBridgeObservabilityEnabled && (
-                    <section className="ar-teams-history" aria-label="Connection attempts">
-                        {historyLoading && !history && <p role="status">Loading connection history…</p>}
+                    <section className="ar-teams-history" aria-label={tr('admin.connectionAttempts')}>
+                        {historyLoading && !history && <p role="status">{tr('admin.loadingConnectionHistory')}</p>}
                         {historyError && <p role="alert" className="ar-teams-error">
-                            Could not load connection history: {historyError}{history && ' · Previous results are stale.'}
+                            {tr('admin.couldNotLoadConnectionHistoryHistoryError', { historyError })}{history && ` · ${tr('admin.previousResultsAreStale')}`}
                         </p>}
                         <details className="ar-teams-history-disclosure">
-                            <summary>Connection attempts {history && <span className="ar-badge">{history.total}</span>}</summary>
+                            <summary>{tr('admin.connectionAttempts')}{' '}{history && <span className="ar-badge">{history.total}</span>}</summary>
                             <div className="ar-teams-history-list">
-                                {history && history.attempts.length === 0 && <p>No connection attempts yet{status.enabled ? '.' : ' (bridge disabled).'}</p>}
+                                {history && history.attempts.length === 0 && <p>{status.enabled ? tr('admin.noConnectionAttemptsYet') : tr('admin.noConnectionAttemptsYetBridgeDisabled')}</p>}
                                 {history?.attempts.map(attempt => (
                                     <details key={attempt.id} open={expandedId === attempt.id}
                                         onToggle={event => {
@@ -618,7 +606,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                                             <time dateTime={attempt.startedAt}>{localTime(attempt.startedAt)}</time>
                                             <strong>{attempt.result === 'failed' ? '✕ ' : attempt.degraded ? '! ' : '○ '}{attemptLabel(attempt)}</strong>
                                             <span>{duration(attempt.startedAt, attempt.endedAt)}</span>
-                                            {attempt.failureCategory && <span>{attempt.failureCategory} failure</span>}
+                                            {attempt.failureCategory && <span>{tr('admin.failureCategoryFailure', { failureCategory: attempt.failureCategory })}</span>}
                                         </summary>
                                         {expandedId === attempt.id && (
                                             detail?.id === attempt.id ? (
@@ -630,9 +618,9 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                                                     </ol>
                                                     {detail.failureCategory && <p>{guidance[detail.failureCategory] ?? guidance.unknown}</p>}
                                                     {detail.events.some(event => event.type === 'reply-rejected') && <p>{guidance.send}</p>}
-                                                    <p>Poll: {detail.pollDegraded ? 'Degraded' : detail.lastPollSuccessAt ? 'Healthy' : 'No successful poll yet'} · last success: {detail.lastPollSuccessAt ? localTime(detail.lastPollSuccessAt) : 'none'}</p>
-                                                    <p>Reply send: {detail.sendDegraded ? 'Degraded' : detail.lastSendSuccessAt ? 'Healthy' : 'No backend acceptance yet'} · last backend acceptance: {detail.lastSendSuccessAt ? localTime(detail.lastSendSuccessAt) : 'none'}</p>
-                                                    <p>Backend acceptance does not confirm Teams displayed a reply.</p>
+                                                    <p>{tr('admin.pollValueLastSuccessLastPollSuccessAt', { value: detail.pollDegraded ? tr('admin.degraded') : detail.lastPollSuccessAt ? tr('admin.healthy') : tr('admin.noSuccessfulPollYet'), lastPollSuccessAt: detail.lastPollSuccessAt ? localTime(detail.lastPollSuccessAt) : tr('admin.none') })}</p>
+                                                    <p>{tr('admin.replySendValueLastBackendAcceptance', { value: detail.sendDegraded ? tr('admin.degraded') : detail.lastSendSuccessAt ? tr('admin.healthy') : tr('admin.noBackendAcceptanceYet'), lastSendSuccessAt: detail.lastSendSuccessAt ? localTime(detail.lastSendSuccessAt) : tr('admin.none') })}</p>
+                                                    <p>{tr('admin.backendAcceptanceDoesNotConfirmTeams')}</p>
                                                     <dl className="ar-teams-counts">
                                                         {Object.entries(detail.totals).map(([key, count]) => (
                                                             <div key={key}><dt>{key.replace(/([A-Z])/g, ' $1')}</dt><dd>{count}</dd></div>
@@ -640,18 +628,18 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                                                     </dl>
                                                 </div>
                                             ) : <p role={detailError ? 'alert' : 'status'}>
-                                                {detailError ? `Could not load attempt: ${detailError}` : 'Loading attempt…'}
+                                                {detailError ? tr('admin.couldNotLoadAttemptDetailError', { detailError }) : tr('admin.loadingAttempt')}
                                             </p>
                                         )}
                                     </details>
                                 ))}
                                 {history && history.total > 20 && (
-                                    <nav className="ar-teams-pages" aria-label="Connection history pages">
+                                    <nav className="ar-teams-pages" aria-label={tr('admin.connectionHistoryPages')}>
                                         <Button size="sm" variant="secondary" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={historyLoading || displayOffset === 0}
-                                            onClick={() => setHistoryOffset(Math.max(0, displayOffset - 20))}>Previous</Button>
-                                        <span>{displayOffset + 1}–{displayOffset + history.attempts.length} of {history.total}</span>
+                                            onClick={() => setHistoryOffset(Math.max(0, displayOffset - 20))}>{tr('common.previous')}</Button>
+                                        <span>{tr('admin.displayOffsetDisplayOffset2OfTotal', { displayOffset: displayOffset + 1, displayOffset2: displayOffset + history.attempts.length, total: history.total })}</span>
                                         <Button size="sm" variant="secondary" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={historyLoading || history.nextOffset === null}
-                                            onClick={() => setHistoryOffset(history.nextOffset ?? 0)}>Next</Button>
+                                            onClick={() => setHistoryOffset(history.nextOffset ?? 0)}>{tr('common.next')}</Button>
                                     </nav>
                                 )}
                             </div>

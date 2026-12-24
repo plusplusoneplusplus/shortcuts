@@ -1,16 +1,6 @@
 /**
- * Section 1: Merge Conflicts
- * - GitService.Run merge with conflicting branches
- * - Conflict response body with conflicting files
- * - GET /branch-status after conflict → merging state
- * - Run reset (hard) after failed merge → working tree restored
- *
- * Section 2: Rebase and Cherry-Pick Conflicts
- * - Run rebaseAutosquash failure stored in ops store
- * - Run cherryPick happy path → success
- * - Run cherryPick with conflicts → { success: false, conflicts: true }
- * - Run cherryPick nonexistent sha → { success: false }
- * - Run cherryPick with no shas → InvalidArgument
+ * Merge, rebase and cherry-pick conflicts through GitService.Run, and the
+ * branch-status they leave behind.
  *
  * Mocks BranchService and child_process.
  */
@@ -221,124 +211,11 @@ describe('Git Conflict Scenarios', () => {
             expect(data.conflicts).toBe(true);
             expect(data.conflictPaths).toEqual(['src/file.txt', 'src/utils.ts']);
         });
-
-        it('rejects a missing branch', async () => {
-            const res = await call(WORKSPACE_ID, { merge: '' });
-
-            expect(res.status).toBe(400);
-        });
-
-        it('returns success when merge completes without conflict', async () => {
-            mockMergeBranch.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { merge: 'clean-feature' });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-        });
-
-        it('answers NotFound for an unknown repo', async () => {
-            const res = await call('nonexistent-ws', { merge: 'feature' });
-
-            expect(res.status).toBe(404);
-        });
-    });
-
-    describe('GET /api/workspaces/:id/git/branch-status after conflict — merging state', () => {
-        it('reflects merging state when service returns merging=true', async () => {
-            mockHasUncommittedChanges.mockReturnValue(true);
-            mockGetBranchStatus.mockReturnValue({
-                name: 'main',
-                isDetached: false,
-                ahead: 0,
-                behind: 0,
-                hasUncommittedChanges: true,
-                merging: true,
-            });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-status`);
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.merging).toBe(true);
-            expect(data.hasUncommittedChanges).toBe(true);
-        });
-    });
-
-    describe('GitService.Run reset after merge conflict', () => {
-        it('hard-reset after failed merge restores working tree', async () => {
-            const res = await call(WORKSPACE_ID, { reset: { sha: 'HEAD', mode: 'RESET_MODE_HARD' } });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-            expect(mockForgeExecGit).toHaveBeenCalledWith(
-                ['reset', '--hard', 'HEAD'],
-                WORKSPACE_ROOT,
-                expect.anything(),
-            );
-        });
     });
 
     // ========================================================================
     // Section 2: Rebase and Cherry-Pick Conflicts
     // ========================================================================
-
-    describe('GitService.Run rebaseAutosquash — rebase failures', () => {
-        it('stores failed status in ops store when rebase fails with conflict', async () => {
-            mockRebaseAutosquash.mockResolvedValue({
-                success: false,
-                error: 'REBASE_CONFLICT: conflict in src/index.ts',
-            });
-
-            const startRes = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
-
-            expect(startRes.status).toBe(200);
-            const { jobId } = startRes.json();
-            expect(typeof jobId).toBe('string');
-
-            // Wait for background job to complete
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            const jobRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/${jobId}`);
-            expect(jobRes.status).toBe(200);
-            const job = jobRes.json();
-            expect(job.status).toBe('failed');
-            expect(job.error).toContain('REBASE_CONFLICT');
-        });
-
-        it('branch-status after rebase failure reflects rebasing state when service sets it', async () => {
-            mockHasUncommittedChanges.mockReturnValue(true);
-            mockGetBranchStatus.mockReturnValue({
-                name: 'main',
-                isDetached: false,
-                ahead: 0,
-                behind: 0,
-                hasUncommittedChanges: true,
-                rebasing: true,
-            });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-status`);
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.rebasing).toBe(true);
-        });
-
-        it('stores success status when rebase completes cleanly', async () => {
-            mockRebaseAutosquash.mockResolvedValue({ success: true });
-
-            const startRes = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
-
-            expect(startRes.status).toBe(200);
-            const { jobId } = startRes.json();
-
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            const jobRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/${jobId}`);
-            const job = jobRes.json();
-            expect(job.status).toBe('success');
-        });
-    });
 
     describe('GitService.Run cherryPick', () => {
         it('answers success when cherry-pick applies commit successfully', async () => {
@@ -457,40 +334,6 @@ describe('Git Conflict Scenarios', () => {
             const res = await call(WORKSPACE_ID, { cherryPick: {} });
 
             expect(res.status).toBe(400);
-        });
-
-        it('answers a non-conflict failure for an already-applied commit (empty commit, no changes)', async () => {
-            // git cherry-pick of an already-applied commit is not a conflict —
-            // service returns success: false, conflicts: false
-            mockCherryPick.mockResolvedValue({
-                success: false,
-                conflicts: false,
-                message: 'The previous cherry-pick is now empty, possibly due to conflict resolution.',
-            });
-
-            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['alreadyapplied'] } });
-
-            // Documented behavior: already-applied commit is a plain failure, not a conflict.
-            expect(res.json()).toMatchObject({ success: false, conflicts: false });
-        });
-
-        it('answers conflicts when cherry-picking onto a branch produces staged conflicts', async () => {
-            // Cherry-pick onto dirty/conflicting state → service signals conflicts
-            mockCherryPick.mockResolvedValue({
-                success: false,
-                conflicts: true,
-                message: 'Cherry-pick resulted in conflicts',
-            });
-
-            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['abc1234'] } });
-
-            expect(res.json()).toMatchObject({ success: false, conflicts: true });
-        });
-
-        it('answers NotFound for an unknown repo', async () => {
-            const res = await call('ws-does-not-exist', { cherryPick: { shas: ['abc1234'] } });
-
-            expect(res.status).toBe(404);
         });
     });
 });

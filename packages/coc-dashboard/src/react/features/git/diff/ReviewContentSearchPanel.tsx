@@ -6,6 +6,7 @@ import type { ReviewContentMatch, ReviewSearchSideFilter } from './reviewContent
 import type { ReviewContentSearchController, ReviewSearchFile } from './reviewContentSearchController';
 import { compileReviewContentInclude } from './reviewContentSearchGlob';
 import { REVIEW_SEARCH_STEP_EVENT } from './useReviewContentSearchShortcut';
+import { tr } from '../../../../i18n';
 
 export interface ReviewContentSearchPanelProps {
     /** The host owns and disposes this controller, and keys the panel by review identity. */
@@ -90,19 +91,19 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
     }, [active]);
 
     return (
-        <section ref={sectionRef} aria-label="Review content search" className="flex min-h-0 flex-1 flex-col text-xs text-[#1e1e1e] dark:text-[#cccccc]">
+        <section ref={sectionRef} aria-label={tr('git.reviewContentSearch')} className="flex min-h-0 flex-1 flex-col text-xs text-[#1e1e1e] dark:text-[#cccccc]">
             <SearchBar
                 value={query}
                 onChange={setQuery}
                 onClear={() => setQuery('')}
                 inputRef={inputRef}
-                placeholder="Search changed file contents…"
+                placeholder={tr('git.searchChangedFileContents')}
                 testIdPrefix="review-content-search"
                 togglePlacement="below"
                 toggles={[
-                    { id: 'case', label: 'Aa', title: 'Match case', active: modes.caseSensitive, onToggle: () => toggle('caseSensitive') },
-                    { id: 'word', label: 'ab', title: 'Whole word', active: modes.wholeWord, onToggle: () => toggle('wholeWord') },
-                    { id: 'regex', label: '.*', title: 'Regex', active: modes.regex, onToggle: () => toggle('regex') },
+                    { id: 'case', label: tr('git.aa'), title: tr('git.matchCase'), active: modes.caseSensitive, onToggle: () => toggle('caseSensitive') },
+                    { id: 'word', label: tr('git.ab'), title: tr('git.wholeWord'), active: modes.wholeWord, onToggle: () => toggle('wholeWord') },
+                    { id: 'regex', label: '.*', title: tr('git.regex'), active: modes.regex, onToggle: () => toggle('regex') },
                 ]}
                 onSubmit={() => {
                     const first = matched[0];
@@ -112,24 +113,24 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
             {snapshot.error && <p role="alert" className="px-2 text-[#c72e0f]">{snapshot.error}</p>}
             <div className="space-y-1 px-2 pb-2">
                 <label className="flex items-center gap-2">
-                    Side
-                    <select aria-label="Search side" value={side} onChange={event => setSide(event.target.value as ReviewSearchSideFilter)} className={FIELD_CLASS}>
-                        <option value="both">Both</option><option value="old">Old</option><option value="new">New</option>
+                    {tr('git.side')}
+                    <select aria-label={tr('git.searchSide')} value={side} onChange={event => setSide(event.target.value as ReviewSearchSideFilter)} className={FIELD_CLASS}>
+                        <option value="both">{tr('git.both')}</option><option value="old">{tr('git.old')}</option><option value="new">{tr('git.new')}</option>
                     </select>
                 </label>
                 <label className="block">
-                    Files to include
-                    <input aria-label="Files to include" placeholder="e.g. src/**, *.ts" value={include} onChange={event => setInclude(event.target.value)} className={FIELD_CLASS} />
+                    {tr('git.filesToInclude')}
+                    <input aria-label={tr('git.filesToInclude')} placeholder={tr('git.eGSrcTs')} value={include} onChange={event => setInclude(event.target.value)} className={FIELD_CLASS} />
                 </label>
                 {compiledInclude.error && <p role="alert" className="text-[#c72e0f]">{compiledInclude.error}</p>}
             </div>
             {valid ? (
                 <div className="flex flex-wrap items-center gap-2 px-2 pb-2" role="status">
-                    <span>Searched {snapshot.searched} of {snapshot.total} files</span>
-                    <span>{count} {count === 1 ? 'match' : 'matches'}</span>
-                    {snapshot.running && <button type="button" onClick={() => controller.stop()} className="underline">Stop</button>}
+                    <span>{tr('git.searchedSearchedOfTotalFiles', { searched: snapshot.searched, total: snapshot.total })}</span>
+                    <span>{count} {count === 1 ? tr('git.match') : tr('git.matches')}</span>
+                    {snapshot.running && <button type="button" onClick={() => controller.stop()} className="underline">{tr('git.stop')}</button>}
                 </div>
-            ) : !query && <p className="px-2 py-1">Search the old and new contents of changed files.</p>}
+            ) : !query && <p className="px-2 py-1">{tr('git.searchTheOldAndNewContents')}</p>}
             <div className="min-h-0 flex-1 overflow-auto">
                 {valid && matched.map(entry => (
                     <details key={entry.file.id} open className="border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
@@ -142,7 +143,7 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
                                 key={`${match.side}:${match.line}:${match.startColumn}:${index}`}
                                 onClick={() => activate(entry.file, match)}
                                 aria-current={active === matchKey(entry.file, match) ? 'true' : undefined}
-                                aria-label={`${entry.file.path}, ${match.side.toUpperCase()} line ${match.line}, column ${match.startColumn}`}
+                                aria-label={tr('git.pathSideLineLineColumnStartColumn', { path: entry.file.path, side: match.side.toUpperCase(), line: match.line, startColumn: match.startColumn })}
                                 className="flex w-full items-baseline gap-2 overflow-hidden px-2 py-1 text-left hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]"
                             >
                                 <span className="shrink-0 rounded border px-1 text-[10px]">{match.side.toUpperCase()}</span>
@@ -152,21 +153,21 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
                         ))}
                     </details>
                 ))}
-                {valid && !snapshot.running && count === 0 && <p className="px-2 py-1">No matches.</p>}
+                {valid && !snapshot.running && count === 0 && <p className="px-2 py-1">{tr('git.noMatches')}</p>}
                 {valid && skipped.length > 0 && (
-                    <section aria-label="Skipped" className="px-2 py-1">
-                        <h3 className="font-medium">Skipped ({skipped.length})</h3>
+                    <section aria-label={tr('git.skipped')} className="px-2 py-1">
+                        <h3 className="font-medium">{tr('git.skippedCount', { count: skipped.length })}</h3>
                         {skipped.map(entry => <p key={entry.file.id} className="break-all">
-                            {entry.file.path}: {entry.state.status === 'skipped' && (entry.state.reason === 'binary' ? 'Binary file' : 'Over server size limit (10 MB)')}
+                            {entry.file.path}: {entry.state.status === 'skipped' && (entry.state.reason === 'binary' ? tr('git.binaryFile') : tr('git.overServerSizeLimit10Mb'))}
                         </p>)}
                     </section>
                 )}
                 {valid && errors.length > 0 && (
-                    <section aria-label="Errors" className="px-2 py-1">
-                        <h3 className="font-medium">Errors ({errors.length})</h3>
+                    <section aria-label={tr('git.errors')} className="px-2 py-1">
+                        <h3 className="font-medium">{tr('git.errorsCount', { count: errors.length })}</h3>
                         {errors.map(entry => <div key={entry.file.id} className="break-all">
                             <p>{entry.file.path}: {entry.state.status === 'error' && entry.state.message}</p>
-                            <button type="button" aria-label={`Retry ${entry.file.path}`} onClick={() => controller.retry(entry.file.id)} className="underline">Retry</button>
+                            <button type="button" aria-label={tr('git.retryPath', { path: entry.file.path })} onClick={() => controller.retry(entry.file.id)} className="underline">{tr('common.retry')}</button>
                         </div>)}
                     </section>
                 )}

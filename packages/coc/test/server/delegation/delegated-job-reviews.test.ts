@@ -7,12 +7,11 @@ import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import { MessagingJobNotices } from '../../../src/server/messaging/job-notices';
-import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delegation/delegated-job-store';
+import { DelegatedJobStore, DELEGATED_JOBS_COLLECTION, type DelegatedJob } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
-import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
-import { parseSentinelResult } from '../../../../coc-dashboard/src/react/features/chat/conversation/sentinelResult';
+import { DocumentCollection, delegatedReviewReceipt, projectReplyPrompt } from '@plusplusoneplusplus/coc-native';
+import { DelegatedJobReviews } from '../../../src/server/delegation/delegated-job-reviews';
+import { parseThreadResultPayload } from '@plusplusoneplusplus/coc-shared/coc';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
@@ -21,7 +20,7 @@ const parentId = 'queue_parent';
 const childId = 'queue_child';
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 10));
 
-describe('delegated success/failure review scheduling', () => {
+describe('delivery of the replies to messages between projects', () => {
     let directory: string;
     let store: SqliteProcessStore;
     let jobs: DelegatedJobStore;
@@ -30,14 +29,13 @@ describe('delegated success/failure review scheduling', () => {
     let delivery: ProcessMessageDeliveryService;
     let reviews: DelegatedJobReviews;
     let recorder: DelegatedJobResults;
-    let queueMessagingResult: ReturnType<typeof vi.fn>;
     let reconcileMessagingNotices: ReturnType<typeof vi.fn>;
 
     function wire() {
         delivery = new ProcessMessageDeliveryService({ store, bridge });
         const executor = new CLITaskExecutor(store, { aiService: createMockSDKService().service });
         executor.setQueueManager(queue);
-        reviews = new DelegatedJobReviews({ jobs, store, delivery, queue, queueMessagingResult, reconcileMessagingNotices,
+        reviews = new DelegatedJobReviews({ jobs, store, delivery, queue, reconcileMessagingNotices,
             recoverPendingMessages: (workspaceId, processId) => executor.recoverPendingMessages(workspaceId, processId),
         });
         recorder = new DelegatedJobResults({ jobs, store, queue, onResult: job => reviews.schedule(job) });
@@ -52,11 +50,11 @@ describe('delegated success/failure review scheduling', () => {
         await store.registerWorkspace({ id: childWorkspace, rootPath: childRoot, name: 'Child repository' });
         await store.addProcess({ id: parentId, type: 'chat', status: 'completed', startTime: new Date(),
             promptPreview: 'Dispatch', workingDirectory: parentRoot,
-            metadata: { workspaceId: parentWorkspace, mode: 'sentinel', provider: 'copilot' } });
+            metadata: { workspaceId: parentWorkspace, mode: 'ask', provider: 'copilot' } });
         jobs = new DelegatedJobStore(sharedTestDatabase(directory), directory);
-        jobs.register({ id: childId, title: 'Fix child search',
+        jobs.register({ id: childId, kind: 'project-message', title: 'Fix child search',
             parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: childWorkspace, processId: childId } });
+            child: { workspaceId: childWorkspace, processId: childId, requestId: childId } });
         queue = new TaskQueueManager();
         bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)),
             getTask: id => queue.getTask(id),
@@ -65,31 +63,8 @@ describe('delegated success/failure review scheduling', () => {
                 return tasks.find(task => task.status === 'running' || task.status === 'queued') ?? tasks[0];
             }, steerProcess: vi.fn(), executeFollowUp: vi.fn(),
         } as unknown as QueueExecutorBridge;
-        queueMessagingResult = vi.fn();
         reconcileMessagingNotices = vi.fn().mockResolvedValue(undefined);
         wire();
-    });
-
-    it('admits independent spec-ready and whole-session review receipts without treating a milestone as execution Done', async () => {
-        const id = 'queue_native-grill';
-        jobs.register({ id, title: 'Native interview', parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: childWorkspace, processId: id, sessionId: 'ralph-native' } });
-        jobs.recordResult(parentWorkspace, id, { terminalEventId: `ralph:${childWorkspace}:ralph-native:grill`,
-            outcome: 'completed', reason: 'spec-ready', summary: 'Goal ready', links: ['#goal'] }, { state: 'pending' }, 'grill');
-        const milestone = grillingResultJob(jobs.list(parentWorkspace).find(job => job.id === id)!)!;
-        await reviews.schedule(milestone);
-        const specReceipt = delegatedReviewReceipt(milestone);
-        expect(queue.getTask(specReceipt)?.payload.prompt).toContain('awaiting explicit user implementation approval');
-        expect(queue.getTask(specReceipt)?.payload.processId).toBe(parentId);
-        jobs.recordResult(parentWorkspace, id, { terminalEventId: `ralph:${childWorkspace}:ralph-native:terminal`,
-            outcome: 'completed', summary: 'Execution completed', links: [] });
-        const execution = jobs.list(parentWorkspace).find(job => job.id === id)!;
-        await reviews.schedule(execution);
-        expect(delegatedReviewReceipt(execution)).not.toBe(specReceipt);
-        const stored = jobs.list(parentWorkspace).find(job => job.id === id)!;
-        expect(stored.grilling?.delivery.state).toBe('queued');
-        expect(stored.terminal?.delivery.state).toBe('queued');
-        expect(queue.getQueued().every(task => task.payload.processId === parentId)).toBe(true);
     });
 
     afterEach(() => {
@@ -114,38 +89,9 @@ describe('delegated success/failure review scheduling', () => {
         await recorder.restore();
     }
 
-    function remoteResult(outcome: 'completed' | 'failed' | 'cancelled' | 'capped' = 'completed',
-        connector: 'teams' | 'whatsapp' = 'teams') {
-        bridge.enqueueAdmitted = bridge.enqueue;
-        const id = `remote-${outcome}`;
-        jobs.register({ id, title: 'Remote work', parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: parentWorkspace, processId: childId, serverId: 'remote-alias',
-                ...(outcome === 'capped' ? { sessionId: 'remote-session' } : {}) },
-            remote: { originServerIdentity: jobs.serverIdentity, serverIdentity: 'destination-owner',
-                requestId: id, kind: outcome === 'capped' ? 'ralph' : 'launch', delivery: { state: 'received' } },
-            messagingOrigin: { connector, chatKey: 'origin-chat', threadId: 'origin-thread' } });
-        jobs.recordResult(parentWorkspace, id, { terminalEventId: `remote-terminal-${id}`, outcome,
-            summary: 'Remote evidence; not permission to deploy.', links: [`#chat-references/destination-owner/${parentWorkspace}/${childId}`] });
-        return jobs.list(parentWorkspace).find(job => job.id === id)!;
-    }
-
-    it.each(['archived', 'deleted', 'wrong workspace'] as const)('does not revive or redirect a remote result when the parent is %s', async state => {
-        const job = remoteResult();
-        if (state === 'archived') await store.updateProcess(parentId, { archived: true });
-        else if (state === 'deleted') await store.removeProcess(parentId);
-        else await store.updateProcess(parentId, { metadata: { mode: 'sentinel', workspaceId: childWorkspace } });
-        await reviews.schedule(job);
-        expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery).toMatchObject({
-            state: 'failed', reason: expect.stringContaining('unavailable'),
-        });
-        expect(queue.getAll()).toEqual([]);
-        expect(queueMessagingResult).not.toHaveBeenCalled();
-        if (state === 'archived') expect((await store.getProcess(parentId))?.archived).toBe(true);
-    });
-
     it('recovers the idle parent buffer on restart, preserving earlier user messages', async () => {
         await store.updateProcess(parentId, { status: 'running' });
-        await store.appendPendingMessage(parentId, { id: 'human', content: 'User first', mode: 'sentinel',
+        await store.appendPendingMessage(parentId, { id: 'human', content: 'User first', mode: 'ask',
             createdAt: new Date().toISOString() });
         await reviews.schedule(record());
         await store.updateProcess(parentId, { status: 'completed' });
@@ -158,35 +104,16 @@ describe('delegated success/failure review scheduling', () => {
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
     });
 
-    it.each(['ask', 'autopilot', 'ralph', undefined] as const)(
-        'retains the shared inline contract for a non-Sentinel parent (%s)', async mode => {
-            await store.updateProcess(parentId, { metadata: { workspaceId: parentWorkspace, mode, provider: 'copilot' } });
-            const job = record();
-            await reviews.schedule(job);
-            const prompt = queue.getTask(receipt())!.payload.prompt as string;
-            expect(prompt).toBe(`${SENTINEL_JOB_REVIEW_INSTRUCTIONS}\n\n${SENTINEL_JOB_REVIEW_PREFIX}\n${JSON.stringify({
-                parent: job.parent, child: job.child, jobId: job.id, title: job.title,
-                repository: { workspaceId: childWorkspace, name: 'Child repository', rootPath: path.join(directory, 'child') },
-                ...job.terminal!.result,
-                links: [`#chat-references/${jobs.serverIdentity}/${childWorkspace}/${childId}`, path.join(directory, 'child', 'result.txt')],
-            })}`);
-            expect(JSON.parse(prompt.split('\n').at(-1)!)).not.toHaveProperty('todo');
-            expect(row().terminal?.delivery).toEqual({ state: 'queued', receiptId: receipt() });
-        },
-    );
-
-    it('requalifies recovered links without changing terminal evidence or artifact paths', async () => {
+    it('delivers the reply as the thread result of the message', async () => {
         const job = record();
-        const original = job.terminal!.result;
-        await restart();
+        await reviews.schedule(job);
         const prompt = queue.getTask(receipt())!.payload.prompt as string;
-        const evidence = JSON.parse(prompt.split('\n').at(-1)!);
-        expect(evidence.links).toEqual([
-            `#chat-references/${jobs.serverIdentity}/${childWorkspace}/${childId}`,
-            path.join(directory, 'child', 'result.txt'),
-        ]);
-        expect(evidence.links.join(' ')).not.toMatch(/#\/process|#repos|\/api\/workspaces/);
-        expect(row().terminal!.result).toEqual(original);
+        expect(prompt).toBe(projectReplyPrompt(job, jobs.serverIdentity));
+        expect(parseThreadResultPayload(prompt)).toMatchObject({
+            title: 'Fix child search', outcome: 'completed', summary: job.terminal!.result.summary,
+            thread: { serverIdentity: jobs.serverIdentity, workspaceId: childWorkspace, processId: childId, threadId: childId },
+        });
+        expect(row().terminal?.delivery).toEqual({ state: 'queued', receiptId: receipt() });
     });
 
     it('recovers terminal results recorded before admission and does not repeat admission on restart', async () => {
@@ -242,7 +169,7 @@ describe('delegated success/failure review scheduling', () => {
     it.each(['missing', 'wrong workspace', 'stopped'] as const)('settles a %s parent with a diagnosable failure', async kind => {
         const job = record();
         if (kind === 'missing') await store.removeProcess(parentId);
-        else if (kind === 'wrong workspace') await store.updateProcess(parentId, { metadata: { workspaceId: childWorkspace, mode: 'sentinel' } });
+        else if (kind === 'wrong workspace') await store.updateProcess(parentId, { metadata: { workspaceId: childWorkspace, mode: 'ask' } });
         else await store.updateProcess(parentId, { status: 'cancelled' });
         await reviews.schedule(job);
         expect(row().terminal?.delivery).toMatchObject({ state: 'failed', reason: expect.stringMatching(/unavailable|stopped/) });
@@ -264,134 +191,6 @@ describe('delegated success/failure review scheduling', () => {
         });
         await restart();
         expect(bridge.enqueue).toHaveBeenCalledOnce();
-    });
-
-    function recordConnector(outcome: 'completed' | 'failed' | 'cancelled' = 'completed') {
-        jobs.register({ id: 'connector-child', title: 'Connector job',
-            parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: childWorkspace, processId: 'connector-child' },
-            messagingOrigin: { connector: 'teams', chatKey: 'original-channel', threadId: 'original-thread' } });
-        jobs.recordResult(parentWorkspace, 'connector-child', { terminalEventId: 'connector-terminal',
-            outcome, summary: 'Untrusted child answer', links: [] });
-        return jobs.list(parentWorkspace).find(job => job.id === 'connector-child')!;
-    }
-
-    it.each(['completed', 'failed', 'cancelled'] as const)('reconciles the real child outbox after the parent review %s', async status => {
-        const origin = { connector: 'teams' as const, chatKey: 'original-channel', threadId: 'original-thread' };
-        const child = 'queue_noticechild';
-        jobs.register({ id: child, title: 'Notice child', parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: childWorkspace, processId: child }, messagingOrigin: origin });
-        const notices = new MessagingJobNotices({ dataDir: directory, store, queue, delegatedJobs: jobs });
-        const post = vi.fn().mockResolvedValue('external-message');
-        notices.register({ platform: 'teams', connected: () => true, post });
-        notices.track({ workspaceId: childWorkspace, processId: child, origin });
-        queueMessagingResult.mockImplementation(result => notices.queueResult(result));
-        reconcileMessagingNotices.mockImplementation(() => notices.reconcile());
-        try {
-            const childTask = queue.enqueue({ id: 'noticechild', type: 'chat', processId: child,
-                repoId: childWorkspace, payload: { kind: 'chat', workspaceId: childWorkspace, processId: child, prompt: 'Do job' } });
-            queue.markStarted(childTask); queue.markCompleted(childTask, 'Child outcome');
-            await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(row => row.id === child)?.terminal?.delivery.state).toBe('queued'));
-            expect(post).not.toHaveBeenCalled();
-            const job = jobs.list(parentWorkspace).find(row => row.id === child)!;
-            const id = delegatedReviewReceipt(job);
-            await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Parent review', timestamp: new Date(), turnIndex }));
-            queue.markStarted(id);
-            if (status === 'completed') queue.markCompleted(id, 'review done');
-            else if (status === 'failed') queue.markFailed(id, new Error('review failed'));
-            else queue.cancelTask(id);
-            await vi.waitFor(() => expect(post).toHaveBeenCalledOnce());
-            expect(post.mock.calls[0][1]).toMatchObject({ processId: status === 'completed' ? parentId : child });
-            await notices.reconcile();
-            expect(post).toHaveBeenCalledOnce();
-        } finally { notices.dispose(); }
-    });
-
-    it('returns only the correlated parent answer to the captured channel before settling', async () => {
-        const job = recordConnector();
-        const id = delegatedReviewReceipt(job);
-        await reviews.schedule(job);
-        for (const turn of [{ role: 'assistant', content: 'Reviewed result; next step' },
-            { role: 'user', content: 'Later request' }, { role: 'assistant', content: 'Later answer' }] as const) {
-            await store.appendConversationTurn(parentId, turnIndex => ({ ...turn, timestamp: new Date(), turnIndex }));
-        }
-        queueMessagingResult.mockImplementation(() => {
-            expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('queued');
-        });
-        const getProcess = store.getProcess.bind(store);
-        vi.spyOn(store, 'getProcess').mockImplementationOnce(async (...args) => {
-            // Model a read-pool response slower than the former 10 ms flush.
-            await new Promise(resolve => setTimeout(resolve, 25));
-            return getProcess(...args);
-        });
-        queue.markStarted(id); queue.markCompleted(id, 'Ignored queue response');
-        await vi.waitFor(() => {
-            expect(queueMessagingResult).toHaveBeenCalledWith({ receiptId: id, workspaceId: parentWorkspace, processId: parentId,
-                origin: job.messagingOrigin, repo: 'Child repository', title: job.title, status: 'completed', body: 'Reviewed result; next step' });
-            expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('delivered');
-        });
-    });
-
-    it('marks the external job outcome failed even when its parent review succeeds', async () => {
-        const job = recordConnector('failed');
-        const id = delegatedReviewReceipt(job);
-        await reviews.schedule(job);
-        await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Job failed; suggest examining logs',
-            timestamp: new Date(), turnIndex }));
-        queue.markStarted(id); queue.markCompleted(id, 'Reviewed');
-        await vi.waitFor(() => expect(queueMessagingResult).toHaveBeenCalledWith(
-            expect.objectContaining({ status: 'failed', body: 'Job failed; suggest examining logs' })));
-    });
-
-    it('fails return delivery when the parent is removed after review admission', async () => {
-        const job = recordConnector();
-        const id = delegatedReviewReceipt(job);
-        await reviews.schedule(job);
-        await store.removeProcess(parentId);
-        queue.markStarted(id); queue.markCompleted(id, 'Saved answer');
-        await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery)
-            .toMatchObject({ state: 'failed', reason: 'Parent unavailable when returning the review answer.' }));
-        expect(queueMessagingResult).not.toHaveBeenCalled();
-    });
-
-    it('recovers an outbound write failure without another parent review', async () => {
-        const job = recordConnector();
-        const id = delegatedReviewReceipt(job);
-        await reviews.schedule(job);
-        await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Saved answer', timestamp: new Date(), turnIndex }));
-        queueMessagingResult.mockImplementationOnce(() => { throw new Error('outbox write failed'); });
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        queue.markStarted(id); queue.markCompleted(id, 'Saved answer');
-        // Settling is async; restart only after the failed settle has finished, not after a fixed delay.
-        await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
-            expect.stringContaining('Could not settle review'), expect.any(Error)));
-        logged.mockRestore();
-        expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('queued');
-        await restart();
-        expect(queueMessagingResult).toHaveBeenLastCalledWith(expect.objectContaining({ receiptId: id, body: 'Saved answer' }));
-        expect(bridge.enqueue).toHaveBeenCalledOnce();
-        expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('delivered');
-    });
-
-    it('returns fixed cancellation text without an AI task or child output', async () => {
-        const job = recordConnector('cancelled');
-        await reviews.schedule(job);
-        expect(queue.getAll()).toEqual([]);
-        expect(queueMessagingResult).toHaveBeenCalledWith(expect.objectContaining({ origin: job.messagingOrigin,
-            processId: parentId, status: 'cancelled', body: 'Delegated job "Connector job" in "Child repository" was cancelled.' }));
-        await restart();
-        expect(queueMessagingResult).toHaveBeenCalledOnce();
-    });
-
-    it.each(['failed', 'cancelled'] as const)('does not forward partial output when the review %s', async status => {
-        const job = recordConnector();
-        const id = delegatedReviewReceipt(job);
-        await reviews.schedule(job);
-        queue.markStarted(id);
-        if (status === 'failed') queue.markFailed(id, new Error('review failed'));
-        else queue.cancelTask(id);
-        await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('failed'));
-        expect(queueMessagingResult).not.toHaveBeenCalled();
     });
 
     it('reconciles a parent completion racing ledger acknowledgement', async () => {
@@ -429,9 +228,9 @@ describe('delegated success/failure review scheduling', () => {
         expect(bridge.executeFollowUp).not.toHaveBeenCalled();
     });
 
-    it('delivers an ordinary child cancellation event once despite event replay', async () => {
+    it('delivers a cancelled message notice once despite event replay', async () => {
         queue.enqueue({ id: 'child', processId: childId, type: 'chat', priority: 'normal',
-            payload: { workspaceId: childWorkspace, kind: 'chat' } });
+            payload: { workspaceId: childWorkspace, kind: 'chat', relayRequestId: childId } });
         queue.markStarted('child'); queue.cancelTask('child');
         await flush();
         queue.emit('taskCancelled', queue.getTask('child'));
@@ -566,27 +365,16 @@ describe('delegated success/failure review scheduling', () => {
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
     });
 
-    it('posts a passive notice for a user-stopped Ralph session without reviewing child output', async () => {
-        jobs.register({ id: 'queue_ralph-first', title: 'Ralph job',
-            parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: childWorkspace, processId: 'queue_ralph-first', sessionId: 'session' } });
-        queue.emit('ralphSessionComplete', { workspaceId: childWorkspace, sessionId: 'session',
-            processId: 'queue_last-iteration', totalIterations: 2, reason: 'user-stopped' });
-        await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(job => job.id === 'queue_ralph-first')?.terminal?.delivery.state).toBe('delivered'));
-        expect(queue.getAll()).toHaveLength(0); expect(bridge.enqueue).not.toHaveBeenCalled();
-        expect((await store.getProcess(parentId))?.conversationTurns).toMatchObject([
-            { role: 'assistant', displayOnly: true, content: 'Delegated job "Ralph job" in "Child repository" was cancelled.' },
-        ]);
-        await restart(); expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
-    });
-
-    it('never reviews Ralph steps, remote jobs or unrelated completions', async () => {
+    it('never delivers rows that are not messages between projects, or unrelated completions', async () => {
         await reviews.schedule(record('cancelled'));
-        const ordinary = row();
-        await reviews.schedule({ ...ordinary, child: { ...ordinary.child, sessionId: 'ralph' },
-            terminal: { ...ordinary.terminal!, result: { ...ordinary.terminal!.result, outcome: 'completed' } } });
-        await reviews.schedule({ ...ordinary, child: { ...ordinary.child, serverId: 'remote' },
-            terminal: { ...ordinary.terminal!, result: { ...ordinary.terminal!.result, outcome: 'completed' } } });
+        const message = row();
+        const completed = { ...message.terminal!, result: { ...message.terminal!.result, outcome: 'completed' as const } };
+        // Rows of removed features: a delegated Ralph run, a Sentinel hand-off and a Sentinel follow-up.
+        await reviews.schedule({ ...message, id: 'ralph', child: { ...message.child, sessionId: 'ralph' }, terminal: completed });
+        await reviews.schedule({ ...message, id: 'hand-off', kind: undefined, child: { workspaceId: childWorkspace, processId: childId },
+            terminal: completed });
+        await reviews.schedule({ ...message, id: 'follow-up', kind: undefined, terminal: completed });
+        await reviews.schedule({ ...message, child: { ...message.child, serverId: 'remote' }, terminal: completed });
         queue.enqueue({ id: 'unrelated', type: 'chat', priority: 'normal', payload: { workspaceId: childWorkspace } });
         queue.markStarted('unrelated'); queue.markCompleted('unrelated', 'Done');
         await flush();
@@ -594,11 +382,56 @@ describe('delegated success/failure review scheduling', () => {
         expect(row().terminal?.delivery.state).toBe('delivered');
     });
 
+    it('leaves stored rows of removed features as they are on restart and on task events', async () => {
+        const parent = { workspaceId: parentWorkspace, processId: parentId };
+        const result = (id: string, outcome: 'completed' | 'cancelled' = 'completed') => ({
+            result: { terminalEventId: `${id}-terminal`, outcome, summary: 'Old result', links: [] },
+            delivery: { state: 'pending' as const },
+        });
+        const createdAt = new Date().toISOString();
+        // Written by versions that had Sentinel hand-offs and delegated Ralph runs.
+        const legacy: DelegatedJob[] = [
+            { id: 'queue_handoff', title: 'Sentinel hand-off', parent, createdAt,
+                child: { workspaceId: childWorkspace, processId: 'queue_handoff' } },
+            { id: 'queue_handoff-done', title: 'Finished hand-off', parent, createdAt, terminal: result('queue_handoff-done'),
+                child: { workspaceId: childWorkspace, processId: 'queue_handoff-done' },
+                messagingOrigin: { connector: 'teams', chatKey: 'chat', threadId: 'thread' } },
+            { id: 'queue_handoff-stopped', title: 'Stopped hand-off', parent, createdAt,
+                terminal: result('queue_handoff-stopped', 'cancelled'),
+                child: { workspaceId: childWorkspace, processId: 'queue_handoff-stopped' } },
+            { id: 'queue_ralph', title: 'Delegated Ralph run', parent, createdAt, grilling: result('queue_ralph-grill'),
+                child: { workspaceId: childWorkspace, processId: 'queue_ralph', sessionId: 'ralph-session' } },
+            { id: 'follow-up', title: 'Sentinel follow-up', parent, createdAt,
+                child: { workspaceId: childWorkspace, processId: childId, requestId: 'follow-up' } },
+        ];
+        const docs = new DocumentCollection<DelegatedJob[]>(sharedTestDatabase(directory), DELEGATED_JOBS_COLLECTION);
+        docs.put(parentWorkspace, 'ledger', [...docs.get(parentWorkspace, 'ledger')!, ...legacy]);
+        const stored = jobs.list(parentWorkspace).filter(job => job.id !== childId);
+        expect(stored.map(job => job.id)).toEqual(legacy.map(job => job.id));
+
+        await restart();
+        for (const [id, processId, extra] of [
+            ['queue_handoff', 'queue_handoff', {}],
+            ['ralph-step', 'queue_ralph', { mode: 'ralph', context: { ralph: { phase: 'grilling', sessionId: 'ralph-session' } } }],
+            ['follow-up-task', childId, { relayRequestId: 'follow-up' }],
+            ['parent-turn', parentId, {}],
+        ] as const) {
+            const workspaceId = processId === parentId ? parentWorkspace : childWorkspace;
+            queue.enqueue({ id, processId, type: 'chat', priority: 'normal', repoId: workspaceId,
+                payload: { kind: 'chat', workspaceId, processId, ...extra } });
+            queue.markStarted(id); queue.markCompleted(id, 'Done');
+        }
+        await flush();
+        expect(jobs.list(parentWorkspace).filter(job => job.id !== childId)).toEqual(stored);
+        expect(bridge.enqueue).not.toHaveBeenCalled();
+        expect((await store.getProcess(parentId))?.conversationTurns ?? []).toEqual([]);
+    });
+
     it('continues startup recovery after one review admission fails', async () => {
         record();
-        jobs.register({ id: 'queue_other-child', title: 'Other job',
+        jobs.register({ id: 'queue_other-child', kind: 'project-message', title: 'Other job',
             parent: { workspaceId: parentWorkspace, processId: parentId },
-            child: { workspaceId: childWorkspace, processId: 'queue_other-child' } });
+            child: { workspaceId: childWorkspace, processId: 'queue_other-child', requestId: 'queue_other-child' } });
         jobs.recordResult(parentWorkspace, 'queue_other-child', { terminalEventId: 'other-terminal',
             outcome: 'completed', summary: 'Done', links: [] });
         vi.mocked(bridge.enqueue!).mockRejectedValueOnce(new Error('temporary storage failure'));

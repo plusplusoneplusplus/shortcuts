@@ -23,7 +23,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { readCommitChatContext, readPullRequestChatContext } from '@plusplusoneplusplus/coc-native';
 import type { RalphContext } from '@plusplusoneplusplus/coc-native';
-import type { MessagingJobOrigin } from '../messaging/job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
@@ -45,11 +45,6 @@ export type TaskType = 'chat' | 'run-workflow' | 'run-script' | 'dream-run';
 
 /** Controls permissions and concurrency for chat tasks. */
 export type ChatMode = 'ask' | 'autopilot' | 'ralph';
-
-export interface InheritedLensChatMode {
-    inherited: true;
-    source: 'features.commitChatLens';
-}
 
 /**
  * Legacy chat-mode wire values accepted for runtime compatibility only.
@@ -160,8 +155,6 @@ export interface ChatContext {
          */
         scope?: 'per-note' | 'per-section' | 'per-workspace';
     };
-    /** Inherited Lens Chat mode marker for note-producing AI flows. */
-    lensChat?: InheritedLensChatMode;
     /** Schedule-specific metadata. */
     scheduleId?: string;
     /** Schedule run record ID that originated this task chain. */
@@ -408,17 +401,6 @@ export function hasPullRequestChatContext(payload: Record<string, unknown>): boo
 
 export function hasNoteChatContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.noteChat;
-}
-
-/** Check whether a value is the inherited Lens Chat mode marker. */
-export function isInheritedLensChatMode(value: unknown): value is InheritedLensChatMode {
-    if (!value || typeof value !== 'object') return false;
-    const candidate = value as Record<string, unknown>;
-    return candidate.inherited === true && candidate.source === 'features.commitChatLens';
-}
-
-export function hasRalphContext(payload: Record<string, unknown>): boolean {
-    return isChatPayload(payload) && !!payload.context?.ralph;
 }
 
 export function isRalphMode(payload: Record<string, unknown>): boolean {

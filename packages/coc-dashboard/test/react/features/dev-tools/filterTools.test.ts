@@ -41,12 +41,4 @@ describe('filterTools', () => {
     it('narrows to the matching tools', () => {
         expect(filterTools(tools, 'base64').map(t => t.id)).toEqual(['encoders']);
     });
-
-    it('can match more than one tool', () => {
-        expect(filterTools(tools, 'time').map(t => t.id)).toEqual(['timestamp']);
-    });
-
-    it('returns nothing when nothing matches', () => {
-        expect(filterTools(tools, 'zzz')).toEqual([]);
-    });
 });

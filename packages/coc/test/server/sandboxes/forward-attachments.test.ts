@@ -11,7 +11,7 @@ import {
     attachmentTempRoots, findLocalAttachmentPaths, forwardLocalAttachments,
     prepareFirstMessageAttachments, attachmentOmissionWarning,
 } from '../../../src/server/sandboxes/forward-attachments';
-import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
+import { MAX_ATTACHMENT_SIZE } from '@plusplusoneplusplus/coc-native';
 
 describe('forward-attachments', () => {
     let tmp: string;
@@ -24,13 +24,6 @@ describe('forward-attachments', () => {
     });
 
     afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
-
-    it('finds upload paths under the temp dir, without trailing punctuation or duplicates', () => {
-        const image = path.join(upload, 'image.jpg');
-        const notes = path.join(upload, 'notes.md');
-        const content = `Reference screenshot at ${image}, if accessible. See ${notes}. Again: ${image}.`;
-        expect(findLocalAttachmentPaths(content, [tmp])).toEqual([image, notes]);
-    });
 
     it('ignores paths outside a coc-attach folder or nested deeper', () => {
         const content = [

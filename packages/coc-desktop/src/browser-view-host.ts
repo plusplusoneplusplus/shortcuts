@@ -13,8 +13,7 @@ import { BrowserFavoritesStore } from './browser-favorites';
 import { ElectronBrowserHost } from './electron-browser-host';
 import { ElectronFilePreviewHost } from './file-preview-host';
 import { installBrowserWebviewGuard, isBrowserAppUrl, isBrowserEmbedder, registerBrowserEmbedder as registerEmbedder } from './browser-webview-guard';
-import { WebView2BrowserHost } from './webview2-browser-host';
-import { WkWebViewBrowserHost } from './wkwebview-browser-host';
+import { NativeBrowserHost } from './native-browser-host';
 import { toHtmlPageViewBounds } from './html-page-policy';
 import { BROWSER_CONTROL_TAKEOVER_CHANNEL, BROWSER_CONTROL_COMMAND_CHANNEL, BROWSER_CONTROL_CANCEL_CHANNEL, BROWSER_CONTROL_RELEASE_FRAMES_CHANNEL, BROWSER_CONTROL_REMOVE_CURSORS_CHANNEL, BROWSER_CONTROL_SCOPE_CHANNEL, BROWSER_CONTROL_RETAIN_CHANNEL, BROWSER_CONTROL_REVEAL_CHANNEL, BROWSER_CONTROL_FINISH_CHANNEL, BROWSER_CONTROL_VISIBLE_CHANNEL, BROWSER_CONTROL_NAVIGATION_DECISION_CHANNEL, validateBrowserCommandRequest, validateBrowserControlPlacement } from './browser-control-command';
 import {
@@ -33,6 +32,7 @@ import {
     BROWSER_VIEW_OPEN_EXTERNAL_CHANNEL,
     isBrowserEngine, isBrowserNavAction, validateBrowserUrl,
 } from './browser-view-policy';
+import { tr } from './i18n';
 
 let manager: BrowserHostManager | undefined;
 let annotations: BrowserAnnotationBridge | undefined;
@@ -84,10 +84,10 @@ function confirmDiscardBrowserDemos(window?: BrowserWindow): boolean {
     const drafts = manager?.demos.unsent(window?.webContents.id) ?? [];
     if (!drafts.length) return true;
     const options = {
-        type: 'warning' as const, title: 'Unsent browser demos',
-        message: `Discard ${drafts.length === 1 ? 'the unsent browser demo' : `${drafts.length} unsent browser demos`}?`,
-        detail: 'Recordings and review edits are kept only in memory. Closing, reloading or quitting deletes them. Cancel to return and send or discard them yourself.',
-        buttons: ['Cancel', 'Discard demos and continue'], defaultId: 0, cancelId: 0, noLink: true,
+        type: 'warning' as const, title: tr('browser.unsentDemos'),
+        message: tr('browser.discardDemosQuestion', { count: drafts.length }),
+        detail: tr('browser.unsentDemosDetail'),
+        buttons: [tr('app.cancel'), tr('browser.discardDemos')], defaultId: 0, cancelId: 0, noLink: true,
     };
     return (window ? dialog.showMessageBoxSync(window, options) : dialog.showMessageBoxSync(options)) === 1;
 }
@@ -142,15 +142,15 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
         if (!downloadOwnerCurrent(ownerId)) return;
         const window = owners.get(ownerId)!;
         const result = await dialog.showSaveDialog(window, {
-            title: 'Save browser download',
+            title: tr('browser.saveDownload'),
             defaultPath: path.join(app.getPath('downloads'), filename),
             properties: ['showOverwriteConfirmation', 'createDirectory'],
         });
         if (result.canceled || !downloadOwnerCurrent(ownerId) || owners.get(ownerId) !== window) return;
         return result.filePath;
     };
-    const webview2 = new WebView2BrowserHost(browserProfilePath(dataDir, 'webview2'), downloads, chooseDownload, downloadOwnerCurrent);
-    const wkwebview = new WkWebViewBrowserHost(browserProfilePath(dataDir, 'wkwebview'), downloads, chooseDownload, downloadOwnerCurrent);
+    const webview2 = new NativeBrowserHost('webview2', browserProfilePath(dataDir, 'webview2'), downloads, chooseDownload, downloadOwnerCurrent);
+    const wkwebview = new NativeBrowserHost('wkwebview', browserProfilePath(dataDir, 'wkwebview'), downloads, chooseDownload, downloadOwnerCurrent);
     const history = new BrowserHistoryStore(dataDir, Date.now, () => broadcastInvalidation(BROWSER_HISTORY_CHANGED_CHANNEL));
     const favoriteStore = favorites = new BrowserFavoritesStore(dataDir, Date.now, () => broadcastInvalidation(BROWSER_FAVORITES_CHANGED_CHANNEL));
     historyMaintenance = setInterval(() => {
@@ -174,7 +174,7 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
                 const window = owners.get(ownerId);
                 if (!window || window.isDestroyed() || !isBrowserEmbedder(window.webContents)) return;
                 void dialog.showMessageBox(window, {
-                    type: 'info', title: 'ClickOnce activation', message, buttons: ['OK'], noLink: true,
+                    type: 'info', title: tr('browser.clickOnce'), message, buttons: [tr('app.ok')], noLink: true,
                 }).catch(() => console.error('[coc-desktop] ClickOnce notification failed.'));
             },
         },
@@ -222,20 +222,20 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
             return { ok: true };
         } catch (error) {
             return { ok: false, reason: error instanceof TypeError ? 'invalid' : 'unavailable',
-                message: error instanceof TypeError ? error.message : 'Download action failed. The file or operation may be unavailable.' };
+                message: error instanceof TypeError ? error.message : tr('browser.downloadActionFailed') };
         }
     });
     ipcMain.handle(BROWSER_CLICKONCE_SET_CHANNEL, (event, enabled: unknown) => {
         if (!historyWindow(event)) return { ok: false, reason: 'no-window' };
         if (typeof enabled !== 'boolean') return { ok: false, reason: 'invalid' };
-        if (enabled && (process.platform !== 'win32' || process.arch !== 'x64')) return { ok: false, reason: 'unsupported-platform', message: 'ClickOnce requires Windows x64.' };
+        if (enabled && (process.platform !== 'win32' || process.arch !== 'x64')) return { ok: false, reason: 'unsupported-platform', message: tr('browser.clickOnceRequires') };
         try {
             writeBrowserClickOnce(dataDir, enabled);
             for (const window of owners.values()) {
                 if (!window.isDestroyed()) window.webContents.send(BROWSER_PREFERENCES_CHANGED_CHANNEL);
             }
             return { ok: true };
-        } catch { return { ok: false, reason: 'storage-failed', message: 'Could not save ClickOnce preference.' }; }
+        } catch { return { ok: false, reason: 'storage-failed', message: tr('browser.clickOnceSaveFailed') }; }
     });
     ipcMain.handle(BROWSER_ADDRESS_MENU_CHANNEL, (event, hasSelection: unknown) => {
         const window = historyWindow(event);
@@ -246,15 +246,15 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
         };
         try {
             Menu.buildFromTemplate([
-                { label: 'Cut', enabled: hasSelection, click: edit('cut') },
-                { label: 'Copy', enabled: hasSelection, click: edit('copy') },
-                { label: 'Paste', click: edit('paste') },
+                { label: tr('menuRole.cut'), enabled: hasSelection, click: edit('cut') },
+                { label: tr('menuRole.copy'), enabled: hasSelection, click: edit('copy') },
+                { label: tr('menuRole.paste'), click: edit('paste') },
                 { type: 'separator' },
-                { label: 'Select All', click: edit('selectAll') },
+                { label: tr('menuRole.selectAll'), click: edit('selectAll') },
             ]).popup({ window });
             return { ok: true };
         } catch {
-            return { ok: false, reason: 'unavailable', message: 'Address menu unavailable. Use the keyboard to copy or edit.' };
+            return { ok: false, reason: 'unavailable', message: tr('browser.addressMenuUnavailable') };
         }
     });
     ipcMain.handle(BROWSER_CONTROL_SCOPE_CHANNEL, (event, workspaceId: unknown, sessionKey: unknown) => {
@@ -380,9 +380,9 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
     }));
     ipcMain.handle(BROWSER_HISTORY_CLEAR_CHANNEL, historyHandler(async event => {
         const { response } = await dialog.showMessageBox(historyWindow(event)!, {
-            type: 'warning', title: 'Clear browser history', message: 'Clear all browser history on this machine?',
-            detail: 'This affects every workspace and desktop window. Sign-ins and open tabs are preserved.',
-            buttons: ['Cancel', 'Clear history'], defaultId: 0, cancelId: 0, noLink: true,
+            type: 'warning', title: tr('browser.clearHistoryTitle'), message: tr('browser.clearHistoryMessage'),
+            detail: tr('browser.clearHistoryDetail'),
+            buttons: [tr('app.cancel'), tr('browser.clearHistory')], defaultId: 0, cancelId: 0, noLink: true,
         });
         if (!historyWindow(event)) return { ok: false, reason: 'no-window' };
         if (response !== 1) return { ok: false, reason: 'cancelled' };
@@ -407,9 +407,9 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
         return manager!.shareSignIn(event.sender.id, id, sessionKey, async site => {
             const server = serverName.slice(0, 100);
             const { response } = await dialog.showMessageBox(window, {
-                type: 'question', title: 'Share sign-in', message: `Share your ${site} sign-in with ${server}?`,
-                detail: `${server} can act as you on ${site} until you stop sharing, for 8 hours at most. Your password is not sent. Share only with a server you trust.`,
-                buttons: ['Cancel', 'Share sign-in'], defaultId: 0, cancelId: 0, noLink: true,
+                type: 'question', title: tr('browser.shareSignIn'), message: tr('browser.shareSignInQuestion', { site, server }),
+                detail: tr('browser.shareSignInDetail', { server, site }),
+                buttons: [tr('app.cancel'), tr('browser.shareSignIn')], defaultId: 0, cancelId: 0, noLink: true,
             });
             return response === 1;
         });
@@ -474,12 +474,12 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
         const window = historyWindow(event);
         if (!window) { return { ok: false, reason: 'no-window' }; }
         if (!isBrowserEngine(engine)) { return { ok: false, reason: 'bad-engine' }; }
-        const label = engine === 'electron' ? 'Electron' : 'WebView2';
+        const label = { electron: 'Electron', webview2: 'WebView2', wkwebview: 'WebKit' }[engine];
         const { response } = await dialog.showMessageBox(window, {
-            type: 'warning', title: `Clear ${label} browser data`,
-            message: `Close all ${label} browser tabs and clear sign-ins?`,
-            detail: 'This affects every workspace and desktop window. Cookies, cache and site storage will be cleared. The other browser engine and CoC application data are not affected.',
-            buttons: ['Cancel', 'Close tabs and clear data'], defaultId: 0, cancelId: 0, noLink: true,
+            type: 'warning', title: tr('browser.clearDataTitle', { engine: label }),
+            message: tr('browser.clearDataMessage', { engine: label }),
+            detail: tr('browser.clearDataDetail'),
+            buttons: [tr('app.cancel'), tr('browser.clearData')], defaultId: 0, cancelId: 0, noLink: true,
         });
         if (!historyWindow(event)) return { ok: false, reason: 'no-window' };
         return response === 1 ? manager!.clear(engine) : { ok: false, reason: 'cancelled' };

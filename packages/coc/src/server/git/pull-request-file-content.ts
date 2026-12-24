@@ -1,16 +1,16 @@
-import * as path from 'path';
-import { parseFullDiffAsync } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
-import { badRequest, notFound } from '../errors';
-import { loadRefFileContent, parseRefFileChanges } from './ref-file-content';
+/**
+ * Both sides of a pull request's changed file: from the clone's own objects
+ * when both commits are there, else through the provider's file API. The
+ * reads and the result rules are coc-native's (`git-file-content.ts`); this
+ * keeps the provider fallback, its typed failures and the per-PR cache.
+ */
+
 import {
-    isBinaryBuffer,
-    MAX_WORKING_TREE_CONTENT_BYTES,
-    resolveWorkingTreePath,
-    toRepoRelative,
-} from './working-tree-file-content';
-import type { WorkingTreeFileContent, WorkingTreeFileSide } from './working-tree-file-content';
+    buildProviderFileContent, GitFileNotFoundError, GitHubRateLimitError, loadPullRequestLocalFileContent, parseFullDiffAsync,
+    resolveWorkingTreePath, toRepoRelative,
+} from '@plusplusoneplusplus/coc-native';
+import type { ProviderPullRequest, WorkingTreeFileContent } from '@plusplusoneplusplus/coc-native';
+import { badRequest, notFound } from '../errors';
 
 /** Reads a file's bytes at a commit through the provider REST API. */
 export type PullRequestFileReader = (filePath: string, commitSha: string) => Promise<Uint8Array>;
@@ -41,24 +41,10 @@ export class PullRequestFileContentError extends Error {
     }
 }
 
-interface ProviderFileContent {
-    bytes: Buffer;
-    binary: boolean;
-}
-
 const contentCache = new Map<string, WorkingTreeFileContent>();
 
 export function clearPullRequestFileContentCache(): void {
     contentCache.clear();
-}
-
-function isMissingObjectError(error: unknown): boolean {
-    const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-    return message.includes('bad object')
-        || message.includes('unknown revision')
-        || message.includes('invalid object')
-        || message.includes('not a valid object name')
-        || message.includes('needed a single revision');
 }
 
 function resolveFilePath(repoRoot: string, requestPath: string): string {
@@ -69,6 +55,7 @@ function resolveFilePath(repoRoot: string, requestPath: string): string {
     return toRepoRelative(repoRoot, absolutePath);
 }
 
+/** Both sides from the clone's own objects; `null` when either commit is not there. */
 async function loadFromLocalObjects(
     repoRoot: string,
     requestPath: string,
@@ -77,53 +64,10 @@ async function loadFromLocalObjects(
     headSha: string,
 ): Promise<WorkingTreeFileContent | null> {
     try {
-        const output = await execGitAsync(
-            ['diff', '--name-status', '-z', '-M', '-C', baseSha, headSha, '--'],
-            repoRoot,
-        );
-        const change = parseRefFileChanges(output).find(item => item.path === filePath);
-        if (!change) throw notFound('Changed pull-request file');
-        return await loadRefFileContent(repoRoot, requestPath, baseSha, headSha, change);
+        return await loadPullRequestLocalFileContent(repoRoot, requestPath, filePath, baseSha, headSha);
     } catch (error) {
-        if (isMissingObjectError(error)) return null;
-        throw error;
+        throw error instanceof GitFileNotFoundError ? notFound(error.resource) : error;
     }
-}
-
-async function fetchProviderFile(read: PullRequestFileReader, ref: string, filePath: string): Promise<ProviderFileContent> {
-    const bytes = Buffer.from(await read(filePath, ref));
-    return { bytes, binary: isBinaryBuffer(bytes) };
-}
-
-function buildProviderResult(
-    requestPath: string,
-    baseSha: string,
-    headSha: string,
-    base: ProviderFileContent | null,
-    head: ProviderFileContent | null,
-): WorkingTreeFileContent {
-    const side = (ref: string, value: ProviderFileContent | null): WorkingTreeFileSide => ({
-        content: value?.bytes.toString('utf8') ?? '',
-        ref,
-        exists: value !== null,
-    });
-    const tooLarge = (base?.bytes.length ?? 0) > MAX_WORKING_TREE_CONTENT_BYTES
-        || (head?.bytes.length ?? 0) > MAX_WORKING_TREE_CONTENT_BYTES;
-    const binary = !tooLarge && (base?.binary === true || head?.binary === true);
-    const result: WorkingTreeFileContent = {
-        path: requestPath,
-        fileName: path.basename(requestPath),
-        language: path.extname(requestPath).replace(/^\./, '').toLowerCase(),
-        base: side(baseSha, base),
-        head: side(headSha, head),
-        binary,
-        tooLarge,
-    };
-    if (binary || tooLarge) {
-        result.base.content = '';
-        result.head.content = '';
-    }
-    return result;
 }
 
 async function loadFromProvider(
@@ -136,6 +80,7 @@ async function loadFromProvider(
     try {
         diff = await request.getProviderDiff();
     } catch (error) {
+        if (error instanceof GitHubRateLimitError) throw error;
         throw new PullRequestFileContentError(
             'content-unavailable',
             `Pull request file metadata is unavailable: ${error instanceof Error ? error.message : String(error)}`,
@@ -149,12 +94,12 @@ async function loadFromProvider(
     }
     try {
         const [base, head] = await Promise.all([
-            file.status === 'added' ? Promise.resolve(null) : fetchProviderFile(read, baseSha, file.originalPath ?? filePath),
-            file.status === 'deleted' ? Promise.resolve(null) : fetchProviderFile(read, headSha, filePath),
+            file.status === 'added' ? Promise.resolve(null) : read(file.originalPath ?? filePath, baseSha),
+            file.status === 'deleted' ? Promise.resolve(null) : read(filePath, headSha),
         ]);
-        return buildProviderResult(request.filePath, baseSha, headSha, base, head);
+        return buildProviderFileContent(request.filePath, baseSha, headSha, base, head);
     } catch (error) {
-        if (error instanceof PullRequestFileContentError) throw error;
+        if (error instanceof PullRequestFileContentError || error instanceof GitHubRateLimitError) throw error;
         throw new PullRequestFileContentError(
             'content-unavailable',
             `Pull request file content is unavailable: ${error instanceof Error ? error.message : String(error)}`,

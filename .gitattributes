@@ -24,3 +24,25 @@ packages/coc-core/src/errors/generated-codes.ts text eol=lf
 # native-bindings.ts is generated, one block per #[napi] item. With the driver
 # configured (see scripts/merge-native-bindings.mjs), branches that add items
 # next to each other merge by block instead of conflicting.
+
+# Ralph session store golden: file bytes are compared exactly.
+packages/coc-native/rust/core/tests/fixtures/ralph_session_store/** -text
+packages/coc-native/rust/core/tests/fixtures/ralph_grilling/** -text
+
+# Repo group golden: file bytes are compared exactly.
+packages/coc-native/rust/core/tests/fixtures/repo_groups/** -text
+packages/coc-native/rust/core/tests/fixtures/queue_persistence/** -text
+packages/coc-native/rust/core/tests/fixtures/schedule_requests/** -text
+# Canvas extension golden: tree snapshots compare file text exactly.
+packages/coc-native/rust/core/tests/fixtures/canvas_extensions/** -text
+# server_git golden: auto-pull state file bytes are compared exactly.
+packages/coc-native/rust/core/tests/fixtures/server_git/** -text
+packages/coc-native/rust/core/tests/fixtures/workspaces/** -text
+packages/coc-native/rust/core/tests/fixtures/git_file_content/** -text
+packages/coc-native/rust/core/tests/fixtures/processes/** -text
+packages/coc-native/rust/core/tests/fixtures/git_file_history/** -text
+packages/coc-native/rust/core/tests/fixtures/git_reads/** -text
+packages/coc-native/rust/core/tests/fixtures/git_rules/** -text
+packages/coc-native/rust/core/tests/fixtures/chat_tools/** -text
+packages/coc-native/rust/core/tests/fixtures/chat_rules/** -text
+packages/coc-native/rust/server/tests/fixtures/json/** -text

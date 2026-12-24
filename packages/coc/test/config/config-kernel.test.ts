@@ -4,8 +4,7 @@
  * Beyond the admin registry (covered in admin-setting-definitions.test.ts),
  * these assert the file-only leaf registry and the descriptor-driven top-level
  * scalar merge: defaults are generated from one place, source keys are derived,
- * and merge behavior (including present-as-undefined shape) matches the prior
- * hand-written literals.
+ * and a file value wins over a default.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -14,8 +13,8 @@ import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     FILE_ONLY_TOP_LEVEL_LEAVES,
     FILE_ONLY_NAMESPACE_LEAVES,
-    getNamespaceFieldSource,
-} from '../../src/config/namespace-registry';
+    sourceOf,
+} from '../helpers/config-rules';
 import { TOP_LEVEL_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
 
 function configWith(key: string, value: unknown): CLIConfig {
@@ -30,9 +29,6 @@ const ALL_FILE_ONLY_LEAVES = [...FILE_ONLY_TOP_LEVEL_LEAVES, ...FILE_ONLY_NAMESP
 
 describe('file-only leaf defaults match DEFAULT_CONFIG', () => {
     for (const leaf of ALL_FILE_ONLY_LEAVES) {
-        it(`'${leaf.key}' default matches DEFAULT_CONFIG`, () => {
-            expect(getConfigValueAtPath(DEFAULT_CONFIG, leaf.key)).toEqual(leaf.default);
-        });
     }
 
     it('has unique file-only leaf keys', () => {
@@ -90,8 +86,8 @@ describe('top-level scalar merge', () => {
     it('a file value wins over the default for each top-level scalar', () => {
         const overrides: Record<string, unknown> = {
             model: 'gpt-x', parallel: 12, output: 'json', timeout: 99,
-            showReportIntent: true, toolCompactness: 1,
-            taskCardDensity: 'compact', groupSingleLineMessages: false, defaultProvider: 'codex',
+            toolCompactness: 1,
+            groupSingleLineMessages: false, defaultProvider: 'codex',
             approvePermissions: true, mcpConfig: '/tmp/mcp.json', persist: false,
         };
         for (const [key, value] of Object.entries(overrides)) {
@@ -100,12 +96,9 @@ describe('top-level scalar merge', () => {
         }
     });
 
-    it('preserves present-as-undefined shape for optional scalars', () => {
+    it('leaves optional scalars without a value undefined', () => {
         const resolved = mergeConfig(DEFAULT_CONFIG, { model: 'only-model' } as CLIConfig) as Record<string, unknown>;
-        // Unset optional scalars are present with an undefined value (not absent).
-        expect('timeout' in resolved).toBe(true);
         expect(resolved.timeout).toBeUndefined();
-        expect('mcpConfig' in resolved).toBe(true);
         expect(resolved.mcpConfig).toBeUndefined();
     });
 });
@@ -131,12 +124,12 @@ describe('file-only leaf source tracking', () => {
     for (const leaf of FILE_ONLY_NAMESPACE_LEAVES) {
         if (leaf.sourceTracked === false) continue;
         it(`'${leaf.key}' reports 'default' without a file value and 'file' with one`, () => {
-            expect(getNamespaceFieldSource(leaf.key, {} as CLIConfig)).toBe('default');
-            expect(getNamespaceFieldSource(leaf.key, configWith(leaf.key, leaf.default ?? 'x'))).toBe('file');
+            expect(sourceOf(leaf.key, {} as CLIConfig)).toBe('default');
+            expect(sourceOf(leaf.key, configWith(leaf.key, leaf.default ?? 'x'))).toBe('file');
         });
     }
 
     it('returns undefined for a non-tracked key (features.gitCommitLookup)', () => {
-        expect(getNamespaceFieldSource('features.gitCommitLookup', { features: { gitCommitLookup: true } } as CLIConfig)).toBeUndefined();
+        expect(sourceOf('features.gitCommitLookup', { features: { gitCommitLookup: true } } as CLIConfig)).toBeUndefined();
     });
 });

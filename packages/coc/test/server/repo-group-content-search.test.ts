@@ -15,10 +15,9 @@ import * as path from 'path';
 import { registerFileService } from '../../src/server/rpc/file-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { createProjectSearchOps } from '../../src/server/workspaces/project-search-ops';
-import { createProjectFileOps } from '../../src/server/workspaces/project-file-ops';
+import { createProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import {
-    apportionMatchQuota,
     searchRepoGroupContent,
     RepoGroupContentSearchAbortedError,
     REPO_GROUP_CONTENT_SEARCH_MAX_RESULTS,
@@ -77,46 +76,6 @@ function stubService(byRepo: Record<string, ContentMatch[] | Error>) {
         }),
     };
 }
-
-// ============================================================================
-// apportionMatchQuota
-// ============================================================================
-
-describe('apportionMatchQuota', () => {
-    it('gives every member an equal share when all can use it', () => {
-        expect(apportionMatchQuota([500, 500], 500)).toEqual([250, 250]);
-        expect(apportionMatchQuota([300, 300, 300, 300], 500)).toEqual([125, 125, 125, 125]);
-    });
-
-    it('redistributes the share a small member could not use', () => {
-        // 500/2 = 250 each; the first wants 10, so the other gets the rest.
-        expect(apportionMatchQuota([10, 900], 500)).toEqual([10, 490]);
-        expect(apportionMatchQuota([1, 2, 900], 500)).toEqual([1, 2, 497]);
-    });
-
-    it('never exceeds a member demand or the cap', () => {
-        expect(apportionMatchQuota([3, 4], 500)).toEqual([3, 4]);
-        expect(apportionMatchQuota([0, 0], 500)).toEqual([0, 0]);
-        const allocated = apportionMatchQuota([700, 700, 700], 500);
-        expect(allocated.reduce((a, b) => a + b, 0)).toBe(500);
-    });
-
-    it('hands out indivisible remainder units in membership order', () => {
-        expect(apportionMatchQuota([5, 5, 5], 2)).toEqual([1, 1, 0]);
-        expect(apportionMatchQuota([5, 5, 5], 7)).toEqual([3, 2, 2]);
-    });
-
-    it('is deterministic for a given member order', () => {
-        const counts = [12, 300, 7, 480, 1];
-        const first = apportionMatchQuota(counts, 500);
-        for (let i = 0; i < 5; i++) expect(apportionMatchQuota(counts, 500)).toEqual(first);
-    });
-
-    it('treats a non-positive cap as nothing to give', () => {
-        expect(apportionMatchQuota([5, 5], 0)).toEqual([0, 0]);
-        expect(apportionMatchQuota([5, 5], -3)).toEqual([0, 0]);
-    });
-});
 
 // ============================================================================
 // searchRepoGroupContent

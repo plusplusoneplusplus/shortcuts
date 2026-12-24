@@ -7,6 +7,7 @@
 
 import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
+import { tr } from '../../../i18n';
 
 /** Chats-tab recency: newest `completedAt || startedAt || createdAt` first. */
 export function compareChatRecency(a: any, b: any): number {
@@ -20,7 +21,7 @@ export function getChatRowTitle(task: any): string {
     const promptText = visiblePromptText(task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '');
     const promptFallback = promptText && !/^Use the \S+ skill\.$/.test(promptText)
         ? (promptText.length > 50 ? promptText.substring(0, 47) + '…' : promptText)
-        : (task.type === 'chat' ? 'Chat' : (task.type || 'Task'));
+        : (task.type === 'chat' ? tr('common.chat') : (task.type || tr('chat.task')));
     return (task.customTitle as string | undefined)
         || (task.title as string | undefined)
         || (task.lastMessagePreview as string | undefined)

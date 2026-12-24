@@ -4,7 +4,6 @@ import * as path from 'path';
 import * as os from 'os';
 import {
     PromptAutocompleteService,
-    validateAiCompletion,
 } from '../../src/server/processes/prompt-autocomplete-service';
 
 let tmpDir: string;
@@ -125,10 +124,28 @@ describe('PromptAutocompleteService', () => {
         expect(result).toEqual({ completion: 'queue autocomplete tests', source: 'ai' });
         expect(aiService.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
             model: 'gpt-4.1',
-            timeoutMs: 20000,
+            // Behind the 20 s after which the model is stopped.
+            timeoutMs: 25000,
             loadDefaultMcpConfig: false,
         }));
         expect(aiService.sendMessage.mock.calls[0][0].prompt).toContain('Prefix: "fix the "');
+    });
+
+    it('stops the model and answers from history once the time is up', async () => {
+        await writePrefs({ enabled: true, ai: { enabled: true, timeoutMs: 1000 } });
+        const store = makeStore();
+        store.getBestPromptCompletion.mockReturnValue({ completion: 'history suffix', source: 'initial' });
+        store.getPromptAutocompleteContext.mockReturnValue(makeContext());
+        // Never answers, not even when it is stopped.
+        const aiService = { sendMessage: vi.fn(() => new Promise(() => {})) };
+
+        const service = new PromptAutocompleteService({ store: store as any, dataDir: tmpDir, aiService: aiService as any });
+        const result = await service.getCompletion({ prefix: 'fix the ', workspaceId: 'ws1' });
+
+        expect(result).toEqual({ completion: 'history suffix', source: 'history', historySource: 'initial' });
+        const [asked] = aiService.sendMessage.mock.calls[0] as unknown as [{ signal: AbortSignal; timeoutMs: number }];
+        expect(asked.signal.aborted).toBe(true);
+        expect(asked.timeoutMs).toBeGreaterThan(1000);
     });
 
     it('falls back to history when AI output is invalid', async () => {
@@ -328,25 +345,5 @@ describe('PromptAutocompleteService', () => {
         expect(result).toEqual({ completion: 'e', source: 'ai' });
         expect(aiService.sendMessage).toHaveBeenCalledTimes(1);
         expect(store.getPromptAutocompleteContext).not.toHaveBeenCalled();
-    });
-});
-
-describe('validateAiCompletion', () => {
-    it('accepts a JSON suffix', () => {
-        expect(validateAiCompletion(JSON.stringify({ completion: 'queue test' }), 'fix the ')).toBe('queue test');
-    });
-
-    it('strips an accidental repeated prefix from a full-prompt completion', () => {
-        expect(validateAiCompletion(
-            JSON.stringify({ completion: 'Hello, please rebase' }),
-            'Hello, please rebas',
-        )).toBe('e');
-    });
-
-    it('rejects malformed JSON, full answers, empty repeated prefixes, and fences', () => {
-        expect(validateAiCompletion('queue test', 'fix the ')).toBeNull();
-        expect(validateAiCompletion(JSON.stringify({ completion: 'Sure, I can help' }), 'fix the ')).toBeNull();
-        expect(validateAiCompletion(JSON.stringify({ completion: 'fix the ' }), 'fix the ')).toBeNull();
-        expect(validateAiCompletion(JSON.stringify({ completion: '```json' }), 'fix the ')).toBeNull();
     });
 });

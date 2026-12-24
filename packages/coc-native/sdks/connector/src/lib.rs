@@ -5,18 +5,25 @@
 #![deny(clippy::all)]
 #![cfg_attr(test, allow(dead_code))]
 
+#[cfg(feature = "napi")]
 mod action_policy;
+#[cfg(feature = "napi")]
 mod azure_cli;
-mod credentials;
-mod graph_images;
-mod graph_policy;
-mod graph_request;
-mod ic3_client;
-mod ic3_policy;
+pub mod credentials;
+pub mod graph_images;
+pub mod graph_policy;
+pub mod graph_request;
+pub mod ic3_client;
+pub mod ic3_policy;
+#[cfg(feature = "napi")]
 mod mcp_policy;
-mod notification_scheduler;
+#[cfg(feature = "napi")]
+mod native_scheduler;
+pub mod notification_scheduler;
+#[cfg(feature = "napi")]
 mod request;
-mod trouter_rules;
+pub mod trouter_rules;
+#[cfg(feature = "napi")]
 mod whatsapp_bot;
 
 /// Referenced by the host addon so the linker keeps this crate's N-API

@@ -11,21 +11,6 @@ use coc_native_core::forge_queue::{
 use napi_derive::napi;
 
 #[napi]
-pub fn forge_queue_build_follow_prompt(
-    prompt_content: Option<String>,
-    prompt_file_path: Option<String>,
-    plan_file_path: Option<String>,
-    additional_context: Option<String>,
-) -> String {
-    forge_queue::build_follow_prompt_text(
-        prompt_content.as_deref(),
-        prompt_file_path.as_deref(),
-        plan_file_path.as_deref(),
-        additional_context.as_deref(),
-    )
-}
-
-#[napi]
 pub fn forge_queue_is_valid_pause_hours(value: f64) -> bool {
     forge_queue::is_valid_pause_duration_hours(value)
 }
@@ -33,6 +18,30 @@ pub fn forge_queue_is_valid_pause_hours(value: f64) -> bool {
 #[napi]
 pub fn forge_queue_is_valid_task_delay(value: f64) -> bool {
     forge_queue::is_valid_task_delay_minutes(value)
+}
+
+/// A timed freeze's deadline, or the `RangeError` message for its hours.
+#[napi(object)]
+pub struct QueueFreezeUntil {
+    pub until: Option<f64>,
+    pub error: Option<String>,
+}
+
+/// `hours` is `undefined` for an indefinite freeze; the wrapper passes any
+/// other value that is not a number as `NaN`.
+#[napi]
+pub fn forge_queue_freeze_until(hours: Option<f64>, now: f64) -> QueueFreezeUntil {
+    match forge_queue::freeze_until(hours, now) {
+        Ok(until) => QueueFreezeUntil { until, error: None },
+        Err(error) => QueueFreezeUntil { until: None, error: Some(error) },
+    }
+}
+
+/// The `RangeError` message for a cooldown setting, if it is invalid;
+/// `minutes` is `null` for off, `NaN` for any value that is not a number.
+#[napi]
+pub fn forge_queue_task_delay_error(minutes: Option<f64>) -> Option<String> {
+    forge_queue::check_task_delay_minutes(minutes).err()
 }
 
 #[napi]

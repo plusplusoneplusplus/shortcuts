@@ -21,6 +21,7 @@ import { RestartResumeBanner } from '../RestartResumeBanner';
 import { RestartWithProviderButton } from '../RestartWithProviderButton';
 import { UsageLimitRetryBanner } from '../UsageLimitRetryBanner';
 import type { useSendMessage } from './useSendMessage';
+import { tr } from '../../../../i18n';
 
 export interface ChatRestartOptions {
     client: CocClient;
@@ -79,7 +80,7 @@ export function useChatRestart({
                 openChatProcess(toQueueProcessId(String(newId)));
             }
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Failed to retry task.'));
+            setError(getSpaCocClientErrorMessage(err, tr('chat.failedToRetryTask')));
         } finally {
             setRetryingTask(false);
         }
@@ -92,6 +93,7 @@ export function useChatRestart({
         <RestartWithProviderButton
             currentProvider={conversationProvider}
             error={plainChatFailure(processDetails?.error) ?? null}
+            restartWithAuto={conversationProvider === 'copilot' && typeof processDetails?.unavailableModel === 'string'}
             laterMessageCount={laterUserMessageCount}
             baseUrl={owningServerBaseUrl}
             quotaTarget={owningServerBaseUrl ?? workspaceId}
@@ -159,7 +161,7 @@ export function useChatRestart({
                     onClick={() => openChatProcess(restartedFrom)}
                     data-testid="restarted-from-link"
                 >
-                    ← Restarted from previous chat
+                    {tr('chat.restartedFromPreviousChat')}
                 </button>
             )}
             {restartedAs?.processId && (
@@ -170,8 +172,8 @@ export function useChatRestart({
                     data-testid="restarted-as-link"
                 >
                     {isConcreteChatProvider(restartedAs.provider)
-                        ? `Restarted on ${getProviderLabel(restartedAs.provider)} →`
-                        : 'Restarted in a new chat →'}
+                        ? tr('chat.restartedOnProvider', { provider: getProviderLabel(restartedAs.provider) })
+                        : tr('chat.restartedInANewChat')}
                 </button>
             )}
         </div>
@@ -183,8 +185,8 @@ export function useChatRestart({
         <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] p-3">
             <div className="text-[#848484] text-sm text-center">
                 {effectiveStatus === 'failed'
-                    ? 'This task failed before a chat session was created.'
-                    : 'Follow-up chat is not available for this process type.'}
+                    ? tr('chat.thisTaskFailedBeforeAChat')
+                    : tr('chat.followUpChatIsNotAvailable')}
             </div>
             {effectiveStatus === 'failed' && (
                 <div className="mt-2 flex justify-center">

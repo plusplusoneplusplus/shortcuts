@@ -3,6 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { resolveMaxWorkers } from './vitest.workers';
 
+// Local-time formatting tests assert fixed strings; zone-specific tests set TZ themselves.
+process.env.TZ = 'UTC';
+
 // Array form (not an object) because one entry has to be a RegExp: tests
 // module-mock MonacoFileEditor through its old home,
 // `features/repo-detail/explorer/MonacoFileEditor`, using relative specifiers.
@@ -21,8 +24,9 @@ const resolveAlias = [
     { find: 'open-color', replacement: path.resolve(__dirname, '../../node_modules/open-color/open-color.js') },
     { find: '@plusplusoneplusplus/coc/agents/testing', replacement: path.resolve(__dirname, '../coc/src/agents/testing/index.ts') },
     { find: /^@plusplusoneplusplus\/coc\/agents$/, replacement: path.resolve(__dirname, '../coc/src/agents/index.ts') },
+    { find: '@plusplusoneplusplus/coc-api/mock', replacement: path.resolve(__dirname, '../coc-api/src/mock/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
-    { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
+    { find: '@plusplusoneplusplus/tiptap-kit/mermaid', replacement: path.resolve(__dirname, 'src/shared/mermaidLoader.ts') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },
 ];

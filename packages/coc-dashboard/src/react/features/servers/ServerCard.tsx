@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import { Card } from '../../ui';
 import { getServerEndpoint, type RemoteServer } from '../../utils/serverRegistry';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 type CardServer = RemoteServer | { id: 'local'; label: string; url: string };
 
 export interface ServerCardHealth {
     server: CardServer;
-    status: 'checking' | 'online' | 'offline';
+    status: 'checking' | 'online' | 'offline' | 'idle' | 'connecting';
     version?: string;
     serverName?: string;
     uptime?: number;
@@ -64,9 +66,9 @@ export function formatUptime(seconds: number): string {
 
 export function timeAgo(ts: number, now: number = Date.now()): string {
     const diff = Math.max(0, Math.floor((now - ts) / 1000));
-    if (diff < 60) { return `${diff}s ago`; }
-    if (diff < 3600) { return `${Math.floor(diff / 60)}m ago`; }
-    return `${Math.floor(diff / 3600)}h ago`;
+    if (diff < 60) { return tr('servers.diffSAgo', { diff }); }
+    if (diff < 3600) { return tr('servers.diffMAgo', { diff: Math.floor(diff / 60) }); }
+    return tr('servers.diffHAgo', { diff: Math.floor(diff / 3600) });
 }
 
 export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, reconnecting, onRestart, restarting }: ServerCardProps) {
@@ -116,7 +118,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                             data-testid="server-card-menu-btn"
                             className="p-1 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.06] text-[#848484] dark:text-[#999]"
                             onClick={() => setMenuOpen(o => !o)}
-                            aria-label="Server options"
+                            aria-label={tr('servers.serverOptions')}
                         >
                             ⋮
                         </button>
@@ -131,7 +133,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
                                     onClick={() => { setMenuOpen(false); onEdit?.(health.server.id); }}
                                 >
-                                    Edit server
+                                    {tr('servers.editServer2')}
                                 </button>
                                 <button
                                     type="button"
@@ -139,7 +141,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
                                     onClick={handleCopyUrl}
                                 >
-                                    Copy URL
+                                    {tr('servers.copyUrl')}
                                 </button>
                                 {health.publicUrl && (
                                     <button
@@ -148,7 +150,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                         className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
                                         onClick={handleCopyPublicUrl}
                                     >
-                                        Copy public URL
+                                        {tr('servers.copyPublicUrl')}
                                     </button>
                                 )}
                                 {isRemoteServer(health.server) && (health.server.kind === 'devtunnel' || health.server.kind === 'ssh') && onReconnect && (
@@ -159,7 +161,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                         disabled={reconnecting}
                                         onClick={() => { setMenuOpen(false); void onReconnect(health.server.id); }}
                                     >
-                                        {reconnecting ? 'Reconnecting…' : 'Reconnect'}
+                                        {reconnecting ? tr('servers.reconnecting') : tr('servers.reconnect')}
                                     </button>
                                 )}
                                 {isRemoteServer(health.server) && onRestart && (
@@ -168,10 +170,10 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                         data-testid="server-card-menu-restart"
                                         className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc] disabled:opacity-40 disabled:cursor-not-allowed"
                                         disabled={health.status !== 'online' || restarting}
-                                        title={health.status !== 'online' ? 'Restart is available only when the server is online' : undefined}
+                                        title={health.status !== 'online' ? tr('servers.restartIsAvailableOnlyWhenThe') : undefined}
                                         onClick={() => { setMenuOpen(false); void onRestart(health.server.id); }}
                                     >
-                                        {restarting ? 'Restarting…' : 'Restart'}
+                                        {restarting ? tr('servers.restarting') : tr('servers.restart')}
                                     </button>
                                 )}
                                 <button
@@ -180,7 +182,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#f14c4c] dark:text-[#f48771]"
                                     onClick={() => { setMenuOpen(false); void onRemove?.(health.server.id); }}
                                 >
-                                    Remove
+                                    {tr('common.remove')}
                                 </button>
                             </div>
                         )}
@@ -191,57 +193,48 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
             <div className="px-4 py-3 flex flex-col gap-1.5 text-xs text-[#848484] dark:text-[#999] flex-1">
                 {restarting && (
                     <div className="text-[#e5a92b] font-medium" data-testid="server-card-restarting">
-                        ↻ Restarting…
+                        {tr('servers.restarting2')}
                     </div>
                 )}
                 {health.serverName && (
                     <div className="text-[#1e1e1e] dark:text-[#cccccc] font-medium text-xs truncate" data-testid="server-card-hostname">
-                        CoC @ {health.serverName}
+                        {tr('servers.coCServerName', { serverName: health.serverName })}
                     </div>
                 )}
                 {isRemoteServer(health.server) && health.server.kind === 'url' && (
                     <div className="truncate" data-testid="server-card-url">
-                        URL: {health.server.url}
+                        {tr('servers.urlUrl', { url: health.server.url })}
                     </div>
                 )}
                 {isRemoteServer(health.server) && health.server.kind === 'devtunnel' && (
                     <>
                         <div className="truncate" data-testid="server-card-tunnel-id">
-                            Tunnel: {health.server.tunnelId}
+                            {tr('servers.tunnelTunnelId', { tunnelId: health.server.tunnelId })}
                         </div>
                         {health.publicUrl && (
-                            <div className="truncate" data-testid="server-card-public-url">
-                                Public:{' '}
-                                <a
-                                    href={health.publicUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
-                                >
-                                    {health.publicUrl}
-                                </a>
+                            <div className="truncate" data-testid="server-card-public-url"><Tr k="servers.publicPublicUrl" vars={{ publicUrl: health.publicUrl }} tags={{ link: <a href={health.publicUrl} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" /> }} />
                             </div>
                         )}
                         {health.localPort !== undefined && (
                             <div data-testid="server-card-local-port">
-                                Local: localhost:{health.localPort}
+                                {tr('servers.localLocalhostLocalPort', { localPort: health.localPort })}
                             </div>
                         )}
                         {endpoint && (
                             <div className="truncate" data-testid="server-card-effective-url">
-                                Endpoint: {endpoint}
+                                {tr('servers.endpointEndpoint', { endpoint })}
                             </div>
                         )}
                     </>
                 )}
                 {health.processCount !== undefined && (
                     <div data-testid="server-card-process-count">
-                        📦 {health.processCount.toLocaleString()} {health.processCount === 1 ? 'chat' : 'chats'}
+                        📦 {health.processCount.toLocaleString()} {health.processCount === 1 ? tr('servers.chat') : tr('servers.chats')}
                     </div>
                 )}
                 {health.uptime !== undefined && (
                     <div data-testid="server-card-uptime">
-                        ⏱ up {formatUptime(health.uptime)}
+                        {tr('servers.upUptime', { uptime: formatUptime(health.uptime) })}
                     </div>
                 )}
                 {health.version && (
@@ -256,7 +249,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                 )}
                 {health.status === 'offline' && health.lastChecked !== undefined && (
                     <div className="text-[#e5a92b]" data-testid="server-card-last-seen">
-                        Last checked {timeAgo(health.lastChecked)}
+                        {tr('servers.lastCheckedLastChecked', { lastChecked: timeAgo(health.lastChecked) })}
                     </div>
                 )}
                 {health.error && (
@@ -272,7 +265,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         data-testid="server-card-current-label"
                         className="inline-block text-xs text-[#5b4bdb] dark:text-[#8577f5] font-medium"
                     >
-                        Current — You're here
+                        {tr('servers.currentYoureHere')}
                     </span>
                 ) : endpoint ? (
                     <a
@@ -282,14 +275,14 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         data-testid="server-card-open-link"
                         className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline font-medium"
                     >
-                        Open Dashboard →
+                        {tr('servers.openDashboard')}
                     </a>
                 ) : (
                     <span
                         data-testid="server-card-open-unavailable"
                         className="text-xs text-[#848484] dark:text-[#999] font-medium"
                     >
-                        Endpoint unavailable
+                        {tr('servers.endpointUnavailable')}
                     </span>
                 )}
             </div>

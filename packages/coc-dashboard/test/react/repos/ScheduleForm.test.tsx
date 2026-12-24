@@ -18,6 +18,7 @@ const { mockSchedulesClient, mockRemoteSchedulesClient, mockModelsClient, mockAg
         disable: vi.fn(),
         move: vi.fn(),
         refine: vi.fn(),
+        checkCron: vi.fn(),
     },
     mockRemoteSchedulesClient: {
         update: vi.fn(),
@@ -78,6 +79,9 @@ beforeEach(() => {
     mockSchedulesClient.update.mockResolvedValue({});
     mockSchedulesClient.disable.mockResolvedValue({});
     mockSchedulesClient.move.mockResolvedValue({ schedule: { id: 'repo:new-sched-1', source: 'repo' } });
+    mockSchedulesClient.checkCron.mockImplementation(async (expr: string) => expr === '0 25 * * *'
+        ? { error: 'Hour must be 0 to 23', text: '', nextRun: null, timeZone: '' }
+        : { error: '', text: 'Every day at 09:00', nextRun: '2030-01-02T09:00:00Z', timeZone: '' });
     mockSchedulesClient.refine.mockResolvedValue({ refined: 'Review all open PRs and report blockers.' });
     mockRemoteSchedulesClient.update.mockResolvedValue({});
     mockModelsClient.list.mockResolvedValue([]);
@@ -143,24 +147,9 @@ describe('ScheduleForm — default rendering', () => {
         expect(payload.provider).toBeUndefined();
         expect(payload.outputFolder).toBeUndefined();
     });
-
-    it('shows the local-only notice bar', async () => {
-        await renderPromptForm();
-
-        expect(screen.getByTestId('local-notice').textContent).toContain('Local schedules only run');
-    });
 });
 
 describe('ScheduleForm — schedule presets', () => {
-    it('shows time picker for Daily', async () => {
-        const user = userEvent.setup();
-        await renderPromptForm();
-
-        await user.click(screen.getByTestId('prompt-preset-daily'));
-        expect(screen.getByTestId('prompt-time-picker')).toBeTruthy();
-        expect(screen.queryByTestId('prompt-day-picker')).toBeNull();
-    });
-
     it('shows time picker for Weekdays', async () => {
         const user = userEvent.setup();
         await renderPromptForm();
@@ -204,6 +193,23 @@ describe('ScheduleForm — schedule presets', () => {
 
         await user.click(screen.getByTestId('prompt-preset-custom'));
         expect(screen.getByTestId('prompt-custom-schedule')).toBeTruthy();
+    });
+
+    it('keeps Create off for a wrong custom cron and says why', async () => {
+        const user = userEvent.setup();
+        await renderPromptForm();
+        await user.type(screen.getByTestId('prompt-name-input'), 'Bad');
+        await user.type(screen.getByTestId('prompt-instructions-input'), 'Do it');
+        await user.click(screen.getByTestId('prompt-preset-custom'));
+        const input = screen.getByPlaceholderText('0 9 * * *');
+        await user.clear(input);
+        await user.type(input, '0 25 * * *');
+        expect((await screen.findByTestId('cron-error')).textContent).toBe('Hour must be 0 to 23');
+        expect((screen.getByTestId('prompt-submit-btn') as HTMLButtonElement).disabled).toBe(true);
+        await user.clear(input);
+        await user.type(input, '0 9 * * MON');
+        await waitFor(() => expect((screen.getByTestId('prompt-submit-btn') as HTMLButtonElement).disabled).toBe(false));
+        expect(screen.getByTestId('cron-next-run')).toBeTruthy();
     });
 
     it('updates summary text on preset change', async () => {
@@ -445,6 +451,38 @@ describe('ScheduleForm — edit mode', () => {
             target: 'Do work',
         }));
         expect(mockSchedulesClient.create).not.toHaveBeenCalled();
+    });
+
+    it('lets a saved expression the check refuses be renamed while it is unchanged, and blocks it once changed', async () => {
+        const user = userEvent.setup();
+        mockSchedulesClient.checkCron.mockResolvedValue({ error: 'A step needs a range', text: '', nextRun: null, timeZone: '' });
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-old',
+            initialValues: { name: 'Old', target: 'Do work', cron: '0/15 * * * *' },
+        });
+        const name = screen.getByTestId('prompt-name-input');
+        await user.clear(name);
+        await user.type(name, 'Renamed');
+        const save = screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
+        expect(save.disabled).toBe(false);
+        await user.click(save);
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockSchedulesClient.update).toHaveBeenCalledWith('ws-test', 'sched-old', expect.objectContaining({ name: 'Renamed', cron: '0/15 * * * *' }));
+    });
+
+    it('blocks saving a changed expression the check refuses', async () => {
+        const user = userEvent.setup();
+        mockSchedulesClient.checkCron.mockResolvedValue({ error: 'A step needs a range', text: '', nextRun: null, timeZone: '' });
+        await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-old',
+            initialValues: { name: 'Old', target: 'Do work', cron: '0/15 * * * *' },
+        });
+        const input = screen.getByPlaceholderText('0 9 * * *');
+        await user.type(input, ' ');
+        await user.type(input, '0');
+        await waitFor(() => expect((screen.getByRole('button', { name: /save/i }) as HTMLButtonElement).disabled).toBe(true));
     });
 
     it('keeps unsaved edits and reports an error when the server rejects an update', async () => {

@@ -12,11 +12,13 @@ use super::sql::{
     text_column,
 };
 use super::tool_output;
+use crate::shared_runtime::RESIDUAL_PREFIX;
 use crate::sqlite::process_reads::{
     where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
 };
-use crate::sqlite::{Database, Error, Result, Row, Value};
+use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
 use coc_api_core::chat_status::{self, Status};
+use std::time::{Duration, Instant};
 
 /// Columns `insert_process` writes, in the TypeScript statement's order.
 pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
@@ -216,6 +218,17 @@ pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
 }
 
+/// A chat's status and its metadata's JSON text.
+pub fn get_status_and_metadata(database: &Database, id: &str) -> Result<Option<(String, String)>> {
+    let row = database
+        .prepare("SELECT status, metadata FROM processes WHERE id = ?")
+        .get(&positional(vec![text(id)]))?;
+    Ok(row.map(|row| {
+        let column = |name| text_column(&row, name).unwrap_or_default().to_owned();
+        (column("status"), column("metadata"))
+    }))
+}
+
 /// Every turn of a process, soft-deleted ones included.
 pub fn get_turn_rows(database: &Database, process_id: &str) -> Result<Vec<Row>> {
     let rows = database.prepare(TURNS_BY_PROCESS).all(&positional(vec![text(process_id)]))?;
@@ -368,10 +381,49 @@ pub fn get_process_ids(database: &Database, filter: &ProcessFilter) -> Result<Ve
     Ok(rows.iter().filter_map(|row| text_column(row, "id")).map(str::to_owned).collect())
 }
 
-/// Delete matching processes (turns cascade); returns the number deleted.
+/// How long one [`clear_processes`] call goes on taking chats.
+const CLEAR_FOR: Duration = Duration::from_millis(100);
+
+/// Delete some of the matching processes (turns cascade) in one transaction;
+/// returns the number deleted, 0 when none is left. Call it until then: many
+/// chats take many seconds, longer than another process's write waits.
 pub fn clear_processes(database: &Database, filter: &ProcessFilter) -> Result<u64> {
+    clear_processes_batch(database, filter, false).map(|(count, _)| count)
+}
+
+/// Delete a batch and return the ids of the processes actually removed.
+pub fn clear_processes_with_ids(
+    database: &Database,
+    filter: &ProcessFilter,
+) -> Result<Vec<String>> {
+    clear_processes_batch(database, filter, true).map(|(_, ids)| ids)
+}
+
+fn clear_processes_batch(
+    database: &Database,
+    filter: &ProcessFilter,
+    include_ids: bool,
+) -> Result<(u64, Vec<String>)> {
     let (sql, values) = where_clause(filter, false);
-    Ok(database.prepare(format!("DELETE FROM processes {sql}")).run(&positional(values))?.changes)
+    database.transaction(|| {
+        let started = Instant::now();
+        let rows = database
+            .prepare(format!("SELECT id FROM processes {sql} LIMIT 500"))
+            .all(&positional(values))?;
+        let mut deleted = 0;
+        let mut ids = Vec::new();
+        for id in rows.iter().filter_map(|row| text_column(row, "id")) {
+            let count = delete_process(database, id)?;
+            deleted += count;
+            if count > 0 && include_ids {
+                ids.push(id.to_owned());
+            }
+            if started.elapsed() >= CLEAR_FOR {
+                break;
+            }
+        }
+        Ok((deleted, ids))
+    })
 }
 
 /// Delete one process (turns cascade); returns the number deleted.
@@ -439,6 +491,16 @@ pub fn update_process(
     Ok(database.prepare(sql).run(&positional(values))?.changes)
 }
 
+/// Take the "still running" status line off every chat that isn't running: the
+/// commands it names ended with the process that watched them. Returns the
+/// number of chats changed.
+pub fn clear_residual_statuses(database: &Database) -> Result<u64> {
+    let sql = "UPDATE processes SET metadata = json_remove(metadata, '$.liveStatus') \
+         WHERE status NOT IN ('running', 'cancelling') AND CASE WHEN json_valid(metadata) \
+         THEN instr(json_extract(metadata, '$.liveStatus.text'), ?) = 1 END";
+    Ok(database.prepare(sql).run(&positional(vec![text(RESIDUAL_PREFIX)]))?.changes)
+}
+
 /// Apply the Verus-proved status write rule (`coc_api_core::chat_status`):
 /// "cancelling" is never written over a finished chat, so a Stop that races
 /// the turn finishing cannot leave a finished chat showing as working. Returns
@@ -469,6 +531,40 @@ fn guard_status_write(
         return Ok(None);
     }
     Ok(Some(assignments.iter().filter(|(column, _)| column != "status").cloned().collect()))
+}
+
+fn chat_ids(database: &Database, condition: &str) -> Result<Vec<String>> {
+    let sql = format!("SELECT id FROM processes WHERE {condition}");
+    let rows = database.prepare(sql).all(&Parameters::None)?;
+    Ok(rows.iter().filter_map(|row| text_column(row, "id")).map(str::to_owned).collect())
+}
+
+/// The chats marked as running or stopping.
+pub fn chats_marked_running(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "status IN ('running', 'cancelling')")
+}
+
+/// The chats whose person answered a question that no turn took yet.
+pub fn chats_with_stored_answer(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "json_extract(metadata, '$.__pendingAskUserAnswer') IS NOT NULL")
+}
+
+/// The finished chats with a plan to continue after a restart.
+pub fn chats_with_restart_plan(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "status IN ('completed', 'cancelled') \
+         AND json_extract(metadata, '$.restartResume') IS NOT NULL",
+    )
+}
+
+/// The chats with a status line that are not running.
+pub fn idle_chats_with_status_line(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "status NOT IN ('running', 'cancelling') \
+         AND json_extract(metadata, '$.liveStatus.text') IS NOT NULL",
+    )
 }
 
 /// Set or clear `pinned_at`.
@@ -659,6 +755,24 @@ pub fn update_user_turn_field(
         .prepare(sql)
         .run(&positional(vec![text(value), text(process_id), Value::Integer(turn_index)]))?
         .changes)
+}
+
+/// [`update_user_turn_field`] on the last user turn.
+pub fn update_last_user_turn_field(
+    database: &Database,
+    process_id: &str,
+    field: &str,
+    value: &str,
+) -> Result<u64> {
+    if !USER_TURN_FIELDS.contains(&field) {
+        return Err(Error::InvalidArgument(format!("turn column `{field}` cannot be updated")));
+    }
+    let sql = format!(
+        "UPDATE conversation_turns SET {field} = ?1 WHERE process_id = ?2 AND turn_index =
+         (SELECT MAX(turn_index) FROM conversation_turns WHERE process_id = ?2 AND role = 'user')"
+    );
+    let params = positional(vec![text(value), text(process_id)]);
+    Ok(database.prepare(sql).run(&params)?.changes)
 }
 
 /// Copy a process's visible turns (through `up_to_turn_index`) to another

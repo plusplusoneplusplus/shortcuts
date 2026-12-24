@@ -1,7 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ChatService, ProjectService, ServerService, startMockCocServer, type MockCocServer } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../../src/react/api/rpc';
-import { batchReadsSupported, resetBatchReadsSupport, setBatchReadsSupported } from '../../../src/react/api/rpcReadBatch';
+import { batchReadsSupported, batchRpcReads, resetBatchReadsSupport, setBatchReadsSupported } from '../../../src/react/api/rpcReadBatch';
 
 describe('RPC reads batched into ServerService.BatchReads', () => {
     let server: MockCocServer;
@@ -29,8 +29,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
 
         // A server the page called GetServer on is learned from that answer, with no extra probe.
         await srv.getServer({});
-        await new Promise(resolve => setTimeout(resolve, 10));
-        expect(batchReadsSupported(server.url)).toBe(true);
+        await vi.waitFor(() => expect(batchReadsSupported(server.url)).toBe(true));
         expect(methods).toEqual(['coc.v1.ServerService/GetServer']);
 
         methods.length = 0;
@@ -55,7 +54,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
 
         // Before the server is known: separate requests, plus one GetServer to learn.
         await Promise.all([chats.listChats({ pageSize: 2 }), projects.listRepos({})]);
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await vi.waitFor(() => expect(batchReadsSupported(server.url)).toBe(true));
         expect(methods.sort()).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ProjectService/ListRepos', 'coc.v1.ServerService/GetServer']);
         expect(batchReadsSupported(server.url)).toBe(true);
 
@@ -70,7 +69,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         const { methods, fetch } = countingFetch();
         const chats = createRpcClient(ChatService, target(fetch));
         await chats.listChats({ pageSize: 1 });
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await vi.waitFor(() => expect(methods.filter(m => m.endsWith('/GetServer'))).toHaveLength(1));
         await chats.listChats({ pageSize: 1 });
         await new Promise(resolve => setTimeout(resolve, 20));
         expect(methods.filter(m => m.endsWith('/GetServer'))).toHaveLength(1);
@@ -83,6 +82,31 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         await chats.listChats({ pageSize: 1 });
         await chats.updateChat({}).catch(() => undefined);
         expect(methods).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ChatService/UpdateChat']);
+    });
+
+    it('sends slow health checks separately from quick health and other reads', async () => {
+        vi.useFakeTimers();
+        const base = 'http://isolated-health.test';
+        setBatchReadsSupported(base, true);
+        const calls: string[] = [];
+        const fetch = batchRpcReads((url, init) => {
+            const id = JSON.parse(String(init?.body)).id;
+            calls.push(`${url.slice(url.lastIndexOf('/') + 1)}:${id ?? ''}`);
+            if (id === 'slow') return new Promise(resolve => setTimeout(() => resolve(new Response('slow')), 10_000));
+            return Promise.resolve(new Response('fast'));
+        });
+        const init = (id: string): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+        try {
+            const slow = fetch(`${base}/rpc/coc.v1.ServerService/GetRemoteServer`, init('slow'));
+            const fast = fetch(`${base}/rpc/coc.v1.ServerService/GetRemoteServer`, init('fast'));
+            const other = fetch(`${base}/rpc/coc.v1.SettingService/GetSettings`, init('settings'));
+            expect(await (await fast).text()).toBe('fast');
+            await vi.advanceTimersByTimeAsync(4);
+            expect(await (await other).text()).toBe('fast');
+            expect(calls).toEqual(['GetRemoteServer:slow', 'GetRemoteServer:fast', 'GetSettings:settings']);
+            await vi.advanceTimersByTimeAsync(9_996);
+            expect(await (await slow).text()).toBe('slow');
+        } finally { vi.useRealTimers(); }
     });
 
     it('falls back to separate requests and stops batching when the server refuses the batch', async () => {
@@ -203,7 +227,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
             };
             const readAll = async (fetch: ReturnType<typeof fetchFor>) => {
                 await createRpcClient(ServerService, target(fetch)).getServer({});
-                await new Promise(resolve => setTimeout(resolve, 10));
+                await vi.waitFor(() => expect(batchReadsSupported(server.url)).toBe(true));
                 const chats = createRpcClient(ChatService, target(fetch));
                 const projects = createRpcClient(ProjectService, target(fetch));
                 return Promise.all([chats.listChats({ pageSize: 100, includeDetail: true }), projects.listRepos({})]);

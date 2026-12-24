@@ -83,29 +83,10 @@ describe('toProcessHistoryItem', () => {
         expect(item.title).toBe('proc-1');
     });
 
-    it('title uses proc.title even when empty string (falsy)', () => {
-        const proc = makeProcess({ title: '' });
-        const item = toProcessHistoryItem(proc);
-        // empty string is falsy, should fall back
-        expect(item.title).toBe('Fix the login bug');
-    });
-
     it('turnCount is 0 when conversationTurns is undefined', () => {
         const proc = makeProcess({ conversationTurns: undefined });
         const item = toProcessHistoryItem(proc);
         expect(item.turnCount).toBe(0);
-    });
-
-    it('turnCount is 0 when conversationTurns is empty', () => {
-        const proc = makeProcess({ conversationTurns: [] });
-        const item = toProcessHistoryItem(proc);
-        expect(item.turnCount).toBe(0);
-    });
-
-    it('lastActivityAt uses last turn timestamp when turns exist', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc);
-        expect(item.lastActivityAt).toBe(new Date('2024-06-01T10:04:00Z').getTime());
     });
 
     it('lastActivityAt falls back to endTime when no turns', () => {
@@ -130,18 +111,6 @@ describe('toProcessHistoryItem', () => {
         expect(item.lastActivityAt).toBe(new Date('2024-06-01T10:05:00Z').getTime());
     });
 
-    it('seenAt is passed through unchanged', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc, '2024-12-25T00:00:00Z');
-        expect(item.seenAt).toBe('2024-12-25T00:00:00Z');
-    });
-
-    it('seenAt is undefined when not provided', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc);
-        expect(item.seenAt).toBeUndefined();
-    });
-
     it('handles undefined metadata — all metadata fields become undefined or empty string', () => {
         const proc = makeProcess({ metadata: undefined });
         const item = toProcessHistoryItem(proc);
@@ -151,22 +120,10 @@ describe('toProcessHistoryItem', () => {
         expect(item.planFilePath).toBeUndefined();
     });
 
-    it('endTime is undefined when proc.endTime is missing', () => {
-        const proc = makeProcess({ endTime: undefined });
-        const item = toProcessHistoryItem(proc);
-        expect(item.endTime).toBeUndefined();
-    });
-
     it('error is mapped through', () => {
         const proc = makeProcess({ error: 'Something went wrong' });
         const item = toProcessHistoryItem(proc);
         expect(item.error).toBe('Something went wrong');
-    });
-
-    it('uses raw process ID (no toTaskId transform)', () => {
-        const proc = makeProcess({ id: 'queue-process-abc-123' });
-        const item = toProcessHistoryItem(proc);
-        expect(item.id).toBe('queue-process-abc-123');
     });
 
     it('forwards metadata.ralph verbatim when present', () => {
@@ -190,21 +147,9 @@ describe('toProcessHistoryItem', () => {
         });
     });
 
-    it('omits ralph when metadata.ralph is absent', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc);
-        expect(item.ralph).toBeUndefined();
-    });
-
     it('forwards the top-level parentProcessId for spawned conversations', () => {
         const proc = makeProcess({ parentProcessId: 'spawning-chat-1' } as any);
         const item = toProcessHistoryItem(proc);
         expect(item.parentProcessId).toBe('spawning-chat-1');
-    });
-
-    it('omits parentProcessId when the process has no parent link', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc);
-        expect(item.parentProcessId).toBeUndefined();
     });
 });

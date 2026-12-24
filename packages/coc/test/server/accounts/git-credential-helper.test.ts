@@ -1,13 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
+import { ServerChangeFeed } from '../../../src/server/rpc/change-feed';
 import { resetAccountsServicesForTests } from '../../../src/server/accounts/accounts-service';
 import {
-    agentGitConfigEnv,
     applyAgentGitCredentials,
     credentialForRequest,
-    parseCredentialRequest,
+    keepGitRootsCurrent,
     resetAgentGitCredentialsForTests,
     startAgentGitCredentials,
     runGitCredentialHelper,
@@ -79,15 +81,15 @@ describe('git credential helper for agents', () => {
     });
 
     it('builds helper config entries after any GIT_CONFIG entries already in the environment', () => {
-        const env = agentGitConfigEnv(['github.com', 'github.com'], { node: '/n/node', cli: "/c/it's/index.js", dataDir: '/d' }, { GIT_CONFIG_COUNT: '2' });
+        const env = gitCredentialHelperEnv(['github.com', 'github.com'], { node: '/n/node', cli: "/c/it's/index.js", dataDir: '/d' }, '2');
         expect(env).toEqual({
             GIT_CONFIG_KEY_2: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_2: '',
             GIT_CONFIG_KEY_3: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_3: "!'/n/node' '/c/it'\\''s/index.js' git-credential --data-dir '/d'",
             GIT_CONFIG_KEY_4: 'credential.https://github.com.useHttpPath', GIT_CONFIG_VALUE_4: 'true',
             GIT_CONFIG_COUNT: '5',
         });
-        expect(agentGitConfigEnv([], { node: 'n', cli: 'c', dataDir: 'd' }, {})).toEqual({});
-        expect(agentGitConfigEnv(['github.com'], { node: 'n', cli: 'c', dataDir: 'd', electron: true }, {}).GIT_CONFIG_VALUE_1).toMatch(/^!ELECTRON_RUN_AS_NODE=1 'n'/);
+        expect(gitCredentialHelperEnv([], { node: 'n', cli: 'c', dataDir: 'd' }, undefined)).toEqual({});
+        expect(gitCredentialHelperEnv(['github.com'], { node: 'n', cli: 'c', dataDir: 'd', electron: true }, undefined).GIT_CONFIG_VALUE_1).toMatch(/^!ELECTRON_RUN_AS_NODE=1 'n'/);
     });
 
     it('applies to the environment for connected GitHub hosts and removes its entries again', async () => {
@@ -108,10 +110,85 @@ describe('git credential helper for agents', () => {
         await applyAgentGitCredentials(dataDir, path.join(dataDir, 'missing.js'), env);
         expect(env.GIT_CONFIG_COUNT).toBe('1');
     });
+
+    it('names coc-server when it has the command line, also where its binary is missing', async () => {
+        const cli = path.join(dataDir, 'index.js');
+        fs.writeFileSync(cli, '');
+        writeAccounts({ accounts: [gh('me')], defaults: { 'github.com': 'me' } }, {});
+        const helper = async (binary: string) => {
+            resetAgentGitCredentialsForTests();
+            const env: NodeJS.ProcessEnv = { COC_SERVER_BIN: binary };
+            await applyAgentGitCredentials(dataDir, cli, env, true);
+            return env.GIT_CONFIG_VALUE_1;
+        };
+        expect(await helper(cli)).toBe(`!'${cli}' coc -- git-credential --data-dir '${dataDir}'`);
+        expect(await helper(path.join(dataDir, 'missing'))).toBe(`!'coc-server' coc -- git-credential --data-dir '${dataDir}'`);
+    });
+
+    it('keeps Git off the machine\'s credentials while the accounts file is damaged', async () => {
+        const cli = path.join(dataDir, 'index.js');
+        fs.writeFileSync(cli, '');
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{');
+        const env: NodeJS.ProcessEnv = {};
+        await expect(applyAgentGitCredentials(dataDir, cli, env)).rejects.toThrow(/damaged/);
+        expect(env).toMatchObject({ GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '', GIT_CONFIG_KEY_1: 'credential.helper' });
+        // Git asks only coc, also where the machine has a helper for one host.
+        const machine = path.join(dataDir, 'machine.gitconfig');
+        fs.writeFileSync(machine, '[credential]\n\thelper = "!echo password=machine;:"\n[credential "https://git.example.test"]\n\thelper = "!echo password=machine;:"\n');
+        const fill = (extra: NodeJS.ProcessEnv) => spawnSync('git', ['credential', 'fill'], {
+            cwd: dataDir, encoding: 'utf8', input: 'protocol=https\nhost=git.example.test\nusername=me\n\n',
+            env: { ...process.env, GIT_CONFIG_GLOBAL: machine, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', ...extra },
+        });
+        expect(fill({}).stdout).toContain('password=machine');
+        const refused = fill(env);
+        expect(refused.status).not.toBe(0);
+        expect(refused.stdout).toBe('');
+
+        await expect(credentialForRequest(dataDir, { protocol: 'https', host: 'github.com', path: 'a/b' }, '/x', { topLevel: async () => undefined })).rejects.toThrow(/damaged/);
+        writeAccounts({}, {});
+        await applyAgentGitCredentials(dataDir, cli, env);
+        expect(env).toEqual({});
+    });
+
+    it('starts with a damaged accounts file and reports it', async () => {
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{');
+        const errors: unknown[] = [];
+        const dispose = await startAgentGitCredentials(dataDir, store, error => { errors.push(error); });
+        dispose();
+        expect(errors.map(String).join()).toContain('damaged');
+        expect(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8')).toBe('{');
+    });
+
     it('writes nothing into the data dir at startup without a connected GitHub account', async () => {
         const dispose = await startAgentGitCredentials(dataDir, store);
         dispose();
         expect(fs.readdirSync(dataDir)).toEqual([]);
+    });
+
+    it('knows a repo added after the start, once a GitHub account is connected', async () => {
+        const known: object[] = [workspaces[0]];
+        const feed = new ServerChangeFeed();
+        const roots = path.join(dataDir, 'accounts-git-roots.json');
+        const read = () => (JSON.parse(fs.readFileSync(roots, 'utf8')) as Array<{ repoId: string }>).map(entry => entry.repoId);
+        const getWorkspaces = vi.fn(async () => known as never);
+        const stop = keepGitRootsCurrent(dataDir, { getWorkspaces }, feed);
+        feed.notify('repos');
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(fs.readdirSync(dataDir)).toEqual([]);
+
+        writeAccounts({ accounts: [gh('me')], defaults: { 'github.com': 'me' } }, {});
+        feed.notify('chats');
+        expect(getWorkspaces).not.toHaveBeenCalled();
+        known.push({ id: 'ws-new', name: 'new', rootPath: `${root}-new`, remoteUrl: 'https://github.com/acme/new.git' });
+        // Many signals at once.
+        for (let i = 0; i < 20; i++) feed.notify('repos');
+        await vi.waitFor(() => expect(read()).toEqual(['ws-app', 'ws-new']));
+
+        stop();
+        known.pop();
+        feed.notify('repos');
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(read()).toEqual(['ws-app', 'ws-new']);
     });
 
     it('writes the roots map at startup when a GitHub account is connected', async () => {

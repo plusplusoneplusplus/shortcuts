@@ -8,7 +8,8 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceOriginId } from './origin-scope';
 import { APIError } from '../errors';
-import { PullRequestChatBindingStore } from '../processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
+import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';
 import { PullRequestRouteError } from './pr-routes';
 
@@ -41,7 +42,7 @@ export function createPrChatBindings(store: ProcessStore): PrChatBindings {
         async list(originId, filter = {}) {
             const legacy = await legacyScopeIds(store, originId);
             const all = filter.chatId
-                ? bindings.listByTaskId(originId, filter.chatId, legacy)
+                ? bindings.listByTaskId(originId, bareTaskIdForProcess(filter.chatId), legacy)
                 : bindings.list(originId, legacy);
             if (!filter.prId) {return all;}
             const one = all[filter.prId];
@@ -49,8 +50,10 @@ export function createPrChatBindings(store: ProcessStore): PrChatBindings {
         },
         async set(originId, prId, chatId) {
             const legacy = await legacyScopeIds(store, originId);
+            // Callers may pass the `queue_…` id CreateChat answers; bindings
+            // hold the bare task id, which the PR watch owner check compares.
             if (chatId) {
-                bindings.bind(originId, prId, chatId, legacy);
+                bindings.bind(originId, prId, bareTaskIdForProcess(chatId), legacy);
             } else {
                 bindings.unbind(originId, prId, legacy);
             }

@@ -28,9 +28,11 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SendMessageOptions, SystemMessageConfig } from '../../agents';
 import { approveAllPermissions, loadEffectiveMcpConfig } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { turnWrites } from '@plusplusoneplusplus/coc-native';
 import type { AgentMode, Tool } from '../../agents';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
-import type { McpOauthManager } from '../mcp-oauth';
+import type { PendingMcpOAuth } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignIns } from '../mcp-oauth';
 import { buildTeamsMcpAuthHandler, isTeamsMcpServer } from '../messaging/teams-native-auth';
 
 // ============================================================================
@@ -52,7 +54,7 @@ export interface McpOAuthHandlerInput {
     /** The user message that triggered the turn, replayed after authorization. */
     originalMessage: string;
     /** Late-bound OAuth manager; `undefined` disables tracking for this turn. */
-    manager: McpOauthManager | undefined;
+    manager: PendingSignIns | undefined;
     /** Log prefix so each path keeps its existing wording. */
     logLabel: string;
 }
@@ -84,16 +86,7 @@ export function buildMcpOAuthHandler(
             LogCategory.MCP,
             `${logLabel} MCP OAuth event received: server=${event.serverName} url=${event.serverUrl} requestId=${event.requestId} hasAuthUrl=${!!event.authorizationUrl} processId=${processId} workspaceId=${workspaceId ?? '(none)'}`,
         );
-        try {
-            const entry = manager.addPending({
-                requestId: event.requestId,
-                serverName: event.serverName,
-                serverUrl: event.serverUrl,
-                authorizationUrl: event.authorizationUrl,
-                processId,
-                workspaceId,
-                originalMessage,
-            });
+        const register = (entry: PendingMcpOAuth) => {
             getLogger().debug(
                 LogCategory.MCP,
                 `${logLabel} MCP OAuth entry registered: id=${entry.id} server=${event.serverName} status=${entry.status}`,
@@ -111,12 +104,27 @@ export function buildMcpOAuthHandler(
             } catch {
                 // Non-fatal: SSE emission must not interrupt the session
             }
+        };
+        // Non-fatal: OAuth dispatch must not interrupt the session.
+        const failed = (oauthErr: unknown) => getLogger().warn(
+            LogCategory.MCP,
+            `${logLabel} Failed to register MCP OAuth entry for server=${event.serverName} requestId=${event.requestId}: ${oauthErr instanceof Error ? oauthErr.message : String(oauthErr)}`,
+        );
+        try {
+            const added = manager.addPending({
+                requestId: event.requestId,
+                serverName: event.serverName,
+                serverUrl: event.serverUrl,
+                authorizationUrl: event.authorizationUrl,
+                processId,
+                workspaceId,
+                originalMessage,
+            });
+            // coc-server answers later; the user is told once it knows the sign-in.
+            if (added instanceof Promise) {added.then(register).catch(failed);}
+            else {register(added);}
         } catch (oauthErr) {
-            // Non-fatal: OAuth dispatch must not interrupt the session.
-            getLogger().warn(
-                LogCategory.MCP,
-                `${logLabel} Failed to register MCP OAuth entry for server=${event.serverName} requestId=${event.requestId}: ${oauthErr instanceof Error ? oauthErr.message : String(oauthErr)}`,
-            );
+            failed(oauthErr);
         }
     };
 }
@@ -166,6 +174,8 @@ export interface ChatTurnSendOptionsInput {
     keepWarm: boolean;
     /** Warm scope key; ignored unless `keepWarm`. CoC scopes by process id. */
     warmKey: string;
+    /** The chat's process id: a turn coc-server runs is written there too (`writesTurnOf`). */
+    processId: string;
     /** Pin the warm client (no idle TTL); ignored unless `keepWarm`. Orchestrator chats. */
     pinWarm?: boolean;
     systemMessage: SystemMessageConfig | undefined;
@@ -243,6 +253,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
     }
     return {
         prompt: input.prompt,
+        ...(turnWrites().attached ? { writesTurnOf: input.processId } : {}),
         mode: input.agentMode,
         ...(input.policy.modelId ? { model: input.policy.modelId } : {}),
         ...(input.policy.modelId && input.policy.modelIsDefault ? { modelIsDefault: true } : {}),

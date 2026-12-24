@@ -2,27 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { AccountsFetch } from '@plusplusoneplusplus/coc-native';
-import { AccountNotSignedInError, AccountsService, githubClientId, type AzLoginRunner } from '../../../src/server/accounts/accounts-service';
+import { AccountsFileError, AuthError, GitHubTokenError, type AccountsFetch, type AuthErrorCode } from '@plusplusoneplusplus/coc-native';
+import { AccountNotSignedInError, AccountsService, githubClientId, githubTokenFor, type AzLoginRunner, type GitHubSignInFlow } from '../../../src/server/accounts/accounts-service';
+import { onAccountsChanged } from '../../../src/server/accounts/accounts-store';
+import { usesSystemSecretStore } from '../../../src/server/accounts/github-tokens';
 
 function reply(status: number, body: unknown, headers: Record<string, string> = {}) {
     return { ok: status >= 200 && status < 300, status, headers: { get: (n: string) => headers[n.toLowerCase()] ?? null }, json: async () => body };
 }
 
-/** Fake GitHub: device code, then `pending` polls before approval, and /user by token. */
-function fakeGitHub(options: { pendingPolls?: number; users?: Record<string, string>; deny?: boolean } = {}) {
-    let polls = 0;
+/** Fake GitHub: /user by token. */
+function fakeGitHub(options: { users?: Record<string, string> } = {}) {
     const users = options.users ?? { 'gho_work': 'work-login', 'ghp_pat': 'me' };
     return vi.fn<AccountsFetch>(async (url, init) => {
-        if (url.endsWith('/login/device/code')) {
-            return reply(200, { device_code: 'dc', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 5 });
-        }
-        if (url.endsWith('/login/oauth/access_token')) {
-            polls++;
-            if (options.deny) return reply(200, { error: 'access_denied' });
-            if (polls <= (options.pendingPolls ?? 1)) return reply(200, { error: 'authorization_pending' });
-            return reply(200, { access_token: 'gho_work', scope: 'repo,read:org,workflow' });
-        }
         if (url.endsWith('/user')) {
             const token = init?.headers?.Authorization?.replace('Bearer ', '') ?? '';
             const login = users[token];
@@ -30,6 +22,19 @@ function fakeGitHub(options: { pendingPolls?: number; users?: Record<string, str
         }
         return reply(404, {});
     });
+}
+
+/** A sign-in the user approves at once, or that ends with `failure`. */
+function fakeSignIn(failure?: AuthErrorCode): GitHubSignInFlow {
+    return {
+        begin: async () => ({ userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: 1 }),
+        wait: async () => {
+            if (failure) throw new AuthError(failure);
+            return { token: 'gho_work', scopes: ['repo', 'read:org', 'workflow'] };
+        },
+        saveTo: (store, id) => store.save(id, 'github.com', 'gho_work'),
+        cancel: vi.fn(),
+    };
 }
 
 const azList = JSON.stringify([
@@ -40,26 +45,31 @@ const azList = JSON.stringify([
 describe('AccountsService', () => {
     let dataDir: string;
     let now: number;
+    let signInOptions: unknown[];
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-accounts-'));
+        signInOptions = [];
         now = Date.parse('2026-12-12T00:00:00Z');
     });
     afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
-    function service(fetch = fakeGitHub(), extra: { azLogin?: AzLoginRunner; runAz?: (args: string[]) => Promise<string>; clientId?: string | undefined } = {}) {
+    function service(fetch = fakeGitHub(), extra: { azLogin?: AzLoginRunner; runAz?: (args: string[]) => Promise<string>; clientId?: string | undefined; signIn?: GitHubSignInFlow } = {}) {
         return new AccountsService(dataDir, {
             fetch,
             runAz: extra.runAz ?? (async () => azList),
             azLogin: extra.azLogin,
             clientId: () => ('clientId' in extra ? extra.clientId : 'cid'),
             now: () => now,
-            sleep: async ms => { now += ms; },
+            githubSignIn: options => { signInOptions.push(options); return extra.signIn ?? fakeSignIn(); },
         });
     }
 
+    // Polls by elapsed time, not by tick count: Windows timers fire every
+    // ~15 ms, and a busy runner can take over a second to finish the sign-in.
     async function waitFor(svc: AccountsService, id: string) {
-        for (let i = 0; i < 100; i++) {
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline) {
             const s = svc.getSignIn(id)!;
             if (s.status.state === 'done' || s.status.state === 'failed') return s;
             await new Promise(r => setTimeout(r, 5));
@@ -68,8 +78,9 @@ describe('AccountsService', () => {
     }
 
     it('signs in to GitHub with the device flow and stores the token apart from metadata', async () => {
-        const svc = service(fakeGitHub({ pendingPolls: 2 }));
+        const svc = service();
         const session = await svc.startGitHubSignIn();
+        expect(signInOptions).toEqual([{ host: 'github.com', clientId: 'cid', scopes: ['repo', 'read:org', 'workflow'] }]);
         expect(session.status).toMatchObject({ state: 'waiting', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device' });
         const done = await waitFor(svc, session.id);
         expect(done.status).toMatchObject({ state: 'done', account: { login: 'work-login', source: 'oauth', scopes: ['repo', 'read:org', 'workflow'] } });
@@ -85,10 +96,72 @@ describe('AccountsService', () => {
         expect(JSON.stringify(list)).not.toContain('gho_work');
     });
 
-    it('reports a denied sign-in', async () => {
-        const svc = service(fakeGitHub({ deny: true }));
+    it.each<[AuthErrorCode, string]>([
+        ['AccessDenied', 'Sign-in was denied on GitHub.'],
+        ['TokenExpired', 'The code expired. Start again.'],
+        ['Cancelled', 'Sign-in was cancelled.'],
+        ['TimedOut', 'Authentication failed: TimedOut.'],
+    ])('reports a sign-in that ended with %s', async (code, error) => {
+        const svc = service(fakeGitHub(), { signIn: fakeSignIn(code) });
         const session = await svc.startGitHubSignIn();
-        expect((await waitFor(svc, session.id)).status).toEqual({ state: 'failed', error: 'Sign-in was denied on GitHub.' });
+        expect((await waitFor(svc, session.id)).status).toEqual({ state: 'failed', error });
+        expect((await svc.list()).accounts).toEqual([]);
+    });
+
+    it('explains a sign-in GitHub does not start, and passes cancel on', async () => {
+        const broken = { ...fakeSignIn(), begin: async () => { throw new AuthError('InvalidConfiguration'); } };
+        await expect(service(fakeGitHub(), { signIn: broken }).startGitHubSignIn()).rejects.toThrow(/device flow on/);
+
+        const flow = { ...fakeSignIn(), wait: () => new Promise<never>(() => { /* never approved */ }) };
+        const svc = service(fakeGitHub(), { signIn: flow });
+        expect(svc.cancelSignIn((await svc.startGitHubSignIn()).id)).toBe(true);
+        expect(flow.cancel).toHaveBeenCalledOnce();
+    });
+
+    it('keeps using tokens an older version saved', async () => {
+        const id = 'github:github.com:me';
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), JSON.stringify({
+            version: 1, defaults: { 'github.com': 'me' }, rules: [], bindings: [],
+            accounts: [{ id, provider: 'github', host: 'github.com', login: 'me', source: 'pat', addedAt: '2026-01-01T00:00:00Z' }],
+        }));
+        fs.writeFileSync(path.join(dataDir, 'accounts-secrets.json'), JSON.stringify({ [id]: 'ghp_pat' }, null, 2), { mode: 0o600 });
+        const svc = service();
+        expect(await svc.store.tokens.moveToOsStore()).toBe(0);
+        expect(await svc.credentialsFor({ remoteUrl: 'https://github.com/a/b' })).toMatchObject({ githubToken: 'ghp_pat' });
+    });
+
+    it('tells an ended sign-in from a secret store that is locked', async () => {
+        const svc = service();
+        await svc.addGitHubToken('ghp_pat');
+        const token = vi.spyOn(svc.store.tokens, 'token');
+        const remoteUrl = 'https://github.com/a/b';
+
+        token.mockRejectedValue(new GitHubTokenError('StorageLocked'));
+        await expect(svc.credentialsFor({ remoteUrl })).rejects.toThrow(/StorageLocked/);
+        await svc.verifyGitHubAccounts();
+        expect((await svc.list()).accounts[0].needsSignIn).toBeUndefined();
+
+        token.mockRejectedValue(new GitHubTokenError('InteractionRequired'));
+        await expect(svc.credentialsFor({ remoteUrl })).rejects.toBeInstanceOf(AccountNotSignedInError);
+        await svc.verifyGitHubAccounts();
+        expect((await svc.list()).accounts[0].needsSignIn).toBe(true);
+    });
+
+    it('keeps the account listed when its token cannot be deleted', async () => {
+        const svc = service();
+        const { id } = await svc.addGitHubToken('ghp_pat');
+        vi.spyOn(svc.store.tokens, 'delete').mockRejectedValue(new AuthError('StorageLocked'));
+        await expect(svc.remove(id)).rejects.toThrow(/StorageLocked/);
+        expect((await svc.list()).accounts).toHaveLength(1);
+    });
+
+    it('uses the system secret store except on headless Linux or when told not to', () => {
+        expect(usesSystemSecretStore({}, 'darwin')).toBe(true);
+        expect(usesSystemSecretStore({}, 'win32')).toBe(true);
+        expect(usesSystemSecretStore({}, 'linux')).toBe(false);
+        expect(usesSystemSecretStore({ DISPLAY: ':0' }, 'linux')).toBe(true);
+        expect(usesSystemSecretStore({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux')).toBe(true);
+        expect(usesSystemSecretStore({ COC_SECRET_STORE: 'file' }, 'darwin')).toBe(false);
     });
 
     it('refuses GitHub sign-in without a client id', async () => {
@@ -131,6 +204,44 @@ describe('AccountsService', () => {
 
     it('returns no credentials when nothing is configured for the host', async () => {
         expect(await service().credentialsFor({ remoteUrl: 'https://github.com/a/b' })).toEqual({});
+    });
+
+    it('refuses to work with a damaged accounts file, and leaves it as it is', async () => {
+        const file = path.join(dataDir, 'accounts.json');
+        const context = { remoteUrl: 'https://github.com/a/b' };
+        const changes: string[] = [];
+        const svc = service();
+        const stop = onAccountsChanged(dataDir, () => { changes.push('changed'); });
+        for (const damaged of ['', '{"accounts":[{"id":', 'null', '[]', '{"accounts":{}}', '{"defaults":[]}']) {
+            fs.writeFileSync(file, damaged);
+            await expect(svc.credentialsFor(context), damaged).rejects.toThrow(AccountsFileError);
+            await expect(svc.githubCredential('github.com', context)).rejects.toThrow(/accounts\.json in CoC's data folder is damaged/);
+            await expect(svc.list()).rejects.toThrow(AccountsFileError);
+            await expect(svc.addGitHubToken('ghp_pat')).rejects.toThrow(AccountsFileError);
+            await expect(svc.setRules([])).rejects.toThrow(AccountsFileError);
+            await expect(githubTokenFor(dataDir, context)).rejects.toThrow(AccountsFileError);
+            expect(fs.readFileSync(file, 'utf8')).toBe(damaged);
+        }
+        fs.rmSync(file);
+        fs.mkdirSync(file);
+        await expect(svc.list()).rejects.toThrow(/can't be read \(EISDIR\)/);
+        fs.rmdirSync(file);
+        expect(changes.length).toBeGreaterThan(0);
+
+        // Repaired: works again without a restart, and listeners hear of it.
+        changes.length = 0;
+        fs.writeFileSync(file, JSON.stringify({ accounts: [], defaults: { 'github.com': 'me' } }));
+        await expect(svc.credentialsFor(context)).rejects.toThrow(AccountNotSignedInError);
+        expect(changes).toEqual(['changed']);
+        stop();
+    });
+
+    it('never asks az for the active account in place of the chosen one', async () => {
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), JSON.stringify({
+            accounts: [{ id: 'a', provider: 'ado', host: 'dev.azure.com', login: 'alice@contoso.test', source: 'azure-cli', addedAt: '' }],
+            defaults: { 'dev.azure.com': 'alice@contoso.test' },
+        }));
+        await expect(service().credentialsFor({ remoteUrl: 'https://dev.azure.com/contoso/p/_git/r' })).rejects.toThrow(AccountNotSignedInError);
     });
 
     it('connects Azure CLI accounts and resolves an explicit az account per org', async () => {

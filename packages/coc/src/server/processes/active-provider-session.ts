@@ -15,14 +15,8 @@
  */
 
 import type { ActiveProviderSession, AIProcess, ConversationTurn } from '@plusplusoneplusplus/forge';
-import { type ChatProvider, resolveChatProvider, resolveChatProviderOrDefault } from '../tasks/task-types';
-
-/**
- * Segment id used for the projection of a pre-binding conversation. Segment
- * ids are only ever compared within one process, so a shared sentinel is safe
- * and makes "this conversation predates bindings" obvious in stored data.
- */
-export const LEGACY_SEGMENT_ID = 'legacy';
+import { activeChatSession, advanceChatSession } from '@plusplusoneplusplus/coc-native';
+import { type ChatProvider, resolveChatProvider } from '../tasks/task-types';
 
 /** Shape a process needs to expose for its binding to be resolved. */
 export type ProcessBindingSource = Pick<AIProcess, 'activeProviderSession' | 'sdkSessionId' | 'metadata'>;
@@ -33,16 +27,7 @@ export type ProcessBindingSource = Pick<AIProcess, 'activeProviderSession' | 'sd
  * pair so old conversations keep resuming exactly as before.
  */
 export function readActiveProviderSession(process: ProcessBindingSource): ActiveProviderSession {
-    const stored = process.activeProviderSession;
-    if (stored && resolveChatProviderOrDefault(stored.provider, 'copilot') === stored.provider) {
-        return stored;
-    }
-    return {
-        provider: resolveChatProviderOrDefault(process.metadata?.provider),
-        ...(process.sdkSessionId ? { sessionId: process.sdkSessionId } : {}),
-        segmentId: LEGACY_SEGMENT_ID,
-        firstTurnIndex: 0,
-    };
+    return activeChatSession(process.activeProviderSession, process.metadata?.provider, process.sdkSessionId);
 }
 
 /** The concrete provider that currently owns the conversation. */
@@ -98,36 +83,8 @@ export function advanceActiveProviderSession(
     current: ActiveProviderSession | undefined,
     input: AdvanceBindingInput,
 ): AdvanceBindingResult {
-    const mintSegmentId = input.newSegmentId ?? defaultSegmentId;
-
-    // Continuation is decided on provider + session id alone. A legacy
-    // projection that already names this provider and session is the same
-    // segment; it just has not been written as a real binding yet, so it gets
-    // a proper segment id without being reported as a provider boundary.
-    const continuesSession =
-        current !== undefined &&
-        current.provider === input.provider &&
-        (current.sessionId === input.sessionId || current.sessionId === undefined);
-
-    if (continuesSession && current && current.segmentId !== LEGACY_SEGMENT_ID) {
-        return {
-            binding: current.sessionId === input.sessionId
-                ? current
-                : { ...current, sessionId: input.sessionId },
-            startedNewSegment: false,
-        };
-    }
-
-    return {
-        binding: {
-            provider: input.provider,
-            sessionId: input.sessionId,
-            segmentId: mintSegmentId(),
-            firstTurnIndex: continuesSession && current ? current.firstTurnIndex : input.turnIndex,
-            boundAt: (input.now ?? new Date()).toISOString(),
-        },
-        startedNewSegment: !continuesSession,
-    };
+    const { provider, sessionId, turnIndex, now = new Date(), newSegmentId = defaultSegmentId } = input;
+    return advanceChatSession(current, { provider, sessionId, turnIndex, now: now.toISOString(), segmentId: newSegmentId() });
 }
 
 /**
@@ -135,7 +92,7 @@ export function advanceActiveProviderSession(
  * segment id and segment start move together, and the legacy `sdkSessionId`
  * projection is written in the same operation so the two can never disagree.
  */
-export function activeProviderSessionUpdate(binding: ActiveProviderSession): Partial<AIProcess> {
+export function activeProviderSessionUpdate(binding: ActiveProviderSession): Pick<AIProcess, 'activeProviderSession' | 'sdkSessionId'> {
     return {
         activeProviderSession: binding,
         sdkSessionId: binding.sessionId,

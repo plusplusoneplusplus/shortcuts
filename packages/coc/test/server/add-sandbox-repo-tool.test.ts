@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createAddSandboxRepoTool } from '../../src/server/llm-tools/add-sandbox-repo-tool';
 import { buildSendToConversationAddon } from '../../src/server/executors/prompt-builder';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 const AVAILABLE = [{ url: 'https://github.com/o/tiptap-kit.git', name: 'tiptap-kit', readOnly: false }];
 

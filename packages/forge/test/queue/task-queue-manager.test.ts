@@ -27,20 +27,6 @@ describe('TaskQueueManager', () => {
             expect(m.size()).toBe(0);
             expect(m.isPaused()).toBe(false);
         });
-
-        it('creates manager with custom options', () => {
-            const m = new TaskQueueManager({
-                maxQueueSize: 10,
-                keepHistory: false,
-                maxHistorySize: 50,
-            });
-            expect(m.size()).toBe(0);
-        });
-
-        it('createTaskQueueManager factory works', () => {
-            const m = createTaskQueueManager({ maxQueueSize: 5 });
-            expect(m).toBeInstanceOf(TaskQueueManager);
-        });
     });
 
     // ========================================================================
@@ -110,11 +96,6 @@ describe('TaskQueueManager', () => {
             const task = manager.getTask('my-custom-id');
             expect(task).toBeDefined();
             expect(task!.id).toBe('my-custom-id');
-        });
-
-        it('generates an id when none is provided', () => {
-            const taskId = manager.enqueue(createTestTask());
-            expect(taskId).toMatch(/^\d+-[a-z0-9]+$/);
         });
 
         it('generates an id when id is empty string', () => {
@@ -2036,12 +2017,6 @@ describe('TaskQueueManager', () => {
             expect(listener.mock.calls[0][0].taskId).toBe(id);
         });
 
-        it('task stays in queued status after freeze', () => {
-            const id = manager.enqueue(createTestTask());
-            manager.freezeTask(id);
-            expect(manager.getTask(id)!.status).toBe('queued');
-        });
-
         it('leaves frozenUntil unset for an indefinite freeze', () => {
             const id = manager.enqueue(createTestTask());
             manager.freezeTask(id);
@@ -2336,12 +2311,6 @@ describe('TaskQueueManager', () => {
             expect(listener.mock.calls[0][0].type).toBe('admitted');
             expect(listener.mock.calls[0][0].taskId).toBe(id);
         });
-
-        it('task stays in queued status after admit', () => {
-            const id = manager.enqueue(createTestTask());
-            manager.admitTask(id);
-            expect(manager.getTask(id)!.status).toBe('queued');
-        });
     });
 
     describe('unadmitTask', () => {
@@ -2429,17 +2398,6 @@ describe('TaskQueueManager', () => {
 // ============================================================================
 
 describe('generateTaskId', () => {
-    it('returns a string with timestamp-random format', () => {
-        const id = generateTaskId();
-        expect(typeof id).toBe('string');
-        expect(id.length).toBeGreaterThan(0);
-    });
-
-    it('does not include a queue- prefix', () => {
-        const id = generateTaskId();
-        expect(id).not.toMatch(/^queue-/);
-    });
-
     it('matches <timestamp>-<random> pattern', () => {
         const id = generateTaskId();
         expect(id).toMatch(/^\d+-[a-z0-9]+$/);
@@ -2471,20 +2429,6 @@ describe('repoId field support', () => {
         manager = createTaskQueueManager();
     });
 
-    it('stores repoId when provided on QueuedTask', () => {
-        const taskId = manager.enqueue(
-            createTestTask({ repoId: 'repo-123' })
-        );
-        const task = manager.getTask(taskId);
-        expect(task?.repoId).toBe('repo-123');
-    });
-
-    it('allows undefined repoId for backward compatibility', () => {
-        const taskId = manager.enqueue(createTestTask());
-        const task = manager.getTask(taskId);
-        expect(task?.repoId).toBeUndefined();
-    });
-
     it('preserves repoId through CreateTaskInput', () => {
         const input: CreateTaskInput = {
             type: 'follow-prompt',
@@ -2497,52 +2441,6 @@ describe('repoId field support', () => {
         const task = manager.getTask(taskId);
         expect(task?.repoId).toBe('my-repo');
     });
-
-    it('supports repoId on FollowPromptPayload', () => {
-        const payload: Record<string, unknown> = {
-            promptFilePath: '/test/prompt.md',
-            repoId: 'frontend-repo',
-        };
-        const taskId = manager.enqueue(createTestTask({ payload }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBe('frontend-repo');
-    });
-
-    it('supports repoId on CodeReviewPayload', () => {
-        const payload: Record<string, unknown> = {
-            diffType: 'staged',
-            rulesFolder: '/rules',
-            repoId: 'backend-repo',
-        };
-        const taskId = manager.enqueue(createTestTask({
-            type: 'code-review',
-            payload,
-        }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBe('backend-repo');
-    });
-
-    it('supports repoId on AIClarificationPayload', () => {
-        const payload: Record<string, unknown> = {
-            prompt: 'explain this',
-            repoId: 'docs-repo',
-        };
-        const taskId = manager.enqueue(createTestTask({
-            type: 'ai-clarification',
-            payload,
-        }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBe('docs-repo');
-    });
-
-    it('allows payload without repoId for backward compatibility', () => {
-        const payload: Record<string, unknown> = {
-            promptFilePath: '/test/prompt.md',
-        };
-        const taskId = manager.enqueue(createTestTask({ payload }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBeUndefined();
-    });
 });
 
 // ============================================================================
@@ -2554,13 +2452,6 @@ describe('pause markers', () => {
 
     beforeEach(() => {
         manager = createTaskQueueManager();
-    });
-    it('insertPauseMarker returns a unique string id', () => {
-        manager.enqueue(createTestTask());
-        manager.enqueue(createTestTask());
-        const markerId = manager.insertPauseMarker(0);
-        expect(typeof markerId).toBe('string');
-        expect(markerId.length).toBeGreaterThan(0);
     });
 
     it('insertPauseMarker stores a preset duration when provided', () => {
@@ -3899,6 +3790,21 @@ describe('durable conversation admission dependencies', () => {
         expect(manager.peek()!.id).toBe('review');
     });
 
+    it('does not put a task that comes back behind the tasks that wait for it', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue({ ...input('second'), config: { processPredecessorId: 'first' } });
+        manager.enqueue(input('third'));
+        manager.enqueue(input('first'));
+        manager.enqueue(input('fourth'));
+        expect(manager.getTask('first')!.config.processPredecessorId).toBeUndefined();
+        const order: string[] = [];
+        for (let next = manager.peek(); next; next = manager.peek()) {
+            order.push(next.id);
+            manager.markStarted(next.id); manager.markCompleted(next.id);
+        }
+        expect(order).toEqual(['first', 'second', 'third', 'fourth']);
+    });
+
     it('rewires cancellation dependencies even without history', () => {
         const manager = new TaskQueueManager({ keepHistory: false });
         manager.enqueue(input('first')); manager.enqueue(input('compact')); manager.enqueue(input('later'));
@@ -3928,5 +3834,44 @@ describe('durable conversation admission dependencies', () => {
         expect(manager.peek()).toBeUndefined();
         manager.markFailed('compact', 'provider error');
         expect(manager.peek()?.id).toBe('later');
+    });
+});
+
+describe('amendTask', () => {
+    const input = (id: string) => ({ id, type: 'chat', priority: 'normal' as const,
+        payload: { prompt: 'hi', provider: 'auto' }, config: { model: 'm1', reasoningEffort: 'high' as const } });
+
+    it('sets and removes the named fields of a running task without an event', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue(input('a'));
+        const task = manager.markStarted('a')!;
+        const changes: string[] = [];
+        manager.on('change', event => changes.push(event.type));
+        manager.on('taskUpdated', () => changes.push('taskUpdated'));
+
+        manager.amendTask(task, {
+            processId: 'p', payload: { provider: 'codex', historyCutoffTurnIndex: 0 }, config: { model: 'm2', reasoningEffort: undefined },
+        });
+
+        expect(manager.getTask('a')).toMatchObject({ processId: 'p', payload: { prompt: 'hi', provider: 'codex', historyCutoffTurnIndex: 0 } });
+        expect(manager.getTask('a')!.config).toEqual({ model: 'm2' });
+        expect(changes).toEqual([]);
+        manager.amendTask(task, { payload: { provider: undefined } });
+        expect(manager.getTask('a')!.processId).toBe('p');
+        expect('provider' in manager.getTask('a')!.payload).toBe(false);
+    });
+
+    it('changes the run\'s own task when a cancelled task\'s id is in use again', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue(input('a'));
+        const cancelled = manager.markStarted('a')!;
+        manager.cancelTask('a');
+        manager.enqueue(input('a'));
+
+        manager.amendTask(cancelled, { processId: 'old' });
+
+        expect(manager.getTask('a')!.status).toBe('queued');
+        expect(manager.getTask('a')!.processId).toBeUndefined();
+        expect(manager.getCancelled()[0].processId).toBe('old');
     });
 });

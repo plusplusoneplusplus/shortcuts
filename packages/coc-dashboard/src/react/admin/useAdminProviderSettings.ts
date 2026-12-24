@@ -14,6 +14,7 @@ import { applyRuntimeConfigPatch } from '../utils/config';
 import { normalizeAutoProviderRoutingConfig, PROVIDER_IDS, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { useAdminServer } from './adminTarget';
 import { checkClaudeProxy, updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 /** Providers that can be turned off. Copilot is always on. */
 export type OptionalProvider = Exclude<AdminConcreteAgentProvider, 'copilot'>;
@@ -25,6 +26,8 @@ export interface ProviderSettings {
     autoConfig: NormalizedAutoProviderRoutingConfig;
     /** Claude's proxy address, '' for Anthropic directly; undefined when the server has no such setting. */
     claudeBaseUrl: string | undefined;
+    /** Codex's, '' for OpenAI directly. */
+    codexBaseUrl: string | undefined;
 }
 
 const INITIAL: ProviderSettings = {
@@ -33,6 +36,7 @@ const INITIAL: ProviderSettings = {
     autoRouting: false,
     autoConfig: normalizeAutoProviderRoutingConfig(undefined),
     claudeBaseUrl: undefined,
+    codexBaseUrl: undefined,
 };
 
 function readSettings(resolved: any): ProviderSettings {
@@ -46,6 +50,7 @@ function readSettings(resolved: any): ProviderSettings {
         autoRouting: resolved.features?.autoAgentProviderRouting ?? false,
         autoConfig: normalizeAutoProviderRoutingConfig(resolved.agentProviderRouting?.auto as AdminAutoProviderRoutingConfig | undefined),
         claudeBaseUrl: resolved.claude?.baseUrl,
+        codexBaseUrl: resolved.codex?.baseUrl,
     };
 }
 
@@ -59,6 +64,7 @@ function configChanges(from: ProviderSettings, to: ProviderSettings): Record<str
     if (to.autoRouting !== from.autoRouting) changes['features.autoAgentProviderRouting'] = to.autoRouting;
     if (to.autoConfig !== from.autoConfig) changes['agentProviderRouting.auto'] = to.autoConfig;
     if (to.claudeBaseUrl !== from.claudeBaseUrl) changes['claude.baseUrl'] = to.claudeBaseUrl;
+    if (to.codexBaseUrl !== from.codexBaseUrl) changes['codex.baseUrl'] = to.codexBaseUrl;
     return changes;
 }
 
@@ -124,7 +130,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
                 }
                 return true;
             } catch (err: unknown) {
-                addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+                addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
                 show(savedRef.current);
                 return false;
             } finally {
@@ -168,7 +174,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         try {
             await api.installProvider(provider);
         } catch (err: unknown) {
-            settle('install-failed', getSpaCocClientErrorMessage(err, 'Install request failed'));
+            settle('install-failed', getSpaCocClientErrorMessage(err, tr('admin.installRequestFailed')));
             return;
         }
         if (installPollRef.current) clearInterval(installPollRef.current);
@@ -199,7 +205,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         try {
             setQuotaData(await fetchProviderQuota(adminServer.client, force));
         } catch (err: unknown) {
-            setQuotaError(getSpaCocClientErrorMessage(err, 'Failed to fetch quota'));
+            setQuotaError(getSpaCocClientErrorMessage(err, tr('admin.failedToFetchQuota')));
         } finally {
             setQuotaLoading(false);
         }
@@ -211,7 +217,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
 
     /** Whether the server can reach a proxy at `url`: null when it can, else why not. */
     const testProxy = useCallback((url: string): Promise<string | null> =>
-        checkClaudeProxy(url, adminServer.client).then(() => null, err => getSpaCocClientErrorMessage(err, 'No answer from the proxy')),
+        checkClaudeProxy(url, adminServer.client).then(() => null, err => getSpaCocClientErrorMessage(err, tr('admin.noAnswerFromTheProxy'))),
     [adminServer]);
 
     /** Checks every provider and its usage again. */

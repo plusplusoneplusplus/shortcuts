@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
+import { CHAT_IMAGE_FAILURE_TEXT } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import {
     RELAY_ANSWER_TEXT,
@@ -21,16 +21,6 @@ describe('isTerminalStatus', () => {
     it('accepts only completed, failed, and cancelled', () => {
         expect(['completed', 'failed', 'cancelled'].every(isTerminalStatus)).toBe(true);
         expect(['running', 'queued', '', undefined].some(isTerminalStatus)).toBe(false);
-    });
-});
-
-describe('RELAY_ANSWER_TEXT', () => {
-    it('keeps the user-visible relay texts stable', () => {
-        expect(RELAY_ANSWER_TEXT).toEqual({
-            failed: 'This request could not be completed.',
-            cancelled: 'This request was cancelled.',
-            empty: 'This request completed without a text answer.',
-        });
     });
 });
 

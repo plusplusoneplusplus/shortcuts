@@ -11,6 +11,7 @@ import {
     type ReviewerApprovalSummary,
 } from '../../pull-requests/pr-utils';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface ComposerPrReviewersPopoverProps {
     anchorRef: React.RefObject<HTMLElement>;
@@ -38,7 +39,7 @@ function ReviewerRow({ reviewer, testId }: { reviewer: Reviewer; testId: string 
             </span>
             {reviewer.isRequired && (
                 <span className="shrink-0 rounded bg-black/[0.06] px-1 text-[10px] text-[#57606a] dark:bg-white/[0.08] dark:text-[#8b949e]">
-                    required
+                    {tr('chat.required')}
                 </span>
             )}
             <span className="shrink-0 font-medium text-[#57606a] dark:text-[#8b949e]">{label}</span>
@@ -105,7 +106,7 @@ export function ComposerPrReviewersPopover({ anchorRef, summary, prNumber, itemK
         <div
             ref={popoverRef}
             role="dialog"
-            aria-label={`Reviewers for pull request #${prNumber}`}
+            aria-label={tr('chat.reviewersForPullRequestPrNumber', { prNumber })}
             data-testid={`composer-pr-chip-reviewers-popover-${itemKey}`}
             className="fixed z-[10003] w-[320px] max-w-[calc(100vw-16px)] rounded-md border border-[#d0d7de] bg-white p-2 shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
             style={{
@@ -116,27 +117,27 @@ export function ComposerPrReviewersPopover({ anchorRef, summary, prNumber, itemK
             onMouseDown={e => e.stopPropagation()}
         >
             <div className="mb-2 px-1 text-[11px] font-semibold text-[#1f2328] dark:text-[#c9d1d9]">
-                {summary.approvedCount}/{summary.total} reviewers approved
+                {tr('chat.approvedCountTotalReviewersApproved', { approvedCount: summary.approvedCount, total: summary.total })}
             </div>
             <ReviewerSection
-                title="Approved reviewers"
+                title={tr('chat.approvedReviewers')}
                 reviewers={summary.approved}
-                emptyText="No approvals yet."
+                emptyText={tr('chat.noApprovalsYet')}
                 titleClassName="text-[#1a7f37] dark:text-[#3fb950]"
                 rowTestId="composer-pr-chip-reviewer-approved-row"
             />
             <ReviewerSection
-                title="Waiting reviewers"
+                title={tr('chat.waitingReviewers')}
                 reviewers={summary.waiting}
-                emptyText="No reviewers waiting."
+                emptyText={tr('chat.noReviewersWaiting')}
                 titleClassName="text-[#9a6700] dark:text-[#d29922]"
                 rowTestId="composer-pr-chip-reviewer-waiting-row"
             />
             {summary.blockedCount > 0 && (
                 <ReviewerSection
-                    title="Change requested / blocked"
+                    title={tr('chat.changeRequestedBlocked')}
                     reviewers={summary.blocked}
-                    emptyText="No blocking reviewers."
+                    emptyText={tr('chat.noBlockingReviewers')}
                     titleClassName="text-[#cf222e] dark:text-[#f85149]"
                     rowTestId="composer-pr-chip-reviewer-blocked-row"
                 />

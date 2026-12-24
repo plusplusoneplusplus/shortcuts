@@ -1,11 +1,16 @@
 /**
  * `ssh -N <host>` tunnels for SSH remote servers. The Rust core
  * (`createSshConnectorCore`) owns state, generations, retry backoff, error
- * texts and log lines; this shell spawns ssh, polls health, and runs the
- * timers and promises the core asks for.
+ * texts and log lines, and `createSshOutput` reads what ssh prints; this
+ * shell spawns ssh, polls health, and runs the timers and promises the core
+ * asks for.
  */
 import {
     createSshConnectorCore,
+    createSshOutput,
+    isSshForwardBindError,
+    sshCocNotAnswering,
+    sshPortConflict,
     type RemoteConnectorEffect,
     type SshConnectorCore,
     type SshServerRef,
@@ -13,6 +18,7 @@ import {
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
+import { createConnection } from 'net';
 import type { RemoteServer, SshRemoteServer, SshConnectionState, ManagedChildProcess, ProcessStarter, HealthChecker } from './remote-server-types';
 import { defaultHealthChecker, waitForHealth } from './connector-health';
 import { checkRemoteServerHealth } from './remote-server-health';
@@ -50,6 +56,19 @@ export interface SshConnectorOptions {
 
 /** ssh output that no retry can fix without the user changing keys, known_hosts or ssh config. */
 class PermanentSshError extends Error {}
+
+interface ForwardStatus {
+    confirmed: () => boolean;
+    failed: () => boolean;
+    timeoutMessage: () => string | undefined;
+}
+
+interface AdoptedForward {
+    server: SshRemoteServer;
+    identity: string;
+    generation: number;
+    timer?: ReturnType<typeof setTimeout>;
+}
 
 // Pipe stderr so auth and config failures can be told apart from transient ones.
 function startSshProcess(command: string, args: string[]): ManagedChildProcess {
@@ -115,12 +134,13 @@ export class SshConnector {
     private readonly unconfirmedReadinessDelayMs: number;
     private readonly requireForwardConfirmation: boolean;
     private readonly children = new Map<number, ManagedChildProcess>();
+    private readonly forwards = new Map<string, ForwardStatus>();
     private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
     private readonly pending = new Map<string, Promise<SshConnectionState>>();
     /** Aborts the health wait of the attempt in progress (ssh exited or failed to spawn). */
     private readonly attemptAborts = new Map<string, AbortController>();
     private readonly servers = new Map<string, SshRemoteServer>();
-    private readonly adopted = new Map<string, { server: SshRemoteServer; identity: string; timer?: ReturnType<typeof setTimeout> }>();
+    private readonly adopted = new Map<string, AdoptedForward>();
 
     constructor(options: SshConnectorOptions = {}) {
         // Loaded on first use, so constructing the server needs no addon.
@@ -140,7 +160,7 @@ export class SshConnector {
             const health = await checkRemoteServerHealth({ serverId: '', kind: 'ssh', baseUrl: url });
             return health.status === 'online' ? health.serverIdentity : undefined;
         });
-        this.adoptedHealthIntervalMs = options.adoptedHealthIntervalMs ?? 15_000;
+        this.adoptedHealthIntervalMs = options.adoptedHealthIntervalMs ?? 5_000;
         this.unconfirmedReadinessDelayMs = options.unconfirmedReadinessDelayMs ?? 3_000;
         this.requireForwardConfirmation = options.requireForwardConfirmation ?? true;
     }
@@ -157,7 +177,7 @@ export class SshConnector {
 
     getState(serverId: string): SshConnectionState | undefined {
         const state = (this.nativeCore?.state(serverId) ?? undefined) as SshConnectionState | undefined;
-        return state && this.adopted.has(serverId) ? { ...state, lastError: 'Using an existing SSH tunnel.' } : state;
+        return state?.status === 'online' && this.adopted.has(serverId) ? { ...state, lastError: 'Using an existing SSH tunnel.' } : state;
     }
 
     getStates(): SshConnectionState[] {
@@ -206,6 +226,7 @@ export class SshConnector {
     /** Tear down any tunnel or attempt and connect again now, with a fresh backoff. */
     async reconnect(server: SshRemoteServer): Promise<SshConnectionState> {
         this.clearAdopted(server.id);
+        this.forwards.delete(server.id);
         this.servers.set(server.id, server);
         let step;
         try {
@@ -220,6 +241,7 @@ export class SshConnector {
 
     disconnect(serverId: string): SshConnectionState {
         this.clearAdopted(serverId);
+        this.forwards.delete(serverId);
         this.servers.delete(serverId);
         const outcome = this.core.disconnect(serverId, Date.now());
         this.pending.delete(serverId);
@@ -229,6 +251,7 @@ export class SshConnector {
 
     dispose(): void {
         for (const id of this.adopted.keys()) this.clearAdopted(id);
+        this.forwards.clear();
         this.servers.clear();
         if (!this.nativeCore) {
             this.disposedEarly = true;
@@ -259,11 +282,14 @@ export class SshConnector {
 
         try {
             let forwardConfirmed = () => false;
+            let forward = this.forwards.get(serverId);
             if (attempt.child !== null && attempt.child !== undefined) {
-                const child = this.spawnChild(server, attempt.child, attempt.command, attempt.args);
-                forwardConfirmed = child.confirmed;
-                forwardFailed = child.failed;
-                readinessTimeoutMessage = child.timeoutMessage;
+                forward = this.spawnChild(server, attempt.child, attempt.command, attempt.args);
+            }
+            if (forward) {
+                forwardConfirmed = forward.confirmed;
+                forwardFailed = forward.failed;
+                readinessTimeoutMessage = forward.timeoutMessage;
             }
 
             await this.waitForTunnel(attempt.effectiveUrl, abort.signal, forwardConfirmed, forwardFailed, readinessTimeoutMessage);
@@ -286,22 +312,23 @@ export class SshConnector {
         } catch (error) {
             const reason = abort.signal.aborted ? abort.signal.reason : error;
             let message = reason instanceof Error ? reason.message : String(reason);
-            if (forwardFailed() || /could not request local forwarding|address already in use|cannot listen to port/i.test(message)) {
+            if (forwardFailed() || isSshForwardBindError(message)) {
                 const identity = await this.probeIdentity(attempt.effectiveUrl);
                 if (identity && server.expectedIdentity && identity === server.expectedIdentity) {
                     const outcome = this.core.attemptSucceeded(serverId, generation, Date.now());
                     if (!outcome.current) throw new Error('SSH connection attempt cancelled');
                     this.releaseAbort(serverId, abort);
                     this.apply(outcome.effects);
-                    this.startAdoptedHealth(server, identity);
+                    this.startAdoptedHealth(server, identity, generation);
                     this.onStateChanged?.(serverId);
                     return this.getState(serverId)!;
                 }
-                const detail = !server.expectedIdentity ? 'no server identity is saved'
-                    : identity ? 'the server identity does not match' : 'it did not answer as a CoC server';
-                message = `Local port ${server.localPort} is in use and ${detail}. Free the port or choose another local port.`;
+                message = sshPortConflict(server.localPort, !!server.expectedIdentity, !!identity);
             }
-            const outcome = this.core.attemptFailed(serverId, generation, message, reason instanceof PermanentSshError, Date.now());
+            const forward = this.forwards.get(serverId);
+            const outcome = !abort.signal.aborted && forward?.confirmed() && !forward.failed()
+                ? this.core.forwardUnhealthy(serverId, generation, message, Date.now())
+                : this.core.attemptFailed(serverId, generation, message, reason instanceof PermanentSshError, Date.now());
             if (!outcome.current) {
                 // Disconnect/reconnect/dispose replaced this attempt and owns the state.
                 throw error instanceof Error ? error : new Error(String(error));
@@ -371,7 +398,7 @@ export class SshConnector {
         token: number,
         command: string,
         args: string[],
-    ): { confirmed: () => boolean; failed: () => boolean; timeoutMessage: () => string | undefined } {
+    ): ForwardStatus {
         const serverId = server.id;
         let child: ManagedChildProcess;
         try {
@@ -383,59 +410,31 @@ export class SshConnector {
         this.children.set(token, child);
         trackSshChild(child);
 
-        let stderr = '';
-        let listening = false;
-        let session = false;
-        let connectingDirectly = false;
-        let connected = false;
-        let failed = false;
-        const listenLine = new RegExp(`Local forwarding listening on (?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|::) port ${server.localPort}\\.`);
-        const processLine = (line: string) => {
-            if (/^debug[123]:/.test(line)) {
-                if (/^debug[123]: Connecting to\b/.test(line)) connectingDirectly = true;
-                if (/Connection established\.|Remote protocol version\b|Authenticating to\b/.test(line)) {
-                    connected = true;
-                }
-            }
-            if (listenLine.test(line)) listening = true;
-            if (line.includes('Entering interactive session.')) session = true;
-            if (/could not request local forwarding|address already in use|cannot listen to port/i.test(line)) failed = true;
-            if (!/^debug[123]:/.test(line)) this.core.childStderr(serverId, token, `${line}\n`);
-        };
+        const output = createSshOutput(server.localPort);
+        const report = (text: string) => { if (text) this.core.childStderr(serverId, token, text); };
         child.stderr?.on('data', (chunk: Buffer | string) => {
-            stderr += chunk.toString();
-            const lines = stderr.split('\n');
-            stderr = (lines.pop() ?? '').slice(-4096);
-            for (const line of lines) processLine(line);
+            report(output.push(chunk.toString()));
         });
         child.once('exit', (code, signal) => {
-            if (stderr) processLine(stderr);
+            report(output.end());
             this.children.delete(token);
+            if (this.forwards.get(serverId) === forward) this.forwards.delete(serverId);
             this.apply(this.core.childExit(serverId, token, code, signal, Date.now()));
         });
         child.once('error', (error) => {
-            if (stderr) processLine(stderr);
+            report(output.end());
             this.children.delete(token);
+            if (this.forwards.get(serverId) === forward) this.forwards.delete(serverId);
             const code = (error as NodeJS.ErrnoException).code;
             this.apply(this.core.childError(serverId, token, error.message, typeof code === 'string' ? code : undefined, Date.now()));
         });
-        const confirmed = () => listening && session;
-        return {
-            confirmed,
-            failed: () => failed,
-            timeoutMessage: () => {
-                if (connected) {
-                    if (!confirmed()) {
-                        return `Connected to ${server.label}, but SSH sign-in didn't finish.`;
-                    }
-                    return `Connected to ${server.label}, but CoC isn't answering there.`;
-                }
-                if (connectingDirectly) {
-                    return `${server.label} doesn't answer over SSH. It may be off, asleep or not on the network.`;
-                }
-                return undefined;
-            },
+        const forward: ForwardStatus = {
+            confirmed: () => output.confirmed(),
+            failed: () => output.failed(),
+            timeoutMessage: () => output.timeoutMessage(server.label) ?? undefined,
         };
+        this.forwards.set(serverId, forward);
+        return forward;
     }
 
     private clearAdopted(serverId: string): void {
@@ -453,29 +452,74 @@ export class SshConnector {
         }
     }
 
-    private startAdoptedHealth(server: SshRemoteServer, identity: string): void {
+    private startAdoptedHealth(server: SshRemoteServer, identity: string, generation: number): void {
         this.clearAdopted(server.id);
-        const adopted: { server: SshRemoteServer; identity: string; timer?: ReturnType<typeof setTimeout> } = { server, identity };
+        const adopted: AdoptedForward = { server, identity, generation };
         this.adopted.set(server.id, adopted);
         const poll = async () => {
+            const startedAt = Date.now();
             const observed = await this.probeIdentity(`http://127.0.0.1:${server.localPort}`);
             if (this.adopted.get(server.id) !== adopted) return;
+            if (observed === undefined) {
+                const closed = await this.localPortClosed(server.localPort);
+                if (this.adopted.get(server.id) !== adopted) return;
+                if (closed) {
+                    this.clearAdopted(server.id);
+                    void this.reconnect(server).catch(() => { /* failure is stored on the connector */ });
+                    return;
+                }
+            }
             if (!this.observeAdoptedHealth(server.id, observed)) return;
-            adopted.timer = setTimeout(() => { void poll(); }, this.adoptedHealthIntervalMs);
+            adopted.timer = setTimeout(() => { void poll(); },
+                Math.max(0, this.adoptedHealthIntervalMs - (Date.now() - startedAt)));
             adopted.timer.unref?.();
         };
         adopted.timer = setTimeout(() => { void poll(); }, this.adoptedHealthIntervalMs);
         adopted.timer.unref?.();
     }
 
-    /** Revoke an adopted endpoint as soon as any health check sees it change. */
+    private localPortClosed(port: number): Promise<boolean> {
+        return new Promise(resolve => {
+            const socket = createConnection({ host: '127.0.0.1', port });
+            const finish = (closed: boolean) => {
+                socket.destroy();
+                resolve(closed);
+            };
+            socket.once('connect', () => finish(false));
+            socket.once('error', (error: NodeJS.ErrnoException) => {
+                if (error.code !== 'ECONNREFUSED') {
+                    getLogger().warn(LogCategory.GENERAL, `SSH local port check failed: ${error.message}`);
+                }
+                finish(error.code === 'ECONNREFUSED');
+            });
+            socket.setTimeout(1_000, () => {
+                getLogger().warn(LogCategory.GENERAL, 'SSH local port check timed out; keeping the existing tunnel.');
+                finish(false);
+            });
+        });
+    }
+
+    /** Revoke an adopted endpoint when a health check sees a different identity. */
     adoptedHealthToken(serverId: string): object | undefined {
         return this.adopted.get(serverId);
     }
 
     observeAdoptedHealth(serverId: string, identity: string | undefined): boolean {
         const adopted = this.adopted.get(serverId);
-        if (!adopted || identity === adopted.identity) return true;
+        if (!adopted) return true;
+        if (identity === undefined || identity === adopted.identity) {
+            const wasOnline = this.core.state(serverId)?.status === 'online';
+            const healthy = identity === adopted.identity;
+            if (healthy !== wasOnline) {
+                const outcome = healthy
+                    ? this.core.attemptSucceeded(serverId, adopted.generation, Date.now())
+                    : this.core.forwardUnhealthy(serverId, adopted.generation,
+                        sshCocNotAnswering(adopted.server.label), Date.now());
+                this.apply(outcome.effects);
+                this.onStateChanged?.(serverId);
+            }
+            return true;
+        }
         this.clearAdopted(serverId);
         const reconnecting = this.reconnect(adopted.server);
         this.onStateChanged?.(serverId);

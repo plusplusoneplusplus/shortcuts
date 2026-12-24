@@ -1,0 +1,224 @@
+//! What the project tools (`update_project_instructions`, `add_project_repo`,
+//! `set_thread_reminder`, `set_thread_resolved`, `project_threads`,
+//! `list_projects`) read and change in a project's file, under the lock Node's
+//! changes take too, and the request of a project thread to be resolved. The
+//! threads in sandboxes are Node's to list, and it posts the card that asks the
+//! user for a repo.
+
+use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
+use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::file::{members_of, read};
+use coc_native_core::repo_groups::lock::lock;
+use coc_native_core::repo_groups::values::is_group_id;
+use coc_native_core::repo_groups::{ops, GroupError};
+use coc_native_core::store::process_ops::get_workspaces_json;
+use serde_json::json;
+
+use super::{head, off_thread, parsed, text, BoundHost, ToolError, ToolResult};
+use crate::rpc;
+
+fn refused(error: GroupError) -> ToolError {
+    ToolError::new(error.to_js().prop("message").js_string())
+}
+
+impl BoundHost<'_> {
+    /// `None`: not an operation answered here.
+    pub(super) async fn project_answer(&self, op: &str, args: &[Js]) -> Option<ToolResult> {
+        let first = args.first().cloned().unwrap_or(Js::Undef);
+        Some(match op {
+            "instructions.read" => self.instructions().await,
+            "instructions.write" => self.write_instructions(first).await,
+            "threads.mark" => self
+                .project(self.own_project())
+                .await
+                .map(|project| project.prop("threadMarks").prop(&first.js_string())),
+            "threads.setMark" => {
+                self.change("threads", vec![("input", Js::obj(vec![("mark", first)]))]).await
+            }
+            // Of the project last read with `projects.other`.
+            "threads.marks" => {
+                let shown = super::lock(&self.shown_project).clone();
+                self.project(shown.unwrap_or_else(|| self.own_project())).await
+            }
+            "thread.requestResolve" => {
+                let (chat, at) = (self.chat.clone(), first.js_string());
+                let asked = self.host.tools.database(move |database| {
+                    ThreadResolveRequests::new(database.clone())?.request(&chat, &at)
+                });
+                asked.await.map(|()| Js::Undef)
+            }
+            "thread.dropResolve" => {
+                let chat = self.chat.clone();
+                let dropped = self.host.tools.database(move |database| {
+                    ThreadResolveRequests::new(database.clone())?.cancel(&chat)
+                });
+                dropped.await.map(Js::Bool)
+            }
+            "workspaces.registered" => {
+                let known = self.workspaces().await;
+                known.map(|known| match known {
+                    Js::Arr(known) => Js::Bool(known.iter().any(|w| w.prop("id") == first)),
+                    _ => Js::Bool(false),
+                })
+            }
+            "projects.resolveAccess" => {
+                let home = coc_base::paths::home_dir().unwrap_or_default();
+                let machine = vec![
+                    ("request", first),
+                    ("hostname", Js::Str(coc_base::logging::hostname())),
+                    ("home", Js::Str(home.to_string_lossy().into_owned())),
+                ];
+                self.change("resolveAccess", machine).await
+            }
+            "projects.isRegistered" => {
+                self.change("isRegisteredAccess", vec![("approval", first)]).await
+            }
+            "projects.applyAccess" => self.add_to_project(first).await,
+            "questions.open" => {
+                let chat = self.chat.clone();
+                let head = self.host.tools.database(move |database| head(database, &chat)).await;
+                head.map(|head| head.map_or(Js::Undef, |head| head.prop("pendingAskUser")))
+            }
+            "projects.other" => self.other_project(first.js_string()).await,
+            "projects.orchestrator" => self.orchestrator(first.js_string()).await,
+            _ => return None,
+        })
+    }
+
+    /// Every registered repo and project.
+    pub(super) async fn workspaces(&self) -> ToolResult {
+        let read = self.host.tools.database(get_workspaces_json);
+        Ok(parsed(&read.await?))
+    }
+
+    fn own_project(&self) -> String {
+        self.context.prop("projectId").js_string()
+    }
+
+    /// The project's file, or nothing.
+    async fn project(&self, id: String) -> ToolResult {
+        let data_dir = self.data_dir()?;
+        off_thread(move || read(&data_dir, &id, false).unwrap_or(Js::Undef)).await
+    }
+
+    async fn instructions(&self) -> ToolResult {
+        let project = self.project(self.own_project()).await?;
+        match project {
+            Js::Undef => Err(ToolError::new("Project not found")),
+            project => Ok(project.prop("instructions")),
+        }
+    }
+
+    async fn write_instructions(&self, instructions: Js) -> ToolResult {
+        let instructions = if instructions.truthy() { instructions } else { Js::Null };
+        let updates = Js::obj(vec![("instructions", instructions)]);
+        let written = self.change("update", vec![("updates", updates)]).await?;
+        self.announce(written).await
+    }
+
+    /// Tells Node of a change; `changed` is nothing when the project is gone.
+    async fn announce(&self, changed: Js) -> ToolResult {
+        if changed == Js::Undef {
+            return Err(ToolError::new("Project not found"));
+        }
+        let changed = json!({ "projectId": self.own_project(), "action": "updated" });
+        rpc::send_event(self.host.tools.node()?, "project-changed", &changed).await;
+        Ok(Js::Undef)
+    }
+
+    /// Adds a repo CoC already has to the project: a registered one as a
+    /// member, else by its URL.
+    async fn add_to_project(&self, approval: Js) -> ToolResult {
+        let given = |key: &'static str| {
+            let value = approval.prop(key);
+            value.truthy().then_some((key, value))
+        };
+        let read_only = approval.prop("readOnly");
+        let Some(id) = text(&approval, "workspaceId") else {
+            let repo = [("url", approval.prop("location")), ("readOnly", read_only)];
+            let repo = repo.into_iter().chain(given("branch")).chain(given("note")).collect();
+            let inputs = Js::Arr(vec![Js::obj(repo)]);
+            let added = self.change("addContextRepos", vec![("inputs", inputs)]).await?;
+            return self.announce(added).await;
+        };
+        let note = given("note").map(|(_, note)| note);
+        let rules = rpc::query(self.host.tools.node()?, "project-rules", &json!({})).await;
+        let rules = rules
+            .map_err(|error| ToolError::new(format!("the CoC server did not answer: {error}")))?;
+        let exclusive = Js::Bool(rules["exclusiveWriter"] == true);
+        let update = move |project: &Js| {
+            let mut members = members_of(project);
+            if members.contains(&id) {
+                let message = format!("\"{id}\" is already a member of this project");
+                return Err(GroupError::Validation(message));
+            }
+            members.push(id.clone());
+            let mut updates = vec![
+                ("members", Js::Arr(members.into_iter().map(Js::Str).collect())),
+                ("readOnly", Js::obj(vec![(id.as_str(), read_only)])),
+            ];
+            updates.extend(note.map(|note| ("descriptions", Js::obj(vec![(id.as_str(), note)]))));
+            Ok(vec![("updates", Js::obj(updates)), ("exclusiveWriter", exclusive)])
+        };
+        let added = self.change_with("update", update).await?;
+        self.announce(added).await
+    }
+
+    /// Runs one of `repo_groups`'s changes of the chat's project; nothing when
+    /// the project is gone.
+    async fn change(&self, op: &'static str, input: Vec<(&'static str, Js)>) -> ToolResult {
+        self.change_with(op, |_| Ok(input)).await
+    }
+
+    /// [`Self::change`] with an input that depends on the project's file.
+    async fn change_with(
+        &self,
+        op: &'static str,
+        input: impl FnOnce(&Js) -> Result<Vec<(&'static str, Js)>, GroupError> + Send + 'static,
+    ) -> ToolResult {
+        let (data_dir, project) = (self.data_dir()?, self.own_project());
+        let changed = self.host.tools.database(move |database| {
+            let workspaces = parsed(&get_workspaces_json(database)?);
+            let now = iso_from_millis(now_millis());
+            Ok(lock(&data_dir).and_then(|_held| {
+                let current = read(&data_dir, &project, false).unwrap_or(Js::Undef);
+                let mut change = input(&current)?;
+                change.extend([
+                    ("op", Js::str(op)),
+                    ("groupId", Js::Str(project)),
+                    ("workspaces", workspaces),
+                ]);
+                ops::run(&data_dir, &Js::obj(change), &now)
+            }))
+        });
+        changed.await?.map_err(refused)
+    }
+
+    async fn other_project(&self, id: String) -> ToolResult {
+        if !is_group_id(&id) || self.project(id.clone()).await? == Js::Undef {
+            return Ok(Js::Undef);
+        }
+        let orchestrator = self.orchestrator(id.clone()).await?;
+        *super::lock(&self.shown_project) = Some(id);
+        Ok(Js::obj(vec![("orchestratorProcessId", orchestrator)]))
+    }
+
+    /// The project's own chat. One that has no record yet may wait in Node's queue.
+    async fn orchestrator(&self, id: String) -> ToolResult {
+        if !is_group_id(&id) {
+            return Ok(Js::Undef);
+        }
+        let Some(chat) = text(&self.project(id.clone()).await?, "orchestratorProcessId") else {
+            return Ok(Js::Undef);
+        };
+        let of = chat.clone();
+        match self.host.tools.database(move |database| head(database, &of)).await? {
+            Some(record) if record.prop("metadata").prop("workspaceId") == Js::str(&id) => {
+                Ok(Js::Str(chat))
+            }
+            Some(_) => Ok(Js::Undef),
+            None => self.host.node("projects.orchestrator", vec![Js::Str(id)]).await,
+        }
+    }
+}

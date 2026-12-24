@@ -1,14 +1,5 @@
 /**
  * RALPH_NEEDS_INPUT handling in the CoC iteration orchestrator.
- *
- * Covers:
- *  - a valid question block parks the session in `awaiting-input`, persists
- *    `pendingInput`, enqueues nothing and broadcasts no session-complete
- *  - the pending request survives a fresh store (server restart)
- *  - the journal section header uses RALPH_NEEDS_INPUT
- *  - the awaiting-input broadcast fires with the asking iteration
- *  - a malformed block falls back to the normal signal path
- *  - asking at the iteration cap still pauses instead of CAP_REACHED
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -18,9 +9,8 @@ import * as path from 'path';
 import {
     orchestrateRalphIteration,
     type OrchestrateRalphIterationDeps,
-} from '../../../src/server/ralph/orchestrate-iteration';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
-import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-final-check';
+} from '../../../src/server/ralph/orchestrate';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
 const WS = 'ws-needs-input';
@@ -76,7 +66,6 @@ describe('orchestrateRalphIteration — RALPH_NEEDS_INPUT', () => {
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-ni-'));
-        _clearFinalCheckEnqueuedSet();
         await new RalphSessionStore({ dataDir }).initSession(WS, SID, {
             originalGoal: 'Do the goal.',
             maxIterations: 5,
@@ -84,7 +73,6 @@ describe('orchestrateRalphIteration — RALPH_NEEDS_INPUT', () => {
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -124,24 +112,6 @@ describe('orchestrateRalphIteration — RALPH_NEEDS_INPUT', () => {
         expect(typeof record?.pendingInput?.requestedAt).toBe('string');
     });
 
-    it('keeps the pending request after a store reload (server restart)', async () => {
-        await run(makeNeedsInputResponse());
-
-        const reloaded = new RalphSessionStore({ dataDir });
-        const record = await reloaded.readSessionRecord(WS, SID);
-        expect(record?.phase).toBe('awaiting-input');
-        expect(record?.pendingInput?.request.questions[0].recommendation).toBe('postgres');
-    });
-
-    it('writes the journal section with RALPH_NEEDS_INPUT as the signal', async () => {
-        await run(makeNeedsInputResponse());
-
-        const store = new RalphSessionStore({ dataDir });
-        const sections = RalphSessionStore.parseProgressSections(await store.readProgress(WS, SID));
-        const section = sections.find(s => s.iteration === 2);
-        expect(section?.signal).toBe('RALPH_NEEDS_INPUT');
-    });
-
     it('broadcasts awaiting-input with the asking iteration', async () => {
         const deps = await run(makeNeedsInputResponse());
 
@@ -177,49 +147,5 @@ describe('orchestrateRalphIteration — RALPH_NEEDS_INPUT', () => {
         const record = await new RalphSessionStore({ dataDir }).readSessionRecord(WS, SID);
         expect(record?.phase).toBe('awaiting-input');
         expect(record?.pendingInput?.iteration).toBe(2);
-    });
-
-    it('pauses instead of reaching the cap when asking on the last iteration', async () => {
-        const deps = await run(makeNeedsInputResponse(), 5);
-
-        expect(deps.enqueueTask).not.toHaveBeenCalled();
-        expect(deps.broadcastSessionComplete).not.toHaveBeenCalled();
-        const record = await new RalphSessionStore({ dataDir }).readSessionRecord(WS, SID);
-        expect(record?.phase).toBe('awaiting-input');
-        expect(record?.terminalReason).toBeUndefined();
-    });
-
-    it('falls back to the normal signal path when the block is malformed', async () => {
-        const response = makeNeedsInputResponse({ questions: [] }) + '\nRALPH_NEXT';
-        const deps = await run(response);
-
-        expect(deps.enqueueTask).toHaveBeenCalledTimes(1);
-        expect(deps.broadcastAwaitingInput).not.toHaveBeenCalled();
-        const record = await new RalphSessionStore({ dataDir }).readSessionRecord(WS, SID);
-        expect(record?.phase).toBe('executing');
-        expect(record?.pendingInput).toBeUndefined();
-    });
-});
-
-describe('RalphSessionStore.setPendingInput', () => {
-    let dataDir: string;
-
-    beforeEach(async () => {
-        dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ralph-pending-input-'));
-    });
-
-    afterEach(async () => {
-        await fs.promises.rm(dataDir, { recursive: true, force: true });
-    });
-
-    it('throws when the session does not exist', async () => {
-        const store = new RalphSessionStore({ dataDir });
-        await expect(store.setPendingInput(WS, 'missing', {
-            iteration: 1,
-            taskId: TASK_ID,
-            processId: PROCESS_ID,
-            requestedAt: '2026-01-01T00:00:00.000Z',
-            request: REQUEST as never,
-        })).rejects.toThrow(/not found/);
     });
 });

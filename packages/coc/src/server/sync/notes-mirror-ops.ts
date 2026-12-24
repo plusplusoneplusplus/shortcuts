@@ -3,7 +3,7 @@
  * sync-now, served by GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror}.
  */
 
-import type { SyncEngine, SyncStatus } from './sync-engine';
+import type { NotesMirrorEngine, SyncStatus } from './sync-engine';
 import type { PerRepoPreferences } from '../preferences-handler';
 
 /** Workspace ids that have a notes mirror. */
@@ -15,7 +15,7 @@ export class NotesMirrorError extends Error {
 }
 
 export interface NotesMirrorOps {
-    getStatus(workspaceId: string): SyncStatus;
+    getStatus(workspaceId: string): SyncStatus | Promise<SyncStatus>;
     sync(workspaceId: string): Promise<SyncStatus>;
 }
 
@@ -32,7 +32,7 @@ const IDLE: SyncStatus = {
 };
 
 export function createNotesMirrorOps(
-    getSyncEngine: (workspaceId: string) => SyncEngine | undefined,
+    getSyncEngine: (workspaceId: string) => NotesMirrorEngine | undefined,
     getPreferences: (workspaceId: string) => PerRepoPreferences | undefined,
 ): NotesMirrorOps {
     const check = (workspaceId: string) => {

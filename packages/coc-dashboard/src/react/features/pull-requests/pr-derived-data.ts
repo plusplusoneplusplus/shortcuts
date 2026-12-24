@@ -9,6 +9,7 @@ import { AttentionGroup, classifyPr } from './pr-attention-groups';
 import type { PullRequestCommit, CommentThread, QueueRiskBadge } from './pr-utils';
 import type { PullRequest, PullRequestCheck, PullRequestCheckStatus, Reviewer } from './pr-utils';
 import type { PrCommitRow } from './PrCommitTable';
+import { tr } from '../../../i18n';
 
 export type FindingTag = 'good' | 'risk' | 'note';
 export type CheckStatus = PullRequestCheckStatus;
@@ -104,12 +105,12 @@ export function buildTimelineFromRealData(
             .slice(0, 3)
             .map(g => g.title)
             .join(', ');
-        const suffix = nonEmpty.length > 3 ? `, and ${nonEmpty.length - 3} more` : '';
+        const suffix = nonEmpty.length > 3 ? tr('pullRequests.andCountMore', { count: nonEmpty.length - 3 }) : '';
         events.push({
             initials: 'PR',
             kind: 'summary',
-            title: `Grouped ${threads.length} review thread${threads.length === 1 ? '' : 's'} into ${groupCount} topic${groupCount === 1 ? '' : 's'}.`,
-            detail: topicNames ? `${topicNames}${suffix}.` : 'No notable topics.',
+            title: tr('pullRequests.groupedCountReviewThreadsIntoGroupCount', { count: threads.length, topics: tr('pullRequests.countTopics', { count: groupCount }) }),
+            detail: topicNames ? `${topicNames}${suffix}.` : tr('pullRequests.noNotableTopics'),
         });
     }
 
@@ -123,7 +124,7 @@ export function buildTimelineFromRealData(
         events.push({
             initials: nameInitials(first.author.displayName),
             kind: 'reviewer',
-            title: `${first.author.displayName} left a comment.`,
+            title: tr('pullRequests.displayNameLeftAComment', { displayName: first.author.displayName }),
             detail: `"${snippet}"`,
         });
         reviewerCount++;
@@ -151,7 +152,7 @@ export function buildTimelineFromRealData(
         events.push({
             initials: nameInitials(group.displayName || undefined),
             kind: 'author',
-            title: `${group.displayName || 'Author'} pushed ${count} commit${count === 1 ? '' : 's'}.`,
+            title: tr('pullRequests.displayNamePushedCountCommits', { count, displayName: group.displayName || tr('pullRequests.author') }),
             detail,
         });
         authorCount++;
@@ -193,14 +194,14 @@ function formatDurationMs(ms: number | undefined): string {
 function interpretCheckStatus(status: CheckStatus, description?: string): string {
     if (description && description.trim()) return description.trim();
     switch (status) {
-        case 'success':   return 'Completed successfully.';
-        case 'warning':   return 'Completed with warnings.';
-        case 'failure':   return 'Failed - review log before merging.';
-        case 'cancelled': return 'Cancelled before completion.';
-        case 'skipped':   return 'Skipped or not applicable.';
-        case 'pending':   return 'Queued or waiting to start.';
-        case 'running':   return 'Currently running.';
-        case 'unknown':   return 'Status not reported by provider.';
+        case 'success':   return tr('pullRequests.completedSuccessfully');
+        case 'warning':   return tr('pullRequests.completedWithWarnings');
+        case 'failure':   return tr('pullRequests.failedReviewLogBeforeMerging');
+        case 'cancelled': return tr('pullRequests.cancelledBeforeCompletion');
+        case 'skipped':   return tr('pullRequests.skippedOrNotApplicable');
+        case 'pending':   return tr('pullRequests.queuedOrWaitingToStart');
+        case 'running':   return tr('pullRequests.currentlyRunning');
+        case 'unknown':   return tr('pullRequests.statusNotReportedByProvider');
     }
 }
 
@@ -250,34 +251,34 @@ export function buildMergeReadinessFromData(params: {
     if (checks.length === 0) {
         items.push({
             tag: 'note',
-            label: 'Checks',
-            body: 'No CI checks reported for this pull request yet.',
+            label: tr('pullRequests.checks'),
+            body: tr('pullRequests.noCiChecksReportedForThis'),
         });
     } else if (failed.length > 0) {
         const names = failed.slice(0, 3).map(c => c.name).join(', ');
-        const more = failed.length > 3 ? ` (+${failed.length - 3} more)` : '';
+        const more = failed.length > 3 ? ` ${tr('pullRequests.countMore', { count: failed.length - 3 })}` : '';
         items.push({
             tag: 'risk',
-            label: 'Block',
-            body: `${failed.length} check${failed.length === 1 ? '' : 's'} failing: ${names}${more}.`,
+            label: tr('pullRequests.block'),
+            body: tr('pullRequests.countChecksFailingNamesMore', { count: failed.length, names, more }),
         });
     } else if (inProgress.length > 0) {
         items.push({
             tag: 'note',
-            label: 'Wait',
-            body: `${inProgress.length} check${inProgress.length === 1 ? ' is' : 's are'} still running.`,
+            label: tr('pullRequests.wait'),
+            body: tr('pullRequests.countChecksAreStillRunning', { count: inProgress.length }),
         });
     } else if (warning.length > 0) {
         items.push({
             tag: 'note',
-            label: 'Review',
-            body: `${warning.length} check${warning.length === 1 ? '' : 's'} completed with warnings.`,
+            label: tr('pullRequests.review'),
+            body: tr('pullRequests.countChecksCompletedWithWarnings', { count: warning.length }),
         });
     } else {
         items.push({
             tag: 'good',
-            label: 'Pass',
-            body: `All ${succeeded.length} reported check${succeeded.length === 1 ? '' : 's'} completed successfully.`,
+            label: tr('pullRequests.pass'),
+            body: tr('pullRequests.allCountReportedChecksCompletedSuccessfully', { count: succeeded.length }),
         });
     }
 
@@ -285,14 +286,14 @@ export function buildMergeReadinessFromData(params: {
     if (unresolvedThreads.length > 0) {
         items.push({
             tag: 'risk',
-            label: 'Threads',
-            body: `${unresolvedThreads.length} comment thread${unresolvedThreads.length === 1 ? ' is' : 's are'} still unresolved.`,
+            label: tr('pullRequests.threads'),
+            body: tr('pullRequests.countCommentThreadsAreStillUnresolved', { count: unresolvedThreads.length }),
         });
     } else if (threads.length > 0) {
         items.push({
             tag: 'good',
-            label: 'Threads',
-            body: `All ${threads.length} comment thread${threads.length === 1 ? '' : 's'} resolved.`,
+            label: tr('pullRequests.threads'),
+            body: tr('pullRequests.allCountCommentThreadsResolved', { count: threads.length }),
         });
     }
 
@@ -302,24 +303,24 @@ export function buildMergeReadinessFromData(params: {
         r => r.isRequired && r.vote !== 'approved' && r.vote !== 'approvedWithSuggestions',
     );
     if (reviewers.length === 0) {
-        items.push({ tag: 'note', label: 'Reviewers', body: 'No reviewers assigned yet.' });
+        items.push({ tag: 'note', label: tr('pullRequests.reviewers'), body: tr('pullRequests.noReviewersAssignedYet') });
     } else if (rejected.length > 0) {
         items.push({
             tag: 'risk',
-            label: 'Reviewers',
-            body: `${rejected.length} reviewer${rejected.length === 1 ? '' : 's'} requested changes or is waiting for author.`,
+            label: tr('pullRequests.reviewers'),
+            body: tr('pullRequests.countReviewersRequestedChangesOrIs', { count: rejected.length }),
         });
     } else if (requiredPending.length > 0) {
         items.push({
             tag: 'note',
-            label: 'Reviewers',
-            body: `${requiredPending.length} required reviewer${requiredPending.length === 1 ? '' : 's'} have not approved yet.`,
+            label: tr('pullRequests.reviewers'),
+            body: tr('pullRequests.countRequiredReviewersHaveNotApproved', { count: requiredPending.length }),
         });
     } else {
         items.push({
             tag: 'good',
-            label: 'Reviewers',
-            body: `${approved.length} of ${reviewers.length} reviewer${reviewers.length === 1 ? '' : 's'} approved.`,
+            label: tr('pullRequests.reviewers'),
+            body: tr('pullRequests.nOfCountReviewersApproved', { count: reviewers.length, n: approved.length }),
         });
     }
 
@@ -354,13 +355,13 @@ export function queueDotClass(state: QueueDotState): string {
 export function queueDotLabel(state: QueueDotState): string {
     switch (state) {
         case 'open':
-            return 'Open — awaiting review';
+            return tr('pullRequests.openAwaitingReview');
         case 'draft':
-            return 'Draft — not ready for review';
+            return tr('pullRequests.draftNotReadyForReview');
         case 'blocked':
-            return 'High-risk change — large diff';
+            return tr('pullRequests.highRiskChangeLargeDiff');
         case 'ready':
-            return 'Merged or closed';
+            return tr('pullRequests.mergedOrClosed');
     }
 }
 
@@ -375,10 +376,10 @@ const ALL_FILTERS: QueueFilter[] = ['all', 'mine', 'blocked', 'ready'];
 
 export function getQueueFilterDefinitions(): Array<{ id: QueueFilter; label: string }> {
     return [
-        { id: 'all',     label: 'All' },
-        { id: 'mine',    label: 'Mine' },
-        { id: 'blocked', label: 'Blocked' },
-        { id: 'ready',   label: 'Ready' },
+        { id: 'all',     label: tr('common.all') },
+        { id: 'mine',    label: tr('pullRequests.mine') },
+        { id: 'blocked', label: tr('pullRequests.blocked') },
+        { id: 'ready',   label: tr('pullRequests.ready') },
     ];
 }
 
@@ -471,9 +472,9 @@ export function buildThreadGroupsFromThreads(
     }
 
     const definitions = [
-        { id: 'blocking',     title: 'Blocking concerns',     body: 'Threads that mention bugs, regressions, blocked work, or correctness risks.' },
-        { id: 'non-blocking', title: 'Non-blocking feedback', body: 'Threads that surface clarifications, refactors, and follow-ups.' },
-        { id: 'noise',        title: 'Nits and noise',        body: 'Threads that look like style suggestions or low-impact comments.' },
+        { id: 'blocking',     title: tr('pullRequests.blockingConcerns'),     body: tr('pullRequests.threadsThatMentionBugsRegressionsBlocked') },
+        { id: 'non-blocking', title: tr('pullRequests.nonBlockingFeedback'), body: tr('pullRequests.threadsThatSurfaceClarificationsRefactorsAnd') },
+        { id: 'noise',        title: tr('pullRequests.nitsAndNoise'),        body: tr('pullRequests.threadsThatLookLikeStyleSuggestions') },
     ] as const;
 
     return definitions.map(def => ({
@@ -482,7 +483,7 @@ export function buildThreadGroupsFromThreads(
         count: tally[def.id],
         severity: def.id,
         body: exampleFiles[def.id]
-            ? `${def.body} First example in ${exampleFiles[def.id]}.`
+            ? tr('pullRequests.bodyFirstExampleInExampleFiles', { body: def.body, exampleFiles: exampleFiles[def.id] })
             : def.body,
     }));
 }

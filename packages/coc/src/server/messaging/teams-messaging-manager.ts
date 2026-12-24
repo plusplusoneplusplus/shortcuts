@@ -14,12 +14,12 @@ import type { InboundTeamsMessage, Ic3DirectMessageRegion, TeamsDestination, Tea
 import { TeamsBot } from '@plusplusoneplusplus/coc-native';
 import { TeamsOperationError, isIc3DirectMessageRegion, validateAction } from '@plusplusoneplusplus/coc-native';
 import { disposeTeamsOAuthCredentials, disposeTeamsMessagingCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
-import type { TeamsOAuthFlow } from './teams-oauth-flow';
+import type { SignInCredential, TeamsOAuthFlow } from './teams-oauth-flow';
 import { GraphClient } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from './teams-attempt-store';
+import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from '@plusplusoneplusplus/coc-native';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';
-import { escapeTeamsHtml, formatTeamsOutbound, type TeamsOutboundSource } from './teams-outbound-format';
+import { escapeTeamsHtml, formatTeamsOutbound, type TeamsOutboundSource } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_CONFIG } from '../../config';
 
 // ── Persisted Config ─────────────────────────────────────────
@@ -82,11 +82,31 @@ export interface TeamsMessagingStatus {
     authStatus: string | null;
 }
 
+/** The channel bridge, whichever process has it. */
+export type TeamsConnection = Omit<{ [K in keyof TeamsMessagingManager]: TeamsMessagingManager[K] },
+    'adoptIc3Region' | 'getAttemptHistory' | 'recordMirrorOutbound' | 'sendDirectMessage'> & {
+    adoptIc3Region(region: Ic3DirectMessageRegion): boolean | Promise<boolean>;
+    /** `null` without a history. */
+    getAttemptHistory(): TeamsAttempt[] | null | Promise<TeamsAttempt[]>;
+};
+
 export class TeamsMessagingManager {
     private readonly ic3RegionListeners = new Set<() => void>();
 
     getIc3Region(): Ic3DirectMessageRegion | null {
         return this.config.ic3Region ?? null;
+    }
+
+    /**
+     * Saves a region found by probing Teams, only while none is set: a
+     * region picked by hand always wins. Leaves the bridge connected.
+     */
+    adoptIc3Region(region: Ic3DirectMessageRegion): boolean {
+        if (this.config.ic3Region != null || !isIc3DirectMessageRegion(region)) {return false;}
+        this.config.ic3Region = region;
+        this.saveConfig();
+        for (const listener of this.ic3RegionListeners) listener();
+        return true;
     }
 
     onIc3RegionChange(listener: () => void): () => void {
@@ -160,6 +180,9 @@ export class TeamsMessagingManager {
         if (!this.config.tenantId) throw new RangeError('Configure the Teams messaging tenant ID and sign in');
         return getTeamsMessagingCredential(this.dataDir, this.config.tenantId, this.config.clientId);
     }
+
+    /** What {@link startMessagingOAuth} signs in with. */
+    getMessagingSignIn(): SignInCredential { return this.getMessagingCredential(); }
 
     startMessagingOAuth() {
         if (!this.oauthFlow) throw new Error('Teams authentication is unavailable');
@@ -235,6 +258,8 @@ export class TeamsMessagingManager {
             authStatus,
         };
     }
+
+    async readStatus(): Promise<TeamsMessagingStatus> { return this.getStatus(); }
 
     /** Connection-scoped target, backend and notification changes require reconnect. */
     async updateConfig(patch: Partial<TeamsMessagingConfig>): Promise<void> {

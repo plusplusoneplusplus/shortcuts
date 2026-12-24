@@ -1,19 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { spawn } from 'child_process';
+import { once } from 'events';
 import * as http from 'http';
+import { nativeAddonStatus } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from '../../../src/agents/llm-tools/coc-tool-runtime';
 import { CocToolBridgeServer } from '../../../src/agents/llm-tools/bridge-server';
-import {
-    createBridgeHandlers,
-    createHttpTransport,
-    runBridge,
-} from '../../../src/agents/llm-tools/bridge';
 import {
     buildCocLlmToolsMcpConfig,
     resolveCocLlmToolsBridgePath,
     setCocLlmToolsBridgePath,
     COC_LLM_TOOLS_ENDPOINT_ENV,
     COC_LLM_TOOLS_TOKEN_ENV,
-    COC_LLM_TOOLS_MCP_SERVER_NAME,
 } from '../../../src/agents/llm-tools/mcp-config';
 import { runToolScript, toModelPayload } from '../../../src/agents/llm-tools/tool-script-runner';
 import type { Tool, ToolInvocation } from '../../../src/agents/types';
@@ -213,36 +210,35 @@ describe('CocToolBridgeServer', () => {
         expect(server.endpoint).toBeNull(); // torn down
     });
 
-    it('works end-to-end through the bridge HTTP transport', async () => {
+    it('serves the stdio bridge child, screenshots included', async () => {
         server = new CocToolBridgeServer();
-        const runtime = new CocToolRuntime([tool('echo', async (a: { v?: string }) => `echo:${a.v}`)]);
+        const runtime = new CocToolRuntime([
+            tool('echo', async (a: { v?: string }) => `echo:${a.v}`),
+            tool('browser', async () => ({
+                resultType: 'success', textResultForLlm: 'ok',
+                binaryResultsForLlm: [{ type: 'image', data: 'anBlZw==', mimeType: 'image/jpeg' }],
+            })),
+        ]);
         const reg = await server.register(runtime);
-
-        const transport = createHttpTransport(reg.endpoint, reg.token);
-        const list = await transport('/list', {}) as { tools: { name: string }[] };
-        expect(list.tools.map(t => t.name)).toEqual(['echo']);
-        const call = await transport('/call', { name: 'echo', arguments: { v: 'hi' } });
-        expect(call).toEqual({ content: [{ type: 'text', text: 'echo:hi' }], isError: false });
-    });
-
-    it('returns a browser screenshot as MCP image content through real HTTP and JSON-RPC', async () => {
-        server = new CocToolBridgeServer();
-        const runtime = new CocToolRuntime([tool('browser', async () => ({
-            resultType: 'success', textResultForLlm: 'ok',
-            binaryResultsForLlm: [{ type: 'image', data: 'anBlZw==', mimeType: 'image/jpeg' }],
-        }))]);
-        const reg = await server.register(runtime);
-        const { handleMessage } = createBridgeHandlers({ transport: createHttpTransport(reg.endpoint, reg.token) });
-        const response = await handleMessage({
-            jsonrpc: '2.0', id: 'screenshot', method: 'tools/call',
-            params: { name: 'browser', arguments: { action: 'screenshot' } },
-        });
-        expect(response).toEqual({
-            jsonrpc: '2.0', id: 'screenshot',
-            result: {
-                content: [{ type: 'text', text: 'ok' }, { type: 'image', data: 'anBlZw==', mimeType: 'image/jpeg' }],
-                isError: false,
-            },
+        // What bridge.ts does, on the addon itself: the test run has no compiled bridge.js.
+        const child = spawn(process.execPath, ['-e', 'require(process.argv[1]).runCocToolStdioBridge(process.argv[2], process.argv[3])',
+            nativeAddonStatus().binaryPath!, reg.endpoint, reg.token], { stdio: ['pipe', 'pipe', 'inherit'] });
+        let output = '';
+        child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+        const call = (id: number, name: string, args: unknown) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+        child.stdin.end([
+            JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+            JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+            call(2, 'echo', { v: 'hi' }), call(3, 'browser', { action: 'screenshot' }), '',
+        ].join('\n'));
+        const [code] = await once(child, 'close');
+        expect(code).toBe(0);
+        const answers = output.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id);
+        expect(answers.map(answer => answer.id)).toEqual([1, 2, 3]);
+        expect(answers[0].result.tools.map((t: { name: string }) => t.name)).toEqual(['echo', 'browser']);
+        expect(answers[1].result).toEqual({ content: [{ type: 'text', text: 'echo:hi' }], isError: false });
+        expect(answers[2].result).toEqual({
+            content: [{ type: 'text', text: 'ok' }, { type: 'image', data: 'anBlZw==', mimeType: 'image/jpeg' }], isError: false,
         });
     });
 });
@@ -311,74 +307,6 @@ describe('CocToolBridgeServer Streamable HTTP /mcp', () => {
         const get = await fetch(reg.mcpUrl, { headers: { authorization: `Bearer ${reg.token}`, accept: 'text/event-stream' } });
         expect(get.status).toBe(405);
         expect((await post(reg, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }])).status).toBe(400);
-    });
-});
-
-describe('bridge JSON-RPC handlers', () => {
-    it('answers initialize echoing the requested protocol version', async () => {
-        const { handleMessage } = createBridgeHandlers({ transport: vi.fn() });
-        const res = await handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-        expect(res).toMatchObject({
-            jsonrpc: '2.0',
-            id: 1,
-            result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'coc-llm-tools' } },
-        });
-    });
-
-    it('returns null for notifications (no id)', async () => {
-        const { handleMessage } = createBridgeHandlers({ transport: vi.fn() });
-        const res = await handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' });
-        expect(res).toBeNull();
-    });
-
-    it('proxies tools/list to the transport', async () => {
-        const transport = vi.fn(async () => ({ tools: [{ name: 'ask_user', description: '', inputSchema: { type: 'object' } }] }));
-        const { handleMessage } = createBridgeHandlers({ transport });
-        const res = await handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-        expect(transport).toHaveBeenCalledWith('/list', {});
-        expect((res as any).result.tools).toHaveLength(1);
-    });
-
-    it('proxies tools/call to the transport and returns the CallToolResult', async () => {
-        const transport = vi.fn(async () => ({ content: [{ type: 'text', text: 'ok' }], isError: false }));
-        const { handleMessage } = createBridgeHandlers({ transport });
-        const res = await handleMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ask_user', arguments: { q: 1 } } });
-        expect(transport).toHaveBeenCalledWith('/call', { name: 'ask_user', arguments: { q: 1 } });
-        expect((res as any).result).toEqual({ content: [{ type: 'text', text: 'ok' }], isError: false });
-    });
-
-    it('surfaces a transport failure on tools/call as an isError result (not a protocol error)', async () => {
-        const transport = vi.fn(async () => { throw new Error('connection refused'); });
-        const { handleMessage } = createBridgeHandlers({ transport });
-        const res = await handleMessage({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'ask_user' } });
-        expect((res as any).error).toBeUndefined();
-        expect((res as any).result.isError).toBe(true);
-        expect((res as any).result.content[0].text).toContain('connection refused');
-    });
-
-    it('returns method-not-found for unknown methods', async () => {
-        const { handleMessage } = createBridgeHandlers({ transport: vi.fn() });
-        const res = await handleMessage({ jsonrpc: '2.0', id: 5, method: 'resources/list' });
-        expect((res as any).error.code).toBe(-32601);
-    });
-
-    it('runBridge reads newline-delimited messages and writes responses', async () => {
-        const { Readable, Writable } = await import('node:stream');
-        const written: string[] = [];
-        const stdout = new Writable({
-            write(chunk, _enc, cb) { written.push(chunk.toString()); cb(); },
-        });
-        const stdin = new Readable({ read() {} });
-        runBridge({ transport: vi.fn(async () => ({ tools: [] })), stdin, stdout });
-
-        stdin.push(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
-        stdin.push(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-        stdin.push(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n');
-        await new Promise(r => setTimeout(r, 30));
-
-        const responses = written.join('').trim().split('\n').map(l => JSON.parse(l));
-        // initialize + tools/list answered; notification produced no output.
-        expect(responses.map(r => r.id)).toEqual([1, 2]);
     });
 });
 
@@ -456,10 +384,5 @@ describe('buildCocLlmToolsMcpConfig', () => {
         expect(resolveCocLlmToolsBridgePath()).toBe('/env/bridge.js');
         delete process.env.COC_LLM_TOOLS_BRIDGE_PATH;
         expect(resolveCocLlmToolsBridgePath()).toMatch(/bridge\.js$/);
-    });
-
-    it('exposes an identifier-safe MCP server name', () => {
-        expect(COC_LLM_TOOLS_MCP_SERVER_NAME).toBe('coc_llm_tools');
-        expect(COC_LLM_TOOLS_MCP_SERVER_NAME).toMatch(/^[a-z0-9_]+$/);
     });
 });

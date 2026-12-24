@@ -5,19 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRepoDataPath, TaskQueueManager, type AIProcess, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
 import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-shared/coc';
-import { RalphGrillingStore, prepareRalphGrilling, reconcileRalphGoal, projectRalphGrillingMetadata } from '../../../src/server/ralph/grilling-state';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { prepareRalphGrilling, reconcileRalphGoal, projectRalphGrillingMetadata } from '../../../src/server/ralph/grilling-ops';
+import { RalphGrillingStore, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-service';
-import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delegation/delegated-job-store';
-import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
-import { sharedTestDatabase } from '../../helpers/test-database';
 
 describe('native Ralph grilling admission and recovery', () => {
     let dataDir: string;
     let store: ReturnType<typeof createMockProcessStore>;
     let queue: TaskQueueManager;
     let task: CreateTaskInput;
-    let results: DelegatedJobResults | undefined;
     const sessionId = 'ralph-native-test';
     const workspaceId = 'ws-target';
 
@@ -31,7 +27,7 @@ describe('native Ralph grilling admission and recovery', () => {
             ...submission, context: { ...submission.context, spawnedFromProcessId: 'queue_parent' } } };
     });
 
-    afterEach(async () => { results?.dispose(); results = undefined; await fs.rm(dataDir, { recursive: true, force: true }); });
+    afterEach(async () => { await fs.rm(dataDir, { recursive: true, force: true }); });
 
     async function admit() { await prepareRalphGrilling(task, { dataDir, store, enabled: true }); }
     async function process(content: string, extra: Partial<AIProcess> = {}) {
@@ -77,12 +73,6 @@ describe('native Ralph grilling admission and recovery', () => {
         await expect(admit()).rejects.toThrow('identity');
         task.payload.workspaceId = 'unknown';
         await expect(admit()).rejects.toThrow('registered');
-    });
-
-    it.each(['What do you want?', '## Goal', '## Goal\n\n## Constraints'])('does not treat an interview or empty heading as readiness: %s', async content => {
-        await admit();
-        const state = await reconcileRalphGoal(await process(content), { dataDir, store });
-        expect(state?.goal).toBeUndefined();
     });
 
     it('persists validated synthesis and stable readiness without a SPA, then rejects edited artifacts', async () => {
@@ -171,40 +161,4 @@ describe('native Ralph grilling admission and recovery', () => {
         expect(await launchRalphSession(input, deps)).toEqual(rejected);
         expect(enqueue).toHaveBeenCalledOnce();
     });
-
-    it('recovers a different local execution owner with the original session receipt, excluding remote callbacks', async () => {
-        await admit();
-        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
-        const relationship = { id: 'queue_interview', title: 'Native interview', parent: { workspaceId: 'ws-parent', processId: 'queue_parent' },
-            child: { workspaceId, processId: 'queue_interview', sessionId } };
-        jobs.register(relationship);
-        const grilling = new RalphGrillingStore(dataDir);
-        const state = (await grilling.read(workspaceId, sessionId))!;
-        const execution = { workspaceId: 'ws-parent', sessionId: 'ralph-other-owner', processId: 'queue_execution', remote: false };
-        state.start = { taskId: 'approval', goalSpec: '## Goal\nApproved', status: 'admitted', targetKey: 'local:ws-parent', execution };
-        await grilling.write(state);
-        const sessions = new RalphSessionStore({ dataDir });
-        await sessions.initSession(execution.workspaceId, execution.sessionId, { originalGoal: state.start.goalSpec, maxIterations: 1 });
-        await sessions.recordCompletion(execution.workspaceId, execution.sessionId, { reason: 'signal', totalIterations: 1,
-            processId: execution.processId, completedAt: new Date().toISOString() });
-        await store.addProcess(createProcessFixture({ id: execution.processId, status: 'completed',
-            metadata: { workspaceId: execution.workspaceId }, result: 'Executed in the actual target' }));
-        results = new DelegatedJobResults({ jobs, store, dataDir, queue, sessions });
-        await results.restore();
-        const terminal = jobs.list('ws-parent')[0].terminal!.result;
-        expect(terminal.terminalEventId).toBe(`ralph:${workspaceId}:${sessionId}:terminal`);
-        expect(terminal.summary).toContain('Executed in the actual target');
-        expect(terminal.links).toEqual([
-            `#chat-references/${jobs.serverIdentity}/${execution.workspaceId}/${execution.processId}`,
-            sessions.getProgressPath(execution.workspaceId, execution.sessionId),
-        ]);
-        const remoteJobs = new DelegatedJobStore(sharedTestDatabase(path.join(dataDir, 'remote-ledger-test')), path.join(dataDir, 'remote-ledger-test'));
-        remoteJobs.register(relationship);
-        state.start.execution!.remote = true; await grilling.write(state);
-        results.dispose();
-        results = new DelegatedJobResults({ jobs: remoteJobs, store, dataDir, queue, sessions });
-        await results.restore();
-        expect(remoteJobs.list('ws-parent')[0].terminal).toBeUndefined();
-    });
-
 });

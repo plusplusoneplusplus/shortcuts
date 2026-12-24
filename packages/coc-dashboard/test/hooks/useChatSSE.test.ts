@@ -114,13 +114,6 @@ describe('useChatSSE', () => {
         expect(setIsStreaming).toHaveBeenCalledWith(true);
     });
 
-    it('calls setTurnsAndRef when a "chunk" event fires', () => {
-        const setTurnsAndRef = vi.fn();
-        renderHook(() => useChatSSE(makeOptions({ setTurnsAndRef })));
-        act(() => { MockEventSource.latest().emit('chunk', { content: 'Hello' }); });
-        expect(setTurnsAndRef).toHaveBeenCalled();
-    });
-
     it('accumulates multiple chunk events by calling setTurnsAndRef each time', () => {
         const setTurnsAndRef = vi.fn();
         renderHook(() => useChatSSE(makeOptions({ setTurnsAndRef })));

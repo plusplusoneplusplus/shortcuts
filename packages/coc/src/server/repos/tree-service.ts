@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { WorkspaceInfo, ProcessStore } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { execGitAsync, repoInfoFromWorkspace } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { loadNativeRepoFiles } from '@plusplusoneplusplus/coc-native';
 import type {
@@ -63,42 +63,6 @@ function clampLimit(limit = 50): number {
     return Math.min(Math.max(limit, 1), 200);
 }
 
-/** Trimmed stdout of a short git command, or '' when it fails (not a repo, no remote, no git). */
-async function gitOutput(cwd: string, args: string[]): Promise<string> {
-    try {
-        return (await execGitAsync(args, cwd, { timeout: 5000 })).trim();
-    } catch {
-        return '';
-    }
-}
-
-/** How long a repo's head sha and origin URL from git are reused. */
-export const REPO_GIT_INFO_TTL_MS = 15_000;
-
-const repoGitInfo = new Map<string, { at: number; info: Promise<{ headSha: string; remoteUrl: string }> }>();
-
-/**
- * Head sha and origin URL of the repo at `root`, shared by concurrent callers
- * and reused for {@link REPO_GIT_INFO_TTL_MS}: PR reads resolve the repo on
- * every call, and each fresh read spawns two git processes.
- */
-function readRepoGitInfo(root: string): Promise<{ headSha: string; remoteUrl: string }> {
-    const now = Date.now();
-    const hit = repoGitInfo.get(root);
-    if (hit && now - hit.at < REPO_GIT_INFO_TTL_MS) return hit.info;
-    const info = Promise.all([
-        gitOutput(root, ['rev-parse', '--short', 'HEAD']),
-        gitOutput(root, ['remote', 'get-url', 'origin']),
-    ]).then(([headSha, remoteUrl]) => ({ headSha, remoteUrl }));
-    repoGitInfo.set(root, { at: now, info });
-    return info;
-}
-
-/** Forget cached repo git info (tests). */
-export function clearRepoGitInfoCache(): void {
-    repoGitInfo.clear();
-}
-
 export class TrackedContentSearchUnavailableError extends Error {
     readonly code = 'TRACKED_CONTENT_SEARCH_UNAVAILABLE';
 }
@@ -135,6 +99,14 @@ export class RepoTreeService {
         for (const [id, handle] of this.handles) {
             if (repoId === undefined || id === repoId) void handle.files.invalidate().catch(() => {});
         }
+    }
+
+    /**
+     * Re-walk one repo's file indexes and wait until they are fresh, as
+     * {@link writeBlob} does: coc-server wrote the repo's files itself.
+     */
+    async refreshFileIndexes(repoId: string): Promise<void> {
+        await this.handles.get(repoId)?.files.invalidate().catch(() => false);
     }
 
     /**
@@ -443,21 +415,11 @@ export class RepoTreeService {
     }
 
     /**
-     * Build a RepoInfo from a WorkspaceInfo.
-     * Pure mapping + git HEAD resolution (cached briefly per root).
+     * Build a RepoInfo from a WorkspaceInfo: head sha and origin URL from git,
+     * shared per root for a short while (Rust `repos::git_info`).
      */
     static async toRepoInfo(workspace: WorkspaceInfo): Promise<RepoInfo> {
-        const { headSha, remoteUrl } = await readRepoGitInfo(workspace.rootPath);
-
-        return {
-            id: workspace.id,
-            name: workspace.name,
-            localPath: workspace.rootPath,
-            headSha,
-            clonedAt: new Date().toISOString(),
-            ...(remoteUrl ? { remoteUrl } : {}),
-            ...(workspace.remoteUrl ? { remoteUrl: workspace.remoteUrl } : {}),
-        };
+        return repoInfoFromWorkspace(workspace);
     }
 
     private async readWorkspaces(): Promise<WorkspaceInfo[]> {

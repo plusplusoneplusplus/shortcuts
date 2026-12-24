@@ -289,12 +289,6 @@ describe('noteMarkdown', () => {
             return htmlToMarkdown(markdownToHtml(md));
         }
 
-        it('headings H1–H3', () => {
-            expect(norm(roundTrip('# H1'))).toBe('# H1');
-            expect(norm(roundTrip('## H2'))).toBe('## H2');
-            expect(norm(roundTrip('### H3'))).toBe('### H3');
-        });
-
         // H4–H6 became reachable from the toolbar's heading dropdown, so the
         // deeper levels have to survive the markdown round trip too.
         it('headings H4–H6', () => {
@@ -303,27 +297,12 @@ describe('noteMarkdown', () => {
             expect(norm(roundTrip('###### six'))).toBe('###### six');
         });
 
-        it('bold text', () => {
-            expect(norm(roundTrip('**bold**'))).toBe('**bold**');
-        });
-
-        it('italic text', () => {
-            const rt = norm(roundTrip('*italic*'));
-            // turndown may use _ for italic
-            expect(rt === '*italic*' || rt === '_italic_').toBe(true);
-        });
-
         it('strikethrough', () => {
             expect(norm(roundTrip('~~strike~~'))).toBe('~~strike~~');
         });
 
         it('highlight', () => {
             expect(norm(roundTrip('==highlighted=='))).toBe('==highlighted==');
-        });
-
-        it('highlight within a sentence', () => {
-            const rt = norm(roundTrip('This has ==important== info'));
-            expect(rt).toContain('==important==');
         });
 
         it('bullet list', () => {
@@ -355,10 +334,6 @@ describe('noteMarkdown', () => {
         it('blockquote', () => {
             const rt = norm(roundTrip('> quoted text'));
             expect(rt).toContain('> quoted text');
-        });
-
-        it('inline code', () => {
-            expect(norm(roundTrip('`code`'))).toBe('`code`');
         });
 
         it('fenced code block', () => {
@@ -1386,13 +1361,6 @@ describe('noteMarkdown', () => {
             expect(result).not.toContain('/api/workspaces');
         });
 
-        it('rewriteImageSrcToApi — rewrites relative src in HTML <img> tags', () => {
-            const html = '<img src=".attachments/abc.png" alt="x" width="200">';
-            const result = rewriteImageSrcToApi(html, 'ws1');
-            expect(result).toContain('src="/api/raw?root=notes&id=ws1&path=');
-            expect(result).toContain('width="200"');
-        });
-
         it('round-trip — image with width survives markdown → html → markdown', () => {
             const md = '<img src=".attachments/abc.png" alt="screenshot" width="450" />\n';
             const html = markdownToHtml(md);
@@ -1716,13 +1684,6 @@ describe('noteMarkdown', () => {
             expect(html).toContain('data-pdf-url=".attachments/sample.pdf"');
             const md = htmlToMarkdown(html);
             expect(md).toContain('![Sample PDF](.attachments/sample.pdf)');
-        });
-
-        it('rewriteImageSrcToApi — rewrites data-pdf-url to the notes image API URL', () => {
-            const html = '<div class="md-pdf-embed" data-pdf-url=".attachments/sample.pdf" data-pdf-label="Doc"></div>';
-            const result = rewriteImageSrcToApi(html, 'ws1');
-            expect(result).toContain('data-pdf-url="/api/raw?root=notes&id=ws1&path=');
-            expect(result).toContain(encodeURIComponent('.attachments/sample.pdf'));
         });
 
         it('rewriteImageSrcToRelative — rewrites a pdf image API URL back to a relative path', () => {

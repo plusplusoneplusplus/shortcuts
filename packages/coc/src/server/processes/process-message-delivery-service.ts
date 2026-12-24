@@ -25,7 +25,7 @@ import type {
 import type { Attachment } from '../../agents';
 import { resolveModelForProvider } from '../../agents';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
+import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle, type FileAttachmentMeta } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
 import {
@@ -48,7 +48,6 @@ import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
 import { isAgentIdleOnBackgroundTasks as agentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
-import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { routeFollowUp } from '@plusplusoneplusplus/coc-native';
@@ -249,6 +248,8 @@ export interface FollowUpMessageInput {
     displayContent: string;
     /** Opaque origin request identifier; not derived from sender or message content. */
     relayRequestId?: string;
+    /** The name coc-server gave a person's message: what waits has it as its id, and a steered turn's receipt has it. */
+    messageId?: string;
     /**
      * Server-assigned stable request receipt (tracked posts). It becomes the
      * relay request ID, pending-message ID and queue task ID so results can be recovered.
@@ -277,6 +278,8 @@ export interface FollowUpMessageInput {
     pasteExternalized: boolean;
     /** Process metadata to persist only after this request wins admission. */
     metadataUpdate?: GenericProcessMetadata;
+    /** The metadata `metadataUpdate` was made from; the chat's current one when absent. */
+    metadataMadeFrom?: GenericProcessMetadata;
     /**
      * Concrete provider this message runs on, resolved once when the request
      * was accepted (the requested provider, or the conversation's active one
@@ -517,15 +520,6 @@ export class ProcessMessageDeliveryService {
         });
     }
 
-    /** Read persisted admission evidence only; absence never authorizes another send. */
-    async findRemoteFollowUpReceipt(workspaceId: string, processId: string, receiptId: string): Promise<DeliveryResult | undefined> {
-        return this.admission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId, workspaceId);
-            if (!proc || proc.id !== processId || proc.metadata?.workspaceId !== workspaceId) return undefined;
-            return this.followUpReceipt(proc, receiptId);
-        });
-    }
-
     private followUpReceipt(proc: AIProcess, receiptId: string): DeliveryResult | undefined {
         const directTask = this.bridge.getTask?.(receiptId);
         const pendingTask = this.bridge.getTask?.(`pending-${proc.id}-${receiptId}`);
@@ -674,9 +668,11 @@ export class ProcessMessageDeliveryService {
      * as queued messages steered into a long turn. Never buffers or starts a
      * turn: when no turn is running (or it cannot take a steer) the caller's
      * normal delivery applies. True when the turn took it, now or before.
+     * With `message` it is one of the chat's messages, whose receipt and sender
+     * its turn carries and which never goes ahead of those that wait.
      */
     async steerNoticeOnce(
-        workspaceId: string, processId: string, receiptId: string, content: string,
+        workspaceId: string, processId: string, receiptId: string, content: string, message?: { relayFrom?: ChatRelaySource },
     ): Promise<boolean> {
         if (!receiptId.trim()) throw new ReviewDeliveryRejectedError('A stable notice receipt is required');
         return this.admission.runExclusive(processId, async () => {
@@ -684,9 +680,11 @@ export class ProcessMessageDeliveryService {
             if (!proc || proc.metadata?.workspaceId !== workspaceId) {
                 throw new ReviewDeliveryRejectedError('Notice parent is unavailable in its originating workspace');
             }
-            if (proc.conversationTurns?.some(turn => turn.role === 'user' && turn.steered === true && turn.optimisticId === receiptId)) {
+            if (proc.conversationTurns?.some(turn => turn.role === 'user'
+                && (turn.steered === true && turn.optimisticId === receiptId || message && turn.relayRequestId === receiptId))) {
                 return true;
             }
+            if (message && proc.pendingMessages?.length) return false;
             const task = this.bridge.findTaskByProcessId?.(processId);
             if (proc.status !== 'running' || task?.status !== 'running' || !this.bridge.steerProcess
                 || this.bridge.findCompactionTask?.(processId) || proc.metadata?.compaction?.state === 'queued'
@@ -694,7 +692,7 @@ export class ProcessMessageDeliveryService {
                 || hasLiveAskUser(proc.pendingAskUser) || proc.pendingAskUserAnswer) return false;
             const steered = await this.bridge.steerProcess(processId, content, receiptId);
             if (!steered) return false;
-            await recordSteeredUserTurn(this.store, proc, { id: receiptId, content }, steered, this.now);
+            await recordSteeredUserTurn(this.store, proc, { id: receiptId, content, ...(message ? { ...message, relayRequestId: receiptId } : {}) }, steered, this.now);
             return true;
         });
     }
@@ -754,7 +752,7 @@ export class ProcessMessageDeliveryService {
             buffered = true;
             path = 'buffered';
             const pendingMessage = {
-                id: reviewReceiptId ?? input.requestReceiptId ?? this.newId(),
+                id: reviewReceiptId ?? input.requestReceiptId ?? input.messageId ?? this.newId(),
                 ...requestCorrelation,
                 ...scheduling,
                 ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
@@ -787,7 +785,7 @@ export class ProcessMessageDeliveryService {
             if (input.metadataUpdate) {
                 await this.store.updateProcess(id, { metadata: { ...input.metadataUpdate,
                     chatStyleContext: proc.metadata?.chatStyleContext,
-                    ...(proc.metadata?.compaction ? { compaction: proc.metadata.compaction } : {}) } });
+                    ...(proc.metadata?.compaction ? { compaction: proc.metadata.compaction } : {}) } }, input.metadataMadeFrom ?? proc.metadata);
             }
             const parentTask = this.bridge.findTaskByProcessId?.(id);
             // Only a real mode change needs its own turn. A follow-up that
@@ -918,6 +916,8 @@ export class ProcessMessageDeliveryService {
                     content: input.displayContent,
                     timestamp: this.now(),
                     turnIndex: idx,
+                    // As a waiting message's own turn is marked when it starts.
+                    ...(input.messageId ? { relayRequestId: `pending:${input.messageId}` } : {}),
                     ...requestCorrelation,
                     ...(input.turnSource ?? input.relayFrom ? { turnSource: input.turnSource ?? input.relayFrom } : {}),
                     timeline: steerSucceeded ? [{

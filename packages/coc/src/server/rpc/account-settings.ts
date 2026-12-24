@@ -11,9 +11,8 @@ import {
     AccountAccessSchema, AccountSignInState, AccountSource, AzureCliAccountSchema, TokenPushState, TokenRepoAccessSchema, type Account, type AccountAccess, type AccountSignIn, type SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { GitHubAuthError, type ConnectedAccount } from '@plusplusoneplusplus/coc-native';
+import { GitHubAuthError, githubRepoOfRemote, type ConnectedAccount, type GitHubTokenAccess, type RepoPushState } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService, LegacyTokenUnavailableError, type AccountsService, type SignInSession } from '../accounts/accounts-service';
-import { githubRepoOfRemote, type GitHubTokenAccess, type RepoPushState } from '../accounts/github-token-access';
 import { readProvidersConfig } from '../providers/providers-config';
 
 type AccountRpcs = Pick<ServiceImpl<typeof SettingService>,
@@ -79,6 +78,12 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
     }
 }
 
+/** Repos of this server (every registered workspace) that use `host`. */
+export async function githubReposOn(store: Pick<ProcessStore, 'getWorkspaces'> | undefined, host: string): Promise<string[]> {
+    const workspaces = await store?.getWorkspaces().catch(() => []) ?? [];
+    return workspaces.flatMap(ws => ws.remoteUrl ? [githubRepoOfRemote(ws.remoteUrl, host)] : []).filter((r): r is string => Boolean(r));
+}
+
 export function createAccountRpcs(
     dataDir: string,
     accounts?: AccountsService,
@@ -86,13 +91,8 @@ export function createAccountRpcs(
 ): AccountRpcs {
     const service = () => accounts ?? getAccountsService(dataDir);
     const legacyToken = async () => (await readProvidersConfig(dataDir)).providers.github?.token;
-    /** Repos of this server (every registered workspace) that use `host`. */
-    const serverRepos = async (host: string): Promise<string[]> => {
-        const workspaces = await store?.getWorkspaces().catch(() => []) ?? [];
-        return workspaces.flatMap(ws => ws.remoteUrl ? [githubRepoOfRemote(ws.remoteUrl, host)] : []).filter((r): r is string => Boolean(r));
-    };
     const accessOf = async (token: string, account: ConnectedAccount) =>
-        toAccess(await service().inspectGitHubToken(token, account, await serverRepos(account.host)));
+        toAccess(await service().inspectGitHubToken(token, account, await githubReposOn(store, account.host)));
     const list = async () => toState(await service().list());
 
     return {
@@ -147,7 +147,7 @@ export function createAccountRpcs(
         }),
 
         async checkAccountAccess(req) {
-            const repos = async () => { const a = (await service().list()).accounts.find(x => x.id === req.id); return a ? serverRepos(a.host) : []; };
+            const repos = async () => { const a = (await service().list()).accounts.find(x => x.id === req.id); return a ? githubReposOn(store, a.host) : []; };
             try {
                 const access = await service().checkGitHubAccount(req.id, await repos());
                 if (!access) {throw new ConnectError('Unknown account', Code.NotFound);}

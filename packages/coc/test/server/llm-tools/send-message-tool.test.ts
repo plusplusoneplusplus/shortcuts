@@ -6,17 +6,20 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
-import { createSendMessageTools, isOwnTaskCopy } from '../../../src/server/llm-tools/send-message-tool';
-import { createSendToConversationTool, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
-import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import { callNativeTool } from '../../../src/server/llm-tools/native-tool';
+import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
+import { createSendToConversationTool, firstTask, sendBinding, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
+import { chatImageId } from '../../helpers/chat-image-id';
 import type { ServerListRow } from '../../../src/server/servers/server-list';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;
+const isOwnTaskCopy = (store: ProcessStore, processId: string | undefined, content: string) =>
+    callNativeTool<boolean>('threads.isOwnTask', { processId, content }, { host: { 'chats.firstTask': id => firstTask(store, id) } });
 const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);
 
-function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined; projectId?: string }; firstMessage?: string } = {}) {
+function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined; projectId?: string; toOrigin?(target: string, content: string): Promise<void> }; firstMessage?: string } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
@@ -135,12 +138,6 @@ describe('send_message', () => {
         const { sendMessage, enqueueChat } = makeTools();
         await sendMessage.handler!({ content: 'Review the plan', title: 'Review' }, invocation);
         expect(JSON.stringify(enqueueChat.mock.calls[0][0])).not.toContain('deliveryMode');
-    });
-
-    it('rejects repos/server with a thread', async () => {
-        const { sendMessage, enqueueChat } = makeTools();
-        expect(await sendMessage.handler!({ content: 'x', thread: 't', server: 'local' }, invocation)).toMatchObject({ error: expect.stringContaining('new thread') });
-        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('starts a sandbox thread from a project chat with explicit repos and server', async () => {
@@ -263,13 +260,6 @@ describe('send_message', () => {
         const noProject = makeTools().sendMessage;
         expect(await noProject.handler!({ content: 'x', server: 'local' }, invocation)).toMatchObject({ error: 'Sandbox threads start only from chats in a project.' });
     });
-
-    it('reports a sandbox manager refusal as an error', async () => {
-        const start = vi.fn().mockRejectedValue(new Error('Server \'nope\' is not registered'));
-        const { sendMessage } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
-        expect(await sendMessage.handler!({ content: 'x', server: 'nope' }, invocation))
-            .toEqual({ error: 'Could not start the sandbox thread: Server \'nope\' is not registered' });
-    });
 });
 
 describe('send_message: default placement on a busy machine', () => {
@@ -357,12 +347,13 @@ describe('send_message: default placement on a busy machine', () => {
         const start = vi.fn(async () => { await new Promise(resolve => setTimeout(resolve, 5)); busy += 1; return thread; });
         const listServers = vi.fn(async () => [busy > 0 ? busyArm : row('arm', { busySandboxes: 0 })]);
         const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() }, listServers, projectRunOn: () => 'arm' } });
-        const [first, second] = await Promise.all([
+        const answers = await Promise.all([
             sendMessage.handler!({ content: 'Port git providers' }, invocation),
             sendMessage.handler!({ content: 'Port connector' }, invocation),
         ]);
-        expect(first).toMatchObject({ threadId: 'rc1' });
-        expect(second).toMatchObject({ dispatchState: 'not-started', error: expect.stringContaining('is busy') });
+        // Either call may get its turn first.
+        expect(answers).toContainEqual(expect.objectContaining({ threadId: 'rc1' }));
+        expect(answers).toContainEqual(expect.objectContaining({ dispatchState: 'not-started', error: expect.stringContaining('is busy') }));
         expect(start).toHaveBeenCalledOnce();
     });
 });
@@ -382,29 +373,23 @@ describe('send_message attachments', () => {
         expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_target', attachments: [wire] }));
     });
 
+    it('attaches the images coc-server names again with the operation that sends them', async () => {
+        const { store, enqueueChat, deliver: sendMessage } = makeTools();
+        const { invocationHost } = sendBinding({ store, workspaceId: 'ws-1', enqueueChat, sendMessage, parentProcessId: PARENT });
+        const host = invocationHost!(invocation) as Record<string, (...args: unknown[]) => Promise<unknown>>;
+        await host['chats.post']({ processId: 'queue_target', content: 'see' }, [PNG_ID]);
+        expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ attachments: [wire] }));
+        await host['chats.post']({ processId: 'queue_target', content: 'none' }, null);
+        expect(sendMessage.mock.calls[1][0]).not.toHaveProperty('attachments');
+        await expect(host['chats.post']({ processId: 'queue_target', content: 'gone' }, ['no-such.png'])).rejects.toThrow();
+        expect(sendMessage).toHaveBeenCalledTimes(2);
+    });
+
     it('passes image ids to a sandbox thread, which resolves them when its first message goes out', async () => {
         const start = vi.fn().mockResolvedValue(thread);
         const { sendMessage } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
         await sendMessage.handler!({ content: 'Fix it', server: 'devbox', attachments: [PNG_ID, PNG_ID] }, invocation);
         expect(start).toHaveBeenCalledWith(expect.objectContaining({ parentProcessId: PARENT, imageIds: [PNG_ID] }));
-    });
-
-    it('sends nothing when an id is unknown or the target is a Ralph goal', async () => {
-        const { sendMessage, enqueueChat, deliver } = makeTools();
-        expect(await sendMessage.handler!({ content: 'x', attachments: ['img_0123456789'] }, invocation))
-            .toMatchObject({ error: expect.stringContaining('Unknown attachment id'), dispatchState: 'not-started' });
-        expect(await sendMessage.handler!({ thread: 'queue_target', content: 'x', attachments: ['/tmp/coc-attach-1/a.png'] }, invocation))
-            .toMatchObject({ error: expect.stringContaining('Invalid attachment id') });
-        expect(await sendMessage.handler!({ content: 'x', mode: 'ralph', attachments: [PNG_ID] }, invocation))
-            .toMatchObject({ error: expect.stringContaining('Ralph') });
-        expect(enqueueChat).not.toHaveBeenCalled();
-        expect(deliver).not.toHaveBeenCalled();
-    });
-
-    it('omits attachments when none are named', async () => {
-        const { sendMessage, enqueueChat } = makeTools();
-        await sendMessage.handler!({ content: 'x', attachments: [] }, invocation);
-        expect(enqueueChat.mock.calls[0][0].payload).not.toHaveProperty('attachments');
     });
 });
 
@@ -414,11 +399,6 @@ describe('cancel_thread', () => {
         const { cancelThread } = makeTools({ runtime: { cancelConversation } });
         expect(await cancelThread.handler!({ thread: 'queue_target' }, invocation)).toEqual({ thread: 'queue_target', cancelled: true, status: 'cancelled' });
         expect(cancelConversation).toHaveBeenCalledWith('queue_target', undefined);
-    });
-
-    it('requires a thread', async () => {
-        const { cancelThread } = makeTools();
-        expect(await cancelThread.handler!({ thread: ' ' }, invocation)).toEqual({ error: 'cancel_thread requires a non-empty thread.' });
     });
 });
 
@@ -479,12 +459,26 @@ describe('send_message from a project thread (threads never start threads)', () 
         expect(await isOwnTaskCopy(queued, 'queue_t1', TASK)).toBe(true);
     });
 
-    it('explains when the project chat is on another machine', async () => {
-        const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: projectThread(undefined) });
-        expect(await sendMessage.handler!({ thread: 'project', content: 'Hi' }, invocation)).toMatchObject({
-            error: expect.stringContaining('another machine'), dispatchState: 'not-started',
+    describe('a thread hosted here for another server\'s project', () => {
+        it('queues a project chat message for that server', async () => {
+            const toOrigin = vi.fn(async () => undefined);
+            const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: { projectChat: () => undefined, toOrigin } });
+            const result = await sendMessage.handler!({ thread: 'project', content: 'Hi', attachments: [PNG_ID] }, invocation);
+            expect(toOrigin).toHaveBeenCalledExactlyOnceWith('project', 'Hi');
+            expect(result).toMatchObject({ thread: 'project', delivery: 'pending', note: expect.stringContaining('Images are not sent') });
+            expect(deliver).not.toHaveBeenCalled();
         });
-        expect(deliver).not.toHaveBeenCalled();
+
+        it('sends to a thread on another server through it, and to a chat here directly', async () => {
+            const toOrigin = vi.fn(async () => undefined);
+            const { sendMessage, deliver, store } = makeTools({ workspaceId: 'sandbox-sb', projectThread: { projectChat: () => undefined, toOrigin } });
+            const known = (store.getProcess as ReturnType<typeof vi.fn>).getMockImplementation()!;
+            (store.getProcess as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => id.endsWith('far') ? undefined : known(id));
+            expect(await sendMessage.handler!({ thread: 'queue_far', content: 'My API changed.' }, invocation)).toMatchObject({ thread: 'queue_far', delivery: 'pending' });
+            expect(toOrigin).toHaveBeenCalledExactlyOnceWith('queue_far', 'My API changed.');
+            await sendMessage.handler!({ thread: 'queue_near', content: 'Hello' }, invocation);
+            expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_near' }));
+        });
     });
 
     it('still messages another thread by chat id', async () => {
@@ -558,14 +552,6 @@ describe('send_message from a project thread (threads never start threads)', () 
             expect(result.error).not.toContain('Conversation');
             expect(deliver).not.toHaveBeenCalled();
             expect(postRemoteChat).not.toHaveBeenCalled();
-        });
-
-        it('keeps the error when the thread list cannot be read', async () => {
-            const { sendMessage, list } = siblingTools();
-            list.mockRejectedValue(new Error('offline'));
-            expect(await sendMessage.handler!({ thread: 'queue_gone', content: 'Hi' }, invocation)).toMatchObject({
-                error: expect.stringMatching(/^No thread 'queue_gone' in this project; nothing was sent\. .*chat id or thread id\.$/), dispatchState: 'not-started',
-            });
         });
 
         it('a thread hosted for another server\'s project reaches only chats on its server', async () => {

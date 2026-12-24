@@ -110,7 +110,7 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
 }));
 
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, taskCardDensity: 'compact', groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
     invalidateDisplaySettings: vi.fn(),
 }));
 
@@ -283,7 +283,6 @@ vi.mock('../../../src/react/features/chat/conversation/ConversationTurnBubble', 
 }));
 
 vi.mock('../../../src/react/features/chat/QueuedBubble', () => ({
-    QueuedBubble: (props: any) => React.createElement('div', { 'data-testid': 'queued-bubble' }, props.msg?.content ?? ''),
     QueuedFollowUps: (props: any) =>
         React.createElement('div', { 'data-testid': 'queued-followups', 'data-count': props.queue?.length ?? 0 }),
 }));
@@ -510,69 +509,10 @@ describe('ChatDetail — no chat-owned AI canvas column', () => {
         clearUnifiedCanvasEvents();
     });
 
-    /** Every artifact of the retired chat-side canvas surface. */
-    function expectNoChatCanvasSurface() {
-        expect(screen.queryByTestId('canvas-panel-mock')).toBeNull();
-        expect(screen.queryByTestId('canvas-collapsed-rail')).toBeNull();
-        expect(screen.queryByTestId('canvas-poppedout-rail')).toBeNull();
-        expect(screen.queryByTestId('canvas-panel-resize-handle')).toBeNull();
-        expect(screen.queryByLabelText('Open canvas')).toBeNull();
-        expect(screen.queryByLabelText('Resize canvas panel')).toBeNull();
-    }
-
     /** The retired per-chat "closed" flag, written by an older build. */
     function writeLegacyClosedFlag(taskId: string) {
         localStorage.setItem(`coc.canvasPanel.closed.${WS_ID}.${encodeURIComponent(pidFor(taskId))}`, '1');
     }
-
-    it('renders no canvas rail or column for a chat with a linked canvas', async () => {
-        mockState.canvasesByPid[pidFor('task-A')] = [{ id: 'canvas-A' }];
-        renderChat('task-A');
-
-        await screen.findByTestId('chat-explorer-toggle-btn');
-        await waitFor(() => expectNoChatCanvasSurface());
-    });
-
-    it('renders nothing canvas-shaped while discovery is outstanding, nor once it lands', async () => {
-        mockState.canvasesByPid[pidFor('task-A')] = [{ id: 'canvas-A' }];
-        let release = () => {};
-        mockState.holdFetch = new Promise<void>(resolve => { release = resolve; });
-
-        renderChat('task-A');
-        expectNoChatCanvasSurface();
-
-        // Delayed discovery: the response lands well after first paint.
-        mockState.holdFetch = null;
-        act(() => { release(); });
-        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-        await waitFor(() => expectNoChatCanvasSurface());
-    });
-
-    it('ignores an old saved closed preference on first mount and after switching back', async () => {
-        mockState.canvasesByPid[pidFor('task-A')] = [{ id: 'canvas-A' }];
-        mockState.canvasesByPid[pidFor('task-B')] = [];
-        writeLegacyClosedFlag('task-A');
-
-        const { rerender } = renderChat('task-A');
-        await screen.findByTestId('chat-explorer-toggle-btn');
-        await waitFor(() => expectNoChatCanvasSurface());
-
-        rerenderChat(rerender, 'task-B');
-        rerenderChat(rerender, 'task-A');
-        await waitFor(() => expectNoChatCanvasSurface());
-
-        // Nothing rewrites the retired key either — it is simply inert.
-        expect(localStorage.getItem(`coc.canvasPanel.closed.${WS_ID}.${encodeURIComponent(pidFor('task-A'))}`)).toBe('1');
-    });
-
-    it('ignores an old saved chat-canvas width preference, however extreme', async () => {
-        mockState.canvasesByPid[pidFor('task-A')] = [{ id: 'canvas-A' }];
-        localStorage.setItem(`coc.canvasPanel.width.${WS_ID}`, '4000');
-
-        renderChat('task-A');
-        await screen.findByTestId('chat-explorer-toggle-btn');
-        await waitFor(() => expectNoChatCanvasSurface());
-    });
 
     it('keeps the shared panel canvas tab reachable with the old closed preference set', async () => {
         writeLegacyClosedFlag('task-A');
@@ -598,21 +538,6 @@ describe('ChatDetail — no chat-owned AI canvas column', () => {
         const panels = await screen.findAllByTestId('canvas-panel-mock');
         expect(panels.some(el => el.getAttribute('data-canvas-id') === 'canvas-A')).toBe(true);
         expect(screen.queryByTestId('canvas-collapsed-rail')).toBeNull();
-    });
-
-    it('renders no canvas column across repeated chat switches or a fresh mount', async () => {
-        mockState.canvasesByPid[pidFor('task-A')] = [{ id: 'canvas-A' }];
-        mockState.canvasesByPid[pidFor('task-B')] = [{ id: 'canvas-B' }];
-        const first = renderChat('task-A');
-        for (const id of ['task-B', 'task-A', 'task-B', 'task-A']) {
-            rerenderChat(first.rerender, id);
-            await waitFor(() => expectNoChatCanvasSurface());
-        }
-        first.unmount();
-
-        renderChat('task-A');
-        await screen.findByTestId('chat-explorer-toggle-btn');
-        await waitFor(() => expectNoChatCanvasSurface());
     });
 
     it('opens the read-only file-tree dock (kind: dir) from the persistent header explorer toggle, and closes it on re-toggle', async () => {
@@ -1265,23 +1190,6 @@ describe('ChatDetail — restore the open side view on chat switch', () => {
         const dock = screen.getByTestId('source-canvas-dock');
         expect(dock.getAttribute('data-path')).toBe(path);
         expect(dock.getAttribute('data-kind')).toBe(kind);
-    });
-
-    // The retired AI-canvas preferences must not reach these views: a chat whose
-    // old flag says "canvas closed" still restores its source canvas.
-    it('restores a source canvas even with the retired closed preference set', async () => {
-        mockState.canvasesByPid[pidFor('task-A')] = [{ id: 'canvas-A' }];
-        mockState.canvasesByPid[pidFor('task-B')] = [];
-        localStorage.setItem(`coc.canvasPanel.closed.${WS_ID}.${encodeURIComponent(pidFor('task-A'))}`, '1');
-        const { rerender } = renderChat('task-A');
-
-        openSourceCanvas({ filePath: '/x.ts' });
-        await waitFor(() => expect(screen.getByTestId('source-canvas-dock')).toBeTruthy());
-
-        rerenderChat(rerender, 'task-B');
-        await waitFor(() => expect(screen.queryByTestId('source-canvas-dock')).toBeNull());
-        rerenderChat(rerender, 'task-A');
-        await waitFor(() => expect(screen.getByTestId('source-canvas-dock')).toBeTruthy());
     });
 
     // (a) A whisper-diff canvas returns as it was.

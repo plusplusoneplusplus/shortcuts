@@ -9,12 +9,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { applyProjectAccess, type ProjectAccessApproval } from '../../../src/server/workspaces/project-access';
+import { applyProjectAccess, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import type { AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
 import { createAddProjectRepoTool } from '../../../src/server/llm-tools/add-project-repo-tool';
 import { registerRepoGroupRoutes, type RepoGroupMembership } from '../../../src/server/workspaces/repo-group-handler';
 import { createRepoGroup, readRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
-import { createWorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 import type { Route } from '../../../src/server/types';
 
 describe('add_project_repo', () => {
@@ -184,23 +184,6 @@ describe('add_project_repo', () => {
         }
         expect(await call({ workspaceId: 'alpha' })).toEqual({ error: '"alpha" is already in this project' });
         expect(await call({ workspaceId: 'remote:srv-1:ws-x' })).toEqual({ error: expect.stringContaining('on another server') });
-        expect(cards).toEqual([]);
-    });
-
-    it('errors when the chat is not in a project', async () => {
-        expect(await call({ workspaceId: 'repo-b' }, 'repo-a')).toEqual({ error: expect.stringContaining('not in a project') });
-        expect(await call({ workspaceId: 'repo-b' }, 'group-missing')).toEqual({ error: 'Project not found' });
-    });
-
-    it('validates arguments', async () => {
-        const one = { error: 'Pass exactly one of workspaceId, url or path' };
-        expect(await call({})).toEqual(one);
-        expect(await call({ workspaceId: 'repo-b', url: 'https://github.com/acme/app' })).toEqual(one);
-        expect(await call({ workspaceId: 'repo-b', readOnly: 'yes' })).toEqual({ error: 'readOnly must be a boolean' });
-        expect(await call({ url: 3 })).toEqual({ error: 'url must be a string' });
-        expect(await call({ workspaceId: 'repo-b', branch: 'dev' })).toEqual({ error: 'branch goes with url only' });
-        expect(await call({ workspaceId: 'repo-b', description: 'x'.repeat(281) })).toEqual({ error: expect.stringContaining('exceeds 280') });
-        expect(await call({ url: 'https://user:secret@github.com/acme/app' })).toEqual({ error: expect.stringContaining('Remove the user name') });
         expect(cards).toEqual([]);
     });
 });

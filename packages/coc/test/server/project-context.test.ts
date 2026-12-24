@@ -10,53 +10,19 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRepoGroup, mutateRepoGroup, readRepoGroup, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import {
-    ProjectRepoClones,
     addProjectRepos,
-    getProjectRepoClones,
     listProjectContext,
-    managedClonePath,
     parseContextRepoUrl,
     removeProjectContextItem,
-    resetProjectRepoClonesForTests,
     setProjectContextPin,
     updateProjectContextItem,
-} from '../../src/server/workspaces/project-context';
+} from '@plusplusoneplusplus/coc-native';
+import { ProjectRepoClones, getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-repo-clones';
 import { resolveRepoGroupChatContext } from '../../src/server/workspaces/repo-group-chat-context';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
 const GH = 'https://github.com/acme/app.git';
 const ADO = 'https://dev.azure.com/contoso/Platform/_git/billing-api';
-
-describe('parseContextRepoUrl', () => {
-    it('reads GitHub URLs in every form as one repo', () => {
-        const https = parseContextRepoUrl(GH);
-        expect(https).toMatchObject({ kind: 'github', name: 'acme/app', webUrl: 'https://github.com/acme/app', key: 'github.com/acme/app' });
-        expect(parseContextRepoUrl('git@github.com:Acme/App.git').key).toBe(https.key);
-    });
-
-    it('folds Azure DevOps https, user@, visualstudio.com and ssh forms together', () => {
-        const repo = parseContextRepoUrl(ADO);
-        expect(repo).toMatchObject({
-            kind: 'ado', name: 'contoso/Platform/billing-api',
-            webUrl: 'https://dev.azure.com/contoso/Platform/_git/billing-api',
-        });
-        for (const url of [
-            'https://contoso@dev.azure.com/contoso/Platform/_git/billing-api',
-            'https://contoso.visualstudio.com/Platform/_git/billing-api',
-            'git@ssh.dev.azure.com:v3/contoso/Platform/billing-api',
-        ]) {
-            expect(parseContextRepoUrl(url).key).toBe(repo.key);
-        }
-    });
-
-    it('treats other hosts as plain git and refuses local paths and odd Azure DevOps paths', () => {
-        expect(parseContextRepoUrl('https://git.example.test/team/tool.git')).toMatchObject({ kind: 'git', name: 'team/tool' });
-        expect(() => parseContextRepoUrl('/home/me/repo')).toThrow(/local paths/);
-        expect(() => parseContextRepoUrl('https://dev.azure.com/contoso/billing-api')).toThrow(/Azure DevOps/);
-        expect(() => parseContextRepoUrl('https://github.com/acme')).toThrow(/owner\/repo/);
-        expect(() => parseContextRepoUrl('https://github.com/acme/app/tree/main')).toThrow(/owner\/repo/);
-    });
-});
 
 describe('project context', () => {
     let tmp: string;
@@ -223,7 +189,7 @@ describe('project context', () => {
         expect(first).toEqual([]);
         expect(second).toEqual([]);
         expect(clone).toHaveBeenCalledTimes(1);
-        const dest = managedClonePath(dataDir, parseContextRepoUrl(GH));
+        const dest = path.join(dataDir, 'clones', 'github.com', 'acme', 'app');
         expect(dest).toBe(path.join(dataDir, 'clones', 'github.com', 'acme', 'app'));
         expect(clone.mock.calls[0][0]).toEqual(['clone', '--branch', 'release', '--', GH, dest]);
 
@@ -244,7 +210,7 @@ describe('project context', () => {
         });
         await addProjectRepos(dataDir, store, groupId, [{ url: GH }]);
         expect(await clones.ensure(groupId)).toEqual([{ name: 'acme/app', error: 'Repository not found' }]);
-        expect(fs.existsSync(managedClonePath(dataDir, parseContextRepoUrl(GH)))).toBe(false);
+        expect(fs.existsSync(path.join(dataDir, 'clones', 'github.com', 'acme', 'app'))).toBe(false);
         const items = await listProjectContext(dataDir, store, groupId, clones);
         expect(items?.[1]).toMatchObject({ checkout: 'failed', checkoutError: 'Repository not found' });
         // Retry by item id.
@@ -296,7 +262,7 @@ describe('project context', () => {
     it('clones repos with no checkout before a chat in the project folder, and lists them as members', async () => {
         await addProjectRepos(dataDir, store, groupId, [{ url: GH }]);
         const context = await resolveRepoGroupChatContext(store as never, dataDir, groupId);
-        const dest = managedClonePath(dataDir, parseContextRepoUrl(GH));
+        const dest = path.join(dataDir, 'clones', 'github.com', 'acme', 'app');
         expect(clone).toHaveBeenCalledTimes(1);
         expect(context?.additionalDirectories).toContain(dest);
         expect(context?.promptBlock).toContain(dest);

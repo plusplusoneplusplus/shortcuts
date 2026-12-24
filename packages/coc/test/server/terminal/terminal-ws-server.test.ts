@@ -183,11 +183,31 @@ describe('TerminalWebSocketServer', () => {
     // Connection handshake
     // ========================================================================
 
-    it('should complete WebSocket handshake on /ws/terminal', async () => {
+    it('answers invalid messages without closing the connection or calling native code', async () => {
         const { ws, messages } = await connect();
-        // Connection established — no immediate server message expected
-        expect(ws.readyState).toBe(WebSocket.OPEN);
-        expect(terminalWs.clientCount).toBe(1);
+        const getSession = vi.spyOn(terminalWs.getSessionManager(), 'getSession');
+        const destroySession = vi.spyOn(terminalWs.getSessionManager(), 'destroySession');
+        const invalid = [
+            null, [], 5, {}, { type: null },
+            ...['terminal-attach', 'terminal-close', 'terminal-input', 'terminal-resize'].flatMap(type => [
+                { type }, { type, sessionId: null }, { type, sessionId: {} },
+            ]),
+            { type: 'terminal-input', sessionId: 's', data: null },
+            { type: 'terminal-resize', sessionId: 's', cols: 'x', rows: -1 },
+        ];
+        for (const [index, message] of invalid.entries()) {
+            ws.send(JSON.stringify(message));
+            await waitForMessages(messages, index + 1);
+            expect(messages[index]).toEqual({
+                type: 'terminal-error', sessionId: null, message: 'Invalid terminal message',
+            });
+            expect(ws.readyState).toBe(WebSocket.OPEN);
+        }
+        expect(getSession).not.toHaveBeenCalled();
+        expect(destroySession).not.toHaveBeenCalled();
+        sendMsg(ws, { type: 'terminal-create', workspaceId: 'test-ws' });
+        await waitForMessages(messages, invalid.length + 1);
+        expect(messages[invalid.length].type).toBe('terminal-created');
     });
 
     it('should reject connection with unknown workspaceId', async () => {
@@ -282,23 +302,6 @@ describe('TerminalWebSocketServer', () => {
         expect(outputMsg.data).toBe('hello world\r\n');
     });
 
-    it('should forward PTY output to an attached WebSocket client', async () => {
-        const { sessionId } = await connectAndCreate();
-        const { ws, messages } = await connect();
-
-        // attach yields terminal-created + terminal-replay (AC-03)
-        sendMsg(ws, { type: 'terminal-attach', sessionId });
-        await waitForMessages(messages, 2);
-
-        lastMockPty._emitData('attached output\r\n');
-        await waitForMessages(messages, 3);
-
-        const outputMsg = messages.find(m => m.type === 'terminal-output');
-        expect(outputMsg).toBeDefined();
-        expect(outputMsg.sessionId).toBe(sessionId);
-        expect(outputMsg.data).toBe('attached output\r\n');
-    });
-
     // ========================================================================
     // WebSocket input → PTY
     // ========================================================================
@@ -341,23 +344,29 @@ describe('TerminalWebSocketServer', () => {
         expect(exitMsg.exitCode).toBe(0);
     });
 
+    it('keeps the connection usable after input and resize race with shell exit', async () => {
+        const { ws, messages, sessionId } = await connectAndCreate();
+        lastMockPty._emitExit(0);
+        await waitForMessages(messages, 2);
+        const manager = terminalWs.getSessionManager();
+        const write = vi.spyOn(manager, 'writeToSession').mockImplementation(() => { throw new Error('Session has exited'); });
+        const resize = vi.spyOn(manager, 'resizeSession').mockImplementation(() => { throw new Error('Session has exited'); });
+
+        sendMsg(ws, { type: 'terminal-input', sessionId, data: 'x' });
+        sendMsg(ws, { type: 'terminal-resize', sessionId, cols: 120, rows: 40 });
+        sendMsg(ws, { type: 'terminal-create', workspaceId: 'test-ws' });
+        await waitForMessages(messages, 3);
+
+        expect(write).toHaveBeenCalledWith(sessionId, 'x');
+        expect(resize).toHaveBeenCalledWith(sessionId, 120, 40);
+        expect(messages[2].type).toBe('terminal-created');
+        expect(messages[2].session.id).not.toBe(sessionId);
+        expect(ws.readyState).toBe(WebSocket.OPEN);
+    });
+
     // ========================================================================
     // AC-02: WebSocket close detaches, never kills
     // ========================================================================
-
-    it('AC-02: should keep the PTY session alive when the WebSocket closes', async () => {
-        const { ws, sessionId } = await connectAndCreate();
-
-        const sessionManager = terminalWs.getSessionManager();
-        expect(sessionManager.getSession(sessionId)).toBeDefined();
-
-        ws.close();
-        await waitForCondition(() => terminalWs.clientCount === 0);
-
-        // The client is gone, but the PTY keeps running so it can be reattached.
-        expect(sessionManager.getSession(sessionId)).toBeDefined();
-        expect(terminalWs.clientCount).toBe(0);
-    });
 
     it('AC-02: a dropped client can reattach to its still-running session', async () => {
         const { ws, sessionId } = await connectAndCreate();

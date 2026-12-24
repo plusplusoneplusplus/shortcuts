@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { cn } from '../../../ui/cn';
 import { CopyButton } from '../../dev-tools/CopyButton';
+import { tr } from '../../../../i18n';
 
 export interface InjectedBlockChipsProps {
     /** Verbatim `<coc-chat-mode>` block, if the turn carried one. */
@@ -36,7 +37,7 @@ interface Chip {
  */
 function chatModeLabel(block: string): string {
     if (block.includes('<coc-sentinel-dispatcher>')) {
-        return 'Sentinel';
+        return tr('chat.sentinel');
     }
     if (block.includes('<coc-read-only-mode>')) {
         return 'Ask';
@@ -48,13 +49,13 @@ function chatModeLabel(block: string): string {
     if (named) {
         return named[1].charAt(0).toUpperCase() + named[1].slice(1);
     }
-    return 'Chat mode';
+    return tr('chat.chatMode');
 }
 
 /** Reads the style name off the `Selected style: <label>.` line. */
 function chatStyleLabel(block: string): string {
     const match = /^Selected style:[ \t]*(.+?)\.?[ \t]*$/m.exec(block);
-    return match ? match[1] : 'Chat style';
+    return match ? match[1] : tr('chat.chatStyle');
 }
 
 /** Accent per chip kind, so the three block types read apart at a glance. */
@@ -80,7 +81,7 @@ const CHIP_KIND_CLASSES: Record<ChipKind, string> = {
 function buildChips({ chatMode, chatStyle, selectedSkills, skillNames, askUserResume }: InjectedBlockChipsProps): Chip[] {
     const chips: Chip[] = [];
     if (askUserResume) {
-        chips.push({ id: 'ask-user-resume', kind: 'resume', label: 'Your answer', block: askUserResume });
+        chips.push({ id: 'ask-user-resume', kind: 'resume', label: tr('chat.yourAnswer'), block: askUserResume });
     }
     if (chatMode) {
         chips.push({ id: 'chat-mode', kind: 'mode', label: chatModeLabel(chatMode), block: chatMode });
@@ -93,7 +94,7 @@ function buildChips({ chatMode, chatStyle, selectedSkills, skillNames, askUserRe
         if (names.length === 0) {
             // The block is present but its sentence did not parse — still offer
             // the raw text under a generic chip rather than hiding it.
-            chips.push({ id: 'selected-skills', kind: 'skill', label: 'Selected skills', block: selectedSkills });
+            chips.push({ id: 'selected-skills', kind: 'skill', label: tr('chat.selectedSkills'), block: selectedSkills });
         }
         for (const name of names) {
             chips.push({ id: `skill:${name}`, kind: 'skill', label: name, block: selectedSkills });
@@ -168,7 +169,7 @@ export function InjectedBlockChips(props: InjectedBlockChipsProps) {
                     >
                         {open.block}
                     </pre>
-                    <CopyButton text={open.block} label="Copy injected block" testId="injected-block-copy" />
+                    <CopyButton text={open.block} label={tr('chat.copyInjectedBlock')} testId="injected-block-copy" />
                 </div>
             )}
         </div>

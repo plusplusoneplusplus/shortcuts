@@ -1,0 +1,636 @@
+//! The questions of this process that it answers itself when no Node server
+//! runs (`without_node`): where the data and the repos are, what the settings
+//! page needs to know, which connected account a repo uses, and what this server
+//! is. Node's words for them are in
+//! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
+//! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
+//! `server/git/front-registration.ts`. The tools of a chat turn are in
+//! [`crate::own_turn_tools`].
+//!
+//! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
+//! form this process asks them in is answered: for the rest a client asks,
+//! their service has handlers of its own.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use chrono::{SecondsFormat, Utc};
+use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
+use coc_base::logging::hostname;
+use coc_native_core::ralph::json::Js;
+use coc_native_core::remote_servers::identity;
+use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::process::count_processes;
+use http_body_util::BodyExt;
+use hyper::{Method, StatusCode};
+use serde_json::{json, Value};
+use tokio::sync::{mpsc, Notify};
+
+use crate::agent_git::{account_context, github_repos, GitRoots};
+use crate::chat_database::ChatDatabase;
+use crate::credentials::{AccountScope, TokenStoreScope};
+use crate::own_changes::OwnChanges;
+use crate::own_providers::OwnProviders;
+use crate::own_queues::{OwnQueues, QueueOptions};
+use crate::own_skills::OwnSkills;
+use crate::own_turn_tools::OwnTurnTools;
+use crate::restart_recovery::RestartRecovery;
+use crate::services::chat_context::ChatContext;
+use crate::services::git_service::own_status;
+use crate::services::project_service::{registered_repos, LIST_REPOS};
+use crate::services::queue_rows::QUEUE_PREFIX;
+use crate::services::{Answer, Handler, Registry};
+use crate::stores::Stores;
+use crate::turn_end::to_value;
+use crate::turn_start::TurnStarts;
+use crate::usage_limits::UsageLimits;
+use crate::without_node::json_answer;
+
+/// `API_VERSION` of coc-api's `src/api-version.ts`.
+const API_VERSION: i32 = 55;
+
+/// Notices for which Node does more than tell the pages, and nothing here does.
+const MORE_IN_NODE: [&str; 5] = [
+    "config-saved",
+    "project-changed",
+    "repo-changed",
+    "sandbox-thread-changed",
+    "schedule-changed",
+];
+
+/// The time an answer gets to reach its caller before a restart.
+const FLUSH: Duration = Duration::from_millis(200);
+
+/// What this server is, fixed at its start.
+pub struct OwnAnswers {
+    stores: Stores,
+    /// The API calls answered here.
+    calls: Registry,
+    /// The calls this process serves, known once it does.
+    served: Arc<OnceLock<Registry>>,
+    data_dir: String,
+    config_file: String,
+    identity: String,
+    host: String,
+    started_at: String,
+    started: Instant,
+    /// This program's file.
+    program: String,
+    build: Build,
+    git_roots: Option<GitRoots>,
+    queues: Option<OwnQueues>,
+    turn_tools: OwnTurnTools,
+    /// What Node knows of chats besides their records.
+    chat_context: Option<ChatContext>,
+    providers: Arc<OwnProviders>,
+    skills: Option<OwnSkills>,
+    turns: Option<TurnStarts>,
+    recovery: Option<RestartRecovery>,
+    limits: Option<UsageLimits>,
+    restart: Notify,
+    /// What the live pages hear.
+    pub(crate) changes: Arc<OwnChanges>,
+}
+
+impl OwnAnswers {
+    /// `dist` is the coc package's `dist`, which says which build it is;
+    /// `queues` how the queues are kept.
+    pub fn new(
+        stores: Stores,
+        served: Arc<OnceLock<Registry>>,
+        (data_dir, config_file): (String, String),
+        host: String,
+        dist: &Path,
+        queues: QueueOptions,
+    ) -> Result<Self, String> {
+        let changes = Arc::new(OwnChanges::new(data_dir.clone()));
+        let identity = identity::get_or_create(&data_dir)?;
+        let providers = Arc::new(OwnProviders::new(&stores, data_dir.clone(), dist));
+        let turn_tools = OwnTurnTools::new(
+            stores.clone(),
+            (data_dir.clone(), identity.clone()),
+            changes.clone(),
+            providers.clone(),
+        );
+        Ok(Self {
+            identity,
+            started: Instant::now(),
+            program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
+            started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            build: Build::read(dist)?,
+            calls: calls(&stores, &data_dir),
+            git_roots: (stores.chats.clone())
+                .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            queues: OwnQueues::new(&stores, &data_dir, queues),
+            turn_tools,
+            chat_context: ChatContext::new(&stores),
+            skills: (stores.chats.clone())
+                .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
+            turns: TurnStarts::new(&stores, &data_dir),
+            recovery: RestartRecovery::new(&stores, &data_dir),
+            limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
+            providers,
+            restart: Notify::new(),
+            stores,
+            served,
+            changes,
+            data_dir,
+            config_file,
+            host,
+        })
+    }
+
+    /// Bring back what the last run left. The queues start nothing before
+    /// [`Self::begin`].
+    pub fn restore(&self) -> Result<(), String> {
+        let mut continued = Default::default();
+        if let Some(queues) = &self.queues {
+            queues.restore()?;
+            continued = queues.continued(false);
+        }
+        self.recovery.as_ref().map_or(Ok(()), |recovery| recovery.settle(&continued))
+    }
+
+    /// Go on with what was brought back, now that this server is ready.
+    pub async fn begin(&self) {
+        if let Some(queues) = &self.queues {
+            if let Err(error) = queues.begin().await {
+                eprintln!("[Queue] the queues of the last run do not start: {error}");
+            }
+            if let Some(recovery) = &self.recovery {
+                if let Err(error) = recovery.hand_over_answers(queues).await {
+                    eprintln!("[coc-server] cannot hand chats the answers they got: {error}");
+                }
+            }
+        }
+        if let Some(recovery) = &self.recovery {
+            recovery.resume().await;
+        }
+        if let (Some(limits), Some(queues)) = (self.limits.clone(), self.queues.clone()) {
+            let changes = self.changes.clone();
+            let changed = move || _ = changes.tell("queue-changed", &Value::Null);
+            tokio::spawn(limits.watch(queues, changed));
+        }
+    }
+
+    /// Write down the runs that ending now cuts off (`own_stop`).
+    fn note_cut_off(&self, reason: &str) {
+        let Some(queues) = &self.queues else { return };
+        match queues.note_cut_off(&self.data_dir, reason) {
+            Ok(0) => {}
+            Ok(runs) => eprintln!("[coc-server] {runs} task(s) are running"),
+            Err(error) => eprintln!("[coc-server] {error}"),
+        }
+    }
+
+    /// Get ready to stop, which takes up to `limit`.
+    pub async fn stop(self: Arc<Self>, limit: Option<Duration>) {
+        self.note_cut_off("shutdown");
+        let (Some(queues), Some(limit)) = (&self.queues, limit) else { return };
+        if !queues.drain(limit).await {
+            eprintln!("[coc-server] stopping with tasks still running");
+            // Some may have started since.
+            self.note_cut_off("shutdown");
+        }
+    }
+
+    /// Done once a restart was asked for, whose answer is on its way.
+    pub async fn restart_asked(&self) {
+        self.restart.notified().await;
+        tokio::time::sleep(FLUSH).await;
+    }
+
+    /// The answer to the query `name`; `None` for one that only Node knows.
+    pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
+        Some(match name {
+            "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "restart" => {
+                self.note_cut_off("restart");
+                self.restart.notify_one();
+                Ok(json!({}))
+            }
+            "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
+            "server-info" => self.server(body).await,
+            // Node does the cloning, so nothing is being cloned.
+            "project-clones" => Ok(json!({ "hostname": hostname(), "clones": [] })),
+            "chat-context" => self.chat_context.as_ref()?.answer(body).await,
+            "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
+                let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
+                let repos: Vec<Value> = repos.iter().map(repo).collect();
+                json!({ "dataDir": self.data_dir, "repos": repos })
+            }),
+            "account-context" => self.account(body["root"].as_str().unwrap_or_default()).await,
+            "github-token-store" => self.token_store().map(|scope| json!(scope)),
+            "github-repos" => {
+                let host = body["host"].as_str().unwrap_or_default().to_owned();
+                self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
+            }
+            "turn-tools" => self.turn_tools.open(body).await,
+            "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
+            "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
+            "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
+            "chat-act" => match self.turn_tools.answer_card(body).await {
+                Some(answer) => answer,
+                None => match self.recovery.as_ref()?.act(body).await {
+                    Some(answer) => answer,
+                    None => self.limits.as_ref()?.act(body).await?,
+                },
+            },
+            "repo-directory" => Ok(self.turn_tools.directory().await),
+            "kusto-settings" => self.turn_tools.kusto_settings(),
+            "turn-model" => Ok(self.providers.turn_model(body).await),
+            "claude-cli" => Ok(self.providers.claude_cli()),
+            "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
+            "queue-provider" => {
+                self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
+            }
+            "skill-context" => {
+                let config = self.stores.settings.as_ref()?.snapshot()?.config;
+                let plugins = config.prop("plugins").prop("enabled") == Js::Bool(true);
+                return self.skills.as_ref()?.answer(body, plugins).await.transpose();
+            }
+            "chat-timers-on" => {
+                let config = self.stores.settings.as_ref()?.snapshot()?.config;
+                Ok(json!(config.prop("cron").prop("enabled") == Js::Bool(true)))
+            }
+            "wipe-end" => {
+                self.hear(name, body).await;
+                Ok(json!({}))
+            }
+            "turn-context" | "turn-event" | "turn-ended" => {
+                return self.turns.as_ref()?.answer(name, body).await?.transpose();
+            }
+            _ => return self.queue(name, body).await,
+        })
+    }
+
+    /// The lines of the stream `run-task`: a task that its queue started runs
+    /// to its end.
+    pub fn run_task(self: &Arc<Self>, body: Value) -> Option<mpsc::UnboundedReceiver<Value>> {
+        let turns = self.turns.clone()?;
+        let (to, lines) = mpsc::unbounded_channel();
+        let answers = Arc::clone(self);
+        tokio::spawn(async move {
+            let changed = |chat: &str| {
+                answers.changes.tell("chat-changed", &json!({ "chatId": chat }));
+            };
+            turns.run(&body, to, changed).await;
+        });
+        Some(lines)
+    }
+
+    /// The answer to a query about the task queues, which the pages hear of
+    /// when it changed one.
+    async fn queue(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
+        let mut answer = self.queues.as_ref()?.answer(name, body).await?.transpose()?;
+        if let Ok(answer) = &mut answer {
+            if name == "queue-new-chat" && body["models"] == true {
+                answer["models"] = self.new_chat_models(answer, body).await;
+            }
+            if name == "queue-add" {
+                if let Some(id) = answer["id"].as_str() {
+                    let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
+                    self.changes.tell("chat-changed", &chat);
+                }
+            }
+            if !["queue-context", "queue-new-chat"].contains(&name) {
+                self.changes.tell("queue-changed", &Value::Null);
+            }
+        }
+        Some(answer)
+    }
+
+    /// The models of a new chat's provider, or null when they aren't known or
+    /// the provider is picked later: then the turn finds out what it has.
+    async fn new_chat_models(&self, settings: &Value, body: &Value) -> Value {
+        let named = body["provider"].as_str().is_some_and(|provider| !provider.is_empty());
+        if body["starts"] == true && !named && settings["autoRouting"] == true {
+            return Value::Null;
+        }
+        let provider = settings["defaultProvider"].as_str().unwrap_or_default();
+        match self.providers.models(provider).await {
+            Ok(models) if !models.is_empty() => models.iter().map(to_value).collect(),
+            _ => Value::Null,
+        }
+    }
+
+    /// Hear the event `name`; false when only Node can do all it asks for.
+    pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if name == "turn-tools-ended" {
+            self.turn_tools.ended(body).await;
+            return true;
+        }
+        if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
+            if let Some(notes) = &self.stores.notes_sync {
+                notes.changed(repo, body["sync"] == "changed").await;
+            }
+        }
+        let accounts = name == "accounts-changed";
+        let folders = ["repo-changed", "project-changed", "wipe-end"].contains(&name);
+        if accounts || folders {
+            self.refresh_git_roots().await;
+        }
+        if folders {
+            self.watch_folders().await;
+        }
+        if let ("chat-changed", "renamed", Some(chat), Some(queues)) = (
+            name,
+            body["change"].as_str().unwrap_or_default(),
+            body["chatId"].as_str(),
+            &self.queues,
+        ) {
+            if let Err(error) = queues.renamed(chat).await {
+                eprintln!("[Queue] could not rename the task of a chat: {error}");
+            }
+        }
+        if let ("chat-changed", Some(chat)) = (name, body["chatId"].as_str()) {
+            if let Some(recovery) = &self.recovery {
+                recovery.changed(chat).await;
+            }
+            if let Some(limits) = &self.limits {
+                limits.changed(chat).await;
+            }
+        }
+        let told = self.changes.tell(name, body);
+        accounts || (told && !MORE_IN_NODE.contains(&name))
+    }
+
+    /// Watch the notes and tasks of the repos there are now.
+    pub async fn watch_folders(&self) {
+        if self.stores.chats.is_some() {
+            let ids = async {
+                let repos = self.repos(Vec::new()).await?;
+                Ok::<_, String>(repos.into_iter().map(|repo| repo.id).collect())
+            };
+            self.changes.watch(ids).await;
+        }
+    }
+
+    /// Tell Git's credential helper which repo each folder is.
+    pub async fn refresh_git_roots(&self) {
+        if let Some(roots) = &self.git_roots {
+            roots.refresh().await;
+        }
+    }
+
+    /// Which connected account the folder `root` uses.
+    async fn account(&self, root: &str) -> Result<Value, String> {
+        let (data_dir, root) = (PathBuf::from(&self.data_dir), root.to_owned());
+        let of = data_dir.clone();
+        let context = self.read(move |database| account_context(database, &of, &root)).await?;
+        Ok(json!(AccountScope { data_dir, token_store: self.token_store()?, context }))
+    }
+
+    fn token_store(&self) -> Result<TokenStoreScope, String> {
+        TokenStoreScope::of(Path::new(&self.data_dir))
+            .map_err(|error| format!("cannot open where the GitHub tokens are: {error}"))
+    }
+
+    /// `work` on the chat database, away from the runtime's threads.
+    async fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Database) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let database = self.stores.chats.as_ref().and_then(ChatDatabase::get);
+        let database = database.ok_or("the repos are in the chat database")?;
+        tokio::task::spawn_blocking(move || work(&database))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).
+    pub fn serve_health(self: &Arc<Self>, registry: &mut Registry) {
+        let answers = Arc::clone(self);
+        registry.register_http(Method::GET, "/api/health", move |_| {
+            let answers = Arc::clone(&answers);
+            async move {
+                let (status, body) = match answers.health().await {
+                    Ok(health) => (StatusCode::OK, health),
+                    Err(error) => {
+                        eprintln!("[coc-server] answering /api/health failed: {error}");
+                        (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
+                    }
+                };
+                json_answer(status, body.to_string())
+                    .map(|body| body.map_err(|never| match never {}).boxed())
+            }
+        });
+    }
+
+    async fn health(&self) -> Result<Value, String> {
+        let count = |database: &_| count_processes(database, &ProcessFilter::default());
+        let chats = match &self.stores.chats {
+            Some(chats) => Some(chats.transaction(count).await?),
+            None => None,
+        };
+        // What was a file to load for Node is part of this program.
+        let here = json!({ "loaded": true, "binaryPath": self.program });
+        Ok(json!({
+            "status": "ok",
+            "serverIdentity": self.identity,
+            "followUpModeBoundary": true,
+            "uptime": self.started.elapsed().as_secs_f64(),
+            "processCount": chats,
+            "nativeFileIndex": here,
+            "nativeNotesIndex": here,
+            "nativeContentSearch": here,
+            "nativeGit": here,
+            "dashboardBuild": self.dashboard_build().await?,
+        }))
+    }
+
+    async fn dashboard_build(&self) -> Result<String, String> {
+        match &self.stores.web_pages {
+            Some(pages) => pages.build_id().await,
+            None => Ok(String::new()),
+        }
+    }
+
+    /// The handler of the API call `method`, when it is answered here.
+    pub fn call(&self, method: &str) -> Option<Handler> {
+        self.calls.handler(method)
+    }
+
+    /// Whether coc-server answers the API call `method` for its clients.
+    pub fn serves(&self, method: &str) -> bool {
+        let served = self.served.get();
+        served
+            .is_some_and(|calls| calls.handler(method).is_some() || calls.stream(method).is_some())
+    }
+
+    async fn settings(&self, repo_id: &str) -> Result<Value, String> {
+        let live = self.stores.settings.as_ref().and_then(|live| live.snapshot());
+        let repo_root = match repo_id {
+            "" => None,
+            id => self.repos(vec![id.to_owned()]).await?.pop().map(|repo| repo.root_path),
+        };
+        let home = coc_base::paths::home_dir().unwrap_or_default();
+        Ok(json!({
+            "dataDir": self.data_dir,
+            "configPath": self.config_file,
+            "revision": live.map_or(0, |live| live.revision),
+            "address": null,
+            "repoRoot": repo_root,
+            // `TRUSTED_READ_ONLY_DIRS` of coc's `server/tasks/tasks-handler-utils.ts`.
+            "trustedDirs": [home.join(".copilot").to_string_lossy(), temp_dir()],
+        }))
+    }
+
+    async fn repos(&self, ids: Vec<String>) -> Result<Vec<Repo>, String> {
+        let chats = self.stores.chats.as_ref().ok_or("the repos are in the chat database")?;
+        registered_repos(chats, ids).await.map_err(|answer| match answer {
+            Answer::Error(error) => error.message,
+            _ => "the chat database is not open".into(),
+        })
+    }
+
+    /// The parts of `Server` that the caller has no store for.
+    async fn server(&self, wants: &Value) -> Result<Value, String> {
+        for (part, what) in [
+            ("dataStats", "what a wipe would delete"),
+            ("voice", "voice dictation"),
+            ("chatCount", "the number of chats"),
+        ] {
+            if wants[part] == true {
+                return Err(format!("this CoC server runs without Node, which {what} still needs"));
+            }
+        }
+        let served = self.served.get();
+        let methods = served.map(|served| served.methods()).unwrap_or_default();
+        let methods: Vec<&str> =
+            methods.into_iter().filter(|method| method.starts_with("coc.v1.")).collect();
+        Ok(json!({
+            "version": self.build.version,
+            "commit": self.build.commit,
+            "identity": self.identity,
+            "startedAt": self.started_at,
+            "apiVersion": API_VERSION,
+            "dataDir": self.data_dir,
+            "methods": methods,
+            "dashboardBuild": self.dashboard_build().await?,
+            "bindAddress": self.host,
+            "timeZone": time_zone(),
+        }))
+    }
+}
+
+fn calls(stores: &Stores, data_dir: &str) -> Registry {
+    let mut calls = Registry::default();
+    let Some(chats) = stores.chats.clone() else { return calls };
+    let of = chats.clone();
+    calls.register_unary(LIST_REPOS, move |request: ListReposRequest| {
+        let of = of.clone();
+        async move { list_repos(&of, request).await }
+    });
+    let (auto_pull, data_dir) = (stores.auto_pull.clone(), data_dir.to_owned());
+    calls.register_unary("coc.v1.GitService/GetStatus", move |request: GetStatusRequest| {
+        let (chats, auto_pull, data_dir) = (chats.clone(), auto_pull.clone(), data_dir.clone());
+        async move {
+            let asked = request.skip_branch && request.skip_changes;
+            if !asked || request.notes || request.notes_mirror {
+                return Err(Answer::Decline);
+            }
+            own_status(&chats, auto_pull.as_ref(), &data_dir, request.repo_id).await
+        }
+    });
+    calls
+}
+
+/// Which repos there are, with none of the parts a page asks for.
+async fn list_repos(
+    chats: &ChatDatabase,
+    request: ListReposRequest,
+) -> Result<ListReposResponse, Answer> {
+    let ListReposRequest { ids, all, .. } = request.clone();
+    if (ids.is_empty() && !all) || request != (ListReposRequest { ids, all, ..Default::default() })
+    {
+        return Err(Answer::Decline);
+    }
+    let repos = registered_repos(chats, request.ids).await?;
+    Ok(ListReposResponse { repos, exclusive_writer: false })
+}
+
+/// Which build of coc this is: its `server/core/build-info.js`, written by the
+/// build, else `dev` as in coc's `server/core/build-metadata.ts`.
+#[derive(Debug, PartialEq, Eq)]
+struct Build {
+    version: String,
+    commit: String,
+}
+
+impl Build {
+    fn read(dist: &Path) -> Result<Self, String> {
+        let file = dist.join("server").join("core").join("build-info.js");
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self { version: "dev".into(), commit: "dev".into() });
+            }
+            Err(error) => return Err(format!("cannot read {}: {error}", file.display())),
+        };
+        let value = |name: &str| {
+            let start = format!("exports.{name} = \"");
+            let line = text.lines().find_map(|line| line.strip_prefix(&start));
+            line.and_then(|rest| rest.split('"').next())
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{} has no {name}", file.display()))
+        };
+        Ok(Self { version: value("BUILD_VERSION")?, commit: value("BUILD_COMMIT")? })
+    }
+}
+
+/// `os.tmpdir()`.
+fn temp_dir() -> String {
+    let dir = if cfg!(windows) {
+        std::env::temp_dir().to_string_lossy().into_owned()
+    } else {
+        let named =
+            ["TMPDIR", "TMP", "TEMP"].into_iter().filter_map(|name| std::env::var(name).ok());
+        named.into_iter().find(|dir| !dir.is_empty()).unwrap_or_else(|| "/tmp".into())
+    };
+    let trimmed = dir.trim_end_matches(std::path::is_separator);
+    // A root keeps its separator.
+    if trimmed.is_empty() || trimmed.ends_with(':') {
+        dir
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// The zone this computer is in, `TZ` first.
+fn time_zone() -> String {
+    let named =
+        std::env::var("TZ").ok().filter(|zone| zone.contains('/') && !zone.starts_with([':', '/']));
+    named.or_else(|| iana_time_zone::get_timezone().ok()).unwrap_or_else(|| "UTC".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_api_version_is_the_one_of_coc_api() {
+        let file =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../coc-api/src/api-version.ts");
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(text.contains(&format!("API_VERSION = {API_VERSION};")), "{text}");
+    }
+
+    #[test]
+    fn reads_which_build_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let build =
+            |version: &str, commit: &str| Build { version: version.into(), commit: commit.into() };
+        assert_eq!(Build::read(dir.path()), Ok(build("dev", "dev")));
+        let core = dir.path().join("server").join("core");
+        std::fs::create_dir_all(&core).unwrap();
+        let file = core.join("build-info.js");
+        let text = "exports.BUILD_VERSION = exports.BUILD_COMMIT = void 0;\nexports.BUILD_COMMIT = \"abc\";\nexports.BUILD_VERSION = \"3.5.91+22\";\n";
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(Build::read(dir.path()), Ok(build("3.5.91+22", "abc")));
+        std::fs::write(&file, "").unwrap();
+        assert!(Build::read(dir.path()).unwrap_err().ends_with("has no BUILD_VERSION"));
+    }
+}

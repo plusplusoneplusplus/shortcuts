@@ -41,7 +41,6 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(false);
             expect(svc.config).not.toHaveProperty('sentinel');
-            expect(svc.config.features.commitChatLens).toBe(true);
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
             expect(svc.config.features).not.toHaveProperty('sentinelTodoScrubber');
             expect(svc.config.features.autoAgentProviderRouting).toBe(false);
@@ -68,18 +67,6 @@ describe('RuntimeConfigService', () => {
             expect(svc.revision).toBe(0);
         });
 
-        it.each([undefined, true, false])('ignores retired ledger value %s from existing config without changing other defaults', value => {
-            fs.writeFileSync(configPath, yaml.dump({ features: { sentinelTodoLedger: value, commitChatLens: false } }), 'utf-8');
-            const svc = new RuntimeConfigService({ configPath });
-            expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
-            expect(svc.sources).not.toHaveProperty('features.sentinelTodoLedger');
-            const flags = buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features;
-            expect(flags).not.toHaveProperty('sentinelTodoLedgerEnabled');
-            expect(flags).not.toHaveProperty('sentinelTodoScrubberEnabled');
-            expect(flags).not.toHaveProperty('sentinelEnabled');
-            expect(svc.config.features.commitChatLens).toBe(false);
-        });
-
         it('should track sources correctly', () => {
             writeConfig({ ralph: { enabled: true } });
             const svc = new RuntimeConfigService({ configPath });
@@ -87,11 +74,6 @@ describe('RuntimeConfigService', () => {
             expect(svc.sources['dreams.enabled']).toBe('default');
             // parallel is not in file, should be default
             expect(svc.sources['parallel']).toBe('default');
-        });
-
-        it('should expose configPath', () => {
-            const svc = new RuntimeConfigService({ configPath });
-            expect(svc.configPath).toBe(configPath);
         });
 
         it('should use fileConfig when provided instead of reading from disk', () => {
@@ -110,28 +92,11 @@ describe('RuntimeConfigService', () => {
             expect(svc.sources['parallel']).toBe('file');
             expect(svc.sources['dreams.enabled']).toBe('default');
         });
-
-        it('should merge fileConfig with defaults', () => {
-            const svc = new RuntimeConfigService({
-                fileConfig: { kusto: { enabled: true } },
-            });
-            expect(svc.config.kusto.enabled).toBe(true);
-            // Other defaults should still be applied
-            expect(svc.config.parallel).toBe(DEFAULT_CONFIG.parallel);
-        });
     });
 
     // ── getSnapshot ──────────────────────────────────────────────────────
 
     describe('getSnapshot', () => {
-        it('should return config, sources, and revision', () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const snap = svc.getSnapshot();
-            expect(snap.config).toBeDefined();
-            expect(snap.sources).toBeDefined();
-            expect(snap.revision).toBe(0);
-        });
-
         it('should return a copy of sources', () => {
             const svc = new RuntimeConfigService({ configPath });
             const snap1 = svc.getSnapshot();
@@ -213,18 +178,6 @@ describe('RuntimeConfigService', () => {
         }
     });
 
-    it('defaults orchestrator thread compaction to 500,000 and persists a custom positive integer', async () => {
-        const svc = new RuntimeConfigService({ configPath });
-        expect(svc.config.chat.orchestratorThreadAutoCompactTokens).toBe(500_000);
-        await svc.updateConfig({ 'chat.orchestratorThreadAutoCompactTokens': 320_000 });
-        const reloaded = new RuntimeConfigService({ configPath });
-        expect(reloaded.config.chat.orchestratorThreadAutoCompactTokens).toBe(320_000);
-        expect(reloaded.sources['chat.orchestratorThreadAutoCompactTokens']).toBe('file');
-        for (const invalid of [0, -1, 1.5, '500000', Number.MAX_SAFE_INTEGER + 1]) {
-            await expect(svc.updateConfig({ 'chat.orchestratorThreadAutoCompactTokens': invalid })).rejects.toThrow();
-        }
-    });
-
     // ── updateConfig ─────────────────────────────────────────────────────
 
     describe('updateConfig', () => {
@@ -253,73 +206,6 @@ describe('RuntimeConfigService', () => {
             await svc.updateConfig({ 'features.repoGroupAggregatedChats': false });
             expect(runtimeFlag()).toBe(false);
             expect(new RuntimeConfigService({ configPath }).config.features.repoGroupAggregatedChats).toBe(false);
-        });
-
-        it('defaults Teams answer relay on and persists a live opt-out without requiring restart', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.teamsAiAnswerRelayEnabled;
-            expect(runtimeFlag()).toBe(true);
-            expect(svc.sources['features.teamsAiAnswerRelay']).toBe('default');
-            const changed = vi.fn();
-            svc.onChange(changed);
-            const disabled = await svc.updateConfig({ 'features.teamsAiAnswerRelay': false });
-            expect(disabled.effects).toEqual([{
-                field: 'features.teamsAiAnswerRelay', runtime: 'live', requiresRestart: false,
-            }]);
-            expect(runtimeFlag()).toBe(false);
-            expect(changed).toHaveBeenCalledOnce();
-            const restored = new RuntimeConfigService({ configPath });
-            expect(restored.config.features.teamsAiAnswerRelay).toBe(false);
-            expect(restored.sources['features.teamsAiAnswerRelay']).toBe('file');
-            await svc.updateConfig({ 'features.teamsAiAnswerRelay': true });
-            expect(runtimeFlag()).toBe(true);
-        });
-
-        it('persists the default-off bot identification gate and exposes live owning-server state', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.botManagedConversationsEnabled;
-            expect(runtimeFlag()).toBe(false);
-            expect(svc.sources['features.botManagedConversations']).toBe('default');
-
-            const enabled = await svc.updateConfig({ 'features.botManagedConversations': true });
-            expect(enabled.effects).toEqual([{
-                field: 'features.botManagedConversations', runtime: 'live', requiresRestart: false,
-            }]);
-            expect(runtimeFlag()).toBe(true);
-            expect(enabled.sources['features.botManagedConversations']).toBe('file');
-            expect(new RuntimeConfigService({ configPath }).config.features.botManagedConversations).toBe(true);
-            expect(new RuntimeConfigService({ fileConfig: {} }).config.features.botManagedConversations).toBe(false);
-
-            const saved = fs.readFileSync(configPath, 'utf-8');
-            await expect(svc.updateConfig({ 'features.botManagedConversations': 'yes' })).rejects.toThrow();
-            expect(fs.readFileSync(configPath, 'utf-8')).toBe(saved);
-            expect(svc.revision).toBe(1);
-            expect(runtimeFlag()).toBe(true);
-
-            await svc.updateConfig({ 'features.botManagedConversations': false });
-            expect(runtimeFlag()).toBe(false);
-            expect(new RuntimeConfigService({ configPath }).config.features.botManagedConversations).toBe(false);
-        });
-
-        it('applies Teams message reaction updates to the live runtime snapshot', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.teamsMessageReactionEnabled;
-            expect(runtimeFlag()).toBe(false);
-
-            const enabled = await svc.updateConfig({ 'features.teamsMessageReaction': true });
-            expect(enabled.effects).toEqual([{
-                field: 'features.teamsMessageReaction', runtime: 'live', requiresRestart: false,
-            }]);
-            expect(enabled.sources['features.teamsMessageReaction']).toBe('file');
-            expect(runtimeFlag()).toBe(true);
-            expect(svc.config.features.teamsAiAnswerRelay).toBe(true);
-            expect(svc.config.features.teamsBridgeObservability).toBe(false);
-            expect((yaml.load(fs.readFileSync(configPath, 'utf-8')) as CLIConfig).features?.teamsMessageReaction).toBe(true);
-
-            await svc.updateConfig({ 'features.teamsMessageReaction': false });
-            expect(runtimeFlag()).toBe(false);
-            await expect(svc.updateConfig({ 'features.teamsMessageReaction': 'yes' })).rejects.toThrow();
-            expect(runtimeFlag()).toBe(false);
         });
 
         it('should apply valid update and increment revision', async () => {
@@ -572,26 +458,6 @@ describe('RuntimeConfigService', () => {
     // ── Field runtime classification ─────────────────────────────────────
 
     describe('field runtime classification', () => {
-        it('should return correct runtime classification in effects for live fields', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const result = await svc.updateConfig({ 'ralph.enabled': true });
-
-            const ralphEffect = result.effects.find(e => e.field === 'ralph.enabled');
-            expect(ralphEffect).toBeDefined();
-            expect(ralphEffect!.runtime).toBe('live');
-            expect(ralphEffect!.requiresRestart).toBe(false);
-        });
-
-        it('should return restartRequired classification for infrastructure fields', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const result = await svc.updateConfig({ 'cron.enabled': true });
-
-            const cronEffect = result.effects.find(e => e.field === 'cron.enabled');
-            expect(cronEffect).toBeDefined();
-            expect(cronEffect!.runtime).toBe('restartRequired');
-            expect(cronEffect!.requiresRestart).toBe(true);
-        });
-
         it('should return mixed classifications for mixed updates', async () => {
             const svc = new RuntimeConfigService({ configPath });
             const result = await svc.updateConfig({

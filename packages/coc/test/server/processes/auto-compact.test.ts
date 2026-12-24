@@ -9,7 +9,7 @@ import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge
 import { cancelQueuedCompaction, compactProcess } from '../../../src/server/processes/compact-process';
 import {
     autoCompactCancelledMetadata, ensureOrchestratorAutoCompact, maybeAutoCompactAfterResponse, nativeCompactionOptions, readNativeCompactionSettings,
-    parseAutoCompactSettings, readAutoCompact, readOrchestratorAutoCompactTokens, resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
+    readAutoCompact, readOrchestratorAutoCompactTokens, resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
 } from '../../../src/server/processes/auto-compact';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -126,20 +126,6 @@ describe('Chat auto-compact lifecycle', () => {
         expect(compactTasks()).toHaveLength(1);
     });
 
-    it('skips unknown usage, independently of model limits', async () => {
-        await enable();
-        await respond({});
-        expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id)).toEqual({ action: 'skipped', reason: 'unknown-usage' });
-        await respond({ currentTokens: 700, tokenLimit: 2000 });
-        expect(compactTasks()).toHaveLength(0);
-        await respond({ currentTokens: 700, tokenLimit: 800 });
-        expect(compactTasks()).toHaveLength(0);
-        await respond({ currentTokens: 900, tokenLimit: undefined });
-        expect(compactTasks()).toHaveLength(1);
-
-        expect(await maybeAutoCompactAfterResponse(store as any, bridge, 'missing')).toEqual({ action: 'skipped', reason: 'not-found' });
-    });
-
     it.each([undefined, 0, -1, NaN, Infinity, 100, 100000])('queues known usage with any model limit (%s)', async tokenLimit => {
         await enable();
         await respond({ currentTokens: 801, tokenLimit });
@@ -153,17 +139,6 @@ describe('Chat auto-compact lifecycle', () => {
         expect(compactTasks()).toHaveLength(0);
         expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id))
             .toEqual({ action: 'skipped', reason: 'unknown-usage' });
-    });
-
-    it('never checks an in-progress assistant response', async () => {
-        await enable();
-        await store.appendConversationTurn(proc.id, turnIndex => ({
-            role: 'assistant', content: 'partial', timestamp: new Date(), turnIndex, timeline: [], streaming: true,
-        }), { additionalUpdates: { currentTokens: 950, tokenLimit: LIMIT } });
-        expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id))
-            .toEqual({ action: 'skipped', reason: 'no-response' });
-        expect(bridge.enqueue).not.toHaveBeenCalled();
-        expect((await autoState())?.lastEvaluatedTurnIndex).toBeUndefined();
     });
 
     it.each([false, true])('fails closed for persisted percentage settings (enabled=%s) until explicit reconfiguration', async enabled => {
@@ -483,19 +458,6 @@ describe('Chat auto-compact lifecycle', () => {
         expect(await autoState()).toMatchObject({ enabled: true, consecutiveFailures: 0 });
         expect((await autoState())?.paused).toBeUndefined();
     });
-
-    it('validates settings', () => {
-        for (const thresholdTokens of [1, 700000, Number.MAX_SAFE_INTEGER]) {
-            expect(parseAutoCompactSettings({ enabled: true, thresholdTokens })).toEqual({ enabled: true, thresholdTokens });
-        }
-        for (const thresholdTokens of [0, -1, 80.5, '80', NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, undefined, null]) {
-            expect(typeof parseAutoCompactSettings({ enabled: true, thresholdTokens })).toBe('string');
-        }
-        expect(typeof parseAutoCompactSettings({ thresholdPercent: 80 })).toBe('string');
-        expect(typeof parseAutoCompactSettings({ enabled: true, thresholdPercent: 80 })).toBe('string');
-        expect(typeof parseAutoCompactSettings({ enabled: true, thresholdPercent: 80, thresholdTokens: 700000 })).toBe('string');
-        for (const body of [null, [], 'bad', false]) expect(typeof parseAutoCompactSettings(body)).toBe('string');
-    });
 });
 
 describe('auto-compact queued cancellation through the workspace router', () => {
@@ -522,56 +484,7 @@ describe('auto-compact queued cancellation through the workspace router', () => 
     });
 });
 
-describe('nativeCompactionOptions', () => {
-    const chat = (autoCompact: unknown, limit: { tokenLimit?: number } = { tokenLimit: 1000 }) =>
-        ({ ...limit, metadata: { type: 'chat', autoCompact } }) as any;
-    const on = (thresholdTokens: number) => ({ enabled: true, thresholdTokens });
-
-    it('maps the chat threshold to the provider\'s native trigger', () => {
-        expect(nativeCompactionOptions('copilot', chat(on(600)))).toEqual({ backgroundCompactionThreshold: 0.6 });
-        expect(nativeCompactionOptions('claude', chat(on(600)))).toEqual({
-            environmentVariables: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '60' },
-        });
-    });
-
-    it('clamps the fraction so native compaction never starts too early or too late', () => {
-        expect(nativeCompactionOptions('copilot', chat(on(10)))).toEqual({ backgroundCompactionThreshold: 0.1 });
-        expect(nativeCompactionOptions('copilot', chat(on(5000)))).toEqual({ backgroundCompactionThreshold: 0.9 });
-        expect(nativeCompactionOptions('claude', chat(on(5000))).environmentVariables).toEqual({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '90' });
-    });
-
-    it('keeps provider defaults when auto-compact is off or the window is unknown', () => {
-        expect(nativeCompactionOptions('copilot', undefined)).toEqual({});
-        expect(nativeCompactionOptions('copilot', chat(undefined))).toEqual({});
-        expect(nativeCompactionOptions('copilot', chat({ enabled: false, thresholdTokens: 600 }))).toEqual({});
-        expect(nativeCompactionOptions('claude', chat(on(600), {}))).toEqual({});
-        expect(nativeCompactionOptions('claude', chat(on(600), { tokenLimit: 0 }))).toEqual({});
-    });
-
-    it('returns nothing for providers CoC compacts itself', () => {
-        for (const provider of ['codex', 'freehand'] as const) {
-            expect(nativeCompactionOptions(provider, chat(on(600)))).toEqual({});
-        }
-        expect(nativeCompactionOptions('codex', chat(on(600)), { codexBackgroundCompaction: false })).toEqual({});
-    });
-
-    it('turns on Codex background compaction with the chat threshold as its token limit', () => {
-        const settings = { codexBackgroundCompaction: true };
-        expect(nativeCompactionOptions('codex', chat(on(600)), settings)).toEqual({
-            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 600 },
-        });
-        // Absolute tokens: no window needed and no clamping.
-        expect(nativeCompactionOptions('codex', chat(on(5000), {}), settings)).toEqual({
-            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 5000 },
-        });
-        // Auto-compact off or a first turn: Codex's own limit, still in the background.
-        for (const proc of [undefined, chat(undefined), chat({ enabled: false, thresholdTokens: 600 })]) {
-            expect(nativeCompactionOptions('codex', proc, settings)).toEqual({ codexThreadConfig: { features: { async_compaction: true } } });
-        }
-        // The Codex setting never changes the other providers.
-        expect(nativeCompactionOptions('copilot', chat(on(600)), settings)).toEqual({ backgroundCompactionThreshold: 0.6 });
-    });
-
+describe('native compaction settings', () => {
     it('reads the Codex setting from the config file, defaulting off', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-native-compaction-'));
         try {

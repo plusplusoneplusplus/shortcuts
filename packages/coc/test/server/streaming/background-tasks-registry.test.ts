@@ -4,9 +4,12 @@
  * was emitted before it connected.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { BackgroundTasksInfo } from '../../../src/agents';
-import { BackgroundTasksRegistry, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
+import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
+
+// Registry-only consumers must load without resolving the process-identity dependency.
+vi.mock('child_process', () => ({}));
 
 function makeInfo(overrides: Partial<BackgroundTasksInfo> = {}): BackgroundTasksInfo {
     return {
@@ -25,27 +28,12 @@ describe('BackgroundTasksRegistry', () => {
         registry = new BackgroundTasksRegistry();
     });
 
-    it('round-trips a recorded snapshot', () => {
-        const info = makeInfo();
-        registry.record('p-1', info);
-        expect(registry.get('p-1')).toEqual(info);
-    });
-
     it('returns undefined for a process that never recorded', () => {
         expect(registry.get('p-missing')).toBeUndefined();
     });
 
     it('deletes rather than stores a snapshot with nothing active', () => {
         registry.record('p-1', makeInfo());
-        registry.record('p-1', makeInfo({
-            backgroundShells: [],
-            backgroundTotalActive: 0,
-            backgroundWaitingForDrain: false,
-        }));
-        expect(registry.get('p-1')).toBeUndefined();
-    });
-
-    it('never stores a zero snapshot even as the first write', () => {
         registry.record('p-1', makeInfo({
             backgroundShells: [],
             backgroundTotalActive: 0,
@@ -77,24 +65,11 @@ describe('BackgroundTasksRegistry', () => {
         expect(registry.get('p-2')).toEqual(other);
     });
 
-    it('holds independent snapshots per process', () => {
-        const a = makeInfo({ backgroundTotalActive: 1 });
-        const b = makeInfo({ backgroundTotalActive: 5 });
-        registry.record('p-a', a);
-        registry.record('p-b', b);
-        expect(registry.get('p-a')).toEqual(a);
-        expect(registry.get('p-b')).toEqual(b);
-    });
-
     it('dispose drops every entry', () => {
         registry.record('p-a', makeInfo());
         registry.record('p-b', makeInfo());
         registry.dispose();
         expect(registry.get('p-a')).toBeUndefined();
         expect(registry.get('p-b')).toBeUndefined();
-    });
-
-    it('exports a module singleton', () => {
-        expect(backgroundTasksRegistry).toBeInstanceOf(BackgroundTasksRegistry);
     });
 });

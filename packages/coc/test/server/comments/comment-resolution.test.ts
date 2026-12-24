@@ -6,16 +6,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import {
-    buildDiffResolvePrompt,
-    buildDocumentResolvePrompt,
     diffCommentResolveItem,
     enqueueCommentResolution,
     noteCommentResolveItem,
     taskCommentResolveItem,
-    type ResolveCommentItem,
-} from '../../../src/server/comments/comment-resolution';
+} from '@plusplusoneplusplus/coc-native';
 import type { TaskComment } from '../../../src/server/tasks/comments/task-comments-manager';
-import type { NoteComment } from '../../../src/server/notes/notes-comments-types';
+import type { NoteComment } from '../../../src/server/notes/notes-comments-handler';
 
 const taskComment = (overrides: Partial<TaskComment> = {}): TaskComment => ({
     id: 't1', filePath: 'docs/readme.md',
@@ -45,10 +42,6 @@ const noteComment: NoteComment = {
     ],
 };
 
-const item = (overrides: Partial<ResolveCommentItem> = {}): ResolveCommentItem => ({
-    id: 'x', comment: 'c', replies: [], order: 0, ...overrides,
-});
-
 describe('adapters', () => {
     it('turns a task comment into a line-located item with its thread', () => {
         expect(taskCommentResolveItem(taskComment({
@@ -74,78 +67,6 @@ describe('adapters', () => {
             id: 'n1', selectedText: 'the quoted span', contextBefore: 'before ', contextAfter: ' after', comment: 'Tighten this',
         });
         expect(result.replies.map(r => r.text)).toEqual(['Agreed', '   ']);
-    });
-});
-
-describe('buildDocumentResolvePrompt', () => {
-    it('lists items in document order with their fields and the resolve tool rules', () => {
-        const prompt = buildDocumentResolvePrompt({
-            displayPath: 'docs/readme.md',
-            absolutePath: '/repo/docs/readme.md',
-            items: [
-                taskCommentResolveItem(taskComment({ id: 'late', selection: { startLine: 9, startColumn: 1, endLine: 9, endColumn: 2 } })),
-                taskCommentResolveItem(taskComment({ id: 'early', author: '  Ana  ', tags: [' a ', ''], aiResponse: 'prev', replies: [{ id: 'r', author: '', text: 'hi', createdAt: '' }] })),
-            ],
-        });
-        expect(prompt.indexOf('`early`')).toBeLessThan(prompt.indexOf('`late`'));
-        expect(prompt).toContain('## File: docs/readme.md');
-        expect(prompt).toContain('The document is located at: /repo/docs/readme.md');
-        expect(prompt).toContain('Read it using your tools before making changes.');
-        expect(prompt).toContain('### Comment 1 (Line 5)');
-        expect(prompt).toContain('**Author:** Ana\n');
-        expect(prompt).toContain('**Tags:** a\n');
-        expect(prompt).toContain('**Previous AI Response:**\nprev');
-        expect(prompt).toContain('**Replies:**\n> hi');
-        expect(prompt).toContain('`resolve_comment`');
-        expect(prompt).not.toContain('Additional Context from User');
-    });
-
-    it('embeds the document content when given and appends trimmed user context last', () => {
-        const prompt = buildDocumentResolvePrompt({
-            displayPath: 'page.md', documentContent: '# Doc', items: [noteCommentResolveItem(noteComment)], userContext: '  be brief  ',
-        });
-        expect(prompt).toContain('```markdown\n# Doc\n```');
-        expect(prompt).not.toContain('Read it using your tools');
-        expect(prompt).toContain('**Context before:** …before ');
-        expect(prompt).toContain('**Replies:**\n> You: Agreed\n\n');
-        expect(prompt.trimEnd().endsWith('## Additional Context from User\n\nbe brief')).toBe(true);
-    });
-
-    it('trims author and category once and omits them when whitespace-only', () => {
-        const prompt = buildDocumentResolvePrompt({ displayPath: 'p', items: [item({ author: '  Ana ', category: ' style ' })] });
-        expect(prompt).toContain('**Author:** Ana\n');
-        expect(prompt).toContain('**Category:** style\n');
-        const blank = buildDocumentResolvePrompt({ displayPath: 'p', items: [item({ author: '  ', category: ' ' })] });
-        expect(blank).not.toContain('**Author:**');
-        expect(blank).not.toContain('**Category:**');
-    });
-
-    it('skips an empty comment body', () => {
-        expect(buildDocumentResolvePrompt({ displayPath: 'p', items: [item({ comment: '  ' })] })).not.toContain('**Comment:**');
-    });
-});
-
-describe('buildDiffResolvePrompt', () => {
-    it('groups items by file, names the refs and asks for tools', () => {
-        const prompt = buildDiffResolvePrompt({
-            files: [
-                { filePath: 'src/a.ts', items: [diffCommentResolveItem(diffComment({ id: 'a' }))] },
-                { filePath: 'src/empty.ts', items: [] },
-                { filePath: 'src/b.ts', items: [diffCommentResolveItem(diffComment({ id: 'b' }))] },
-            ],
-            oldRef: 'abc^', newRef: 'abc', userContext: 'ctx',
-        });
-        expect(prompt).toContain('### File 1: `src/a.ts`');
-        expect(prompt).toContain('### File 2: `src/b.ts`');
-        expect(prompt).not.toContain('src/empty.ts');
-        expect(prompt).toContain('`abc^` to `abc`');
-        expect(prompt).toContain('#### Comment 1 (Diff line 10)');
-        expect(prompt).toContain('comments can span files');
-        expect(prompt).toContain('## Additional Context from User\n\nctx');
-    });
-
-    it('returns an empty prompt when no file has an item', () => {
-        expect(buildDiffResolvePrompt({ files: [{ filePath: 'a', items: [] }], oldRef: 'a', newRef: 'b' })).toBe('');
     });
 });
 

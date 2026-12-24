@@ -1,6 +1,6 @@
 # Ralph
 
-Ralph runs a goal in repeated AI iterations until it is done, needs input or hits its cap. It is off by default (`ralph.enabled`). Code is in `packages/coc/src/server/ralph/`; `portable/` holds the pure decision and parsing rules.
+Ralph runs a goal in repeated AI iterations until it is done, needs input or hits its cap. It is off by default (`ralph.enabled`). Code is in `packages/coc/src/server/ralph/`; the pure decision, parsing and prompt rules run natively in coc-native (`rust/core/src/ralph/`).
 
 ## Flow
 

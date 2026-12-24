@@ -14,8 +14,8 @@ import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import {
     findInFlightRalphTask,
     parseAdditionalIterations,

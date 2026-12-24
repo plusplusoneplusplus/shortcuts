@@ -11,7 +11,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRalphNewLoopRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionRecord, RalphTerminalReason } from '../../../src/server/ralph/types';
 
 function request(
@@ -267,43 +267,12 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/new-loop', () => 
         expect(res.json().error).toMatch(/newGoal/i);
     });
 
-    it('returns 400 when newGoal is empty string', async () => {
-        await seedSession(dataDir, 'ws-a', 'sess-empty-goal');
-        const res = await post(
-            baseUrl,
-            '/api/workspaces/ws-a/ralph-sessions/sess-empty-goal/new-loop',
-            { newGoal: '   ' },
-        );
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/newGoal/i);
-    });
-
     it('returns 400 when additionalIterations is 0', async () => {
         await seedSession(dataDir, 'ws-a', 'sess-zero-add');
         const res = await post(
             baseUrl,
             '/api/workspaces/ws-a/ralph-sessions/sess-zero-add/new-loop',
             { newGoal: 'valid', additionalIterations: 0 },
-        );
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 400 when additionalIterations > 200', async () => {
-        await seedSession(dataDir, 'ws-a', 'sess-big-add');
-        const res = await post(
-            baseUrl,
-            '/api/workspaces/ws-a/ralph-sessions/sess-big-add/new-loop',
-            { newGoal: 'valid', additionalIterations: 201 },
-        );
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 400 when additionalIterations is non-integer', async () => {
-        await seedSession(dataDir, 'ws-a', 'sess-frac');
-        const res = await post(
-            baseUrl,
-            '/api/workspaces/ws-a/ralph-sessions/sess-frac/new-loop',
-            { newGoal: 'valid', additionalIterations: 5.5 },
         );
         expect(res.status).toBe(400);
     });

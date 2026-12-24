@@ -32,7 +32,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
     rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: vi.fn().mockReturnValue({ absolutePath: '/tasks-root' }),
 }));
 

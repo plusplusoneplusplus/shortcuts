@@ -8,8 +8,11 @@ import { sourceLinkTabInput, sourceLinkWorkspaces, type SourceLinkTabInputArgs }
 import { noteTabInput } from './unifiedNoteTabs';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 export const OPEN_PANEL_DIRECTORY_EVENT = 'coc-open-panel-directory';
+/** Shows the Explorer of the panel scoped to `detail.workspaceId`, full width when the panel is narrow. */
+export const SHOW_PANEL_EXPLORER_EVENT = 'coc-show-panel-explorer';
 
 export interface OpenPanelDirectoryDetail {
     scopeWorkspaceId: string;
@@ -42,7 +45,7 @@ export async function resolveChatFileLink(
         const metadata = await fetchFilePreview(workspacePreviewClient(resolved.wsId, route), resolved.wsId, resolved.path, { view: FileView.STAT, signal });
         if (!isAbsolutePath(metadata.path) || !metadata.resolvedRepoId
             || (metadata.kind !== PreviewKind.FILE && metadata.kind !== PreviewKind.DIRECTORY)) {
-            throw new Error('The file owner could not be resolved.');
+            throw new Error(tr('repoDetail.theFileOwnerCouldNotBe'));
         }
         ref = { ...ref, fullPath: metadata.path, wsId: metadata.resolvedRepoId, sourceFilePath: undefined };
         directory = metadata.kind === PreviewKind.DIRECTORY;
@@ -55,7 +58,7 @@ export async function resolveChatFileLink(
         const sourceRemote = parseRemoteCloneKey(args.sourceSelectionId);
         const owner = candidates.find(ws => ws.id === ref.wsId);
         const path = getSourceCanvasWorkspaceRelativePath(ref.fullPath, owner?.rootPath);
-        if (!owner || isAbsolutePath(path)) throw new Error('This folder is outside the workspace Explorer.');
+        if (!owner || isAbsolutePath(path)) throw new Error(tr('repoDetail.thisFolderIsOutsideTheWorkspace'));
         return {
             type: 'directory',
             detail: {
@@ -71,6 +74,6 @@ export async function resolveChatFileLink(
     const input = ref.kind === 'note' && !forceSourceViewer
         ? noteTabInput({ ...args, fileRef: ref, workspaces: candidates })
         : sourceLinkTabInput({ ...args, fileRef: { ...ref, kind: 'code' }, workspaces: candidates, forceSourceViewer });
-    if (!input) throw new Error('No workspace can open this file.');
+    if (!input) throw new Error(tr('repoDetail.noWorkspaceCanOpenThisFile'));
     return { type: 'tab', input };
 }

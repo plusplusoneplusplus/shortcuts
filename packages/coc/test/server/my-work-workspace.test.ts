@@ -18,7 +18,7 @@ import {
     seedMyWorkDefaultNotes,
     MY_WORK_WORKSPACE_ID,
     MY_WORK_WORKSPACE_NAME,
-} from '../../src/server/workspaces/my-work-workspace';
+} from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 describe('ensureMyWorkWorkspace', () => {
@@ -50,11 +50,6 @@ describe('ensureMyWorkWorkspace', () => {
         expect(fs.existsSync(path.join(notesDir, 'Action Items.md'))).toBe(false);
         expect(fs.existsSync(path.join(notesDir, 'Follow Ups.md'))).toBe(false);
         expect(fs.existsSync(path.join(notesDir, 'Weekly'))).toBe(false);
-    });
-
-    it('defaults to disabled when the flag is omitted', async () => {
-        await ensureMyWorkWorkspace(dataDir, store);
-        expect(fs.existsSync(notesDir)).toBe(false);
     });
 
     it('seeds the notes structure and default files when the flag is ON (fresh workspace)', async () => {

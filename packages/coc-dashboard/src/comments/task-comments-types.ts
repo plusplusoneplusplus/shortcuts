@@ -5,6 +5,7 @@ export type { CommentSelection, CommentAnchor } from '@plusplusoneplusplus/coc-s
 
 import type { CommentCategory } from './comment-constants';
 import { ALL_COMMENT_CATEGORIES, resolveCommentCategory } from './comment-constants';
+import { tr } from '../i18n';
 
 // ── Task Comment Types ──
 
@@ -20,12 +21,12 @@ export interface CategoryInfo {
 }
 
 export const CATEGORY_INFO: Record<TaskCommentCategory, CategoryInfo> = {
-    bug:        { label: 'Bug',        icon: '🐛' },
-    question:   { label: 'Question',   icon: '❓' },
-    suggestion: { label: 'Suggestion', icon: '💡' },
-    praise:     { label: 'Praise',     icon: '🌟' },
-    nitpick:    { label: 'Nitpick',    icon: '🔍' },
-    general:    { label: 'General',    icon: '💬' },
+    bug:        { label: tr('ui.bug'),        icon: '🐛' },
+    question:   { label: tr('ui.question'),   icon: '❓' },
+    suggestion: { label: tr('ui.suggestion'), icon: '💡' },
+    praise:     { label: tr('ui.praise'),     icon: '🌟' },
+    nitpick:    { label: tr('ui.nitpick'),    icon: '🔍' },
+    general:    { label: tr('ui.general'),    icon: '💬' },
 };
 
 export const ALL_CATEGORIES: TaskCommentCategory[] = [...ALL_COMMENT_CATEGORIES];

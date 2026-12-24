@@ -8,6 +8,21 @@ edition = "2021"
 license = "MIT"
 publish = false
 
+# Local debug builds and tests keep line tables only: full debug info in each
+# of the many integration test binaries filled sandbox disks. Backtraces still
+# name files and lines.
+[profile.dev]
+debug = "line-tables-only"
+
+# Compressing the dashboard's 22 MB of scripts takes over a minute unoptimized.
+[profile.dev.package.brotli]
+opt-level = 3
+
 [profile.release]
 lto = true
 codegen-units = 1
+
+# messaging-sdk's teams crate depends on auth-sdk by git tag; build it against
+# the auth-sdk submodule so coc-server links one copy of `auth`.
+[patch."https://github.com/plusplusoneplusplus/auth-sdk"]
+auth = { path = "../sdks/auth-sdk" }

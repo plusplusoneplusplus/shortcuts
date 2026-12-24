@@ -14,8 +14,8 @@ import { CheckoutState, ContextKind, ProjectService, createCocClient, createCocT
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { createRepoGroup, readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
-import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-context';
-import { clearAdoRepoCache } from '../../src/server/workspaces/remote-repo-listing';
+import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-repo-clones';
+import { clearAdoRepoCache, clearGitHubRateLimitsForTests } from '../../src/server/workspaces/remote-repo-listing';
 import { getAccountsService, resetAccountsServicesForTests } from '../../src/server/accounts/accounts-service';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
@@ -39,6 +39,7 @@ describe('Connect RPC: project context', () => {
 
     beforeEach(async () => {
         clearAdoRepoCache();
+        clearGitHubRateLimitsForTests();
         resetProjectRepoClonesForTests();
         resetAccountsServicesForTests();
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-project-context-')));
@@ -71,6 +72,7 @@ describe('Connect RPC: project context', () => {
         await new Promise<void>(resolve => server.close(() => resolve()));
         resetProjectRepoClonesForTests();
         resetAccountsServicesForTests();
+        clearGitHubRateLimitsForTests();
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -122,11 +124,9 @@ describe('Connect RPC: project context', () => {
     });
 
     it('lists GitHub repos for a connected account, with an exact owner/repo lookup', async () => {
-        await getAccountsService(dataDir).store.update((file, secrets) => {
-            file.accounts.push({ id: 'github:github.com:octo', provider: 'github', host: 'github.com', login: 'octo', source: 'device', addedAt: '2026-01-01T00:00:00Z' } as never);
-            file.defaults['github.com'] = 'octo';
-            secrets['github:github.com:octo'] = 'gh-token';
-        });
+        const { store } = getAccountsService(dataDir);
+        await store.tokens.save('github:github.com:octo', 'github.com', 'gh-token');
+        await store.change('save', { account: { id: 'github:github.com:octo', provider: 'github', host: 'github.com', login: 'octo', source: 'device', addedAt: '2026-01-01T00:00:00Z' } });
         fetchMock.mockImplementation(async (u: string) => {
             if (u.startsWith('https://api.github.com/user/repos')) {
                 return response(200, [
@@ -144,6 +144,27 @@ describe('Connect RPC: project context', () => {
         expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer gh-token');
         expect((await github('site')).entries.map(e => e.name)).toEqual(['octo/site']);
         expect((await github('other/lib')).entries.map(e => e.name)).toEqual(['other/lib']);
+    });
+
+    it.each([
+        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '9999999999' }, 'UTC'],
+        [429, { 'retry-after': '120' }, 'UTC'],
+    ])('reports and pauses after a GitHub %i limit response', async (status, headers, expectedTime) => {
+        const { store } = getAccountsService(dataDir);
+        await store.tokens.save('github:github.com:octo', 'github.com', 'gh-token');
+        await store.change('save', { account: { id: 'github:github.com:octo', provider: 'github', host: 'github.com', login: 'octo', source: 'device', addedAt: '2026-01-01T00:00:00Z' } });
+        fetchMock.mockResolvedValue({
+            ...response(status, { message: 'API rate limit exceeded for user ID 12345' }),
+            headers: new Headers(headers),
+        });
+        const getError = () => api.listRemoteRepos({ source: { case: 'github', value: {} } })
+            .then(() => { throw new Error('Expected a rate-limit error'); }, (error: ConnectError) => error);
+        const error = await getError();
+        expect(error.code).toBe(Code.ResourceExhausted);
+        expect(error.rawMessage).toContain(expectedTime);
+        expect(error.rawMessage).not.toContain('12345');
+        expect(await getError()).toMatchObject({ code: Code.ResourceExhausted, rawMessage: error.rawMessage });
+        expect(fetchMock).toHaveBeenCalledOnce();
     });
 
     it('lists Azure DevOps organizations, projects and repos', async () => {
@@ -190,6 +211,13 @@ describe('Connect RPC: project context', () => {
         // Every call above reused one listing.
         expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/_apis/git/repositories'))).toHaveLength(1);
         expect(await code(ado({ pageToken: 'nope' }))).toBe(Code.InvalidArgument);
+    });
+
+    it('never lists with another Azure DevOps account than the named one', async () => {
+        const { store } = getAccountsService(dataDir);
+        await store.change('save', { account: { id: 'ado:dev.azure.com:ann@contoso.test', provider: 'ado', host: 'dev.azure.com', login: 'ann@contoso.test', source: 'azure-cli', addedAt: '2026-01-01T00:00:00Z' } });
+        expect(await code(api.listRemoteRepos({ login: 'ann@contoso.test', source: { case: 'adoOrgs', value: {} } }))).toBe(Code.FailedPrecondition);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('answers a slow Azure DevOps listing with DeadlineExceeded, not cached', async () => {

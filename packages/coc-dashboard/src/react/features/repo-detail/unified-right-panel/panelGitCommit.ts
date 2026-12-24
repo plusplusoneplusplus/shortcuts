@@ -26,6 +26,7 @@ import { openPanelWorkspaceResource } from './unifiedPanelWorkspaceResources';
 import { parseCocAddress } from './unifiedPanelAddresses';
 import { gitService } from '../../git/gitService';
 import { commitItemOf } from '../../git/gitModels';
+import { tr } from '../../../../i18n';
 
 export interface PanelGitCommitTarget {
     /** Workspace that owns the page: the group selection id, or the repo itself. */
@@ -34,6 +35,8 @@ export interface PanelGitCommitTarget {
     workspaceId: string;
     /** Concrete clone owner of the git data (remote clone key or local id). */
     sourceSelectionId: string;
+    /** Chat whose panel selection should follow this open. */
+    chatId?: string;
 }
 
 /**
@@ -59,7 +62,7 @@ function panelGitOwner(target: PanelGitCommitTarget): { workspaceId: string; rou
 }
 
 function openPanelGitView(target: PanelGitCommitTarget, view?: PersistedGitView): void {
-    const owner = { ...panelGitOwner(target), chatId: null };
+    const owner = { ...panelGitOwner(target), chatId: target.chatId ?? null };
     const gitMemberId = owner.workspaceId === target.workspaceId ? undefined : target.workspaceId;
     openPanelWorkspaceResource('git', owner, { gitMemberId, view });
 }
@@ -115,6 +118,7 @@ export function chatCommitPanelTarget(
             routeWorkspaceId: host.routingRef ?? host.workspaceId,
             workspaceId: chatWorkspaceId,
             sourceSelectionId: routingRefForPanelOwner(host.routingRef, chatWorkspaceId) ?? chatWorkspaceId,
+            ...(host.chatId ? { chatId: host.chatId } : {}),
         };
     }
     if (chatWorkspaceId !== host.workspaceId) return null;
@@ -122,6 +126,7 @@ export function chatCommitPanelTarget(
         routeWorkspaceId: host.workspaceId,
         workspaceId: host.workspaceId,
         sourceSelectionId: host.routingRef ?? host.workspaceId,
+        ...(host.chatId ? { chatId: host.chatId } : {}),
     };
 }
 
@@ -212,9 +217,9 @@ export function gitTabOpenSource(
 ): UnifiedPanelGitOpenSource {
     return {
         ...gitTabOpenOwners(tab, members),
-        ...(client ? {} : { unavailable: 'Recent commits unavailable: the owning server is not connected.' }),
+        ...(client ? {} : { unavailable: tr('repoDetail.recentCommitsUnavailableTheOwningServer') }),
         loadRecent: async owner => {
-            if (!client) throw new Error('The owning server is not connected.');
+            if (!client) throw new Error(tr('repoDetail.theOwningServerIsNotConnected'));
             const result = await gitService(client).listCommits({ repoId: owner.workspaceId, pageSize: GIT_OPEN_RECENT_LIMIT, refresh: true });
             return result.commits.slice(0, GIT_OPEN_RECENT_LIMIT).map(commitItemOf);
         },

@@ -19,16 +19,26 @@
 
 import { resolveRelaySender } from '../processes/relay-sender';
 import * as path from 'path';
-import { reconcileRalphGoal } from '../ralph/grilling-state';
+import { reconcileRalphGoal } from '../ralph/grilling-ops';
 import type {
     AIProcess,
     ConversationTurn,
     ProcessStore,
     QueuedTask,
+    TaskAmendment,
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
-import { processResultText } from '@plusplusoneplusplus/coc-native';
+import {
+    asPlanFilePath,
+    finishedTurnTokenUpdates,
+    followUpFailureError,
+    isTerminalProcessStatus,
+    processResultText,
+    scanTurnsForPlanFile,
+    settledTurnStatus,
+    updateDreamMetadataFromResult,
+} from '@plusplusoneplusplus/coc-native';
 import type {
     Attachment,
     StoredEffortTiersMap,
@@ -44,6 +54,7 @@ import {
     resolveModelForProvider,
 } from '../../agents';
 import {
+    applyTaskAmendment,
     mergeConsecutiveContentItems,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
@@ -58,18 +69,15 @@ import {
 } from './chat-style-prompt';
 import {
     buildChatModeDisplayBlock,
+    extractPrompt,
     prependChatModeDirective,
+    prependSelectedSkillsDirective,
     resolveFirstTurnDirectiveMode,
-} from './chat-mode-directive';
+} from '@plusplusoneplusplus/coc-native';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatProvider } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
-import {
-    extractPrompt,
-    applySkillContent,
-    prependSelectedSkillsDirective,
-} from './prompt-builder';
 import { rehydrateImagesIfNeeded } from './image-store';
 import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
@@ -81,6 +89,7 @@ import { bindDetectedPullRequestTargetsForProcess } from '../processes/bind-dete
 import { autoArmPrRepairs, isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
 import { isOrchestratorProcess } from './orchestrator-profile';
 import type { FollowUpTurnOptions } from './follow-up-executor';
+import { serverTurns, ServerTurnResult } from './server-turns';
 import {
     isChatFollowUp,
     isChatPayload,
@@ -96,7 +105,7 @@ import {
     serializeRalphMetadata,
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
-import { deriveScriptTitle } from './title-generator';
+import { deriveScriptTitle } from '@plusplusoneplusplus/coc-native';
 import { buildPromptPreview } from '@plusplusoneplusplus/coc-native';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
@@ -104,92 +113,21 @@ import type { LifecycleRuntime } from './executor-runtime-contracts';
 import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
-import { connectorMessagingOrigin, isMessagingJobOrigin } from '../messaging/job-notices';
+import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
+import { connectorMessagingOrigin } from '../messaging/job-notices';
 import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 
 // ============================================================================
 // Constants
 // ============================================================================
 
-/** Statuses that represent a terminal (non-overwritable) process state. */
-const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
-
-export { TERMINAL_STATUSES };
-
-/** Tool names that create files (mirrors client-side conversationScan.ts). */
-const CREATE_TOOL_NAMES = new Set(['create', 'write_file', 'create_file', 'apply_patch']);
-
-function getToolCallName(toolCall: NonNullable<ConversationTurn['timeline']>[number]['toolCall']): string {
-    if (!toolCall) return '';
-    return (toolCall as any).toolName || toolCall.name || '';
-}
-
-function extractApplyPatchResultPaths(result: string): string[] {
-    const paths: string[] = [];
-    const addedMatch = /Added \d+ file\(s\): (.+)/.exec(result);
-    if (addedMatch) {
-        paths.push(...addedMatch[1].split(',').map(s => s.trim()).filter(Boolean));
-    }
-    for (const match of result.matchAll(/^add:\s*(.+)$/gm)) {
-        const path = match[1].trim();
-        if (path) paths.push(path);
-    }
-    return paths;
-}
-
-/**
- * Scan conversation turns for a created `.plan.md` file.
- * Mirrors the client-side detection in ChatDetail.tsx.
- */
-export function scanTurnsForPlanFile(turns: ConversationTurn[]): string | undefined {
-    for (const turn of turns) {
-        for (const item of turn.timeline ?? []) {
-            if (item.type !== 'tool-complete' || !item.toolCall) continue;
-            const toolName = getToolCallName(item.toolCall);
-            if (!CREATE_TOOL_NAMES.has(toolName)) continue;
-
-            // Handle apply_patch: check result text and string args "*** Add File: ..."
-            if (toolName === 'apply_patch') {
-                const paths: string[] = [];
-                const result = item.toolCall.result;
-                if (typeof result === 'string') {
-                    paths.push(...extractApplyPatchResultPaths(result));
-                }
-                const rawArgs = item.toolCall.args as Record<string, unknown>;
-                const patchText = typeof rawArgs?.diff === 'string' ? rawArgs.diff : '';
-                for (const m of patchText.matchAll(/^\*\*\* Add File: (.+)$/gm)) {
-                    paths.push(m[1].trim());
-                }
-                const planPath = paths.find(p => p.endsWith('.plan.md'));
-                if (planPath) return planPath;
-                continue;
-            }
-
-            const args = item.toolCall.args ?? {};
-            const filePath = String(args.path || args.filePath || '');
-            if (filePath.endsWith('.plan.md')) return filePath;
-        }
-    }
-    return undefined;
-}
-
-/**
- * `context.files[0]` may carry raw instruction text rather than a file path
- * (scheduled chats enqueue `files: [schedule.target]` to drive prompt
- * construction). Only a path-shaped value (absolute POSIX or Windows drive
- * path, mirroring the SPA's isAbsolutePath) is recorded as the chat's plan
- * file, so prompt text never surfaces as a readable plan path in the UI.
- */
-export function asPlanFilePath(value: unknown): string | undefined {
-    if (typeof value !== 'string') return undefined;
-    return value.startsWith('/') || /^[A-Za-z]:[/\\]/.test(value) ? value : undefined;
-}
-
 // ============================================================================
 // Types
 // ============================================================================
 
 export interface LifecycleRunnerOptions {
+    /** Record on the queue's task what this run learned about it; omitted when no queue holds the task. */
+    amendTask?: (task: QueuedTask, amendment: TaskAmendment) => void;
     /** Set of task IDs that have been cancelled (shared with the bridge). */
     cancelledTasks: Set<string>;
     /** Delegate follow-up execution to the FollowUpExecutor. */
@@ -315,27 +253,8 @@ function isConcreteProvider(provider: unknown): provider is ChatProvider {
     return resolveChatProvider(provider) !== undefined;
 }
 
-function updateDreamMetadataFromResult(
-    metadata: Record<string, unknown>,
-    result: unknown,
-): Record<string, unknown> | undefined {
-    const dream = metadata.dream;
-    if (!dream || typeof dream !== 'object' || Array.isArray(dream)) return undefined;
-    if (!result || typeof result !== 'object' || Array.isArray(result)) return undefined;
-    const processes = (result as Record<string, unknown>).processes;
-    if (!processes || typeof processes !== 'object' || Array.isArray(processes)) return undefined;
-    const record = processes as Record<string, unknown>;
-    const analyzerProcessId = typeof record.analyzerProcessId === 'string' ? record.analyzerProcessId : undefined;
-    const criticProcessId = typeof record.criticProcessId === 'string' ? record.criticProcessId : undefined;
-    if (!analyzerProcessId && !criticProcessId) return undefined;
-    return {
-        ...metadata,
-        dream: {
-            ...(dream as Record<string, unknown>),
-            ...(analyzerProcessId ? { analyzerProcessId } : {}),
-            ...(criticProcessId ? { criticProcessId } : {}),
-        },
-    };
+function amendTask(opts: LifecycleRunnerOptions, task: QueuedTask, amendment: TaskAmendment): void {
+    (opts.amendTask ?? applyTaskAmendment)(task, amendment);
 }
 
 async function resolveExecutionProvider(
@@ -360,7 +279,6 @@ async function resolveExecutionProvider(
         throw new Error(resolution.error ?? 'Execution-time Auto provider routing did not select a concrete provider.');
     }
 
-    payload.provider = resolution.provider;
     const autoProviderRouting: AutoProviderRoutingMetadata = {
         requested: true,
         selectedByAuto: resolution.selectedByAuto,
@@ -370,10 +288,9 @@ async function resolveExecutionProvider(
         decisions: resolution.decisions,
         ...(resolution.fallback ? { fallback: resolution.fallback } : {}),
     };
-    payload.context = {
-        ...(payload.context ?? {}),
-        autoProviderRouting,
-    };
+    amendTask(opts, task, {
+        payload: { provider: resolution.provider, context: { ...(payload.context ?? {}), autoProviderRouting } },
+    });
 
     return resolution.provider;
 }
@@ -410,15 +327,14 @@ async function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvid
         throw err;
     }
 
-    task.config.model = tier.model;
+    const config: TaskAmendment['config'] = { model: tier.model };
     if (typeof task.config.reasoningEffort !== 'string' || task.config.reasoningEffort.length === 0) {
         // Tier efforts are free-form strings in stored config, and the enqueue path
         // assigns them just as loosely; cast rather than narrow so an Auto task ends
         // up with the same config an explicit-provider task would have gotten.
-        const config = task.config as { reasoningEffort?: string };
-        if (tier.reasoningEffort !== null) config.reasoningEffort = tier.reasoningEffort;
-        else delete config.reasoningEffort;
+        config.reasoningEffort = (tier.reasoningEffort ?? undefined) as typeof config.reasoningEffort;
     }
+    amendTask(opts, task, { config });
 }
 
 // ============================================================================
@@ -470,6 +386,17 @@ export class ProcessLifecycleRunner extends BaseExecutor {
     }
 
     /**
+     * Have coc-server bind the pull requests a chat opened, and watch those of
+     * a project thread. False when it does not own the watches.
+     */
+    private async lookForPullRequestsInFront(processId: string): Promise<boolean> {
+        const triggerInfra = this.runtime.getTriggerInfra?.();
+        if (!triggerInfra?.frontWatches) {return false;}
+        await triggerInfra.frontWatches.turnEnded(processId, triggerInfra.autoRepairProjectThreads?.() ?? true);
+        return true;
+    }
+
+    /**
      * Run a queued task through the full process lifecycle.
      *
      * Handles: cancellation, follow-up routing, process creation,
@@ -485,13 +412,14 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             logger.debug(LogCategory.AI, `[QueueExecutor] Task ${task.id} was cancelled before starting`);
             if (isChatFollowUp(task.payload)) {
                 const payload = task.payload as unknown as ChatPayload;
-                task.processId = payload.processId;
+                amendTask(opts, task, { processId: payload.processId });
                 try {
                     // The message never reached the agent, so the chat is
                     // stopped, not done: `completed` would report a reply that
                     // was never given.
                     const current = await getProcessInfo(this.store, payload.processId!);
-                    if (current?.status !== 'cancelling' && current?.status !== 'cancelled') {
+                    // A force-failed task keeps the chat's 'failed'.
+                    if (task.status !== 'failed' && current?.status !== 'cancelling' && current?.status !== 'cancelled') {
                         await this.store.updateProcess(payload.processId!, { status: 'cancelled', endTime: new Date() });
                     }
                 } catch (err) {
@@ -507,9 +435,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         // Follow-up: reuse the existing process
         if (isChatFollowUp(task.payload)) {
             const followUpPayload = task.payload as unknown as ChatPayload;
-            task.processId = followUpPayload.processId;
+            amendTask(opts, task, { processId: followUpPayload.processId });
             const imageTempDir = followUpPayload.imageTempDir;
-            await rehydrateImagesIfNeeded(task.payload as any);
+            amendTask(opts, task, { payload: await rehydrateImagesIfNeeded(task.payload) });
             // Extract turnSource from payload context for cron/wakeup/trigger-triggered follow-ups
             const ctx = followUpPayload.context as Record<string, unknown> | undefined;
             const turnSource = readAutomationTurnSource(ctx);
@@ -539,7 +467,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         const existingUserTurn = current.conversationTurns?.find(turn => turn.role === 'user'
                             && turn.relayRequestId === followUpPayload.relayRequestId);
                         if (existingUserTurn) {
-                            followUpPayload.historyCutoffTurnIndex = existingUserTurn.turnIndex;
+                            amendTask(opts, task, { payload: { historyCutoffTurnIndex: existingUserTurn.turnIndex } });
                         } else {
                             const appended = await this.store.appendConversationTurn(
                                 followUpPayload.processId!,
@@ -555,7 +483,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 }),
                             );
                             if (!appended) throw new Error('Follow-up user turn could not be persisted');
-                            followUpPayload.historyCutoffTurnIndex = appended.turn.turnIndex;
+                            amendTask(opts, task, { payload: { historyCutoffTurnIndex: appended.turn.turnIndex } });
                         }
                         userTurnPersisted = true;
                     });
@@ -615,12 +543,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // Follow-up execution persists failures without throwing; only a
                 // completed response is eligible for the post-response hook.
                 // Header only: reconcileRalphGoal reads the turns itself, and only for Ralph grilling chats.
+                // coc-server keeps the goal of a turn that it ran.
                 const followUpProcess = await getProcessInfo(this.store, followUpPayload.processId!);
                 // Snapshot before hooks/draining can advance this chat to another request.
-                const followUpFailure = followUpProcess?.status === 'failed' || followUpProcess?.status === 'cancelled'
-                    ? new Error(followUpProcess.error ?? `Follow-up request ${followUpProcess.status}`)
-                    : undefined;
-                if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
+                const followUpFailure = followUpFailureError(followUpProcess);
+                if (followUpProcess && this.dataDir && !serverTurns().hasRun(task.id)) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
                     && followUpProcess?.status === 'completed';
                 if (responded) await opts.onResponseCompleted!(followUpPayload.processId!);
@@ -672,6 +599,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 return { success: false, error: error instanceof Error ? error : new Error(errorMsg), durationMs: duration };
             } finally {
                 cleanupChatAttachmentTempDir(imageTempDir, followUpPayload.attachments, followUpPayload.images);
+                await this.lookForPullRequestsInFront(followUpPayload.processId!);
             }
         }
 
@@ -682,7 +610,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             || task.payload.workspaceId !== task.repoId)) {
             throw new Error('Bot-controlled task requires a matching chat workspace');
         }
-        const rawPrompt = applySkillContent(extractPrompt(task), task);
+        const rawPrompt = extractPrompt(task);
         const payload = task.payload as any;
         // Style selected for this brand-new conversation. `undefined` means the
         // feature is off or this task type is out of scope, in which case no
@@ -729,10 +657,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         }
         const processModel = providerModel.model;
         if (isDreamRunPayload(task.payload)) {
-            task.payload.provider = taskProvider;
-            if (processModel !== undefined) task.payload.model = processModel;
-            if (typeof task.config.reasoningEffort === 'string') task.payload.reasoningEffort = task.config.reasoningEffort;
-            if (typeof task.config.timeoutMs === 'number') task.payload.timeoutMs = task.config.timeoutMs;
+            const { reasoningEffort, timeoutMs } = task.config;
+            amendTask(opts, task, { payload: {
+                provider: taskProvider,
+                ...(processModel !== undefined ? { model: processModel } : {}),
+                ...(typeof reasoningEffort === 'string' ? { reasoningEffort } : {}),
+                ...(typeof timeoutMs === 'number' ? { timeoutMs } : {}),
+            } });
         }
         const seededTokenLimit = processModel !== undefined
             ? modelMetadataStore.getContextWindow(processModel)
@@ -835,9 +766,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 autoProviderRouting: isChatPayload(task.payload) || isDreamRunPayload(task.payload)
                     ? task.payload.context?.autoProviderRouting
                     : undefined,
-                lensChat: isChatPayload(task.payload)
-                    ? task.payload.context?.lensChat
-                    : undefined,
                 messagingOrigin: isChatPayload(task.payload) && isMessagingJobOrigin(task.payload.context?.messagingOrigin)
                     ? task.payload.context.messagingOrigin.desktopMirror
                         ? connectorMessagingOrigin(task.payload.context.messagingOrigin)
@@ -851,7 +779,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             },
         };
 
-        await rehydrateImagesIfNeeded(payload);
+        amendTask(opts, task, { payload: await rehydrateImagesIfNeeded(payload) });
 
         const payloadImages = Array.isArray(payload?.images)
             ? payload.images.filter((img: unknown) => typeof img === 'string')
@@ -922,13 +850,47 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 delete process.metadata.botControl;
                 if (currentControl) process.metadata.botControl = currentControl;
             }
+            const earlier = await getProcessInfo(this.store, processId);
             try {
-                await this.store.addProcess(process);
+                // A retry, or a run a restart cut off, goes on in its own chat.
+                if (earlier?.metadata?.queueTaskId === task.id && earlier.metadata.initialTurnPending === true) {
+                    // Finish the admitted record without losing early messages or settings.
+                    const { conversationTurns = [], ...fields } = process;
+                    const updates: Partial<AIProcess> = {
+                        ...fields,
+                        startTime: earlier.startTime,
+                        customTitle: earlier.customTitle,
+                        metadata: {
+                            ...process.metadata,
+                            ...earlier.metadata,
+                            initialTurnPending: undefined,
+                            botControl: currentControl,
+                            provider: taskProvider,
+                            model: processModel,
+                            reasoningEffort: task.config.reasoningEffort,
+                            afterEffortTier,
+                            ...(afterCustomModelEffort ? { afterCustomModelEffort } : {}),
+                        },
+                    };
+                    // A restart may have interrupted a cold resume while copying its history.
+                    const next = (await this.store.getProcess(processId))?.conversationTurns?.length ?? 0;
+                    for (const [index, turn] of conversationTurns.entries()) {
+                        if (index < next) continue;
+                        const appended = await this.store.appendConversationTurn(processId, turnIndex => ({ ...turn, turnIndex }), {
+                            ...(index === conversationTurns.length - 1 ? { additionalUpdates: updates } : {}),
+                        });
+                        if (!appended) throw new Error('The admitted chat is unavailable');
+                    }
+                } else if (earlier?.metadata?.queueTaskId === task.id) {
+                    await this.store.updateProcess(processId, { status: 'running', error: undefined, endTime: undefined });
+                } else {
+                    await this.store.addProcess(process);
+                }
             } catch (err) {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to register process ${processId} in store: ${err instanceof Error ? err.message : String(err)}`);
-                if (botControl || currentControl) throw err;
+                if (botControl || currentControl || earlier?.metadata?.initialTurnPending === true) throw err;
             }
-            task.processId = processId;
+            amendTask(opts, task, { processId });
             return true;
         });
         if (!registered) return { success: false, error: new Error('Task cancelled'), durationMs: 0 };
@@ -942,7 +904,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         try {
             if (opts.cancelledTasks.has(task.id) || task.status === 'cancelled') throw new Error('Task cancelled');
             const result = await opts.executeByTypeFn(task, prompt);
-            if (taskChatStyle !== undefined
+            const written = result instanceof ServerTurnResult;
+            if (taskChatStyle !== undefined && !written
                 && !(result && typeof result === 'object' && 'success' in result && result.success === false)) {
                 await recordChatStyle(
                     this.store, processId, taskChatStyle, styleBlock, process.conversationTurns?.at(-1)?.turnIndex);
@@ -963,7 +926,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
-                const appendResult = await this.appendFinalConversationTurn(
+                const appendResult = written ? undefined : await this.appendFinalConversationTurn(
                     processId,
                     (turnIndex) => {
                         return {
@@ -989,80 +952,25 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     {
                         filterStreaming: true,
                         additionalUpdates: (current) => {
-                            if (TERMINAL_STATUSES.has(current.status)) return {};
-                            const tokenLimit = tokenUsage?.tokenLimit ?? current.tokenLimit;
-                            const currentTokens = tokenUsage?.currentTokens ?? current.currentTokens;
-                            const systemTokens = tokenUsage?.systemTokens ?? current.systemTokens;
-                            const toolDefinitionsTokens = tokenUsage?.toolDefinitionsTokens ?? current.toolDefinitionsTokens;
-                            const conversationTokens = tokenUsage?.conversationTokens ?? current.conversationTokens;
-                            const prevCumulative = current.cumulativeTokenUsage;
-                            const cumulativeTokenUsage = tokenUsage ? {
-                                inputTokens: (prevCumulative?.inputTokens ?? 0) + tokenUsage.inputTokens,
-                                outputTokens: (prevCumulative?.outputTokens ?? 0) + tokenUsage.outputTokens,
-                                cacheReadTokens: (prevCumulative?.cacheReadTokens ?? 0) + tokenUsage.cacheReadTokens,
-                                cacheWriteTokens: (prevCumulative?.cacheWriteTokens ?? 0) + tokenUsage.cacheWriteTokens,
-                                totalTokens: (prevCumulative?.totalTokens ?? 0) + tokenUsage.totalTokens,
-                                turnCount: (prevCumulative?.turnCount ?? 0) + tokenUsage.turnCount,
-                                cost: tokenUsage.cost !== undefined
-                                    ? (prevCumulative?.cost ?? 0) + tokenUsage.cost
-                                    : prevCumulative?.cost,
-                                actualUsdCost: tokenUsage.actualUsdCost !== undefined
-                                    ? (prevCumulative?.actualUsdCost ?? 0) + tokenUsage.actualUsdCost
-                                    : prevCumulative?.actualUsdCost,
-                                duration: tokenUsage.duration !== undefined
-                                    ? (prevCumulative?.duration ?? 0) + tokenUsage.duration
-                                    : prevCumulative?.duration,
-                                tokenLimit: tokenUsage.tokenLimit ?? prevCumulative?.tokenLimit,
-                                currentTokens: tokenUsage.currentTokens ?? prevCumulative?.currentTokens,
-                                systemTokens: tokenUsage.systemTokens ?? prevCumulative?.systemTokens,
-                                toolDefinitionsTokens: tokenUsage.toolDefinitionsTokens ?? prevCumulative?.toolDefinitionsTokens,
-                                conversationTokens: tokenUsage.conversationTokens ?? prevCumulative?.conversationTokens,
-                            } : prevCumulative;
-                            // If cancellation was requested while executing, finalize as cancelled.
-                            const wasCancelled = opts.cancelledTasks.has(task.id) || current.status === 'cancelling';
-                            if (wasCancelled) {
-                                const baseMetadata = {
-                                    ...(current.metadata ?? {}),
-                                    type: current.metadata?.type ?? task.type,
-                                    model: effectiveModel ?? current.metadata?.model,
-                                };
-                                const metadata = baseMetadata;
-                                const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
-                                return {
-                                    status: 'cancelled' as const,
-                                    endTime: new Date(),
-                                    result: processResultText(result),
-                                    ...(sessionId ? { sdkSessionId: sessionId } : {}),
-                                    metadata: finalMetadata,
-                                    ...(tokenLimit !== undefined ? { tokenLimit } : {}),
-                                    ...(currentTokens !== undefined ? { currentTokens } : {}),
-                                    ...(systemTokens !== undefined ? { systemTokens } : {}),
-                                    ...(toolDefinitionsTokens !== undefined ? { toolDefinitionsTokens } : {}),
-                                    ...(conversationTokens !== undefined ? { conversationTokens } : {}),
-                                    ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
-                                };
-                            }
+                            // A stop requested while executing finalizes as cancelled.
+                            const status = settledTurnStatus('success', current.status, opts.cancelledTasks.has(task.id));
+                            if (!status) return {};
+                            const tokenUpdates = finishedTurnTokenUpdates(current, tokenUsage);
                             const baseMetadata = {
                                 ...(current.metadata ?? {}),
                                 type: current.metadata?.type ?? task.type,
                                 // A turn that reports no model keeps the chat's known one.
                                 model: effectiveModel ?? current.metadata?.model,
                             };
-                            const metadata = baseMetadata;
-                            const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
+                            const finalMetadata = updateDreamMetadataFromResult(baseMetadata, result) ?? baseMetadata;
                             return {
-                                status: 'completed' as const,
+                                status,
                                 endTime: new Date(),
-                                ...clearStaleRestartError(current.error),
+                                ...(status === 'completed' ? clearStaleRestartError(current.error) : {}),
                                 result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                 metadata: finalMetadata,
-                                ...(tokenLimit !== undefined ? { tokenLimit } : {}),
-                                ...(currentTokens !== undefined ? { currentTokens } : {}),
-                                ...(systemTokens !== undefined ? { systemTokens } : {}),
-                                ...(toolDefinitionsTokens !== undefined ? { toolDefinitionsTokens } : {}),
-                                ...(conversationTokens !== undefined ? { conversationTokens } : {}),
-                                ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
+                                ...tokenUpdates,
                             };
                         },
                     },
@@ -1096,14 +1004,16 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     }
                 }
 
-                const combinedTurns = appendResult?.allTurns ?? process.conversationTurns ?? initialTurns;
+                const writtenTurns = written ? (await this.store.getProcess(processId))?.conversationTurns : undefined;
+                const combinedTurns = appendResult?.allTurns ?? writtenTurns ?? process.conversationTurns ?? initialTurns;
 
-                const finalStatus = currentProc?.status === 'cancelled' ? 'cancelled' : 'completed';
-                if (!TERMINAL_STATUSES.has(currentProc?.status ?? '')) {
+                // Failed already: the task was force-failed while it ran.
+                const finalStatus = currentProc?.status === 'cancelled' || currentProc?.status === 'failed' ? currentProc.status : 'completed';
+                if (!isTerminalProcessStatus(currentProc?.status)) {
                     this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
                 }
 
-                if (currentProc && this.dataDir) {
+                if (currentProc && this.dataDir && !written) {
                     await reconcileRalphGoal(currentProc, { dataDir: this.dataDir, store: this.store });
                 }
 
@@ -1134,7 +1044,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         try {
                             await this.store.updateProcess(processId, {
                                 metadata: { ...currentProc.metadata, planFilePath: detected } as any,
-                            });
+                            }, currentProc.metadata);
                         } catch (err) {
                             logger.debug(LogCategory.AI, `[QueueExecutor] Failed to persist planFilePath for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
                         }
@@ -1179,9 +1089,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     processId,
                     (task.payload as any)?.workspaceId as string | undefined,
                 );
-                if (!TERMINAL_STATUSES.has(currentProcess?.status ?? '')) {
-                    const wasCancelled = opts.cancelledTasks.has(task.id) || currentProcess?.status === 'cancelling';
-                    const finalStatus = wasCancelled ? 'cancelled' : 'failed';
+                const finalStatus = settledTurnStatus('failure', currentProcess?.status, opts.cancelledTasks.has(task.id));
+                if (finalStatus) {
+                    const wasCancelled = finalStatus === 'cancelled';
 
                     // Capture the accumulated streaming buffers BEFORE the
                     // finally block tears the session down. This is what
@@ -1284,18 +1194,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             this.store.unregisterFlushHandler?.(processId);
             await this.persistOutput(processId, buffer, (task.payload as any)?.workspaceId);
 
-            // Backstop for the PR-chat binding: the dashboard only records a
-            // chat's PR while someone has that chat open, so a background task
-            // that opens a PR and is never opened would stay unbound. Runs on
-            // every exit path — a chat that opened a PR and then crashed still
-            // opened a PR. Self-swallowing; never fails the task.
             const prWorkspaceId = (task.payload as any)?.workspaceId as string | undefined;
-            const boundPrs = await bindDetectedPullRequestTargetsForProcess(
-                this.store,
-                processId,
-                prWorkspaceId,
-                this.dataDir,
-            );
             // A sandbox chat's PRs also go on its sandbox, whose host tracks
             // their state and closes the sandbox once they merge or close.
             await recordDetectedSandboxPullRequests(
@@ -1303,17 +1202,30 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 processId,
                 prWorkspaceId,
             );
-            // Project threads own their PRs: auto-fix CI and merge conflicts
-            // on them by default (once per PR, so turning it off sticks).
-            if (isProjectThreadWorkspace(prWorkspaceId)) {
-                const sandboxPrs = await bindDetectedSandboxPullRequests(this.store, processId, prWorkspaceId);
-                const triggerInfra = this.runtime.getTriggerInfra?.();
-                await autoArmPrRepairs({
-                    getDatabase: () => this.store.getDatabase(),
-                    createTrigger: triggerInfra?.createTrigger,
-                    enabled: () => triggerInfra?.autoRepairProjectThreads?.() ?? true,
-                    isOrchestrator: id => isOrchestratorProcess(this.store, id, prWorkspaceId),
-                }, prWorkspaceId, processId, [...boundPrs, ...sandboxPrs]);
+            // Backstop for the PR-chat binding: the dashboard only records a
+            // chat's PR while someone has that chat open, so a background task
+            // that opens a PR and is never opened would stay unbound. Runs on
+            // every exit path — a chat that opened a PR and then crashed still
+            // opened a PR. Self-swallowing; never fails the task.
+            if (!await this.lookForPullRequestsInFront(processId)) {
+                const boundPrs = await bindDetectedPullRequestTargetsForProcess(
+                    this.store,
+                    processId,
+                    prWorkspaceId,
+                    this.dataDir,
+                );
+                // Project threads own their PRs: auto-fix CI and merge conflicts
+                // on them by default (once per PR, so turning it off sticks).
+                if (isProjectThreadWorkspace(prWorkspaceId)) {
+                    const sandboxPrs = await bindDetectedSandboxPullRequests(this.store, processId, prWorkspaceId);
+                    const triggerInfra = this.runtime.getTriggerInfra?.();
+                    await autoArmPrRepairs({
+                        getDatabase: () => this.store.getDatabase(),
+                        createTrigger: triggerInfra?.createTrigger,
+                        enabled: () => triggerInfra?.autoRepairProjectThreads?.() ?? true,
+                        isOrchestrator: id => isOrchestratorProcess(this.store, id, prWorkspaceId),
+                    }, prWorkspaceId, processId, [...boundPrs, ...sandboxPrs]);
+                }
             }
         }
     }

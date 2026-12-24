@@ -2,19 +2,20 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessageSearchHitSchema, MessagingAccountSchema,
-    MessagingNotificationSchema, TextRangeSchema, MessagingProvider, MessagingService, MessagingState, NotifyPolicySchema,
+    ChatAttachmentSchema, ChatMessageSchema, ConversationKind, ConversationSchema, MessageSearchHitSchema, MessagingAccountSchema,
+    MessagingNotificationSchema, TextRangeSchema, MessagingProvider, MessagingService, MessagingState,
     WatchMessagesResponseSchema,
-    type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
+    type ChatAttachment, type ChatMessage, type Conversation, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import { chatIdFromStore, storeConversationId, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
-import {
-    chatIdFromStore, storeConversationId,
-    type TeamsChatsEvent, type TeamsChatsRuntime, type TeamsChatsSettings, type TeamsChatsState,
-} from '../messaging/teams-chats-runtime';
+import type { TeamsChatsEvent, TeamsChatsRuntime, TeamsChatsState } from '../messaging/teams-chats-runtime';
+import { FrontTeamsChats, type TeamsChatMethods } from '../messaging/front-teams-chats';
+import { liveQueue } from '../messaging/live-queue';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
+import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
+import { withAccount, type AccountChats } from './messaging-accounts';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -28,8 +29,6 @@ const STORE_CHATS = 1000;
 const STORE_TOKEN = 'store:';
 
 const SELF_CHAT = '48:notes';
-/** Live events a slow messages subscription may fall behind by before it is sent a reconcile instead. */
-const MAX_BACKLOG = 500;
 
 const STATES: Record<TeamsChatsState, MessagingState> = {
     'not-configured': MessagingState.NOT_CONFIGURED,
@@ -65,7 +64,13 @@ function teamsMessage(deps: MessagingServiceDeps, m: TeamsIc3Message): ChatMessa
         html: m.untrustedHtml ?? '',
         truncated: m.textTruncated || m.htmlTruncated,
         mentionUserIds: m.mentionedUserIds ?? [],
+        replyToId: m.quotedMessageId ?? '',
+        attachments: m.attachments.map(a => attachment(a.attachmentId, a.kind, a.name, a.url)),
     });
+}
+
+function attachment(id: string | undefined, kind: string, name: string | undefined, link: string | undefined): ChatAttachment {
+    return create(ChatAttachmentSchema, { id: id ?? '', kind, name: name ?? '', link: link ?? '' });
 }
 
 function teamsWatchEvent(
@@ -93,42 +98,18 @@ function teamsWatchEvent(
 
 /** Teams live events for the messages target on EventService.Watch. */
 export function createMessagingWatchHandler(
-    deps: MessagingServiceDeps,
+    deps: MessagingServiceDeps | FrontTeamsChats,
 ): (req: WatchMessagesRequest, context: HandlerContext) => AsyncIterable<WatchMessagesResponse> {
+    if (deps instanceof FrontTeamsChats) {return (req, context) => deps.watch(req, context);}
     return async function* (_req, context): AsyncGenerator<WatchMessagesResponse> {
-        const queue: TeamsChatsEvent[] = [];
-        let wake: (() => void) | undefined;
         let totalUnread = 0;
-        const unsubscribe = deps.subscribe(e => {
-            if (queue.length >= MAX_BACKLOG) {
-                queue.length = 0;
-                queue.push({ kind: 'reconcile', reason: 'overflow' });
-            } else {
-                queue.push(e);
-            }
-            wake?.();
-        });
-        const abort = () => wake?.();
-        context.signal.addEventListener('abort', abort);
-        try {
-            yield create(WatchMessagesResponseSchema, {
-                event: { case: 'statusChanged', value: { $typeName: 'coc.v1.StatusChanged', state: STATES[deps.status.state] } },
-            });
-            yield create(WatchMessagesResponseSchema, { event: { case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: 'startup' } } });
-            while (!context.signal.aborted) {
-                const next = queue.shift();
-                if (!next) {
-                    await new Promise<void>(resolve => { wake = resolve; });
-                    wake = undefined;
-                    continue;
-                }
-                if ('totalUnread' in next) {totalUnread = next.totalUnread;}
-                const mapped = teamsWatchEvent(next, m => teamsMessage(deps, m));
-                if (mapped) {yield create(WatchMessagesResponseSchema, { event: mapped, totalUnread });}
-            }
-        } finally {
-            context.signal.removeEventListener('abort', abort);
-            unsubscribe();
+        const events = liveQueue<TeamsChatsEvent>(context.signal, push => deps.subscribe(push),
+            () => [{ kind: 'status', state: deps.status.state }, { kind: 'reconcile', reason: 'startup' }],
+            () => ({ kind: 'reconcile', reason: 'overflow' }));
+        for await (const next of events) {
+            if ('totalUnread' in next) {totalUnread = next.totalUnread;}
+            const mapped = teamsWatchEvent(next, m => teamsMessage(deps, m));
+            if (mapped) {yield create(WatchMessagesResponseSchema, { event: mapped, totalUnread });}
         }
     };
 }
@@ -189,29 +170,8 @@ function parseStoreToken(token: string): { beforeMs: number; beforeId: string } 
     return { beforeMs, beforeId };
 }
 
-function required(value: string, name: string): string {
-    if (!value) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
-    return value;
-}
-
-function groupsOf(alerts: GroupAlerts): TeamsChatsSettings['groups'] {
-    return alerts === GroupAlerts.ALL ? 'all' : alerts === GroupAlerts.OFF ? 'off' : 'mentionsAndReplies';
-}
-
-function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
-    return create(NotifyPolicySchema, {
-        groups: settings.groups === 'all' ? GroupAlerts.ALL : settings.groups === 'off' ? GroupAlerts.OFF : GroupAlerts.MENTIONS_AND_REPLIES,
-        doNotDisturb: settings.doNotDisturb,
-    });
-}
-
-/**
- * `connections` are the Teams/WhatsApp connection ops
- * (rpc/messaging-connections.ts). `options.channels`
- * serves the Teams channel RPCs; without it they are unimplemented.
- */
-export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connections?: MessagingConnectionOps,
-    options: { channels?: MessagingChannelsDeps } = {}): ServiceImpl<typeof MessagingService> {
+/** The Teams chat methods on this process's own {@link TeamsChatsRuntime}. */
+function teamsChatMethods(deps: MessagingServiceDeps): TeamsChatMethods {
     const message = (m: TeamsIc3Message): ChatMessage => teamsMessage(deps, m);
     const conversation = (c: TeamsIc3Chat): Conversation => create(ConversationSchema, {
         id: c.chatId,
@@ -233,6 +193,8 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         deleted: m.deleted,
         text: m.text,
         html: m.html ?? '',
+        replyToId: m.replyTo ?? '',
+        attachments: m.attachments.map(a => attachment(a.id, a.kind, a.name, a.link)),
     });
     const storedConversation = (c: StoredConversation, chatId: string): Conversation => create(ConversationSchema, {
         id: chatId,
@@ -265,9 +227,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     const run = async <T>(work: () => Promise<T>): Promise<T> => {
         try { return await work(); } catch (error) { throw toConnectError(error); }
     };
-    const impl: ServiceImpl<typeof MessagingService> = {
-        ...createMessagingConnectionRpcs(connections),
-        ...channelHandlers(options.channels),
+    return {
         async getMessagingStatus() {
             await deps.refreshStatus();
             const status = deps.status;
@@ -310,15 +270,30 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         }),
         sendChatMessage: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
-            const text = required(req.text, 'text');
-            const messageId = await deps.call(client => client.send(chatId, { text, html: req.html }, req.threadRootId || undefined));
+            const images = imagesOf(req.images);
+            const text = images.length > 0 ? req.text : required(req.text, 'text');
+            if (req.quote && req.threadRootId) {throw new ConnectError('quote is for chats, not threads', Code.InvalidArgument);}
+            const quote = req.quote ? {
+                messageId: required(req.quote.messageId, 'quote.message_id'),
+                authorId: req.quote.senderId || undefined,
+                authorName: req.quote.senderName,
+                preview: req.quote.preview,
+            } : undefined;
+            const messageId = await deps.call(client => client.send(chatId, { text, html: req.html, mentions: mentionsOf(req.mentions) },
+                req.threadRootId || undefined, undefined, { quote, images }));
             return { messageId };
+        }),
+        getChatImage: req => run(async () => {
+            required(req.conversationId, 'conversation_id');
+            const attachmentId = required(req.attachmentId, 'attachment_id');
+            const data = await deps.call(client => client.downloadImage(attachmentId));
+            return { data: new Uint8Array(data), mimeType: imageType(data) };
         }),
         editChatMessage: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
             const messageId = required(req.messageId, 'message_id');
             const text = required(req.text, 'text');
-            await deps.call(client => client.edit(chatId, messageId, { text, html: req.html }));
+            await deps.call(client => client.edit(chatId, messageId, { text, html: req.html, mentions: mentionsOf(req.mentions) }));
             return {};
         }),
         deleteChatMessage: req => run(async () => {
@@ -357,24 +332,12 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             };
         }),
         updateConversation: req => run(async () => {
-            const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
-            for (const path of paths) {
-                if (!['read_message_id', 'viewed', 'muted', 'notify_policy'].includes(path)) {
-                    throw new ConnectError(`field ${path} can't be updated`, Code.InvalidArgument);
-                }
-            }
-            const chatId = paths.some(path => path !== 'notify_policy')
-                ? required(req.conversationId, 'conversation_id')
-                : req.conversationId;
-            const readMessageId = paths.includes('read_message_id') ? required(req.readMessageId, 'read_message_id') : '';
-            if (paths.includes('viewed') && !req.viewed) {throw new ConnectError('viewed must be true', Code.InvalidArgument);}
-            const notifyPolicy = req.notifyPolicy;
-            if (paths.includes('notify_policy') && !notifyPolicy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
+            const paths = updatePaths(req);
+            const chatId = req.conversationId;
             for (const path of paths) {
                 switch (path) {
                     case 'read_message_id':
-                        await deps.call(client => client.markRead(chatId, readMessageId));
+                        await deps.call(client => client.markRead(chatId, req.readMessageId));
                         break;
                     case 'viewed':
                         deps.viewed(chatId);
@@ -382,16 +345,30 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
                     case 'muted':
                         deps.setMuted(chatId, req.muted);
                         break;
-                    case 'notify_policy': {
-                        if (!notifyPolicy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
-                        deps.setPolicy({ groups: groupsOf(notifyPolicy.groups), doNotDisturb: notifyPolicy.doNotDisturb });
+                    case 'notify_policy':
+                        deps.setPolicy(notifySettingsOf(req.notifyPolicy!));
                         break;
-                    }
                 }
             }
-            return { notifyPolicy: paths.includes('notify_policy') ? policyOf(deps.status.settings) : undefined };
+            return { notifyPolicy: paths.has('notify_policy') ? policyOf(deps.status.settings) : undefined };
         }),
     };
+}
+
+/**
+ * `connections` are the Teams/WhatsApp connection ops
+ * (rpc/messaging-connections.ts). `options.channels`
+ * serves the Teams channel RPCs; without it they are unimplemented, unless
+ * `coc-server` answers them (`FrontTeamsChats`).
+ * `options.accounts` serve every request about their networks.
+ */
+export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps | FrontTeamsChats, connections?: MessagingConnectionOps,
+    options: { channels?: MessagingChannelsDeps; accounts?: AccountChats[] } = {}): ServiceImpl<typeof MessagingService> {
+    const teams: ServiceImpl<typeof MessagingService> = {
+        ...createMessagingConnectionRpcs(connections),
+        ...(deps instanceof FrontTeamsChats ? deps.methods : { ...channelHandlers(options.channels), ...teamsChatMethods(deps) }),
+    };
+    const impl = (options.accounts ?? []).reduce(withAccount, teams);
     router.service(MessagingService, impl);
     return impl;
 }

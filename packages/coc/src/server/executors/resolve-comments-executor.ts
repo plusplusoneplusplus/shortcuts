@@ -8,18 +8,17 @@
  *
  * Extends ChatBaseExecutor so that the shared execute() lifecycle is reused.
  * The `buildModeOptions()` creates the resolve-comment tool and stores
- * `getResolvedIds` in a per-process Map for retrieval after the AI call.
+ * what it noted in a per-process Map for retrieval after the AI call.
  */
 
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { Tool } from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import { createResolveCommentTool } from '../llm-tools/resolve-comment-tool';
-import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
+import { createResolveCommentTool, servedResolveCommentTool } from '../llm-tools/resolve-comment-tool';
+import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions, OpenTurnTools, OwnTools, TurnToolsRequest } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
-import { buildChatModeDirective, prependChatModeDirective } from './chat-mode-directive';
-import { systemMessageBuilder } from './system-message-builder';
+import { buildChatModeDirective, prependChatModeDirective, systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 
 // ============================================================================
@@ -29,8 +28,8 @@ import type { ProcessWebSocketServer } from '../streaming/websocket';
 export class ResolveCommentsExecutor extends ChatBaseExecutor {
     private readonly getWsServer?: () => ProcessWebSocketServer | undefined;
 
-    /** Stores getResolvedIds callbacks keyed by processId during execution. */
-    private readonly resolvedIdGetters = new Map<string, () => string[]>();
+    /** What says which comments the AI addressed, keyed by processId during execution. */
+    private readonly addressed = new Map<string, () => string[]>();
 
     constructor(
         store: ProcessStore,
@@ -54,102 +53,118 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
      */
     async executeTask(task: QueuedTask, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<ChatModeExecutionResult & { revisedContent?: string; commentIds: string[] }> {
         const payload = task.payload as unknown as ChatPayload;
-        const rc = payload.context?.resolveComments;
         const aiPrompt = payload.prompt;
         const processId = toQueueProcessId(task.id);
+        await this.describeChat(processId, payload);
 
+        try {
+            const chatResult = await this.execute(task, aiPrompt, preparedSandbox);
+
+            const commentIds = this.addressed.get(processId)?.() ?? askedComments(payload);
+            await this.markResolved(payload, commentIds);
+            return { ...chatResult, revisedContent: chatResult.response, commentIds };
+        } finally {
+            this.addressed.delete(processId);
+        }
+    }
+
+    /** The chat's preview names what is resolved, not the prompt. */
+    private async describeChat(processId: string, payload: ChatPayload): Promise<void> {
+        const rc = payload.context?.resolveComments;
         const rdcm = payload.context?.resolveDiffCommentsMulti;
-        const payloadCommentIds = rc?.commentIds ?? rdcm?.files?.flatMap((f: any) => f.commentIds) ?? [];
-        const commentCount = payloadCommentIds.length;
+        const commentCount = askedComments(payload).length;
         const fileCount = rdcm?.files?.length;
         const targetFile = rc?.filePath || rc?.documentUri || (fileCount ? `${fileCount} file(s)` : 'document');
         const previewPrefix = fileCount ? `Resolve ${commentCount} comment(s) across ${fileCount} file(s)` : `Resolve ${commentCount} comment(s) in ${targetFile}`;
         try {
             await this.store.updateProcess(processId, {
-                fullPrompt: aiPrompt,
+                fullPrompt: payload.prompt,
                 promptPreview: previewPrefix,
             });
         } catch {
             // Non-fatal: store may be a stub
         }
+    }
 
-        try {
-            const chatResult = await this.execute(task, aiPrompt, preparedSandbox);
-
-            const getResolvedIds = this.resolvedIdGetters.get(processId);
-            const resolvedIds = getResolvedIds ? getResolvedIds() : [];
-            const commentIds = resolvedIds.length > 0 ? resolvedIds : payloadCommentIds;
-
-            // Server-side resolution: persist comment status and broadcast WS events
-            if (this.dataDir && rc?.wsId && commentIds.length > 0) {
-                try {
-                    const { TaskCommentsManager } = await import('../tasks/comments/task-comments-handler');
-                    const mgr = new TaskCommentsManager(this.store.getDatabase());
-                    const wsServer = this.getWsServer?.();
-                    await Promise.all(
-                        commentIds.map(async (id) => {
-                            try {
-                                await mgr.updateComment(rc.wsId!, rc.filePath, id, { status: 'resolved' });
-                                if (wsServer) {
-                                    wsServer.broadcastFileEvent(rc.filePath, {
-                                        type: 'comment-resolved',
-                                        filePath: rc.filePath,
-                                        commentId: id,
-                                    });
-                                }
-                            } catch {
-                                // Non-fatal: best-effort resolution
+    /** Persist the comments' status and broadcast it (best-effort). */
+    private async markResolved(payload: ChatPayload, commentIds: string[]): Promise<void> {
+        const rc = payload.context?.resolveComments;
+        const rdcm = payload.context?.resolveDiffCommentsMulti;
+        // Server-side resolution: persist comment status and broadcast WS events
+        if (this.dataDir && rc?.wsId && commentIds.length > 0) {
+            try {
+                const { TaskCommentsManager } = await import('../tasks/comments/task-comments-handler');
+                const mgr = new TaskCommentsManager(this.store.getDatabase());
+                const wsServer = this.getWsServer?.();
+                await Promise.all(
+                    commentIds.map(async (id) => {
+                        try {
+                            await mgr.updateComment(rc.wsId!, rc.filePath, id, { status: 'resolved' });
+                            if (wsServer) {
+                                wsServer.broadcastFileEvent(rc.filePath, {
+                                    type: 'comment-resolved',
+                                    filePath: rc.filePath,
+                                    commentId: id,
+                                });
                             }
-                        })
-                    );
-                } catch {
-                    // Non-fatal: server-side resolution is best-effort
-                }
-            }
-
-            // Server-side resolution for multi-file diff comments
-            if (this.dataDir && rdcm?.wsId && commentIds.length > 0) {
-                try {
-                    const { DiffCommentsManager } = await import('../tasks/comments/diff-comments-manager');
-                    const manager = new DiffCommentsManager(this.store.getDatabase());
-                    const wsServer = this.getWsServer?.();
-                    // Build a commentId→storageKey lookup from files[]
-                    const commentToStorageKey = new Map<string, string>();
-                    for (const file of rdcm.files) {
-                        for (const id of file.commentIds) {
-                            commentToStorageKey.set(id, file.storageKey);
+                        } catch {
+                            // Non-fatal: best-effort resolution
                         }
-                    }
-                    // Resolve each comment the AI addressed
-                    await Promise.all(
-                        commentIds.map(async (commentId) => {
-                            try {
-                                const storageKey = commentToStorageKey.get(commentId);
-                                if (!storageKey) return;
-                                await manager.updateComment(rdcm.wsId, storageKey, commentId, { status: 'resolved' });
-                                if (wsServer) {
-                                    wsServer.broadcastProcessEvent({
-                                        type: 'diff-comment-updated',
-                                        action: 'updated',
-                                        workspaceId: rdcm.wsId,
-                                        storageKey,
-                                        commentId,
-                                    });
-                                }
-                            } catch {
-                                // Non-fatal: best-effort resolution
-                            }
-                        })
-                    );
-                } catch {
-                    // Non-fatal: server-side resolution is best-effort
-                }
+                    })
+                );
+            } catch {
+                // Non-fatal: server-side resolution is best-effort
             }
-
-            return { ...chatResult, revisedContent: chatResult.response, commentIds };
-        } finally {
-            this.resolvedIdGetters.delete(processId);
         }
+
+        // Server-side resolution for multi-file diff comments
+        if (this.dataDir && rdcm?.wsId && commentIds.length > 0) {
+            try {
+                const { DiffCommentsManager } = await import('../tasks/comments/diff-comments-manager');
+                const manager = new DiffCommentsManager(this.store.getDatabase());
+                const wsServer = this.getWsServer?.();
+                // Build a commentId→storageKey lookup from files[]
+                const commentToStorageKey = new Map<string, string>();
+                for (const file of rdcm.files) {
+                    for (const id of file.commentIds) {
+                        commentToStorageKey.set(id, file.storageKey);
+                    }
+                }
+                // Resolve each comment the AI addressed
+                await Promise.all(
+                    commentIds.map(async (commentId) => {
+                        try {
+                            const storageKey = commentToStorageKey.get(commentId);
+                            if (!storageKey) return;
+                            await manager.updateComment(rdcm.wsId, storageKey, commentId, { status: 'resolved' });
+                            if (wsServer) {
+                                wsServer.broadcastProcessEvent({
+                                    type: 'diff-comment-updated',
+                                    action: 'updated',
+                                    workspaceId: rdcm.wsId,
+                                    storageKey,
+                                    commentId,
+                                });
+                            }
+                        } catch {
+                            // Non-fatal: best-effort resolution
+                        }
+                    })
+                );
+            } catch {
+                // Non-fatal: server-side resolution is best-effort
+            }
+        }
+    }
+
+    override async openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        await this.describeChat(request.chatId, request.payload);
+        return super.openTurnTools(request);
+    }
+
+    /** For a turn that `coc-server` runs, which marks the comments itself. */
+    protected async buildOwnTools(): Promise<OwnTools> {
+        return { tools: [servedResolveCommentTool() as Tool<unknown>], toolGuidance: '' };
     }
 
     protected async buildModeOptions(
@@ -158,9 +173,13 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
         _workingDirectory: string | undefined,
     ): Promise<ChatModeAIOptions> {
         const processId = toQueueProcessId(task.id);
-        const { tool, getResolvedIds } = createResolveCommentTool();
-        this.resolvedIdGetters.set(processId, getResolvedIds);
         const payload = task.payload as unknown as ChatPayload;
+        const { tool, getResolvedIds } = createResolveCommentTool();
+        // An AI that marked none addressed them all.
+        this.addressed.set(processId, () => {
+            const resolved = getResolvedIds();
+            return resolved.length > 0 ? resolved : askedComments(payload);
+        });
         const isMultiFile = !!payload.context?.resolveDiffCommentsMulti;
         // Resolve-comments is a user-facing agent session (AC-03): append the
         // admin global system prompt via the shared builder. No-op when unset,
@@ -179,4 +198,10 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
                 : prependChatModeDirective(prompt, buildChatModeDirective({ mode: 'ask' })),
         };
     }
+}
+
+/** The comments the task was given. */
+function askedComments({ context }: ChatPayload): string[] {
+    return context?.resolveComments?.commentIds
+        ?? context?.resolveDiffCommentsMulti?.files?.flatMap(file => file.commentIds) ?? [];
 }

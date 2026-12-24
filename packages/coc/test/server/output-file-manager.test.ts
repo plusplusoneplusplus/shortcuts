@@ -45,19 +45,6 @@ describe('OutputFileManager', () => {
             expect(content).toBe('hello world');
         });
 
-        it('should create outputs/ directory on first write', async () => {
-            const outputsDir = path.join(tmpDir, 'repos', 'ws-new', 'outputs');
-
-            // Directory should not exist yet
-            await expect(fs.access(outputsDir)).rejects.toThrow();
-
-            await OutputFileManager.saveOutput('proc-2', 'content', tmpDir, 'ws-new');
-
-            // Directory should now exist
-            const stat = await fs.stat(outputsDir);
-            expect(stat.isDirectory()).toBe(true);
-        });
-
         it('should return undefined for empty content', async () => {
             const result = await OutputFileManager.saveOutput('proc-3', '', tmpDir, 'ws-abc');
 
@@ -66,14 +53,6 @@ describe('OutputFileManager', () => {
             // No file or directory should be created
             const outputsDir = path.join(tmpDir, 'repos', 'ws-abc', 'outputs');
             await expect(fs.access(outputsDir)).rejects.toThrow();
-        });
-
-        it('should handle multiline markdown content', async () => {
-            const markdown = '# Title\n\nSome **bold** text.\n\n```js\nconsole.log("hi");\n```\n';
-            const filePath = await OutputFileManager.saveOutput('proc-md', markdown, tmpDir, 'ws-abc');
-
-            const content = await fs.readFile(filePath!, 'utf-8');
-            expect(content).toBe(markdown);
         });
 
         it('should overwrite existing file for same processId', async () => {

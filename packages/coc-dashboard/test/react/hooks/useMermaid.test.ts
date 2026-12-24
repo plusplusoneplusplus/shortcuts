@@ -27,6 +27,8 @@ function containerHtml(source: string): string {
 
 /** Fake runtime that renders like Mermaid with useMaxWidth: true. */
 function installFakeMermaid(): void {
+    // jsdom has no matchMedia, which the loader asks when the page names no theme.
+    document.documentElement.setAttribute('data-theme', 'light');
     (globalThis as any).mermaid = {
         initialize: vi.fn(),
         run: vi.fn(async ({ nodes }: { nodes: NodeListOf<Element> }) => {
@@ -43,9 +45,9 @@ let viewportWidth = 0;
 
 const SOURCE = 'sequenceDiagram\n  A->>B: hi';
 
-async function renderDiagram(onOpen: ((source: string) => void) | null = null) {
+async function renderDiagram(onOpen: ((source: string) => void) | null = null, source = SOURCE) {
     const root = document.createElement('div');
-    root.innerHTML = containerHtml(SOURCE);
+    root.innerHTML = containerHtml(source);
     document.body.appendChild(root);
     const hook = renderHook(({ open }) => useMermaid({ current: root }, 'key', open), {
         initialProps: { open: onOpen },
@@ -121,15 +123,6 @@ describe('useMermaid', () => {
         it('returns 1 when the viewport has no width yet', () => {
             expect(getMermaidFitScale(1200, 0)).toBe(1);
         });
-    });
-
-    it('puts the toolbar inside the header so title and controls share one row', async () => {
-        const container = await renderDiagram();
-        const header = container.querySelector('.mermaid-header') as HTMLElement;
-        const toolbar = container.querySelector('.task-mermaid-toolbar') as HTMLElement;
-        expect(toolbar.parentElement).toBe(header);
-        expect(header.lastElementChild).toBe(toolbar);
-        expect(container.querySelectorAll('.task-mermaid-toolbar')).toHaveLength(1);
     });
 
     it('renders width="100%" diagrams at their natural size, not the 300px fallback', async () => {
@@ -223,5 +216,26 @@ describe('useMermaid', () => {
 
         container.rerenderOpen(null);
         expect(openButton(container).hidden).toBe(true);
+    });
+
+    it('offers to run the code of a diagram that has some, and only of that one', async () => {
+        const plain = await renderDiagram();
+        const withCode = await renderDiagram(null, 'flowchart LR\n  click A call go()');
+        await waitFor(() => expect(withCode.querySelector('[data-testid="run-code-button"]')).toBeTruthy());
+        expect(plain.querySelector('[data-testid="run-code"]')).toBeNull();
+    });
+
+    it('sets a diagram up once when two passes overlap', async () => {
+        const root = document.createElement('div');
+        root.innerHTML = containerHtml('flowchart LR\n  click A call go()');
+        document.body.appendChild(root);
+        const hook = renderHook(({ key }) => useMermaid({ current: root }, key), { initialProps: { key: 1 } });
+        hook.rerender({ key: 2 });
+        await waitFor(() => expect(root.querySelector('[data-testid="run-code-button"]')).toBeTruthy());
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(root.querySelectorAll('[data-testid="run-code"]')).toHaveLength(1);
+        const source = root.querySelector('.task-mermaid-source-view') as HTMLElement;
+        (root.querySelector('.task-mermaid-toggle') as HTMLElement).click();
+        expect(source.style.display).toBe('');
     });
 });

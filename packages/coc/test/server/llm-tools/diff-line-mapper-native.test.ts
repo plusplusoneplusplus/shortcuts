@@ -1,11 +1,8 @@
 /**
  * `getFileDiff` against real repositories.
  *
- * The parser and the mapper are covered by `diff-line-mapper.test.ts` against
- * fixture strings. This file covers the one part of the module that talks to
- * git, which since the native move runs in the addon rather than as a blocking
- * child process. Its own suite cannot live in the fixture file: everything here
- * needs a repository on disk.
+ * The parser and the mapper are replayed by the llm_tools golden fixture. This
+ * file covers the one part that talks to git and needs a repository on disk.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -13,7 +10,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { getFileDiff, parseUnifiedDiff } from '../../../src/server/llm-tools/diff-line-mapper';
+import { getFileDiff } from '../../../src/server/llm-tools/add-diff-comment-tool';
+import { parseUnifiedDiff } from '../helpers/diff-lines';
 
 let repoDir: string;
 let nonGitDir: string;

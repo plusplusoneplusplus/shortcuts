@@ -9,10 +9,13 @@
  *   PERMISSION  asks session/request_permission, then reports the chosen option
  *   HANG        never finishes until session/cancel arrives
  *   USAGE       sends a usage_update
- *   SLOW        waits 300ms before replying
+ *   SLOW[<ms>]  waits 300ms, or that long, before replying
  *   ERROR       fails the prompt with a JSON-RPC error
  *   INFO        replies with JSON describing argv, the session and its MCP servers
  *   CRASH       exits the process mid-turn
+ *   PARENT      replies with the id of the process that started the agent
+ *   COCTOOL <name> [<json>]  calls that tool on its first HTTP MCP server and replies with the answer
+ *   COCLIST     replies with the tools of that server
  *
  * Env: MOCK_ACP_NO_LOAD=1 drops the loadSession capability;
  *      MOCK_ACP_SYSTEM_PROMPT=1 advertises sessionCapabilities.systemPrompt;
@@ -68,6 +71,28 @@ async function runPrompt(session, params) {
         }));
         return { stopReason: 'end_turn' };
     }
+    if (promptText.includes('PARENT')) {
+        text(sid, 'agent_message_chunk', String(process.ppid));
+        return { stopReason: 'end_turn' };
+    }
+    if (/COCTOOL|COCLIST/.test(promptText)) {
+        const [, name, args] = /COCTOOL (\S+)(?: (\{.*\}))?/.exec(promptText) ?? [];
+        const server = session.mcpServers.find(s => s.type === 'http');
+        const response = await fetch(server.url, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json, text/event-stream',
+                ...Object.fromEntries(server.headers.map(h => [h.name, h.value])),
+            },
+            body: JSON.stringify({
+                jsonrpc: '2.0', id: 1,
+                ...(name ? { method: 'tools/call', params: { name, arguments: args ? JSON.parse(args) : { question: 'from the agent' } } } : { method: 'tools/list' }),
+            }),
+        });
+        text(sid, 'agent_message_chunk', await response.text());
+        return { stopReason: 'end_turn' };
+    }
     if (promptText.includes('TOOL')) {
         const fail = promptText.includes('TOOLFAIL');
         update(sid, { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'bash', kind: 'execute', status: 'in_progress', rawInput: { command: 'ls' } });
@@ -94,7 +119,7 @@ async function runPrompt(session, params) {
         update(sid, { sessionUpdate: 'usage_update', used: 1234, size: 200000, cost: { amount: 0.5, currency: 'USD' } });
     }
     if (promptText.includes('SLOW')) {
-        await sleep(300);
+        await sleep(Number(/SLOW(\d+)/.exec(promptText)?.[1] ?? 300));
     }
     if (promptText.includes('NOTES')) {
         text(sid, 'agent_message_chunk', 'First');

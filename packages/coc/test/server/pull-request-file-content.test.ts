@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 import {
     clearPullRequestFileContentCache,
@@ -11,7 +11,6 @@ import {
     PullRequestFileContentError,
     type PullRequestFileReader,
 } from '../../src/server/git/pull-request-file-content';
-import { MAX_WORKING_TREE_CONTENT_BYTES } from '../../src/server/git/working-tree-file-content';
 
 const BASE_SHA = '1111111111111111111111111111111111111111';
 const HEAD_SHA = '2222222222222222222222222222222222222222';
@@ -127,6 +126,15 @@ describe('pull request file content', () => {
         } satisfies Partial<PullRequestFileContentError>);
     });
 
+    it.each(['diff', 'file'])('preserves rate-limit errors from provider %s reads', async source => {
+        const repo = tempRepo();
+        const limited = new GitHubRateLimitError(1_893_456_000_000);
+        const fail = async () => { throw limited; };
+        await expect(loadPullRequestFileContent(request(repo, {
+            ...(source === 'diff' ? { getProviderDiff: fail } : { readFile: fail }),
+        }))).rejects.toBe(limited);
+    });
+
     it('uses the original path for the base side of a renamed file', async () => {
         const repo = tempRepo();
         const paths: string[] = [];
@@ -219,7 +227,7 @@ describe('pull request file content', () => {
 
     it('returns empty content for provider files over the 10MB guard', async () => {
         const repo = tempRepo();
-        const bytes = Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65);
+        const bytes = Buffer.alloc(10 * 1024 * 1024 + 1, 65);
         const readFile = vi.fn<PullRequestFileReader>(async () => bytes);
 
         const result = await loadPullRequestFileContent(request(repo, { readFile }));

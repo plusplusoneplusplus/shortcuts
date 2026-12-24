@@ -3,8 +3,10 @@
  * execution server.
  */
 
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { OutputPruner } from '../processes/output-pruner';
 import { StaleTaskDetector } from '../processes/stale-task-detector';
+import type { TaskWork } from '../processes/end-force-failed';
 import { getServerLogger } from '../logging/server-logger';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
@@ -30,11 +32,13 @@ export function createCleanupInfrastructure(
     dataDir: string,
     queueFacade: TaskQueueManager,
     scheduler: BackgroundScheduler,
+    work: TaskWork,
 ): CleanupInfrastructure {
     const outputPruner = new OutputPruner(store, dataDir);
 
-    const staleDetector = new StaleTaskDetector(queueFacade, store);
-    staleDetector.start(scheduler);
+    const staleDetector = new StaleTaskDetector(queueFacade, store, { work });
+    // coc-server looks for tasks that hang itself.
+    if (storeOwner('running_work') === 'node') {staleDetector.start(scheduler);}
 
     outputPruner.startListening();
     outputPruner.cleanupOrphans().catch((err) => {

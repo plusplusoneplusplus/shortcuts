@@ -4,21 +4,23 @@
  * execution server and returns them as a plain object.
  *
  * Queue state is persisted via SqliteQueuePersistence — incremental,
- * synchronous writes to the shared processes.db.
+ * synchronous writes to the shared processes.db — or, when coc-server owns the
+ * queues, by coc-server, which also decides what starts (`QueueLink`).
  */
 
+import { delegatedReviewReceipt, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
-import { delegatedReviewReceipt } from '../delegation/delegated-job-reviews';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
+import { QueueLink } from '../queue/queue-link';
 import { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
 import { defaultIsExclusive } from '../queue/queue-executor-bridge';
+import { frontChatLock, processOperationAdmission } from '../processes/process-operation-admission';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { ExecutionServerOptions } from '../types';
 import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-contracts';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
-import { RemoteDelegationAdmissionStore } from '../delegation/remote-delegation-admission-store';
 
 // ============================================================================
 // Types
@@ -28,6 +30,8 @@ export interface QueueInfrastructure {
     registry: RepoQueueRegistry;
     bridge: MultiRepoQueueRouter;
     queuePersistence: SqliteQueuePersistence;
+    /** Set when coc-server owns the queues. */
+    queueLink?: QueueLink;
     queueFacade: ReturnType<MultiRepoQueueRouter['createAggregateQueueFacade']>;
     /** Start restored queues after the server finishes wiring late-bound dependencies. */
     activateQueueProcessing: () => void;
@@ -60,7 +64,7 @@ export function createQueueInfrastructure(
     queueConfig: QueueRuntimeConfig,
     getWsServer: () => ProcessWebSocketServer,
     getCronInfra?: () => import('../executors/executor-runtime-contracts').CronInfraDeps | undefined,
-    getMcpOauthManager?: () => import('../mcp-oauth').McpOauthManager | undefined,
+    getMcpOauthManager?: () => import('../mcp-oauth').PendingSignIns | undefined,
     provider?: 'copilot' | 'codex' | 'claude' | 'freehand',
     resolveAiServiceForProvider?: (provider: import('../tasks/task-types').ChatProvider) => import('../../agents').ISDKService,
     getGlobalSystemPrompt?: () => string | undefined,
@@ -81,12 +85,20 @@ export function createQueueInfrastructure(
 ): QueueInfrastructure {
     const db = store.getDatabase();
 
-    const registry = new RepoQueueRegistry({
+    const maxHistorySize = options.queue?.historyLimit ?? 100;
+    const registry: RepoQueueRegistry = new RepoQueueRegistry({
         maxQueueSize: 0, // unlimited
         keepHistory: true,
-        maxHistorySize: options.queue?.historyLimit ?? 100,
+        maxHistorySize,
         isExclusive: defaultIsExclusive,
+        clock: () => queueLink?.clock() ?? Date.now(),
     });
+    // Before the first queue, so that coc-server gets every change of each.
+    const queueLink = storeOwner('queue') === 'server'
+        ? new QueueLink(registry, { maxHistorySize, repoIdOf: rootPath => bridge.getRepoIdForPath(rootPath) })
+        : undefined;
+    // Before anything changes a chat: coc-server sends messages to chats too.
+    if (storeOwner('chat_delivery') === 'server') {processOperationAdmission.alsoHold(frontChatLock());}
 
     // The one place the late-bound capability set is assembled. Every layer
     // below (router → CLITaskExecutor → ExecutorRegistry → chat executors)
@@ -117,7 +129,7 @@ export function createQueueInfrastructure(
     };
 
     const shouldAutoStart = options.queue?.autoStart !== false;
-    const bridge = new MultiRepoQueueRouter(registry, store, {
+    const bridge: MultiRepoQueueRouter = new MultiRepoQueueRouter(registry, store, {
         // Queue restoration creates repo executors before routes and other
         // late-bound dependencies exist. The composition root activates them
         // only after the server is fully wired and listening.
@@ -129,25 +141,28 @@ export function createQueueInfrastructure(
         provider,
         initialDelayMs: options.queue?.restartPickupDelayMs,
         runtime,
+        queueLink,
     });
 
-    let remoteAdmissions: RemoteDelegationAdmissionStore | undefined;
     const queuePersistence = new SqliteQueuePersistence(bridge, db, {
         restartPolicy: options.queue?.restartPolicy,
+        stored: queueLink && (() => queueLink.stored()),
         getRetainedTerminalTaskIds: workspaceId => {
-            remoteAdmissions ??= new RemoteDelegationAdmissionStore(dataDir);
-            return new Set([...remoteAdmissions.list(workspaceId)
-                .filter(row => row.admission.state !== 'rejected' && !row.terminal)
-                .flatMap(row => [
-                    row.executionId,
-                    ...(row.kind === 'follow-up' ? [`pending-${row.targetProcessId}-${row.executionId}`] : []),
-                ]), ...new DelegatedJobStore(db, dataDir).list(workspaceId).flatMap(job => {
-                    if (!job.remote || !job.terminal || !['pending', 'queued'].includes(job.terminal.delivery.state)) return [];
-                    return [delegatedReviewReceipt(job)];
-                })]);
+            return new Set(new DelegatedJobStore(db, dataDir).list(workspaceId).flatMap(job => {
+                // A message from another server, until its result is recorded.
+                const { requestId, processId } = job.child;
+                if (job.replyTo && !job.terminal) return [requestId!, `pending-${processId}-${requestId}`];
+                if (!job.remote || !job.terminal || !['pending', 'queued'].includes(job.terminal.delivery.state)) return [];
+                return [delegatedReviewReceipt(job)];
+            }));
         },
     });
     queuePersistence.restore();
+    if (queueLink) {
+        // What was restored is on its way to coc-server, which writes the queues from here on.
+        queuePersistence.dispose();
+        bridge.on('repoPathChanged', (repoId: string, rootPath: string) => queueLink.repoPathChanged(repoId, rootPath));
+    }
     bridge.restorePrMergeWatchers();
 
     const queueFacade = bridge.createAggregateQueueFacade();
@@ -160,5 +175,5 @@ export function createQueueInfrastructure(
         bridge.activateQueueProcessing();
     };
 
-    return { registry, bridge, queuePersistence, queueFacade, activateQueueProcessing };
+    return { registry, bridge, queuePersistence, queueLink, queueFacade, activateQueueProcessing };
 }

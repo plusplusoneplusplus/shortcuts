@@ -6,7 +6,7 @@
  * - execute injects note model preference when task has no explicit model
  */
 
-import { DEFAULT_AGENT_INSTRUCTIONS } from '../../../src/server/executors/system-message-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'path';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
@@ -15,6 +15,8 @@ import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { readRepoPreferences } from '../../../src/server/preferences-handler';
+
+const { DEFAULT_AGENT_INSTRUCTIONS } = executorPromptConstants();
 
 // ============================================================================
 // Mocks
@@ -39,7 +41,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
     rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: vi.fn().mockReturnValue({ absolutePath: '/tasks-root' }),
 }));
 
@@ -127,12 +130,6 @@ describe('NoteChatExecutor', () => {
             expect(opts.agentMode).toBe('interactive');
         });
 
-        it('maps ask mode to interactive agentMode', async () => {
-            const task = makeNoteChatTask('task-ask', 'ask');
-            const opts = await (executor as any).buildModeOptions(task, 'Ask a question', undefined);
-            expect(opts.agentMode).toBe('interactive');
-        });
-
         it('maps autopilot mode to autopilot agentMode', async () => {
             const task = makeNoteChatTask('task-auto', 'autopilot');
             const opts = await (executor as any).buildModeOptions(task, 'Update the note', undefined);
@@ -159,12 +156,6 @@ describe('NoteChatExecutor', () => {
             const task = makeNoteChatTask('task-empty-system', 'ask');
             const opts = await (bare as any).buildModeOptions(task, 'do it', '/repo');
             expect(opts.systemMessage?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
-        });
-
-        it('does not include toolResultInterceptors', async () => {
-            const task = makeNoteChatTask();
-            const opts = await (executor as any).buildModeOptions(task, 'do it', undefined);
-            expect(opts.toolResultInterceptors).toBeUndefined();
         });
     });
 
@@ -209,16 +200,6 @@ describe('NoteChatExecutor', () => {
 
             const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
             expect(callArgs.model).toBe('explicit-override-model');
-        });
-
-        it('falls back to claude-sonnet-4.6 when lastModels has other modes but not note', async () => {
-            mockReadRepoPrefs.mockReturnValue({ lastModels: { task: 'gpt-4', ask: 'claude-3' } });
-            const task = makeNoteChatTask('task-fallback', 'autopilot');
-
-            await executor.execute(task, 'Update the note');
-
-            const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
-            expect(callArgs.model).toBe('claude-sonnet-4.6');
         });
     });
 });

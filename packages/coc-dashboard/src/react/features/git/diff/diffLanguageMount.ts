@@ -28,6 +28,7 @@ import { installNoDefinitionFeedback, type DiffNoDefinition } from './diffDefini
 import { installPeekDefinitionClick } from './diffDefinitionPeekClick';
 import { toLocationLinks } from '../../language-servers/languageFeatures';
 import { toLspPosition } from '../../language-servers/monacoBridge';
+import { tr } from '../../../../i18n';
 
 /**
  * Where a definition in another file of this workspace should open; `side` names the diff side the jump started from.
@@ -57,7 +58,7 @@ export function mountDiffLanguageModel(options: MountDiffLanguageOptions): () =>
     const { editor, monaco, model, view, workspaceId, languageId, onNavigate } = options;
     const loadSource = options.loadSource ?? (async (path: string, signal: AbortSignal) => {
         const response = await explorerApi.readBlob(workspaceId, path, { signal });
-        if (response.encoding !== 'utf-8') throw new Error('Definition source is not readable text.');
+        if (response.encoding !== 'utf-8') throw new Error(tr('git.definitionSourceIsNotReadableText'));
         return response.content;
     });
 

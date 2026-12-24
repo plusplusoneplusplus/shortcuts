@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { MessageSchema, ToolCallStatus } from '../src/gen/coc/v1/chat_pb';
-import { bareToolName, limitToolOutputs } from '../src/tool-output';
+import { TurnSchema } from '../src/gen/coc/v1/turn_pb';
+import { bareToolName, limitToolOutputs, limitTurnToolOutputs } from '../src/tool-output';
 
 const message = () => create(MessageSchema, {
     id: 't1',
@@ -57,5 +58,39 @@ describe('limitToolOutputs', () => {
         expect(out).toEqual([['{"thread":"x"}', 'Task #3 created'], ['{"thread":"x"}', 'Task #3 created'], ['', '']]);
         expect([bareToolName('mcp__coc_llm_tools__update_checklist'), bareToolName('coc_llm_tools-TodoWrite'), bareToolName('TaskUpdate')])
             .toEqual(['update_checklist', 'TodoWrite', 'TaskUpdate']);
+    });
+});
+
+describe('limitTurnToolOutputs', () => {
+    const call = (name: string, result: string) => ({ id: name, name, status: 'completed', result });
+    const turn = () => create(TurnSchema, {
+        toolCalls: [call('bash', 'é'.repeat(100)), call('coc_llm_tools-task_complete', 'x'.repeat(100))],
+        timeline: [
+            { kind: { case: 'tool', value: { call: call('bash', 'é'.repeat(100)) } } },
+            { kind: { case: 'content', value: 'text stays' } },
+        ],
+    });
+
+    it('cuts results in tool_calls and timeline events, not args, and keeps named tools whole', () => {
+        const t = turn();
+        const cut = limitTurnToolOutputs(t, 11, ['task_complete']);
+        expect(cut.toolCalls[0].result).toBe('é'.repeat(5));
+        expect(cut.toolCalls[1].result).toBe('x'.repeat(100));
+        const event = cut.timeline[0].kind;
+        expect(event.case === 'tool' && event.value.call?.result).toBe('é'.repeat(5));
+        expect(cut.timeline[1].kind.value).toBe('text stays');
+        expect(t.toolCalls[0].result).toBe('é'.repeat(100));
+    });
+
+    it('returns the same turn when there is no cap or nothing to cut', () => {
+        const t = turn();
+        expect(limitTurnToolOutputs(t, undefined)).toBe(t);
+        expect(limitTurnToolOutputs(t, 10_000)).toBe(t);
+    });
+
+    it('leaves a streaming turn whole', () => {
+        const t = turn();
+        t.streaming = true;
+        expect(limitTurnToolOutputs(t, 11)).toBe(t);
     });
 });

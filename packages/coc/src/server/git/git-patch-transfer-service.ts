@@ -9,17 +9,16 @@
  */
 
 import { type BranchStatus, type GitPatchApplyResult, type GitPatchExportResult, type GitPatchMultiExportResult, type GitRepositoryStatus, type RepoState } from '@plusplusoneplusplus/coc-native';
-import { detectRemoteUrl } from '@plusplusoneplusplus/coc-native';
-import { isSameRepoClone, resolveRepoIdentity } from '@plusplusoneplusplus/coc-native';
+import { detectRemoteUrl, patchBranchRefusal, patchFailure, patchRefusal, patchRepoStateRefusal, readGitHashes, type PatchTransferResponse } from '@plusplusoneplusplus/coc-native';
+import { buildPatchTransferMetadata, toGitOpCommitMetadata, type GitOpCommitMetadata, type GitOpMetadata } from '@plusplusoneplusplus/coc-native';
+import { resolveRepoIdentity } from '@plusplusoneplusplus/coc-native';
 import type {
     ProcessStore,
     WorkspaceInfo,
 } from '@plusplusoneplusplus/forge';
 import type { RepoIdentity } from '@plusplusoneplusplus/coc-native';
-import { badRequest, notFound } from '../errors';
+import { nativeRule, notFound } from '../errors';
 import type { GitOperationRunner } from './git-operation-runner';
-import { buildPatchTransferMetadata, toGitOpCommitMetadata } from './git-patch-transfer-metadata';
-import { conflictResponseFor, requireHashList } from './git-request-validators';
 
 /** The `BranchService` surface this service needs. Narrow so tests can pass a fake. */
 export interface PatchTransferBranchService {
@@ -47,16 +46,7 @@ export interface GitPatchTransferServiceDeps {
     runner: GitOperationRunner;
 }
 
-/** A response the route should emit verbatim via `sendJSON`. */
-export interface PatchTransferResponse {
-    status: number;
-    payload: Record<string, unknown>;
-}
-
 const STASH_MESSAGE = 'CoC patch-transfer cherry-pick';
-
-/** Machine-readable code for "the target is not a clone of the source repository". */
-export const REPO_MISMATCH_CODE = 'repo-mismatch';
 
 export class GitPatchTransferService {
     constructor(private readonly deps: GitPatchTransferServiceDeps) {}
@@ -68,11 +58,11 @@ export class GitPatchTransferService {
     async exportPatch(ws: WorkspaceInfo, body: any): Promise<Record<string, unknown>> {
         const sourceWorkspace = { id: ws.id, name: ws.name };
 
-        const hashes = requireHashList(body?.hashes, 'hashes');
+        const hashes = nativeRule(() => readGitHashes(body?.hashes, 'hashes'));
         const result = await this.deps.branchService.exportCommitPatches(ws.rootPath, hashes);
         if (!result.success) throw notFound('Commit');
 
-        const sourceCommits = result.commits.map(toGitOpCommitMetadata);
+        const sourceCommits = result.commits.map(commit => toGitOpCommitMetadata<GitOpCommitMetadata>(commit));
         const identity = await this.resolveRepoIdentityFor(ws);
         return {
             sourceWorkspace,
@@ -89,20 +79,15 @@ export class GitPatchTransferService {
      * job with the sanitized source provenance on success.
      */
     async applyPatch(ws: WorkspaceInfo, body: any): Promise<PatchTransferResponse> {
-        const patchBody = typeof body?.patch?.body === 'string' ? body.patch.body : undefined;
-        if (body?.patch?.format !== 'format-patch' || !patchBody || !patchBody.trim()) {
-            throw badRequest('Missing or invalid format-patch payload');
-        }
-
-        const mismatch = await this.rejectForeignRepo(ws, body);
-        if (mismatch) return mismatch;
+        const refusal = nativeRule(() => patchRefusal(body)) ?? await this.rejectForeignRepo(ws, body);
+        if (refusal) return refusal;
 
         const preflight = await this.preflight(ws);
         if ('status' in preflight) return preflight;
         const branchStatus = preflight.branchStatus;
 
         const startedAt = new Date().toISOString();
-        const result = await this.deps.branchService.applyCommitPatch(ws.rootPath, patchBody, {
+        const result = await this.deps.branchService.applyCommitPatch(ws.rootPath, body.patch.body, {
             stashAndContinue: body.stashAndContinue === true,
             stashMessage: STASH_MESSAGE,
         });
@@ -112,7 +97,7 @@ export class GitPatchTransferService {
                 workspaceId: ws.id,
                 op: 'cherry-pick-transfer',
                 startedAt,
-                metadata: buildPatchTransferMetadata(
+                metadata: buildPatchTransferMetadata<GitOpMetadata>(
                     body,
                     ws,
                     branchStatus.name,
@@ -137,42 +122,19 @@ export class GitPatchTransferService {
             };
         }
 
-        const conflictResponse = conflictResponseFor(result, {
-            dirty: { stashed: result.stashed === true },
-            conflicts: {
-                stashed: result.stashed === true,
-                gitState: result.gitState,
-                ...(result.appliedCount !== undefined ? { appliedCount: result.appliedCount } : {}),
-            },
-        });
-        if (conflictResponse) return conflictResponse;
-        throw badRequest('Patch apply failed: ' + result.message);
+        return nativeRule(() => patchFailure(result));
     }
 
     /**
      * Refuse a patch whose source is not a clone of this workspace's repository.
      *
      * Runs before `preflight`, `git am`, and any stash, so a rejected request
-     * leaves the target working tree untouched. There is no override flag: a
-     * request that carries no source identity at all is rejected too, so the
-     * check can never be bypassed by omitting the field.
+     * leaves the target working tree untouched. There is no override flag, and
+     * `patchRefusal` already refused a request without any source identity.
      */
     private async rejectForeignRepo(ws: WorkspaceInfo, body: any): Promise<PatchTransferResponse | null> {
-        const sourceIdentity = parseRequestSourceIdentity(body);
-        if (!sourceIdentity) {
-            return repoMismatchResponse(
-                'Patch request does not identify its source repository, so it cannot be verified as a clone of the target.',
-            );
-        }
-
-        const targetIdentity = await this.resolveRepoIdentityFor(ws);
-        if (isSameRepoClone(sourceIdentity, targetIdentity)) return null;
-
-        return repoMismatchResponse(
-            `Target workspace "${ws.name}" is not a clone of the source repository`,
-            describeRepo(sourceIdentity),
-            describeRepo(targetIdentity),
-        );
+        const identity = await this.resolveRepoIdentityFor(ws);
+        return nativeRule(() => patchRefusal(body, { identity, name: ws.name }));
     }
 
     /**
@@ -181,17 +143,8 @@ export class GitPatchTransferService {
      */
     private async preflight(ws: WorkspaceInfo): Promise<PatchTransferResponse | { branchStatus: BranchStatus }> {
         const repoState = await this.deps.branchService.getRepoState(ws.rootPath);
-        if (repoState.operation !== 'none') {
-            return {
-                status: 409,
-                payload: {
-                    error: `Target workspace already has a ${repoState.gitOperation ?? repoState.operation} operation in progress`,
-                    operation: repoState.operation,
-                    gitOperation: repoState.gitOperation,
-                    conflictFiles: repoState.conflictFiles,
-                },
-            };
-        }
+        const busy = patchRepoStateRefusal(repoState);
+        if (busy) return busy;
 
         // One status read, not two. `getRepositoryStatus` already runs `git
         // status` and `getBranchStatus` takes the dirty flag as a parameter for
@@ -202,18 +155,7 @@ export class GitPatchTransferService {
         const repositoryStatus = await this.deps.branchService.getRepositoryStatus(ws.rootPath);
         const hasUncommittedChanges = repositoryStatus?.dirty ?? false;
         const branchStatus = await this.deps.branchService.getBranchStatus(ws.rootPath, hasUncommittedChanges);
-        if (!branchStatus) throw badRequest('Target workspace is not a usable git repository');
-        if (branchStatus.isDetached) {
-            return {
-                status: 409,
-                payload: {
-                    error: 'Target workspace is in detached HEAD state',
-                    targetBranch: null,
-                    detachedHash: branchStatus.detachedHash,
-                },
-            };
-        }
-        return { branchStatus };
+        return nativeRule(() => patchBranchRefusal(branchStatus)) ?? { branchStatus: branchStatus! };
     }
 
     /**
@@ -234,38 +176,4 @@ export class GitPatchTransferService {
         }
         return remoteUrl;
     }
-}
-
-/** A 400 the route emits verbatim; `code` stays machine-readable across remote hops. */
-function repoMismatchResponse(message: string, sourceRepo?: string, targetRepo?: string): PatchTransferResponse {
-    return {
-        status: 400,
-        payload: {
-            error: message,
-            code: REPO_MISMATCH_CODE,
-            ...(sourceRepo ? { sourceRepo } : {}),
-            ...(targetRepo ? { targetRepo } : {}),
-        },
-    };
-}
-
-/** Human-readable label for a repo identity, preferring the origin. */
-function describeRepo(identity: RepoIdentity): string | undefined {
-    return identity.normalizedOrigin || identity.repoName || undefined;
-}
-
-/**
- * The source identity carried by an (untrusted) apply request.
- *
- * A reported origin is authoritative; otherwise the source must at least name
- * its repository. Returns null when neither is present.
- */
-function parseRequestSourceIdentity(body: any): RepoIdentity | null {
-    const origin = typeof body?.normalizedSourceRemoteUrl === 'string' ? body.normalizedSourceRemoteUrl.trim() : '';
-    if (origin) return resolveRepoIdentity({ remoteUrl: origin });
-
-    const repoName = typeof body?.sourceRepoName === 'string' ? body.sourceRepoName.trim() : '';
-    if (repoName) return resolveRepoIdentity({ name: repoName });
-
-    return null;
 }

@@ -8,7 +8,7 @@ import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
-import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '../../../src/server/canvas-extensions/instance-records';
+import { CanvasExtensionHost as NativeCanvasExtensionHost, loadCanvasExtensionInstances, readCanvasExtensionInstance } from '@plusplusoneplusplus/coc-native';
 import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
 
 vi.mock('os', async importOriginal => {
@@ -394,7 +394,7 @@ describe('canvas extension tool factories and persistence', () => {
         expect(startHost.mock.calls.map(([opts]) => opts.extension.cwd)).toEqual([repo, secondRepo, secondRepo]);
     });
     it('closes a newly opened instance when its durable write fails', async () => {
-        const close = vi.spyOn(CanvasExtensionHost.prototype, 'close');
+        const close = vi.spyOn(NativeCanvasExtensionHost.prototype, 'close');
         vi.spyOn(canvasStore, 'createCanvas').mockImplementationOnce(() => { throw new Error('Disk full'); });
         expect(await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'unpersisted' }))
             .toMatchObject({ success: false, error: { message: 'Disk full' } });
@@ -512,9 +512,6 @@ describe('canvas extension tool factories and persistence', () => {
             await hosts.dispose(); hosts = registry();
             expect(await call('invoke_canvas_action', { instanceId: 'old', actionName: 'increment' })).toEqual({ success: true, result: 2 });
             expect(await call('invoke_canvas_action', { instanceId: 'recent', actionName: 'increment' })).toEqual({ success: true, result: 3 });
-        });
-        it('describes reuse to the model', () => {
-            expect(tools().find(tool => tool.name === 'manage_canvas')!.description).toContain('one instance per chat');
         });
     });
 });

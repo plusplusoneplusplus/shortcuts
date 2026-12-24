@@ -78,10 +78,9 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: () => 'err',
 }));
 
-// Config: notesApi reads isCommitChatLensEnabled; cloneRegistry reads getApiBase.
+// Config: cloneRegistry reads getApiBase.
 vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isCommitChatLensEnabled: () => false,
     getApiBase: () => '/api',
 }));
 
@@ -127,8 +126,8 @@ describe('Explorer tab routing', () => {
     });
 
     it('writes a remote clone blob to the remote server (write action)', async () => {
-        await explorerApi.writeBlob(REMOTE_WS, 'a.txt', 'hi');
-        expect(clientFor(REMOTE_URL).explorer.writeBlob).toHaveBeenCalledWith(REMOTE_WS, 'a.txt', 'hi');
+        await explorerApi.writeBlob(REMOTE_WS, 'a.txt', 'hi', undefined, 'r1');
+        expect(clientFor(REMOTE_URL).explorer.writeBlob).toHaveBeenCalledWith(REMOTE_WS, 'a.txt', 'hi', 'r1');
         expect(LOCAL.explorer.writeBlob).not.toHaveBeenCalled();
     });
 

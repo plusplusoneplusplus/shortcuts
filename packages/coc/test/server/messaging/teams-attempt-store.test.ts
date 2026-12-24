@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { TeamsAttemptStore } from '../../../src/server/messaging/teams-attempt-store';
+import { TeamsAttemptStore } from '@plusplusoneplusplus/coc-native';
 
 describe('TeamsAttemptStore', () => {
     const directories: string[] = [];
@@ -94,19 +94,6 @@ describe('TeamsAttemptStore', () => {
         expect(store.list().some(a => a.id === first)).toBe(false);
     });
 
-    it('prunes completed attempts older than 30 days but retains an active attempt', () => {
-        const f = fixture();
-        const store = f.open();
-        const old = store.start();
-        store.finish(old, 'disconnected');
-        const active = store.start();
-        f.advance(31 * 24 * 60 * 60 * 1000);
-        expect(store.list().some(a => a.id === active)).toBe(true);
-        const loaded = f.open();
-        expect(loaded.list()).toMatchObject([{ id: active, result: 'interrupted' }]);
-        expect(loaded.list().some(a => a.id === old)).toBe(false);
-    });
-
     it('expires completed attempts on read even when no new connection starts', () => {
         const f = fixture();
         const store = f.open();
@@ -181,29 +168,5 @@ describe('TeamsAttemptStore', () => {
         expect(store.list().find(a => a.id === old)?.events).toEqual([]);
         store.event(current, 'inbound-skipped', 'empty');
         expect(store.list()[0].events).toEqual([{ at: f.clock().toISOString(), type: 'inbound-skipped', category: 'empty' }]);
-    });
-
-    it('exposes the detail shape', () => {
-        const f = fixture();
-        const store = f.open();
-        const id = store.start();
-        store.phase(id, 'connected');
-        store.event(id, 'inbound-skipped', 'own');
-        store.poll(id, 'success');
-        store.poll(id, 'failure');
-        store.send(id, 'accepted');
-        const [detail] = store.list();
-        expect(detail).toEqual({
-            id, startedAt: f.clock().toISOString(), stage: 'connected',
-            phases: [{ stage: 'started', at: f.clock().toISOString() }, { stage: 'connected', at: f.clock().toISOString() }],
-            events: [
-                { type: 'inbound-skipped', at: f.clock().toISOString(), category: 'own' },
-                { type: 'poll-failed', at: f.clock().toISOString(), category: 'polling' },
-                { type: 'reply-accepted', at: f.clock().toISOString() },
-            ],
-            totals: { 'inbound-skipped': 1, 'poll-success': 1, 'poll-failed': 1, 'reply-accepted': 1 },
-            pollSuccessCount: 1, lastPollSuccessAt: f.clock().toISOString(),
-            lastSendSuccessAt: f.clock().toISOString(), pollDegraded: true, sendDegraded: false, degraded: true,
-        });
     });
 });

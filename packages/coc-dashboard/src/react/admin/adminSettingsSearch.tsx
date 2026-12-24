@@ -8,6 +8,7 @@
  * :not(:has(.ar-row))`).
  */
 import { createContext, isValidElement, useContext, useMemo, type ReactNode } from 'react';
+import { messageText, Tr, type TrProps } from '../../i18n/Tr';
 
 interface SettingsSearchState {
     /** Lower-cased search terms; empty when search is off. */
@@ -32,6 +33,7 @@ export function nodeText(node: ReactNode): string {
     if (node === null || node === undefined || typeof node === 'boolean') return '';
     if (typeof node === 'string' || typeof node === 'number') return String(node);
     if (Array.isArray(node)) return node.map(nodeText).join(' ');
+    if (isValidElement(node) && node.type === Tr) return messageText(node.props as TrProps);
     if (isValidElement(node)) return nodeText((node.props as { children?: ReactNode }).children);
     return '';
 }
@@ -40,8 +42,12 @@ function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** A term matches only at the start of a word, so "port" finds "Port" but not "support" or "transport". */
+/**
+ * A term matches only at the start of a word, so "port" finds "Port" but not "support" or "transport".
+ * Chinese has no spaces between words, so a Chinese term matches anywhere.
+ */
 function wordStart(term: string): string {
+    if (/^\p{Script=Han}/u.test(term)) return escapeRegExp(term);
     return `(?<![\\p{L}\\p{N}])${escapeRegExp(term)}`;
 }
 

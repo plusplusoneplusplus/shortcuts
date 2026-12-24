@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import { escapeHtmlText as escapeHtmlForMermaid } from '@plusplusoneplusplus/tiptap-kit/html';
 import { applyMermaidTheme, ensureMermaid, getMermaidRuntime } from '@plusplusoneplusplus/tiptap-kit/mermaid';
+import { tr } from '../../../i18n';
+import { mountRunCode, releaseRunCode } from '../../shared/run-code/RunCode';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
@@ -12,15 +14,15 @@ const WRAPPER_PADDING = 32;
 
 function buildToolbarHTML(): string {
     return '<div class="task-mermaid-toolbar">' +
-        '<button class="task-mermaid-btn task-mermaid-toggle" title="Toggle source/preview">Source</button>' +
-        '<button class="task-mermaid-btn task-mermaid-zoom-out" title="Zoom out">−</button>' +
+        '<button class="task-mermaid-btn task-mermaid-toggle" title="' + tr('servers.toggleSourcePreview') + '">' + tr('servers.source') + '</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-out" title="' + tr('servers.zoomOut') + '">−</button>' +
         '<span class="task-mermaid-zoom-level">100%</span>' +
-        '<button class="task-mermaid-btn task-mermaid-zoom-in" title="Zoom in">+</button>' +
-        '<button class="task-mermaid-btn task-mermaid-zoom-actual" title="Actual size (100%)">1:1</button>' +
-        '<button class="task-mermaid-btn task-mermaid-zoom-fit" title="Fit to width">Fit</button>' +
-        '<button class="task-mermaid-btn task-mermaid-fullscreen-toggle" title="Full screen">⤢</button>' +
-        '<button class="task-mermaid-btn task-mermaid-open-panel" title="Open in side panel" hidden>Open in panel ↗</button>' +
-        '<button class="task-mermaid-btn task-mermaid-collapse" title="Collapse">▼</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-in" title="' + tr('servers.zoomIn') + '">+</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-actual" title="' + tr('servers.actualSize100') + '">1:1</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-fit" title="' + tr('servers.fitToWidth') + '">' + tr('servers.fit') + '</button>' +
+        '<button class="task-mermaid-btn task-mermaid-fullscreen-toggle" title="' + tr('servers.fullScreen') + '">⤢</button>' +
+        '<button class="task-mermaid-btn task-mermaid-open-panel" title="' + tr('servers.openInSidePanel') + '" hidden>' + tr('servers.openInPanel') + '</button>' +
+        '<button class="task-mermaid-btn task-mermaid-collapse" title="' + tr('common.collapse') + '">▼</button>' +
         '</div>';
 }
 
@@ -134,7 +136,7 @@ function setupZoomPan(container: HTMLElement): void {
         container.classList.toggle('task-mermaid-fullscreen', on);
         if (fullscreenBtn) {
             fullscreenBtn.textContent = on ? '✕' : '⤢';
-            fullscreenBtn.title = on ? 'Exit full screen (Esc)' : 'Full screen';
+            fullscreenBtn.title = on ? tr('servers.exitFullScreenEsc') : tr('servers.fullScreen');
         }
         if (on) document.addEventListener('keydown', onKeyDown);
         else document.removeEventListener('keydown', onKeyDown);
@@ -203,11 +205,11 @@ function setupSourceToggle(container: HTMLElement): void {
         if (showingSource) {
             sourceView.style.display = 'none';
             viewport.style.display = '';
-            toggleBtn.textContent = 'Source';
+            toggleBtn.textContent = tr('servers.source');
         } else {
             viewport.style.display = 'none';
             sourceView.style.display = '';
-            toggleBtn.textContent = 'Preview';
+            toggleBtn.textContent = tr('servers.preview');
         }
     });
 }
@@ -223,11 +225,11 @@ function setupCollapse(container: HTMLElement): void {
         if (collapsed) {
             contentDiv.style.display = '';
             collapseBtn.textContent = '▼';
-            collapseBtn.title = 'Collapse';
+            collapseBtn.title = tr('common.collapse');
         } else {
             contentDiv.style.display = 'none';
             collapseBtn.textContent = '▶';
-            collapseBtn.title = 'Expand';
+            collapseBtn.title = tr('common.expand');
         }
     });
 }
@@ -250,11 +252,18 @@ function setupOpenInPanel(container: HTMLElement, getOpenHandler: () => MermaidO
     });
 }
 
+function setupRunCode(container: HTMLElement): void {
+    const viewport = container.querySelector<HTMLElement>('.task-mermaid-viewport');
+    const source = container.querySelector('.task-mermaid-source-view code')?.textContent ?? '';
+    if (viewport) mountRunCode(viewport, 'mermaid', source);
+}
+
 async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenHandler | null = () => null): Promise<void> {
     const containers = root.querySelectorAll('.mermaid-container:not([data-mermaid-ready])');
     if (containers.length === 0) return;
 
     containers.forEach((c) => transformContainer(c as HTMLElement));
+    releaseRunCode();
     syncOpenButtons(root, getOpenHandler() !== null);
 
     try {
@@ -263,7 +272,7 @@ async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenH
         containers.forEach((c) => {
             const preview = c.querySelector('.task-mermaid-viewport');
             if (preview) {
-                preview.innerHTML = '<div class="task-mermaid-error">Failed to load diagram renderer</div>';
+                preview.innerHTML = '<div class="task-mermaid-error">' + tr('servers.failedToLoadDiagramRenderer') + '</div>';
             }
         });
         return;
@@ -272,17 +281,20 @@ async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenH
     const mermaidPres = root.querySelectorAll('.mermaid-container:not([data-mermaid-ready]) .mermaid');
     if (mermaidPres.length > 0) {
         const runtime = getMermaidRuntime();
-        if (!runtime) throw new Error('Mermaid runtime unavailable after load');
+        if (!runtime) throw new Error(tr('servers.mermaidRuntimeUnavailableAfterLoad'));
         await runtime.run({ nodes: mermaidPres });
     }
 
     containers.forEach((c) => {
         const el = c as HTMLElement;
+        // Two passes can wait for Mermaid at once; only the first sets the diagram up.
+        if (el.getAttribute('data-mermaid-ready')) return;
         el.setAttribute('data-mermaid-ready', '1');
         setupZoomPan(el);
         setupSourceToggle(el);
         setupCollapse(el);
         setupOpenInPanel(el, getOpenHandler);
+        setupRunCode(el);
     });
 }
 
@@ -308,6 +320,8 @@ export function useMermaid(
             initDone.current = true;
         }).catch(() => { /* error already shown in container */ });
     }, [rootRef.current, contentKey]);
+
+    useEffect(() => releaseRunCode, []);
 
     // The panel host can appear or go away without a content change.
     useEffect(() => {

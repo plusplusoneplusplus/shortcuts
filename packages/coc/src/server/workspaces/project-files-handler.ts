@@ -12,7 +12,7 @@ import { handleAPIError, badRequest, notFound } from '../errors';
 import type { Route } from '../types';
 import { registerRawRoot } from '../raw/raw-route';
 import { ACTIVE_ARTIFACT_CSP } from '../artifacts/artifact-raw';
-import { ProjectFileNotFoundError, ProjectFilePathError, projectFileContentType, projectFileForRead } from './project-files';
+import { ProjectFileNotFoundError, ProjectFilePathError, projectFileContentType, projectFileForRead } from '@plusplusoneplusplus/coc-native';
 import { projectFilesRoot, readRepoGroup } from './repo-group-workspace';
 
 export function registerProjectFilesRoutes(routes: Route[], dataDir: string): void {

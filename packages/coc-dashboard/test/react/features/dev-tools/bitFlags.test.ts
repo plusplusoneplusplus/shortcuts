@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
     decodeValue,
-    encodeSelection,
     parseFlagDefinitions,
     selectionFor,
     type FlagEntry,
@@ -283,39 +282,6 @@ describe('decodeValue', () => {
         expect(decoded.value).toBe(0xffn);
         // Bits 3, 6 and 7 have no name in this set; bits 4-5 are the mask.
         expect(decoded.unknown).toBe(0xc8n);
-    });
-});
-
-describe('encodeSelection', () => {
-    it('ORs the ticked flags together', () => {
-        expect(encodeSelection(MIXED, { selected: ['READ', 'EXEC'] }, 32)).toBe(0x5n);
-    });
-
-    it('sets every constituent bit when an alias is ticked', () => {
-        expect(encodeSelection(MIXED, { selected: ['ALL'] }, 32)).toBe(0x7n);
-    });
-
-    it('shifts a sub-field up into its mask and clamps it there', () => {
-        expect(encodeSelection(MIXED, { selected: [], fields: { SPEED_MASK: 3n } }, 32)).toBe(0x30n);
-        expect(encodeSelection(MIXED, { selected: [], fields: { SPEED_MASK: 0xffn } }, 32)).toBe(0x30n);
-    });
-
-    it('ignores names the current set does not have', () => {
-        expect(encodeSelection(MIXED, { selected: ['READ', 'GONE'] }, 32)).toBe(0x1n);
-    });
-
-    it('truncates to the selected width', () => {
-        const entries = parseFlagDefinitions('enum { HIGH = 1 << 9 };').entries;
-        expect(encodeSelection(entries, { selected: ['HIGH'] }, 8)).toBe(0n);
-    });
-
-    it('round-trips a mixed selection through decode', () => {
-        const selection = { selected: ['READ', 'EXEC', 'ALL'], fields: { SPEED_MASK: 2n } };
-        const value = encodeSelection(MIXED, selection, 32);
-        const back = selectionFor(MIXED, value, 32);
-        expect(new Set(back.selected)).toEqual(new Set(['READ', 'WRITE', 'EXEC', 'ALL']));
-        expect(back.fields?.SPEED_MASK).toBe(2n);
-        expect(encodeSelection(MIXED, back, 32)).toBe(value);
     });
 });
 

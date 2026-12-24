@@ -6,29 +6,21 @@
 import { Command } from 'commander';
 import { executeQueueCancel, executeQueueList, executeQueueStatus, executeQueueSubmit } from './commands/queue';
 import { resolveServeOptions, resolveWipeDataOptions } from './commands/options-resolver';
-import { resolveConfig, setConfigFilePathOverride } from './config';
+import { loadConfigFile, resolveConfig, resolveServeConfigPath, setConfigFilePathOverride } from './config';
 import { setColorEnabled } from './logger';
 import { executeSkillList, executeSkillInstallBundled, executeSkillInstall, executeSkillDelete, executeSkillCheckUpdates } from './commands/skills';
 import {
     executeMarketplaceAdd, executeMarketplaceList, executeMarketplaceRefresh, executeMarketplaceRemove,
     executePluginBrowse, executePluginEnable, executePluginInstall, executePluginList, executePluginRemove, executePluginUpdate,
 } from './commands/plugins';
-import { join } from 'path';
-import { homedir } from 'os';
+import { resolveDataDir } from './data-dir';
 import { readCocVersion } from './server/core/build-metadata';
 
 // ============================================================================
 // Exit Codes
 // ============================================================================
 
-export const EXIT_CODES = {
-    SUCCESS: 0,
-    EXECUTION_ERROR: 1,
-    CONFIG_ERROR: 2,
-    AI_UNAVAILABLE: 3,
-    RESTART_REQUESTED: 75,
-    CANCELLED: 130,
-} as const;
+export { EXIT_CODES } from './exit-codes';
 
 // ============================================================================
 // CLI Setup
@@ -51,8 +43,8 @@ export function createProgram(): Command {
         .description('Start the CoC (Copilot Of Copilot) web server')
         .option('-p, --port <number>', 'Port number', (v: string) => parseInt(v, 10))
         .option('-H, --host <string>', 'Bind address')
-        .option('-d, --data-dir <path>', 'Data directory for process storage (its config.yaml is used unless --config is given)')
-        .option('-c, --config <path>', 'Config file (default: <data-dir>/config.yaml with --data-dir, else ~/.coc/config.yaml)')
+        .option('-d, --data-dir <path>', 'Data directory (default: COC_DATA_DIR, saved setting, then ~/.coc)')
+        .option('-c, --config <path>', 'Config file (default: CLI or COC_DATA_DIR folder, else ~/.coc/config.yaml)')
         .option('--no-open', 'Don\'t auto-open browser')
         .option('--theme <theme>', 'UI theme: auto, light, dark')
         .option('--drain-timeout <seconds>', 'Max wait for queue drain on shutdown (default: infinite)', (v: string) => parseInt(v, 10))
@@ -67,12 +59,25 @@ export function createProgram(): Command {
         .action(async (opts: Record<string, unknown>) => {
             // Settle the config file before anything reads it, so a separate
             // data dir never reads or rewrites ~/.coc/config.yaml.
-            const { executeServe, resolveServeConfigPath } = await import('./commands/serve');
+            const { executeServe } = await import('./commands/serve');
             const configPath = resolveServeConfigPath(opts);
-            if (configPath) setConfigFilePathOverride(configPath);
-            const config = resolveConfig();
+            setConfigFilePathOverride(configPath);
+            const fileConfig = loadConfigFile();
+            const config = resolveConfig(undefined, fileConfig);
             applyGlobalOptions(opts);
-            const options = resolveServeOptions(opts, config);
+            const options = resolveServeOptions(opts, config, fileConfig?.serve?.dataDir);
+
+            // The light launcher's helper (commands/serve-launcher.ts) stops here.
+            const { answerFrontAddress } = await import('./commands/serve-launcher');
+            const helperExit = await answerFrontAddress({ host: options.host, port: options.port });
+            if (helperExit !== undefined) process.exit(helperExit);
+
+            const { serveStart, serveThroughFront } = await import('./commands/serve-front');
+            const start = serveStart(process.env);
+            if (start && 'exitCode' in start) process.exit(start.exitCode);
+            if (start) {
+                process.exit(await serveThroughFront({ binary: start.binary, host: options.host ?? '127.0.0.1', port: options.port ?? 4000 }));
+            }
 
             const exitCode = await executeServe(options);
             process.exit(exitCode);
@@ -161,9 +166,10 @@ export function createProgram(): Command {
         .option('-d, --data-dir <path>', 'Data directory for process storage')
         .option('--no-color', 'Disable colored output')
         .action(async (opts: Record<string, unknown>) => {
-            const config = resolveConfig();
+            setConfigFilePathOverride(resolveServeConfigPath(opts));
+            const fileConfig = loadConfigFile();
             applyGlobalOptions(opts);
-            const options = resolveWipeDataOptions(opts, config);
+            const options = resolveWipeDataOptions(opts, fileConfig?.serve?.dataDir);
 
             const { executeWipeData } = await import('./commands/wipe-data');
             const exitCode = await executeWipeData(options);
@@ -178,11 +184,12 @@ export function createProgram(): Command {
         .option('-d, --data-dir <path>', 'Data directory for process storage')
         .option('--no-color', 'Disable colored output')
         .action(async (opts: Record<string, unknown>) => {
-            const config = resolveConfig();
+            setConfigFilePathOverride(resolveServeConfigPath(opts));
+            const fileConfig = loadConfigFile();
             applyGlobalOptions(opts);
             const { executeCompactDb } = await import('./commands/compact-db');
             const exitCode = await executeCompactDb({
-                dataDir: (opts.dataDir as string | undefined) ?? config.serve?.dataDir,
+                dataDir: resolveDataDir(opts.dataDir as string | undefined, fileConfig?.serve?.dataDir),
                 vacuum: Boolean(opts.vacuum),
                 batchSize: opts.batchSize as number | undefined,
             });
@@ -325,7 +332,7 @@ export function createProgram(): Command {
             const { runGitCredentialHelper } = await import('./server/accounts/git-credential-helper');
             const chunks: Buffer[] = [];
             for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-            const dataDir = opts.dataDir || process.env.COC_DATA_DIR || join(homedir(), '.coc');
+            const dataDir = resolveDataDir(opts.dataDir);
             try {
                 exit(await runGitCredentialHelper(dataDir, operation, {
                     input: Buffer.concat(chunks).toString('utf8'),

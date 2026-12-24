@@ -18,6 +18,8 @@ import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'rea
 import { useAdminServer } from '../../admin/adminTarget';
 import { openLogStream } from '../../api/logs';
 import { cn } from '../../ui/cn';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -116,11 +118,11 @@ function highlightText(text: string, query: string): JSX.Element | string {
 // ── Level filter options ───────────────────────────────────────────────────
 
 const FILTER_LEVELS: { label: string; value: LogLevel | 'all' }[] = [
-    { label: 'All', value: 'all' },
-    { label: 'Debug+', value: 'debug' },
-    { label: 'Info+', value: 'info' },
-    { label: 'Warn+', value: 'warn' },
-    { label: 'Error+', value: 'error' },
+    { label: tr('common.all'), value: 'all' },
+    { label: tr('layout.debug'), value: 'debug' },
+    { label: tr('layout.info'), value: 'info' },
+    { label: tr('layout.warn'), value: 'warn' },
+    { label: tr('layout.error'), value: 'error' },
 ];
 
 // ── LogRow ─────────────────────────────────────────────────────────────────
@@ -187,7 +189,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 )}
                 {durationMs !== undefined && (
                     <span className="shrink-0 text-[#888] dark:text-[#666]" data-testid="log-field-duration">
-                        {durationMs}ms
+                        {tr('layout.durationMsMs', { durationMs })}
                     </span>
                 )}
                 {resource && (
@@ -208,7 +210,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                     <button
                         className="shrink-0 text-[#888] dark:text-[#666] hover:text-[#5b4bdb] px-0.5 leading-none"
                         onClick={() => setExpanded(v => !v)}
-                        title={expanded ? 'Collapse details' : 'Expand details'}
+                        title={expanded ? tr('layout.collapseDetails') : tr('layout.expandDetails')}
                         data-testid="log-expand-toggle"
                         aria-expanded={expanded}
                     >
@@ -353,9 +355,9 @@ export function LogsView() {
     }[sseStatus];
 
     const statusLabel = {
-        connecting: 'Connecting…',
-        open: 'Live',
-        closed: 'Disconnected — reconnecting…',
+        connecting: tr('layout.connecting'),
+        open: tr('layout.live'),
+        closed: tr('layout.disconnectedReconnecting'),
     }[sseStatus];
 
     return (
@@ -367,7 +369,7 @@ export function LogsView() {
                         <button
                             key={value}
                             className={cn(
-                                'h-6 px-2 rounded text-xs font-medium transition-colors',
+                                'tap-target h-6 px-2 rounded text-xs font-medium transition-colors',
                                 filterLevel === value
                                     ? 'bg-[#5b4bdb] text-white'
                                     : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
@@ -383,8 +385,8 @@ export function LogsView() {
                 {/* Search */}
                 <input
                     type="text"
-                    className="h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb] w-40"
-                    placeholder="Search…"
+                    className="tap-target h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb] w-40"
+                    placeholder={tr('layout.search')}
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     data-testid="log-search"
@@ -401,7 +403,7 @@ export function LogsView() {
                 {/* Pause / Resume */}
                 <button
                     className={cn(
-                        'h-6 px-2 rounded text-xs font-medium transition-colors',
+                        'tap-target h-6 px-2 rounded text-xs font-medium transition-colors',
                         paused
                             ? 'bg-[#5b4bdb] text-white'
                             : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
@@ -409,30 +411,29 @@ export function LogsView() {
                     data-testid="pause-btn"
                     onClick={() => setPaused(p => !p)}
                 >
-                    {paused ? '▶ Resume' : '⏸ Pause'}
+                    {paused ? tr('layout.resume') : tr('layout.pause')}
                 </button>
 
                 {/* Clear */}
                 <button
-                    className="h-6 px-2 rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] transition-colors"
+                    className="tap-target h-6 px-2 rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] transition-colors"
                     data-testid="clear-btn"
                     onClick={handleClear}
                 >
-                    Clear
+                    {tr('common.clear')}
                 </button>
             </div>
 
             {sessionFilter && (
                 <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff8e1] dark:bg-[#3e2c00] shrink-0" data-testid="session-filter-chip">
-                    <span className="text-xs text-[#a07500] dark:text-[#cca700]">
-                        🔗 Session: <span className="font-mono">{sessionFilter.length > 20 ? sessionFilter.slice(0, 20) + '…' : sessionFilter}</span>
+                    <span className="text-xs text-[#a07500] dark:text-[#cca700]"><Tr k="layout.sessionSessionFilter" vars={{ sessionFilter: sessionFilter.length > 20 ? sessionFilter.slice(0, 20) + '…' : sessionFilter }} tags={{ span: <span className="font-mono" /> }} />
                     </span>
                     <button
                         className="text-xs text-[#a07500] dark:text-[#cca700] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors"
                         onClick={handleClearSessionFilter}
                         data-testid="clear-session-filter"
                     >
-                        ✕ Clear
+                        {tr('layout.clear')}
                     </button>
                 </div>
             )}
@@ -447,8 +448,8 @@ export function LogsView() {
                     <div className="flex flex-col items-center justify-center h-full text-[#888] dark:text-[#666] gap-2 text-sm" data-testid="log-empty-state">
                         <span className="text-2xl">📋</span>
                         {entries.length === 0
-                            ? 'No log entries yet. Logs will appear here once activity is recorded.'
-                            : 'No entries match the current filter.'}
+                            ? tr('layout.noLogEntriesYetLogsWill')
+                            : tr('layout.noEntriesMatchTheCurrentFilter')}
                     </div>
                 ) : (
                     filtered.map((entry, i) => (
@@ -459,8 +460,8 @@ export function LogsView() {
 
             {/* Footer: entry count */}
             <div className="shrink-0 px-3 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[10px] text-[#888]">
-                {filtered.length} {filtered.length === 1 ? 'entry' : 'entries'} shown
-                {entries.length !== filtered.length && ` (${entries.length} total)`}
+                {tr('layout.countEntriesShown', { count: filtered.length })}
+                {entries.length !== filtered.length && ` ${tr('layout.countTotal', { count: entries.length })}`}
             </div>
         </div>
     );

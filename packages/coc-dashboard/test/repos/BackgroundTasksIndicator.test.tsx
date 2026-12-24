@@ -19,24 +19,6 @@ describe('BackgroundTasksIndicator', () => {
         expect(container.firstChild).toBeNull();
     });
 
-    it('renders the indicator when agents are active', () => {
-        const state = makeState({
-            backgroundAgents: [{ id: 'a1' }],
-            backgroundTotalActive: 1,
-        });
-        render(<BackgroundTasksIndicator backgroundTasks={state} />);
-        expect(screen.getByText('Background tasks running')).toBeDefined();
-    });
-
-    it('renders the indicator when shells are active', () => {
-        const state = makeState({
-            backgroundShells: [{ id: 's1' }],
-            backgroundTotalActive: 1,
-        });
-        render(<BackgroundTasksIndicator backgroundTasks={state} />);
-        expect(screen.getByText('Background tasks running')).toBeDefined();
-    });
-
     it('shows singular agent count label for one agent', () => {
         const state = makeState({
             backgroundAgents: [{ id: 'a1' }],

@@ -15,6 +15,7 @@ import { ReviewFiles, type ReviewFileRenderContext } from '../git/diff/ReviewFil
 import { useCloneBaseUrl } from '../../repos/cloneRouting';
 import { usePrReviewProgress } from '../git/diff/usePrReviewProgress';
 import type { ReviewProgressClientKey } from '../git/diff/reviewProgressApi';
+import { tr } from '../../../i18n';
 
 export interface PrFilesPanelProps {
     files: FileChange[];
@@ -135,11 +136,11 @@ function PrPopOutButton({ filePath, onPopOut }: { filePath: string; onPopOut?: (
         <button
             type="button"
             onClick={() => onPopOut(filePath)}
-            title="Open this file in the pop-out review window"
+            title={tr('pullRequests.openThisFileInThePop')}
             className="inline-flex h-5 shrink-0 items-center gap-1 rounded border border-gray-300 bg-white px-1.5 text-[10px] font-semibold uppercase leading-none text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
             data-testid="pr-diff-popout"
         >
-            ⧉ Pop out
+            {tr('pullRequests.popOut')}
         </button>
     );
 }
@@ -185,7 +186,7 @@ function PrInlineDiffPanel({ filePath, diff, hasFiles, onPopOut }: PrInlineDiffP
                     title={filePath || undefined}
                     data-testid="pr-diff-panel-path"
                 >
-                    {filePath || 'Diff'}
+                    {filePath || tr('pullRequests.diff')}
                 </span>
                 <PrPopOutButton filePath={filePath} onPopOut={onPopOut} />
             </header>
@@ -226,8 +227,8 @@ function PrInlineDiffPanel({ filePath, diff, hasFiles, onPopOut }: PrInlineDiffP
                             data-testid="pr-diff-panel-empty"
                         >
                             {hasFiles
-                                ? 'Select a file to view its diff.'
-                                : 'No file changes in this pull request.'}
+                                ? tr('pullRequests.selectAFileToViewIts')
+                                : tr('pullRequests.noFileChangesInThisPull')}
                         </div>
                     )}
                 </div>
@@ -243,6 +244,6 @@ function PrInlineDiffPanel({ filePath, diff, hasFiles, onPopOut }: PrInlineDiffP
  * indicator (✓ reviewed, • visited-but-not-reviewed, nothing otherwise).
  */
 function PrReviewMark({ path, visitedFiles }: { path: string; visitedFiles: ReadonlySet<string> }) {
-    return visitedFiles.has(path) ? <span className="shrink-0 text-[11px] text-gray-400" title="Visited (not reviewed)"
+    return visitedFiles.has(path) ? <span className="shrink-0 text-[11px] text-gray-400" title={tr('pullRequests.visitedNotReviewed')}
         data-testid={`pr-file-visited-${path}`}>•</span> : null;
 }

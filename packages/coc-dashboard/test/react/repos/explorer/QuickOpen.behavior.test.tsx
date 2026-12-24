@@ -143,13 +143,6 @@ describe('QuickOpen — server-side search', () => {
         expect(searchSpy).not.toHaveBeenCalled();
     });
 
-    it('never requests the whole path list', async () => {
-        renderOpen();
-        typeQuery('tree');
-        await flushDebounce();
-        expect(listFilesSpy).not.toHaveBeenCalled();
-    });
-
     it('debounces a burst of keystrokes into a single request', async () => {
         renderOpen();
         for (const value of ['t', 'tr', 'tre', 'tree']) {

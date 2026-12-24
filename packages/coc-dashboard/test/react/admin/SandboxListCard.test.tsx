@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, toJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -68,6 +68,7 @@ describe('SandboxListCard', () => {
         fireEvent.click(screen.getByTestId('sandbox-filter-parked'));
         expect(screen.getAllByTestId('sandbox-row').map(el => el.getAttribute('data-state'))).toEqual(['parked']);
         expect(screen.getByTestId('sandbox-restore')).toBeInTheDocument();
+        expect(within(screen.getByTestId('sandbox-row')).getByTestId('sandbox-measured-size')).toHaveTextContent('—');
     });
 
     it('discards after a confirm click and reloads', async () => {
@@ -86,6 +87,7 @@ describe('SandboxListCard', () => {
     it.each([
         [[{ name: 'shortcuts', unpushedCommits: 2 }], "This loses 2 unpushed commits in shortcuts. The thread can't continue unless its branch was pushed."],
         [[{ name: 'app', unpushedCommits: 1 }, { name: 'lib', uncommitted: true }], "This loses 1 unpushed commit in app, uncommitted changes in lib. The thread can't continue unless its branch was pushed."],
+        [[{ name: 'app', uncommitted: true, unreadable: true }], "This loses any work in app (Git can't read it, so CoC can't tell what it holds). The thread can't continue unless its branch was pushed."],
         [[], null],
     ])('warns before removing only when work is not pushed (%j)', async (repos, warning) => {
         mocks.fetch.mockImplementation(async (url: string) => String(url).endsWith('/GetSandbox')

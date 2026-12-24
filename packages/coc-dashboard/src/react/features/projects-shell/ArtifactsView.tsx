@@ -25,6 +25,8 @@ import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { remoteServerOfflineByLabel } from '../remote-shell/remoteConnectionStatus';
 import { listSandboxThreads } from '../../repos/repoGroupService';
 import { offlineSandboxHosts, sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
+import { locale, tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 /**
  * A workspace whose artifacts and schedules the pages list: Global, a local project or repo, or a project or repo on
@@ -130,22 +132,18 @@ export function UnreadableServers({ servers, offline = [] }: { servers: readonly
     if (servers.length === 0 && offline.length === 0) return null;
     const checked = (label: string) => {
         const at = remoteServerOfflineByLabel(label).lastChecked;
-        return at ? `Last checked ${new Date(at).toLocaleString()}` : undefined;
+        return at ? tr('projects.lastCheckedTime', { value: new Date(at).toLocaleString(locale) }) : undefined;
     };
     return (
         <>
             {offline.length > 0 && (
                 <div role="status" data-testid="projects-offline-servers" className="text-[12px] text-[#8a8a8a]">
-                    {offline.map((label, i) => (
-                        <span key={label} title={checked(label)}>{i > 0 && ', '}{label}</span>
-                    ))}
-                    {offline.length === 1 ? ' is' : ' are'} offline. Showing the rest.{' '}
-                    <a href="#servers" data-testid="projects-offline-servers-link" className="underline hover:text-[#616161]">Servers</a>
+                    <Tr k="projects.serversOffline" vars={{ count: offline.length, servers: offline.map((label, i) => <span key={label} title={checked(label)}>{i > 0 && ', '}{label}</span>) }} tags={{ link: <a href="#servers" data-testid="projects-offline-servers-link" className="underline hover:text-[#616161]" /> }} />
                 </div>
             )}
             {servers.length > 0 && (
                 <div role="status" data-testid="projects-unreadable-servers" className="text-[12px] text-[#8a8a8a]">
-                    Could not read {servers.join(', ')}. Showing the rest.
+                    {tr('projects.couldNotReadServersShowingThe', { servers: servers.join(', ') })}
                 </div>
             )}
         </>
@@ -208,11 +206,11 @@ export async function loadAllArtifacts(
 export type ArtifactType = 'all' | 'documents' | 'images' | 'drawings' | 'code';
 
 export const ARTIFACT_TYPES: ReadonlyArray<{ id: ArtifactType; label: string }> = [
-    { id: 'all', label: 'All' },
-    { id: 'documents', label: 'Documents' },
-    { id: 'images', label: 'Images' },
-    { id: 'drawings', label: 'Drawings' },
-    { id: 'code', label: 'Code' },
+    { id: 'all', label: tr('common.all') },
+    { id: 'documents', label: tr('projects.documents') },
+    { id: 'images', label: tr('projects.images') },
+    { id: 'drawings', label: tr('projects.drawings') },
+    { id: 'code', label: tr('projects.code') },
 ];
 
 /** Which type chip an artifact falls under. */
@@ -316,17 +314,17 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
         <div className="flex h-full min-h-0" data-testid="projects-artifacts-view">
             <div className={cn('flex min-h-0 flex-col overflow-y-auto', selected ? 'hidden w-[360px] flex-none border-r border-[#e0e0e0] md:flex dark:border-[#2b2b2b]' : 'flex-1')}>
                 <div className={cn('mx-auto flex w-full flex-col gap-4 px-4 py-6', !selected && 'max-w-[960px] md:px-8')}>
-                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Artifacts</h1>
+                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">{tr('projects.artifacts')}</h1>
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-                        Documents, code and drawings your chats saved, from every project and chat on this machine and your connected servers.
+                        {tr('projects.documentsCodeAndDrawingsYourChats')}
                     </p>
-                    <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search artifacts" aria-label="Search artifacts"
+                    <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchArtifacts')} aria-label={tr('projects.searchArtifacts')}
                         data-testid="projects-artifacts-search"
                         className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
-                    <div role="group" aria-label="Type" className="-mt-1 flex flex-wrap gap-1.5" data-testid="projects-artifacts-types">
+                    <div role="group" aria-label={tr('projects.type')} className="-mt-1 flex flex-wrap gap-1.5" data-testid="projects-artifacts-types">
                         {ARTIFACT_TYPES.map(t => (
                             <button key={t.id} type="button" onClick={() => setType(t.id)} aria-pressed={type === t.id} data-testid={`projects-artifacts-type-${t.id}`}
-                                className={cn('rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
+                                className={cn('tap-target rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
                                     ? 'border-[#5b4bdb] bg-[#efedfc] font-semibold text-[#3f31b8] dark:border-[#8577f5] dark:bg-[#2b2750] dark:text-[#c9c2ff]'
                                     : 'border-[#e0e0e0] text-[#616161] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#a0a0a0]')}>
                                 {t.label}
@@ -334,10 +332,10 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                         ))}
                     </div>
                     <UnreadableServers servers={names.failed} offline={names.offline} />
-                    {loading && <div className="text-[13px] text-[#616161]">Loading…</div>}
+                    {loading && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
                     {!loading && shown.length === 0 && (
-                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
-                            {query || type !== 'all' ? 'No artifacts match.' : 'No artifacts yet. Ask a chat to write a document, plan or drawing as an artifact.'}
+                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]">
+                            {query || type !== 'all' ? tr('projects.noArtifactsMatch') : tr('projects.noArtifactsYetAskAChat')}
                         </div>
                     )}
                     <div className={cn('grid gap-3', selected ? 'grid-cols-1' : '[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]')}>
@@ -350,9 +348,9 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                                         active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
                                     <ArtifactThumbnail artifact={thumbnailArtifactOf(artifact, { workspaceId: source.workspaceId, ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}) })}
                                         width="fill" height={96} fallback={artifactIcon(artifactKindOf(artifact))} />
-                                    <span className="line-clamp-2 text-[14px] font-semibold">{(group && entry.thread?.title) || artifact.name || 'Untitled'}</span>
+                                    <span className="line-clamp-2 text-[14px] font-semibold">{(group && entry.thread?.title) || artifact.name || tr('projects.untitled')}</span>
                                     <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                        <span className="truncate">{group ? `${group.length} images` : artifactKindLabel(artifact)} · {source.name}</span>
+                                        <span className="truncate">{group ? tr('projects.countImages', { count: group.length }) : artifactKindLabel(artifact)} · {source.name}</span>
                                         <ServerName source={source} testId="projects-artifacts-server" />
                                         <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
                                     </span>
@@ -366,23 +364,23 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
             {selected && (
                 <div className="flex min-w-0 flex-1 flex-col" data-testid="projects-artifacts-viewer">
                     <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] dark:border-[#2b2b2b]">
-                        <button type="button" onClick={() => select(null)} aria-label="Back to artifacts" data-testid="projects-artifacts-back"
-                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                        <button type="button" onClick={() => select(null)} aria-label={tr('projects.backToArtifacts')} data-testid="projects-artifacts-back"
+                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                         <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />
                         {siblings && siblingIndex >= 0 && (
                             <span className="flex flex-none items-center gap-1 text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-artifacts-siblings">
-                                <button type="button" disabled={siblingIndex === 0} onClick={() => select(siblings[siblingIndex - 1])} aria-label="Previous image" data-testid="projects-artifacts-prev"
+                                <button type="button" disabled={siblingIndex === 0} onClick={() => select(siblings[siblingIndex - 1])} aria-label={tr('projects.previousImage')} data-testid="projects-artifacts-prev"
                                     className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">‹</button>
                                 <span>{siblingIndex + 1} / {siblings.length}</span>
-                                <button type="button" disabled={siblingIndex === siblings.length - 1} onClick={() => select(siblings[siblingIndex + 1])} aria-label="Next image" data-testid="projects-artifacts-next"
+                                <button type="button" disabled={siblingIndex === siblings.length - 1} onClick={() => select(siblings[siblingIndex + 1])} aria-label={tr('projects.nextImage')} data-testid="projects-artifacts-next"
                                     className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">›</button>
                             </span>
                         )}
                         {selected.artifact.document?.chatId && (
                             <a href={selected.thread?.hash ?? chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
-                                className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
+                                className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">{tr('projects.openChat')}</a>
                         )}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
@@ -396,4 +394,4 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
     );
 }
 
-export const GLOBAL_ARTIFACT_SOURCE: ArtifactSource = { workspaceId: GLOBAL_WORKSPACE_ID, selectionId: GLOBAL_WORKSPACE_ID, name: 'No project' };
+export const GLOBAL_ARTIFACT_SOURCE: ArtifactSource = { workspaceId: GLOBAL_WORKSPACE_ID, selectionId: GLOBAL_WORKSPACE_ID, name: tr('projects.noProject') };

@@ -9,7 +9,7 @@ use coc_native_core::triggers::evaluator::{
     KeyedText, PrAutoFix,
 };
 use coc_native_core::triggers::infra::{self, CiJobFailureEvidence, CiJobStep};
-use coc_native_core::triggers::logs::{self, FailedJobInput, GithubActionsRun};
+use coc_native_core::triggers::logs::{self, GithubActionsRun};
 use coc_native_core::triggers::prompt::{self, CiInfraFailedJob, CiInfraPromptMode};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -110,56 +110,6 @@ pub fn job_failure_excerpt(log: String, max_lines: f64) -> String {
 #[napi]
 pub fn per_job_line_budget(job_count: f64, max_lines: f64, max_job_lines: f64) -> f64 {
     logs::per_job_line_budget(job_count, max_lines, max_job_lines)
-}
-
-/// A failed job as the jobs API lists it, with its (trimmed) log and,
-/// when the log is empty, its check-run annotations.
-#[napi(object)]
-pub struct NativeCiFailedJobLog {
-    pub name: String,
-    pub run_id: String,
-    pub steps: Option<Vec<NativeCiJobStep>>,
-    pub log: String,
-    pub annotations: Option<Vec<String>>,
-}
-
-#[napi(object)]
-pub struct NativeCiClassifiedJob {
-    pub label: String,
-    pub infra_reason: Option<String>,
-}
-
-/// Classify a failed job from the failing part of its log and label its excerpt section.
-#[napi]
-pub fn classify_ci_failed_job(job: NativeCiFailedJobLog) -> NativeCiClassifiedJob {
-    let classified = logs::classify_failed_job(&FailedJobInput {
-        name: job.name,
-        run_id: job.run_id,
-        steps: steps_in(job.steps),
-        log: job.log,
-        annotations: job.annotations,
-    });
-    NativeCiClassifiedJob {
-        label: classified.label,
-        infra_reason: classified.infra_reason.map(str::to_owned),
-    }
-}
-
-#[napi(object)]
-pub struct NativeCiExcerptJob {
-    pub label: String,
-    pub log: String,
-}
-
-/// One bounded excerpt section per failed job; undefined when no job has a log.
-#[napi]
-pub fn build_ci_failure_excerpt(
-    jobs: Vec<NativeCiExcerptJob>,
-    max_lines: f64,
-    max_job_lines: f64,
-) -> Option<String> {
-    let jobs: Vec<(String, String)> = jobs.into_iter().map(|job| (job.label, job.log)).collect();
-    logs::build_failure_excerpt(&jobs, max_lines, max_job_lines)
 }
 
 // ---------------------------------------------------------------------------

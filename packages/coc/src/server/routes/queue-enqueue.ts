@@ -7,15 +7,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '../../agents';
-import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { QueueOpError } from '../queue/queue-ops';
-import {
-    isWireAttachmentArray,
-    processMessageAttachments,
-    validateAttachments,
-} from '../core/attachment-utils';
 import { processToTaskDetail } from '../shared/process-history-mapper';
 import {
     serializeTask,
@@ -26,14 +21,16 @@ import {
     type ResolveDefaultProviderOptions,
     type SummarizeConversation,
 } from './queue-shared';
-import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
-import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-binding-ops';
-import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
+import { NoteChatBindingStore, normalizeRelativeNotePath, noteSectionPath, isWireAttachmentArray, processMessageAttachments, validateAttachments, computeMessagePreview } from '@plusplusoneplusplus/coc-native';
+import { isChatPayload, isDreamRunPayload, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
+import { unavailableCopilotModel } from '../processes/unavailable-model';
+import { queuedTaskToProcess } from '../processes/chat-read-ops';
+import { processOperationAdmission } from '../processes/process-operation-admission';
 
 type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provider: ChatProvider };
 
@@ -41,15 +38,62 @@ type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provid
 export interface QueueEnqueueOps {
     /** Validates and enqueues a task in the old POST /api/queue body shape (type, payload, config, priority...). */
     create(body: unknown): Promise<{ task: Record<string, unknown> }>;
+    /**
+     * Enqueues a task that is checked and prepared already, with its note binding and its project's claim; answers its id.
+     * `rootPath` is its queue's folder when the caller chose it already.
+     */
+    add(input: CreateTaskInput, rootPath?: string): Promise<string>;
     /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
     retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
     /** Enqueues an ask chat that summarizes up to 20 chats. */
-    summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }>;
+    summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown }): Promise<{ taskId: string }>;
 }
 
+/** coc-server has the rules of a restart and a summary too, in core `queue_ops/restart.rs`: change both. */
 export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
-    const enqueue = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
+    const enqueue = async (input: CreateTaskInput, rootPath?: string): Promise<string> => {
+        const taskId = await enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store, rootPath);
+        if (store && input.type === 'chat' && isChatPayload(input.payload) && !input.payload.processId) {
+            const processId = toQueueProcessId(taskId);
+            try {
+                // Publish the conversation before answering; prepare its first turn only when it runs.
+                await processOperationAdmission.runExclusive(processId, async () => {
+                    if (await getProcessInfo(store, processId)) return;
+                    const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
+                    if (!task || !isChatPayload(task.payload)) throw new Error('The new chat task is unavailable');
+                    const payload = task.payload;
+                    const process = queuedTaskToProcess(task);
+                    const prompt = payload.prompt ?? '';
+                    const model = task.config.model ?? payload.model;
+                    const note = payload.context?.noteChat;
+                    await store.addProcess({
+                        ...process,
+                        title: undefined,
+                        customTitle: payload.customTitle,
+                        promptPreview: prompt.slice(0, 200),
+                        lastMessagePreview: computeMessagePreview(prompt),
+                        fullPrompt: prompt,
+                        parentProcessId: payload.context?.spawnedFromProcessId,
+                        metadata: {
+                            ...process.metadata,
+                            type: task.type,
+                            initialTurnPending: true,
+                            priority: task.priority,
+                            workspaceId: payload.workspaceId || task.repoId,
+                            provider: payload.provider ?? ctx.getDefaultProvider?.() ?? 'copilot',
+                            model,
+                            ...(note ? { notePath: note.notePath, noteTitle: note.noteTitle, noteChatScope: note.scope } : {}),
+                        },
+                    });
+                });
+            } catch (error) {
+                bridge.findManagerForTask(taskId)?.cancelTask(taskId);
+                throw error;
+            }
+        }
+        return taskId;
+    };
 
     /**
      * Note-chat binding store. Lazily resolved because we only need it when an
@@ -79,6 +123,18 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         }
     };
 
+    const add = async (input: CreateTaskInput, rootPath?: string): Promise<string> => {
+        try {
+            const taskId = await enqueue(input, rootPath);
+            process.stderr.write(`[Queue] enqueue task=${taskId} type=${input.type} priority=${input.priority} repoId=${input.repoId || '-'}\n`);
+            maybeBindNoteChat(input, taskId);
+            await claimProjectOrchestrator(input, taskId, ctx);
+            return taskId;
+        } catch (err) {
+            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to enqueue task');
+        }
+    };
+
     // ------------------------------------------------------------------
     // create — Enqueue a new task (ChatService.CreateChat task)
     // ------------------------------------------------------------------
@@ -105,16 +161,9 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
             throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to process attachments');
         }
 
-        try {
-            const taskId = await enqueue(inp);
-            const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-            process.stderr.write(`[Queue] enqueue task=${taskId} type=${inp.type} priority=${inp.priority} repoId=${inp.repoId || '-'}\n`);
-            maybeBindNoteChat(inp, taskId);
-            await claimProjectOrchestrator(inp, taskId, ctx);
-            return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
-        } catch (err) {
-            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to enqueue task');
-        }
+        const taskId = await add(inp);
+        const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
+        return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
     };
 
     // ------------------------------------------------------------------
@@ -149,6 +198,8 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         if (!source) {
             throw new QueueOpError(404, 'Task not found');
         }
+        const failedTask = source;
+        const failedProcess = sourceProcess;
 
         // A follow-up turn's failure restarts the chat's original task: its
         // payload carries the first message and the chat's settings.
@@ -195,7 +246,15 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
 
         const sourceProvider = resolveChatProvider(payload.provider)
             ?? resolveChatProvider(sourceProcess?.metadata?.provider);
-        const switchProvider = requestedProvider !== undefined && requestedProvider !== sourceProvider;
+        const failure = failedProcess?.status === 'failed' ? failedProcess
+            : sourceProcess?.status === 'failed' ? sourceProcess : failedProcess;
+        const unavailableModel = unavailableCopilotModel(
+            failure?.metadata?.provider ?? sourceProvider,
+            failure?.status ?? failedTask.status,
+            failure?.error ?? failedTask.error,
+        );
+        const switchProvider = requestedProvider !== undefined
+            && requestedProvider !== (unavailableModel ? 'copilot' : sourceProvider);
         if (switchProvider) {
             const unsupported = getRestartUnsupportedReason(source.type, payload);
             if (unsupported) {
@@ -223,6 +282,16 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
                 if (Object.keys(rest).length > 0) payload.context = rest;
                 else delete payload.context;
             }
+        }
+        if (!switchProvider && unavailableModel) {
+            payload.provider = 'copilot';
+            delete payload.model;
+            delete payload.reasoningEffort;
+            config.model = 'auto';
+            delete config.reasoningEffort;
+            delete config.effortTier;
+            delete config.afterEffortTier;
+            delete config.customModelEffort;
         }
         const sourceProcessId = sourceProcess?.id ?? toQueueProcessId(String(source.id ?? bareId));
         if (payload.kind === 'chat') payload.restartedFrom = sourceProcessId;
@@ -281,7 +350,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     // summarize — Summarize multiple conversations into a new ask chat
     // (ChatService.CreateChat summarize_chat_ids)
     // ------------------------------------------------------------------
-    const summarize = async (body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }> => {
+    const summarize = async (body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown }): Promise<{ taskId: string }> => {
         if (!store) {
             throw new QueueOpError(500, 'Process store not available');
         }
@@ -308,7 +377,6 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         const rawUserPrompt = typeof body.userPrompt === 'string'
             ? body.userPrompt.trim().slice(0, 2000)
             : undefined;
-        const lensChat = isInheritedLensChatMode(body.lensChat) ? body.lensChat : undefined;
         const conversations: SummarizeConversation[] = [];
         for (const id of body.processIds as string[]) {
             const normalized = ensureQueueProcessId(id.trim());
@@ -337,7 +405,6 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
                 mode: 'ask' as const,
                 prompt,
                 workspaceId,
-                ...(lensChat ? { context: { lensChat } } : {}),
             },
             displayName: `Summarize ${body.processIds.length} conversations`,
         };
@@ -360,7 +427,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         }
     };
 
-    return { create, retry, summarize };
+    return { create, add, retry, summarize };
 }
 
 // ---------------------------------------------------------------------------
@@ -387,7 +454,14 @@ export function getRestartUnsupportedReason(type: unknown, payload: Record<strin
     return undefined;
 }
 
+/** Whether `/browser` may give a new chat of this workspace a browser. */
+export function allowsBrowserMode(ctx: Pick<QueueRouteContext, 'browserControlEnabled' | 'dataDir'>, workspaceId: string): boolean {
+    return ctx.browserControlEnabled?.() === true
+        && (!ctx.dataDir || !readEffectiveDisabledLlmTools(ctx.dataDir, workspaceId).includes('browser'));
+}
+
 /**
+ * coc-server has the same rules in core `queue_ops/create.rs`: change both.
  * @internal exported for tests
  */
 export async function prepareTaskForEnqueue(
@@ -402,9 +476,7 @@ export async function prepareTaskForEnqueue(
     const payload = input.payload;
     if (payload.kind === 'chat' && !payload.processId && !payload.resumedFrom) {
         const workspaceId = payload.workspaceId;
-        const active = ctx.browserControlEnabled?.() === true
-            && typeof workspaceId === 'string'
-            && (!ctx.dataDir || !readEffectiveDisabledLlmTools(ctx.dataDir, workspaceId).includes('browser'))
+        const active = typeof workspaceId === 'string' && allowsBrowserMode(ctx, workspaceId)
             && /(?:^|\s)\/browser(?=\s|$)/i.test(String(payload.prompt ?? ''));
         const { browserMode: _ignored, ...context } = (payload.context ?? {}) as Record<string, unknown>;
         if (active || _ignored !== undefined) {

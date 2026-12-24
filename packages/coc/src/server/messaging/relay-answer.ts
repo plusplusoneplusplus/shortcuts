@@ -3,8 +3,9 @@
  * keeps its own receipt rules and decides which status text to send.
  */
 
+import { relayFailureMessage } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
-import { CHAT_IMAGE_FAILURE_TEXT } from '../executors/chat-image-policy';
+import { CHAT_IMAGE_FAILURE_TEXT } from '@plusplusoneplusplus/coc-native';
 
 export type RelayTerminalStatus = 'completed' | 'failed' | 'cancelled';
 
@@ -52,17 +53,9 @@ export function findRequestFailureText(
 export function relayFailureText(
     evidence: Pick<ConversationTurn, 'interruptionReason' | 'content'> | undefined, closed: boolean, processError?: string,
 ): string {
-    const error = evidence?.interruptionReason
-        ?? (evidence?.content?.startsWith('Error: ') ? evidence.content.slice(7) : undefined)
-        ?? (!closed ? processError : undefined);
-    const imageFailure = Object.values(CHAT_IMAGE_FAILURE_TEXT).find(message => message === error);
-    if (imageFailure) return imageFailure;
-    if (!error || !/\b(?:session|usage|weekly) limit\b/i.test(error)) return RELAY_ANSWER_TEXT.failed;
-    // Only project a clock time and known timezone, never arbitrary exception text.
-    const reset = /\bresets?\s+(?:at\s+)?((?:1[0-2]|[1-9])(?::[0-5]\d)?\s*[ap]m|(?:[01]?\d|2[0-3]):[0-5]\d)\s*\((UTC|GMT)\)/i.exec(error);
-    return `Provider ${/\bsession limit\b/i.test(error) ? 'session' : 'usage'} limit reached.`
-        + (reset ? ` Resets at ${reset[1]} (${reset[2].toUpperCase()}).` : '')
-        + ' Send a follow-up after the reset to retry.';
+    return relayFailureMessage({
+        interruptionReason: evidence?.interruptionReason, content: evidence?.content, processError, closed,
+    }, Object.values(CHAT_IMAGE_FAILURE_TEXT));
 }
 
 /**

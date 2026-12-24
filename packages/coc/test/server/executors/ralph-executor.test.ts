@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { buildRalphSubmitPrompt } from '../../../src/server/ralph/portable';
+import { buildRalphSubmitPrompt } from '@plusplusoneplusplus/coc-native';
 import { RalphExecutor } from '../../../src/server/executors/ralph-executor';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -37,7 +37,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
     rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: vi.fn().mockReturnValue({ absolutePath: '/tasks-root' }),
 }));
 
@@ -137,29 +138,6 @@ describe('RalphExecutor system message — execution (AC-01)', () => {
         expect(sys).not.toContain('ultra-ralph');
     });
 
-    it('user prompt contains the ultra-ralph skill pointer', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({ originalGoal: 'Build a REST API' });
-
-        await executor.execute(task, 'Run next iteration');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('ultra-ralph');
-        expect(call.prompt).toContain('execution');
-    });
-
-    it('user prompt contains <goal> block with the original goal', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({ originalGoal: 'Build a REST API' });
-
-        await executor.execute(task, 'Run next iteration');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('<goal>');
-        expect(call.prompt).toContain('Build a REST API');
-        expect(call.prompt).toContain('</goal>');
-    });
-
     it('user prompt contains iteration counter and session paths when sessionId and workspaceId are set', async () => {
         const executor = new RalphExecutor(store, makeOptions(store));
         const task = makeRalphTask({
@@ -247,35 +225,6 @@ describe('RalphExecutor system message — final-check (AC-02)', () => {
         expect(sys).not.toContain('RALPH_NEXT');
         expect(sys).not.toContain('RALPH_COMPLETE');
     });
-
-    it('still uses agentMode=autopilot for final-check', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({
-            originalGoal: 'Validate completed work',
-            finalCheck: { kind: 'goal-gap-check', checkIndex: 1, sourceIteration: 3, loopIndex: 1 },
-        });
-
-        await executor.execute(task, 'Run final check');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.mode).toBe('autopilot');
-    });
-
-    it('does not add a context map path to final-check prompts', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({
-            originalGoal: 'Validate completed work',
-            sessionId: 'sess-final-check',
-            finalCheck: { kind: 'goal-gap-check', checkIndex: 1, sourceIteration: 3, loopIndex: 1 },
-        });
-
-        await executor.execute(task, 'Run final check');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toBe('Run final check');
-        expect(call.prompt).not.toContain('Context map:');
-        expect(call.prompt).not.toContain('context.md');
-    });
 });
 
 describe('RalphExecutor system message — submit', () => {
@@ -318,51 +267,6 @@ describe('RalphExecutor system message — submit', () => {
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         expect(call.prompt).toBe(SUBMIT_PROMPT);
-    });
-
-    it('keeps the submit result contract and carries no iteration framing', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('RALPH_SUBMIT_RESULT');
-        expect(call.prompt).toContain('create_pull_request');
-        expect(call.prompt).not.toContain('RALPH_NEXT');
-        expect(call.prompt).not.toContain('RALPH_COMPLETE');
-        expect(call.prompt).not.toContain('ultra-ralph');
-    });
-
-    it('does not add a context map path to submit prompts', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).not.toContain('Context map:');
-        expect(call.prompt).not.toContain('context.md');
-    });
-
-    it('submit system message contains NO Ralph-specific strings', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        const sys = call.systemMessage?.content ?? '';
-        expect(sys).not.toContain('RALPH_SUBMIT_RESULT');
-        expect(sys).not.toContain('## Goal Spec');
-        expect(sys).not.toContain('## Progress Journal');
-        expect(sys).not.toContain('ultra-ralph');
-    });
-
-    it('still uses agentMode=autopilot for submit', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.mode).toBe('autopilot');
     });
 });
 

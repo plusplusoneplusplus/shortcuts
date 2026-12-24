@@ -1,4 +1,5 @@
 import { forwardRef, type CSSProperties, type ReactNode } from 'react';
+import { tr } from '../../i18n';
 
 export const SELECTION_ACTION_BUTTON_CLASS = 'px-2 py-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500';
 
@@ -16,7 +17,7 @@ export const SelectionActionsGroup = forwardRef<HTMLDivElement, SelectionActions
         <div
             ref={ref}
             role="group"
-            aria-label="Selection actions"
+            aria-label={tr('shared.selectionActions')}
             className="pointer-events-auto absolute z-20 flex flex-wrap w-max rounded-full border border-gray-300 bg-white text-xs text-gray-800 shadow dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
             style={style}
             onPointerDownCapture={event => { event.preventDefault(); event.stopPropagation(); }}

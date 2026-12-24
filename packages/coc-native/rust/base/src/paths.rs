@@ -6,13 +6,13 @@
 //!   the rules the TypeScript server applies to `--data-dir`, `COC_DATA_DIR`
 //!   and `~` (`packages/coc/src/commands/serve.ts`, `cli.ts`,
 //!   `executors/skill-config-resolver.ts`). Results are lexically normalized
-//!   the way Node's `path.join` / `path.resolve` normalize; nothing touches
-//!   the filesystem.
+//!   the way Node's `path.join` / `path.resolve` normalize; only
+//!   [`real_entry`] touches the filesystem.
 //! - Path strings ([`to_forward_slashes`] .. [`to_wsl_unc_path`]): exact ports
 //!   shared with `coc-shared/src/path-utils.ts`, which are platform-independent
 //!   string transforms.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 /// CoC directory name under the home directory (`COC_DIR`).
@@ -29,6 +29,20 @@ pub const COC_DESKTOP_DATA_DIR_ENV: &str = "COC_DESKTOP_DATA_DIR";
 // ---------------------------------------------------------------------------
 // Host paths
 // ---------------------------------------------------------------------------
+
+/// CoC's Node entry with links resolved, the way Node resolves its main
+/// module: an installed `coc` is a link in a `bin` folder, far from the
+/// package's files and its `node_modules`. An entry that can't be resolved,
+/// such as one inside an `app.asar`, is taken as given.
+pub fn real_entry(entry: &Path) -> PathBuf {
+    let Ok(real) = std::fs::canonicalize(entry) else { return entry.to_owned() };
+    // Windows answers with a `\\?\` path; programs are started with plain ones.
+    match real.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        Some(_) => entry.to_owned(),
+        None => real,
+    }
+}
 
 /// Lexically normalize like Node's `path.normalize`: drop `.`, fold `..`
 /// into the preceding normal component, never climb above a root. A path that
@@ -51,7 +65,31 @@ pub fn normalize_lexical(path: &Path) -> PathBuf {
     if out.is_empty() {
         return PathBuf::from(".");
     }
-    out.iter().collect()
+    let mut normalized = PathBuf::new();
+    for c in out {
+        match c {
+            Component::Normal(name) => push_name(&mut normalized, name),
+            _ => normalized.push(c),
+        }
+    }
+    normalized
+}
+
+/// Add one plain name below `path`. On Windows a name such as `C:` can stand
+/// inside a path (`<root>\x\C:`), but `PathBuf::push` reads it as a drive and
+/// replaces the whole path, which would leave a root already checked. Like
+/// Node's `path.join`, this keeps it a name, which Windows then refuses.
+pub fn push_name(path: &mut PathBuf, name: &OsStr) {
+    if !matches!(Path::new(name).components().next(), Some(Component::Prefix(_))) {
+        path.push(name);
+        return;
+    }
+    let mut text = std::mem::take(path).into_os_string();
+    if !text.is_empty() && !matches!(text.as_encoded_bytes().last(), Some(b'\\' | b'/')) {
+        text.push(std::path::MAIN_SEPARATOR_STR);
+    }
+    text.push(name);
+    *path = text.into();
 }
 
 /// `path.join(base, rest)`: concatenate, then normalize.

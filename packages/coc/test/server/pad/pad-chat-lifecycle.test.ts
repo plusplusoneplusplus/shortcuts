@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
-import { ChatPadStore } from '../../../src/server/pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import type { ExecutionServer } from '../../../src/server/types';
 import { repoChatListRequest } from '../../helpers/repo-chat-list-rpc-request';
 

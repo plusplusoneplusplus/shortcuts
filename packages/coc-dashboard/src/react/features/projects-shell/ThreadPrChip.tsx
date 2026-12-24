@@ -23,6 +23,7 @@ import { ciLabel, prMergeInfo, type PrMergeInfo } from '../../shared/link-chips/
 import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../i18n';
 
 /** A PR shown on a row: by URL (sandbox threads), or by workspace and number (a local chat's bound PR). */
 export interface ThreadPrRef {
@@ -62,7 +63,7 @@ export async function loadThreadPr(repo: RepoData, number: string): Promise<Thre
     ]);
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);
-    if (!pr || !state) throw new Error('Pull request details unavailable');
+    if (!pr || !state) throw new Error(tr('projects.pullRequestDetailsUnavailable'));
     const authorName = pr.author?.displayName;
     const createdAt = (detail as { createdAt?: unknown } | null)?.createdAt;
     const rows = checks ? buildCheckRowsFromChecks((checks.checks ?? []) as PullRequestCheck[]) : null;
@@ -121,11 +122,11 @@ export function threadPrStatus(entry: LinkChipEntry<ThreadPrData> | null, stored
     if (stored) {
         return {
             state: stored, source: 'stored', label: PR_CHIP_STATE_LABELS[stored],
-            note: loading ? 'last reported, checking live status' : 'last reported, live status unavailable',
+            note: loading ? tr('projects.lastReportedCheckingLiveStatus') : tr('projects.lastReportedLiveStatusUnavailable'),
         };
     }
-    if (loading) return { state: null, source: 'checking', label: 'Checking…', note: 'checking live status' };
-    return { state: null, source: 'unknown', label: 'Unknown', note: 'live status unavailable' };
+    if (loading) return { state: null, source: 'checking', label: tr('projects.checking'), note: tr('projects.checkingLiveStatus') };
+    return { state: null, source: 'unknown', label: tr('common.unknown'), note: tr('projects.liveStatusUnavailable') };
 }
 
 const UNSETTLED_PILL = 'border border-dashed border-[#c0c0c0] text-[#8a8a8a] dark:border-[#5a5a5a]';
@@ -142,14 +143,14 @@ function statusPillClass(status: ThreadPrStatus): string {
 export function threadPrCardInfo(pr: ThreadPrRef, entry: LinkChipEntry<ThreadPrData> | null, status: ThreadPrStatus, number?: string): PrCardInfo {
     const data = entry?.status === 'ready' ? entry.value : null;
     const repo = prRepoLabel(data?.url ?? pr.url, pr.name);
-    const repoLabel = `${repo}${number ? ` #${number}` : ''}`.trim() || 'Pull request';
+    const repoLabel = `${repo}${number ? ` #${number}` : ''}`.trim() || tr('projects.pullRequest');
     if (!data) {
         return {
             repoLabel,
             ...(status.state ? { state: status.state, stateNote: status.note } : {}),
-            message: entry?.status === 'loading' ? 'Loading details…'
-                : entry ? 'Details unavailable right now.'
-                    : "This repository isn't added to CoC, so live details aren't shown.",
+            message: entry?.status === 'loading' ? tr('projects.loadingDetails')
+                : entry ? tr('projects.detailsUnavailableRightNow')
+                    : tr('projects.thisRepositoryIsntAddedToCoC'),
         };
     }
     const open = data.state === 'open' || data.state === 'draft';
@@ -288,13 +289,13 @@ function MergedPrsChip({ entries }: { entries: ThreadPrEntry[] }) {
     return (
         <>
             <button ref={buttonRef} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} data-testid="projects-thread-merged-prs"
-                title={`${entries.length} merged pull requests`}
+                title={tr('projects.countMergedPullRequests', { count: entries.length })}
                 className="inline-flex items-center gap-1 text-[11.5px] text-[#616161] underline-offset-2 hover:underline dark:text-[#a0a0a0]">
                 <span className={PR_STATE_COLORS.merged}><PrStateIcon state="merged" /></span>
-                <span className="underline">{entries.length} merged</span>
+                <span className="underline">{tr('projects.countMerged', { count: entries.length })}</span>
             </button>
             {open && (
-                <div ref={panelRef} role="dialog" aria-label="Merged pull requests" data-testid="projects-thread-merged-prs-list"
+                <div ref={panelRef} role="dialog" aria-label={tr('projects.mergedPullRequests')} data-testid="projects-thread-merged-prs-list"
                     style={{ position: 'fixed', top: pos.top, left: pos.left, width: POPOVER_WIDTH }}
                     className="z-[1002] max-h-[60vh] overflow-y-auto rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
                     {entries.map(e => <MergedPrRow key={e.key} entry={e} />)}
@@ -308,7 +309,7 @@ function MergedPrRow({ entry }: { entry: ThreadPrEntry }) {
     const { ref, data } = entry;
     const href = data?.url ?? ref.url;
     const number = ref.number ?? (ref.url ? String(parsePrLinkHref(ref.url)?.number ?? '') : '');
-    const title = data?.title ?? (number ? `#${number}` : 'Pull request');
+    const title = data?.title ?? (number ? `#${number}` : tr('projects.pullRequest'));
     const repo = prRepoLabel(href, ref.name);
     const body = (
         <>
@@ -317,8 +318,8 @@ function MergedPrRow({ entry }: { entry: ThreadPrEntry }) {
                 <span className={`inline-flex flex-none items-center gap-1 ${PR_STATE_COLORS.merged}`}><PrStateIcon state="merged" />{PR_CHIP_STATE_LABELS.merged}</span>
                 {repo && <><span aria-hidden="true">·</span><span className="min-w-0 truncate">{repo}</span></>}
                 {number && <span className="flex-none">#{number}</span>}
-                {data?.additions !== undefined && <span className="flex-none text-[#1a7f37] dark:text-[#3fb950]">+{data.additions.toLocaleString()}</span>}
-                {data?.deletions !== undefined && <span className="flex-none text-[#cf222e] dark:text-[#f85149]">−{data.deletions.toLocaleString()}</span>}
+                {data?.additions !== undefined && <span className="flex-none text-[#1a7f37] dark:text-[#3fb950]">+{data.additions.toLocaleString(locale)}</span>}
+                {data?.deletions !== undefined && <span className="flex-none text-[#cf222e] dark:text-[#f85149]">−{data.deletions.toLocaleString(locale)}</span>}
             </span>
         </>
     );

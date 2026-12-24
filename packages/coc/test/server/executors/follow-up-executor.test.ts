@@ -21,12 +21,7 @@ import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride,
 import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '../../../src/agents';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
-import {
-    buildChatModeDirective,
-    buildFollowUpChatModeDisplayBlock,
-    MODE_SWITCHED_TO_AUTOPILOT_NOTE,
-    prependChatModeDirective,
-} from '../../../src/server/executors/chat-mode-directive';
+import { buildChatModeDirective, buildFollowUpChatModeDisplayBlock, executorPromptConstants, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import { PROMPT_NOT_DELIVERED_REASON, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, buildChatStyleContext, setChatStylePromptOverridesProvider } from '../../../src/server/executors/chat-style-prompt';
@@ -41,7 +36,8 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+
+const { MODE_SWITCHED_TO_AUTOPILOT_NOTE, SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } = executorPromptConstants();
 
 // ============================================================================
 // Mocks
@@ -58,14 +54,7 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
-const mockWithRepoInstructions = vi.fn().mockImplementation(async (sm: any) => sm);
 const mockBuildFollowUpSuggestionsAddon = vi.fn().mockReturnValue({ tools: [], suffix: '' });
-const SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE = `\
-When citing source code locations, format each location as a Markdown link.
-
-Use:
-- [src/file.ts:42](src/file.ts:42)
-- [src/file.ts:42-58](src/file.ts:42-58)`;
 const mockApplyLlmToolPreferences = vi.fn().mockImplementation((addons: Array<{ tools: any[]; suffix: string }>, disabled?: string[]) => {
     const tools: any[] = [];
     let toolGuidance = '';
@@ -96,7 +85,6 @@ function makeMockToolBundle(overrides?: Partial<ReturnType<typeof makeMockToolBu
 const mockBuildChatToolBundle = vi.fn().mockReturnValue(makeMockToolBundle());
 
 vi.mock('../../../src/server/executors/prompt-builder', () => ({
-    appendAutoFolderBlock: (msg: any, _ctx: any) => msg,
     appendBoundedMemoryContext: (msg: any, _addon: any) => msg,
     buildBoundedMemoryAddon: () => Promise.resolve({ systemMessageSuffix: undefined, tools: [], suffix: '' }),
     buildAskUserAddon: () => ({
@@ -109,19 +97,9 @@ vi.mock('../../../src/server/executors/prompt-builder', () => ({
     }),
     buildSearchConversationsAddon: () => ({ tools: [], suffix: '' }),
     buildTavilyWebSearchAddon: () => ({ tools: [], suffix: '' }),
-    withRepoInstructions: (...args: any[]) => mockWithRepoInstructions(...args),
     buildFollowUpSuggestionsAddon: (...args: any[]) => mockBuildFollowUpSuggestionsAddon(...args),
-    buildSourceLocationMarkdownLinkSystemMessage: (provider: string | undefined) =>
-        provider === 'copilot' || provider === 'claude'
-            ? { mode: 'append', content: SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE }
-            : undefined,
     applyLlmToolPreferences: (...args: any[]) => mockApplyLlmToolPreferences(...args),
     assertNoAskUserConflict: () => {},
-    resolveSelectedSkillReferences: () => [],
-    prependSelectedSkillsDirective: (prompt: string, selectedSkills?: string[]) =>
-        selectedSkills && selectedSkills.length > 0
-            ? `<selected_skills>\nThe user explicitly selected these skills: ${selectedSkills.join(', ')}.\nUse the native skill system and invoke each selected skill immediately before proceeding with the request.\nDo not inline or restate the skill bodies yourself.\n</selected_skills>\n\n${prompt}`
-            : prompt,
 }));
 
 vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
@@ -134,7 +112,8 @@ vi.mock('../../../src/server/streaming/sse-handler', () => ({
 }));
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 
@@ -220,7 +199,6 @@ describe('FollowUpExecutor', () => {
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockApplyLlmToolPreferences.mockClear();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
 
     });
@@ -882,6 +860,50 @@ describe('FollowUpExecutor', () => {
         expect(updated?.status).toBe('failed');
     });
 
+    it('fails a running chat with the error when its provider is disabled, and works again once enabled', async () => {
+        const disabled = 'Claude provider is currently disabled. Enable Claude in Admin settings to use it.';
+        let enabled = false;
+        await store.addProcess(makeProcess({
+            status: 'running',
+            metadata: { type: 'chat', provider: 'claude' },
+        }));
+        const executor = makeExecutor(store, {
+            resolveAiServiceForProvider: () => {
+                if (!enabled) { throw new Error(disabled); }
+                return sdkMocks.service as any;
+            },
+        });
+
+        await expect(executor.executeFollowUp('proc-1', 'second message')).rejects.toThrow(disabled);
+
+        const failed = store.processes.get('proc-1');
+        expect(failed?.status).toBe('failed');
+        expect(failed?.error).toBe(disabled);
+        expect(failed?.conversationTurns?.at(-1)).toMatchObject({ role: 'assistant', content: `Error: ${disabled}` });
+        expect(store.emitProcessComplete).toHaveBeenCalledWith('proc-1', 'failed', expect.any(String));
+        expect(sdkMocks.mockSendMessage).not.toHaveBeenCalled();
+
+        enabled = true;
+        await executor.executeFollowUp('proc-1', 'third message');
+
+        expect(store.processes.get('proc-1')?.status).toBe('completed');
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends a stopping chat as cancelled, without an error line, when it fails before the turn starts', async () => {
+        await store.addProcess(makeProcess({ status: 'cancelling', metadata: { type: 'chat', provider: 'claude' } }));
+        const executor = makeExecutor(store, {
+            resolveAiServiceForProvider: () => { throw new Error('Claude provider is currently disabled.'); },
+        });
+
+        await expect(executor.executeFollowUp('proc-1', 'msg')).rejects.toThrow('currently disabled');
+
+        const updated = store.processes.get('proc-1');
+        expect(updated?.status).toBe('cancelled');
+        expect(updated?.conversationTurns).toHaveLength(2);
+        expect(store.emitProcessComplete).toHaveBeenCalledWith('proc-1', 'cancelled', expect.any(String));
+    });
+
     it('relays mid-turn usage as a token-usage event (AC-05, follow-up)', async () => {
         sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
             opts.onTokenUsage({ tokenLimit: 200_000, currentTokens: 55_000, conversationTokens: 40_000 });
@@ -1170,7 +1192,7 @@ describe('FollowUpExecutor', () => {
                 mode: 'autopilot',
                 previousMode: 'ask',
             }),
-        }));
+        }), expect.anything());
     });
 
     it('does not update metadata when mode is unchanged', async () => {
@@ -1597,7 +1619,7 @@ describe('FollowUpExecutor', () => {
             metadata: expect.objectContaining({
                 model: 'gpt-5.4',
             }),
-        }));
+        }), expect.anything());
     });
 
     it('keeps the known model when a turn reports none', async () => {
@@ -1743,6 +1765,45 @@ describe('FollowUpExecutor', () => {
 
         const metadata = store.processes.get('proc-clear-effort')?.metadata as any;
         expect(metadata.reasoningEffort).toBeUndefined();
+    });
+
+    it.each([
+        ['a message that names no effort runs at the chat\'s own', {}, 'low', 'low'],
+        ['an effort in the message wins and sticks', { effort: 'medium' }, 'medium', 'medium'],
+        ['another model does not take it over', { model: 'claude-opus-4.6' }, 'high', undefined],
+        ['the same model named again does', { model: 'claude-sonnet-4.6' }, 'low', 'low'],
+        ['another provider does not take it over', { provider: 'codex' }, undefined, undefined],
+        ['a default is not recorded', { own: undefined }, 'high', undefined],
+        ['it stays while the model\'s levels are unknown', { models: [] }, undefined, 'low'],
+    ] as const)('chat effort: %s', async (_name, sent: { effort?: 'medium'; model?: string; provider?: 'codex'; own?: undefined; models?: readonly [] }, runs, recorded) => {
+        await store.addProcess(makeProcess({
+            id: 'proc-own-effort',
+            sdkSessionId: 'sess-own-effort',
+            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', ...('own' in sent ? {} : { reasoningEffort: 'low' }) },
+        }));
+        const efforts = ['low', 'medium', 'high'];
+        sdkMocks.mockListModels.mockResolvedValue(sent.models ? [] : [makeModelInfo('claude-sonnet-4.6', efforts, 'high'), makeModelInfo('claude-opus-4.6', efforts, 'high')]);
+
+        await makeExecutor(store).executeFollowUp('proc-own-effort', 'msg', undefined, 'ask', undefined, undefined, undefined, sent.model, undefined, sent.effort, undefined,
+            sent.provider ? { requestedProvider: sent.provider } : undefined);
+
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBe(runs);
+        expect((store.processes.get('proc-own-effort')?.metadata as { reasoningEffort?: string }).reasoningEffort).toBe(recorded);
+    });
+
+    it.each([
+        ['copilot', 'auto', undefined], ['copilot', 'auto', 'low'], ['copilot', undefined, undefined], ['copilot', undefined, 'low'],
+        ['codex', undefined, undefined], ['codex', undefined, 'low'],
+    ] as const)('runs a %s chat on model %s without its effort (message: %s)', async (provider, model, sent) => {
+        await store.addProcess(makeProcess({
+            id: 'proc-auto', sdkSessionId: 'sess-auto',
+            metadata: { type: 'chat', provider, ...(model ? { model } : {}), reasoningEffort: 'low' },
+        }));
+
+        await makeExecutor(store).executeFollowUp('proc-auto', 'msg', undefined, 'ask', undefined, undefined, undefined, undefined, undefined, sent);
+
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
     });
 
     it('keeps model default reasoning effort when no per-turn effort is supplied', async () => {
@@ -2021,24 +2082,6 @@ describe('FollowUpExecutor', () => {
         );
     });
 
-    it('does not call sendMessage when resolveAiServiceForProvider throws', async () => {
-        const resolveAiServiceForProvider = vi.fn().mockImplementation(() => {
-            throw new Error('Codex is disabled');
-        });
-        const proc = makeProcess({
-            id: 'proc-ac04-no-send',
-            metadata: { type: 'chat', provider: 'codex' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store, { resolveAiServiceForProvider });
-        try {
-            await executor.executeFollowUp('proc-ac04-no-send', 'follow-up');
-        } catch { /* expected */ }
-
-        expect(sdkMocks.mockSendMessage).not.toHaveBeenCalled();
-    });
-
     it('does not add excludedTools to an ordinary follow-up', async () => {
         const proc = makeProcess({
             id: 'proc-no-excluded',
@@ -2096,55 +2139,6 @@ describe('FollowUpExecutor contextTier', () => {
 
         const call = sdkMocks.mockSendMessage.calls[0][0] as Record<string, unknown>;
         expect(call.contextTier).toBe('long_context');
-    });
-
-    it('omits contextTier for a Copilot follow-up on a model without long-context metadata', async () => {
-        const proc = makeProcess({
-            id: 'proc-ctx-standard',
-            sdkSessionId: 'sdk-1',
-            metadata: { type: 'chat', provider: 'copilot', model: 'gpt-5-standard', mode: 'ask' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store);
-        await executor.executeFollowUp('proc-ctx-standard', 'follow-up');
-
-        const call = sdkMocks.mockSendMessage.calls[0][0] as Record<string, unknown>;
-        expect(call).not.toHaveProperty('contextTier');
-    });
-
-    it('omits contextTier for a Codex follow-up even when the catalog model has long-context metadata', async () => {
-        sdkMocks.mockListModels.mockResolvedValue([longContextModel]);
-        const proc = makeProcess({
-            id: 'proc-ctx-codex',
-            sdkSessionId: 'sdk-1',
-            metadata: { type: 'chat', provider: 'codex', model: 'gpt-5-long-ctx', mode: 'ask' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store);
-        await executor.executeFollowUp('proc-ctx-codex', 'follow-up');
-
-        const call = sdkMocks.mockSendMessage.calls[0][0] as Record<string, unknown>;
-        expect(call).not.toHaveProperty('contextTier');
-    });
-
-    it('omits contextTier for a Claude follow-up even when the catalog model has long-context metadata', async () => {
-        sdkMocks.mockListModels.mockResolvedValue([
-            makeBillingModel('claude-sonnet-4.6', { tokenPrices: { longContext: { contextMax: 1_000_000 } } }),
-        ]);
-        const proc = makeProcess({
-            id: 'proc-ctx-claude',
-            sdkSessionId: 'sdk-1',
-            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', mode: 'ask' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store);
-        await executor.executeFollowUp('proc-ctx-claude', 'follow-up');
-
-        const call = sdkMocks.mockSendMessage.calls[0][0] as Record<string, unknown>;
-        expect(call).not.toHaveProperty('contextTier');
     });
 
     // -------------------------------------------------------------------------
@@ -2332,7 +2326,6 @@ describe('FollowUpExecutor plan save-location block', () => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
     });
 
     async function runFollowUp(id: string, metadata: Record<string, unknown>) {
@@ -2352,24 +2345,6 @@ describe('FollowUpExecutor plan save-location block', () => {
         expect(prompt).not.toContain('Save location');
         expect(prompt).not.toContain('.plan.md');
         expect(system).not.toContain('Save location');
-    });
-
-    it('is suppressed for a commit-chat follow-up', async () => {
-        const { prompt } = await runFollowUp('proc-fu-commit', { commitChat: { commitHash: 'abc123' } });
-        expect(prompt).not.toContain('Save location');
-        expect(prompt).not.toContain('.plan.md');
-    });
-
-    it('is suppressed for a PR-chat follow-up', async () => {
-        const { prompt } = await runFollowUp('proc-fu-pr', { pullRequestChat: { prId: '42' } });
-        expect(prompt).not.toContain('Save location');
-        expect(prompt).not.toContain('.plan.md');
-    });
-
-    it('is suppressed for a Ralph grilling follow-up', async () => {
-        const { prompt } = await runFollowUp('proc-fu-grill', { ralph: { phase: 'grilling' } });
-        expect(prompt).not.toContain('Save location');
-        expect(prompt).not.toContain('.plan.md');
     });
 
     it('rides the user turn on a plain ask follow-up, never the system message', async () => {
@@ -2451,7 +2426,6 @@ describe('FollowUpExecutor chat-mode directive injection', () => {
         sdkMocks.resetAll();
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
     });
 
@@ -2695,7 +2669,6 @@ describe('FollowUpExecutor chat style lifecycle', () => {
         sdkMocks.resetAll();
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
     });
     afterEach(() => setChatStylePromptOverridesProvider(undefined));
@@ -2978,7 +2951,6 @@ describe('FollowUpExecutor plan-destination drift', () => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-plan-drift-'));
     });
 

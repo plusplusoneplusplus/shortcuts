@@ -14,6 +14,7 @@ import {
 import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { reportOpenRepo } from '../git/repo-git-status';
 import type { TokenUsage as ForgeTokenUsage } from '../../agents';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
@@ -26,14 +27,20 @@ import type { ProjectPauseOps } from '../workspaces/project-pause';
 import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';
 import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
 import { toTokenUsageMessage } from './server-service';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
-import { EnvironmentStore } from '../environments/environment-store';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
-import { DiscoverReposError, discoverRepos, hasGitDirectory, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
+import { DiscoverReposError, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
+import { discoverRepos, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
-import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/project-order-store';
-import { getRepoGroupAccess, withRepoGroupMutation, type RepoGroupWriterConflict } from '../workspaces/repo-group-exclusive-writer';
+import {
+    getRepoGroupAccess,
+    readSavedProjectOrder,
+    withRepoGroupMutation,
+    writeSavedProjectOrder,
+    type RepoGroupWriterConflict,
+} from '@plusplusoneplusplus/coc-native';
 import { APIError } from '../errors';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import {
@@ -346,8 +353,10 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
     /** Save the full order after `change` rewrote it, and tell dashboards. */
     async function saveOrder(change: (current: string[]) => string[]): Promise<void> {
-        const current = orderEntries((await store.getWorkspaces()).map(w => w.id)).map(e => e.id);
-        writeSavedProjectOrder(dataDir, change(current));
+        await withRepoGroupMutation(dataDir, async () => {
+            const current = orderEntries((await store.getWorkspaces()).map(w => w.id)).map(e => e.id);
+            writeSavedProjectOrder(dataDir, change(current));
+        });
         deps.onProjectsReordered?.();
     }
 
@@ -438,6 +447,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (has('run_server_id') && !isRunServer(input.runServerId)) {
                 throw new ConnectError(`unknown server ${input.runServerId}`, Code.InvalidArgument);
             }
+            if (has('sort_order') && input.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
             const models = has('project_chat_model') || has('thread_model')
                 ? {
                     ...(has('project_chat_model') ? { orchestrator: fromModelChoice(input.projectChatModel) } : {}),
@@ -496,10 +506,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             }
             // A pin or unpin lands the project on top of its new section.
             if (has('pinned') && input.pinned !== wasPinned) {await saveOrder(current => moveProjectToFront(current, input.id));}
-            if (has('sort_order')) {
-                if (input.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
-                await saveOrder(current => moveProjectToPlace(current, input.id, input.sortOrder));
-            }
+            if (has('sort_order')) {await saveOrder(current => moveProjectToPlace(current, input.id, input.sortOrder));}
             deps.onProjectChanged?.(input.id, 'updated');
             return { project: await load(input.id) };
         },
@@ -672,7 +679,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (repoId && !(await store.getWorkspaces()).some(w => w.id === repoId)) {
                 throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);
             }
-            return { activeRepoIds: tracker.reportActiveWorkspace({ clientId, workspaceId: repoId || null }).activeWorkspaceIds };
+            return { activeRepoIds: await reportOpenRepo(tracker, clientId, repoId) };
         },
 
         async deleteProject(req) {

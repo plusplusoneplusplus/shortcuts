@@ -1,6 +1,7 @@
 /** PadSetLine — compact one-line rendering for Chat Pad `pad_set` tool calls. */
 import { normalizeToolName } from './toolNormalization';
 import { isRecord } from '../../../../utils/typeGuards';
+import { tr } from '../../../../../i18n';
 
 export interface PadSetToolLike {
     id: string;
@@ -60,23 +61,23 @@ function summarizeCall(tool: PadSetToolLike): PadSetCallSummary {
 /** Builds the visible text and tooltip for one or more consecutive pad_set calls. */
 export function getPadSetLineText(tools: readonly PadSetToolLike[]): { text: string; title: string } {
     const calls = tools.map(summarizeCall);
-    const keys = calls.map(c => c.key || '(no key)');
+    const keys = calls.map(c => c.key || tr('chat.noKey'));
     const title = keys.join(', ');
     if (calls.length === 1) {
         const [call] = calls;
-        const label = call.key || '(no key)';
+        const label = call.key || tr('chat.noKey');
         switch (call.outcome) {
-            case 'removed': return { text: `📌 Removed from pad: ${label}`, title };
-            case 'failed': return { text: `📌 Pad update failed: ${label}`, title: call.error || title };
-            case 'running': return { text: `📌 Saving to pad: ${label}…`, title };
-            default: return { text: `📌 Saved to pad: ${label}`, title };
+            case 'removed': return { text: tr('chat.removedFromPadLabel', { label }), title };
+            case 'failed': return { text: tr('chat.padUpdateFailedLabel', { label }), title: call.error || title };
+            case 'running': return { text: tr('chat.savingToPadLabel', { label }), title };
+            default: return { text: tr('chat.savedToPadLabel', { label }), title };
         }
     }
     const n = calls.length;
     const failed = calls.filter(c => c.outcome === 'failed').length;
     const running = calls.some(c => c.outcome === 'running');
-    let text = running ? `📌 Saving ${n} items to pad…` : `📌 Saved ${n} items to pad`;
-    if (failed > 0) text += ` (${failed} failed)`;
+    let text = running ? tr('chat.savingNItemsToPad', { n }) : tr('chat.savedNItemsToPad', { n });
+    if (failed > 0) text += ` ${tr('chat.failedFailed', { failed })}`;
     return { text, title };
 }
 

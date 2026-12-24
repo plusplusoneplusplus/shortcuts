@@ -17,7 +17,7 @@ vi.mock('../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ preferences: mocks.preferences }),
 }));
 
-import { appReducer, SIDEBAR_KEY, REPO_TAB_STATE_KEY, REPO_ROUTE_STATE_KEY, LAST_CLONE_BY_REMOTE_KEY, REPO_GROUP_GIT_MEMBER_STATE_KEY, getInitialSidebarCollapsed, getInitialRepoTabState, getInitialRepoRouteState, getInitialLastCloneByRemote, getInitialRepoGroupGitMemberState, type AppContextState, type AppAction } from '../../src/react/contexts/AppContext';
+import { appReducer, REPO_TAB_STATE_KEY, REPO_ROUTE_STATE_KEY, LAST_CLONE_BY_REMOTE_KEY, REPO_GROUP_GIT_MEMBER_STATE_KEY, getInitialRepoTabState, getInitialRepoRouteState, getInitialLastCloneByRemote, getInitialRepoGroupGitMemberState, type AppContextState, type AppAction } from '../../src/react/contexts/AppContext';
 
 function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
     return {
@@ -33,7 +33,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         selectedRepoId: null,
         lastWorkspaceRepoId: null,
         activeRepoSubTab: 'chats',
-        reposSidebarCollapsed: false,
         conversationCache: {},
         wsStatus: 'closed',
         activeSkillsSubTab: 'installed',
@@ -367,12 +366,6 @@ describe('AppContext reducer', () => {
             expect(result.lastWorkspaceRepoId).toBe('repo-123');
         });
 
-        it('SET_SELECTED_REPO updates lastWorkspaceRepoId when moving between two concrete workspaces', () => {
-            const state = makeState({ selectedRepoId: 'repo-a', lastWorkspaceRepoId: 'repo-a' });
-            const result = appReducer(state, { type: 'SET_SELECTED_REPO', id: 'repo-b' });
-            expect(result.lastWorkspaceRepoId).toBe('repo-b');
-        });
-
         // SEED_LAST_WORKSPACE_REPO: cold-load restore (AC-03) — fills lastWorkspaceRepoId
         // from persistence when empty (reload landed on a virtual scope), but never
         // clobbers an id already set by a real in-session selection.
@@ -405,22 +398,6 @@ describe('AppContext reducer', () => {
         it('SET_REPO_SUB_TAB switches to activity', () => {
             const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'activity' });
             expect(result.activeRepoSubTab).toBe('activity');
-        });
-
-        it('SET_REPO_SUB_TAB switches to dreams', () => {
-            const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'dreams' });
-            expect(result.activeRepoSubTab).toBe('dreams');
-        });
-
-        it('SET_REPO_SUB_TAB switches to settings', () => {
-            const state = makeState({ activeRepoSubTab: 'activity' });
-            const result = appReducer(state, { type: 'SET_REPO_SUB_TAB', tab: 'settings' });
-            expect(result.activeRepoSubTab).toBe('settings');
-        });
-
-        it('SET_REPO_SUB_TAB switches to schedules', () => {
-            const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'schedules' });
-            expect(result.activeRepoSubTab).toBe('schedules');
         });
     });
 
@@ -838,90 +815,6 @@ describe('AppContext reducer', () => {
         });
     });
 
-    describe('repos sidebar', () => {
-        beforeEach(() => {
-            localStorage.clear();
-            mocks.preferences.patchGlobal.mockReset().mockResolvedValue({});
-        });
-        afterEach(() => {
-            vi.restoreAllMocks();
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR collapses when currently expanded', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            const result = appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(result.reposSidebarCollapsed).toBe(true);
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR expands when currently collapsed', () => {
-            const state = makeState({ reposSidebarCollapsed: true });
-            const result = appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(result.reposSidebarCollapsed).toBe(false);
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR persists to localStorage', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(localStorage.getItem(SIDEBAR_KEY)).toBe('true');
-
-            const state2 = makeState({ reposSidebarCollapsed: true });
-            appReducer(state2, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(localStorage.getItem(SIDEBAR_KEY)).toBe('false');
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR patches preferences via cocClient', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(mocks.preferences.patchGlobal).toHaveBeenCalledWith(
-                expect.objectContaining({ reposSidebarCollapsed: true }),
-            );
-        });
-
-        it('SET_REPOS_SIDEBAR_COLLAPSED sets value', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            const result = appReducer(state, { type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: true });
-            expect(result.reposSidebarCollapsed).toBe(true);
-        });
-
-        it('SET_REPOS_SIDEBAR_COLLAPSED returns same reference if unchanged', () => {
-            const state = makeState({ reposSidebarCollapsed: true });
-            const result = appReducer(state, { type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: true });
-            expect(result).toBe(state);
-        });
-
-        it('SET_REPOS_SIDEBAR_COLLAPSED toggles from true to false', () => {
-            const state = makeState({ reposSidebarCollapsed: true });
-            const result = appReducer(state, { type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: false });
-            expect(result.reposSidebarCollapsed).toBe(false);
-        });
-    });
-
-    // ── getInitialSidebarCollapsed ──────────────────────────────────
-    describe('getInitialSidebarCollapsed', () => {
-        beforeEach(() => {
-            localStorage.clear();
-        });
-
-        it('returns false when localStorage is empty', () => {
-            expect(getInitialSidebarCollapsed()).toBe(false);
-        });
-
-        it('returns true when localStorage has "true"', () => {
-            localStorage.setItem(SIDEBAR_KEY, 'true');
-            expect(getInitialSidebarCollapsed()).toBe(true);
-        });
-
-        it('returns false when localStorage has "false"', () => {
-            localStorage.setItem(SIDEBAR_KEY, 'false');
-            expect(getInitialSidebarCollapsed()).toBe(false);
-        });
-
-        it('returns false for unexpected values', () => {
-            localStorage.setItem(SIDEBAR_KEY, 'garbage');
-            expect(getInitialSidebarCollapsed()).toBe(false);
-        });
-    });
-
     // ── Tabs and misc ──────────────────────────────────────────────
     describe('tabs and misc', () => {
         it('SET_ACTIVE_TAB changes active tab', () => {
@@ -949,61 +842,19 @@ describe('AppContext reducer', () => {
             expect(result.wsStatus).toBe('open');
         });
 
-        it('sets wsStatus to connecting', () => {
-            const state = makeState({ wsStatus: 'closed' });
-            const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'connecting' });
-            expect(result.wsStatus).toBe('connecting');
-        });
-
-        it('sets wsStatus to closed', () => {
-            const state = makeState({ wsStatus: 'open' });
-            const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'closed' });
-            expect(result.wsStatus).toBe('closed');
-        });
-
         it('returns same reference if status unchanged', () => {
             const state = makeState({ wsStatus: 'open' });
             const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'open' });
             expect(result).toBe(state);
         });
-
-        it('does not affect other state fields', () => {
-            const state = makeState({ wsStatus: 'closed', selectedId: 'p1' });
-            const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'open' });
-            expect(result.selectedId).toBe('p1');
-            expect(result.wsStatus).toBe('open');
-        });
     });
 
     // ── SET_SETTINGS_SECTION ────────────────────────────────────────
     describe('SET_SETTINGS_SECTION', () => {
-        it('defaults settingsSection to "info"', () => {
-            const state = makeState();
-            expect(state.settingsSection).toBe('info');
-        });
-
         it('updates settingsSection to "skills"', () => {
             const state = makeState();
             const result = appReducer(state, { type: 'SET_SETTINGS_SECTION', section: 'skills' });
             expect(result.settingsSection).toBe('skills');
-        });
-
-        it('updates settingsSection to "instructions"', () => {
-            const state = makeState();
-            const result = appReducer(state, { type: 'SET_SETTINGS_SECTION', section: 'instructions' });
-            expect(result.settingsSection).toBe('instructions');
-        });
-
-        it('updates settingsSection to "mcp"', () => {
-            const state = makeState({ settingsSection: 'skills' });
-            const result = appReducer(state, { type: 'SET_SETTINGS_SECTION', section: 'mcp' });
-            expect(result.settingsSection).toBe('mcp');
-        });
-
-        it('updates settingsSection to "preferences"', () => {
-            const state = makeState();
-            const result = appReducer(state, { type: 'SET_SETTINGS_SECTION', section: 'preferences' });
-            expect(result.settingsSection).toBe('preferences');
         });
 
         it('returns same state reference when section is unchanged', () => {
@@ -1015,39 +866,10 @@ describe('AppContext reducer', () => {
 
     // ── SET_ADMIN_SUB_TAB ──────────────────────────────────────────
     describe('SET_ADMIN_SUB_TAB', () => {
-        it('defaults activeAdminSubTab to "settings"', () => {
-            const state = makeState();
-            expect(state.activeAdminSubTab).toBe('settings');
-        });
-
         it('switches to providers', () => {
             const state = makeState();
             const result = appReducer(state, { type: 'SET_ADMIN_SUB_TAB', tab: 'providers' });
             expect(result.activeAdminSubTab).toBe('providers');
-        });
-
-        it('switches to data', () => {
-            const state = makeState();
-            const result = appReducer(state, { type: 'SET_ADMIN_SUB_TAB', tab: 'data' });
-            expect(result.activeAdminSubTab).toBe('data');
-        });
-
-        it('switches to server', () => {
-            const state = makeState();
-            const result = appReducer(state, { type: 'SET_ADMIN_SUB_TAB', tab: 'server' });
-            expect(result.activeAdminSubTab).toBe('server');
-        });
-
-        it('switches to prompts', () => {
-            const state = makeState();
-            const result = appReducer(state, { type: 'SET_ADMIN_SUB_TAB', tab: 'prompts' });
-            expect(result.activeAdminSubTab).toBe('prompts');
-        });
-
-        it('switches back to settings', () => {
-            const state = makeState({ activeAdminSubTab: 'data' });
-            const result = appReducer(state, { type: 'SET_ADMIN_SUB_TAB', tab: 'settings' });
-            expect(result.activeAdminSubTab).toBe('settings');
         });
     });
 

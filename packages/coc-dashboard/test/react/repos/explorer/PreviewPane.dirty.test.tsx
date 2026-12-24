@@ -75,4 +75,55 @@ describe('PreviewPane — onDirtyChange (AC-03)', () => {
         expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     });
 
+    it('sends the revision read, then the revision returned by the first save', async () => {
+        mockExplorerApi.readBlob.mockResolvedValue({ content: 'one', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+        mockExplorerApi.writeBlob.mockResolvedValueOnce({ revision: 'r2' }).mockResolvedValueOnce({ revision: 'r3' });
+        render(<PreviewPane repoId="ws-1" routingRef="owner" filePath="a.ts" fileName="a.ts" />);
+        const editor = await screen.findByTestId('mock-monaco-textarea');
+        fireEvent.change(editor, { target: { value: 'two' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('mock-monaco-save')); });
+        expect(mockExplorerApi.writeBlob).toHaveBeenLastCalledWith('ws-1', 'a.ts', 'two', 'owner', 'r1');
+        fireEvent.change(editor, { target: { value: 'three' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('mock-monaco-save')); });
+        expect(mockExplorerApi.writeBlob).toHaveBeenLastCalledWith('ws-1', 'a.ts', 'three', 'owner', 'r2');
+        expect(screen.queryByTestId('dirty-indicator')).toBeNull();
+    });
+
+    it('keeps refused edits visible, previews disk without rebasing, and only overwrites on request', async () => {
+        mockExplorerApi.readBlob.mockResolvedValue({ content: 'one', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+        mockExplorerApi.writeBlob.mockRejectedValue(Object.assign(new Error('changed'), { code: 'Aborted', status: 409 }));
+        const onDirtyChange = vi.fn();
+        render(<PreviewPane repoId="ws-1" filePath="a.ts" fileName="a.ts" onDirtyChange={onDirtyChange} />);
+        const editor = await screen.findByTestId('mock-monaco-textarea');
+        fireEvent.change(editor, { target: { value: 'my edits' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('mock-monaco-save')); });
+        expect(editor).toHaveValue('my edits');
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+        expect(screen.getByTestId('file-save-conflict')).toHaveTextContent('changed on disk');
+        mockExplorerApi.readBlob.mockResolvedValue({ content: 'agent edits', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r2' });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See disk version' })); });
+        expect(screen.getByTestId('file-save-disk-version')).toHaveTextContent('agent edits');
+        expect(editor).toHaveValue('my edits');
+        await act(async () => { fireEvent.click(screen.getByTestId('mock-monaco-save')); });
+        expect(mockExplorerApi.writeBlob).toHaveBeenLastCalledWith('ws-1', 'a.ts', 'my edits', undefined, 'r1');
+        mockExplorerApi.writeBlob.mockResolvedValue({ revision: 'r3' });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save over disk version' })); });
+        expect(mockExplorerApi.writeBlob).toHaveBeenLastCalledWith('ws-1', 'a.ts', 'my edits', undefined, '');
+        expect(screen.queryByTestId('file-save-conflict')).toBeNull();
+        expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('reloads a refused save only after the person chooses to discard edits', async () => {
+        mockExplorerApi.readBlob.mockResolvedValue({ content: 'one', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+        mockExplorerApi.writeBlob.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'Aborted' }));
+        render(<PreviewPane repoId="ws-1" filePath="a.ts" fileName="a.ts" />);
+        const editor = await screen.findByTestId('mock-monaco-textarea');
+        fireEvent.change(editor, { target: { value: 'my edits' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('mock-monaco-save')); });
+        mockExplorerApi.readBlob.mockResolvedValue({ content: 'agent edits', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r2' });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reload and discard my edits' })); });
+        expect(editor).toHaveValue('agent edits');
+        expect(screen.queryByTestId('dirty-indicator')).toBeNull();
+        expect(screen.queryByTestId('file-save-conflict')).toBeNull();
+    });
 });

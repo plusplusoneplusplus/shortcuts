@@ -42,13 +42,6 @@ const dreamsConfig = (overrides: Partial<DreamsConfigForm> = {}): DreamsConfigFo
 describe('DreamsView', () => {
     beforeEach(() => { vi.clearAllMocks(); });
 
-    it('renders the Dreams page shell with title and restart-aware badge', () => {
-        render(<DreamsView />);
-        expect(screen.getByTestId('dreams-admin-page')).toBeDefined();
-        expect(screen.getByRole('heading', { level: 2, name: 'Dreams' })).toBeDefined();
-        expect(screen.getByText('Restart-aware')).toBeDefined();
-    });
-
     // ── AC-03: global dreams.enabled toggle lives in the tab ──
     it('renders the dreams.enabled toggle reflecting the passed config', () => {
         const { rerender } = render(<DreamsView config={dreamsConfig({ enabled: false })} />);

@@ -12,9 +12,17 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { AccountNotSignedInError } from '../accounts/accounts-service';
 import {
-    addProjectRepos, getProjectRepoClones, listProjectContext, removeProjectContextItem, setProjectContextPins, updateProjectContextItem,
-    type ProjectCheckoutState, type ProjectContextItem, type ProjectContextKind,
-} from '../workspaces/project-context';
+    addProjectRepos,
+    GitHubRateLimitError,
+    listProjectContext,
+    removeProjectContextItem,
+    setProjectContextPins,
+    updateProjectContextItem,
+    type ProjectCheckoutState,
+    type ProjectContextItem,
+    type ProjectContextKind,
+} from '@plusplusoneplusplus/coc-native';
+import { getProjectRepoClones } from '../workspaces/project-repo-clones';
 import {
     RemoteRepoListingError, listAdoOrganizations, listAdoProjects, listGitHubRepos, pageAdoRepos,
     type RemoteRepoListingDeps, type RemoteRepoSummary,
@@ -64,6 +72,7 @@ export function toContextItem(item: ProjectContextItem): ContextItem {
 
 function rethrow(err: unknown): never {
     if (err instanceof ConnectError) throw err;
+    if (err instanceof GitHubRateLimitError) throw new ConnectError(err.message, Code.ResourceExhausted);
     if (err instanceof RepoGroupValidationError) throw new ConnectError(err.message, Code.InvalidArgument);
     if (err instanceof AccountNotSignedInError) throw new ConnectError(err.message, Code.FailedPrecondition);
     if (err instanceof RemoteRepoListingError) {
@@ -174,7 +183,7 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
                     if (!found) return found;
                 }
                 if (paths.includes('pinned_files')) {
-                    return setProjectContextPins(dataDir, store, req.projectId, itemId, () => item.pinnedFiles);
+                    return setProjectContextPins(dataDir, store, req.projectId, itemId, item.pinnedFiles);
                 }
                 return true;
             });

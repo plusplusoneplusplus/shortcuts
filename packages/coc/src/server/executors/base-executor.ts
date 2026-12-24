@@ -18,7 +18,7 @@ import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineIt
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '../../agents';
 import type { MidTurnTokenUsage } from '../../agents';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus } from '@plusplusoneplusplus/coc-native';
+import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { mergeConsecutiveContentItems, getProcessInfo, USER_STOP_INTERRUPTION_REASON, type LiveStreamingTurn } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
@@ -282,7 +282,7 @@ export abstract class BaseExecutor {
                     ...(proc.metadata ?? {}),
                     systemPrompt: content,
                 };
-                await this.store.updateProcess(processId, { metadata });
+                await this.store.updateProcess(processId, { metadata }, proc.metadata);
             } catch (err) {
                 getLogger().debug(
                     LogCategory.AI,
@@ -349,7 +349,7 @@ export abstract class BaseExecutor {
             if (!proc) return;
             const text = intent ?? currentChecklistStep([
                 ...(await this.readTurnsForChecklist(processId)),
-                { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
+                { role: 'assistant', timeline: this.store.getLiveStreamingTurn?.(processId)?.timeline ?? this.getTimelineBuffer(processId) ?? [] },
             ] as Parameters<typeof currentChecklistStep>[0]);
             const current = (proc.metadata as { liveStatus?: { text?: string; source?: string } } | undefined)?.liveStatus;
             if (!text || (text === current?.text && !current?.source)) return;
@@ -359,7 +359,7 @@ export abstract class BaseExecutor {
                 ...(proc.metadata ?? {}),
                 liveStatus: { text: text.slice(0, 200), at: new Date().toISOString() },
             };
-            await this.store.updateProcess(processId, { metadata });
+            await this.store.updateProcess(processId, { metadata }, proc.metadata);
         }, 'live status');
     }
 
@@ -390,7 +390,7 @@ export abstract class BaseExecutor {
                 ...(proc.metadata ?? {}),
                 liveStatus: { text: latest.slice(0, 200), at: new Date().toISOString(), source: 'activity' },
             };
-            await this.store.updateProcess(processId, { metadata });
+            await this.store.updateProcess(processId, { metadata }, proc.metadata);
         }, 'tool activity status');
     }
 
@@ -410,7 +410,7 @@ export abstract class BaseExecutor {
             if (!proc) return;
             const { liveStatus, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
             if (liveStatus === undefined) return;
-            await this.store.updateProcess(processId, { metadata: { ...rest, type: proc.metadata?.type ?? 'chat' } });
+            await this.store.updateProcess(processId, { metadata: { ...rest, type: proc.metadata?.type ?? 'chat' } }, proc.metadata);
         }, 'live status');
     }
 
@@ -749,7 +749,28 @@ export abstract class BaseExecutor {
                         && !buffer.some(item => item.toolCall?.id === tc.id && item.toolCall.status !== 'running'))?.id ?? parentId;
                 parentIds.set(parentId, resolved);
             }
-            handler({ ...event, parentToolCallId: resolved });
+            const nested = { ...event, parentToolCallId: resolved };
+            handler(nested);
+            // A turn coc-server writes takes the row there; the event above is not its own.
+            this.store.noteNestedToolEvent?.(processId, nested);
+        };
+    }
+
+    /**
+     * Where a turn's tools note what they did on its timeline: this process's,
+     * or `coc-server`'s for a turn that runs there.
+     */
+    protected timelineNotes(processId: string, elsewhere: boolean | undefined): {
+        onLlmToolApprovalDecision: (record: LlmToolApprovalRecord) => void;
+        onNestedToolEvent: (event: ToolEvent) => void;
+    } {
+        if (elsewhere) {
+            const { approval, nested } = turnWrites().noteOn(processId);
+            return { onLlmToolApprovalDecision: approval, onNestedToolEvent: nested };
+        }
+        return {
+            onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
+            onNestedToolEvent: this.buildNestedToolEventHandler(processId),
         };
     }
 
@@ -778,6 +799,8 @@ export abstract class BaseExecutor {
         if (!toolCallId) { return; }
         if (target) { target.approvalOutcome = record.outcome; }
         this.getOrCreateStreamingState(processId).toolApprovalOutcomes.set(toolCallId, record.outcome);
+        // A turn coc-server writes keeps its live rows there.
+        this.store.noteToolApproval?.(processId, { toolName: record.toolName, toolCallId, outcome: record.outcome });
     }
 
     /**
@@ -892,7 +915,7 @@ export abstract class BaseExecutor {
                 type: proc.metadata?.type ?? 'chat',
                 ...(text !== undefined ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
             };
-            await this.store.updateProcess(processId, { metadata });
+            await this.store.updateProcess(processId, { metadata }, proc.metadata);
         }, 'residual-tasks status');
     }
 

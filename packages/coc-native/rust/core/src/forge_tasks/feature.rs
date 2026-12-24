@@ -1,20 +1,25 @@
-//! The file reads behind forge's `gatherFeatureContext`: `related.yaml`,
+//! What a feature folder offers a from-feature prompt (was forge's
+//! `gatherFeatureContext`): the description and files of `related.yaml`,
 //! `plan.md`, `spec.md` and the first `*.plan.md` / `*.spec.md` in `readdir`
-//! order. The caller parses the YAML.
+//! order.
 
 use std::fs;
 use std::io;
 
 use coc_base::workspace::node_path_join;
 
+use crate::js_yaml_load::{load, Mapping, Value};
+
 /// What a feature folder holds for a from-feature prompt.
 #[cfg_attr(feature = "napi", napi_derive::napi(object))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FeatureFolderFiles {
-    /// `related.yaml` text, when the file exists and reads.
-    pub related_yaml: Option<String>,
-    /// Why an existing `related.yaml` did not read (the old code logged it
-    /// and went on without related items).
+    /// `description` of `related.yaml`.
+    pub description: Option<String>,
+    /// The paths of the files `related.yaml` lists.
+    pub related_files: Option<Vec<String>>,
+    /// Why an existing `related.yaml` was left out: it did not read, or it is
+    /// not YAML.
     pub related_error: Option<String>,
     pub plan_content: Option<String>,
     pub spec_content: Option<String>,
@@ -83,6 +88,36 @@ fn is_unset(text: &Option<String>) -> bool {
     text.as_deref().is_none_or(str::is_empty)
 }
 
+fn text_of(item: &Mapping, key: &str) -> Option<String> {
+    match item.get(key) {
+        Some(Value::Str(text)) => Some(String::from_utf16_lossy(text)),
+        _ => None,
+    }
+}
+
+/// Takes over what `related.yaml` says; a scalar or an empty file says nothing.
+fn add_related(files: &mut FeatureFolderFiles, yaml: &str) -> Result<(), String> {
+    let Some(document) = load(yaml).map_err(|error| error.to_string())? else { return Ok(()) };
+    let root = match &document.root {
+        Value::Map(root) => &document.mappings[*root],
+        Value::Seq(_) => &Mapping::default(),
+        _ => return Ok(()),
+    };
+    let items = match root.get("items") {
+        Some(Value::Seq(items)) => document.sequences[*items].as_slice(),
+        _ => &[],
+    };
+    let paths = items.iter().filter_map(|item| {
+        let Value::Map(item) = item else { return None };
+        let item = &document.mappings[*item];
+        let is_file = text_of(item, "type").as_deref() == Some("file");
+        text_of(item, "path").filter(|path| is_file && !path.is_empty())
+    });
+    files.related_files = Some(paths.collect());
+    files.description = text_of(root, "description");
+    Ok(())
+}
+
 /// Reads in the old order; a plan or spec that exists but does not read fails
 /// the whole call, as the old `await readFile` did.
 pub fn read_feature_folder(folder: &str) -> Result<FeatureFolderFiles, FeatureReadError> {
@@ -90,10 +125,8 @@ pub fn read_feature_folder(folder: &str) -> Result<FeatureFolderFiles, FeatureRe
 
     let related = join(folder, "related.yaml");
     if exists(&related) {
-        match read_text(&related) {
-            Ok(text) => files.related_yaml = Some(text),
-            Err(error) => files.related_error = Some(error.message),
-        }
+        let text = read_text(&related).map_err(|error| error.message);
+        files.related_error = text.and_then(|text| add_related(&mut files, &text)).err();
     }
 
     let plan = join(folder, "plan.md");

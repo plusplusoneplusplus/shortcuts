@@ -1,5 +1,6 @@
 /** Link chips — pure model. */
 import { THREAD_STAGE_LABELS, threadStage, type ThreadResolution, type ThreadStage } from '../../features/projects-shell/projectsModel';
+import { tr } from '../../../i18n';
 
 // ── Chat links ───────────────────────────────────────────────────────────────
 
@@ -192,8 +193,8 @@ export function prChipState(status: string | undefined): PrChipState | null {
 }
 
 export const PR_CHIP_STATE_LABELS: Record<PrChipState, string> = {
-    open: 'Open',
-    draft: 'Draft',
-    merged: 'Merged',
-    closed: 'Closed',
+    open: tr('common.open'),
+    draft: tr('shared.draft'),
+    merged: tr('shared.merged'),
+    closed: tr('shared.closed'),
 };

@@ -6,15 +6,12 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     CreatePullRequestError,
-    branchBaseName,
     createPullRequest,
     defaultPullRequestsApi,
-    detectPullRequestProvider,
-    isAuthRefusal,
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/coc-native';
-import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
+import { AutoMergeRefusedError, GitHubRateLimitError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 
 type FakeApi = {
     listPullRequests: ReturnType<typeof vi.fn>;
@@ -41,77 +38,6 @@ const refused = (message: string, reason: string, transient: boolean) =>
 
 const GH_URL = 'https://github.com/example/repo.git';
 const ADO_URL = 'https://dev.azure.com/org/proj/_git/repo';
-
-describe('detectPullRequestProvider', () => {
-    it('maps GitHub remotes (https and ssh) to github', () => {
-        expect(detectPullRequestProvider('https://github.com/o/r.git')).toBe('github');
-        expect(detectPullRequestProvider('git@github.com:o/r.git')).toBe('github');
-        expect(detectPullRequestProvider('https://ghe.example.com/o/r')).toBe('github');
-    });
-
-    it('maps dev.azure.com remotes to ado', () => {
-        expect(detectPullRequestProvider('https://dev.azure.com/org/proj/_git/repo')).toBe('ado');
-        expect(detectPullRequestProvider('https://org@dev.azure.com/org/proj/_git/repo')).toBe('ado');
-        expect(detectPullRequestProvider('git@ssh.dev.azure.com:v3/org/proj/repo')).toBe('ado');
-    });
-
-    it('maps visualstudio.com remotes to ado', () => {
-        expect(detectPullRequestProvider('https://org.visualstudio.com/proj/_git/repo')).toBe('ado');
-        expect(detectPullRequestProvider('org@vs-ssh.visualstudio.com:v3/org/proj/repo')).toBe('ado');
-    });
-
-    it('rejects unrecognized remotes with a clear error', () => {
-        for (const url of ['', '/srv/git/repo.git', 'C:\\repos\\thing', 'not a url']) {
-            expect(() => detectPullRequestProvider(url)).toThrow(CreatePullRequestError);
-            try {
-                detectPullRequestProvider(url);
-            } catch (err) {
-                expect((err as CreatePullRequestError).code).toBe('unknown-remote');
-            }
-        }
-    });
-});
-
-describe('isAuthRefusal', () => {
-    it.each([
-        'remote: Permission to o/r.git denied to me.',
-        'The requested URL returned error: 403',
-        'fatal: Authentication failed for https://dev.azure.com/o/p/_git/r',
-        'fatal: could not read Username for https://github.com: terminal prompts disabled',
-        'Bad credentials',
-        'HTTP 401 Unauthorized',
-        'TF401027: You need the Git GenericContribute permission',
-    ])('treats %j as a credential refusal', text => {
-        expect(isAuthRefusal(new Error(text))).toBe(true);
-    });
-    it('reads the status of provider API errors', () => {
-        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
-        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
-    });
-    it('leaves rate limits out, so they stay ordinary failures', () => {
-        expect(isAuthRefusal(Object.assign(new Error('API rate limit exceeded for user'), { status: 403 }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('You have exceeded a secondary rate limit'), { status: 403 }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, errorKind: 'rate-limited' }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, kind: 'rate-limited' }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, headers: { 'retry-after': '30' } }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, errorKind: 'forbidden' }))).toBe(true);
-    });
-    it.each([
-        'git push -u origin pr/403-fix failed: denied',
-        '422 Validation Failed',
-        '! [rejected] feature/x -> feature/x (non-fast-forward)',
-    ])('does not treat %j as a credential refusal', text => {
-        expect(isAuthRefusal(new Error(text))).toBe(false);
-    });
-});
-
-describe('branchBaseName', () => {
-    it('derives pr/<short-sha>-<slug> branch names', () => {
-        expect(branchBaseName('abc1234', 'Fix: the Thing!')).toBe('pr/abc1234-fix-the-thing');
-        expect(branchBaseName('abc1234', '!!!')).toBe('pr/abc1234');
-    });
-});
 
 describe('createPullRequest (typed git operations)', () => {
     let tempDir: string;
@@ -151,6 +77,7 @@ describe('createPullRequest (typed git operations)', () => {
             url: 'https://github.com/example/repo/pull/42', id: 42, provider: 'github', branch: 'feature/x',
             base: 'main', existing: false, autoMerge: { requested: false, enabled: false },
         });
+
         expect(git.pushBranch).toHaveBeenCalledWith('/repo', 'feature/x');
         expect(apiFor).toHaveBeenCalledWith(GH_URL);
         expect(api.listPullRequests).toHaveBeenCalledWith('', expect.objectContaining({ status: 'open', sourceBranch: 'feature/x', targetBranch: 'main' }));
@@ -158,6 +85,22 @@ describe('createPullRequest (typed git operations)', () => {
             title: 'My PR', description: 'Body', sourceBranch: 'feature/x', targetBranch: 'main', isDraft: false,
         });
         expect(api.setAutoMerge).not.toHaveBeenCalled();
+    });
+
+    it('reports the GitHub request limit without calling it an authorization error', async () => {
+        const error = new GitHubRateLimitError(Date.parse('2030-01-01T00:00:00Z'));
+        api.listPullRequests.mockRejectedValue(error);
+        await expect(submit()).rejects.toMatchObject({ code: 'resource_exhausted', message: error.message });
+        expect(api.createPullRequest).not.toHaveBeenCalled();
+    });
+
+    it('reports a GitHub rate-limited push without raw diagnostics', async () => {
+        git.pushBranch.mockRejectedValue(new Error('The requested URL returned error: 429'));
+        await expect(submit()).rejects.toMatchObject({
+            code: 'resource_exhausted',
+            message: "GitHub's request limit for this account is used up. Try again later.",
+        });
+        expect(api.createPullRequest).not.toHaveBeenCalled();
     });
     it('opens a commits-mode PR without a worktree when Git can pick in memory', async () => {
         git.pickCommitsInMemory.mockResolvedValue({ kind: 'picked', tip: 'feed123' });

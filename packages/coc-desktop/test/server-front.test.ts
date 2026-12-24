@@ -6,14 +6,19 @@
  */
 
 import { EventEmitter } from 'events';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PassThrough } from 'stream';
 import type { ChildProcess } from 'child_process';
 import { describe, it, expect, vi } from 'vitest';
 import { attachOrStart, DEFAULT_HOST } from '../src/server-controller';
 import { shutdownServer } from '../src/lifecycle';
 import {
+    DATABASE_MOVE_LIMIT_MS,
     frontArgs,
+    frontStopError,
     listenAddress,
+    oldServerEnv,
     readControlLines,
     RUST_FRONT_ENV,
     rustFrontBinary,
@@ -48,7 +53,15 @@ describe('rustFrontBinary', () => {
         expect(rustFrontBinary({}, () => '/app/coc-server')).toBe('/app/coc-server');
         expect(rustFrontBinary({ [RUST_FRONT_ENV]: '1' }, () => '/app/coc-server')).toBe('/app/coc-server');
         expect(rustFrontBinary({ [RUST_FRONT_ENV]: '0' }, () => '/app/coc-server')).toBeUndefined();
-        expect(rustFrontBinary({}, () => undefined)).toBeUndefined();
+    });
+
+    it('fails, and says what to do, when coc-server is not bundled, instead of forking the server', () => {
+        expect(() => rustFrontBinary({}, () => undefined)).toThrow(/^coc-server can't start: it is not in this app\. Reinstall CoC, or set COC_DESKTOP_RUST_FRONT=0/);
+    });
+
+    it('fails with the kill switch when a store or service is set to the server', () => {
+        const env = { [RUST_FRONT_ENV]: '0', COC_STORE_OWNER_COMMENTS: 'server', COC_STORE_OWNER_SQLITE: 'node' };
+        expect(() => rustFrontBinary(env, () => '/app/coc-server')).toThrow(/COC_STORE_OWNER_COMMENTS need coc-server, but COC_DESKTOP_RUST_FRONT is 0/);
     });
 
     it('does not look for the binary when switched off', () => {
@@ -57,6 +70,7 @@ describe('rustFrontBinary', () => {
         expect(find).not.toHaveBeenCalled();
     });
 });
+
 
 describe('frontArgs', () => {
     it('binds host:port, runs the entry with the node binary, and forwards stdin', () => {
@@ -193,21 +207,66 @@ describe('attachOrStart through the front', () => {
         expect(sink).toHaveBeenCalledWith('[coc-server] ready\n');
     });
 
-    for (const [name, fail] of [
-        ['exits before the server is ready', (f: FakeFront) => f.emit('exit', 1, null)],
-        ['fails to spawn', (f: FakeFront) => f.emit('error', new Error('spawn EACCES'))],
+    it('says that the chats are being moved, and why coc-server stopped', async () => {
+        const front = new FakeFront({ piped: true });
+        const onDatabaseMove = vi.fn();
+        const started = attachOrStart({
+            frontBinary: '/app/coc-server',
+            onDatabaseMove,
+            deps: {
+                probeHealth: async () => false,
+                findFreePort: async () => 4000,
+                spawnFront: () => asChild(front),
+                probeIntervalMs: 1,
+            },
+        });
+        const failed = expect(started).rejects.toThrow(/^your chat database could not move$/);
+        await vi.waitFor(() => expect(front.stderr!.listenerCount('data')).toBeGreaterThan(0));
+        front.stderr!.emit('data', '[coc-server] moving the chat database: backing up 2.7 GB\n[coc-server] moving the chat ');
+        front.stderr!.emit('data', 'database: checking the backup\n');
+        expect(onDatabaseMove).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(front.listenerCount('exit')).toBeGreaterThan(0));
+        front.emit('exit', 78, null);
+        // The last output can come after the exit.
+        front.stderr!.emit('data', "[coc-server] CoC can't start: your chat database could not move\r\n");
+        front.stderr!.emit('end');
+        await failed;
+    });
+
+    it('offers the old server only where it can still open the chats', () => {
+        const hint = 'To open CoC with the old server, start it with COC_STORE_OWNER_SQLITE=node.';
+        expect(frontStopError(`the disk is full. Your chats are unchanged. ${hint}`))
+            .toMatchObject({ name: 'ChatDatabaseError', message: 'the disk is full. Your chats are unchanged.' });
+        expect(frontStopError('This CoC database uses schema v12')).toMatchObject({ name: 'Error' });
+        // The words are coc-server's.
+        const source = path.join(__dirname, '../../coc-native/rust/server/src/chat_database/taking_over.rs');
+        expect(fs.readFileSync(source, 'utf8')).toContain(hint);
+    });
+
+    it('starts the old server with every part back on Node', async () => {
+        const env = oldServerEnv({ PATH: '/bin', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_ACP: 'server' });
+        expect(env).toEqual({
+            COC_STORE_OWNER_QUEUE: 'node', COC_SERVICE_OWNER_CHAT_SERVICE: 'node', COC_TURN_OWNER_ACP: 'node', COC_STORE_OWNER_SQLITE: 'node',
+        });
+        const spawnFront = vi.fn(() => asChild(new FakeFront()));
+        let calls = 0;
+        await attachOrStart({
+            frontBinary: '/app/coc-server',
+            env,
+            deps: { probeHealth: async () => calls++ > 0, findFreePort: async () => 4000, spawnFront, probeIntervalMs: 1 },
+        });
+        expect(spawnFront).toHaveBeenCalledWith('/app/coc-server', expect.anything(), expect.objectContaining(env));
+    });
+
+    for (const [name, fail, reason] of [
+        ['exits before the server is ready', (f: FakeFront) => f.emit('exit', 1, null), /it exited before the server was ready \(code=1/],
+        ['fails to spawn', (f: FakeFront) => f.emit('error', new Error('spawn EACCES')), /it could not be started \(spawn EACCES\)/],
     ] as const) {
-        it(`forks the server directly when coc-server ${name}`, async () => {
+        it(`fails with a clear error, and never forks the server, when coc-server ${name}`, async () => {
             const front = new FakeFront();
-            const fallback = vi.fn();
-            const forked = new EventEmitter();
-            const fork = vi.fn(() => {
-                setImmediate(() => forked.emit('message', { type: 'listening', port: 4000 }));
-                return asChild(forked);
-            });
-            const handle = await attachOrStart({
+            const fork = vi.fn();
+            const started = attachOrStart({
                 frontBinary: '/app/coc-server',
-                onFrontFallback: fallback,
                 deps: {
                     probeHealth: async () => false,
                     findFreePort: async () => 4000,
@@ -216,21 +275,17 @@ describe('attachOrStart through the front', () => {
                     probeIntervalMs: 1,
                 },
             });
-            expect(fallback).toHaveBeenCalledWith(expect.objectContaining({ name: 'FrontStartError' }));
+            await expect(started).rejects.toThrow(reason);
+            await expect(started).rejects.toThrow(/^coc-server can't start: .*Reinstall CoC/);
+            await expect(started).rejects.toMatchObject({ name: 'FrontStartError' });
             expect(front.killed).toBe(true);
-            expect(fork).toHaveBeenCalledTimes(1);
-            expect(handle.child).toBe(forked);
-            expect(handle.requestShutdown).toBeUndefined();
+            expect(fork).not.toHaveBeenCalled();
         });
     }
 
-    it('forks directly when spawning coc-server throws', async () => {
-        const forked = new EventEmitter();
-        const fork = vi.fn(() => {
-            setImmediate(() => forked.emit('message', { type: 'listening', port: 4000 }));
-            return asChild(forked);
-        });
-        const handle = await attachOrStart({
+    it('fails, and never forks the server, when spawning coc-server throws', async () => {
+        const fork = vi.fn();
+        await expect(attachOrStart({
             frontBinary: '/app/coc-server',
             deps: {
                 probeHealth: async () => false,
@@ -238,14 +293,15 @@ describe('attachOrStart through the front', () => {
                 spawnFront: () => { throw new Error('EINVAL'); },
                 fork,
             },
-        });
-        expect(handle.child).toBe(forked);
+        })).rejects.toThrow(/coc-server can't start: it could not be started \(EINVAL\)/);
+        expect(fork).not.toHaveBeenCalled();
     });
 
     it('rejects on a readiness timeout and stops coc-server, without a second start', async () => {
         const front = new FakeFront();
         const fork = vi.fn();
-        await expect(attachOrStart({
+        vi.useFakeTimers();
+        const started = expect(attachOrStart({
             frontBinary: '/app/coc-server',
             startTimeoutMs: 50,
             deps: {
@@ -253,9 +309,15 @@ describe('attachOrStart through the front', () => {
                 findFreePort: async () => 4000,
                 spawnFront: () => asChild(front),
                 fork,
-                probeIntervalMs: 1,
+                probeIntervalMs: 10_000,
             },
-        })).rejects.toThrow(/Timed out after 50ms/);
+        })).rejects.toThrow(/Timed out after/);
+        // Long enough for coc-server to move a large chat database.
+        await vi.advanceTimersByTimeAsync(DATABASE_MOVE_LIMIT_MS);
+        expect(front.killed).toBe(false);
+        await vi.advanceTimersByTimeAsync(50);
+        await started;
+        vi.useRealTimers();
         expect(front.killed).toBe(true);
         expect(fork).not.toHaveBeenCalled();
     });

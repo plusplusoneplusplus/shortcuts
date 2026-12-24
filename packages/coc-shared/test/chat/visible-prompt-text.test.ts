@@ -103,4 +103,12 @@ describe('attached file blocks', () => {
         expect(stripAttachedFileBlocks('Hi\n\n<attached_file name="lo')).toBe('Hi');
         expect(stripAttachedFileBlocks('I typed <attached_file name="x"> myself')).toBe('I typed <attached_file name="x"> myself');
     });
+
+    it('does not swallow typed text between a typed block and trailing files', () => {
+        const typed = block('name="x.txt" size="2"', 'hi');
+        const ownText = 'MY OWN WORDS';
+        const message = `${typed}\n${ownText}\n\n${block('name="one.txt" size="1"', '1')}\n\n${block('name="two.txt" size="1"', '2')}`;
+        expect(stripAttachedFileBlocks(message)).toBe(`${typed}\n${ownText}`);
+        expect(attachedFileBlocks(message).map(file => file.name)).toEqual(['one.txt', 'two.txt']);
+    });
 });

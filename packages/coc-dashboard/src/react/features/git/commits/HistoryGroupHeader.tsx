@@ -5,6 +5,7 @@ import { formatRelativeTime } from '../../../utils/format';
 import type { HistoryGroup } from '../history-grouping';
 import type { ProcessHistoryItem } from '../../../types/dashboard';
 import { normalizeChatMode } from '../../../repos/modeConfig';
+import { tr } from '../../../../i18n';
 
 /** Group-level mode pill key. `'mixed'` is used when children disagree. */
 export type GroupAggregateMode = 'ask' | 'auto' | 'script' | 'mixed';
@@ -20,7 +21,6 @@ interface HistoryGroupHeaderProps {
     onClick?: (e: React.MouseEvent) => void;
     onContextMenu: (e: React.MouseEvent) => void;
     /** Reserved for future density variants — currently unused. */
-    isDense?: boolean;
 }
 
 /** Map a child item's `mode` / `payload.mode` / `type` to the same 4 keys
@@ -62,9 +62,9 @@ const STATUS_DOT_CLASSES: Record<HistoryGroup['aggregateStatus'], string> = {
 function buildModeTooltip(aggregateMode: GroupAggregateMode, children: ProcessHistoryItem[]): string {
     if (aggregateMode !== 'mixed') {
         const labels: Record<Exclude<GroupAggregateMode, 'mixed'>, string> = {
-            ask: 'Ask · read-only Q&A',
-            auto: 'Autopilot · executes edits',
-            script: 'Script · scheduled automation',
+            ask: tr('git.askReadOnlyQA'),
+            auto: tr('git.autopilotExecutesEdits'),
+            script: tr('git.scriptScheduledAutomation'),
         };
         return labels[aggregateMode];
     }
@@ -77,7 +77,7 @@ function buildModeTooltip(aggregateMode: GroupAggregateMode, children: ProcessHi
         .sort((a, b) => b[1] - a[1])
         .map(([label, count]) => `${count} ${label}`)
         .join(' · ');
-    return `Mixed modes: ${breakdown}`;
+    return tr('git.mixedModesBreakdown', { breakdown });
 }
 
 export function HistoryGroupHeader({
@@ -132,7 +132,7 @@ export function HistoryGroupHeader({
         >
             <span
                 className={cn('w-2 h-2 rounded-full justify-self-center', dotColor)}
-                aria-label={`status: ${group.aggregateStatus}`}
+                aria-label={tr('git.statusAggregateStatus', { aggregateStatus: group.aggregateStatus })}
             />
             <span className={modeBadgeClasses} title={buildModeTooltip(aggregateMode, group.children)}>
                 {MODE_LABEL[aggregateMode]}
@@ -150,7 +150,7 @@ export function HistoryGroupHeader({
                     )}
                     onClick={e => { e.stopPropagation(); onToggle(); }}
                     data-testid="group-chevron"
-                    aria-label={isExpanded ? 'Collapse group' : 'Expand group'}
+                    aria-label={isExpanded ? tr('git.collapseGroup') : tr('git.expandGroup')}
                     aria-expanded={isExpanded}
                 >
                     <span className="text-[12px] leading-none" aria-hidden="true">›</span>
@@ -179,7 +179,7 @@ export function HistoryGroupHeader({
                     <span
                         className="shrink-0 text-[10px] font-medium text-red-500 dark:text-red-400"
                         data-testid="group-failed-count"
-                        title={`${failedCount} failed`}
+                        title={tr('git.failedCountFailed', { failedCount })}
                     >
                         {failedCount}❌
                     </span>
@@ -188,7 +188,7 @@ export function HistoryGroupHeader({
                     <span
                         className="shrink-0 text-[10px] font-medium text-amber-600 dark:text-amber-400"
                         data-testid="group-cancelled-count"
-                        title={`${cancelledCount} cancelled`}
+                        title={tr('git.cancelledCountCancelled', { cancelledCount })}
                     >
                         {cancelledCount}🚫
                     </span>

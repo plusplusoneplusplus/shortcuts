@@ -1,0 +1,570 @@
+//! The [`Runner`] of chat turns, one for every provider whose turns run here
+//! (`COC_TURN_OWNER_<PROVIDER>=server`, with the queue and the chat database
+//! this process's too).
+//!
+//! What is around a turn is still Node's, with the code its own turns use
+//! (coc's `server/executors/server-turns.ts`): it creates the chat or marks it
+//! running, stores the user's message, and afterwards names the chat, sends on
+//! waiting messages and tells schedules. So the task runs on Node's `run-task`
+//! stream, which is told the providers that run here. When it comes to the
+//! turn, Node either sends it back, or runs it itself: the turns of another
+//! provider and the few kinds this process cannot run yet. That is settled
+//! before the turn starts, and a turn that came here is never given back.
+//!
+//! A turn is prepared, run and stored by the steps of [`crate::chat_turns`],
+//! then Node hears how it ended (`turn-ended`). On the way it gets the events
+//! that concern only what it keeps (`turn-event`): the system prompt and effort
+//! used, background tasks, the session's tools and sign-ins.
+//!
+//! Operations Node calls, as `chat_turns/<op>`:
+//!
+//! - `stop` `{processId}`: stop the chat's turn.
+//! - `steer` `{processId, steeringId?, text, attachments}`: a message into the
+//!   running turn. Answers `false` when it was not taken; else `true`, or with
+//!   a `steeringId` its `SteeringBoundary`.
+//! - `leave` `{processId}` or `{processIds}`: end what providers keep for the chats.
+//! - `compact` `{processId, priorStatus, instructions?}`: shorten the history of
+//!   the chat's session ([`crate::compaction`]).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use coc_native_core::dreams::now_millis;
+use coc_native_core::store::process_ops::get_process_json;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::sync::{mpsc, oneshot, RwLock};
+use tokio_util::sync::CancellationToken;
+
+use crate::agent_tools::AgentTools;
+use crate::chat_database::ChatDatabase;
+use crate::chat_scripts::{self, ChatScripts};
+use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
+use crate::copilot_request::configured_servers;
+use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::one_shot::{OneShots, Question};
+use crate::rpc::{self, Upstream};
+use crate::shell_scripts::ShellScripts;
+use crate::teams_mcp_tokens::TeamsMcpTokens;
+use crate::turn_end::TurnEnd;
+use crate::turn_goal::{self, GoalChecker};
+use crate::turn_guard::{Approvals, Guard};
+use crate::turn_prompt::TurnPrompt;
+use crate::turn_tools::{self, TurnTools};
+use crate::turns::{run_task, Outcome, Runner, Turn};
+use crate::{compaction, turn_settings, turn_writes};
+
+const AREA: &str = "chat_turns";
+
+/// The chat turns that run here.
+#[derive(Clone)]
+pub struct ChatTurns(Arc<Inner>);
+
+struct Inner {
+    chats: ChatDatabase,
+    agent_tools: AgentTools,
+    prompt: TurnPrompt,
+    /// Once the Node server is there ([`ChatTurns::runner`]).
+    node: OnceLock<(Upstream, Providers)>,
+    approvals: Approvals,
+    scripts: ShellScripts,
+    /// For the skills after a chat.
+    models: OneShots,
+    /// By chat.
+    running: Mutex<HashMap<String, Running>>,
+    /// Once this process ends.
+    stopping: AtomicBool,
+}
+
+/// The providers whose turns run here, by name.
+pub type Providers = Vec<(&'static str, Arc<dyn Provider>)>;
+
+/// How a chat's turn is reached while its task runs.
+struct Running {
+    cancel: CancellationToken,
+    /// Once the provider has it.
+    steers: Option<Steers>,
+}
+
+/// The way for messages into the running turn.
+#[derive(Clone)]
+struct Steers {
+    to_provider: mpsc::UnboundedSender<Steer>,
+    /// Read for as long as a message is on its way. Whether one was taken.
+    taking: Arc<RwLock<AtomicBool>>,
+}
+
+/// Takes the chat out of `running` when its task is over.
+struct Held<'a> {
+    turns: &'a Inner,
+    chat: String,
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.turns.running().remove(&self.chat);
+    }
+}
+
+impl Inner {
+    fn running(&self) -> MutexGuard<'_, HashMap<String, Running>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn hold(&self, chat: &str, cancel: CancellationToken) -> Held<'_> {
+        self.running().insert(chat.to_owned(), Running { cancel, steers: None });
+        Held { turns: self, chat: chat.to_owned() }
+    }
+
+    fn providers(&self) -> &[(&'static str, Arc<dyn Provider>)] {
+        self.node.get().map_or(&[], |(_, providers)| providers)
+    }
+
+    fn provider(&self, name: &str) -> Option<&Arc<dyn Provider>> {
+        self.providers().iter().find(|(id, _)| *id == name).map(|(_, provider)| provider)
+    }
+
+    /// Signs the turn in to the MCP servers whose account CoC keeps.
+    fn mcp_tokens(&self, settings: &Settings) -> TeamsMcpTokens {
+        let servers = settings.mcp_servers.clone().unwrap_or_else(|| {
+            let home = coc_base::paths::home_dir().unwrap_or_default();
+            configured_servers(&settings.working_directory, &home)
+        });
+        TeamsMcpTokens::new(&self.chats.data_dir().unwrap_or_default(), &servers)
+    }
+
+    async fn chat(&self, id: &str) -> Result<Value, String> {
+        let (database, id) = (turn_writes::TurnWrites::database(&self.chats)?, id.to_owned());
+        let read = tokio::task::spawn_blocking(move || get_process_json(&database, &id)).await;
+        let chat = read.map_err(|error| error.to_string())?.map_err(|error| error.to_string())?;
+        let chat = chat.ok_or("The chat of this turn is gone.")?;
+        serde_json::from_str(&chat).map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Begun {
+    process_id: String,
+    /// The chat's metadata from before this message, which may have changed the
+    /// mode and the model. Not given for a new chat.
+    metadata: Option<Value>,
+    /// When the task was queued, in epoch milliseconds.
+    enqueued_at: Option<f64>,
+    /// Whether Node can show a sign-in an MCP server wants.
+    sign_ins: bool,
+    /// The task's, as they are now.
+    payload: String,
+    config: String,
+}
+
+fn field<'a>(body: &'a Value, name: &str) -> Result<&'a str, ChannelError> {
+    let missing = || ChannelError::new(ErrorCode::InvalidArgument, format!("`{name}` is required"));
+    body[name].as_str().filter(|value| !value.is_empty()).ok_or_else(missing)
+}
+
+impl ChatTurns {
+    pub fn new(
+        chats: ChatDatabase,
+        agent_tools: AgentTools,
+        prompt: TurnPrompt,
+        scripts: ShellScripts,
+    ) -> Self {
+        Self(Arc::new(Inner {
+            chats,
+            agent_tools,
+            prompt,
+            node: OnceLock::new(),
+            approvals: Approvals::default(),
+            scripts,
+            models: OneShots::default(),
+            running: Mutex::default(),
+            stopping: AtomicBool::default(),
+        }))
+    }
+
+    /// What runs the turns of `providers` for the queue.
+    pub fn runner(&self, node: Upstream, providers: Providers) -> Arc<dyn Runner> {
+        self.0.node.get_or_init(|| (node.clone(), providers));
+        Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
+    }
+
+    /// End what the providers keep running. A turn cut off by it stays a
+    /// running one in the database, which the next start settles.
+    pub async fn stop(&self) {
+        self.0.stopping.store(true, Ordering::SeqCst);
+        for (_, provider) in self.0.providers() {
+            provider.stop().await;
+        }
+    }
+
+    pub fn register(&self, registry: &mut Registry) {
+        let turns = self.clone();
+        registry.register(AREA, "stop", move |body| {
+            let turns = turns.clone();
+            async move {
+                let chat = field(&body, "processId")?;
+                if let Some(running) = turns.0.running().get(chat) {
+                    running.cancel.cancel();
+                }
+                Ok(Value::Null)
+            }
+        });
+        let turns = self.clone();
+        registry.register(AREA, "steer", move |body| {
+            let turns = turns.clone();
+            async move { turns.steer(&body).await }
+        });
+        let turns = self.clone();
+        registry.register(AREA, "leave", move |body| {
+            let turns = turns.clone();
+            async move {
+                let chats: Vec<&str> = match body.get("processIds") {
+                    Some(Value::Array(ids)) => ids
+                        .iter()
+                        .map(|id| {
+                            id.as_str().filter(|id| !id.is_empty()).ok_or_else(|| {
+                                ChannelError::new(
+                                    ErrorCode::InvalidArgument,
+                                    "`processIds` must contain chat ids",
+                                )
+                            })
+                        })
+                        .collect::<Result<_, _>>()?,
+                    Some(_) => {
+                        return Err(ChannelError::new(
+                            ErrorCode::InvalidArgument,
+                            "`processIds` must be an array",
+                        ))
+                    }
+                    None => vec![field(&body, "processId")?],
+                };
+                for (_, provider) in turns.0.providers() {
+                    provider.leave_many(&chats).await;
+                }
+                for chat in chats {
+                    turns.0.agent_tools.unregister(chat);
+                }
+                Ok(Value::Null)
+            }
+        });
+        let turns = self.clone();
+        registry.register(AREA, "compact", move |body| {
+            let turns = turns.clone();
+            async move { turns.compact(body).await }
+        });
+    }
+
+    async fn compact(&self, body: Value) -> Result<Value, ChannelError> {
+        let request = serde_json::from_value(body)
+            .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;
+        let failed = |error: String| ChannelError::new(ErrorCode::Internal, error);
+        let (node, _) =
+            self.0.node.get().ok_or_else(|| failed("the Node server is not there yet".into()))?;
+        let database = turn_writes::TurnWrites::database(&self.0.chats).map_err(failed)?;
+        let provider = |name: &str| self.0.provider(name).cloned();
+        compaction::run(&database, node, provider, request).await.map_err(failed)
+    }
+
+    async fn steer(&self, body: &Value) -> Result<Value, ChannelError> {
+        let (chat, text) = (field(body, "processId")?, field(body, "text")?);
+        let steers = self.0.running().get(chat).and_then(|running| running.steers.clone());
+        let (Some(steers), Some(live)) = (steers, self.0.chats.live_turns().get(chat)) else {
+            return Ok(false.into());
+        };
+        // Where the message goes in the reply is noted before the provider has
+        // it: text can follow at once.
+        let on_its_way = steers.taking.read().await;
+        let place = body["steeringId"].as_str().and_then(|id| live.steer(id));
+        if body["steeringId"].is_string() && place.is_none() {
+            return Ok(false.into());
+        }
+        let (taken, answer) = oneshot::channel();
+        let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
+        let message = Steer { text: text.to_owned(), attachments, taken };
+        let sent = steers.to_provider.send(message);
+        let taken = sent.is_ok() && answer.await.unwrap_or(false);
+        on_its_way.fetch_or(taken, Ordering::Relaxed);
+        let Some(place) = place else { return Ok(taken.into()) };
+        match place.settle(taken) {
+            Some(boundary) => {
+                let database = turn_writes::TurnWrites::database(&self.0.chats);
+                if let Ok(database) = database {
+                    let _ = live.flush(database, true).await;
+                }
+                Ok(boundary)
+            }
+            None => Ok(false.into()),
+        }
+    }
+}
+
+/// Checks a goal with the chat's own provider and model.
+struct ChatModel<'a> {
+    turns: &'a Inner,
+    settings: &'a Settings,
+}
+
+#[async_trait]
+impl GoalChecker for ChatModel<'_> {
+    async fn check(&self, prompt: &str) -> Result<String, String> {
+        let provider = self.turns.provider(&self.settings.provider);
+        let provider = provider.ok_or("the chat's provider does not run here")?;
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: self.settings.model.clone(),
+            limit: Duration::from_millis(turn_goal::CHECK_TIMEOUT_MS),
+            ..Question::default()
+        };
+        let answer = provider.answer(question, &self.settings.codex_base_url).await?;
+        Ok(answer.text)
+    }
+}
+
+struct ChatRunner {
+    turns: Arc<Inner>,
+    node: Upstream,
+}
+
+/// A turn's steps up to its provider.
+struct Ready {
+    turn: Prepared,
+    /// Ends the tools when dropped.
+    tools: TurnTools,
+}
+
+#[async_trait]
+impl Runner for ChatRunner {
+    fn takes(&self, turn: &Turn) -> bool {
+        matches!(turn.kind.as_str(), "chat" | "compact")
+    }
+
+    async fn run(&self, turn: Turn, cancel: CancellationToken) -> Outcome {
+        // Before Node knows of the turn, so that a stop always finds it.
+        let stop = cancel.child_token();
+        let _held = self.turns.hold(&turn.process_id, stop.clone());
+        let nobody = Providers::new();
+        let providers = self.turns.node.get().map_or(&nobody, |(_, providers)| providers);
+        run_task(&self.node, &turn, providers, |begun| self.turn(&turn, begun, &stop)).await
+    }
+}
+
+impl ChatRunner {
+    /// Run a turn. The answer is Node's `ServerTurnEnd`.
+    async fn turn(&self, task: &Turn, begun: Begun, stop: &CancellationToken) -> Value {
+        let (sign_ins, enqueued_at) = (begun.sign_ins, begun.enqueued_at);
+        let ask = match self.ask(task, begun).await {
+            Ok(ask) => ask,
+            // Node says so in the chat.
+            Err(message) => return json!({ "outcome": "failed", "message": message }),
+        };
+        let mut end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
+        if let Some(message) = end.failed() {
+            let reply = failed(message.to_owned());
+            return self.finish(end, None, None, reply, stop).await;
+        }
+        let live = Arc::clone(end.live());
+        let scripts = ChatScripts {
+            ask: &ask,
+            live: &live,
+            node: &self.node,
+            scripts: &self.turns.scripts,
+            models: &self.turns.models,
+            stop,
+        };
+        if !chat_scripts::any(&ask) {
+            let (settings, prompt, reply) = self.answer(task, &ask, &end, sign_ins, stop).await;
+            return self.finish(end, settings.as_ref(), prompt.as_ref(), reply, stop).await;
+        }
+        if let Err(message) = scripts.before().await {
+            scripts.after().await;
+            end.skip();
+            return self.finish(end, None, None, failed(message), stop).await;
+        }
+        live.set_waiting(false);
+        let began = now_millis();
+        let (settings, prompt, reply) = self.answer(task, &ask, &end, sign_ins, stop).await;
+        end.ran_within(began, now_millis());
+        scripts.after().await;
+        scripts.actions_after(&reply, &end.response(&reply)).await;
+        self.finish(end, settings.as_ref(), prompt.as_ref(), reply, stop).await
+    }
+
+    /// Prepare the turn and have its provider answer: the settings and prompt
+    /// it came to, and the reply.
+    async fn answer(
+        &self,
+        task: &Turn,
+        ask: &Ask,
+        end: &TurnEnd,
+        sign_ins: bool,
+        stop: &CancellationToken,
+    ) -> (Option<Settings>, Option<Prompt>, Reply) {
+        let settings = match turn_settings::resolve(&self.node, &self.turns.chats, ask).await {
+            Ok(settings) => Settings { sign_ins, ..settings },
+            Err(message) => return (None, None, failed(message)),
+        };
+        let Ready { turn, tools } = match self.prepare(ask, settings.clone(), stop).await {
+            Ok(ready) => ready,
+            Err(message) => return (Some(settings), None, failed(message)),
+        };
+        let mut prepared = json!({
+            "kind": "prepared",
+            "systemPrompt": turn.prompt.system_message.as_ref().map(|message| &message["content"]),
+        });
+        if let Some(effort) = &turn.settings.chat_effort {
+            prepared["chatEffort"] = json!(effort);
+        }
+        self.tell(task, prepared).await;
+        let reply = match turn_goal::parse_command(turn.ask.text()) {
+            None => self.provide(end, &turn, &tools, stop).await,
+            Some(condition) => {
+                let checker = ChatModel { turns: &self.turns, settings: &turn.settings };
+                let tools = &tools;
+                end.goal(&turn, &condition, &checker, stop, |round| async move {
+                    self.provide(end, &round, tools, stop).await
+                })
+                .await
+            }
+        };
+        if reply.error.is_none() && !stop.is_cancelled() {
+            tools.answered();
+        }
+        drop(tools);
+        (Some(turn.settings), Some(turn.prompt), reply)
+    }
+
+    async fn ask(&self, task: &Turn, begun: Begun) -> Result<Ask, String> {
+        let mut chat = self.turns.chat(&begun.process_id).await?;
+        if let Some(metadata) = begun.metadata {
+            chat["metadata"] = metadata;
+        }
+        let turn = Turn {
+            process_id: begun.process_id,
+            payload: begun.payload,
+            config: begun.config,
+            ..task.clone()
+        };
+        let mut ask = Ask::new(turn, chat)?;
+        ask.turn.provider = ask.payload["provider"].as_str().unwrap_or_default().to_owned();
+        Ok(ask)
+    }
+
+    async fn prepare(
+        &self,
+        ask: &Ask,
+        settings: Settings,
+        stop: &CancellationToken,
+    ) -> Result<Ready, String> {
+        let agent_tools = &self.turns.agent_tools;
+        let tools = turn_tools::open(&self.node, agent_tools, ask, &settings, stop).await?;
+        let mut prompt = self.turns.prompt.prompt(ask, &settings, &tools.told).await?;
+        prompt.coc_tools.clone_from(&tools.told.names);
+        let turn = Prepared { ask: ask.clone(), settings, prompt, tools: tools.tools.clone() };
+        Ok(Ready { turn, tools })
+    }
+
+    /// The provider's part, with its events told to who keeps them, in order.
+    async fn provide(
+        &self,
+        end: &TurnEnd,
+        turn: &Prepared,
+        tools: &TurnTools,
+        stop: &CancellationToken,
+    ) -> Reply {
+        let chat = &turn.ask.turn.process_id;
+        let Some(provider) = self.turns.provider(&turn.settings.provider) else {
+            return failed(format!("coc-server does not run {} turns.", turn.settings.provider));
+        };
+        let (events, mut reported) = mpsc::unbounded_channel();
+        let (to_provider, steers) = mpsc::unbounded_channel();
+        let taking = Arc::<RwLock<AtomicBool>>::default();
+        if let Some(running) = self.turns.running().get_mut(chat) {
+            running.steers = Some(Steers { to_provider, taking: Arc::clone(&taking) });
+        }
+        let links = Links {
+            events: events.clone(),
+            steers,
+            cancel: stop.clone(),
+            guard: Guard {
+                enabled: turn.settings.guard_commands,
+                chat: chat.clone(),
+                approvals: self.turns.approvals.clone(),
+                approver: tools.approver.clone(),
+                events,
+            },
+            mcp_tokens: Arc::new(self.turns.mcp_tokens(&turn.settings)),
+        };
+        let mut run = std::pin::pin!(provider.run(turn, links));
+        let reply = loop {
+            tokio::select! {
+                biased;
+                Some(event) = reported.recv() => self.report(end, turn, event).await,
+                reply = &mut run => break reply,
+            }
+        };
+        if let Some(running) = self.turns.running().get_mut(chat) {
+            running.steers = None;
+        }
+        while let Ok(event) = reported.try_recv() {
+            self.report(end, turn, event).await;
+        }
+        // A message the turn took comes before the reply in the chat: Node
+        // answers once it has stored it.
+        if taking.write().await.load(Ordering::Relaxed) {
+            self.tell(&turn.ask.turn, json!({ "kind": "steered" })).await;
+        }
+        reply
+    }
+
+    async fn report(&self, end: &TurnEnd, turn: &Prepared, event: Event) {
+        let (kind, value) = match event {
+            Event::BackgroundTasks(tasks) => {
+                // Stored before anyone hears that the reply is there.
+                end.event(turn, Event::BackgroundTasks(tasks.clone())).await;
+                ("backgroundTasks", tasks)
+            }
+            Event::Tools(tools) => ("tools", tools),
+            Event::SignIn(server) => ("signIn", server),
+            event => return end.event(turn, event).await,
+        };
+        self.tell(&turn.ask.turn, json!({ "kind": kind, "value": value })).await;
+    }
+
+    /// Tell Node something it keeps. A turn does not fail over it.
+    async fn tell(&self, task: &Turn, event: Value) {
+        let body = json!({ "task": task.task_id, "event": event });
+        if let Err(error) = rpc::query(&self.node, "turn-event", &body).await {
+            eprintln!("[coc-server] the Node server did not take an event of a turn: {error}");
+        }
+    }
+
+    async fn finish(
+        &self,
+        end: TurnEnd,
+        settings: Option<&Settings>,
+        prompt: Option<&Prompt>,
+        reply: Reply,
+        stop: &CancellationToken,
+    ) -> Value {
+        if reply.error.is_some() && self.turns.stopping.load(Ordering::SeqCst) {
+            // Not the turn's own failure.
+            return std::future::pending().await;
+        }
+        let (response, session) = (reply.text.clone(), reply.session_id.clone());
+        match end.end(settings, prompt, reply, stop.is_cancelled()).await {
+            Outcome::Done(_) => {
+                json!({ "outcome": "done", "response": response, "sessionId": session })
+            }
+            Outcome::Cancelled => json!({ "outcome": "cancelled", "response": response }),
+            Outcome::Failed(message) => json!({ "outcome": "failed", "message": message }),
+        }
+    }
+}
+
+fn failed(message: String) -> Reply {
+    Reply { error: Some(message), ..Reply::default() }
+}

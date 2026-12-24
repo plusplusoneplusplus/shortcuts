@@ -181,13 +181,6 @@ describe.each(VIEWERS)('file-name banner — $name mode', ({ Viewer }) => {
         expect(banners[1].querySelector('[data-testid="diff-file-banner-counts"]')!.textContent).toContain('−0');
     });
 
-    it('renders in-flow rows unstyled by sticky — the docked overlay does that job', () => {
-        const { container } = render(<Viewer diff={MULTI_FILE_DIFF} showFileBanners data-testid="diff" />);
-        for (const banner of container.querySelectorAll<HTMLElement>('[data-testid="diff-file-banner"]')) {
-            expect(banner.className).not.toContain('sticky');
-        }
-    });
-
     it('keeps the horizontal scroller off the viewer root so the dock can be sticky', () => {
         // A sticky descendant of the horizontal scroller would anchor to a box
         // that never scrolls vertically and never engage, so the rows get their

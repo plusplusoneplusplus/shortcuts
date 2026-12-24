@@ -17,7 +17,6 @@ import {
     DEVTUNNEL_MODAL_INPUT_ID,
     DEVTUNNEL_MODAL_SAVE_ID,
     DEVTUNNEL_MODAL_CANCEL_ID,
-    DEVTUNNEL_PRIVATE_ACCESS_GUIDANCE,
     type DevTunnelModalDocument,
     type DevTunnelModalEvent,
 } from '../src/devtunnel-modal';
@@ -189,7 +188,7 @@ describe('renderDevTunnelConfigHtml', () => {
 
     it('shows the private-access guidance and Save/Cancel actions', () => {
         const html = renderDevTunnelConfigHtml({ tunnelId: 'host-coc' });
-        expect(html).toContain(DEVTUNNEL_PRIVATE_ACCESS_GUIDANCE);
+        expect(html).toContain('This tunnel stays private: only your authenticated Microsoft DevTunnel account can reach it. No anonymous or public access is enabled.');
         expect(html).toContain(`id="${DEVTUNNEL_MODAL_SAVE_ID}"`);
         expect(html).toContain(`id="${DEVTUNNEL_MODAL_CANCEL_ID}"`);
         expect(html).toContain('>Save<');
@@ -211,11 +210,6 @@ describe('renderDevTunnelConfigHtml', () => {
         const html = renderDevTunnelConfigHtml({ tunnelId: '"><img src=x onerror=alert(1)>' });
         expect(html).not.toContain('<img src=x');
         expect(html).toContain('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;');
-    });
-
-    it('uses the dark desktop-shell background', () => {
-        const html = renderDevTunnelConfigHtml({ tunnelId: 'host-coc' });
-        expect(html).toContain('background: #0d1117');
     });
 });
 

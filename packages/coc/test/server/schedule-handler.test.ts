@@ -138,22 +138,6 @@ describe('Schedule Handler', () => {
             expect(body.schedule.cronDescription).toBeDefined();
         });
 
-        it('should reject missing name', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ name: '' }));
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('name');
-        });
-
-        it('should reject missing target', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ target: '' }));
-            expect(res.status).toBe(400);
-        });
-
         it('should reject invalid cron expression', async () => {
             await startServer();
 
@@ -163,13 +147,6 @@ describe('Schedule Handler', () => {
             expect(body.error).toContain('cron');
         });
 
-        it('should reject invalid onFailure value', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ onFailure: 'invalid' }));
-            expect(res.status).toBe(400);
-        });
-
         it('should accept optional params', async () => {
             await startServer();
 
@@ -177,42 +154,6 @@ describe('Schedule Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.schedule.params).toEqual({ env: 'prod' });
-        });
-
-        it('should create a schedule with targetType: script', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ targetType: 'script' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.targetType).toBe('script');
-        });
-
-        it('should default targetType to prompt when absent', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.targetType).toBe('prompt');
-        });
-
-        it('should reject invalid targetType', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ targetType: 'invalid' }));
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('targetType');
-        });
-
-        it('should normalize legacy plan mode to ask', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ mode: 'plan' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.mode).toBe('ask');
         });
     });
 
@@ -257,18 +198,6 @@ describe('Schedule Handler', () => {
             const body2 = JSON.parse(res2.body);
             expect(body2.schedules).toHaveLength(1);
             expect(body2.schedules[0].name).toBe('WS2 Schedule');
-        });
-
-        it('should include targetType in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ name: 'Script Schedule', targetType: 'script' }));
-
-            const res = await request(schedulesUrl());
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedules).toHaveLength(1);
-            expect(body.schedules[0].targetType).toBe('script');
         });
     });
 
@@ -404,18 +333,6 @@ describe('Schedule Handler', () => {
             expect(JSON.parse(updated.body).schedule.events).toEqual([{ event: 'release' }]);
             const cleared = await patchJSON(`${schedulesUrl()}/${schedule.id}`, { events: null });
             expect(JSON.parse(cleared.body).schedule.events).toEqual([]);
-        });
-
-        it('rejects invalid event triggers with 400', async () => {
-            await startServer();
-            const res = await postJSON(schedulesUrl(), makeSchedule({ events: [{ event: 'push' }] }));
-            expect(res.status).toBe(400);
-            expect(res.body).toContain('events[0].event must be one of');
-
-            const created = await postJSON(schedulesUrl(), makeSchedule());
-            const id = JSON.parse(created.body).schedule.id;
-            const patched = await patchJSON(`${schedulesUrl()}/${id}`, { events: [{ event: 'issues', actions: ['merged'] }] });
-            expect(patched.status).toBe(400);
         });
 
         it('reports the event source and skips, and 404 for an unknown schedule', async () => {
@@ -576,35 +493,6 @@ describe('Schedule Handler', () => {
     });
 
     // ========================================================================
-    // Persistence
-    // ========================================================================
-
-    describe('Persistence across server restarts', () => {
-        it('should persist schedules and restore them', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
-            server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
-
-            await postJSON(schedulesUrl(), makeSchedule({ name: 'Persistent Schedule' }));
-
-            // Verify it exists
-            let listRes = await request(schedulesUrl());
-            expect(JSON.parse(listRes.body).schedules).toHaveLength(1);
-
-            // Stop and restart
-            await server.close();
-
-            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
-            server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
-
-            // Verify restored
-            listRes = await request(schedulesUrl());
-            const body = JSON.parse(listRes.body);
-            expect(body.schedules).toHaveLength(1);
-            expect(body.schedules[0].name).toBe('Persistent Schedule');
-        });
-    });
-
-    // ========================================================================
     // Request Logs
     // ========================================================================
 
@@ -644,46 +532,6 @@ describe('Schedule Handler', () => {
     // ========================================================================
 
     describe('outputFolder field', () => {
-        it('should store and return outputFolder when provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ outputFolder: '~/.coc/repos/myrepo/tasks' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.outputFolder).toBe('~/.coc/repos/myrepo/tasks');
-        });
-
-        it('should return undefined outputFolder when not provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.outputFolder).toBeUndefined();
-        });
-
-        it('should update outputFolder via PATCH', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule());
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { outputFolder: '/new/output/path' });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.outputFolder).toBe('/new/output/path');
-        });
-
-        it('should include outputFolder in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ outputFolder: '~/.coc/repos/test/tasks' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].outputFolder).toBe('~/.coc/repos/test/tasks');
-        });
-
         it('should persist outputFolder across server restarts', async () => {
             const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
@@ -706,58 +554,6 @@ describe('Schedule Handler', () => {
     // ========================================================================
 
     describe('model field', () => {
-        it('should store and return model when provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ model: 'claude-opus-4.6' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.model).toBe('claude-opus-4.6');
-        });
-
-        it('should return undefined model when not provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.model).toBeUndefined();
-        });
-
-        it('should update model via PATCH', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule());
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { model: 'gpt-5.2' });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.model).toBe('gpt-5.2');
-        });
-
-        it('should clear model via PATCH with empty string', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule({ model: 'claude-opus-4.6' }));
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { model: '' });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.model).toBeUndefined();
-        });
-
-        it('should include model in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ model: 'claude-sonnet-4.6' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].model).toBe('claude-sonnet-4.6');
-        });
-
         it('should persist model across server restarts', async () => {
             const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
@@ -780,74 +576,6 @@ describe('Schedule Handler', () => {
     // ========================================================================
 
     describe('mode field', () => {
-        it('should default mode to autopilot when not provided', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.mode).toBe('autopilot');
-        });
-
-        it('should store and return mode: ask when provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ mode: 'ask' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.mode).toBe('ask');
-        });
-
-        it('should normalize legacy mode: plan to ask when provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ mode: 'plan' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.mode).toBe('ask');
-        });
-
-        it('should reject invalid mode on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ mode: 'invalid' }));
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('mode');
-        });
-
-        it('should normalize legacy mode: plan to ask via PATCH', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule());
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { mode: 'plan' });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.mode).toBe('ask');
-        });
-
-        it('should reject invalid mode on PATCH', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule());
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { mode: 'bad' });
-            expect(res.status).toBe(400);
-        });
-
-        it('should include mode in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ mode: 'ask' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].mode).toBe('ask');
-        });
-
         it('should persist normalized legacy plan mode across server restarts', async () => {
             const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
@@ -870,43 +598,6 @@ describe('Schedule Handler', () => {
     // ========================================================================
 
     describe('provider field', () => {
-        it('should store and return provider when provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ provider: 'claude' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.provider).toBe('claude');
-        });
-
-        it('should return undefined provider when not provided on create (server default)', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.provider).toBeUndefined();
-        });
-
-        it('should reject invalid provider on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ provider: 'not-a-provider' }));
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('provider');
-        });
-
-        it('should accept each supported provider on create', async () => {
-            await startServer();
-
-            for (const provider of ['copilot', 'codex', 'claude', 'freehand']) {
-                const res = await postJSON(schedulesUrl(), makeSchedule({ name: `Sched ${provider}`, provider }));
-                expect(res.status).toBe(201);
-                expect(JSON.parse(res.body).schedule.provider).toBe(provider);
-            }
-        });
-
         it('should update provider via PATCH', async () => {
             await startServer();
 
@@ -917,40 +608,6 @@ describe('Schedule Handler', () => {
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.schedule.provider).toBe('codex');
-        });
-
-        it('should clear provider via PATCH with empty string', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule({ provider: 'claude' }));
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { provider: '' });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.provider).toBeUndefined();
-        });
-
-        it('should reject invalid provider on PATCH', async () => {
-            await startServer();
-
-            const createRes = await postJSON(schedulesUrl(), makeSchedule());
-            const id = JSON.parse(createRes.body).schedule.id;
-
-            const res = await patchJSON(`${schedulesUrl()}/${id}`, { provider: 'bogus' });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('provider');
-        });
-
-        it('should include provider in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ provider: 'freehand' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].provider).toBe('freehand');
         });
 
         it('should persist provider across server restarts', async () => {

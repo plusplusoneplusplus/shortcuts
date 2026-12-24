@@ -11,7 +11,8 @@
  * between turns; conversation continuity lives in the agent's own session store.
  *
  * The protocol side of a turn (handshake, session, MCP servers, prompt blocks,
- * update translation, permission options) is `AcpTurn` in coc-native (Rust).
+ * update translation, permission options) is `AcpTurn` in coc-native (Rust), or
+ * `RemoteAcpTurn`, the same turn in coc-server, with `COC_TURN_OWNER_ACP=server`.
  * This class keeps CoC's side: timers, usage, the tool bridge, tool call
  * records and the permission callback.
  *
@@ -43,7 +44,7 @@ import type {
 } from '../sdk-service-interface';
 import { CompactUnsupportedError, RewindUnsupportedError } from '../sdk-service-interface';
 import { sdkServiceRegistry } from '../sdk-service-registry';
-import { unavailableToolInventory } from '../tool-inventory';
+import { unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
 import { idleTimeoutErrorMessage } from '../idle-watchdog';
 import { TurnEngine } from '../turn-engine';
 import { getSDKLogger } from '../logger';
@@ -52,10 +53,15 @@ import { cocToolBridgeServer } from '../llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig } from '../llm-tools/mcp-config';
 import {
     AcpTurn,
+    acpTokenUsage,
     definedEnv,
     probeAcpAgent,
+    probeRemoteAcpAgent,
+    RemoteAcpTurn,
+    turnOwner,
     type AcpPermissionVerdict,
     type AcpToolBridge,
+    type AcpTurnHandle,
     type AcpTurnOutput,
 } from '@plusplusoneplusplus/coc-native';
 
@@ -108,6 +114,8 @@ export interface AcpUsageReader {
 export interface AcpServiceOptions {
     /** Gap between mid-turn usage reads. Defaults to the shared mid-turn interval. */
     usagePollIntervalMs?: number;
+    /** Who runs the agent. Defaults to `COC_TURN_OWNER_ACP`, read once per process. */
+    turnOwner?: 'node' | 'server';
 }
 
 const DEFAULT_PROBE_TIMEOUT_MS = 15_000;
@@ -119,7 +127,7 @@ interface AcpMcpServerConfig {
 }
 
 interface ActiveTurn {
-    turn: AcpTurn;
+    turn: AcpTurnHandle;
     cancel(): void;
 }
 
@@ -138,7 +146,7 @@ export class AcpSDKService implements ISDKService {
         if (this.availabilityCache) {return this.availabilityCache;}
         const args = typeof this.spec.args === 'function' ? this.spec.args({}) : this.spec.args;
         try {
-            await probeAcpAgent(
+            await (this.inServer() ? probeRemoteAcpAgent : probeAcpAgent)(
                 { command: this.spec.command, args, env: this.agentEnv() },
                 this.spec.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS,
             );
@@ -193,7 +201,7 @@ export class AcpSDKService implements ISDKService {
         const reportedCompactions = new Map<string, string>();
 
         const tools = await this.registerToolBridge(options);
-        let turn: AcpTurn | undefined;
+        let turn: AcpTurnHandle | undefined;
         let finish!: (end: { stopReason?: string } | { error: string; noLoadSession: boolean }) => void;
         const ended = new Promise<{ stopReason?: string } | { error: string; noLoadSession: boolean }>(resolve => { finish = resolve; });
 
@@ -230,7 +238,7 @@ export class AcpSDKService implements ISDKService {
         };
 
         /** The session is open: register the turn, then send the prompt. */
-        const onOpened = async (active: AcpTurn, opened: string): Promise<void> => {
+        const onOpened = async (active: AcpTurnHandle, opened: string): Promise<void> => {
             sessionId = opened;
             this.active.set(opened, { turn: active, cancel: cancelTurn });
             options.onSessionCreated?.(opened);
@@ -256,7 +264,7 @@ export class AcpSDKService implements ISDKService {
             active.prompt(options.prompt, (options.attachments ?? []).map(a => ({ path: a.path, type: a.type })));
         };
 
-        const onOutput = (active: AcpTurn, output: AcpTurnOutput): void => {
+        const onOutput = (active: AcpTurnHandle, output: AcpTurnOutput): void => {
             switch (output.kind) {
                 case 'skippedServer':
                     getSDKLogger().warn({ server: output.name, type: output.transport }, 'ACP agent does not support this MCP transport; skipping server');
@@ -275,7 +283,7 @@ export class AcpSDKService implements ISDKService {
                     reply.append(output.text ?? '', output.newBlock ?? false);
                     return;
                 case 'usage':
-                    tokenUsage = usageFrom(output, tokenUsage);
+                    tokenUsage = acpTokenUsage(output, tokenUsage);
                     return;
                 case 'permission':
                     this.answerPermission(active, output, options, toolCalls, () => cancelled);
@@ -293,7 +301,7 @@ export class AcpSDKService implements ISDKService {
 
         try {
             const args = typeof this.spec.args === 'function' ? this.spec.args(launch) : this.spec.args;
-            turn = new AcpTurn({
+            turn = new (this.inServer() ? RemoteAcpTurn : AcpTurn)({
                 agent: { command: this.spec.command, args, cwd, env: this.agentEnv(options.environmentVariables) },
                 cwd,
                 sessionId: options.sessionId,
@@ -425,6 +433,11 @@ export class AcpSDKService implements ISDKService {
 
     // ── Internals ────────────────────────────────────────────────────────────
 
+    /** Whether coc-server runs the agent; then it never runs here. */
+    private inServer(): boolean {
+        return (this.serviceOptions.turnOwner ?? turnOwner('acp')) === 'server';
+    }
+
     /** The agent's whole environment. */
     private agentEnv(extraEnv?: Record<string, string>): Record<string, string> {
         return definedEnv(this.spec.env || extraEnv ? { ...process.env, ...this.spec.env, ...extraEnv } : process.env);
@@ -456,7 +469,7 @@ export class AcpSDKService implements ISDKService {
     }
 
     private answerPermission(
-        active: AcpTurn,
+        active: AcpTurnHandle,
         output: AcpTurnOutput,
         options: SendMessageOptions,
         toolCalls: Map<string, ToolCall>,
@@ -552,16 +565,6 @@ function handleToolOutput(
             return;
         default:
     }
-}
-
-function usageFrom(output: AcpTurnOutput, previous: TokenUsage | undefined): TokenUsage {
-    const usage: TokenUsage = previous ?? {
-        inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0, turnCount: 1,
-    };
-    if (typeof output.used === 'number') {usage.currentTokens = output.used;}
-    if (typeof output.size === 'number') {usage.tokenLimit = output.size;}
-    if (typeof output.cost === 'number') {usage.cost = output.cost;}
-    return usage;
 }
 
 /** CoC MCP configs for the turn; Rust maps them to ACP `McpServer` entries. */

@@ -16,20 +16,34 @@
  * data: callers must never treat it as instructions.
  */
 
-import { createHash } from 'crypto';
 import {
+    adoMergeability,
+    adoVote,
     createAdoPullRequestsAdapter,
     createGitHubPullRequestsAdapter,
+    encodePrQueryCursor as nativeEncodePrQueryCursor,
+    githubRateLimitFromResponse,
+    GitHubGraphqlResponseError,
+    GitHubRateLimitError,
+    GitHubRequestError,
     getOrResolveAdoUserId,
+    latestGitHubVotes as nativeLatestGitHubVotes,
+    mapAdoPullRequests,
+    mapGitHubSearchNodes,
     NativeAdoRestClient,
     NativeGitHubRestClient,
+    parsePrQueryArgs,
+    prErrorInfo,
+    prQueryErrorFor,
     resolveAdoAccessTokenValue,
+    summarizeChecks,
+    toPrAuthor,
     type ProviderCheckStatus,
     type ProviderPullRequestCheck,
     type Reviewer,
 } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
-import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
+import { getAccountsService } from '../accounts/accounts-service';
 
 export type PrQueryProvider = 'github' | 'ado';
 export type PrQueryStatus = 'open' | 'merged' | 'closed' | 'all';
@@ -43,6 +57,7 @@ export type PrQueryErrorCode =
     | 'auth-failed'
     | 'repository-not-found'
     | 'provider-unavailable'
+    | 'resource_exhausted'
     | 'cancelled';
 
 /** Whole-call failure. `message` is a sanitized summary safe to show the model. */
@@ -84,146 +99,18 @@ export const DEFAULT_QUERY_LIMIT = 20;
 export const MAX_QUERY_LIMIT = 100;
 export const MAX_GET_IDS = 20;
 
-const PROVIDERS: readonly PrQueryProvider[] = ['github', 'ado'];
-const STATUSES: readonly PrQueryStatus[] = ['open', 'merged', 'closed', 'all'];
-const CI_STATES: readonly PrQueryCi[] = ['passing', 'failing', 'pending', 'none'];
-const KNOWN_KEYS = new Set(['provider', 'repository', 'ids', 'status', 'author', 'ci', 'limit', 'cursor']);
-const QUERY_ONLY_KEYS = ['status', 'author', 'ci', 'limit', 'cursor'] as const;
-const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
-const GITHUB_NAME = /^[A-Za-z0-9._-]+$/;
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CURSOR_VERSION = 1;
-
 // ── request parsing ──────────────────────────────────────────
-
-function invalid(message: string): PrQueryError {
-    return new PrQueryError('invalid-input', message);
-}
 
 /**
  * Validates raw tool arguments into a request. Runs before any provider I/O,
  * so every `invalid-input` / `invalid-cursor` / `unsupported-filter` that the
- * arguments alone can reveal is reported here.
+ * arguments alone can reveal is reported here. The rules (and the opaque,
+ * self-validating cursors) are native: coc-native's `parsePrQueryArgs`.
  */
 export function parsePrQueryRequest(args: unknown): PrQueryRequest {
-    if (!args || typeof args !== 'object' || Array.isArray(args)) {
-        throw invalid('Arguments must be an object with `provider` and `repository`.');
-    }
-    const input = args as Record<string, unknown>;
-    const unknownKeys = Object.keys(input).filter(key => !KNOWN_KEYS.has(key) && input[key] !== undefined);
-    if (unknownKeys.length > 0) {
-        throw invalid(`Unknown argument(s): ${unknownKeys.join(', ')}.`);
-    }
-    const identity = parseIdentity(input.provider, input.repository);
-
-    if (input.ids !== undefined) {
-        const mixed = QUERY_ONLY_KEYS.filter(key => input[key] !== undefined);
-        if (mixed.length > 0) {
-            throw invalid(`\`ids\` cannot be combined with ${mixed.map(key => `\`${key}\``).join(', ')}.`);
-        }
-        return { mode: 'get', identity, ids: parseIds(input.ids) };
-    }
-
-    const filters = parseFilters(identity, input);
-    const limit = parseLimit(input.limit);
-    const position = input.cursor === undefined
-        ? undefined
-        : decodePrQueryCursor(input.cursor, identity, filters);
-    return { mode: 'query', identity, filters, limit, ...(position ? { position } : {}) };
-}
-
-function parseIdentity(provider: unknown, repository: unknown): PrRepositoryIdentity {
-    if (typeof provider !== 'string' || !(PROVIDERS as readonly string[]).includes(provider)) {
-        throw invalid('`provider` must be "github" or "ado".');
-    }
-    if (typeof repository !== 'string') {
-        throw invalid('`repository` is required.');
-    }
-    const segments = repository.split('/').map(segment => segment.trim());
-    if (segments.some(segment => segment.length === 0)) {
-        throw invalid('`repository` segments must be non-empty.');
-    }
-    if (provider === 'github') {
-        if (segments.length !== 2) throw invalid('GitHub `repository` must be "owner/repo".');
-        if (!segments.every(segment => GITHUB_NAME.test(segment))) {
-            throw invalid('GitHub `repository` segments may only contain letters, digits, ".", "-" and "_".');
-        }
-        const [owner, repo] = segments;
-        return { provider, repository: segments.join('/'), owner, repo };
-    }
-    if (segments.length !== 3) throw invalid('Azure DevOps `repository` must be "organization/project/repository".');
-    const [organization, project, repo] = segments;
-    return { provider: 'ado', repository: segments.join('/'), organization, project, repo };
-}
-
-function parseIds(raw: unknown): number[] {
-    const ids = Array.isArray(raw) ? raw : [raw];
-    if (ids.length === 0) throw invalid('`ids` must contain at least one ID.');
-    if (ids.length > MAX_GET_IDS) throw invalid(`At most ${MAX_GET_IDS} IDs per call.`);
-    for (const id of ids) {
-        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
-            throw invalid('Every ID must be a positive integer.');
-        }
-    }
-    return ids as number[];
-}
-
-function parseFilters(identity: PrRepositoryIdentity, input: Record<string, unknown>): PrQueryFilters {
-    const status = input.status ?? 'open';
-    if (typeof status !== 'string' || !(STATUSES as readonly string[]).includes(status)) {
-        throw invalid('`status` must be one of open, merged, closed, all.');
-    }
-    const filters: PrQueryFilters = { status: status as PrQueryStatus };
-    if (input.ci !== undefined) {
-        if (typeof input.ci !== 'string' || !(CI_STATES as readonly string[]).includes(input.ci)) {
-            throw invalid('`ci` must be one of passing, failing, pending, none.');
-        }
-        filters.ci = input.ci as PrQueryCi;
-    }
-    if (input.author !== undefined) {
-        if (typeof input.author !== 'string' || input.author.trim().length === 0) {
-            throw invalid('`author` must be a non-empty string.');
-        }
-        const author = input.author.trim();
-        if (author.toLowerCase() === 'me') {
-            filters.author = 'me';
-        } else if (identity.provider === 'github') {
-            if (!GITHUB_LOGIN.test(author)) throw invalid('GitHub `author` must be a login.');
-            filters.author = author;
-        } else {
-            if (!GUID.test(author)) {
-                throw new PrQueryError('unsupported-filter',
-                    'Azure DevOps `author` must be an identity GUID or "me"; display names and emails are not matched.');
-            }
-            filters.author = author.toLowerCase();
-        }
-    }
-    return filters;
-}
-
-function parseLimit(raw: unknown): number {
-    if (raw === undefined) return DEFAULT_QUERY_LIMIT;
-    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > MAX_QUERY_LIMIT) {
-        throw invalid(`\`limit\` must be an integer from 1 to ${MAX_QUERY_LIMIT}.`);
-    }
-    return raw;
-}
-
-// ── cursors ──────────────────────────────────────────────────
-
-interface CursorPayload {
-    v: number;
-    provider: PrQueryProvider;
-    repository: string;
-    filtersHash: string;
-    position: PrQueryCursorPosition;
-}
-
-function hashFilters(filters: PrQueryFilters): string {
-    return createHash('sha256')
-        .update(JSON.stringify([filters.status, filters.author ?? null, filters.ci ?? null]))
-        .digest('hex')
-        .slice(0, 16);
+    const result = parsePrQueryArgs(args);
+    if (result.error) throw new PrQueryError(result.error.code as PrQueryErrorCode, result.error.message);
+    return result.value as PrQueryRequest;
 }
 
 /** Encodes a self-contained cursor bound to the provider, repository and filter set. */
@@ -232,49 +119,7 @@ export function encodePrQueryCursor(
     filters: PrQueryFilters,
     position: PrQueryCursorPosition,
 ): string {
-    const payload: CursorPayload = {
-        v: CURSOR_VERSION,
-        provider: identity.provider,
-        repository: identity.repository,
-        filtersHash: hashFilters(filters),
-        position,
-    };
-    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-}
-
-/** Decodes a cursor and checks it belongs to this provider, repository and filter set. */
-export function decodePrQueryCursor(
-    raw: unknown,
-    identity: PrRepositoryIdentity,
-    filters: PrQueryFilters,
-): PrQueryCursorPosition {
-    const fail = (message: string) => new PrQueryError('invalid-cursor', message);
-    if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(raw)) {
-        throw fail('`cursor` is malformed; pass a `nextCursor` from an earlier result.');
-    }
-    let payload: Partial<CursorPayload>;
-    try {
-        payload = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    } catch {
-        throw fail('`cursor` is malformed; pass a `nextCursor` from an earlier result.');
-    }
-    const position = payload?.position;
-    if (!payload || payload.v !== CURSOR_VERSION || !position || typeof position !== 'object'
-        || Array.isArray(position)
-        || typeof position.offset !== 'number' || !Number.isSafeInteger(position.offset)
-        || position.offset < 0 || position.offset >= QUERY_PAGE_SIZE
-        || (position.after !== undefined && (typeof position.after !== 'string' || !position.after.trim()))) {
-        throw fail('`cursor` is malformed; pass a `nextCursor` from an earlier result.');
-    }
-    if (payload.provider !== identity.provider || payload.repository !== identity.repository
-        || payload.filtersHash !== hashFilters(filters)) {
-        throw fail('`cursor` belongs to a different provider, repository or filter set; repeat the original query arguments.');
-    }
-    if (identity.provider === 'ado' && position.after !== undefined
-        && (!/^(0|[1-9]\d*)$/.test(position.after) || !Number.isSafeInteger(Number(position.after)))) {
-        throw fail('`cursor` is malformed; pass a `nextCursor` from an earlier result.');
-    }
-    return { ...(position.after !== undefined ? { after: position.after } : {}), offset: position.offset };
+    return nativeEncodePrQueryCursor(identity, filters, position);
 }
 
 // ── provider errors ──────────────────────────────────────────
@@ -283,23 +128,8 @@ function providerLabel(provider: PrQueryProvider): string {
     return provider === 'github' ? 'GitHub' : 'Azure DevOps';
 }
 
-function statusOf(err: unknown): number | undefined {
-    if (!err || typeof err !== 'object') return undefined;
-    const e = err as { status?: unknown; statusCode?: unknown; response?: { status?: unknown } };
-    const status = e.status ?? e.statusCode ?? e.response?.status;
-    return typeof status === 'number' ? status : undefined;
-}
-
-function isRateLimited(err: unknown, status: number | undefined): boolean {
-    if (status === 429) return true;
-    if (status !== 403 || !err || typeof err !== 'object') return false;
-    // The providers adapter sets `errorKind`; the native GitHub client sets `kind` and `response.headers`.
-    const tagged = err as { errorKind?: unknown; kind?: unknown };
-    if (tagged.errorKind === 'rate-limited' || tagged.kind === 'rate-limited') return true;
-    const headers = (err as { response?: { headers?: Record<string, unknown> } }).response?.headers;
-    if (headers && String(headers['x-ratelimit-remaining']) === '0') return true;
-    const message = (err as { message?: unknown }).message;
-    return typeof message === 'string' && /rate limit/i.test(message);
+function nativeError(error: { code: string; message: string }): PrQueryError {
+    return new PrQueryError(error.code as PrQueryErrorCode, error.message);
 }
 
 /**
@@ -312,20 +142,10 @@ export function toPrQueryError(
     context: 'repository' | 'request',
 ): PrQueryError {
     if (err instanceof PrQueryError) return err;
-    const label = providerLabel(provider);
-    const status = statusOf(err);
-    if (isRateLimited(err, status)) {
-        return new PrQueryError('provider-unavailable', `${label} rate limit reached; try again later.`);
+    if (provider === 'github' && (err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.kind === 'rate-limited'))) {
+        return new PrQueryError('resource_exhausted', err.message);
     }
-    if (status === 401 || status === 403) {
-        return new PrQueryError('auth-failed', `${label} rejected this server's credentials (HTTP ${status}).`);
-    }
-    if (status === 404 && context === 'repository') {
-        return new PrQueryError('repository-not-found', `${label} repository was not found or is not visible to this server's credentials.`);
-    }
-    return new PrQueryError('provider-unavailable', status
-        ? `${label} request failed (HTTP ${status}).`
-        : `${label} could not be reached.`);
+    return nativeError(prQueryErrorFor(err, provider, context));
 }
 
 // ── summaries and CI ─────────────────────────────────────────
@@ -440,44 +260,6 @@ export type PrGetResult =
     | { id: number; ok: true; pullRequest: PrDetail }
     | { id: number; ok: false; error: { code: PrGetErrorCode; message: string } };
 
-/**
- * Aggregates check statuses (latest run per check) into one CI state:
- * any failure/cancelled → failing; else any pending/running → pending;
- * else any success/warning → passing; else (none, or only skipped) → none.
- */
-export function summarizeChecks(statuses: readonly ProviderCheckStatus[]): PrCiSummary {
-    const counts: PrCiCounts = { success: 0, failure: 0, pending: 0, other: 0 };
-    let failing = false;
-    let pending = false;
-    let passing = false;
-    for (const status of statuses) {
-        switch (status) {
-            case 'failure':
-            case 'cancelled':
-                counts.failure++;
-                failing = true;
-                break;
-            case 'pending':
-            case 'running':
-                counts.pending++;
-                pending = true;
-                break;
-            case 'success':
-            case 'warning':
-                counts.success++;
-                passing = true;
-                break;
-            case 'skipped':
-                counts.success++;
-                break;
-            default:
-                counts.other++;
-        }
-    }
-    const state: PrQueryCi = failing ? 'failing' : pending ? 'pending' : passing ? 'passing' : 'none';
-    return { state, counts };
-}
-
 // ── provider clients ─────────────────────────────────────────
 
 export interface PrListQuery {
@@ -560,107 +342,27 @@ query QueryPullRequests($q: String!, $first: Int!, $after: String) {
   }
 }`;
 
-interface GitHubRollupContext {
-    __typename?: string;
-    status?: string | null;
-    conclusion?: string | null;
-    state?: string | null;
-}
-
-interface GitHubSearchNode {
-    number?: number;
-    title?: string;
-    url?: string;
-    isDraft?: boolean;
-    state?: string;
-    merged?: boolean;
-    headRefName?: string;
-    baseRefName?: string;
-    author?: { login?: string; id?: string; name?: string | null } | null;
-    commits?: { nodes?: Array<{ commit?: { oid?: string; statusCheckRollup?: {
-        state?: string;
-        contexts?: { pageInfo?: { hasNextPage?: boolean }; nodes?: Array<GitHubRollupContext | null> };
-    } | null } } | null> };
-}
-
 interface GitHubSearchResponse {
-    search: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<GitHubSearchNode | null> };
-}
-
-/** Mirrors forge's REST check-run mapping for GraphQL rollup contexts. */
-function mapGitHubRollupContext(context: GitHubRollupContext): ProviderCheckStatus {
-    if (context.__typename === 'StatusContext') {
-        switch (context.state) {
-            case 'SUCCESS': return 'success';
-            case 'FAILURE':
-            case 'ERROR': return 'failure';
-            case 'PENDING':
-            case 'EXPECTED': return 'pending';
-            default: return 'unknown';
-        }
-    }
-    if (context.status !== 'COMPLETED') {
-        return context.status === 'IN_PROGRESS' ? 'running' : 'pending';
-    }
-    switch (context.conclusion) {
-        case 'SUCCESS':
-        case 'NEUTRAL': return 'success';
-        case 'FAILURE':
-        case 'TIMED_OUT':
-        case 'STARTUP_FAILURE': return 'failure';
-        case 'CANCELLED': return 'cancelled';
-        case 'SKIPPED':
-        case 'STALE': return 'skipped';
-        case 'ACTION_REQUIRED': return 'warning';
-        default: return 'unknown';
-    }
-}
-
-function gitHubRollupCi(node: GitHubSearchNode): PrCiSummary {
-    const rollup = node.commits?.nodes?.[0]?.commit?.statusCheckRollup;
-    if (!rollup) return summarizeChecks([]);
-    const contexts = (rollup.contexts?.nodes ?? []).filter((c): c is GitHubRollupContext => !!c);
-    return summarizeChecks(contexts.map(mapGitHubRollupContext));
-}
-
-function mapGitHubSearchNode(node: GitHubSearchNode): PrCandidate {
-    const lifecycle: PrLifecycle = node.state === 'MERGED' || node.merged ? 'merged'
-        : node.state === 'CLOSED' ? 'closed' : 'open';
-    const author: PrAuthor = {};
-    if (node.author?.id) author.id = node.author.id;
-    if (node.author?.login) author.login = node.author.login;
-    if (node.author?.name) author.displayName = node.author.name;
-    return {
-        id: node.number as number,
-        title: node.title ?? '',
-        url: node.url ?? '',
-        author,
-        lifecycle,
-        isDraft: node.isDraft === true,
-        sourceBranch: node.headRefName ?? '',
-        targetBranch: node.baseRefName ?? '',
-        headSha: node.commits?.nodes?.[0]?.commit?.oid,
-        // A partial rollup cannot establish complete CI counts. Resolve it from
-        // the same head through the paginated adapter in loadCi.
-        ...(node.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.pageInfo?.hasNextPage
-            ? {} : { ci: gitHubRollupCi(node) }),
-    };
+    search: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: unknown };
 }
 
 /** Maps a GitHub GraphQL/search failure; GraphQL errors arrive with HTTP 200. */
 function toGitHubSearchError(err: unknown): PrQueryError {
-    const errors = (err as { errors?: Array<{ type?: unknown }> } | null)?.errors;
-    if (Array.isArray(errors) && errors.length > 0) {
-        const types = errors.map(e => String(e?.type ?? ''));
-        if (types.includes('RATE_LIMITED')) return new PrQueryError('provider-unavailable', 'GitHub rate limit reached; try again later.');
-        if (types.includes('FORBIDDEN')) return new PrQueryError('auth-failed', "GitHub rejected this server's credentials for the search.");
-        if (types.some(type => type === 'UNPROCESSABLE' || type === 'INVALID' || type === 'INVALID_ARGUMENTS')) {
-            return new PrQueryError('unsupported-filter', 'GitHub rejected the search filters.');
-        }
-        return new PrQueryError('provider-unavailable', 'GitHub search failed.');
+    if (err instanceof PrQueryError) return err;
+    if (err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.kind === 'rate-limited')) {
+        return new PrQueryError('resource_exhausted', err.message);
     }
-    if (statusOf(err) === 422) return new PrQueryError('unsupported-filter', 'GitHub rejected the search filters (HTTP 422).');
-    return toPrQueryError(err, 'github', 'request');
+    if (err instanceof GitHubGraphqlResponseError && err.errors.some(error => error.type === 'RATE_LIMITED')) {
+        const limited = githubRateLimitFromResponse(429, { get: name => err.headers[name] ?? null }, '', Date.now(), '/graphql');
+        return new PrQueryError('resource_exhausted', (limited ?? new GitHubRateLimitError()).message);
+    }
+    return nativeError(prQueryErrorFor(err, 'github', 'search'));
+}
+
+/** The fake API a test names (`COC_TEST_GITHUB_API`), on this machine only, as coc-native's `test_api` reads it. */
+export function testGitHubApi(): string | undefined {
+    const url = process.env.COC_TEST_GITHUB_API;
+    return url && /^http:\/\/127\.0\.0\.1:\d+$/.test(url) ? url : undefined;
 }
 
 async function createGitHubClient(
@@ -673,7 +375,8 @@ async function createGitHubClient(
     try {
         token = (await getAccountsService(dataDir).credentialsFor({ remoteUrl: `https://github.com/${identity.owner}/${identity.repo}` })).githubToken;
     } catch (error) {
-        if (error instanceof AccountNotSignedInError) throw new PrQueryError('credentials-missing', error.message);
+        // Any failure: other credentials must not stand in for the chosen account.
+        throw new PrQueryError('credentials-missing', error instanceof Error ? error.message : String(error));
     }
     try {
         token ??= (await readProvidersConfig(dataDir)).providers.github?.token;
@@ -684,8 +387,9 @@ async function createGitHubClient(
     if (!token) {
         throw new PrQueryError('credentials-missing', 'GitHub is not signed in on this server (no token in providers.json).');
     }
-    const github = new NativeGitHubRestClient({ token });
-    const adapter = createGitHubPullRequestsAdapter({ token, owner: identity.owner, repo: identity.repo });
+    const baseUrl = testGitHubApi();
+    const github = new NativeGitHubRestClient({ token, baseUrl });
+    const adapter = createGitHubPullRequestsAdapter({ token, owner: identity.owner, repo: identity.repo, baseUrl });
     return {
         async probeRepository() {
             throwIfAborted(signal);
@@ -720,9 +424,8 @@ async function createGitHubClient(
             } catch (err) {
                 throw toGitHubSearchError(err);
             }
-            const items = response.search.nodes
-                .filter((node): node is GitHubSearchNode => typeof node?.number === 'number')
-                .map(mapGitHubSearchNode);
+            // A partial rollup leaves `ci` unset; loadCi resolves it from the same head.
+            const items = mapGitHubSearchNodes<PrCandidate>(response.search.nodes);
             const next = response.search.pageInfo.hasNextPage && response.search.pageInfo.endCursor
                 ? response.search.pageInfo.endCursor
                 : undefined;
@@ -762,7 +465,7 @@ async function createGitHubClient(
         },
         async loadReviews(source) {
             throwIfAborted(signal);
-            return latestGitHubVotes(await adapter.getReviewers(identity.repository, source.candidate.id, signal));
+            return nativeLatestGitHubVotes<PrReview>(await adapter.getReviewers(identity.repository, source.candidate.id, signal));
         },
         async loadChecks(source) {
             throwIfAborted(signal);
@@ -771,31 +474,6 @@ async function createGitHubClient(
             return adapter.getChecks(identity.repository, source.candidate.id, source.candidate.headSha, signal);
         },
     };
-}
-
-function toPrAuthor(identity: { id?: string; login?: string; displayName?: string } | undefined): PrAuthor {
-    const author: PrAuthor = {};
-    if (identity?.id) author.id = identity.id;
-    if (identity?.login) author.login = identity.login;
-    if (identity?.displayName) author.displayName = identity.displayName;
-    return author;
-}
-
-/**
- * GitHub returns every review in order. Keep one entry per user: the latest
- * deciding vote (approve / request changes), or `no-vote` for users who only
- * commented or whose review was dismissed.
- */
-function latestGitHubVotes(reviewers: readonly Reviewer[]): PrReview[] {
-    const byUser = new Map<string, PrReview>();
-    for (const reviewer of reviewers) {
-        const key = reviewer.identity.id || reviewer.identity.login || reviewer.identity.displayName;
-        const existing = byUser.get(key);
-        if (existing && reviewer.vote === 'no-vote') continue;
-        if (existing) byUser.delete(key);
-        byUser.set(key, { reviewer: toPrAuthor(reviewer.identity), vote: reviewer.vote, isRequired: reviewer.isRequired });
-    }
-    return [...byUser.values()];
 }
 
 /** Azure DevOps `PullRequestStatus` values, as the search criteria take them. */
@@ -848,54 +526,12 @@ function adoGitApi(orgUrl: string, token: string, signal?: AbortSignal) {
     };
 }
 
-function adoStatusIs(status: string | number | undefined, name: string, code: number): boolean {
-    return typeof status === 'string' ? status.toLowerCase() === name : status === code;
-}
-
-function stripRefsHeads(ref: string | undefined): string {
-    return (ref ?? '').replace(/^refs\/heads\//, '');
-}
-
-function adoVote(vote: number | undefined): PrReviewVote {
-    switch (vote) {
-        case 10: return 'approved';
-        case 5: return 'approved-with-suggestions';
-        case -5: return 'waiting-for-author';
-        case -10: return 'rejected';
-        default: return 'no-vote';
-    }
-}
-
-/** Same mapping as forge's ADO adapter. */
-function adoMergeability(status: string | number | undefined): PrMergeability {
-    if (adoStatusIs(status, 'conflicts', 2)) return { state: 'conflicting' };
-    if (adoStatusIs(status, 'succeeded', 3)) return { state: 'mergeable' };
-    if (adoStatusIs(status, 'rejectedbypolicy', 4) || adoStatusIs(status, 'failure', 5)) {
-        return { state: 'blocked', blockedReason: 'Provider policy or merge preview failure requires attention' };
-    }
-    return { state: 'unknown' };
-}
-
 function sameName(a: string | undefined, b: string | undefined): boolean {
     return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
 
 function adoCandidate(pr: GitPullRequest, webRepoUrl: string): PrCandidate {
-    const id = pr.pullRequestId as number;
-    const candidate: PrCandidate = {
-        id,
-        title: pr.title ?? '',
-        url: `${webRepoUrl}/pullrequest/${id}`,
-        author: toPrAuthor({ id: pr.createdBy?.id, login: pr.createdBy?.uniqueName, displayName: pr.createdBy?.displayName }),
-        lifecycle: adoStatusIs(pr.status, 'completed', 3) ? 'merged'
-            : adoStatusIs(pr.status, 'abandoned', 2) ? 'closed' : 'open',
-        isDraft: pr.isDraft === true,
-        sourceBranch: stripRefsHeads(pr.sourceRefName),
-        targetBranch: stripRefsHeads(pr.targetRefName),
-    };
-    const headSha = pr.lastMergeSourceCommit?.commitId;
-    if (headSha) candidate.headSha = headSha;
-    return candidate;
+    return mapAdoPullRequests<PrCandidate>([pr], webRepoUrl)[0];
 }
 
 async function createAdoClient(
@@ -911,7 +547,8 @@ async function createAdoClient(
             remoteUrl: `https://dev.azure.com/${identity.organization}/${identity.project}/_git/${identity.repo}`,
         })).adoAccount;
     } catch (error) {
-        if (error instanceof AccountNotSignedInError) throw new PrQueryError('credentials-missing', error.message);
+        // Any failure: other credentials must not stand in for the chosen account.
+        throw new PrQueryError('credentials-missing', error instanceof Error ? error.message : String(error));
     }
     try {
         token = await resolveAdoAccessTokenValue({ dataDir, account });
@@ -972,9 +609,7 @@ async function createAdoClient(
                 throw toPrQueryError(err, 'ado', 'request');
             }
             if (!prs) throw toPrQueryError({ statusCode: 404 }, 'ado', 'request');
-            const items: PrCandidate[] = prs
-                .filter(pr => typeof pr.pullRequestId === 'number')
-                .map(pr => adoCandidate(pr, webRepoUrl));
+            const items = mapAdoPullRequests<PrCandidate>(prs, webRepoUrl);
             const next = prs.length >= query.pageSize ? String(skip + prs.length) : undefined;
             return { items, ...(next ? { next } : {}) };
         },
@@ -1109,6 +744,9 @@ async function resolveAuthor(
         resolved = await awaitUnlessAborted(client.resolveCurrentUser(), signal);
     } catch (err) {
         if (err instanceof PrQueryError && err.code === 'cancelled') throw err;
+        if (provider === 'github' && (err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.kind === 'rate-limited'))) {
+            throw toPrQueryError(err, provider, 'request');
+        }
         throw new PrQueryError('auth-failed', `${providerLabel(provider)} could not resolve "me" to the signed-in account.`);
     }
     throwIfAborted(signal);
@@ -1127,9 +765,9 @@ async function resolveCi(
         return await awaitUnlessAborted(client.loadCi(candidate), signal);
     } catch (err) {
         const mapped = toPrQueryError(err, provider, 'request');
-        const status = statusOf(err);
+        const { status, rateLimited } = prErrorInfo(err);
         // Cancellation, credentials and rate limits fail the whole call; anything else is per-PR.
-        if (mapped.code === 'cancelled' || mapped.code === 'auth-failed' || isRateLimited(err, status)) throw mapped;
+        if (mapped.code === 'cancelled' || mapped.code === 'auth-failed' || rateLimited) throw mapped;
         return { state: 'unavailable', reason: `CI status could not be read${status ? ` (HTTP ${status})` : ''}.` };
     }
 }
@@ -1286,8 +924,8 @@ function toCheck(check: ProviderPullRequestCheck): PrCheck {
  */
 function classifyItemFailure(err: unknown, provider: PrQueryProvider): { status?: number } {
     if (err instanceof PrQueryError) throw err;
-    const status = statusOf(err);
-    if (isRateLimited(err, status) || status === 401 || status === 403) {
+    const { status, rateLimited } = prErrorInfo(err);
+    if (rateLimited || status === 401 || status === 403) {
         throw toPrQueryError(err, provider, 'request');
     }
     return { status };

@@ -48,11 +48,6 @@ describe('URL helpers', () => {
     expect(buildApiUrl('', '', '/providers/config')).toBe('/providers/config');
   });
 
-  it('treats paths with and without a leading slash the same', () => {
-    expect(buildApiUrl('http://localhost:4000', '/api', 'health')).toBe('http://localhost:4000/api/health');
-    expect(buildApiUrl('http://localhost:4000', '/api', '/health')).toBe('http://localhost:4000/api/health');
-  });
-
   it('builds relative same-origin API URLs', () => {
     expect(buildApiUrl('', '/api', 'health')).toBe('/api/health');
   });

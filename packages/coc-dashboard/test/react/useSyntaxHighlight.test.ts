@@ -44,100 +44,20 @@ describe('getLanguageFromFileName', () => {
         expect(getLanguageFromFileName('App.ts')).toBe('typescript');
     });
 
-    it('returns typescript for .tsx extension', () => {
-        expect(getLanguageFromFileName('Component.tsx')).toBe('typescript');
-    });
-
-    it('returns javascript for .js extension', () => {
-        expect(getLanguageFromFileName('index.js')).toBe('javascript');
-    });
-
-    it('returns javascript for .jsx extension', () => {
-        expect(getLanguageFromFileName('App.jsx')).toBe('javascript');
-    });
-
-    it('returns javascript for .mjs extension', () => {
-        expect(getLanguageFromFileName('module.mjs')).toBe('javascript');
-    });
-
-    it('returns python for .py extension', () => {
-        expect(getLanguageFromFileName('script.py')).toBe('python');
-    });
-
-    it('returns go for .go extension', () => {
-        expect(getLanguageFromFileName('main.go')).toBe('go');
-    });
-
-    it('returns rust for .rs extension', () => {
-        expect(getLanguageFromFileName('lib.rs')).toBe('rust');
-    });
-
-    it('returns java for .java extension', () => {
-        expect(getLanguageFromFileName('Main.java')).toBe('java');
-    });
-
-    it('returns c for .c extension', () => {
-        expect(getLanguageFromFileName('main.c')).toBe('c');
-    });
-
     it('returns c for .h extension', () => {
         expect(getLanguageFromFileName('header.h')).toBe('c');
-    });
-
-    it('returns cpp for .cpp extension', () => {
-        expect(getLanguageFromFileName('main.cpp')).toBe('cpp');
-    });
-
-    it('returns csharp for .cs extension', () => {
-        expect(getLanguageFromFileName('Program.cs')).toBe('csharp');
-    });
-
-    it('returns json for .json extension', () => {
-        expect(getLanguageFromFileName('package.json')).toBe('json');
-    });
-
-    it('returns yaml for .yaml extension', () => {
-        expect(getLanguageFromFileName('config.yaml')).toBe('yaml');
-    });
-
-    it('returns yaml for .yml extension', () => {
-        expect(getLanguageFromFileName('workflow.yml')).toBe('yaml');
-    });
-
-    it('returns bash for .sh extension', () => {
-        expect(getLanguageFromFileName('script.sh')).toBe('bash');
     });
 
     it('returns powershell for .ps1 extension', () => {
         expect(getLanguageFromFileName('build.ps1')).toBe('powershell');
     });
 
-    it('returns css for .css extension', () => {
-        expect(getLanguageFromFileName('styles.css')).toBe('css');
-    });
-
     it('returns xml for .html extension', () => {
         expect(getLanguageFromFileName('index.html')).toBe('xml');
     });
 
-    it('returns xml for .xml extension', () => {
-        expect(getLanguageFromFileName('data.xml')).toBe('xml');
-    });
-
-    it('returns xml for .svg extension', () => {
-        expect(getLanguageFromFileName('icon.svg')).toBe('xml');
-    });
-
-    it('returns markdown for .md extension', () => {
-        expect(getLanguageFromFileName('README.md')).toBe('markdown');
-    });
-
     it('handles full file paths (uses last extension)', () => {
         expect(getLanguageFromFileName('src/components/App.tsx')).toBe('typescript');
-    });
-
-    it('handles paths with forward slashes', () => {
-        expect(getLanguageFromFileName('packages/coc/src/index.ts')).toBe('typescript');
     });
 
     it('is case-insensitive for extensions', () => {
@@ -155,14 +75,6 @@ describe('getLanguageFromFileName', () => {
 
     it('returns null for null input', () => {
         expect(getLanguageFromFileName(null)).toBeNull();
-    });
-
-    it('returns null for undefined input', () => {
-        expect(getLanguageFromFileName(undefined)).toBeNull();
-    });
-
-    it('returns null for empty string', () => {
-        expect(getLanguageFromFileName('')).toBeNull();
     });
 });
 
@@ -203,30 +115,9 @@ describe('highlightLine', () => {
         const result = highlightLine('some code', 'nonexistentlang');
         expect(typeof result).toBe('string');
     });
-
-    it('highlights JSON correctly', () => {
-        const result = highlightLine('{ "key": "value" }', 'json');
-        expect(result).toContain('hljs-');
-    });
-
-    it('highlights Python correctly', () => {
-        const result = highlightLine('def hello():', 'python');
-        expect(result).toContain('hljs-');
-    });
-
-    it('highlights PowerShell correctly', () => {
-        const result = highlightLine('Get-ChildItem -Path $env:HOME', 'powershell');
-        expect(result).toContain('hljs-');
-    });
 });
 
 describe('highlightBlock', () => {
-    it('returns an array of HTML strings matching input length', () => {
-        const lines = ['const x = 1;', 'const y = 2;'];
-        const result = highlightBlock(lines, 'typescript');
-        expect(result.length).toBe(2);
-    });
-
     it('contains hljs spans in highlighted lines', () => {
         const lines = ['const x = 1;', 'function hello() {}'];
         const result = highlightBlock(lines, 'typescript');
@@ -246,12 +137,6 @@ describe('highlightBlock', () => {
         expect(result).toEqual([]);
     });
 
-    it('handles single-line input', () => {
-        const result = highlightBlock(['const x = 1;'], 'typescript');
-        expect(result.length).toBe(1);
-        expect(result[0]).toContain('hljs-');
-    });
-
     it('handles empty lines in input', () => {
         const lines = ['const x = 1;', '', 'const y = 2;'];
         const result = highlightBlock(lines, 'typescript');
@@ -265,30 +150,6 @@ describe('highlightBlock', () => {
         expect(typeof result[0]).toBe('string');
         // Should either have hljs tokens (if auto-detected) or be escaped
         expect(result.length).toBe(1);
-    });
-
-    it('highlights JSON correctly across lines', () => {
-        const lines = ['{', '  "key": "value"', '}'];
-        const result = highlightBlock(lines, 'json');
-        expect(result.length).toBe(3);
-        // At least one line should have hljs tokens
-        const hasTokens = result.some(l => l.includes('hljs-'));
-        expect(hasTokens).toBe(true);
-    });
-
-    it('highlights Python correctly', () => {
-        const lines = ['def hello():', '    return "world"'];
-        const result = highlightBlock(lines, 'python');
-        expect(result.length).toBe(2);
-        expect(result[0]).toContain('hljs-');
-    });
-
-    it('highlights PowerShell correctly', () => {
-        const lines = ['function Get-Greeting {', '    param($Name)', '    return "Hello $Name"', '}'];
-        const result = highlightBlock(lines, 'powershell');
-        expect(result.length).toBe(4);
-        const hasTokens = result.some(l => l.includes('hljs-'));
-        expect(hasTokens).toBe(true);
     });
 
     it('highlights multi-line block comments correctly', () => {

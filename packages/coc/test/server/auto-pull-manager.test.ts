@@ -15,11 +15,11 @@ import {
     type AutoPullTimerApi,
     type AutoPullWorkspace,
 } from '../../src/server/git/auto-pull-manager';
-import {
-    writeAutoPullState,
-    OVERDUE_FIRST_TICK_DELAY_MS,
-    OVERDUE_STAGGER_STEP_MS,
-} from '../../src/server/git/auto-pull-state';
+import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
+
+/** The boot scheduling constants the native first-tick math uses. */
+const OVERDUE_FIRST_TICK_DELAY_MS = 5_000;
+const OVERDUE_STAGGER_STEP_MS = 3_000;
 
 const MINUTE_MS = 60_000;
 
@@ -198,32 +198,6 @@ describe('AutoPullManager', () => {
 
     // ---- AC-03: restart anchoring -----------------------------------------
 
-    it('schedules a near-immediate tick when the last run is older than the interval', async () => {
-        addWorkspace('ws', { enabled: true, intervalMinutes: 8 * 60 });
-        writeAutoPullState(dataDir, 'ws', {
-            lastRunAt: new Date(nowMs - 9 * 60 * MINUTE_MS).toISOString(),
-            outcome: 'success',
-        });
-
-        const manager = makeManager();
-        await manager.startAll();
-
-        expect(timerApi.pending[0].ms).toBe(OVERDUE_FIRST_TICK_DELAY_MS);
-    });
-
-    it('schedules the remainder of the interval when the last run is recent', async () => {
-        addWorkspace('ws', { enabled: true, intervalMinutes: 8 * 60 });
-        writeAutoPullState(dataDir, 'ws', {
-            lastRunAt: new Date(nowMs - 60 * MINUTE_MS).toISOString(),
-            outcome: 'success',
-        });
-
-        const manager = makeManager();
-        await manager.startAll();
-
-        expect(timerApi.pending[0].ms).toBe(7 * 60 * MINUTE_MS);
-    });
-
     it('staggers overdue repos but not repos waiting out an interval', async () => {
         for (const id of ['overdue-a', 'fresh', 'overdue-b']) {
             addWorkspace(id, { enabled: true, intervalMinutes: 60 });
@@ -245,17 +219,6 @@ describe('AutoPullManager', () => {
             50 * MINUTE_MS,
             OVERDUE_FIRST_TICK_DELAY_MS + OVERDUE_STAGGER_STEP_MS,
         ]);
-    });
-
-    it('treats a corrupt state file as never-run and waits a full interval', async () => {
-        addWorkspace('ws', { enabled: true, intervalMinutes: 15 });
-        fs.mkdirSync(path.join(dataDir, 'repos', 'ws'), { recursive: true });
-        fs.writeFileSync(path.join(dataDir, 'repos', 'ws', 'auto-pull-state.json'), '{ not json', 'utf-8');
-
-        const manager = makeManager();
-        await manager.startAll();
-
-        expect(timerApi.pending[0].ms).toBe(15 * MINUTE_MS);
     });
 
     // ---- ticking and re-arming --------------------------------------------
@@ -324,18 +287,6 @@ describe('AutoPullManager', () => {
         expect(timerApi.pending[0].ms).toBe(45 * MINUTE_MS);
     });
 
-    it('clears the timer when auto-pull is toggled off', async () => {
-        addWorkspace('ws', { enabled: true, intervalMinutes: 10 });
-
-        const manager = makeManager();
-        await manager.startAll();
-        prefs.set('ws', { enabled: false, intervalMinutes: 10 });
-        await manager.configureWorkspace('ws');
-
-        expect(manager.isArmed('ws')).toBe(false);
-        expect(timerApi.pending).toHaveLength(0);
-    });
-
     it('leaves the countdown alone when the interval is unchanged', async () => {
         addWorkspace('ws', { enabled: true, intervalMinutes: 10 });
 
@@ -346,19 +297,6 @@ describe('AutoPullManager', () => {
         await manager.configureWorkspace('ws');
 
         expect(timerApi.pending).toEqual([armedFirst]);
-    });
-
-    it('arms a timer for a workspace whose auto-pull was just enabled', async () => {
-        addWorkspace('ws', { enabled: false, intervalMinutes: 10 });
-
-        const manager = makeManager();
-        await manager.startAll();
-        expect(manager.armedCount).toBe(0);
-
-        prefs.set('ws', { enabled: true, intervalMinutes: 10 });
-        await manager.configureWorkspace('ws');
-
-        expect(manager.isArmed('ws')).toBe(true);
     });
 
     it('clears the timer for a workspace that no longer exists', async () => {

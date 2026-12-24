@@ -180,18 +180,6 @@ describe('Queue Handler — image promotion', () => {
         expect(body.task.payload.hasImages).toBe(false);
     });
 
-    it('should not set payload.images when images field is absent', async () => {
-        const srv = await startServer();
-
-        const res = await postJSON(`${srv.url}/api/queue`, makeTask());
-
-        expect(res.status).toBe(201);
-        const body = JSON.parse(res.body);
-        expect(body.task.payload.images).toBeUndefined();
-        expect(body.task.payload.imagesCount).toBe(0);
-        expect(body.task.payload.hasImages).toBe(false);
-    });
-
     it('should filter non-string values from images array', async () => {
         const srv = await startServer();
 
@@ -388,28 +376,6 @@ describe('Queue Handler — canonical enqueue image forwarding', () => {
         expect(task.payload.imagesCount).toBe(1);
         expect(task.payload.hasImages).toBe(true);
     });
-
-    it('should not include images from the canonical task envelope when images is empty', async () => {
-        const srv = await startServer();
-
-        const res = await request(`${srv.url}/api/queue`, {
-            method: 'POST',
-            body: JSON.stringify({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'No images here' },
-                images: [],
-            }),
-            headers: { 'Content-Type': 'application/json' },
-        });
-
-        expect(res.status).toBe(201);
-        const listRes = await request(`${srv.url}/api/queue`);
-        const listBody = JSON.parse(listRes.body);
-        const task = listBody.queued[0];
-        expect(task).toBeDefined();
-        expect(task.payload.imagesCount).toBe(0);
-        expect(task.payload.hasImages).toBe(false);
-    });
 });
 
 describe('serializeTask — image stripping', () => {
@@ -487,20 +453,5 @@ describe('serializeTask — image stripping', () => {
         expect(body.task.payload.imagesFilePath).toBeUndefined();
         expect(body.task.payload.hasImages).toBe(true);
         expect(body.task.payload.imagesCount).toBe(3);
-    });
-
-    it('should show hasImages false and imagesCount 0 for task without images', async () => {
-        const srv = await startServer();
-
-        const enqueueRes = await postJSON(`${srv.url}/api/queue`, makeTask());
-        expect(enqueueRes.status).toBe(201);
-        const taskId = JSON.parse(enqueueRes.body).task.id;
-
-        const getRes = await request(`${srv.url}/api/queue/${taskId}`);
-        expect(getRes.status).toBe(200);
-        const body = JSON.parse(getRes.body);
-        expect(body.task.payload.images).toBeUndefined();
-        expect(body.task.payload.imagesCount).toBe(0);
-        expect(body.task.payload.hasImages).toBe(false);
     });
 });

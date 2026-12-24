@@ -2,35 +2,504 @@
 //!
 //! It owns the public HTTP port, starts the Node server (`coc serve`) on a
 //! free loopback port and reverse-proxies every request and WebSocket upgrade
-//! to it. It answers nothing itself yet; routes move here one by one later.
+//! to it. Connect methods move here one service at a time: a service whose
+//! `COC_SERVICE_OWNER_<SERVICE>` is `server` has the methods with a Rust
+//! handler answered here (`services`); every service is Node's by default.
+//! The Node child calls back into it over the internal channel (`internal`),
+//! a separate loopback port for store calls, and for the turns this process
+//! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
+//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
+//! turns it writes to the chat database it owns (`turn_writes`).
 
+// First: its `eprintln!` is that of every module after it.
+#[macro_use]
+pub mod log_lines;
+
+pub mod account_chats;
+pub mod accounts;
+pub mod acp_turns;
+pub mod agent_catalog;
+pub mod agent_git;
+pub mod agent_tools;
+pub mod azure_cli;
+pub mod batch;
+pub mod calls;
+pub mod canvas_extensions;
+pub mod chat_database;
+pub mod chat_delivery;
+mod chat_messages;
+mod chat_plans;
+pub mod chat_runner;
+mod chat_scripts;
+pub mod chat_skills;
+pub mod chat_timers;
+pub mod chat_turns;
+mod chats;
 pub mod child;
+pub mod claude_run;
+pub mod claude_turns;
 pub mod cli;
+pub mod clocks;
+pub mod codex_provider;
+pub mod codex_turns;
+pub mod command_line;
+mod compaction;
+mod copilot_cli;
+pub mod copilot_clis;
+pub mod copilot_provider;
+pub mod copilot_request;
+mod copilot_run;
+pub mod copilot_turns;
+pub mod credentials;
+mod data_transfer;
+mod decisions;
+pub mod dreams;
+pub mod file_store;
+pub mod incoming_images;
+pub mod internal;
+pub mod job_notices;
+pub mod json;
+mod kusto;
+pub mod language_servers;
+pub mod live;
+pub mod live_config;
+pub mod mcp_client;
+pub mod mcp_sign_ins;
+pub mod messaging;
+pub mod messaging_admission;
+pub mod messaging_channel;
+pub mod messaging_commands;
+pub mod notes_sync;
+mod one_shot;
+pub mod own_answers;
+mod own_cards;
+mod own_changes;
+mod own_projects;
+mod own_providers;
+mod own_queues;
+mod own_skills;
+pub mod own_start;
+mod own_stop;
+pub mod own_turn_tools;
+pub mod page_sockets;
+pub mod pairings;
+pub mod peer_links;
+pub mod peer_rpc;
+pub mod peer_rpc_client;
+pub mod phone_ports;
+pub mod plan_pr_watches;
+pub mod pr_watches;
+pub mod project_replies;
+pub mod prompt_completion;
 pub mod proxy;
+mod proxy_check;
+mod pull_request_lookup;
+mod pull_request_opener;
+pub mod question_relay;
+pub mod queue_place;
+pub mod remote_servers;
+pub mod repo_events;
+mod restart_recovery;
 pub mod rpc;
+pub mod running_work;
+mod sandbox_checks;
+mod sandbox_pull_requests;
+pub mod sandboxes;
+pub mod schedule_runs;
+mod serve_loop;
+pub mod server_browser;
+pub mod server_logs;
+pub mod services;
+mod shell_scripts;
+pub mod snippets;
+pub mod start_chores;
+pub mod stores;
+pub mod streams;
+pub mod task_queues;
+pub mod teams_answers;
+pub mod teams_chats;
+pub mod teams_connection;
+pub mod teams_mcp_tokens;
+pub mod teams_own_commands;
+pub mod teams_reactions;
+pub mod teams_replies;
+pub mod teams_sign_in;
+pub mod terminals;
+pub mod thread_results;
+pub mod timer_lane;
+pub mod tool_scripts;
+pub mod transforms;
+mod turn_context;
+pub mod turn_end;
+pub mod turn_goal;
+pub mod turn_guard;
+pub mod turn_prompt;
+pub mod turn_settings;
+mod turn_start;
+pub mod turn_tools;
+pub mod turn_writes;
+pub mod turns;
+mod usage_limits;
+pub mod voice;
+pub mod watch_checks;
+pub mod web_pages;
+pub mod websocket;
+pub mod whatsapp_answers;
+pub mod whatsapp_connection;
+pub mod without_node;
+pub mod workspace_directory;
+pub mod wsl_agent;
 
-use std::net::SocketAddr;
+use std::io;
+use std::path::Path;
+use std::process::ExitStatus;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
+use coc_base::service_owner::{env_var, ServiceOwners};
+use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
+use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
+use tokio::process::Child;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
+use crate::chat_database::ChatDatabase;
+use crate::chat_runner::{ChatTurns, Providers};
 use crate::child::{FrontEnv, NodeCommand};
-use crate::proxy::{Readiness, Upstream};
+use crate::codex_provider::{CodexLaunch, CodexProvider};
+use crate::copilot_clis::{CliSettings, CopilotClis};
+use crate::copilot_provider::CopilotProvider;
+use crate::dreams::Dreams;
+use crate::own_answers::OwnAnswers;
+use crate::phone_ports::PhonePorts;
+use crate::plan_pr_watches::PlanPrWatches;
+use crate::proxy::{Front, Readiness};
+use crate::rpc::Upstream;
+use crate::stores::Stores;
+use crate::wsl_agent::WslAgents;
 
-/// Run the front until the Node child exits; answers this process's exit code.
-pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
+/// How often the log says how many calls were answered here and left to Node.
+const TALLY_EVERY: Duration = Duration::from_secs(600);
+
+/// The stores this front owns.
+fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
+    let owners = process_store_owners().map_err(|error| error.to_string())?;
+    check_stores(owners)?;
+    check_service_stores(owners, services)?;
+    Ok(Stores::for_owners(owners))
+}
+
+/// Refuses a store without the ones that it needs.
+fn check_stores(owners: &StoreOwners) -> Result<(), String> {
+    let needed = [
+        (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
+        (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
+        (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
+        (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+        (StoreId::ChatDelivery, StoreId::Sqlite, "the chats are there"),
+        (StoreId::ChatDelivery, StoreId::Queue, "a message gets its turn there"),
+        (StoreId::Dreams, StoreId::Sqlite, "the chats are there"),
+        (StoreId::Dreams, StoreId::Queue, "it runs them"),
+        (StoreId::RunningWork, StoreId::Sqlite, "it says in the chats what still runs"),
+        (StoreId::RunningWork, StoreId::Queue, "it ends the work of tasks there"),
+        (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
+        (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::NotesSync, StoreId::Settings, "it changes a repo's notes settings there"),
+        (StoreId::NotesSync, StoreId::AgentCatalog, "a model combines notes that conflict"),
+        (StoreId::WebPages, StoreId::Settings, "the dashboard's page holds some of them"),
+        (StoreId::Messaging, StoreId::Whatsapp, "its messages come from there"),
+        (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
+        (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
+        (StoreId::Messaging, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::Messaging, StoreId::Settings, "it follows the settings there"),
+        (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
+    ];
+    for (store, needs, why) in needed {
+        if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
+            let (store, needs) = (store.env_var(), needs.env_var());
+            return Err(format!("{store}=server needs {needs}=server: {why}"));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a `server` service whose stores are still Node's. Each service
+/// names the stores it needs in its own file (`STORES`).
+fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Result<(), String> {
+    for &(service, needs) in services::SERVICE_STORES {
+        for &store in needs {
+            if owners.owner(store) == StoreOwner::Node
+                && services.owner(service) == StoreOwner::Server
+            {
+                return Err(format!(
+                    "{}=server needs {}=server: a service moves after the stores it uses",
+                    env_var(service),
+                    store.env_var()
+                ));
+            }
+        }
+    }
+    let in_database = [
+        (StoreId::Queue, "queue is"),
+        (StoreId::TeamsConnection, "attempts to connect are"),
+        (StoreId::Sandboxes, "sandbox records are"),
+        (StoreId::AgentTools, "chats agents read are"),
+        (StoreId::CanvasExtensions, "chats that own canvases are"),
+        (StoreId::ChatTimers, "crons and wake-ups are"),
+        (StoreId::GitStatus, "repos are"),
+        (StoreId::McpSignIns, "repos that define MCP servers are"),
+        (StoreId::PrWatches, "pull request watches are"),
+        (StoreId::Projects, "projects' chats are"),
+    ];
+    for (store, what) in in_database {
+        if owners.owner(store) == StoreOwner::Server
+            && owners.owner(StoreId::Sqlite) == StoreOwner::Node
+        {
+            return Err(format!(
+                "{}=server needs {}=server: the {what} in the chat database",
+                store.env_var(),
+                StoreId::Sqlite.env_var()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The chat turns this process takes from its own queue: those of the
+/// providers whose turns run here and have a [`chat_turns::Provider`].
+fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, String> {
+    let owners = process_turn_owners().map_err(|error| error.to_string())?;
+    let here = |provider| owners.owner(provider) == StoreOwner::Server;
+    let (Some(chats), Some(prompt), Some(_)) = (&stores.chats, &stores.turn_prompt, &stores.queue)
+    else {
+        return Ok(None);
+    };
+    let (copilot, claude) = (here(TurnProvider::Copilot), here(TurnProvider::Claude));
+    let codex = here(TurnProvider::Codex);
+    if !copilot && !claude && !codex {
+        return Ok(None);
+    }
+    let Some(agent_tools) = &stores.agent_tools else {
+        return Err(format!(
+            "{}=server with {}=server needs {}=server: a turn from this queue gets its tools here",
+            match (copilot, claude) {
+                (true, _) => TurnProvider::Copilot,
+                (_, true) => TurnProvider::Claude,
+                _ => TurnProvider::Codex,
+            }
+            .env_var(),
+            StoreId::Queue.env_var(),
+            StoreId::AgentTools.env_var()
+        ));
+    };
+    let wsl = WslAgents::for_process()?;
+    let copilot = if copilot {
+        let settings = CliSettings::for_process(entry).ok_or("the home folder is not known")?;
+        let home = settings.home.clone();
+        Some(Arc::new(CopilotProvider::new(
+            CopilotClis::new(settings),
+            chats.clone(),
+            home,
+            wsl.clone(),
+        )))
+    } else {
+        None
+    };
+    let codex = if codex {
+        let launch = CodexLaunch::for_process(entry).ok_or_else(|| {
+            format!("{}=server: the home folder is not known", TurnProvider::Codex.env_var())
+        })?;
+        Some(Arc::new(CodexProvider::new(launch, chats.clone(), wsl.clone())))
+    } else {
+        None
+    };
+    Ok(Some(TurnsHere {
+        turns: ChatTurns::new(
+            chats.clone(),
+            agent_tools.clone(),
+            prompt.clone(),
+            stores.shell_scripts.clone(),
+        ),
+        copilot,
+        codex,
+        claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
+        wsl,
+    }))
+}
+
+/// The chat turns this process takes from its queue, and the providers for them.
+struct TurnsHere {
+    turns: ChatTurns,
+    copilot: Option<Arc<CopilotProvider>>,
+    codex: Option<Arc<CodexProvider>>,
+    claude: Option<claude_turns::ClaudeTurns>,
+    /// Their agents in WSL distributions.
+    wsl: WslAgents,
+}
+
+impl TurnsHere {
+    fn runners(&self, node: &Upstream, dreams: Option<&Dreams>) -> Vec<Arc<dyn turns::Runner>> {
+        self.wsl.connect(node);
+        let mut providers = Providers::new();
+        if let Some(copilot) = &self.copilot {
+            providers.push(("copilot", copilot.clone()));
+        }
+        if let Some(codex) = &self.codex {
+            providers.push(("codex", codex.clone()));
+        }
+        if let Some(claude) = &self.claude {
+            providers.push(("claude", Arc::new(claude.provider(node.clone(), self.wsl.clone()))));
+        }
+        let dreams = dreams.map(|dreams| dreams.runner(node.clone(), providers.clone()));
+        let chats = self.turns.runner(node.clone(), providers);
+        dreams.into_iter().chain([chats]).collect()
+    }
+}
+
+/// The internal channel's operations: the stores this front owns, and the
+/// turns it runs for Node (`COC_TURN_OWNER_<PROVIDER>=server`).
+fn internal_registry(
+    stores: &Stores,
+    turns_here: Option<&TurnsHere>,
+) -> Result<internal::Registry, String> {
+    let turns = process_turn_owners().map_err(|error| error.to_string())?;
+    let mut registry = stores.channel();
+    if let Some(chats) = &stores.chats {
+        turn_writes::TurnWrites::new(chats.clone()).register(&mut registry);
+    }
+    if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
+        acp_turns::AcpTurns::default().register(&mut registry);
+        eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
+    }
+    if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
+        // The queue's turns share its live sessions.
+        turns_here
+            .and_then(|here| here.claude.clone())
+            .unwrap_or_else(|| claude_turns::ClaudeTurns::writing_to(stores.chats.clone()))
+            .register(&mut registry);
+        eprintln!(
+            "[coc-server] running Claude turns here ({}=server)",
+            TurnProvider::Claude.env_var()
+        );
+    }
+    if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
+        codex_turns::CodexTurns::writing_to(stores.chats.clone()).register(&mut registry);
+        eprintln!(
+            "[coc-server] running Codex turns here ({}=server)",
+            TurnProvider::Codex.env_var()
+        );
+    }
+    if turns.owner(TurnProvider::Copilot) == StoreOwner::Server {
+        copilot_turns::CopilotTurns::writing_to(stores.chats.clone()).register(&mut registry);
+        eprintln!(
+            "[coc-server] running Copilot CLI turns here ({}=server)",
+            TurnProvider::Copilot.env_var()
+        );
+    }
+    if let Some(TurnsHere { turns, .. }) = turns_here {
+        turns.register(&mut registry);
+    }
+    if stores.agent_tools.is_some() {
+        eprintln!(
+            "[coc-server] serving agents their tools here ({}=server)",
+            StoreId::AgentTools.env_var()
+        );
+    }
+    Ok(registry)
+}
+
+/// Before the reason on the last line of a start that only the user can put right.
+const CANNOT_START: &str = "[coc-server] CoC can't start: ";
+/// Its exit code, sysexits' EX_CONFIG: starting again won't help.
+const CANNOT_START_EXIT: i32 = 78;
+
+/// How the server ended.
+pub struct Ended {
+    /// This process's exit code.
+    pub code: i32,
+    /// It answered before that.
+    pub ready: bool,
+    /// It was asked to stop.
+    pub stopped: bool,
+}
+
+impl Ended {
+    fn before_ready(code: i32) -> Self {
+        Self { code, ready: false, stopped: false }
+    }
+}
+
+/// Run the front until it ends. The error is for a start that nobody could try.
+pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
+    serve_loop::take();
+    let found = || {
+        let exe = std::env::current_exe().ok();
+        let cwd = std::env::current_dir().ok();
+        cli::find_entry(exe.as_deref(), cwd.as_deref())
+    };
+    let entry = options.entry.clone().or_else(found).ok_or(
+        "cannot find packages/coc/dist/index.js; build packages/coc or pass --entry (or COC_SERVER_ENTRY)",
+    )?;
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build();
+    let runtime = runtime.map_err(|error| format!("cannot start the async runtime: {error}"))?;
+    // `run` spawns the Node child from this (main) thread, which Linux's
+    // parent-death signal is tied to.
+    let ended = runtime.block_on(run(options, entry));
+    // Do not wait for connection tasks (an open WebSocket) to wind down.
+    runtime.shutdown_background();
+    Ok(ended)
+}
+
+/// Run the front until the Node child exits.
+async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
+    // Read once, before anything listens: a bad switch stops the start.
+    let owners = match ServiceOwners::from_env(services::SERVED) {
+        Ok(owners) => owners,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    };
+    let stores = match stores_for(&owners) {
+        Ok(stores) => stores,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    };
+    let turns_here = match chat_turns_here(&stores, &entry) {
+        Ok(turns) => turns,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    };
+    let missing = |options: &[String]| match (process_store_owners(), process_turn_owners()) {
+        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns, options),
+        // A bad switch has stopped the start above.
+        _ => Vec::new(),
+    };
+    let channel = match internal_registry(&stores, turns_here.as_ref()) {
+        Ok(channel) => channel,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    };
     let listener = match TcpListener::bind((options.host.as_str(), options.port)).await {
         Ok(listener) => listener,
         Err(error) => {
             eprintln!("[coc-server] cannot listen on {}:{}: {error}", options.host, options.port);
-            return 1;
+            return Ended::before_ready(1);
         }
     };
     let public = match listener.local_addr() {
         Ok(public) => public,
         Err(error) => {
             eprintln!("[coc-server] cannot read the listening address: {error}");
-            return 1;
+            return Ended::before_ready(1);
         }
     };
     // Tests and wrappers read this line to learn a `--port 0` address.
@@ -39,38 +508,74 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         Ok(secret) => secret,
         Err(error) => {
             eprintln!("[coc-server] no randomness for the front secret: {error}");
-            return 1;
+            return Ended::before_ready(1);
         }
     };
-    let child_port = match child::free_loopback_port() {
-        Ok(port) => port,
+    // The internal channel, where the child also says which port it got.
+    let bound = internal::bind_loopback().await;
+    let (internal, internal_port) = match bound
+        .and_then(|listener| listener.local_addr().map(|addr| (listener, addr.port())))
+    {
+        Ok(bound) => bound,
         Err(error) => {
-            eprintln!("[coc-server] no free loopback port for the Node server: {error}");
-            return 1;
+            eprintln!("[coc-server] cannot listen for the internal channel: {error}");
+            return Ended::before_ready(1);
         }
     };
-    let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
+    let (listening_tx, listening) = watch::channel(None);
+    let internal = tokio::spawn(internal::serve(
+        internal,
+        internal::Secret::new(&secret),
+        channel,
+        listening_tx,
+    ));
     let command = NodeCommand {
         node: options.node,
         entry,
         extra: options.extra,
         piped_stdin: options.forward_stdin,
     };
-    let front =
-        FrontEnv { secret: secret.clone(), host: options.host.clone(), port: public.port() };
-    let mut node = match child::spawn(&command, child_port, &front) {
-        Ok(node) => node,
-        Err(error) => {
-            eprintln!(
-                "[coc-server] cannot start {} {}: {error}",
-                command.node.to_string_lossy(),
-                command.entry.display()
-            );
-            return 1;
+    let front = FrontEnv {
+        secret: secret.clone(),
+        host: options.host.clone(),
+        port: public.port(),
+        internal_port,
+    };
+    let mut node = if options.without_node {
+        None
+    } else {
+        match child::spawn(&command, &front) {
+            Ok(node) => Some(node),
+            Err(error) => {
+                eprintln!(
+                    "[coc-server] cannot start {} {}: {error}",
+                    command.node.to_string_lossy(),
+                    command.entry.display()
+                );
+                return Ended::before_ready(1);
+            }
         }
     };
+    let home = if options.without_node {
+        let home = match own_start::Home::find(&command.extra, options.forward_stdin) {
+            Ok(home) => home,
+            Err(error) => {
+                eprintln!("{CANNOT_START}{error}");
+                return Ended::before_ready(CANNOT_START_EXIT);
+            }
+        };
+        if let Err(error) = log_lines::open(home.log(), stores.logs.clone()) {
+            eprintln!("{CANNOT_START}{error}");
+            return Ended::before_ready(CANNOT_START_EXIT);
+        }
+        Some(home)
+    } else {
+        None
+    };
+    let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
+    let drain = home.as_ref().and_then(own_start::Home::drain);
 
-    if let Some(mut child_stdin) = node.stdin.take() {
+    if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
         // A parent's control channel (the desktop app's shutdown requests):
         // copied as is; when this process's stdin ends, or this process dies,
         // the child's ends too, so it never outlives its parent.
@@ -82,15 +587,75 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
     let secret =
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
-    let proxy = tokio::spawn(proxy::serve(listener, Upstream { addr: upstream, secret }, ready_rx));
-    let health = tokio::spawn(child::wait_healthy(upstream, options.ready_timeout));
+    // Built once the child has named its address, which handlers may call.
+    let local = Arc::new(OnceLock::new());
+    let gate = stores.phone_ports.as_ref().map(PhonePorts::gate);
+    let front = Front::new(secret.clone(), ready_rx, Arc::clone(&local), gate);
+    if let Some(ports) = &stores.phone_ports {
+        ports.connect(&front);
+    }
+    let public_port = front.serve(listener, None, CancellationToken::new(), Duration::ZERO);
+    let proxy = tokio::spawn(public_port);
+    // Moving a large chat database takes minutes.
+    let chats = stores.chats.clone();
+    let moving = move || chats.as_ref().is_some_and(ChatDatabase::is_opening);
+    let timeout = options.ready_timeout;
+    let (opened, entry) = (stores.clone(), command.entry.clone());
+    let address = (options.host.clone(), public.port());
+    let served = Arc::clone(&local);
+    let health = tokio::spawn(async move {
+        match home {
+            Some(home) => {
+                let opened = own_start::open(opened, home, entry, address, served).await;
+                let answers = opened.map_err(|error| format!("open the data folder: {error}"));
+                let taken = match answers {
+                    Ok(answers) => {
+                        let answers = Arc::new(answers);
+                        let taken = without_node::stand_in(Arc::clone(&answers)).await;
+                        taken
+                            .map(|addr| (addr, Some(answers)))
+                            .map_err(|error| format!("take the Node server's place: {error}"))
+                    }
+                    Err(error) => Err(error),
+                };
+                taken.map_err(|error| eprintln!("[coc-server] cannot {error}")).ok()
+            }
+            None => {
+                let healthy = child::wait_healthy(listening, timeout, moving).await;
+                healthy.map(|addr| (addr, None))
+            }
+        }
+    });
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
+    let (mut ready, mut stopped) = (false, false);
+    let (without_node, controlled) = (options.without_node, options.forward_stdin);
+    // Else the Node child reads it.
+    let (asked, mut control) = tokio::sync::mpsc::unbounded_channel();
+    if without_node && controlled {
+        tokio::spawn(own_stop::listen(tokio::io::BufReader::new(tokio::io::stdin()), asked));
+    }
+    // Without Node, what gets ready to stop, and the wait for it.
+    let mut own: Option<Arc<OwnAnswers>> = None;
+    let mut stopping: Option<JoinHandle<()>> = None;
 
     let code = loop {
         tokio::select! {
-            status = node.wait() => {
+            Some(may_finish) = control.recv() => {
+                stopped = true;
+                if stops_at_once(&own, &mut stopping, may_finish.then_some(Duration::MAX)) {
+                    break 0;
+                }
+            }
+            () = async { drop(stopping.as_mut().expect("it is stopping").await) }, if stopping.is_some() => {
+                break 0;
+            }
+            () = async { own.as_ref().expect("it is ready").restart_asked().await }, if own.is_some() => {
+                eprintln!("[coc-server] restarting");
+                break own_stop::RESTART_EXIT;
+            }
+            status = exit_of(&mut node) => {
                 break match status {
                     Ok(status) => child::exit_code(status),
                     Err(error) => {
@@ -101,8 +666,173 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             }
             healthy = &mut health, if !health_done => {
                 health_done = true;
-                if matches!(healthy, Ok(true)) {
-                    let _ = ready_tx.send(Readiness::Ready);
+                if let Ok(Some((upstream, own_answers))) = healthy {
+                    let node = Upstream { addr: upstream, secret: secret.clone() };
+                    let services = local.get_or_init(|| {
+                        if let Some(chats) = &stores.teams_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(chats) = &stores.account_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(connection) = &stores.teams_connection {
+                            tokio::spawn(connection.clone().relay(node.clone()));
+                        }
+                        if let Some(whatsapp) = &stores.whatsapp {
+                            tokio::spawn(whatsapp.clone().relay(node.clone()));
+                        }
+                        if let Some(sandboxes) = &stores.sandboxes {
+                            sandboxes.connect(node.clone());
+                        }
+                        if let Some(terminals) = &stores.terminals {
+                            terminals.connect(&node);
+                        }
+                        if let Some(servers) = &stores.language_servers {
+                            servers.connect(&node);
+                        }
+                        if let Some(pages) = &stores.page_sockets {
+                            pages.connect(&node);
+                        }
+                        if let Some(browser) = &stores.server_browser {
+                            browser.connect(&node);
+                        }
+                        if let Some(pairings) = &stores.pairings {
+                            pairings.connect(&node);
+                        }
+                        if let Some(tools) = &stores.agent_tools {
+                            tools.connect(&node);
+                        }
+                        if let Some(extensions) = &stores.canvas_extensions {
+                            extensions.connect(&node);
+                        }
+                        if let Some(status) = &stores.git_status {
+                            status.connect(&node);
+                        }
+                        if let Some(skills) = &stores.chat_skills {
+                            skills.connect(&node);
+                        }
+                        if let Some(turns) = &stores.turn_prompt {
+                            turns.connect(&node);
+                        }
+                        if let Some(queue) = &stores.queue {
+                            let dreams = stores.dreams.as_ref();
+                            let turns = turns_here.iter().flat_map(|here| here.runners(&node, dreams));
+                            let mut runners: Vec<Arc<dyn turns::Runner>> = turns.collect();
+                            runners.push(Arc::new(turns::NodeRunner { node: node.clone() }));
+                            if let Some(chats) = stores.chats.clone() {
+                                let follow = services::ralph_follow::RalphFollow {
+                                    node: node.clone(),
+                                    chats,
+                                    queues: queue.clone(),
+                                    others: runners.clone(),
+                                };
+                                runners.insert(0, Arc::new(follow));
+                            }
+                            queue.start(node.clone(), runners);
+                            if let Some(chats) = stores.chats.clone() {
+                                let watches = PlanPrWatches::new(queue.clone(), chats);
+                                tokio::spawn(watches.run(node.clone()));
+                            }
+                        }
+                        if let Some(servers) = &stores.remote_servers {
+                            servers.connect(&node);
+                            servers.serve_locally_at(public);
+                        }
+                        if let Some(links) = &stores.peer_channel {
+                            links.connect(&node);
+                            if let Some(starts) = &stores.thread_starts {
+                                links.start_threads(starts);
+                            }
+                        }
+                        if let Some(projects) = &stores.projects {
+                            projects.start(&node);
+                        }
+                        let mut services = services::Registry::for_owners(&owners, &node, &stores);
+                        if let Some(answers) = &own_answers {
+                            answers.serve_health(&mut services);
+                        }
+                        services
+                    });
+                    if let Some(links) = &stores.peer_channel {
+                        links.answer_calls(services);
+                    }
+                    if !services.is_empty() {
+                        eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
+                        let tally = services.tally();
+                        tokio::spawn(async move {
+                            let mut every = tokio::time::interval(TALLY_EVERY);
+                            every.tick().await;
+                            loop {
+                                every.tick().await;
+                                if let Some(line) = services::Tally::summary(&tally.take()) {
+                                    eprintln!("[coc-server] last {} min: {line}", TALLY_EVERY.as_secs() / 60);
+                                }
+                            }
+                        });
+                    }
+                    let completion = stores.prompt_completion.clone();
+                    let completes = services.methods().contains(&services::chat_service::COMPLETE_PROMPT);
+                    if let Some(completion) = completion.filter(|_| completes) {
+                        tokio::spawn(completion.warm_up(node.clone()));
+                    }
+                    if let Some(delivery) = stores.chat_delivery.clone() {
+                        tokio::spawn(delivery.start(node.clone()));
+                    }
+                    if let Some(timers) = stores.chat_timers.clone() {
+                        tokio::spawn(timers.start(node.clone()));
+                    }
+                    if let Some(watches) = stores.pr_watches.clone() {
+                        tokio::spawn(watches.start(node.clone()));
+                    }
+                    if let Some(dreams) = stores.dreams.clone() {
+                        tokio::spawn(dreams.watch(node.clone()));
+                    }
+                    if let Some(runs) = stores.schedule_runs.clone() {
+                        tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(sandboxes) = stores.sandboxes.clone() {
+                        tokio::spawn(sandboxes.check_regularly());
+                    }
+                    if let Some(starts) = &stores.thread_starts {
+                        starts.start(&node);
+                    }
+                    if let Some(plans) = stores.linked_plans.clone() {
+                        tokio::spawn(plans.start(node.clone()));
+                    }
+                    if let Some(results) = &stores.thread_results {
+                        results.start(node.clone());
+                    }
+                    if let Some(replies) = stores.project_replies.clone() {
+                        tokio::spawn(replies.start(node.clone()));
+                    }
+                    if let Some(messaging) = stores.messaging.clone() {
+                        tokio::spawn(messaging.start(node.clone()));
+                    }
+                    if let Some(work) = stores.running_work.clone() {
+                        tokio::spawn(work.watch(node.clone()));
+                    }
+                    if let Some(notes) = stores.notes_sync.clone() {
+                        tokio::spawn(notes.start(node.clone()));
+                    }
+                    if let Some(auto_pull) = stores.auto_pull.clone() {
+                        tokio::spawn(async move { auto_pull.start(node).await });
+                    }
+                    let _ = ready_tx.send(Readiness::Ready(upstream));
+                    ready = true;
+                    if let Some(file) = &options.ready_file {
+                        if let Err(error) = std::fs::write(file, "") {
+                            eprintln!("[coc-server] cannot write {}: {error}", file.display());
+                        }
+                    }
+                    if let Some(answers) = own_answers {
+                        answers.begin().await;
+                        own = Some(answers);
+                        eprintln!("[coc-server] ready, without Node, so these are missing:");
+                        for line in missing(&left) {
+                            eprintln!("[coc-server]   - {line}");
+                        }
+                        continue;
+                    }
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
                     // The first RPC the front makes itself, typed by coc-api.
                     match rpc::get_server(upstream).await {
@@ -112,22 +842,98 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         ),
                         Err(error) => eprintln!("[coc-server] ServerService/GetServer failed: {error}"),
                     }
+                } else if options.without_node {
+                    break 1;
                 } else {
                     let _ = ready_tx.send(Readiness::Failed);
                     eprintln!(
                         "[coc-server] the Node server did not answer /api/health within {}s; stopping it",
                         options.ready_timeout.as_secs()
                     );
-                    child::forward_signal(&mut node, child::SIGTERM);
+                    if let Some(node) = &mut node {
+                        child::forward_signal(node, child::SIGTERM);
+                    }
                 }
             }
             signal = signals.recv() => {
-                child::forward_signal(&mut node, signal);
+                stopped = true;
+                match &mut node {
+                    Some(node) => child::forward_signal(node, signal),
+                    None if stops_at_once(&own, &mut stopping, drain) => break 0,
+                    None => {}
+                }
             }
         }
     };
+    // Last, so that whoever started this process shows the reason.
+    let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
+        Some(reason) => {
+            eprintln!("{CANNOT_START}{reason}");
+            CANNOT_START_EXIT
+        }
+        None => code,
+    };
     proxy.abort();
-    code
+    internal.abort();
+    if let Some(pairings) = &stores.pairings {
+        pairings.close_all();
+    }
+    if let Some(voice) = &stores.voice {
+        voice.stop();
+    }
+    if let Some(terminals) = &stores.terminals {
+        terminals.stop();
+    }
+    if let Some(servers) = &stores.remote_servers {
+        servers.stop();
+    }
+    if let Some(links) = &stores.peer_channel {
+        links.stop();
+    }
+    if let Some(servers) = &stores.language_servers {
+        servers.stop().await;
+    }
+    if let Some(browser) = &stores.server_browser {
+        browser.stop().await;
+    }
+    if let Some(extensions) = &stores.canvas_extensions {
+        extensions.stop().await;
+    }
+    if let Some(scripts) = &stores.tool_scripts {
+        scripts.stop().await;
+    }
+    if let Some(clients) = &stores.mcp_client {
+        clients.stop().await;
+    }
+    stores.shell_scripts.close().await;
+    if let Some(TurnsHere { turns, .. }) = &turns_here {
+        turns.stop().await;
+    }
+    Ended { code, ready, stopped }
+}
+
+/// Have what stands in for Node get ready to stop, which `stopping` then waits
+/// for up to `limit`. True when nothing does, or when this was asked before.
+fn stops_at_once(
+    own: &Option<Arc<OwnAnswers>>,
+    stopping: &mut Option<JoinHandle<()>>,
+    limit: Option<Duration>,
+) -> bool {
+    let (Some(own), None) = (own, &stopping) else { return true };
+    if let Some(limit) = limit.filter(|limit| *limit < Duration::MAX) {
+        let seconds = limit.as_secs_f64();
+        eprintln!("[coc-server] waiting up to {seconds} s for the queues; ask again to stop now");
+    }
+    *stopping = Some(tokio::spawn(Arc::clone(own).stop(limit)));
+    false
+}
+
+/// How the Node child ends; without one, never.
+async fn exit_of(node: &mut Option<Child>) -> io::Result<ExitStatus> {
+    match node {
+        Some(node) => node.wait().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// Termination requests to forward to the child: SIGINT, SIGTERM and SIGHUP
@@ -187,4 +993,78 @@ async fn futures_select_all<F: std::future::Future<Output = i32> + Unpin>(
         std::task::Poll::Pending
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store_owners(vars: &[(&str, &str)]) -> StoreOwners {
+        let vars: Vec<(String, String)> =
+            vars.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        StoreOwners::from_env(|name| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()))
+            .unwrap()
+    }
+
+    fn service_owners(service: &str) -> ServiceOwners {
+        let vars = [(env_var(service), "server".to_owned())];
+        ServiceOwners::from_vars(services::SERVED, vars).unwrap()
+    }
+
+    #[test]
+    fn the_remote_servers_need_the_database() {
+        let alone = [("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
+        let error = check_stores(&store_owners(&alone)).unwrap_err();
+        assert!(error.contains("needs COC_STORE_OWNER_SQLITE=server"), "{error}");
+        let both = [alone[0], ("COC_STORE_OWNER_SQLITE", "server")];
+        assert_eq!(check_stores(&store_owners(&both)), Ok(()));
+    }
+
+    #[test]
+    fn a_service_starts_only_with_the_stores_it_names() {
+        for &(service, needs) in services::SERVICE_STORES {
+            assert!(services::SERVED.contains(&service), "{service}");
+            assert!(!needs.is_empty(), "{service}");
+            let error = check_service_stores(&store_owners(&[]), &service_owners(service));
+            let expected = format!(
+                "{}=server needs {}=server: a service moves after the stores it uses",
+                env_var(service),
+                needs[0].env_var()
+            );
+            assert_eq!(error, Err(expected));
+            let owned: Vec<(String, &str)> =
+                needs.iter().map(|store| (store.env_var(), "server")).collect();
+            let owned: Vec<(&str, &str)> = owned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+            assert_eq!(
+                check_service_stores(&store_owners(&owned), &service_owners(service)),
+                Ok(())
+            );
+        }
+    }
+
+    #[test]
+    fn the_stores_in_the_chat_database_need_it() {
+        let check = |vars: &[(&str, &str)]| {
+            check_service_stores(&store_owners(vars), &ServiceOwners::default())
+        };
+        for store in ["COC_STORE_OWNER_QUEUE", "COC_STORE_OWNER_SANDBOXES"] {
+            let error = check(&[(store, "server")]).unwrap_err();
+            assert!(
+                error.starts_with(&format!("{store}=server needs COC_STORE_OWNER_SQLITE=server"))
+            );
+            assert_eq!(check(&[(store, "server"), ("COC_STORE_OWNER_SQLITE", "server")]), Ok(()));
+        }
+    }
+
+    #[test]
+    fn the_services_that_moved_with_their_stores_name_them() {
+        let needs = |service: &str| {
+            services::SERVICE_STORES.iter().find(|(s, _)| *s == service).map(|(_, n)| n.to_vec())
+        };
+        assert_eq!(needs(services::comment_service::SERVICE), Some(vec![StoreId::Comments]));
+        assert_eq!(needs(services::automation_service::SERVICE), Some(vec![StoreId::Schedules]));
+        assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(needs(services::project_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(needs(services::setting_service::SERVICE), None);
+    }
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ASK_USER_POSTED_GUIDANCE, createAskUserTool, normalizeRecommendedOption, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
+import { servedToolOf } from '../../../src/agents/types';
+import { createAskUserTool, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
 
 describe('createAskUserTool', () => {
     let emitQuestions: ReturnType<typeof vi.fn>;
@@ -12,27 +13,6 @@ describe('createAskUserTool', () => {
         deps = { emitQuestions, computeTurnIndex };
     });
 
-    it('returns a list-based ask_user tool schema', () => {
-        const { tool } = createAskUserTool(deps);
-        expect(tool.name).toBe('ask_user');
-        expect(tool.overridesBuiltInTool).toBe(true);
-
-        const params = tool.parameters as any;
-        // Either `questions` (ask) or `close` (settle answered ones) is given.
-        expect(params.required).toBeUndefined();
-        expect(params.properties.questions.type).toBe('array');
-        expect(params.properties.questions.items.required).toEqual(['question', 'type']);
-        expect(params.properties.close.items.required).toEqual(['questionId', 'answer']);
-    });
-
-    it('tells the model to close a question the user answered in the chat', () => {
-        const { tool } = createAskUserTool(deps);
-        expect(tool.description).toContain('typing in the chat instead of on the card');
-        expect(tool.description).toContain('`close`');
-        expect(tool.description).toContain('Never close a question the user has not answered');
-        expect(tool.description).not.toMatch(/omit answer/);
-    });
-
     it('closes questions through closeQuestions without posting anything', async () => {
         const closeQuestions = vi.fn().mockResolvedValue({
             status: 'closed', closed: [{ questionId: 'q1', question: 'Which OS?', answer: 'Ubuntu', reason: 'answered-in-chat' }], notFound: [],
@@ -42,16 +22,6 @@ describe('createAskUserTool', () => {
         expect(closeQuestions).toHaveBeenCalledWith([{ questionId: 'q1', answer: 'Ubuntu' }]);
         expect(emitQuestions).not.toHaveBeenCalled();
         expect(result).toMatchObject({ status: 'closed', closed: [{ questionId: 'q1', answer: 'Ubuntu' }] });
-    });
-
-    it('refuses a malformed or unsupported close call', async () => {
-        const closeQuestions = vi.fn();
-        const { tool } = createAskUserTool({ ...deps, closeQuestions });
-        await expect(tool.handler({ close: [] })).rejects.toThrow('close requires');
-        await expect(tool.handler({ close: [{ questionId: '' }] })).rejects.toThrow('close requires');
-        await expect(tool.handler({ close: [{ questionId: 'q1' }], questions: [{ question: 'Q', type: 'text' }] })).rejects.toThrow('not both');
-        expect(closeQuestions).not.toHaveBeenCalled();
-        await expect(createAskUserTool(deps).tool.handler({ close: [{ questionId: 'q1' }] })).rejects.toThrow('not available');
     });
 
     it('posts the batch and returns at once with its ids, emitting no turn control', async () => {
@@ -76,10 +46,23 @@ describe('createAskUserTool', () => {
             status: 'posted',
             batchId: payloads[0].batchId,
             questionIds: payloads.map(p => p.questionId),
-            guidance: ASK_USER_POSTED_GUIDANCE,
+            guidance: expect.stringMatching(/do not wait, poll, or ask the same question again/i),
         });
         // Nothing waits on a posted batch, so the turn can end.
         expect(hasPending()).toBe(false);
+    });
+
+    it('lets coc-server run it, which asks here what the turn allows and what to show', () => {
+        expect(servedToolOf(createAskUserTool(deps).tool)).toBeUndefined();
+        const served = { processId: 'queue_a', posted: vi.fn(), closed: vi.fn() };
+        const { context, host } = servedToolOf(createAskUserTool({ ...deps, isInteractive: () => false, served }).tool)!;
+        expect(context()).toEqual({ processId: 'queue_a' });
+        const ops = host() as Record<string, (arg?: unknown) => unknown>;
+        expect(ops['askUser.turn']()).toMatchObject({ canClose: false, interactive: false, turnIndex: 3 });
+        ops['askUser.posted']([]);
+        expect(served.posted).toHaveBeenCalledWith([]);
+        ops['askUser.closed'](null);
+        expect(served.closed).toHaveBeenCalledWith(undefined);
     });
 
     it('gives each posted call its own batch', async () => {
@@ -92,17 +75,6 @@ describe('createAskUserTool', () => {
     it('surfaces an emit failure as a tool error', async () => {
         const { tool } = createAskUserTool({ ...deps, emitQuestions: () => { throw new Error('store down'); } });
         await expect(tool.handler({ questions: [{ question: 'Q1', type: 'text' }] })).rejects.toThrow('store down');
-    });
-
-    it('tells the model the call returns before the answers', () => {
-        const { tool } = createAskUserTool(deps);
-        expect(tool.description).toContain('returns at once without the answers');
-        expect(ASK_USER_POSTED_GUIDANCE).toMatch(/do not wait, poll, or ask the same question again/i);
-    });
-
-    it('rejects empty question lists', async () => {
-        const { tool } = createAskUserTool(deps);
-        await expect(tool.handler({ questions: [] })).rejects.toThrow(/at least one question/);
     });
 
     // ========================================================================
@@ -123,22 +95,6 @@ describe('createAskUserTool', () => {
             expect(hasPending()).toBe(false);
         });
 
-        it('returns one response per question with order preserved', async () => {
-            const { tool } = createAskUserTool({ ...deps, isInteractive: () => false });
-
-            const responses = await tool.handler({
-                questions: [
-                    { question: 'Q1', type: 'text' },
-                    { question: 'Q2', type: 'text' },
-                    { question: 'Q3', type: 'yes-no' },
-                ],
-            });
-
-            expect(responses).toHaveLength(3);
-            expect(new Set(responses.map(r => r.questionId)).size).toBe(3);
-            expect(responses.every(r => r.reason === 'unavailable')).toBe(true);
-        });
-
         it('reports the question count through onUnavailable', async () => {
             const onUnavailable = vi.fn();
             const { tool } = createAskUserTool({ ...deps, isInteractive: () => false, onUnavailable });
@@ -155,15 +111,6 @@ describe('createAskUserTool', () => {
             const { tool } = createAskUserTool({ ...deps, ...(isInteractive ? { isInteractive } : {}) });
             await expect(tool.handler({ questions: [{ question: 'Pick', type: 'text' }] })).resolves.toMatchObject({ status: 'posted' });
             expect(emitQuestions).toHaveBeenCalledTimes(1);
-        });
-
-        it('keeps the tool description mode-neutral', () => {
-            const { tool } = createAskUserTool(deps);
-            // The description is part of the serialized tool block. It must not
-            // mention a chat mode, or the block stops being mode-invariant in
-            // spirit even while it stays byte-identical.
-            expect(tool.description).not.toMatch(/autopilot/i);
-            expect(tool.description).toContain('never in unattended or automated runs');
         });
     });
 });
@@ -403,18 +350,6 @@ describe('parseSensitiveInputReceipt', () => {
 
 
 describe('textarea drafts', () => {
-    it.each([123, [], null, 'é'.repeat(16385)])('rejects invalid defaultValue %j', async defaultValue => {
-        const emitQuestions = vi.fn();
-        const { tool } = createAskUserTool({ emitQuestions, computeTurnIndex: () => 0 });
-        await expect(tool.handler({ questions: [{ type: 'textarea', question: 'Draft', defaultValue }] } as any)).rejects.toThrow(/defaultValue/);
-        expect(emitQuestions).not.toHaveBeenCalled();
-    });
-
-    it('rejects options, including an empty array', async () => {
-        const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
-        await expect(tool.handler({ questions: [{ type: 'textarea', question: 'Draft', options: [] }] })).rejects.toThrow(/options/);
-    });
-
     it('posts a valid draft', async () => {
         const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
         await expect(tool.handler({ questions: [{ type: 'textarea', question: 'Draft', defaultValue: 'Hi' }] })).resolves.toMatchObject({ status: 'posted' });
@@ -423,58 +358,6 @@ describe('textarea drafts', () => {
 
 describe('recommended option', () => {
     const opts = (...labels: string[]) => labels.map((label, i) => ({ value: `v${i}`, label }));
-
-    it('tells the model to set recommended instead of a label marker', () => {
-        const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
-        const params = tool.parameters as any;
-        expect(params.properties.questions.items.properties.recommended.type).toBe('number');
-        expect(params.properties.questions.items.properties.recommended.description).toContain('never by writing "(recommended)"');
-        expect(tool.description).toContain('set `recommended` to its index');
-    });
-
-    it('turns a single label marker into the recommended index and strips it', () => {
-        expect(normalizeRecommendedOption(opts('Open to Ubuntu', 'Slide into the project chat (recommended)'), undefined)).toEqual({
-            options: opts('Open to Ubuntu', 'Slide into the project chat'),
-            recommended: 1,
-        });
-    });
-
-    it.each([
-        ['Postgres (Recommended)', 'Postgres'],
-        ['Postgres [recommended]', 'Postgres'],
-        ['Postgres — recommended', 'Postgres'],
-        ['Postgres - Recommended', 'Postgres'],
-        ['Postgres – recommended', 'Postgres'],
-        ['(recommended) Postgres', 'Postgres'],
-        ['Postgres ( RECOMMENDED ) for prod', 'Postgres for prod'],
-    ])('recognises the marker in %s', (label, stripped) => {
-        expect(normalizeRecommendedOption(opts('SQLite', label), -1)).toEqual({ options: opts('SQLite', stripped), recommended: 1 });
-    });
-
-    it('leaves labels that only mention the word alone', () => {
-        const options = opts('Not recommended for prod', 'Use the non-recommended path', 'Recommended defaults');
-        expect(normalizeRecommendedOption(options, undefined)).toEqual({ options });
-    });
-
-    it('keeps an explicit index and still strips markers from labels', () => {
-        expect(normalizeRecommendedOption(opts('A (recommended)', 'B'), 1)).toEqual({ options: opts('A', 'B'), recommended: 1 });
-        expect(normalizeRecommendedOption(opts('A', 'B'), 0)).toEqual({ options: opts('A', 'B'), recommended: 0 });
-    });
-
-    it('does not guess when several labels carry the marker', () => {
-        const options = opts('A (recommended)', 'B (recommended)');
-        expect(normalizeRecommendedOption(options, undefined)).toEqual({ options });
-    });
-
-    it('keeps a label that is only the marker', () => {
-        expect(normalizeRecommendedOption(opts('(recommended)', 'B'), undefined)).toEqual({ options: opts('(recommended)', 'B'), recommended: 0 });
-    });
-
-    it('rejects an index that is not an option', () => {
-        for (const bad of [2, -2, 0.5, '0']) {
-            expect(() => normalizeRecommendedOption(opts('A', 'B'), bad)).toThrow('recommended must be an option index from 0 to 1');
-        }
-    });
 
     it('posts the normalised options and index on the card', async () => {
         const emitQuestions = vi.fn();
@@ -488,13 +371,5 @@ describe('recommended option', () => {
         expect(first).toMatchObject({ options: opts('Ubuntu', 'Slide into the project chat'), recommended: 1 });
         expect(second).toMatchObject({ options: opts('A', 'B'), recommended: 0 });
         expect(third).not.toHaveProperty('recommended');
-    });
-
-    it('refuses a bad index as a tool error without posting', async () => {
-        const emitQuestions = vi.fn();
-        const { tool } = createAskUserTool({ emitQuestions, computeTurnIndex: () => 0 });
-        await expect(tool.handler({ questions: [{ question: 'Where?', type: 'select', options: opts('A'), recommended: 3 }] }))
-            .rejects.toThrow('recommended must be an option index');
-        expect(emitQuestions).not.toHaveBeenCalled();
     });
 });

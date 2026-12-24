@@ -2,8 +2,7 @@ use std::fs;
 
 use coc_native_core::sqlite::process_reads::{
     get_all_processes, get_all_processes_json, get_conversation_turns, get_conversation_turns_json,
-    get_process_summaries, get_process_summaries_json, list_recent_processes,
-    list_recent_processes_json, ProcessFilter, RecentFilter,
+    get_process_summaries, list_recent_processes, ProcessFilter, RecentFilter,
 };
 use coc_native_core::sqlite::process_search::{
     sanitize_fts_query, search_conversations, SearchFilter,
@@ -324,6 +323,69 @@ fn bundled_sqlite_has_fts5() {
 }
 
 #[test]
+fn process_search_quotes_user_text_and_preserves_phrases() {
+    let database = Database::open(":memory:", false).unwrap();
+    database
+        .exec(
+            "CREATE VIRTUAL TABLE documents USING fts5(content, tokenize='unicode61 remove_diacritics 2');
+             INSERT INTO documents VALUES
+               ('alpha beta node.js 100% C++ don''t /tmp/file AND OR NOT NEAR'),
+               ('beta alpha'),
+               ('我喜欢中文搜索');",
+        )
+        .unwrap();
+    let count = |raw: &str| {
+        let query = sanitize_fts_query(raw);
+        if query.is_empty() {
+            return 0;
+        }
+        let row = database
+            .prepare("SELECT count(*) AS n FROM documents WHERE documents MATCH ?")
+            .get(&positional([Value::Text(query)]))
+            .unwrap_or_else(|error| panic!("query {raw:?}: {error}"))
+            .unwrap();
+        match row.get("n") {
+            Some(Value::Integer(n)) => *n,
+            other => panic!("unexpected count: {other:?}"),
+        }
+    };
+    for ch in (b'!'..=b'~').map(char::from).filter(char::is_ascii_punctuation) {
+        assert_eq!(
+            count(&format!("alpha{ch}beta")),
+            if ch == '"' { 2 } else { 1 },
+            "{ch:?} between words"
+        );
+        assert_eq!(count(&ch.to_string()), 0, "{ch:?} alone");
+    }
+    for query in [
+        "node.js",
+        "100%",
+        "C++",
+        "don't",
+        "/tmp/file",
+        "AND",
+        "OR",
+        "NOT",
+        "NEAR",
+        "alpha + beta",
+        "alpha\0beta",
+    ] {
+        assert_eq!(
+            count(query),
+            if query == "alpha + beta" || query == "alpha\0beta" { 2 } else { 1 },
+            "{query:?}"
+        );
+    }
+    assert_eq!(count("\"alpha beta\""), 1);
+    assert_eq!(count("\"beta alpha\""), 1);
+    assert_eq!(count("\"alpha missing\""), 0);
+    assert_eq!(count("\"alpha beta"), 2);
+    assert_eq!(count("😀"), 0);
+    assert_eq!(count("中文"), 0);
+    assert_eq!(count("我喜欢中文搜索"), 1);
+}
+
+#[test]
 fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
     let directory = tempdir().unwrap();
     let database = Database::open(directory.path().join("search.db"), false).unwrap();
@@ -334,17 +396,20 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT, status TEXT,
           type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
         CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
-          role TEXT, content TEXT, interrupted INTEGER);
+          role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT);
         CREATE VIRTUAL TABLE conversation_search USING fts5(content);
         INSERT INTO processes VALUES ('first', 0, 'ws-a', 'completed', 'chat', '2026-01-02',
           NULL, 'preview', '2026-01-01');
-        INSERT INTO conversation_turns VALUES (1, 'first', 0, 'user', 'search search search', 0);
-        INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1);
+        INSERT INTO conversation_turns VALUES (1, 'first', 0, 'user', 'search search search', 0, '2026-01-01');
+        INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1, '2026-01-01');
         INSERT INTO conversation_search(rowid, content) VALUES (1, 'search search search'), (2, 'search interrupted');
     ").unwrap();
-    assert_eq!(sanitize_fts_query(" \"search*\" (rust)-^:"), "search rust");
-    assert_eq!(sanitize_fts_query("\u{FEFF} search\u{00A0}\u{2028}rust\u{FEFF} "), "search rust");
-    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "search\u{0085}rust");
+    assert_eq!(sanitize_fts_query(" \"search*\" (rust)-^:"), "\"search*\" \"(rust)-^:\"");
+    assert_eq!(
+        sanitize_fts_query("\u{FEFF} search\u{00A0}\u{2028}rust\u{FEFF} "),
+        "\"search\" \"rust\""
+    );
+    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "\"search\u{0085}rust\"");
     let filter =
         SearchFilter { workspace_id: Some("ws-a".into()), limit: 50, ..SearchFilter::default() };
     let page = search_conversations(&database, "search*", &filter).unwrap();
@@ -519,57 +584,23 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
                 WHERE id = 'one'"#,
         )
         .unwrap();
-    let summary_json = get_process_summaries_json(
-        &database,
-        &ProcessFilter {
-            workspace_id: Some("ws-a".into()),
-            limit: Some(1),
-            ..ProcessFilter::default()
-        },
-    )
-    .unwrap();
-    let page: serde_json::Value = serde_json::from_str(&summary_json).unwrap();
-    assert_eq!(page["total"], 1);
-    assert_eq!(page["rows"][0]["pending_ask_user_count"], 1);
-    assert_eq!(page["rows"][0]["compaction_json"], "{\"count\":2}");
-    assert_eq!(page["rows"][0]["folder_id"], "newer");
-    assert_eq!(page["rows"][0]["live_status"], "Running tests");
+    let read = |filter: ProcessFilter| get_process_summaries(&database, &filter).unwrap();
+    let updated = read(ProcessFilter { workspace_id: Some("ws-a".into()), ..Default::default() });
+    assert_eq!(updated.rows[0]["live_status"], Value::Text("Running tests".into()));
     assert_eq!(
-        page["rows"][0]["bot_control_json"],
-        r#"{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}"#
+        updated.rows[0]["bot_control_json"],
+        Value::Text(r#"{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}"#.into())
     );
-    database
-        .prepare("UPDATE processes SET title = ? WHERE id = 'two'")
-        .run(&positional([Value::Text("Title \"two\"\nnext".into())]))
-        .unwrap();
-    let full_summary_json =
-        get_process_summaries_json(&database, &ProcessFilter::default()).unwrap();
-    let full_page: serde_json::Value = serde_json::from_str(&full_summary_json).unwrap();
-    assert_eq!(full_page["total"], 2);
-    assert_eq!(full_page["rows"][0]["id"], "two");
-    assert_eq!(full_page["rows"][1]["id"], "one");
-    assert_eq!(full_page["rows"][0]["title"], "Title \"two\"\nnext");
-    assert!(full_page["rows"][0]["folder_id"].is_null());
-    assert!(full_summary_json.contains(r#""title":"Title \"two\"\nnext""#));
-    let offset_page: serde_json::Value = serde_json::from_str(
-        &get_process_summaries_json(
-            &database,
-            &ProcessFilter { limit: Some(1), offset: Some(1), ..ProcessFilter::default() },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(offset_page["total"], 2);
-    assert_eq!(offset_page["rows"].as_array().unwrap().len(), 1);
-    assert_eq!(offset_page["rows"][0]["id"], "one");
-    assert_eq!(
-        get_process_summaries_json(
-            &database,
-            &ProcessFilter { statuses: Some(vec![]), ..ProcessFilter::default() }
-        )
-        .unwrap(),
-        r#"{"total":0,"rows":[]}"#
-    );
+    let everything = read(ProcessFilter::default());
+    assert_eq!(everything.total, 2);
+    assert_eq!(everything.rows[0]["id"], Value::Text("two".into()));
+    assert_eq!(everything.rows[1]["id"], Value::Text("one".into()));
+    assert_eq!(everything.rows[0]["folder_id"], Value::Null);
+    let offset = read(ProcessFilter { limit: Some(1), offset: Some(1), ..Default::default() });
+    assert_eq!((offset.total, offset.rows.len()), (2, 1));
+    assert_eq!(offset.rows[0]["id"], Value::Text("one".into()));
+    let none = read(ProcessFilter { statuses: Some(vec![]), ..Default::default() });
+    assert_eq!((none.total, none.rows.len()), (0, 0));
     let recent = list_recent_processes(
         &database,
         &RecentFilter {
@@ -581,43 +612,11 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     .unwrap();
     assert_eq!(recent.len(), 1);
     assert_eq!(recent[0]["id"], Value::Text("one".into()));
-    let recent_json: serde_json::Value = serde_json::from_str(
-        &list_recent_processes_json(
-            &database,
-            &RecentFilter {
-                limit: 100,
-                exclude_process_id: Some("two".into()),
-                ..RecentFilter::default()
-            },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(recent_json[0]["id"], "one");
-    assert_eq!(recent_json.as_array().unwrap().len(), recent.len());
-    let page: serde_json::Value = serde_json::from_str(
-        &list_recent_processes_json(
-            &database,
-            &RecentFilter { limit: 2, ..RecentFilter::default() },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(page[0]["id"], "two");
-    assert_eq!(page[1]["id"], "one");
-    assert_eq!(page[1]["compaction_json"], r#"{"count":2}"#);
-    assert_eq!(
-        list_recent_processes_json(
-            &database,
-            &RecentFilter {
-                limit: 10,
-                workspace_id: Some("ws-missing".into()),
-                ..RecentFilter::default()
-            }
-        )
-        .unwrap(),
-        "[]"
-    );
+    let recent =
+        list_recent_processes(&database, &RecentFilter { limit: 2, ..Default::default() }).unwrap();
+    assert_eq!(recent[0]["id"], Value::Text("two".into()));
+    assert_eq!(recent[1]["id"], Value::Text("one".into()));
+    assert_eq!(recent[1]["compaction_json"], Value::Text(r#"{"count":2}"#.into()));
     assert!(list_recent_processes(
         &database,
         &RecentFilter {
@@ -633,13 +632,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     assert!(get_conversation_turns_json(&database, "one").is_ok());
     assert!(get_all_processes(&database, &filter).is_ok());
     assert!(get_process_summaries(&database, &filter).is_ok());
-    assert!(get_process_summaries_json(&database, &filter).is_ok());
     assert!(list_recent_processes(
-        &database,
-        &RecentFilter { limit: 10, ..RecentFilter::default() }
-    )
-    .is_ok());
-    assert!(list_recent_processes_json(
         &database,
         &RecentFilter { limit: 10, ..RecentFilter::default() }
     )
@@ -656,18 +649,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         Err(Error::UnsupportedVersion(49))
     ));
     assert!(matches!(
-        get_process_summaries_json(&database, &filter),
-        Err(Error::UnsupportedVersion(49))
-    ));
-    assert!(matches!(
         list_recent_processes(&database, &RecentFilter { limit: 10, ..RecentFilter::default() }),
-        Err(Error::UnsupportedVersion(49))
-    ));
-    assert!(matches!(
-        list_recent_processes_json(
-            &database,
-            &RecentFilter { limit: 10, ..RecentFilter::default() }
-        ),
         Err(Error::UnsupportedVersion(49))
     ));
 }
@@ -935,22 +917,6 @@ fn summary_page_computes_per_row_columns_only_for_the_page() {
     database.exec("UPDATE processes SET metadata = '{}' WHERE id = 'p-00'").unwrap();
     let tail = page(None, Some(28)).unwrap();
     assert_eq!(tail.rows.len(), 2, "an offset without a limit returns the rest");
-
-    let json: serde_json::Value = serde_json::from_str(
-        &get_process_summaries_json(
-            &database,
-            &ProcessFilter {
-                workspace_id: Some("ws-a".into()),
-                limit: Some(1),
-                ..ProcessFilter::default()
-            },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(json["total"], 30);
-    assert_eq!(json["rows"][0]["id"], "p-29");
-    assert_eq!(json["rows"][0]["last_reply_preview"], "p-29-2");
 }
 
 #[test]

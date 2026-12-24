@@ -21,8 +21,8 @@ import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import { setRalphProcessPhase } from '../ralph/process-phase';
 import type { RalphHumanAnswer, RalphHumanInput, RalphSessionRecord } from '../ralph/types';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
@@ -178,31 +178,7 @@ export function createRalphInputOps(ctx: RalphInputRouteContext) {
                     ?? updated.iterations[updated.iterations.length - 1]?.processId
                     ?? '';
                 await clearAwaitingProcessPhase(store, pending?.processId, 'complete');
-                const totalIterations = updated.currentIteration;
-                try {
-                    bridge.publishRalphSessionComplete({
-                        type: 'ralphSessionComplete',
-                        workspaceId,
-                        sessionId,
-                        processId,
-                        totalIterations,
-                        reason: 'user-stopped',
-                    });
-                } catch (err) {
-                    getLogger().debug(LogCategory.AI, `[Ralph] Failed to publish ralphSessionComplete: ${err instanceof Error ? err.message : String(err)}`);
-                }
-                try {
-                    ctx.getWsServer?.()?.broadcastProcessEvent({
-                        type: 'ralph-session-complete',
-                        workspaceId,
-                        sessionId,
-                        processId,
-                        totalIterations,
-                        reason: 'user-stopped',
-                    });
-                } catch (err) {
-                    getLogger().debug(LogCategory.AI, `[Ralph] Failed to broadcast ralph-session-complete: ${err instanceof Error ? err.message : String(err)}`);
-                }
+                publishEnded({ workspaceId, sessionId, processId, totalIterations: updated.currentIteration, reason: 'user-stopped' });
 
                 return ({
                     stopped: true,
@@ -215,7 +191,20 @@ export function createRalphInputOps(ctx: RalphInputRouteContext) {
                 busySessions.delete(busyKey);
             }
     };
-    return { submitInput, stopSession };
+    /** Tell the pages and whatever waits for this session that it ended. */
+    const publishEnded = (ended: { workspaceId: string; sessionId: string; processId: string; totalIterations: number; reason: string }): void => {
+        try {
+            bridge.publishRalphSessionComplete({ type: 'ralphSessionComplete', ...ended });
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[Ralph] Failed to publish ralphSessionComplete: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        try {
+            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-complete', ...ended });
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[Ralph] Failed to broadcast ralph-session-complete: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    };
+    return { submitInput, stopSession, publishEnded };
 }
 
 /** Take the asking process out of `awaiting-input` so the chat-list marker clears. */

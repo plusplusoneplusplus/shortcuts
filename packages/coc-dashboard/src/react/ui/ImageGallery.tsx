@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { cn } from './cn';
 import { ImageLightbox } from './ImageLightbox';
+import { tr } from '../../i18n';
 
 export interface ImageGalleryProps {
     /** Base64 data-URL strings to render as thumbnails */
@@ -48,7 +49,7 @@ export function ImageGallery({ images, className, loading, imagesCount }: ImageG
                     >
                         <img
                             src={dataUrl}
-                            alt={`Attached image ${index + 1}`}
+                            alt={tr('ui.attachedImageIndex', { index: index + 1 })}
                             className="w-full h-full object-cover"
                         />
                     </div>
@@ -56,7 +57,7 @@ export function ImageGallery({ images, className, loading, imagesCount }: ImageG
             </div>
             <ImageLightbox
                 src={lightboxIndex !== null ? images[lightboxIndex] : null}
-                alt={lightboxIndex !== null ? `Attached image ${lightboxIndex + 1}` : undefined}
+                alt={lightboxIndex !== null ? tr('ui.attachedImageLightboxIndex', { lightboxIndex: lightboxIndex + 1 }) : undefined}
                 onClose={closeLightbox}
             />
         </>

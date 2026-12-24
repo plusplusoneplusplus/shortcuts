@@ -4,7 +4,7 @@
  * throws a RalphOpError carrying the status the old REST route sent.
  */
 
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { createRalphSessionReadOps } from '../routes/ralph-session-ops';
@@ -46,6 +46,18 @@ export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
         ...createRalphStartOps(ctx),
         ...createRalphGrillingApprovalOps(ctx),
         ...createRalphPromoteOps(ctx),
+        /** Queues a task of a session that coc-server built. */
+        enqueueTask: (task: CreateTaskInput): Promise<string> => ctx.bridge.enqueue(task),
+        /** Tells the pages that coc-server changed a session; it has grouped its chats already. */
+        publishChanged: (changed: { workspaceId: string; sessionId: string }): void => {
+            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-changed', ...changed });
+        },
+        /** Tells the pages that a session waits for the user's answers. */
+        publishAwaitingInput: (asking: { workspaceId: string; sessionId: string; processId: string; iteration: number }): void => {
+            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-awaiting-input', ...asking });
+        },
+        /** coc-server recorded where an approved Start runs. */
+        executionAdmitted: async (workspaceId: string, processId: string): Promise<void> => { await ctx.onExecutionAdmitted?.(workspaceId, processId); },
     };
 }
 

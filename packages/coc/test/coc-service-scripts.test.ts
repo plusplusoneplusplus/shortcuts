@@ -238,39 +238,11 @@ describe('CoC service PowerShell scripts', () => {
   const manager = readScript('Manage-CoCService.ps1');
 
   describe('config-devtunnel.ps1', () => {
-    it('owns persistent tunnel id to HTTP port binding', () => {
-      expect(configDevTunnel).toMatch(/\[Nullable\[int\]\]\$Port = \$null/);
-      expect(configDevTunnel).toMatch(/\[string\]\$TunnelId = "\$\(\$env:COMPUTERNAME\.ToLower\(\)\)-coc"/);
-      expect(configDevTunnel).toContain('function Install-DevTunnelCli');
-      expect(configDevTunnel).toContain('function Invoke-EnsureTunnel');
-      expect(configDevTunnel).toContain("'port', 'list', $TunnelId");
-      expect(configDevTunnel).toContain('Get-RandomFreePort');
-      expect(configDevTunnel).toContain("'port', 'create', $TunnelId, '-p', \"$resolvedPort\", '--protocol', 'http'");
-    });
-
     it('installs devtunnel with winget first and falls back to the documented download URL', () => {
       expect(configDevTunnel).toContain('winget install Microsoft.devtunnel');
       expect(configDevTunnel).toContain('https://aka.ms/TunnelsCliDownload/win-x64');
       expect(configDevTunnel).toContain(".coc\\bin");
       expect(configDevTunnel).toContain('$env:PATH = "$localBin;$env:PATH"');
-    });
-
-    it('reuses exactly one HTTP port and rejects ambiguous tunnel port bindings', () => {
-      expect(configDevTunnel).toContain('$existingHttpPorts = @(Get-HttpDevTunnelPorts -Output $portList.Output)');
-      expect(configDevTunnel).toContain('$existingHttpPorts.Count -eq 1');
-      expect(configDevTunnel).toContain('$existingHttpPorts.Count -gt 1');
-      expect(configDevTunnel).toContain('already has HTTP port');
-      expect(configDevTunnel).toContain('has multiple HTTP ports');
-    });
-
-    it('does not host the dev tunnel', () => {
-      expect(configDevTunnel).not.toContain("@('host', $TunnelId)");
-      expect(configDevTunnel).not.toContain('Start-Process devtunnel');
-    });
-
-    it('detects when the tunnel id is owned by a different account', () => {
-      expect(configDevTunnel).toContain('Test-DevTunnelNotOwnedError');
-      expect(configDevTunnel).toContain('owned by a different account or in use elsewhere');
     });
   });
 
@@ -286,30 +258,6 @@ describe('CoC service PowerShell scripts', () => {
   });
 
   describe('coc-serve-loop.ps1 dev tunnel host support', () => {
-    it('uses TunnelId as the only tunnel-mode selector', () => {
-      expect(serveLoop).toMatch(/\[string\]\$TunnelId = ''/);
-      expect(serveLoop).not.toMatch(/\[switch\]\$Tunnel/);
-      expect(serveLoop).toContain('$tunnelEnabled = -not [string]::IsNullOrWhiteSpace($TunnelId)');
-    });
-
-    it('rejects explicit Port when TunnelId is provided', () => {
-      expect(serveLoop).toContain("$portWasProvided = $PSBoundParameters.ContainsKey('Port')");
-      expect(serveLoop).toContain(
-        '-Port cannot be used with -TunnelId. Configure the tunnel port with config-devtunnel.ps1, then start the loop with only -TunnelId.'
-      );
-    });
-
-    it('reads exactly one configured HTTP port before building in tunnel mode', () => {
-      expect(serveLoop).toContain('function Resolve-ConfiguredDevTunnelPort');
-      expect(serveLoop).toContain("'port', 'list', $TunnelId");
-      expect(serveLoop).toContain('$httpPorts.Count -eq 0');
-      expect(serveLoop).toContain('$httpPorts.Count -gt 1');
-      expect(serveLoop.indexOf('Resolve-ConfiguredDevTunnelPort -TunnelId $TunnelId')).toBeLessThan(
-        serveLoop.indexOf('while ($true)')
-      );
-      expect(serveLoop).not.toContain("'port', 'create', $TunnelId");
-    });
-
     it('surfaces a not-owned tunnel at serve time', () => {
       expect(serveLoop).toContain('Test-DevTunnelNotOwnedError');
       expect(serveLoop).toContain('is not accessible to the current account');
@@ -319,32 +267,10 @@ describe('CoC service PowerShell scripts', () => {
       );
     });
 
-    it('hosts devtunnel as a subprocess and parses the public URL from output', () => {
-      expect(serveLoop).toContain('function Start-DevTunnel');
-      expect(serveLoop).toContain('function Select-DevTunnelUrl');
-      expect(serveLoop).toContain('function Test-DevTunnelUrlMatchesPort');
-      expect(serveLoop).toContain("ArgumentList           = @('host', $TunnelId)");
-      expect(serveLoop).toContain('$proc = Start-Process @startArgs');
-      expect(serveLoop).toContain('Start-DevTunnel -TunnelId $TunnelId -Port $Port');
-      expect(serveLoop).toContain("https://[^\\s,]+devtunnels\\.ms[^\\s,]*");
-      expect(serveLoop).toContain('Dev tunnel URL:');
-    });
-
     it('only requests a hidden window on Windows so Linux/macOS hosting works', () => {
       expect(serveLoop).toContain('$isWindowsHost = ($null -eq $IsWindows) -or $IsWindows');
       expect(serveLoop).toContain("if ($isWindowsHost) { $startArgs['WindowStyle'] = 'Hidden' }");
       expect(serveLoop).not.toContain('-WindowStyle Hidden');
-    });
-
-    it('aborts startup instead of serving locally when the tunnel host fails', () => {
-      expect(serveLoop).toContain('Aborting startup instead of serving locally without a working tunnel.');
-      expect(serveLoop).toContain('devtunnel host output:');
-      expect(serveLoop).not.toContain('Continuing with local serving');
-      expect(serveLoop.indexOf('Stop-DevTunnel -TunnelSession $tunnelSession')).toBeGreaterThan(0);
-      // The tunnel must be hosted before announcing the serve step.
-      expect(serveLoop.indexOf('Start-DevTunnel -TunnelId $TunnelId -Port $Port')).toBeLessThan(
-        serveLoop.indexOf('=== Starting coc serve')
-      );
     });
 
     it('can launch a devtunnel CLI installed by the config script fallback', () => {
@@ -359,7 +285,8 @@ describe('CoC service PowerShell scripts', () => {
       expect(serveLoop.match(/Get-CimInstance Win32_Process/g)).toHaveLength(1);
       expect(serveLoop).toContain('Stop-ProcessTree -ProcessId $_.ProcessId -ProcessTable $ProcessTable');
       // PowerShell 7 uses .NET tree kill on Windows, Linux and macOS.
-      expect(serveLoop).toContain('(Get-Process -Id $ProcessId -ErrorAction Stop).Kill($true)');
+      expect(serveLoop).toContain('$root.Kill($true)');
+      expect(serveLoop).toContain('Wait-ProcessExit -ProcessIds $tree');
       expect(serveLoop).toContain('Stop-DevTunnel -TunnelSession $tunnelSession');
       expect(serveLoop).toContain('} finally {');
       expect(serveLoop.indexOf('Stop-DevTunnel -TunnelSession $tunnelSession')).toBeLessThan(
@@ -405,7 +332,7 @@ describe('PowerShell script encoding', () => {
 describePowerShell('CoC service PowerShell script behavior', () => {
   it('uses native tree kill on PowerShell 7 even when CIM is unavailable', () => {
     const serveLoop = readScript('coc-serve-loop.ps1');
-    const cleanupFunction = serveLoop.slice(serveLoop.indexOf('function Stop-ProcessTree {'), serveLoop.indexOf('function Stop-DevTunnel {'));
+    const cleanupFunction = serveLoop.slice(serveLoop.indexOf('function Wait-ProcessExit {'), serveLoop.indexOf('function Stop-DevTunnel {'));
     const command = `
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { exit 0 }
@@ -413,18 +340,26 @@ ${cleanupFunction}
 $script:treeKilled = $false
 function Get-CimInstance { throw 'CIM must not be used by modern PowerShell cleanup' }
 function Stop-Process { throw 'Must kill descendants, not just the root process' }
+$script:waited = $false
 function Get-Process {
   param($Id)
+  if ($null -eq $Id) { return @() }
   if ($Id -ne 12345) { throw 'Unexpected process id' }
   $proc = [PSCustomObject]@{}
   $proc | Add-Member -MemberType ScriptMethod -Name Kill -Value {
     param([bool]$entireProcessTree)
     $script:treeKilled = $entireProcessTree
   }
+  $proc | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
+    param([int]$milliseconds)
+    $script:waited = $script:treeKilled
+    return $true
+  }
   return $proc
 }
 Stop-ProcessTree -ProcessId 12345
 if (-not $script:treeKilled) { throw 'Process tree was not killed' }
+if (-not $script:waited) { throw 'Did not wait for the killed process to exit' }
 `;
     const result = spawnSync(powerShellCommand!, ['-NoProfile', '-NonInteractive', '-Command', command], {
       cwd: repoRoot, encoding: 'utf-8', timeout: 20_000,
@@ -692,29 +627,6 @@ if ($errors.Count -gt 0) {
 
 describe('CoC service bash scripts', () => {
   const serveLoopSh = readScript('coc-serve-loop.sh');
-  const configDevTunnelSh = readScript('config-devtunnel.sh');
-  const devTunnelUtilsSh = readScript('devtunnel-utils.sh');
-
-  it('shares dev tunnel helpers via devtunnel-utils.sh', () => {
-    expect(devTunnelUtilsSh).toContain('is_devtunnel_auth_error()');
-    expect(devTunnelUtilsSh).toContain('get_http_devtunnel_ports()');
-    expect(devTunnelUtilsSh).toContain('get_random_free_port()');
-    for (const script of [serveLoopSh, configDevTunnelSh]) {
-      expect(script).toContain('. "$SCRIPT_DIR/devtunnel-utils.sh"');
-    }
-  });
-
-  it('config-devtunnel.sh owns the tunnel-id to HTTP port binding without hosting', () => {
-    expect(configDevTunnelSh).toContain('port list "$TUNNEL_ID"');
-    expect(configDevTunnelSh).toContain('port create "$TUNNEL_ID" -p "$resolved_port" --protocol http');
-    expect(configDevTunnelSh).toContain('get_random_free_port');
-    expect(configDevTunnelSh).not.toContain('host "$TUNNEL_ID"');
-  });
-
-  it('config-devtunnel.sh detects when the tunnel id is owned by a different account', () => {
-    expect(configDevTunnelSh).toContain('is_devtunnel_not_owned_error');
-    expect(configDevTunnelSh).toContain('owned by a different account or in use elsewhere');
-  });
 
   it('coc-serve-loop.sh uses --tunnel-id as the only tunnel selector and rejects --port with it', () => {
     expect(serveLoopSh).toContain('-t|--tunnel-id)');
@@ -724,18 +636,9 @@ describe('CoC service bash scripts', () => {
     expect(serveLoopSh).toContain('resolve_configured_devtunnel_port');
     expect(serveLoopSh).toContain('start_devtunnel_host');
     expect(serveLoopSh).toContain('stop_devtunnel_host');
-    expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host' EXIT");
+    expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; unlock_native_stage' EXIT");
     expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT");
     expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM");
-  });
-
-  it('coc-serve-loop.sh resolves the configured port before building and stops the host after serving', () => {
-    expect(serveLoopSh.indexOf('resolve_configured_devtunnel_port "$TUNNEL_ID"')).toBeLessThan(
-      serveLoopSh.indexOf('while true; do')
-    );
-    expect(serveLoopSh).toContain('port list "$id"');
-    expect(serveLoopSh.indexOf('stop_devtunnel_host')).toBeGreaterThan(serveLoopSh.indexOf('coc serve --no-open'));
-    expect(serveLoopSh).not.toContain('port create');
   });
 
   it('coc-serve-loop.sh surfaces a not-owned tunnel at serve time', () => {
@@ -744,17 +647,6 @@ describe('CoC service bash scripts', () => {
     // The ownership check must run before the generic "Failed to list" fallback.
     expect(serveLoopSh.indexOf('is_devtunnel_not_owned_error')).toBeLessThan(
       serveLoopSh.indexOf('Failed to list dev tunnel ports')
-    );
-  });
-
-  it('coc-serve-loop.sh aborts startup instead of serving locally when the tunnel host fails', () => {
-    expect(serveLoopSh).toContain('if ! start_devtunnel_host "$TUNNEL_ID" "$PORT"; then');
-    expect(serveLoopSh).toContain('Aborting startup instead of serving locally without a working tunnel.');
-    expect(serveLoopSh).toContain('devtunnel host output:');
-    expect(serveLoopSh).not.toContain('Continuing with local serving');
-    // The tunnel must be hosted before announcing the serve step.
-    expect(serveLoopSh.indexOf('start_devtunnel_host "$TUNNEL_ID" "$PORT"')).toBeLessThan(
-      serveLoopSh.indexOf('=== Starting coc serve')
     );
   });
 });

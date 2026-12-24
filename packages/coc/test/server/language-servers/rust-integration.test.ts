@@ -11,9 +11,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { resolveRustRuntime } from '../../../src/server/language-servers/rust-adapter';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
+import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
+import { HostSession, parseExternalResourceUri } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Position {
@@ -80,8 +79,9 @@ const APP_WITH_ERROR_RS = APP_RS.replace(
     '    let broken = ;\n    consume_widget(widget)',
 );
 
+const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 let root: string;
-let session: LanguageServerSession;
+let session: HostSession;
 const diagnostics = new Map<string, Diagnostic[]>();
 let appVersion = 1;
 const cargoAvailable = spawnSync('cargo', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -101,6 +101,9 @@ function createProject(): string {
 resolver = "2"
 members = ["core-fixture", "fixture-derive", "app"]
 `);
+    // The repository's pinned toolchain, whose rust-analyzer CI installs. Outside
+    // the repository rustup would use the machine's default one.
+    fs.copyFileSync(path.join(REPO_ROOT, 'rust-toolchain.toml'), path.join(root, 'rust-toolchain.toml'));
     write('core-fixture/Cargo.toml', `[package]
 name = "core-fixture"
 version = "0.1.0"
@@ -270,15 +273,12 @@ beforeAll(async () => {
         throw new Error('rust-analyzer is required; install it with `rustup component add rust-analyzer`');
     }
     const enabled: LanguageServerDefinition = { ...languageServerPreset('rust') };
-    const prepared = prepareDefinitionForRoot(enabled, root);
-    session = new LanguageServerSession({
-        definition: prepared.definition,
+    session = new HostSession({
+        definition: enabled,
         rootPath: root,
-        runtimeLabel: prepared.runtimeLabel,
-        commandLabel: prepared.commandLabel,
+        document: 'app/src/lib.rs',
         startTimeoutMs: 120_000,
         requestTimeoutMs: 120_000,
-        idleTimeoutMs: 10 * 60_000,
     });
     session.onNotification('textDocument/publishDiagnostics', (params) => {
         const payload = params as { uri?: unknown; diagnostics?: Diagnostic[] };
@@ -452,8 +452,10 @@ describeWithRustTooling('Rust language features over a real Cargo workspace', ()
             textDocument: { uri: uriFor('app/src/lib.rs') },
             position: positionAt(APP_RS, "is_xid_start('A')", 2),
         });
-        const targets = targetUris(result).map(fileURLToPath);
-        expect(targets.some((target) => !target.startsWith(`${root}${path.sep}`) && target.includes('unicode-ident'))).toBe(true);
+        // Outside the workspace: an opaque capability, never a host path.
+        const targets = targetUris(result).map(parseExternalResourceUri);
+        expect(targets.map((target) => target?.displayName)).toContain('lib.rs');
+        expect(JSON.stringify(result)).not.toContain('unicode-ident');
     });
 });
 
@@ -505,10 +507,10 @@ describeWithRustTooling('workspace check settings', () => {
                 },
             },
         };
-        const prepared = prepareDefinitionForRoot(definition, root);
-        const configured = new LanguageServerSession({
-            definition: prepared.definition,
+        const configured = new HostSession({
+            definition,
             rootPath: root,
+            document: 'app/src/lib.rs',
             startTimeoutMs: 120_000,
             requestTimeoutMs: 120_000,
         });

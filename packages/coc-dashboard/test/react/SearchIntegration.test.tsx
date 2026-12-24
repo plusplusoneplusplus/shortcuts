@@ -21,7 +21,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         workspaces: [],
         selectedRepoId: null,
         activeRepoSubTab: 'settings',
-        reposSidebarCollapsed: false,
         selectedWorkflowName: null,
         selectedWorkflowRunProcessId: null,
         selectedScheduleId: null,
@@ -50,12 +49,6 @@ describe('AppContext reducer — search actions', () => {
         const results = [{ processId: 'p1', turnIndex: 0, role: 'user', snippet: 'test', rank: -1 }];
         const next = appReducer(state, { type: 'SET_SEARCH_RESULTS', results });
         expect(next.searchResults).toBe(results);
-    });
-
-    it('SET_SEARCH_RESULTS can set null', () => {
-        const state = makeState({ searchResults: [{ processId: 'p1' }] });
-        const next = appReducer(state, { type: 'SET_SEARCH_RESULTS', results: null });
-        expect(next.searchResults).toBe(null);
     });
 
     it('SET_SEARCH_LOADING sets searchLoading', () => {

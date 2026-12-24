@@ -9,16 +9,18 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    createCocClient, createCocTransport, DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, encodeDocumentId, parseDocumentId,
+    createCocClient, DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, encodeDocumentId, parseDocumentId,
     type DocumentRef, type File, type Root, type RunCanvasResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import type { CanvasMutationService } from '../canvas/canvas-mutation-service';
 import { isArtifactCanvasType, isValidCanvasId, type CanvasDescriptor, type CanvasRecord } from '../canvas/canvas-store';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { CanvasExtensionOpError, type CanvasExtensionOps, type OpenedCanvasExtension } from '../canvas-extensions/canvas-extension-ops';
+import type { PeerChannel } from '../peers/peer-channel';
+import { peerTransport } from '../peers/peer-rpc';
 
 export interface ArtifactFilesDeps {
     store: ProcessStore;
@@ -28,12 +30,15 @@ export interface ArtifactFilesDeps {
     canvasExtensions?: CanvasExtensionOps;
     /**
      * Sandbox threads on other servers, by chat id: where a bare record id
-     * from such a chat is read (proxied to that server's FileService).
+     * from such a chat is read (that server's FileService, over the event channel).
      */
-    remoteChats?: { remoteChatHost(chatId: string): { baseUrl: string; chatId: string } | undefined };
-    /** For the proxied reads (tests replace it). */
-    fetch?: typeof fetch;
+    remoteChats?: { remoteChatHost(chatId: string): RemoteChatHost | undefined };
+    /** The event channel the reads from other servers go over. */
+    peers?: Pick<PeerChannel, 'request'>;
 }
+
+/** A chat's host server, by identity, and the chat id there. */
+export interface RemoteChatHost { peer: string; label: string; chatId: string }
 
 type Impl = ServiceImpl<typeof FileService>;
 type Req<K extends keyof Impl> = Parameters<NonNullable<Impl[K]>>[0];
@@ -110,7 +115,7 @@ export function createArtifactFiles(deps: ArtifactFilesDeps) {
      * workspace here (the chat's own record first). Undefined when none has it.
      */
     async function locateRecord(recordId: string, chatId: string): Promise<
-        { ref: DocumentRef } | { remote: { baseUrl: string; chatId: string } } | undefined
+        { ref: DocumentRef } | { remote: RemoteChatHost } | undefined
     > {
         if (!isValidCanvasId(recordId)) {return undefined;}
         const ref = (workspaceId: string) => ({ ref: { kind: 'artifact' as const, workspaceId, artifactId: recordId } });
@@ -128,15 +133,17 @@ export function createArtifactFiles(deps: ArtifactFilesDeps) {
     }
 
     /** A document id, or a bare record id resolved to one (or to a remote server). */
-    async function resolveId(id: string, chatId: string): Promise<{ id: string } | { remote: { baseUrl: string; chatId: string } }> {
+    async function resolveId(id: string, chatId: string): Promise<{ id: string } | { remote: RemoteChatHost }> {
         if (parseDocumentId(id)) {return { id };}
         const found = await locateRecord(id, chatId);
         if (!found) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
         return 'remote' in found ? found : { id: encodeDocumentId(found.ref) };
     }
 
-    const remoteFiles = (baseUrl: string) =>
-        createCocClient(FileService, createCocTransport({ baseUrl, ...(deps.fetch ? { fetch: deps.fetch } : {}) }));
+    const remoteFiles = (host: RemoteChatHost) => {
+        if (!deps.peers) {throw new ConnectError(`${host.label} cannot be reached: this server has no event channel`, Code.Unavailable);}
+        return createCocClient(FileService, peerTransport(deps.peers, host.peer, REMOTE_TIMEOUT_MS, host.label));
+    };
     const remoteRoot = (chatId: string) => ({ kind: RootKind.ARTIFACTS, id: '', name: chatId });
 
     function recordOf(id: string): { ref: DocumentRef; record: CanvasRecord } {
@@ -156,7 +163,7 @@ export function createArtifactFiles(deps: ArtifactFilesDeps) {
         if (req.versions) {
             const resolved = await resolveId(required(req.path, 'path'), req.root?.name ?? '');
             if ('remote' in resolved) {
-                return remoteFiles(resolved.remote.baseUrl).listFiles(
+                return remoteFiles(resolved.remote).listFiles(
                     { root: remoteRoot(resolved.remote.chatId), path: req.path, versions: true }, { timeoutMs: REMOTE_TIMEOUT_MS });
             }
             const { ref, record } = recordOf(resolved.id);
@@ -182,7 +189,7 @@ export function createArtifactFiles(deps: ArtifactFilesDeps) {
     async function getFile(req: Req<'getFile'>) {
         const resolved = await resolveId(required(req.path, 'path'), req.root?.name ?? '');
         if ('remote' in resolved) {
-            return remoteFiles(resolved.remote.baseUrl).getFile(
+            return remoteFiles(resolved.remote).getFile(
                 { root: remoteRoot(resolved.remote.chatId), path: req.path, revision: req.revision }, { timeoutMs: REMOTE_TIMEOUT_MS });
         }
         const { ref, record } = recordOf(resolved.id);

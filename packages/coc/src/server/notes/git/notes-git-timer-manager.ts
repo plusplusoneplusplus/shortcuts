@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { NotesAutoCommitTimer } from './notes-git-autocommit';
 import { getNotesRoot } from '../notes-paths';
@@ -16,17 +17,61 @@ export interface NotesAutoCommitState {
 /** Default auto-commit interval: 30 minutes. */
 export const DEFAULT_AUTOCOMMIT_INTERVAL_MS = 30 * 60 * 1_000;
 
+/** The automatic commits of notes, whichever process makes them. */
+export interface NotesAutoCommits {
+    startForWorkspace(wsId: string, notesDir: string, intervalMs: number): void;
+    stopForWorkspace(wsId: string): void;
+    startAll(store: ProcessStore, dataDir: string): Promise<void>;
+    configureWorkspace(wsId: string, dataDir: string): void | Promise<void>;
+    status(wsId: string, dataDir: string): Promise<NotesAutoCommitState>;
+    dispose(): void;
+}
+
+/** The automatic commits of the process that owns the notes' commits and sync. */
+export function createNotesAutoCommits(): NotesAutoCommits {
+    return storeOwner('notes_sync') === 'server' ? new FrontNotesAutoCommits() : new NotesGitTimerManager();
+}
+
+type LastResult = ReturnType<NotesAutoCommitTimer['getLastResult']>;
+
+/** `coc-server` has the timers (`rust/server/src/notes_sync.rs`), and stops them itself around a sync. */
+class FrontNotesAutoCommits implements NotesAutoCommits {
+    startForWorkspace(): void {}
+    stopForWorkspace(): void {}
+    async startAll(): Promise<void> {}
+    dispose(): void {}
+
+    async configureWorkspace(wsId: string): Promise<void> {
+        await internalChannel().call('notes_sync', 'changed', { repoId: wsId });
+    }
+
+    async status(wsId: string, dataDir: string): Promise<NotesAutoCommitState> {
+        return autoCommitState(wsId, dataDir, await internalChannel().call<LastResult>('notes_sync', 'last_commit', { repoId: wsId }));
+    }
+}
+
+async function autoCommitState(wsId: string, dataDir: string, last: LastResult): Promise<NotesAutoCommitState> {
+    const autoCommit = readRepoPreferences(dataDir, wsId).notesGit?.autoCommit;
+    const gitInitialized = await fs.promises.access(path.join(getNotesRoot(dataDir, wsId), '.git')).then(() => true, () => false);
+    return {
+        enabled: autoCommit?.enabled ?? false,
+        intervalMs: autoCommit?.intervalMs ?? DEFAULT_AUTOCOMMIT_INTERVAL_MS,
+        lastCommittedAt: last.committedAt,
+        error: last.error,
+        gitInitialized,
+    };
+}
+
 /**
  * Owns one `NotesAutoCommitTimer` per workspace.
  *
  * Lifecycle:
  *   1. `startForWorkspace(wsId, notesDir, intervalMs)` — start/replace timer.
  *   2. `stopForWorkspace(wsId)` — stop and remove timer.
- *   3. `updateInterval(wsId, notesDir, intervalMs)` — replace with new interval.
- *   4. `startAll(store, dataDir)` — restore timers on server startup.
- *   5. `dispose()` — stop all timers (call on server shutdown).
+ *   3. `startAll(store, dataDir)` — restore timers on server startup.
+ *   4. `dispose()` — stop all timers (call on server shutdown).
  */
-export class NotesGitTimerManager {
+export class NotesGitTimerManager implements NotesAutoCommits {
     private timers = new Map<string, NotesAutoCommitTimer>();
 
     startForWorkspace(wsId: string, notesDir: string, intervalMs: number): void {
@@ -42,10 +87,6 @@ export class NotesGitTimerManager {
             timer.stop();
             this.timers.delete(wsId);
         }
-    }
-
-    updateInterval(wsId: string, notesDir: string, intervalMs: number): void {
-        this.startForWorkspace(wsId, notesDir, intervalMs);
     }
 
     getTimer(wsId: string): NotesAutoCommitTimer | undefined {
@@ -86,16 +127,7 @@ export class NotesGitTimerManager {
 
     /** What GitService.GetStatus (notes) reports about auto-commit. */
     async status(wsId: string, dataDir: string): Promise<NotesAutoCommitState> {
-        const autoCommit = readRepoPreferences(dataDir, wsId).notesGit?.autoCommit;
-        const { committedAt, error } = this.timers.get(wsId)?.getLastResult() ?? { committedAt: null, error: null };
-        const gitInitialized = await fs.promises.access(path.join(getNotesRoot(dataDir, wsId), '.git')).then(() => true, () => false);
-        return {
-            enabled: autoCommit?.enabled ?? false,
-            intervalMs: autoCommit?.intervalMs ?? DEFAULT_AUTOCOMMIT_INTERVAL_MS,
-            lastCommittedAt: committedAt,
-            error,
-            gitInitialized,
-        };
+        return autoCommitState(wsId, dataDir, this.timers.get(wsId)?.getLastResult() ?? { committedAt: null, error: null });
     }
 
     /** Stop all running timers. Call during server shutdown. */

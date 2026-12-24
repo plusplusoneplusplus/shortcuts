@@ -59,7 +59,7 @@ export function createMcpAuthRpcs(ops: McpOauthOps | undefined): McpAuthRpcs {
 
     return {
         async listMcpAuthRequests(req) {
-            const items = api().listPending({
+            const items = await api().listPending({
                 status: STATUS_NAME[req.status] as 'pending' | 'completed' | 'failed' | undefined,
                 workspaceId: req.repoId || undefined, processId: req.chatId || undefined,
             });

@@ -37,6 +37,7 @@ import type { EffortLevel } from '../features/chat/EffortPillSelector';
 import { EffortTierSelector } from '../features/chat/EffortTierSelector';
 import { ModelCommandMenu } from '../features/chat/ModelCommandMenu';
 import { selectPickableModels, useModelCommand } from '../features/chat/hooks/useModelCommand';
+import { tr } from '../../i18n';
 
 export type ResolvedModalJobAiSelection = ResolvedComposerAiSelection;
 /** A saved selection to start from, where routing may be an explicit `false`. */
@@ -460,10 +461,10 @@ export function ModalJobAiControls({
                             }}
                             disabled={disabled}
                             title={validModelOverride
-                                ? `Override active: ${validModelOverride} (click to change or clear)`
+                                ? tr('shared.overrideActiveValidModelOverrideClickToChange', { validModelOverride })
                                 : defaultModelLabel
-                                    ? `Default: ${defaultModelLabel} (click to override)`
-                                    : 'Pick a model'}
+                                    ? tr('shared.defaultDefaultModelLabelClickToOverride', { defaultModelLabel })
+                                    : tr('shared.pickAModel')}
                             data-testid={`${testIdPrefix}-model-picker-chip`}
                             aria-haspopup="listbox"
                             aria-expanded={modelCommand.modelMenuVisible}
@@ -477,7 +478,7 @@ export function ModalJobAiControls({
                                 />
                             </svg>
                             <span className="truncate font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999]">
-                                {validModelOverride || defaultModelLabel || 'model'}
+                                {validModelOverride || defaultModelLabel || tr('shared.model')}
                             </span>
                             <svg width="7" height="7" viewBox="0 0 8 6" fill="none" aria-hidden="true" className="shrink-0 opacity-60">
                                 <path d="M1 1l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -499,7 +500,7 @@ export function ModalJobAiControls({
                         onChange={setEffortOverride}
                         options={effortOptions}
                         disabled={disabled || effortPickerDisabled}
-                        disabledTitle="This model does not support reasoning effort selection"
+                        disabledTitle={tr('shared.thisModelDoesNotSupportReasoning')}
                         className="ml-0.5"
                     />
                 </>

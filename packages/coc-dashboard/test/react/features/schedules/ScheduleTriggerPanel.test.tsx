@@ -69,19 +69,22 @@ describe('ScheduleTriggerPanel — cron mode', () => {
         expect(screen.queryByText('Run every')).toBeNull();
     });
 
-    it('shows simplified field legend', async () => {
-        await renderPanel({ mode: 'cron' });
-        const legend = screen.getByTestId('cron-field-legend');
-        expect(legend.textContent).toContain('min · hr · dom · mon · dow');
+    it('shows the description and next run the server gave', async () => {
+        await renderPanel({ mode: 'cron', cron: '0 9 * * *', check: { state: 'ok', text: 'Every day at 09:00', nextRun: '2030-01-02T09:00:00Z', timeZone: '' } });
+        expect(screen.getByTestId('cron-description').textContent).toContain('Every day at 09:00');
+        expect(screen.getByTestId('cron-next-run').textContent).toContain('Next run');
+        expect(screen.queryByTestId('cron-error')).toBeNull();
     });
 
-    it('shows cron description for a known expression', async () => {
-        await renderPanel({ mode: 'cron', cron: '0 9 * * *' });
-        expect(screen.getByTestId('cron-description').textContent).toBeTruthy();
+    it('shows the reason and no description for a wrong expression', async () => {
+        await renderPanel({ mode: 'cron', cron: '0 25 * * *', check: { state: 'invalid', error: 'Hour must be 0 to 23' } });
+        expect(screen.getByTestId('cron-error').textContent).toBe('Hour must be 0 to 23');
+        expect(screen.queryByTestId('cron-description')).toBeNull();
+        expect(screen.queryByTestId('cron-next-run')).toBeNull();
     });
 
-    it('hides cron description when cron is empty', async () => {
-        await renderPanel({ mode: 'cron', cron: '' });
+    it('shows no description while the check is pending', async () => {
+        await renderPanel({ mode: 'cron', cron: '0 9 * * *', check: { state: 'checking' } });
         expect(screen.queryByTestId('cron-description')).toBeNull();
     });
 

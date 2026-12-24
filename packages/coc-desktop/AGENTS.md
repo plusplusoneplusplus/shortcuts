@@ -4,7 +4,7 @@ The Electron app: it starts or attaches to a CoC server, shows the dashboard, an
 
 ## Server
 
-`src/server-controller.ts` attaches to a healthy server or starts its own through the bundled `coc-server` front. An attached server is never stopped by the app. `buildServerEnv()` composes the environment, with bundled agent folders first on the path.
+`src/server-controller.ts` attaches to a healthy server or starts its own through the bundled `coc-server` front. A server the app started comes back by itself when it exits with code 75 (Restart), with the same switches and port (`restartOnRequest()`); if it cannot, the app shows the error. An attached server is never stopped or restarted by the app. `buildServerEnv()` composes the environment, with bundled agent folders first on the path.
 
 ## Browser
 
@@ -13,6 +13,7 @@ One browser serves the user, the AI and page previews.
 | Part | Rule |
 |------|------|
 | Engines | Electron by default; WebView2 is optional on Windows x64, WKWebView on macOS |
+| Native engines | One host, `native-browser-host.ts`, drives both through the `skiff` helper; put what differs per system in `native-browser-engine.ts`. Commands and events: `PROTOCOL.md` in `coc-native/sdks/skiff` |
 | Pages | Run in sandboxed guests with no access to CoC. Main validates the owner, source and path of every request |
 | Debugger access | Stays in the main process, never in the dashboard |
 | Profiles, history, favorites, downloads, zoom | Installation-wide, stored under the desktop data directory |
@@ -28,6 +29,7 @@ A WebView2 view paints above the page, so dialogs and menus that overlap it must
 
 ## Other rules
 
+- Text people read lives in `src/locales/<language>.json`; read it with `tr()` when a menu or dialog is built, because the language follows the dashboard and can change while the app runs.
 - Replacing the clipboard needs consent.
 - Confirm unsent drafts before closing, reloading or updating.
 - Updates install only when the user asks, or when idle if they chose that. Downloads must match the release, platform and architecture.

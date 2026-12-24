@@ -17,7 +17,10 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-native';
+import {
+    checkAgentProvider, checkEffortTiers, checkEffortTiersOffered, cleanModelEfforts, modelQueryError, modelQueryTimeout,
+    providerModelSettings, updateProviderModelSettings, type EffortTiersMap, type SavedProviderModels,
+} from '@plusplusoneplusplus/coc-native';
 import type {
     CopilotSDKService,
     IAvailabilityResult,
@@ -27,6 +30,7 @@ import type {
 } from '../../agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '../../agents';
+import { agentCatalogInServer, forgetServerAgentModels } from '../../agents/server-agent-catalog';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
@@ -49,7 +53,7 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     getFreehandSdkService?: () => ISDKService | undefined;
     configPath?: string;
     loadConfigFile: (p?: string) => CLIConfig | undefined;
-    writeConfigFile: (p: string, c: CLIConfig) => void;
+    updateConfigFile: (p: string, change: (current: CLIConfig | undefined) => CLIConfig) => Promise<void>;
     getConfigFilePath: () => string;
     quotaCache?: AgentProvidersQuotaCache;
 }
@@ -146,21 +150,8 @@ export async function buildAgentProvidersResponse(ctx: AgentProvidersRouteContex
     return { providers: [copilot, codexProvider, claudeProvider, freehandProvider] };
 }
 
-// ── Effort-tier types ────────────────────────────────────────────────────────
-
-export interface EffortTierEntry {
-    model: string;
-    reasoningEffort?: string | null;
-}
-
-export type EffortTiersMap = Partial<Record<'very-low' | 'low' | 'medium' | 'high', EffortTierEntry>>;
-
-const VALID_TIER_KEYS = new Set<string>(['very-low', 'low', 'medium', 'high']);
-const VALID_TIER_KEYS_LABEL = 'very-low, low, medium, high';
-
 // ── Provider-scoped model helpers ────────────────────────────────────────────
 
-const VALID_PROVIDERS = new Set(['copilot', 'codex', 'claude', 'freehand']);
 const PROVIDER_SDK_KEYS: Record<string, string> = {
     copilot: SDK_PROVIDER_COPILOT,
     codex: SDK_PROVIDER_CODEX,
@@ -168,43 +159,12 @@ const PROVIDER_SDK_KEYS: Record<string, string> = {
     freehand: SDK_PROVIDER_FREEHAND,
 };
 
-export function getProviderModelSettings(cfg: CLIConfig | undefined, provider: string): { enabled: string[]; reasoningEfforts: Record<string, string>; effortTiers: EffortTiersMap } {
-    const providerSettings = cfg?.models?.providers?.[provider];
-    if (providerSettings) {
-        return {
-            enabled: providerSettings.enabled ?? [],
-            reasoningEfforts: providerSettings.reasoningEfforts ?? {},
-            effortTiers: (providerSettings.effortTiers ?? {}) as EffortTiersMap,
-        };
-    }
-    // Legacy migration: treat global models.enabled/reasoningEfforts as Copilot defaults
-    if (provider === 'copilot') {
-        return {
-            enabled: cfg?.models?.enabled ?? [],
-            reasoningEfforts: cfg?.models?.reasoningEfforts ?? {},
-            effortTiers: {},
-        };
-    }
-    return { enabled: [], reasoningEfforts: {}, effortTiers: {} };
+export function getProviderModelSettings(cfg: CLIConfig | undefined, provider: string): SavedProviderModels {
+    return providerModelSettings(cfg?.models, provider);
 }
 
-function writeProviderModelSettings(
-    cfg: CLIConfig,
-    provider: string,
-    update: Partial<{ enabled: string[]; reasoningEfforts: Record<string, string>; effortTiers: EffortTiersMap }>,
-): CLIConfig {
-    const existing = cfg.models?.providers?.[provider] ?? {};
-    const updated = { ...existing, ...update };
-    return {
-        ...cfg,
-        models: {
-            ...cfg.models,
-            providers: {
-                ...cfg.models?.providers,
-                [provider]: updated,
-            },
-        },
-    };
+async function saveProviderModelSettings(ctx: AgentProvidersRouteContext, provider: string, update: Partial<SavedProviderModels>): Promise<void> {
+    await ctx.updateConfigFile(ctx.configPath ?? ctx.getConfigFilePath(), cfg => ({ ...cfg, models: updateProviderModelSettings(cfg?.models, provider, update) }));
 }
 
 function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string): ISDKService | undefined {
@@ -225,26 +185,6 @@ function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string
     return undefined;
 }
 
-function getModelQueryError(error: string | undefined): string {
-    if (!error) return 'Model query failed';
-    try {
-        const parsed = JSON.parse(error) as unknown;
-        if (parsed && typeof parsed === 'object') {
-            const record = parsed as Record<string, unknown>;
-            const nested = record.error;
-            if (nested && typeof nested === 'object') {
-                const message = (nested as Record<string, unknown>).message;
-                if (typeof message === 'string' && message.trim()) return message;
-            }
-            const message = record.message;
-            if (typeof message === 'string' && message.trim()) return message;
-        }
-    } catch {
-        // Non-JSON provider errors are already displayable.
-    }
-    return error;
-}
-
 /** How long a provider's SDK model list is reused before it is refreshed in the background. */
 export const PROVIDER_MODELS_TTL_MS = 5 * 60_000;
 /** How long a provider that returned an empty list or an error is left alone before it is asked again. */
@@ -263,6 +203,11 @@ const providerModelCache = new Map<string, ProviderModelEntry>();
 export function clearProviderModelCache(provider?: string): void {
     if (provider) providerModelCache.delete(provider);
     else providerModelCache.clear();
+    if (agentCatalogInServer()) {
+        forgetServerAgentModels(provider).catch((err: unknown) => {
+            getSDKLogger().warn({ module: 'ProviderModels', provider }, `coc-server still has the old model list. ${err instanceof Error ? err.message : String(err)}`);
+        });
+    }
 }
 
 function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService, provider: string): Promise<ModelInfo[]> {
@@ -337,10 +282,17 @@ async function getProviderCatalog(ctx: AgentProvidersRouteContext, provider: str
 
 // ── Provider model settings (ExtensionService providers) ───────────────────────────────
 
-function checkProvider(provider: string): void {
-    if (!VALID_PROVIDERS.has(provider)) {
-        throw new ConnectError(`Invalid provider: ${provider}. Valid providers: ${[...VALID_PROVIDERS].join(', ')}`, Code.InvalidArgument);
+/** Runs a check whose refusal the client reads. */
+function checked<T>(check: () => T): T {
+    try {
+        return check();
+    } catch (error) {
+        throw new ConnectError(error instanceof Error ? error.message : String(error), Code.InvalidArgument);
     }
+}
+
+function checkProvider(provider: string): void {
+    checked(() => checkAgentProvider(provider));
 }
 
 /** Every model the provider offers, each marked with whether the model pickers offer it. */
@@ -351,10 +303,9 @@ export async function listProviderModelsWithEnabled(ctx: AgentProvidersRouteCont
     return models.map(m => ({ ...m, enabled: enabledSet.has(m.id) }));
 }
 
-export function setProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string, enabledModels: string[]): string[] {
+export async function setProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string, enabledModels: string[]): Promise<string[]> {
     checkProvider(provider);
-    const cfg = ctx.loadConfigFile(ctx.configPath) ?? {};
-    ctx.writeConfigFile(ctx.getConfigFilePath(), writeProviderModelSettings(cfg, provider, { enabled: [...enabledModels] }));
+    await saveProviderModelSettings(ctx, provider, { enabled: enabledModels });
     return [...enabledModels];
 }
 
@@ -370,11 +321,10 @@ export function getProviderEnabledModels(ctx: AgentProvidersRouteContext, provid
 }
 
 /** Replaces the saved default efforts (model id -> effort); empty efforts are dropped. */
-export function replaceProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string, efforts: Record<string, string>): Record<string, string> {
+export async function replaceProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string, efforts: Record<string, string>): Promise<Record<string, string>> {
     checkProvider(provider);
-    const next = Object.fromEntries(Object.entries(efforts).filter(([model, effort]) => model && effort));
-    const cfg = ctx.loadConfigFile(ctx.configPath) ?? {};
-    ctx.writeConfigFile(ctx.getConfigFilePath(), writeProviderModelSettings(cfg, provider, { reasoningEfforts: next }));
+    const next = cleanModelEfforts(efforts);
+    await saveProviderModelSettings(ctx, provider, { reasoningEfforts: next });
     return next;
 }
 
@@ -393,35 +343,10 @@ export function getProviderEffortTiers(ctx: AgentProvidersRouteContext, provider
 /** Replaces the saved effort tiers (tiers left out fall back to the defaults), checking models and efforts against the catalog. */
 export async function replaceProviderEffortTiers(ctx: AgentProvidersRouteContext, provider: string, tiers: EffortTiersMap): Promise<ProviderEffortTiers> {
     checkProvider(provider);
-    const validated: EffortTiersMap = {};
-    for (const [key, entry] of Object.entries(tiers)) {
-        if (!VALID_TIER_KEYS.has(key)) {
-            throw new ConnectError(`Invalid tier key: ${key}. Valid tiers: ${VALID_TIER_KEYS_LABEL}`, Code.InvalidArgument);
-        }
-        if (!entry || typeof entry.model !== 'string' || !entry.model) {
-            throw new ConnectError(`model is required for tier: ${key}`, Code.InvalidArgument);
-        }
-        validated[key as keyof EffortTiersMap] = { model: entry.model, reasoningEffort: entry.reasoningEffort ?? null };
-    }
+    const validated = checked(() => checkEffortTiers(tiers));
     const catalog = await getProviderCatalog(ctx, provider);
-    if (catalog.length > 0) {
-        const catalogMap = new Map(catalog.map(m => [m.id, m]));
-        for (const [tier, entry] of Object.entries(validated)) {
-            if (!entry) continue;
-            const modelInfo = catalogMap.get(entry.model);
-            if (!modelInfo) {
-                throw new ConnectError(`Model "${entry.model}" is not in the ${provider} catalog`, Code.InvalidArgument);
-            }
-            if (entry.reasoningEffort != null) {
-                const supported = getSupportedReasoningEfforts(modelInfo);
-                if (supported !== undefined && !supported.some(e => e === entry.reasoningEffort)) {
-                    throw new ConnectError(`Reasoning effort "${entry.reasoningEffort}" is not supported by model "${entry.model}" for tier "${tier}". Supported: ${supported.join(', ') || 'none'}`, Code.InvalidArgument);
-                }
-            }
-        }
-    }
-    const cfg = ctx.loadConfigFile(ctx.configPath) ?? {};
-    ctx.writeConfigFile(ctx.getConfigFilePath(), writeProviderModelSettings(cfg, provider, { effortTiers: validated }));
+    checked(() => checkEffortTiersOffered(provider, validated, catalog));
+    await saveProviderModelSettings(ctx, provider, { effortTiers: validated });
     return { effortTiers: mergeEffortTiersWithDefaults(provider, validated), defaults: getDefaultEffortTiers(provider) ?? {} };
 }
 
@@ -454,14 +379,12 @@ export async function queryProviderModel(
     const prompt = request.prompt.trim();
     if (!prompt) {throw new ConnectError('prompt is required', Code.InvalidArgument);}
     const model = request.model?.trim() || undefined;
-    const timeoutMs = request.timeoutMs && Number.isFinite(request.timeoutMs)
-        ? Math.max(1_000, Math.min(request.timeoutMs, 120_000))
-        : 60_000;
+    const timeoutMs = modelQueryTimeout(request.timeoutMs);
     const startedAt = Date.now();
     const result = await sdkService.sendMessage({ prompt, ...(model ? { model } : {}), timeoutMs, mode: 'interactive' });
     const durationMs = Date.now() - startedAt;
     if (!result.success) {
-        throw new ConnectError(getModelQueryError(result.error), Code.Unknown);
+        throw new ConnectError(modelQueryError(result.error), Code.Unknown);
     }
     return { response: result.response ?? '', model, sessionId: result.sessionId, durationMs };
 }

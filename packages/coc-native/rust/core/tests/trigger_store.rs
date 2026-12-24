@@ -92,7 +92,6 @@ fn revision_guarded_update() {
     next.status = "expired".into();
     trigger::update(&database, &next).unwrap();
     assert_eq!(trigger::get_by_id(&database, "t").unwrap().unwrap().status, "expired");
-    database.transaction(|| trigger::reserve_writer(&database)).unwrap();
 }
 
 #[test]
@@ -117,4 +116,22 @@ fn adds_the_todo_columns_to_an_old_table() {
     let columns =
         database.prepare("PRAGMA table_info(triggers)").all(&Parameters::None).unwrap().len();
     assert_eq!(columns, 16);
+}
+
+#[test]
+fn pr_auto_repair_ledger_records_each_pr_and_task_once() {
+    let database = Database::open(":memory:", false).unwrap();
+    trigger::ensure_auto_repair_table(&database).unwrap();
+    trigger::ensure_auto_repair_table(&database).unwrap();
+    assert!(!trigger::auto_repair_armed(&database, "o", "1", "t").unwrap());
+    trigger::record_auto_repair(&database, "o", "1", "t", "2026-01-01T00:00:00.000Z").unwrap();
+    trigger::record_auto_repair(&database, "o", "1", "t", "2026-02-01T00:00:00.000Z").unwrap();
+    assert!(trigger::auto_repair_armed(&database, "o", "1", "t").unwrap());
+    assert!(!trigger::auto_repair_armed(&database, "o", "1", "other").unwrap());
+    assert!(!trigger::auto_repair_armed(&database, "o", "2", "t").unwrap());
+    let rows = database
+        .prepare("SELECT armed_at FROM pr_auto_repair_armed")
+        .all(&Parameters::None)
+        .unwrap();
+    assert_eq!(rows.len(), 1);
 }

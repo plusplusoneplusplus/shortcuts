@@ -6,6 +6,10 @@
 //! order survives) and written as `JSON.stringify(jobs, null, 2)` through a
 //! `.tmp` file and a rename, retried on transient errors. Writes of one store
 //! are serialized; a file that is missing or does not parse reads as no jobs.
+//!
+//! One process owns the store (`git_ops` in `coc_base::store_owner`). Node's
+//! wrapper runs every operation through [`GitOpsStore::call`], in the addon or
+//! in `coc-server` over the internal channel.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -234,7 +238,46 @@ impl GitOpsStore {
         }
         Ok(count)
     }
+
+    /// Run operation `op` on `input` (JSON text) and answer
+    /// `{"result": ..., "warnings": [...]}` as JSON text. Blocks on file I/O.
+    pub fn call(&self, op: &str, input: &str) -> Result<String, String> {
+        let input = Json::parse(input).ok_or("input is not JSON")?;
+        let text = |key: &str| field_str(&input, key).unwrap_or_default();
+        let kind = field_str(&input, "op");
+        let mut warnings = Vec::new();
+        let result = match op {
+            "create" => {
+                self.create(input.get("job").cloned().ok_or("job is missing")?, &mut warnings)?
+            }
+            "update" => {
+                let set = match input.get("set") {
+                    Some(Json::Obj(entries)) => entries.as_slice(),
+                    _ => &[],
+                };
+                let unset = input.get("unset").and_then(Json::as_array).unwrap_or_default();
+                let unset: Vec<String> =
+                    unset.iter().filter_map(Json::as_str).map(str::to_owned).collect();
+                self.update(text("workspaceId"), text("jobId"), set, &unset, &mut warnings)?
+                    .unwrap_or(Json::Null)
+            }
+            "get_by_id" => self.get_by_id(text("workspaceId"), text("jobId")).unwrap_or(Json::Null),
+            "get_latest" => self.get_latest(text("workspaceId"), kind).unwrap_or(Json::Null),
+            "get_running" => Json::Arr(self.get_running(text("workspaceId"), kind)),
+            "mark_stale_running_jobs" => {
+                Json::Num(self.mark_stale_running_jobs(text("now"), &mut warnings)?)
+            }
+            _ => return Err(format!("unknown git ops store operation `{op}`")),
+        };
+        let warnings = Json::Arr(warnings.into_iter().map(Json::Str).collect());
+        let answer = Json::Obj(vec![("result".into(), result), ("warnings".into(), warnings)]);
+        Ok(answer.stringify())
+    }
 }
+
+/// The operations [`GitOpsStore::call`] runs.
+pub const OPERATIONS: [&str; 6] =
+    ["create", "update", "get_by_id", "get_latest", "get_running", "mark_stale_running_jobs"];
 
 #[cfg(test)]
 mod tests {

@@ -15,24 +15,14 @@
 
 import { randomUUID } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ProviderQuotaResult, UsageLimitResetSource, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
-import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, readUsageLimitRetryState as readRetryStateFromMetadata, USAGE_LIMIT_RETRY_METADATA_KEY, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-native';
+import type { ProviderQuotaResult, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, readUsageLimitRetryState as readRetryStateFromMetadata, USAGE_LIMIT_RETRY_METADATA_KEY, USAGE_LIMIT_RETRY_WAKEUP_PREFIX, usageRetryChange, usageRetryPlan, type UsageRetryPlan } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
 import { resolveActiveProvider } from '../processes/active-provider-session';
 
 export const USAGE_LIMIT_RETRY_PROMPT =
     'Continue where you left off. Your last turn stopped because the usage limit was reached, and it has now reset.';
-
-/** Delay added after the stated reset so the provider has really reset. */
-const RESET_GRACE_MS = 60_000;
-/** Extra random spread so many waiting chats do not fire in the same second. */
-const RESET_JITTER_MS = 60_000;
-/** Back-off when no reset time is known: 15 min, doubling, capped at 4 h. */
-const BACKOFF_BASE_MS = 15 * 60_000;
-const BACKOFF_MAX_MS = 4 * 60 * 60_000;
-/** A pending retry further away than this was not what started the turn. */
-const OWN_FIRE_TOLERANCE_MS = 5_000;
 
 export interface UsageLimitRetryWakeups {
     enqueue(opts: WakeupEnqueueOptions): void;
@@ -115,15 +105,9 @@ export class UsageLimitRetryService {
             return;
         }
         if (!state) return;
-        const firesAt = Date.parse(state.firesAt);
-        const firesLater = Number.isFinite(firesAt) && firesAt > this.now() + OWN_FIRE_TOLERANCE_MS;
-        if (process.status === 'running' || process.status === 'queued') {
-            // A turn started before our wakeup was due: the user resumed the chat.
-            if (firesLater) await this.cancel(process.id);
-        } else if (process.status === 'completed' || process.status === 'cancelled') {
-            if (firesLater) this.deps.getWakeups()?.cancel(state.wakeupId);
-            await this.writeState(process.id, undefined);
-        }
+        const change = usageRetryChange(process.status, Date.parse(state.firesAt), this.now());
+        if (change === 'cancel') await this.cancel(process.id);
+        else if (change === 'clear') await this.writeState(process.id, undefined);
     }
 
     private async handleFailure(process: AIProcess, state: UsageLimitRetryState | undefined): Promise<void> {
@@ -142,52 +126,48 @@ export class UsageLimitRetryService {
         this.handling.add(key);
         try {
             const provider = resolveActiveProvider(process);
-            const attempt = (state?.attempt ?? 0) + 1;
-            const { resetsAt, source } = await this.resolveReset(provider, process.error, attempt);
+            const plan = await this.plan(provider, process.error, state?.attempt);
             const now = this.now();
-            const firesAtMs = source === 'backoff'
-                ? resetsAt
-                : Math.max(now, resetsAt) + RESET_GRACE_MS + Math.floor(this.random() * RESET_JITTER_MS);
 
             if (state) wakeups.cancel(state.wakeupId);
             const wakeupId = this.newWakeupId();
             const next: UsageLimitRetryState = {
                 provider,
                 failedAt,
-                firesAt: new Date(firesAtMs).toISOString(),
-                ...(source !== 'backoff' ? { resetsAt: new Date(resetsAt).toISOString() } : {}),
-                resetSource: source,
-                attempt,
+                firesAt: new Date(plan.firesAt).toISOString(),
+                ...(plan.resetsAt !== undefined ? { resetsAt: new Date(plan.resetsAt).toISOString() } : {}),
+                resetSource: plan.source,
+                attempt: plan.attempt,
                 wakeupId,
             };
             await this.writeState(process.id, next);
             wakeups.enqueue({
                 processId: process.id, wakeupId, prompt: USAGE_LIMIT_RETRY_PROMPT,
-                delayMs: Math.max(0, firesAtMs - now),
+                delayMs: Math.max(0, plan.firesAt - now),
                 ...this.workspaceOf(process),
             });
             getLogger().info(
                 LogCategory.AI,
-                `[UsageLimitRetry] ${process.id}: ${provider} usage limit, retry #${attempt} at ${next.firesAt} (${source})`,
+                `[UsageLimitRetry] ${process.id}: ${provider} usage limit, retry #${plan.attempt} at ${next.firesAt} (${plan.source})`,
             );
         } finally {
             this.handling.delete(key);
         }
     }
 
-    private async resolveReset(provider: string, error: string | undefined, attempt: number): Promise<{ resetsAt: number; source: UsageLimitResetSource }> {
+    /** The provider's quota is asked only when the error states no reset. */
+    private async plan(provider: string, error: string | undefined, previousAttempt: number | undefined): Promise<UsageRetryPlan> {
         const now = this.now();
-        const fromError = parseUsageLimitResetAt(error, now);
-        if (fromError !== undefined && fromError > now) return { resetsAt: fromError, source: 'error' };
+        const facts = { previousAttempt, errorReset: parseUsageLimitResetAt(error, now), now, random: this.random() };
+        const stated = usageRetryPlan(facts);
+        if (stated) return stated;
+        let resetsAt: number | undefined;
         try {
-            const quota = await this.deps.getProviderQuota?.(provider);
-            const fromQuota = getExhaustedQuotaResetAt(quota, now);
-            if (fromQuota !== undefined) return { resetsAt: fromQuota, source: 'quota' };
+            resetsAt = getExhaustedQuotaResetAt(await this.deps.getProviderQuota?.(provider), now);
         } catch {
             // Quota lookup is best-effort; fall through to back-off.
         }
-        const backoff = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** Math.min(attempt - 1, 10));
-        return { resetsAt: now + backoff, source: 'backoff' };
+        return usageRetryPlan({ ...facts, quota: { resetsAt } })!;
     }
 
     private async writeState(processId: string, state: UsageLimitRetryState | undefined): Promise<void> {
@@ -197,7 +177,7 @@ export class UsageLimitRetryService {
         if (state) metadata[USAGE_LIMIT_RETRY_METADATA_KEY] = state;
         else if (USAGE_LIMIT_RETRY_METADATA_KEY in metadata) delete metadata[USAGE_LIMIT_RETRY_METADATA_KEY];
         else return;
-        await this.deps.store.updateProcess(processId, { metadata });
+        await this.deps.store.updateProcess(processId, { metadata }, current.metadata);
     }
 
     private workspaceOf(process: AIProcess): { workspaceId?: string } {

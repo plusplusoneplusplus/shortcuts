@@ -3,7 +3,6 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { readRepoGitTabSource } from '../../helpers/repo-git-tab-source';
 import {
     getCommitsCache,
     setCommitsCache,
@@ -81,51 +80,5 @@ describe('_clearCommitsCache', () => {
         setCommitsCache('ws2', EMPTY_CACHE);
         _clearCommitsCache();
         expect(_getCommitsCacheSize()).toBe(0);
-    });
-});
-
-describe('RepoGitTab integration', () => {
-    let source: string;
-
-    beforeEach(async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        source = readRepoGitTabSource();
-    });
-
-    it('RepoGitTab.tsx imports useCommitsCache', () => {
-        expect(source).toContain("from '../hooks/useCommitsCache'");
-    });
-
-    it('fetchCommits checks cache when refresh=false and skipOffset=0', () => {
-        expect(source).toContain('getCommitsCache(workspaceId)');
-    });
-
-    it('fetchCommits populates cache after network fetch', () => {
-        expect(source).toContain('setCommitsCache(workspaceId,');
-    });
-
-    it('fetchCommits clears cache when refresh=true', () => {
-        expect(source).toContain('clearCommitsCache(workspaceId)');
-    });
-
-    it('fetchCommits does not cache search results', () => {
-        // Cache write must be guarded by !search
-        expect(source).toContain('!search');
-    });
-
-    it('refreshAll calls fetchCommits(true, ...) to bypass cache', () => {
-        const refreshAllStart = source.indexOf('const refreshAll = useCallback');
-        const refreshAllEnd = source.indexOf('// Load more commits', refreshAllStart);
-        const refreshAllBlock = source.slice(refreshAllStart, refreshAllEnd);
-        expect(refreshAllBlock).toContain('fetchCommits(true, 0,');
-    });
-
-    it('the git change handler clears the commits cache', () => {
-        // A git change signal fires fetchCommits(true, ...), which clears the cache
-        const wsHandlerStart = source.indexOf('// ── Live refresh');
-        const wsHandlerEnd = source.indexOf('// ── Composed handlers');
-        const wsBlock = source.slice(wsHandlerStart, wsHandlerEnd);
-        expect(wsBlock).toContain('fetchCommits(true, 0,');
     });
 });

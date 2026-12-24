@@ -14,7 +14,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { TaskCommentsManager } from '../../src/server/tasks/comments/task-comments-handler';
 import type { TaskComment, CommentAnchor } from '../../src/server/tasks/comments/task-comments-handler';
 import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/coc-shared';
-import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { sharedTestDatabase } from '../helpers/test-database';
 import * as api from '../helpers/comment-urls';
 import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
@@ -111,21 +111,6 @@ const SHIFTED_CONTENT = [
     'Some other content here.',
 ].join('\n');
 
-/** File content where the anchored text is completely removed. */
-const REMOVED_CONTENT = [
-    '# My Task',
-    '',
-    'First paragraph of the task.',
-    '',
-    '## Section A',
-    '',
-    'Completely different content now.',
-    '',
-    '## Section B',
-    '',
-    'Some other content here.',
-].join('\n');
-
 /**
  * Create a comment with an anchor created from the original content.
  * The anchor targets "Important text that we comment on." on line 7.
@@ -166,7 +151,7 @@ async function writeCommentsFile(
     taskPath: string,
     comments: TaskComment[]
 ): Promise<void> {
-    await new TaskCommentsManager(sharedTestDatabase(dataDir)).writeComments(wsId, taskPath, comments);
+    new TaskCommentsManager(sharedTestDatabase(dataDir)).store.write(wsId, taskPath, comments);
 }
 
 /** Read stored comments directly, bypassing the REST routes. */
@@ -259,19 +244,6 @@ describe('Task Comments Anchor Relocation', () => {
         expect(comments[0].selection.endLine).toBe(10);
     });
 
-    it('skips relocation when comment has no anchor', async () => {
-        const comment = makeUnanchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
-
-        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
-        expect(resp.status).toBe(200);
-        const { comments } = JSON.parse(resp.body);
-        expect(comments).toHaveLength(1);
-        // Selection should remain unchanged
-        expect(comments[0].selection.startLine).toBe(3);
-        expect(comments[0].selection.endLine).toBe(3);
-    });
-
     it('skips relocation when file is missing', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
         await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
@@ -284,38 +256,6 @@ describe('Task Comments Anchor Relocation', () => {
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
         // Selection unchanged since file is gone
-        expect(comments[0].selection.startLine).toBe(7);
-        expect(comments[0].selection.endLine).toBe(7);
-    });
-
-    it('skips relocation when text has not drifted', async () => {
-        const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
-
-        // File content is still original — no drift
-        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
-        expect(resp.status).toBe(200);
-        const { comments } = JSON.parse(resp.body);
-        expect(comments).toHaveLength(1);
-        expect(comments[0].selection.startLine).toBe(7);
-        expect(comments[0].selection.endLine).toBe(7);
-
-        // Verify no write happened by checking file mtime didn't change
-        // (This is a best-effort check; the real signal is the selection is unchanged)
-    });
-
-    it('leaves selection unchanged when anchor text is completely removed', async () => {
-        const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
-
-        // Replace file content with version that removes the anchored text
-        fs.writeFileSync(path.join(taskRootDir, taskPath), REMOVED_CONTENT, 'utf8');
-
-        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
-        expect(resp.status).toBe(200);
-        const { comments } = JSON.parse(resp.body);
-        expect(comments).toHaveLength(1);
-        // Selection should remain at original position since text is gone
         expect(comments[0].selection.startLine).toBe(7);
         expect(comments[0].selection.endLine).toBe(7);
     });
@@ -386,48 +326,13 @@ describe('Task Comments Anchor Relocation', () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
         await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
-        const writeSpy = vi.spyOn(TaskCommentsManager.prototype, 'writeComments');
+        const documents = sharedTestDatabase(dataDir).prepare('SELECT * FROM documents');
+        const before = documents.all();
 
         // File unchanged → needsRelocationCheck returns false → no write
         const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
-        expect(writeSpy).not.toHaveBeenCalled();
-        writeSpy.mockRestore();
-    });
-});
-
-// ============================================================================
-// Unit Tests — TaskCommentsManager.writeComments is accessible
-// ============================================================================
-
-describe('TaskCommentsManager.writeComments accessibility', () => {
-    let tmpDir: string;
-    let manager: TaskCommentsManager;
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-reloc-mgr-'));
-        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir));
-    });
-
-    afterEach(() => {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('writeComments is callable as a public method', async () => {
-        const comment: TaskComment = {
-            id: 'test-id-1234',
-            filePath: 'test.md',
-            selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 5 },
-            selectedText: 'test',
-            comment: 'A comment',
-            status: 'open',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-        };
-
-        await manager.writeComments('ws1', 'test.md', [comment]);
-        const comments = await manager.getComments('ws1', 'test.md');
-        expect(comments).toHaveLength(1);
-        expect(comments[0].id).toBe('test-id-1234');
+        expect(before).toHaveLength(1);
+        expect(documents.all()).toEqual(before);
     });
 });

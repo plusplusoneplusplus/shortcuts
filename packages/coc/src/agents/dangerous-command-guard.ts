@@ -28,7 +28,7 @@
  * fires. That keeps this module stateless and testable.
  */
 
-import { tryMatchDangerousCommand } from '@plusplusoneplusplus/coc-native';
+import { dangerousCommandVerdict, tryMatchDangerousCommand } from '@plusplusoneplusplus/coc-native';
 
 /** What the user (or the host, on their behalf) decided about one command. */
 export type DangerousCommandDecision = 'approve-once' | 'approve-session' | 'deny';
@@ -162,22 +162,88 @@ export function extractPermissionRequestShellCommand(
     return command;
 }
 
-/** What the model is told when a command is blocked. */
-export function buildDangerousCommandDenialMessage(
-    match: DangerousCommandMatch,
-    reason: 'denied' | 'no-approver' | 'error',
-): string {
-    const why =
-        reason === 'denied'
-            ? 'The user denied it.'
-            : reason === 'no-approver'
-              ? 'This turn is not interactive, so there was no one to approve it.'
-              : 'The approval prompt failed, so it was denied.';
-    return (
-        `Blocked by the CoC dangerous-command guard: ${match.description} ` +
-        `(rule ${match.ruleId}, matched \`${match.matchedSegment}\`). ${why} ` +
-        'Do not retry this command — tell the user what you wanted to run and why, and let them decide.'
-    );
+/** Split a command line the way a POSIX shell would, or `null` when quotes do not close. */
+function splitShellWords(line: string): string[] | null {
+    const words: string[] = [];
+    let word = '';
+    let open = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === "'") {
+            const end = line.indexOf("'", i + 1);
+            if (end < 0) return null;
+            word += line.slice(i + 1, end);
+            open = true;
+            i = end;
+        } else if (ch === '"') {
+            i++;
+            for (; i < line.length && line[i] !== '"'; i++) {
+                if (line[i] === '\\' && i + 1 < line.length && '"\\$`'.includes(line[i + 1])) i++;
+                word += line[i];
+            }
+            if (i >= line.length) return null;
+            open = true;
+        } else if (ch === '\\' && i + 1 < line.length && /[\s'"\\$`]/.test(line[i + 1])) {
+            word += line[++i];
+            open = true;
+        } else if (/\s/.test(ch)) {
+            if (open) words.push(word);
+            word = '';
+            open = false;
+        } else {
+            word += ch;
+            open = true;
+        }
+    }
+    if (open) words.push(word);
+    return words;
+}
+
+const PS_UTF8_PREFIX = /^try \{ \[Console\]::OutputEncoding=\[System\.Text\.Encoding\]::UTF8 \} catch \{\}\s*/;
+
+/** One layer of `<shell> -c '<script>'`, `powershell -Command <script>` or `cmd /c <script>`. */
+function unwrapOnce(command: string): string | null {
+    // A Windows path keeps its backslashes: the split only escapes before quotes and spaces.
+    const words = splitShellWords(command.trim());
+    if (!words || words.length < 3) return null;
+    const shell = (words[0].split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
+    if (/^(?:ba|z|da|k|a)?sh$/.test(shell)) {
+        return /^-[a-z]*c[a-z]*$/.test(words[1]) ? words[2] : null;
+    }
+    if (shell === 'powershell' || shell === 'pwsh') {
+        const at = words.findIndex((w, i) => i > 0 && /^-(?:command|c)$/i.test(w));
+        if (at < 0 || at + 1 >= words.length) return null;
+        return words.slice(at + 1).join(' ').replace(PS_UTF8_PREFIX, '');
+    }
+    if (shell === 'cmd') {
+        const at = words.findIndex((w, i) => i > 0 && /^\/[ck]$/i.test(w));
+        if (at < 0 || at + 1 >= words.length) return null;
+        return words.slice(at + 1).join(' ');
+    }
+    return null;
+}
+
+/**
+ * The command as reported, then each script inside nested shell wrappers.
+ * Every layer must be screened: a wrapper can carry words after its script
+ * (`bash -c 'ls'; rm -rf ~`) that the inner layer no longer holds. When the
+ * text does not split (open quote, heredoc, newline) only the raw text is left.
+ */
+export function shellCommandLayers(command: string): string[] {
+    const layers = [command];
+    let current = command;
+    for (let depth = 0; depth < 4; depth++) {
+        const inner = unwrapOnce(current);
+        if (inner === null) break;
+        layers.push(inner);
+        current = inner;
+    }
+    return layers;
+}
+
+/** The innermost script of nested shell wrappers, or the command unchanged. */
+export function unwrapShellCommand(command: string): string {
+    return shellCommandLayers(command).pop() as string;
 }
 
 /** The matcher seam, so tests do not need the native addon. */
@@ -222,48 +288,34 @@ export async function screenDangerousCommand(
         matchedSegment: verdict.matchedSegment ?? command,
     };
 
-    // A rule fired, so from here on every exit reports one audit record. The
-    // sink is best-effort: an audit write must never be the reason a turn dies.
-    const report = (decision: DangerousCommandAuditDecision): void => {
+    let answer: DangerousCommandDecision | 'error' | undefined;
+    if (guard.requestApproval) {
         try {
-            guard.reportDecision?.({ ruleId: match.ruleId, decision, timestamp: new Date().toISOString() });
+            answer = await guard.requestApproval({ ...match, toolName, command }, options.signal);
         } catch {
-            // Ignore — the decision itself still stands.
+            answer = 'error';
         }
-    };
-
-    if (!guard.requestApproval) {
-        report('auto-denied-non-interactive');
-        return {
-            allowed: false,
-            match,
-            decision: 'deny',
-            denialMessage: buildDangerousCommandDenialMessage(match, 'no-approver'),
-        };
     }
-
-    let decision: DangerousCommandDecision;
+    const { result, audit } = dangerousCommandVerdict(match, answer);
+    // Every fired rule leaves one audit record. The sink is best-effort: an
+    // audit write must never be the reason a turn dies.
     try {
-        decision = await guard.requestApproval({ ...match, toolName, command }, options.signal);
+        guard.reportDecision?.({ ruleId: match.ruleId, decision: audit, timestamp: new Date().toISOString() });
     } catch {
-        report('denied');
-        return {
-            allowed: false,
-            match,
-            decision: 'deny',
-            denialMessage: buildDangerousCommandDenialMessage(match, 'error'),
-        };
+        // Ignore — the decision itself still stands.
     }
+    return result;
+}
 
-    if (decision === 'deny') {
-        report('denied');
-        return {
-            allowed: false,
-            match,
-            decision,
-            denialMessage: buildDangerousCommandDenialMessage(match, 'denied'),
-        };
-    }
-    report(decision === 'approve-session' ? 'approved-session' : 'approved-once');
-    return { allowed: true, match, decision };
+/** A matcher that flags a command when it, or any unwrapped layer of it, matches. */
+export function layeredMatcher(base: DangerousCommandMatcher = tryMatchDangerousCommand): DangerousCommandMatcher {
+    return command => {
+        let clean: ReturnType<DangerousCommandMatcher> = null;
+        for (const layer of shellCommandLayers(command)) {
+            const verdict = base(layer);
+            if (verdict?.matched) return verdict;
+            clean = clean ?? verdict;
+        }
+        return clean;
+    };
 }

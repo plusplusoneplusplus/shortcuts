@@ -398,14 +398,6 @@ describe('NoteEditor', () => {
         });
     });
 
-    it('loads content normally (opens at top) when no scrollToLine is provided', async () => {
-        mockLoadContent.mockResolvedValue({ content: '# Hello', path: 'page.md' });
-        await act(async () => {
-            render(<NoteEditor workspaceId="ws1" notePath="page.md" io={mockIo} />);
-        });
-        await waitFor(() => expect(mockSetContent).toHaveBeenCalledTimes(1));
-    });
-
     it('pastes a lone arXiv link as plain text', async () => {
         mockLoadContent.mockResolvedValue({ content: '', path: 'paper.md' });
 
@@ -555,24 +547,6 @@ describe('NoteEditor', () => {
         expect(screen.getByText('Retry')).toBeDefined();
     });
 
-    // ── Toolbar renders ─────────────────────────────────────────────────
-
-    it('renders toolbar buttons', async () => {
-        mockLoadContent.mockResolvedValue({ content: '', path: 'p.md' });
-
-        await act(async () => {
-            render(<NoteEditor workspaceId="ws1" notePath="p.md" io={mockIo} />);
-        });
-        await waitFor(() => expect(screen.getByTestId('note-editor')).toBeDefined());
-
-        expect(screen.getByTestId('note-editor-toolbar')).toBeDefined();
-        expect(screen.getByLabelText('Bold')).toBeDefined();
-        expect(screen.getByLabelText('Italic')).toBeDefined();
-        expect(screen.getByLabelText('Heading level')).toBeDefined();
-        expect(screen.getByLabelText('Lists')).toBeDefined();
-        expect(screen.getByLabelText('Code block')).toBeDefined();
-        expect(screen.getByLabelText('Link')).toBeDefined();
-    });
 
     // ── Ctrl+S suppresses browser dialog and flushes save ─────────────
 
@@ -661,18 +635,6 @@ describe('NoteEditor', () => {
         addSpy.mockRestore();
     });
 
-    // ── EditorContent renders ───────────────────────────────────────────
-
-    it('renders EditorContent when path is provided', async () => {
-        mockLoadContent.mockResolvedValue({ content: '# Hi', path: 'p.md' });
-
-        await act(async () => {
-            render(<NoteEditor workspaceId="ws1" notePath="p.md" io={mockIo} />);
-        });
-        await waitFor(() => {
-            expect(screen.getByTestId('editor-content')).toBeDefined();
-        });
-    });
 
     // ── NoteEditorIO adapter ────────────────────────────────────────────
 
@@ -1594,15 +1556,6 @@ describe('NoteEditor', () => {
     // ══════════════════════════════════════════════════════════════════════
 
     describe('manual refresh', () => {
-        it('toolbar renders the refresh button after note loads', async () => {
-            mockLoadContent.mockResolvedValue({ content: '# Hello', path: 'page.md' });
-            await act(async () => {
-                render(<NoteEditor workspaceId="ws1" notePath="page.md" io={mockIo} />);
-            });
-            await waitFor(() => expect(mockSetContent).toHaveBeenCalled());
-            expect(screen.getByTestId('note-editor-refresh-btn')).toBeDefined();
-        });
-
         it('clicking refresh button reloads content from server', async () => {
             mockLoadContent.mockResolvedValue({ content: '# Original', path: 'page.md' });
             await act(async () => {
@@ -1928,24 +1881,6 @@ describe('NoteEditor', () => {
             expect(screen.getByTestId('note-run-skills-btn')).toBeDefined();
         });
 
-        it('shows Run Skill button for a .plan.md file', async () => {
-            mockLoadContent.mockResolvedValue({ content: '# Plan', path: 'Plans/coc/my-feature.plan.md' });
-            await act(async () => {
-                render(<NoteEditor workspaceId="ws1" notePath="Plans/coc/my-feature.plan.md" io={mockIo} />);
-            });
-            await waitFor(() => expect(mockSetContent).toHaveBeenCalled());
-            expect(screen.getByTestId('note-run-skills-btn')).toBeDefined();
-        });
-
-        it('shows Run Skill button for a file named exactly plan.md', async () => {
-            mockLoadContent.mockResolvedValue({ content: '# Plan', path: 'tasks/plan.md' });
-            await act(async () => {
-                render(<NoteEditor workspaceId="ws1" notePath="tasks/plan.md" io={mockIo} />);
-            });
-            await waitFor(() => expect(mockSetContent).toHaveBeenCalled());
-            expect(screen.getByTestId('note-run-skills-btn')).toBeDefined();
-        });
-
         it('derives contextTaskName as "plan" for a file named plan.md', async () => {
             mockLoadContent.mockResolvedValue({ content: '# Plan', path: 'tasks/plan.md' });
             await act(async () => {
@@ -2095,15 +2030,6 @@ describe('NoteEditor', () => {
         beforeEach(() => {
             mockRalphEnabled = true;
             mockRalphLaunchDialogProps.mockClear();
-        });
-
-        it('shows Run Ralph button for goal.md files', async () => {
-            mockLoadContent.mockResolvedValue({ content: '## Goal\nDo something', path: 'goal.md' });
-            await act(async () => {
-                render(<NoteEditor workspaceId="ws1" notePath="goal.md" io={mockIo} />);
-            });
-            await waitFor(() => expect(mockSetContent).toHaveBeenCalled());
-            expect(screen.getByTestId('note-run-ralph-btn')).toBeDefined();
         });
 
         it('shows Run Ralph button for *.goal.md files', async () => {

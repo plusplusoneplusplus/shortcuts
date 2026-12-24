@@ -11,7 +11,7 @@
  */
 
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { NativeAddonLoadError, TURN_CONTEXT_GUIDANCE } from '@plusplusoneplusplus/coc-native';
 import type { AgentMode } from '../../agents';
 import type {
     ProcessStore,
@@ -22,17 +22,21 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
 import { DiffCommentsManager } from '../tasks/comments/diff-comments-manager';
 import { createAddDiffCommentTool } from '../llm-tools/add-diff-comment-tool';
-import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatModeAIOptions, ChatModeExecutorOptions, OwnTools } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
 import {
     buildFollowUpSuggestionsAddon,
     buildSearchConversationsAddon,
     buildTavilyWebSearchAddon,
-    applyLlmToolPreferences,
-    buildSourceLocationMarkdownLinkSystemMessage,
 } from './prompt-builder';
-import { buildChatModeDirective, loadChatModeInstructions, prependChatModeDirective } from './chat-mode-directive';
-import { systemMessageBuilder } from './system-message-builder';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
+import {
+    buildChatModeDirective,
+    buildSourceLocationMarkdownLinkSystemMessage,
+    prependChatModeDirective,
+    systemMessageBuilder,
+} from '@plusplusoneplusplus/coc-native';
+import { loadChatModeInstructions } from './chat-mode-directive';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 
@@ -53,20 +57,11 @@ export class CommitChatExecutor extends ChatBaseExecutor {
         this.getWsServer = getWsServer;
     }
 
-    protected async buildModeOptions(
-        task: QueuedTask,
-        prompt: string,
-        workingDirectory: string | undefined,
-    ): Promise<ChatModeAIOptions> {
-        const payload = task.payload as unknown as ChatPayload;
-        const commitChat = payload.context?.commitChat;
-        const commitHash = commitChat?.commitHash ?? '';
+    protected async buildOwnTools(processId: string, payload: ChatPayload, workingDirectory: string | undefined): Promise<OwnTools> {
+        const commitHash = payload.context?.commitChat?.commitHash ?? '';
         const wsId = payload.workspaceId;
-
         const parentHash = await resolveParentHash(commitHash, workingDirectory);
 
-        // Build tools first so we can route the aggregated tool-guidance prose
-        // into the system message via `.appendToolGuidance()`.
         const tools: Tool<unknown>[] = [];
         let toolGuidance = '';
 
@@ -82,7 +77,7 @@ export class CommitChatExecutor extends ChatBaseExecutor {
                 getWsServer: this.getWsServer,
             });
             tools.push(tool);
-            toolGuidance += ADD_DIFF_COMMENT_SUFFIX;
+            toolGuidance += `\n\n${TURN_CONTEXT_GUIDANCE.ADD_DIFF_COMMENT_GUIDANCE}`;
         }
 
         // Standard chat tools
@@ -90,7 +85,7 @@ export class CommitChatExecutor extends ChatBaseExecutor {
             this.followUpSuggestions.enabled,
             this.followUpSuggestions.count,
         );
-        const searchConversations = buildSearchConversationsAddon(this.store, wsId, toQueueProcessId(task.id));
+        const searchConversations = buildSearchConversationsAddon(this.store, wsId, processId);
         const tavilySearch = buildTavilyWebSearchAddon(this.dataDir);
 
         const disabledLlmTools = this.dataDir && wsId
@@ -104,6 +99,17 @@ export class CommitChatExecutor extends ChatBaseExecutor {
 
         tools.push(...filteredTools);
         toolGuidance += filteredGuidance;
+
+        return { tools, toolGuidance };
+    }
+
+    protected async buildModeOptions(
+        task: QueuedTask,
+        prompt: string,
+        workingDirectory: string | undefined,
+    ): Promise<ChatModeAIOptions> {
+        const payload = task.payload as unknown as ChatPayload;
+        const { tools, toolGuidance } = await this.buildOwnTools(toQueueProcessId(task.id), payload, workingDirectory);
 
         const systemMessage = await systemMessageBuilder()
             .appendGlobalSystemPrompt(this.resolveGlobalSystemPrompt())
@@ -131,13 +137,6 @@ export class CommitChatExecutor extends ChatBaseExecutor {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-const ADD_DIFF_COMMENT_SUFFIX =
-    '\n\nYou have access to the `add_diff_comment` tool. ' +
-    'Use it to leave review comments anchored to specific lines in the commit diff. ' +
-    'When you identify bugs, issues, suggestions, or noteworthy patterns, call this tool ' +
-    'with the file path, line numbers, and your comment. The comment will appear in the ' +
-    'diff review panel for the user to browse and manage.';
 
 /**
  * Resolve the parent commit hash for a given commit.

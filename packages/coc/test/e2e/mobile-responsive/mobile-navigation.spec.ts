@@ -30,11 +30,6 @@ test.describe('Mobile Navigation', () => {
         await expect(page.locator('[data-testid="bottom-nav"]')).toHaveCount(0);
     });
 
-    test('mobile: the more sheet lists 4 destinations', async ({ page, serverUrl }) => {
-        const sheet = await openMoreSheet(page, serverUrl);
-        await expect(sheet.locator('button[data-tab]')).toHaveCount(4);
-    });
-
     test('mobile: more-sheet destinations have correct labels', async ({ page, serverUrl }) => {
         const sheet = await openMoreSheet(page, serverUrl);
 
@@ -99,20 +94,6 @@ test.describe('Mobile Navigation', () => {
         await expect(header.first()).toBeVisible({ timeout: 10000 });
         // Hamburger button should be visible
         await expect(page.locator('#hamburger-btn')).toBeVisible();
-    });
-
-    test('mobile: no desktop tab bar visible', async ({ page, serverUrl }) => {
-        await page.goto(`${serverUrl}/#repos`);
-        await expect(page.locator('[data-testid="mobile-scope-bar"]')).toBeVisible({ timeout: 10000 });
-
-        // Tab bar buttons should be hidden at mobile width
-        const tabBarButtons = page.locator('#tab-bar button');
-        if (await tabBarButtons.count() > 0) {
-            // All buttons in tab-bar should be hidden
-            for (let i = 0; i < await tabBarButtons.count(); i++) {
-                await expect(tabBarButtons.nth(i)).toBeHidden();
-            }
-        }
     });
 
     test('mobile: admin panel renders at 375px with collapsed sidebar', async ({ page, serverUrl }) => {

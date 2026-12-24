@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { serverText, tr } from '../../../i18n';
 
 interface LlmToolApproval {
     kind: 'llm-tool';
@@ -43,7 +44,7 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs">🛠️</span>
                 <span className="text-[12px] font-semibold text-sky-900 dark:text-sky-100" data-testid="llm-tool-approval-label">
-                    {approval.label}
+                    {serverText(approval.label)}
                 </span>
                 <span
                     className="rounded-full bg-sky-200/70 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-100"
@@ -51,10 +52,10 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
                 >
                     {approval.toolName}
                 </span>
-                <span className="text-[11px] text-sky-900/70 dark:text-sky-100/70">requires approval in this repo</span>
+                <span className="text-[11px] text-sky-900/70 dark:text-sky-100/70">{tr('chat.requiresApprovalInThisRepo')}</span>
             </div>
             <div className="mt-2">
-                <span className={LABEL_CLASS}>Arguments</span>
+                <span className={LABEL_CLASS}>{tr('chat.arguments')}</span>
                 <pre className={ARGS_CLASS} data-testid="llm-tool-approval-args">{shown}</pre>
                 {foldable && (
                     <button
@@ -63,12 +64,12 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
                         className="mt-1 text-[11px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                         data-testid="llm-tool-approval-args-toggle"
                     >
-                        {expanded ? 'Show less' : `Show ${hiddenCount} more line${hiddenCount === 1 ? '' : 's'}`}
+                        {expanded ? tr('common.showLess') : tr('chat.showCountMoreLines', { count: hiddenCount })}
                     </button>
                 )}
                 {approval.argsTruncated && (
                     <p className="mt-1 text-[11px] text-sky-900/70 dark:text-sky-100/70" data-testid="llm-tool-approval-args-truncated">
-                        Arguments were too large to show in full and have been cut short.
+                        {tr('chat.argumentsWereTooLargeToShow')}
                     </p>
                 )}
             </div>

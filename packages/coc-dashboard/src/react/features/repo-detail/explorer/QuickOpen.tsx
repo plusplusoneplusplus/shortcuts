@@ -23,6 +23,7 @@ import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymb
 import { explorerApi } from './explorerApi';
 import { FileNameIcon } from './FileTypeIcon';
 import { matchesKindFilter, parsePaletteQuery, type PaletteMode } from './paletteQuery';
+import { tr } from '../../../../i18n';
 
 /** Maximum results requested and rendered for a query. */
 const RESULT_LIMIT = 50;
@@ -45,11 +46,11 @@ export const GO_TO_ALL_DEBOUNCE_MS = 500;
  * footer until a prefix takes over the label.
  */
 const PREFIX_HINTS: ReadonlyArray<{ prefix: string; label: string }> = [
-    { prefix: 'f', label: 'files' },
-    { prefix: 't', label: 'types' },
-    { prefix: 'm', label: 'members' },
-    { prefix: ':42', label: 'line' },
-    { prefix: 'filename:42', label: 'file at line' },
+    { prefix: 'f', label: tr('repoDetail.files') },
+    { prefix: 't', label: tr('repoDetail.types') },
+    { prefix: 'm', label: tr('repoDetail.members') },
+    { prefix: ':42', label: tr('repoDetail.line') },
+    { prefix: 'filename:42', label: tr('repoDetail.fileAtLine') },
 ];
 
 function PrefixHints({ testId }: { testId: string }) {
@@ -337,7 +338,7 @@ export function QuickOpen({
                         setGroupStatus(data.status);
                         if (data.status === 'failed') {
                             setResults([]);
-                            setError('Could not search this project.');
+                            setError(tr('repoDetail.couldNotSearchThisProject'));
                             return;
                         }
                     }
@@ -347,7 +348,7 @@ export function QuickOpen({
                 .catch(() => {
                     if (abort.signal.aborted || requestId !== requestIdRef.current || !open) return;
                     if (scope.kind === 'repo-group') {
-                        setError('Could not search this project.');
+                        setError(tr('repoDetail.couldNotSearchThisProject'));
                         setGroupStatus('failed');
                     } else {
                         setResults([]);
@@ -459,12 +460,12 @@ export function QuickOpen({
                 role="dialog"
                 aria-modal="true"
                 aria-label={symbolsMode
-                    ? (scope.kind === 'repo-group' ? `Go to symbol in ${scope.groupName}` : 'Go to symbol')
-                    : (scope.kind === 'repo-group' ? `Open file in ${scope.groupName}` : 'Open file')}
+                    ? (scope.kind === 'repo-group' ? tr('repoDetail.goToSymbolInGroupName', { groupName: scope.groupName }) : tr('repoDetail.goToSymbol'))
+                    : (scope.kind === 'repo-group' ? tr('repoDetail.openFileInGroupName', { groupName: scope.groupName }) : tr('repoDetail.openFile'))}
             >
                 {scope.kind === 'repo-group' && (
                     <div className="px-3 pt-2 text-xs font-medium text-[#616161] dark:text-[#c8c8c8]">
-                        {symbolsMode ? 'Go to symbol in' : 'Open file in'} {scope.groupName}
+                        {symbolsMode ? tr('repoDetail.goToSymbolIn') : tr('repoDetail.openFileIn')} {scope.groupName}
                     </div>
                 )}
                 {/* Search input */}
@@ -476,7 +477,7 @@ export function QuickOpen({
                         value={query}
                         onChange={e => setQuery(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder={symbolsMode ? 'Search symbols by name…' : 'Search files by name…'}
+                        placeholder={symbolsMode ? tr('repoDetail.searchSymbolsByName') : tr('repoDetail.searchFilesByName')}
                         className={cn(
                             'flex-1 bg-transparent text-sm text-[#1e1e1e] dark:text-[#cccccc]',
                             'outline-none border-none placeholder-[#999] dark:placeholder-[#888]',
@@ -503,12 +504,12 @@ export function QuickOpen({
                 >
                     {(groupStatus === 'partial' || symbols.status === 'partial') && (
                         <div className="px-3 py-1.5 text-xs text-[#8a6d1d] dark:text-[#cca700]" data-testid="quick-open-partial">
-                            Some repositories could not be searched.
+                            {tr('repoDetail.someRepositoriesCouldNotBeSearched')}
                         </div>
                     )}
                     {symbolsMode && symbols.indexing && rows.length > 0 && (
                         <div className="px-3 py-1.5 text-xs text-[#8a6d1d] dark:text-[#cca700]" data-testid="quick-open-indexing-note">
-                            Some repositories are still indexing.
+                            {tr('repoDetail.someRepositoriesAreStillIndexing')}
                         </div>
                     )}
                     {/* Only blank out while the first search of a query is in flight — once results exist they stay
@@ -516,15 +517,15 @@ export function QuickOpen({
                     {parsed.lineTarget !== undefined ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-line-target">
                             {onLineSelect
-                                ? `Press ↵ to go to line ${parsed.lineTarget}.`
-                                : 'Open a file first to jump to a line.'}
+                                ? tr('repoDetail.pressToGoToLineLineTarget', { lineTarget: parsed.lineTarget })
+                                : tr('repoDetail.openAFileFirstToJump')}
                         </div>
                     ) : !parsed.term && (symbolsMode || scope.kind === 'repo-group') ? (
                         <div className="flex flex-col items-center justify-center gap-1.5 py-4 text-sm text-[#848484]" data-testid="quick-open-empty-query">
                             <span>
                                 {symbolsMode
-                                    ? 'Type to search symbols.'
-                                    : `Type to search across ${scope.kind === 'repo-group' ? scope.liveRepoCount : 1} ${scope.kind === 'repo-group' && scope.liveRepoCount === 1 ? 'repository' : 'repositories'}.`}
+                                    ? tr('repoDetail.typeToSearchSymbols')
+                                    : scope.kind === 'repo-group' && scope.liveRepoCount === 1 ? tr('repoDetail.typeToSearchAcrossLiveRepoCountRepository', { liveRepoCount: scope.kind === 'repo-group' ? scope.liveRepoCount : 1 }) : tr('repoDetail.typeToSearchAcrossLiveRepoCountRepositories', { liveRepoCount: scope.kind === 'repo-group' ? scope.liveRepoCount : 1 })}
                             </span>
                             <span className="text-xs">
                                 <PrefixHints testId="quick-open-prefix-hints" />
@@ -541,11 +542,11 @@ export function QuickOpen({
                         </div>
                     ) : symbolsMode && symbols.indexing && rows.length === 0 ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-indexing">
-                            Indexing…
+                            {tr('repoDetail.indexing')}
                         </div>
                     ) : (symbolsMode ? symbols.loading : loading) && rows.length === 0 ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]">
-                            {symbolsMode ? 'Searching symbols…' : 'Searching files…'}
+                            {symbolsMode ? tr('repoDetail.searchingSymbols') : tr('repoDetail.searchingFiles')}
                         </div>
                     ) : error ? (
                         <div className="flex flex-col items-center justify-center gap-2 py-4 text-sm text-[#b42318] dark:text-[#f48771]" data-testid="quick-open-error">
@@ -554,18 +555,18 @@ export function QuickOpen({
                                 className="rounded border border-current px-2 py-0.5 text-xs"
                                 onClick={() => setRetry(value => value + 1)}
                             >
-                                Retry
+                                {tr('common.retry')}
                             </button>
                         </div>
                     ) : (symbolsMode ? symbols.status : groupStatus) === 'no-searchable-members' ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-no-members">
-                            This project has no searchable repositories.
+                            {tr('repoDetail.thisProjectHasNoSearchableRepositories')}
                         </div>
                     ) : rows.length === 0 ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-no-results">
                             {symbolsMode
-                                ? 'No symbols found'
-                                : scope.kind === 'repo-group' ? 'No files found in this project.' : 'No matching files'}
+                                ? tr('repoDetail.noSymbolsFound')
+                                : scope.kind === 'repo-group' ? tr('repoDetail.noFilesFoundInThisProject') : tr('repoDetail.noMatchingFiles')}
                         </div>
                     ) : (
                         rows.map((result, idx) => {
@@ -680,11 +681,11 @@ export function QuickOpen({
                         {parsed.filterLabel
                             ? <span>{parsed.filterLabel} ·</span>
                             : <PrefixHints testId="quick-open-footer-hints" />}
-                        <span>↑↓ navigate · ↵ open · esc close</span>
+                        <span>{tr('repoDetail.navigateOpenEscClose')}</span>
                     </span>
                     {rows.length > 0 && (
                         <span>
-                            {rows.length} results{symbolsMode && symbols.streaming ? ' (searching…)' : ''}
+                            {symbolsMode && symbols.streaming ? tr('repoDetail.countResultsSearching', { count: rows.length }) : tr('repoDetail.countResults', { count: rows.length })}
                         </span>
                     )}
                 </div>

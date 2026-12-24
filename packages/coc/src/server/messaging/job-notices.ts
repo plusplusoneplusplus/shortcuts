@@ -9,36 +9,35 @@
  * posted message to the job, so a reply to the notice continues that job.
  *
  * Ledger rules (`messaging-job-notices-native.json` per job workspace, written with
- * `atomicWriteJsonUnique`): a terminal turn is recorded as pending before it
+ * `saveMessagingRows`): a terminal turn is recorded as pending before it
  * is sent, so a disconnected connector or a restart only delays it; a send in
  * flight is marked `sending`, and a crash there leaves the notice done (never
  * resent). Each queue task id is noticed at most once.
  */
 
-import * as fs from 'node:fs';
-import { createHash } from 'node:crypto';
 import { toQueueProcessId, toTaskId, type AIProcess, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { readAutoCompact } from '../processes/auto-compact';
 import type { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { getRepoDataPath } from '../paths';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
-import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { onTaskTerminal } from './chat-target';
 import { RELAY_ANSWER_TEXT, findRequestFailureText, isTerminalStatus, type RelayTerminalStatus } from './relay-answer';
-import { formatTeamsAnswerChunks } from './teams-answer-format';
-import { formatLabeledWhatsAppChunks, formatWhatsAppAnswer } from './whatsapp-answer-format';
-import { chunkEchoMatches, echoText, type ConnectorEcho } from './connector-echo';
+import {
+    chunkEchoMatches, desktopResultLabel, formatAutoCompactionDetail, formatJobNoticeLine, formatTeamsAnswerChunks,
+    formatWhatsAppAnswer, formatWhatsAppResultChunks, jobNoticesToKeep, readDesktopResultMarker, readJobNoticeLedger,
+    saveMessagingRows, type MessagingPlatform, type MessagingJobOrigin,
+} from '@plusplusoneplusplus/coc-native';
 
-export type MessagingConnector = 'whatsapp' | 'teams';
-
-/** Where a handed-off job came from: the connector and its group/channel key. No secrets, no paths. */
-export interface MessagingJobOrigin {
-    connector: MessagingConnector;
+/** An inbound connector message that may be the echo of a post CoC sent itself. */
+export interface ConnectorEcho {
+    connector: MessagingPlatform;
     chatKey: string;
-    /** Original Teams thread root for questions and parent results; child notices remain top-level. */
     threadId?: string;
-    /** Private authority for desktop handoffs; never renderer/process provenance. */
-    desktopMirror?: { workspaceId: string; processId: string; requestId: string; bindingId: string };
+    text: string;
+    accountKey?: string;
+    isSelf?: boolean;
+    workspaceId?: string;
+    processId?: string;
 }
 
 export type MessagingOriginAuthority = 'ready' | 'wait' | 'suppress';
@@ -46,18 +45,6 @@ export type MessagingOriginAuthority = 'ready' | 'wait' | 'suppress';
 export function connectorMessagingOrigin(origin: MessagingJobOrigin): MessagingJobOrigin {
     return { connector: origin.connector, chatKey: origin.chatKey,
         ...(origin.threadId ? { threadId: origin.threadId } : {}) };
-}
-
-export function isMessagingJobOrigin(value: unknown): value is MessagingJobOrigin {
-    const origin = value as Partial<MessagingJobOrigin> | null;
-    return !!origin && typeof origin === 'object'
-        && (origin.connector === 'whatsapp' || origin.connector === 'teams')
-        && typeof origin.chatKey === 'string' && !!origin.chatKey
-        && (origin.threadId === undefined || (typeof origin.threadId === 'string' && !!origin.threadId))
-        && (origin.desktopMirror === undefined || (!!origin.desktopMirror && typeof origin.desktopMirror === 'object'
-            && ['workspaceId', 'processId', 'requestId', 'bindingId'].every(key =>
-                typeof (origin.desktopMirror as Record<string, unknown>)[key] === 'string'
-                && !!(origin.desktopMirror as Record<string, unknown>)[key])));
 }
 
 export interface JobNotice {
@@ -83,18 +70,17 @@ export interface JobNotice {
     desktopResult?: { chunks: readonly string[]; beforePart: (index: number) => Promise<boolean> };
 }
 
-const STATUS_EMOJI: Record<JobNotice['status'], string> = { completed: '✅', failed: '❌', cancelled: '⏹', running: '⏳' };
-
 /** `<repo> · <title> · ✅`, plus the failure detail line. Each connector escapes/formats it. */
 export function formatJobNotice(notice: JobNotice): { line: string; detail?: string } {
     return {
-        line: `${notice.repo} · ${notice.title.slice(0, 80)}${notice.operation === 'compact' ? notice.auto ? ' · Auto-compaction' : ' · Compaction' : ''} · ${STATUS_EMOJI[notice.status]}`,
+        line: formatJobNoticeLine(notice.repo, notice.title,
+            notice.operation !== 'compact' ? undefined : notice.auto ? 'auto' : 'compact', notice.status),
         ...(notice.detail ? { detail: notice.detail } : {}),
     };
 }
 
 export interface JobNoticeTransport {
-    readonly platform: MessagingConnector;
+    readonly platform: MessagingPlatform;
     /** Whether a notice can be posted to `chatKey` now. */
     connected(chatKey: string): boolean;
     /**
@@ -128,27 +114,29 @@ interface NoticeJob {
 
 const FILE = 'messaging-job-notices-native.json';
 const ARCHIVED_FILE = 'messaging-job-notices.json';
-const MAX_JOBS = 500;
 const MAX_DONE = 50;
-const RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
-const resultLabel = (receiptId: string) => createHash('sha256').update(receiptId).digest('hex');
+
+/** Never ends in half an emoji: the ledger could not be read again. */
+function cutResult(body: string): string {
+    return (body.slice(0, 16_000) as string & { toWellFormed(): string }).toWellFormed();
+}
 const startKey = (taskId: string) => `${taskId}:start`;
-const AUTO_COMPACT_TEXT = {
-    started: 'Compacting context automatically. New messages will wait until it finishes.',
-    failed: 'Automatic compaction failed. Waiting messages will continue.',
-    unsupported: 'Automatic compaction is not supported for this provider and is paused. Waiting messages will continue.',
-    paused: ' Auto-compact is paused after repeated failures.',
-    insufficient: ' Context is still above the auto-compact threshold.',
-    cancelled: 'Automatic compaction was cancelled. Waiting messages will continue.',
-    cancelledBeforeStart: 'Queued automatic compaction was cancelled before it started. Waiting messages will continue.',
-} as const;
 
 function isAutoCompactionTask(task: QueuedTask): boolean {
     return task.payload?.kind === 'compact' && task.payload.trigger === 'auto';
 }
 
-export class MessagingJobNotices {
-    private readonly transports = new Map<MessagingConnector, JobNoticeTransport>();
+/** What the rest of the server calls, whoever tells the notices. */
+export interface JobNoticeCalls {
+    restore(): Promise<void>;
+    track(job: Parameters<MessagingJobNotices['track']>[0]): void | Promise<void>;
+    /** Saved once this is over. */
+    queueResult(job: Parameters<MessagingJobNotices['queueResult']>[0]): void | Promise<void>;
+    reconcile(): Promise<void>;
+}
+
+export class MessagingJobNotices implements JobNoticeCalls {
+    private readonly transports = new Map<MessagingPlatform, JobNoticeTransport>();
     private readonly jobs = new Map<string, NoticeJob[]>();
     private readonly active = new Map<NoticeJob, Promise<void>>();
     private readonly rerun = new Set<NoticeJob>();
@@ -214,9 +202,7 @@ export class MessagingJobNotices {
     }): void {
         const rows = this.load(job.workspaceId);
         if (rows.some(row => row.processId === job.processId && row.taskId === job.taskId)) return;
-        const cutoff = Date.now() - RETENTION_MS;
-        const kept = rows.filter(row => Date.parse(row.createdAt) >= cutoff).slice(-(MAX_JOBS - 1));
-        rows.splice(0, rows.length, ...kept, {
+        rows.splice(0, rows.length, ...jobNoticesToKeep(rows, Date.now()), {
             processId: job.processId, workspaceId: job.workspaceId, origin: job.origin, ...(job.taskId ? { taskId: job.taskId } : {}),
             ...(job.taskId && job.autoCompact ? { autoCompact: { turnIndex: job.autoCompact.turnIndex } } : {}),
             createdAt: new Date().toISOString(), done: [], pending: [], noticeIds: [],
@@ -271,7 +257,7 @@ export class MessagingJobNotices {
         rows.push({ processId: job.processId, workspaceId: job.workspaceId, origin: { ...job.origin },
             taskId: job.receiptId, createdAt: new Date().toISOString(), done: [], noticeIds: [],
             pending: [{ taskId: job.receiptId, status: job.status }],
-            result: { repo: job.repo, title: job.title, body: job.body.slice(0, 16_000), status: job.status },
+            result: { repo: job.repo, title: job.title, body: cutResult(job.body), status: job.status },
         });
         try { this.save(job.workspaceId); }
         catch (error) { rows.pop(); throw error; }
@@ -326,7 +312,7 @@ export class MessagingJobNotices {
     }
 
     /** Post pending notices (connector reconnected, or after restore). */
-    async reconcile(platform?: MessagingConnector, desktopResultsOnly = false): Promise<void> {
+    async reconcile(platform?: MessagingPlatform, desktopResultsOnly = false): Promise<void> {
         for (const rows of this.jobs.values()) {
             for (const job of rows) {
                 if (job.pending.length && (!platform || job.origin.connector === platform)
@@ -341,21 +327,16 @@ export class MessagingJobNotices {
 
     async isOwnDesktopResultMessage(message: ConnectorEcho): Promise<boolean> {
         if (message.isSelf === false) return false;
-        const text = echoText(message.connector === 'teams' ? message.text.replace(/<[^>]*>/g, ' ') : message.text);
-        const marker = message.connector === 'whatsapp'
-            ? /^CoC · Desktop result · Receipt ([A-Za-z0-9_-]{1,256}) · Part ([1-9]\d*)\/([1-9]\d*)(?: |$)/.exec(text)
-            : /^CoC · Request ([A-Za-z0-9_-]{1,256}) · Part ([1-9]\d*)\/([1-9]\d*) ?Desktop result(?: |$)/.exec(text);
+        const marker = readDesktopResultMarker(message.connector, message.text);
         if (!marker) return false;
-        const part = Number(marker[2]);
-        const total = Number(marker[3]);
-        if (!Number.isSafeInteger(part) || !Number.isSafeInteger(total) || part > total) return false;
+        const { receipt, part, total } = marker;
         try {
             for (const workspace of await this.deps.store.getWorkspaces()) {
                 if (message.workspaceId && message.workspaceId !== workspace.id) continue;
                 for (const job of this.load(workspace.id)) {
                     const pin = job.origin.desktopMirror;
                     if (!pin || !job.result || !job.taskId
-                        || (message.connector === 'teams' ? resultLabel(job.taskId) : job.taskId) !== marker[1]
+                        || (message.connector === 'teams' ? desktopResultLabel(job.taskId) : job.taskId) !== receipt
                         || pin.workspaceId !== job.workspaceId || pin.processId !== job.processId
                         || (message.processId && message.processId !== job.processId)
                         || job.origin.connector !== message.connector || job.origin.chatKey !== message.chatKey
@@ -438,10 +419,9 @@ export class MessagingJobNotices {
                         if (!job.resultChunks) {
                             const { line } = formatJobNotice(notice);
                             job.resultChunks = job.origin.connector === 'teams'
-                                ? formatTeamsAnswerChunks(notice.body!, resultLabel(entry.taskId),
+                                ? formatTeamsAnswerChunks(notice.body!, desktopResultLabel(entry.taskId),
                                     `Desktop result · Receipt ${entry.taskId} · ${line}`)
-                                : formatLabeledWhatsAppChunks(`${line}\n\n${formatWhatsAppAnswer(notice.body!)}`,
-                                    (part, total) => `CoC · Desktop result · Receipt ${entry.taskId} · Part ${part}/${total}\n\n`);
+                                : formatWhatsAppResultChunks(`${line}\n\n${formatWhatsAppAnswer(notice.body!)}`, entry.taskId);
                             try { this.save(job.workspaceId); }
                             catch { job.resultChunks = undefined; throw new Error('Desktop result preparation storage unavailable'); }
                         }
@@ -566,65 +546,24 @@ export class MessagingJobNotices {
     private load(workspaceId: string): NoticeJob[] {
         const existing = this.jobs.get(workspaceId);
         if (existing) return existing;
-        const file = getRepoDataPath(this.deps.dataDir, workspaceId, FILE);
-        const archivedFile = getRepoDataPath(this.deps.dataDir, workspaceId, ARCHIVED_FILE);
-        const importingTeams = !fs.existsSync(file) && fs.existsSync(archivedFile);
-        const source = importingTeams ? archivedFile : file;
-        let rows: NoticeJob[] = fs.existsSync(source) ? JSON.parse(fs.readFileSync(source, 'utf8')) as NoticeJob[] : [];
-        // Keep the mixed provider archive untouched. Only Teams receipts retain authority
-        // across the WhatsApp transport reset, including pending and uncertain sends.
-        if (importingTeams && Array.isArray(rows)) rows = rows.filter(row => row?.origin?.connector === 'teams');
-        if (!Array.isArray(rows) || rows.some(row => !row || row.workspaceId !== workspaceId
-            || typeof row.processId !== 'string' || !row.processId || !isMessagingJobOrigin(row.origin)
-            || typeof row.createdAt !== 'string' || !Array.isArray(row.done) || !Array.isArray(row.pending)
-            || !Array.isArray(row.noticeIds) || row.pending.some(entry => !isTerminalStatus(entry?.status)
-                && !(entry?.status === 'running' && row.autoCompact && entry.taskId === startKey(row.taskId!)))
-            || (row.autoCompact !== undefined && (!row.taskId || !row.autoCompact || !Number.isSafeInteger(row.autoCompact.turnIndex)
-                || (row.autoCompact.started !== undefined && row.autoCompact.started !== true)))
-            || (row.result !== undefined && (!row.taskId || typeof row.result.body !== 'string'
-                || typeof row.result.repo !== 'string' || typeof row.result.title !== 'string' || !isTerminalStatus(row.result.status)))
-            || (row.sending !== undefined && typeof row.sending !== 'string')
-            || (row.resultChunks !== undefined && (!row.result || !row.origin.desktopMirror
-                || !Array.isArray(row.resultChunks) || !row.resultChunks.length
-                || row.resultChunks.some(chunk => typeof chunk !== 'string')))
-            || (row.resultAttemptedPartCount !== undefined && (!Number.isSafeInteger(row.resultAttemptedPartCount)
-                || row.resultAttemptedPartCount < 0 || row.resultAttemptedPartCount > (row.resultChunks?.length ?? 0))))) {
-            throw new Error(`Invalid messaging job notices for workspace ${workspaceId}`);
-        }
-        // Publish the import before caching it. Failure must not let a later save or
-        // restart re-import stale Teams delivery evidence from the archive.
-        if (importingTeams) atomicWriteJsonUnique(file, rows);
+        const file = (name: string) => getRepoDataPath(this.deps.dataDir, workspaceId, name);
+        const rows = readJobNoticeLedger<NoticeJob>(file(FILE), file(ARCHIVED_FILE), workspaceId);
         this.jobs.set(workspaceId, rows);
         return rows;
     }
 
     private save(workspaceId: string): void {
-        atomicWriteJsonUnique(getRepoDataPath(this.deps.dataDir, workspaceId, FILE), this.load(workspaceId));
+        saveMessagingRows(getRepoDataPath(this.deps.dataDir, workspaceId, FILE), this.load(workspaceId));
     }
 }
 
-/**
- * User-facing outcome only: fixed wording plus the removed-message and
- * freed-token counts. Never the compaction summary, errors or history.
- */
+/** What the process records of the automatic compaction `job` tracks. */
 function autoCompactionDetail(job: NoticeJob, status: JobNotice['status'], process: AIProcess | undefined): string {
-    if (status === 'running') return AUTO_COMPACT_TEXT.started;
-    if (status === 'cancelled') return job.autoCompact?.started ? AUTO_COMPACT_TEXT.cancelled : AUTO_COMPACT_TEXT.cancelledBeforeStart;
     const compaction = process?.metadata?.compaction?.taskId === job.taskId ? process?.metadata?.compaction : undefined;
     const state = readAutoCompact(process?.metadata);
     const result = state?.lastResult?.turnIndex === job.autoCompact?.turnIndex ? state?.lastResult : undefined;
-    if (status === 'failed') {
-        if (result?.outcome === 'unsupported') return AUTO_COMPACT_TEXT.unsupported;
-        return AUTO_COMPACT_TEXT.failed + (result?.outcome === 'failed' && state?.paused?.reason === 'failures' ? AUTO_COMPACT_TEXT.paused : '');
-    }
-    const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-    const messages = count(compaction?.messagesRemoved);
-    const tokens = count(compaction?.tokensRemoved);
-    const parts = [
-        ...(messages !== undefined ? [`removed ${messages} message${messages === 1 ? '' : 's'}`] : []),
-        ...(tokens !== undefined ? [`freed ~${tokens} tokens`] : []),
-    ];
-    return `Context compacted automatically${parts.length ? ` — ${parts.join(', ')}` : ''}.`
-        + (result?.outcome === 'insufficient' ? AUTO_COMPACT_TEXT.insufficient
-            + (state?.paused?.reason === 'failures' ? AUTO_COMPACT_TEXT.paused : '') : '');
+    return formatAutoCompactionDetail({
+        status, started: !!job.autoCompact?.started, outcome: result?.outcome, paused: state?.paused?.reason === 'failures',
+        messagesRemoved: compaction?.messagesRemoved, tokensRemoved: compaction?.tokensRemoved,
+    });
 }

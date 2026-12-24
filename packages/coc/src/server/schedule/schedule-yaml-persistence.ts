@@ -3,22 +3,21 @@
  *   ~/.coc/repos/<repoId>/schedules/<id>.yaml
  *
  * This provides the same loadAll / saveRepo / deleteRepo contract as
- * SchedulePersistence, plus fine-grained per-entry helpers. Writes and
- * deletes are coc-native's (js-yaml's exact output); reads parse with
- * js-yaml here. Writes to one repo run one at a time.
+ * SchedulePersistence, plus fine-grained per-entry helpers. coc-native writes,
+ * deletes and parses the YAML. Writes to one repo run one at a time.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import { getRepoDataPath } from '../paths';
 import type { ScheduleEntry } from './schedule-manager';
 import {
     deleteRepoScheduleYamls,
     deleteScheduleYaml,
+    loadYaml,
     parseRepoEventTriggers,
     saveRepoScheduleYamls,
-    saveScheduleYaml,
+    NativeScheduleStore,
 } from '@plusplusoneplusplus/coc-native';
 import { normalizeChatMode } from '../tasks/task-types';
 import { getServerLogger } from '../logging/server-logger';
@@ -41,21 +40,19 @@ export function getScheduleYamlDir(dataDir: string, repoId: string): string {
     return getRepoDataPath(dataDir, repoId, 'schedules');
 }
 
-/** Returns the path for a single schedule YAML file: <dir>/<scheduleId>.yaml */
-export function getScheduleYamlPath(dataDir: string, repoId: string, scheduleId: string): string {
-    return path.join(getScheduleYamlDir(dataDir, repoId), `${scheduleId}.yaml`);
-}
-
 // ============================================================================
 // ScheduleYamlPersistence
 // ============================================================================
 
 export class ScheduleYamlPersistence {
+    /** Where schedules change; it may belong to coc-server. */
+    readonly store: NativeScheduleStore<ScheduleEntry>;
     private readonly dataDir: string;
     private readonly repoWriteQueues = new Map<string, Promise<void>>();
 
     constructor(dataDir: string) {
         this.dataDir = dataDir;
+        this.store = new NativeScheduleStore(dataDir);
     }
 
     /** Load all schedules across all repos. Returns repoId → ScheduleEntry[]. */
@@ -105,7 +102,7 @@ export class ScheduleYamlPersistence {
             const filePath = path.join(dir, file);
             try {
                 const raw = await fs.promises.readFile(filePath, 'utf-8');
-                const entry = yaml.load(raw) as ScheduleEntry;
+                const entry = loadYaml(raw) as ScheduleEntry;
 
                 if (!entry || typeof entry.id !== 'string' || !entry.id ||
                     typeof entry.name !== 'string' || !entry.name ||
@@ -167,7 +164,7 @@ export class ScheduleYamlPersistence {
 
     /** Write (or overwrite) a single schedule YAML file. Atomic tmp-to-rename. */
     async saveSchedule(repoId: string, entry: ScheduleEntry): Promise<void> {
-        await this.enqueueRepoWrite(repoId, () => saveScheduleYaml(getScheduleYamlDir(this.dataDir, repoId), entry));
+        await this.enqueueRepoWrite(repoId, () => this.store.save(repoId, entry));
     }
 
     /** Delete the YAML file for a single schedule. Non-fatal if absent. */

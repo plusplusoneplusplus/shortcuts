@@ -245,13 +245,6 @@ describe('RepoSettingsTab skill expansion', () => {
         expect(location.hash).toBe('#repos/ws-1/settings/notes');
     });
 
-    it.each(['my_work', 'my_life'])('shows Notes nav item with sync settings for virtual workspace %s', async (workspaceId) => {
-        await act(async () => { await renderSettingsTab({ workspaceId }); });
-        await waitFor(() => expect(screen.getByTestId('settings-sidebar')).toBeTruthy());
-
-        expect(screen.getByTestId('nav-item-notes')).toBeTruthy();
-    });
-
     it.each(['my_work', 'my_life'])('shows sync settings section when Notes is selected for virtual workspace %s', async (workspaceId) => {
         location.hash = `#repos/${workspaceId}/settings/notes`;
 
@@ -348,13 +341,6 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         });
         expect(screen.getByTestId('nav-item-info')).toBeTruthy();
         expect(screen.getByTestId('nav-item-mcp')).toBeTruthy();
-    });
-
-    it('renders the Info section header with title and description', async () => {
-        await act(async () => { await renderSettingsTab({ initialSection: 'info' }); });
-        await waitFor(() => expect(screen.getByTestId('settings-section-title')).toBeTruthy());
-        expect(screen.getByTestId('settings-section-title').textContent).toBe('Info');
-        expect(screen.getByTestId('settings-section-description').textContent).toContain('Workspace metadata');
     });
 
     it.each(['skills', 'mcp'] as const)('lets the %s panel supply its own header', async (section) => {

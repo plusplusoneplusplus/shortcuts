@@ -2,6 +2,8 @@ import type { ConnectionStatus, ConnectEventsOptions, NormalizedCocClientOptions
 import { buildWebSocketUrl } from '../url';
 import { isProcessEvent } from '@plusplusoneplusplus/coc-shared/coc';
 
+const DEFAULT_PING_TIMEOUT_MS = 10_000;
+
 export class ProcessWebSocketConnection {
   /** Send a targeted client protocol message over the current connection. */
   send(message: object): boolean {
@@ -11,23 +13,35 @@ export class ProcessWebSocketConnection {
   }
   private socket: CocWebSocket | undefined;
   private reconnectDelayMs: number;
+  private readonly reconnectBaseDelayMs: number;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private pingTimer: ReturnType<typeof setInterval> | undefined;
+  private pingTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
+  private awaitingPing = false;
   private manuallyClosed = false;
   private lastStatus: ConnectionStatus | undefined;
+  private readonly onOnline = () => this.checkConnection();
+  private readonly onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') this.checkConnection();
+  };
 
   constructor(
     private readonly clientOptions: NormalizedCocClientOptions,
     private readonly options: ConnectEventsOptions,
   ) {
-    this.reconnectDelayMs = options.reconnectBaseDelayMs ?? 1000;
+    this.reconnectBaseDelayMs = options.reconnectBaseDelayMs ?? 1000;
+    this.reconnectDelayMs = this.reconnectBaseDelayMs;
     this.connect();
+    if (typeof window !== 'undefined') window.addEventListener('online', this.onOnline);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   close(): void {
     if (this.manuallyClosed) return;
     this.manuallyClosed = true;
     this.clearTimers();
+    if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibilityChange);
     const socket = this.socket;
     if (!socket) {
       this.emitStatus('closed');
@@ -59,17 +73,18 @@ export class ProcessWebSocketConnection {
       this.emitStatus('open');
       this.options.onOpen?.();
       this.pingTimer = setInterval(() => {
-        if (socket.readyState === WebSocketImpl.OPEN) {
-          socket.send(JSON.stringify({ type: 'ping' }));
-        }
+        this.sendPing(socket);
       }, this.options.pingIntervalMs ?? 30_000);
     };
 
     socket.onmessage = (event) => {
       if (this.socket !== socket || this.manuallyClosed) return;
+      this.acknowledgePing();
       try {
         const parsed = JSON.parse(String(event.data));
-        if (isProcessEvent(parsed)) {
+        if (parsed?.type === 'pong') {
+          return;
+        } else if (isProcessEvent(parsed)) {
           this.options.onMessage(parsed);
         } else {
           this.options.onError?.(new Error('WebSocket message is not a CoC process event'));
@@ -85,27 +100,65 @@ export class ProcessWebSocketConnection {
     };
 
     socket.onclose = () => {
-      if (this.socket !== socket) return;
-      this.socket = undefined;
-      this.clearTimers();
-      this.emitStatus('closed');
-      if (!this.manuallyClosed && this.options.reconnect !== false) {
-        const delay = this.reconnectDelayMs;
-        this.emitStatus('reconnecting');
-        this.reconnectTimer = setTimeout(() => {
-          if (this.manuallyClosed) return;
-          this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, this.options.reconnectMaxDelayMs ?? 30_000);
-          this.connect();
-        }, delay);
-      }
+      this.handleClose(socket);
     };
+  }
+
+  private sendPing(socket: CocWebSocket): void {
+    if (this.socket !== socket || socket.readyState !== this.webSocketImpl.OPEN) return;
+    if (this.pingTimeoutTimer) clearTimeout(this.pingTimeoutTimer);
+    this.awaitingPing = true;
+    this.pingTimeoutTimer = setTimeout(() => {
+      if (this.socket !== socket || !this.awaitingPing) return;
+      socket.close();
+      this.handleClose(socket);
+    }, this.options.pingTimeoutMs ?? DEFAULT_PING_TIMEOUT_MS);
+    socket.send(JSON.stringify({ type: 'ping' }));
+  }
+
+  private acknowledgePing(): void {
+    if (!this.awaitingPing) return;
+    this.awaitingPing = false;
+    if (this.pingTimeoutTimer) clearTimeout(this.pingTimeoutTimer);
+    this.pingTimeoutTimer = undefined;
+    this.reconnectDelayMs = this.reconnectBaseDelayMs;
+  }
+
+  private handleClose(socket: CocWebSocket): void {
+    if (this.socket !== socket) return;
+    this.socket = undefined;
+    this.awaitingPing = false;
+    this.clearTimers();
+    this.emitStatus('closed');
+    if (!this.manuallyClosed && this.options.reconnect !== false) {
+      const delay = this.reconnectDelayMs;
+      this.emitStatus('reconnecting');
+      this.reconnectTimer = setTimeout(() => {
+        if (this.manuallyClosed) return;
+        this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, this.options.reconnectMaxDelayMs ?? 30_000);
+        this.connect();
+      }, delay);
+    }
+  }
+
+  private checkConnection(): void {
+    if (this.manuallyClosed) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = undefined;
+      this.connect();
+      return;
+    }
+    if (this.socket?.readyState === this.webSocketImpl.OPEN) this.sendPing(this.socket);
   }
 
   private clearTimers(): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.pingTimeoutTimer) clearTimeout(this.pingTimeoutTimer);
     this.reconnectTimer = undefined;
     this.pingTimer = undefined;
+    this.pingTimeoutTimer = undefined;
   }
 
   private emitStatus(status: ConnectionStatus): void {

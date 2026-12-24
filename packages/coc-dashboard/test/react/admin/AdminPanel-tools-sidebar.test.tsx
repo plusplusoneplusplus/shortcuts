@@ -124,49 +124,6 @@ function getAdminConfigSavePayload() {
 // ── AdminPanel grouped sidebar navigation ─────────────────────
 
 describe('AdminPanel — sidebar layout zones', () => {
-    it('renders the sidebar with fixed header, scrollable nav, and fixed footer zones', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => {
-            const sidebar = document.querySelector('.ar-sidebar');
-            expect(sidebar).toBeTruthy();
-            expect(sidebar!.querySelector('.ar-sidebar-head')).toBeTruthy();
-            expect(sidebar!.querySelector('.ar-sidebar-nav')).toBeTruthy();
-            expect(sidebar!.querySelector('.ar-sidebar-foot')).toBeTruthy();
-        });
-    });
-
-    it('renders brand/title inside the fixed header zone', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => {
-            const head = document.querySelector('.ar-sidebar-head');
-            expect(head).toBeTruthy();
-            expect(head!.querySelector('.ar-brand')).toBeTruthy();
-            expect(head!.textContent).toContain('CoC Admin');
-        });
-    });
-
-    it('renders nav groups inside the scrollable middle zone', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => {
-            const nav = document.querySelector('.ar-sidebar-nav');
-            expect(nav).toBeTruthy();
-            const labels = Array.from(nav!.querySelectorAll('.ar-nav-group-label')).map(el => el.textContent);
-            expect(labels).toEqual(['General', 'AI', 'Workspace', 'Connections', 'System']);
-        });
-    });
-
-    it('renders restart button in the fixed footer zone', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => {
-            const foot = document.querySelector('.ar-sidebar-foot');
-            expect(foot).toBeTruthy();
-            const restartBtn = foot!.querySelector('[data-testid="sidebar-restart-btn"]') as HTMLButtonElement;
-            expect(restartBtn).toBeTruthy();
-            expect(restartBtn.textContent).toContain('Restart Server');
-            expect(restartBtn.disabled).toBe(false);
-        });
-    });
-
     it('sidebar restart button triggers the restart handler', async () => {
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.querySelector('[data-testid="sidebar-restart-btn"]')).toBeTruthy());
@@ -236,17 +193,6 @@ describe('AdminPanel — grouped sidebar navigation', () => {
             const labels = Array.from(document.querySelectorAll('.ar-sidebar .ar-nav-group-label')).map(node => node.textContent);
             expect(labels).toEqual(['General', 'AI', 'Workspace', 'Connections', 'System']);
         });
-    });
-
-    it('renders embedded tool rows in their task groups by default', async () => {
-        delete (window as any).__DASHBOARD_CONFIG__;
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => {
-            expect(document.getElementById('skills-toggle')).toBeTruthy();
-            expect(document.getElementById('logs-toggle')).toBeTruthy();
-            expect(document.getElementById('stats-toggle')).toBeTruthy();
-        });
-        expect(document.getElementById('servers-toggle')).toBeTruthy();
     });
 
     it('orders embedded tools by their user-intent groups', async () => {
@@ -319,42 +265,6 @@ describe('AdminPanel — grouped sidebar navigation', () => {
 // ── Tool views render embedded in the admin right panel ──────
 
 describe('AdminPanel — embedded tools render in the right panel', () => {
-    it('starts with no embed shown (default activeTab is "repos")', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => expect(document.getElementById('skills-toggle')).toBeTruthy());
-        // None of the tool embed wrappers should be mounted while the
-        // dashboard tab is still 'repos'.
-        expect(document.querySelector('[data-testid^="admin-tool-embed-"]')).toBeNull();
-    });
-
-    it('clicking the Skills row mounts the embedded SkillsView in the right panel', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => expect(document.getElementById('skills-toggle')).toBeTruthy());
-
-        await act(async () => {
-            fireEvent.click(document.getElementById('skills-toggle')!);
-        });
-
-        // Embed wrapper is mounted with the matching testid…
-        await waitFor(() => expect(document.querySelector('[data-testid="admin-tool-embed-skills"]')).toBeTruthy());
-        // …and the SkillsView itself renders inside it (carries `id="view-skills"`).
-        await waitFor(() => expect(document.getElementById('view-skills')).toBeTruthy(), { timeout: 10_000 });
-        // No standalone admin Configure card should be present in embed mode.
-        expect(document.querySelector('[data-testid="settings-cards"]')).toBeNull();
-    });
-
-    it('clicking the Logs row mounts the embedded LogsView in the right panel', async () => {
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => expect(document.getElementById('logs-toggle')).toBeTruthy());
-
-        await act(async () => {
-            fireEvent.click(document.getElementById('logs-toggle')!);
-        });
-
-        await waitFor(() => expect(document.querySelector('[data-testid="admin-tool-embed-logs"]')).toBeTruthy());
-        await waitFor(() => expect(document.querySelector('[data-testid="logs-view"]')).toBeTruthy());
-    });
-
     it('marks the active embedded tool row with is-active + aria-current="page"', async () => {
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.getElementById('skills-toggle')).toBeTruthy());

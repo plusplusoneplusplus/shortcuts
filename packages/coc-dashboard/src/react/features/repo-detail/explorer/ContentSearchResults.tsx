@@ -29,6 +29,7 @@ import {
     type MatchTextParts,
 } from './contentSearchMatchText';
 import type { ContentSearchResultView } from './types';
+import { tr } from '../../../../i18n';
 
 export { splitMatchText, type MatchTextParts } from './contentSearchMatchText';
 
@@ -570,10 +571,10 @@ function FileGroupRows(props: RowProps & {
                         'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity',
                     )}>
                         {onReplace && (
-                            <ReplaceButton label={`Replace in ${path}`} onReplace={() => onReplace(matches)} />
+                            <ReplaceButton label={tr('repoDetail.replaceInPath', { path })} onReplace={() => onReplace(matches)} />
                         )}
                         {onDismiss && (
-                            <DismissButton label={`Dismiss ${path}`} onDismiss={() => onDismiss(path)} />
+                            <DismissButton label={tr('repoDetail.dismissPath', { path })} onDismiss={() => onDismiss(path)} />
                         )}
                     </div>
                 )}
@@ -632,13 +633,13 @@ function FileGroupRows(props: RowProps & {
                             )}>
                                 {onReplace && (
                                     <ReplaceButton
-                                        label={`Replace match at line ${match.line}`}
+                                        label={tr('repoDetail.replaceMatchAtLineLine', { line: match.line })}
                                         onReplace={() => onReplace([match])}
                                     />
                                 )}
                                 {onDismiss && (
                                     <DismissButton
-                                        label={`Dismiss match at line ${match.line}`}
+                                        label={tr('repoDetail.dismissMatchAtLineLine', { line: match.line })}
                                         onDismiss={() => onDismiss(matchDismissKey(match))}
                                     />
                                 )}

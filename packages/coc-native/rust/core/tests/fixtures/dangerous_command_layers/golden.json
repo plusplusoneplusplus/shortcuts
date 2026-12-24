@@ -1,0 +1,106 @@
+[
+ [
+  "/bin/bash -lc \"bash -c 'ls'; dd if=/dev/zero of=/dev/null count=1\"",
+  [
+   "/bin/bash -lc \"bash -c 'ls'; dd if=/dev/zero of=/dev/null count=1\"",
+   "bash -c 'ls'; dd if=/dev/zero of=/dev/null count=1",
+   "ls;"
+  ]
+ ],
+ [
+  "sh -c 'sh -c \"sh -c \\\"sh -c \\\\\\\"sh -c ls\\\\\\\"\\\"\"'",
+  [
+   "sh -c 'sh -c \"sh -c \\\"sh -c \\\\\\\"sh -c ls\\\\\\\"\\\"\"'",
+   "sh -c \"sh -c \\\"sh -c \\\\\\\"sh -c ls\\\\\\\"\\\"\"",
+   "sh -c \"sh -c \\\"sh -c ls\\\"\"",
+   "sh -c \"sh -c ls\"",
+   "sh -c ls"
+  ]
+ ],
+ [
+  "bash -c",
+  [
+   "bash -c"
+  ]
+ ],
+ [
+  "bash -x ls",
+  [
+   "bash -x ls"
+  ]
+ ],
+ [
+  "BASH -c ls",
+  [
+   "BASH -c ls",
+   "ls"
+  ]
+ ],
+ [
+  "/usr/bin/zsh -ec 'a b'",
+  [
+   "/usr/bin/zsh -ec 'a b'",
+   "a b"
+  ]
+ ],
+ [
+  "fish -c ls",
+  [
+   "fish -c ls"
+  ]
+ ],
+ [
+  "pwsh -NoProfile -C \"a; b\" c",
+  [
+   "pwsh -NoProfile -C \"a; b\" c",
+   "a; b c"
+  ]
+ ],
+ [
+  "cmd /K dir",
+  [
+   "cmd /K dir",
+   "dir"
+  ]
+ ],
+ [
+  "cmd /c",
+  [
+   "cmd /c"
+  ]
+ ],
+ [
+  "bash -c \"a\\\"b\" x",
+  [
+   "bash -c \"a\\\"b\" x",
+   "a\"b"
+  ]
+ ],
+ [
+  "\\ bash -c ls",
+  [
+   "\\ bash -c ls"
+  ]
+ ],
+ [
+  "bash  -c\t'x'",
+  [
+   "bash  -c\t'x'",
+   "x"
+  ]
+ ],
+ [
+  "bash -c $'x'",
+  [
+   "bash -c $'x'",
+   "$x"
+  ]
+ ],
+ [
+  "powershell -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}   ls",
+  [
+   "powershell -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}   ls",
+   "ls"
+  ]
+ ]
+]

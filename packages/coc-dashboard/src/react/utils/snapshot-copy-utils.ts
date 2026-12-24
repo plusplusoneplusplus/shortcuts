@@ -4,6 +4,7 @@
  */
 
 import { getExportKatexCss } from '../../shared/math/katexCssExtract';
+import { tr } from '../../i18n';
 
 export interface SnapshotOptions {
     /** Expand collapsed tool call groups so all content is visible. Default: true */
@@ -40,7 +41,7 @@ const REMOVE_BY_CLASS = [
 
 /** data-testid values of elements to remove. */
 const REMOVE_BY_TESTID = [
-    'retry-turn-btn', 'json-toggle-btn', 'scroll-to-bottom-btn',
+    'retry-turn-btn', 'json-toggle-btn', 'scroll-to-bottom-btn', 'previous-message-btn',
     'load-images-btn', 'retry-images-btn',
 ];
 
@@ -272,7 +273,7 @@ const KATEX_PRINT_OVERRIDES_CSS = `.katex-display { overflow-x: auto; overflow-y
  * contains rendered math; the default (math-free) document is byte-for-byte unchanged.
  */
 export function buildPrintDocument(snapshotHtml: string, title?: string, mathCss?: string): string {
-    const safeTitle = escapeHtmlText(title || 'Chat Conversation');
+    const safeTitle = escapeHtmlText(title || tr('ui.chatConversation'));
     const trimmedMath = (mathCss || '').trim();
     const hasMath = trimmedMath.length > 0;
 
@@ -418,7 +419,7 @@ export function openPrintPreview(snapshotHtml: string, title?: string, mathCss?:
     const doc = buildPrintDocument(snapshotHtml, title, css);
     const win = window.open('', '_blank');
     if (!win) {
-        throw new Error('Pop-up blocked. Please allow pop-ups for this site and try again.');
+        throw new Error(tr('ui.popUpBlockedPleaseAllowPop'));
     }
     win.document.write(doc);
     win.document.close();

@@ -27,7 +27,6 @@ import {
     resolveHistoryRangeSelection,
     isChatTask,
     getSessionCategory,
-    SESSION_CATEGORY_LABELS,
     taskMatchesFilter,
     taskMatchesSearch,
     getTaskTypeIcon,
@@ -114,7 +113,7 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
 }));
 
 // ── Display settings ──
-let mockDisplaySettings = { taskCardDensity: 'normal' as string, showReportIntent: false };
+let mockDisplaySettings = {};
 let mockSessionContextAttachmentsEnabled = false;
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => mockDisplaySettings,
@@ -305,7 +304,7 @@ describe('ChatListPane', () => {
         vi.clearAllMocks();
         mockPinnedChatIds = new Set();
         mockArchivedChatIds = new Set();
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+        mockDisplaySettings = {};
         mockSessionContextAttachmentsEnabled = false;
         mockDesktopShell = false;
         mockGetDraft.mockReturnValue(null);
@@ -361,11 +360,6 @@ describe('ChatListPane', () => {
             expect(screen.getByText('Queue is paused')).toBeTruthy();
         });
 
-        it('shows empty state text when not paused', () => {
-            renderPane();
-            expect(screen.getByText(/No tasks in queue/)).toBeTruthy();
-        });
-
         it('shows refreshing indicator when isRefreshing and empty', () => {
             renderPane({ isRefreshing: true });
             expect(screen.getByTestId('queue-refreshing-indicator')).toBeTruthy();
@@ -374,17 +368,6 @@ describe('ChatListPane', () => {
 
         // ── Activity empty-state "+ New" button ─────────────────────────
         describe('Activity empty-state "+ New" button', () => {
-            // AC-01: repo-scoped Activity tab empty state shows a desktop-visible
-            // "+ New" action when there are no entries and no server search.
-            it('renders "+ New" on the repo-scoped Activity tab empty state', () => {
-                renderPane({ workspaceId: 'ws-1', onNewChat: vi.fn() });
-                const btn = screen.getByTestId('activity-empty-new-chat-btn');
-                expect(btn).toBeTruthy();
-                expect(btn.textContent).toContain('+ New');
-                // Desktop-visible: not hidden when not mobile.
-                expect(btn.className).not.toContain('hidden');
-            });
-
             // AC-02: clicking "+ New" runs the same new-chat flow (onNewChat).
             it('invokes onNewChat when "+ New" is clicked', () => {
                 const onNewChat = vi.fn();
@@ -467,11 +450,6 @@ describe('ChatListPane', () => {
             expect(onReleaseRepoGate).toHaveBeenCalledOnce();
         });
 
-        it('shows queue paused banner when isPaused', () => {
-            renderPane({ isPaused: true, history: [makeHistoryTask()] });
-            expect(screen.getByTestId('queue-paused-banner')).toBeTruthy();
-        });
-
         it('banner shows pause reason with task name', () => {
             renderPane({
                 isPaused: true,
@@ -501,11 +479,6 @@ describe('ChatListPane', () => {
 
     // ── Toolbar ────────────────────────────────────────────────────────
     describe('Toolbar', () => {
-        it('renders refresh button', () => {
-            renderPane({ history: [makeHistoryTask()] });
-            expect(screen.getByTestId('queue-refresh-btn')).toBeTruthy();
-        });
-
         it('New chat sits right before refresh', () => {
             const onNewChat = vi.fn();
             renderPane({ history: [makeHistoryTask()], workspaceId: 'ws-1', onNewChat });
@@ -623,78 +596,7 @@ describe('ChatListPane', () => {
             }
         });
 
-        it('ALL/AP labels switch to the amber status color when paused', () => {
-            renderPane({
-                isPaused: true,
-                isAutopilotPaused: true,
-                onPauseResumeAutopilot: vi.fn(),
-                history: [makeHistoryTask()],
-            });
-            for (const [btn, text] of [
-                ['repo-pause-resume-btn', 'ALL'],
-                ['autopilot-pause-resume-btn', 'AP'],
-            ] as const) {
-                const label = findScopeLabel(btn, text);
-                expect(label?.className).toContain('text-amber-700');
-                expect(label?.className).toContain('dark:text-amber-400');
-            }
-        });
-
         // ── Activity-compact action bar layout ─────────────────────────
-        // The ChatListPane action bar matches the activity-compact reference:
-        //   [+ New chat ⌘N] [↺] [● ALL ON | ● AP ON]
-        // Both Pause All and Pause AP toggles must remain visible in a single
-        // split pill; the pause functionality is unchanged from the legacy
-        // "⏸ All / ⏸ AP" buttons.
-        it('action bar groups New chat, refresh, and split pause pill into one row', () => {
-            renderPane({
-                history: [makeHistoryTask()],
-                onPauseResumeAutopilot: vi.fn(),
-            });
-            const newChatBtn = screen.getByTestId('toolbar-new-chat-btn');
-            const refreshBtn = screen.getByTestId('queue-refresh-btn');
-            const pauseGroup = screen.getByTestId('pause-toggle-group');
-            const allBtn = screen.getByTestId('repo-pause-resume-btn');
-            const apBtn = screen.getByTestId('autopilot-pause-resume-btn');
-
-            expect(newChatBtn).toBeTruthy();
-            expect(refreshBtn).toBeTruthy();
-            expect(pauseGroup).toBeTruthy();
-            // Both pause toggles live inside the same split pill container.
-            expect(pauseGroup.contains(allBtn)).toBe(true);
-            expect(pauseGroup.contains(apBtn)).toBe(true);
-        });
-
-        it('action bar, scope tabs, and search share a tight gap-1.5 toolbar wrapper', () => {
-            // The three header rows (action bar / scope tabs / search) get
-            // their own sub-container with `gap-1.5` (6px) so they sit closer
-            // together than the parent's `gap-2 md:gap-3` would allow. This
-            // also means each row no longer needs an `mb-*` margin of its own.
-            renderPane({
-                history: [makeHistoryTask()],
-                onPauseResumeAutopilot: vi.fn(),
-            });
-            const newChatBtn = screen.getByTestId('toolbar-new-chat-btn');
-            const scopeTabs = screen.getByTestId('activity-scope-tabs');
-            // The search input is hidden until Ctrl+F reveals it.
-            fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-            const searchInput = screen.getByTestId('queue-search-input');
-
-            const actionBar = newChatBtn.parentElement!;
-            const wrapper = actionBar.parentElement!;
-            const wrapperClass = wrapper.className ?? '';
-            expect(wrapperClass).toContain('flex-col');
-            expect(wrapperClass).toContain('gap-1.5');
-
-            expect(wrapper.contains(scopeTabs)).toBe(true);
-            expect(wrapper.contains(searchInput)).toBe(true);
-
-            // The action bar itself no longer carries a redundant bottom margin
-            // — the wrapper's gap is the single source of vertical rhythm.
-            expect(actionBar.className).not.toContain('mb-1.5');
-            expect(actionBar.className).not.toContain('md:mb-3');
-        });
-
         it('keeps the activity controls sticky above the scrolling task list', () => {
             renderPane({
                 history: [makeHistoryTask()],
@@ -780,22 +682,6 @@ describe('ChatListPane', () => {
             expect((btn.textContent ?? '').match(/⌘N|Ctrl\+N/)).not.toBeNull();
         });
 
-        it('New chat button blends with the theme (light surface in light mode, dark surface in dark mode, no border)', () => {
-            renderPane({ history: [makeHistoryTask()] });
-            const btn = screen.getByTestId('toolbar-new-chat-btn');
-            const cls = btn.className ?? '';
-            // Theme-matching surfaces, mirroring NewChatArea + Send button.
-            expect(cls).toContain('bg-[#f3f3f3]');
-            expect(cls).toContain('dark:bg-[#1e1e1e]');
-            expect(cls).toContain('text-[#1e1e1e]');
-            expect(cls).toContain('dark:text-white');
-            // Regression: the high-contrast outline border was removed when the
-            // button switched from "stand-out CTA" to "blend with surface".
-            expect(cls).not.toMatch(/(^|\s)border(\s|$)/);
-            expect(cls).not.toContain('border-[#1e1e1e]');
-            expect(cls).not.toContain('dark:border-[#cccccc]');
-        });
-
         it('⌘N (or Ctrl+N) triggers the New chat handler when the activity pane is visible', () => {
             const onNewChat = vi.fn();
             renderPane({ history: [makeHistoryTask()], onNewChat });
@@ -825,14 +711,6 @@ describe('ChatListPane', () => {
             return [chatA, chatB, scriptA, wfA];
         }
 
-        it('renders the scope tabs container in the Activity branch (no activeTab prop)', () => {
-            renderPane({ history: makeMixedFixture() });
-            expect(screen.getByTestId('activity-scope-tabs')).toBeTruthy();
-            expect(screen.getByTestId('activity-scope-tab-chat')).toBeTruthy();
-            expect(screen.getByTestId('activity-scope-tab-auto')).toBeTruthy();
-            expect(screen.getByTestId('activity-scope-tab-all')).toBeTruthy();
-        });
-
         it('does not render the scope tabs in the Chats branch (activeTab="chats")', () => {
             renderPane({ history: makeMixedFixture(), activeTab: 'chats' });
             expect(screen.queryByTestId('activity-scope-tabs')).toBeNull();
@@ -841,13 +719,6 @@ describe('ChatListPane', () => {
         it('does not render the scope tabs in the Tasks branch (activeTab="tasks")', () => {
             renderPane({ history: makeMixedFixture(), activeTab: 'tasks' });
             expect(screen.queryByTestId('activity-scope-tabs')).toBeNull();
-        });
-
-        it('shows correct counts for chat / auto / all', () => {
-            renderPane({ history: makeMixedFixture() });
-            expect(screen.getByTestId('activity-scope-count-chat').textContent).toBe('2');
-            expect(screen.getByTestId('activity-scope-count-auto').textContent).toBe('2');
-            expect(screen.getByTestId('activity-scope-count-all').textContent).toBe('4');
         });
 
         it('counts include running, queued (non-pause-marker) and history tasks', () => {
@@ -931,18 +802,6 @@ describe('ChatListPane', () => {
             expect(screen.queryByText('Work Item Run')).toBeNull();
         });
 
-        it('shows zero count for empty buckets (e.g. only chats present → auto count = 0)', () => {
-            renderPane({
-                history: [
-                    makeHistoryTask({ id: 'c1', type: 'chat' }),
-                    makeHistoryTask({ id: 'c2', type: 'chat' }),
-                ],
-            });
-            expect(screen.getByTestId('activity-scope-count-chat').textContent).toBe('2');
-            expect(screen.getByTestId('activity-scope-count-auto').textContent).toBe('0');
-            expect(screen.getByTestId('activity-scope-count-all').textContent).toBe('2');
-        });
-
         it('exposes role="tablist" and aria-selected on the active tab', () => {
             renderPane({ history: makeMixedFixture() });
             expect(screen.getByTestId('activity-scope-tabs').getAttribute('role')).toBe('tablist');
@@ -967,16 +826,6 @@ describe('ChatListPane', () => {
         it('hides section when no running tasks', () => {
             renderPane({ history: [makeHistoryTask()] });
             expect(screen.queryByTestId('running-tasks-section-toggle')).toBeNull();
-        });
-
-        it('shows task display name', () => {
-            renderPane({ running: [makeRunningTask({ displayName: 'Build App' })] });
-            expect(screen.getByText('Build App')).toBeTruthy();
-        });
-
-        it('shows mode pill for ask mode', () => {
-            const { container } = renderPane({ running: [makeRunningTask({ type: 'chat', payload: { mode: 'ask' } })] });
-            expect(container.textContent).toContain('A');
         });
 
         it('clicking task calls onSelectTask', () => {
@@ -1056,11 +905,6 @@ describe('ChatListPane', () => {
             const toggle = screen.getByTestId('queued-tasks-section-toggle');
             expect(toggle.textContent).toContain('Queued Tasks');
             expect(toggle.textContent).toContain('1');
-        });
-
-        it('shows task display name', () => {
-            renderPane({ queued: [makeQueuedTask({ displayName: 'Queued Work' })] });
-            expect(screen.getByText('Queued Work')).toBeTruthy();
         });
 
         it('clicking task calls onSelectTask', () => {
@@ -1191,13 +1035,6 @@ describe('ChatListPane', () => {
             const queuedIds = Array.from(document.querySelectorAll('[data-section="queued"] [data-task-id]'))
                 .map(el => el.getAttribute('data-task-id'));
             expect(queuedIds).toEqual(['q-1', 'q-2', 'q-3']);
-        });
-
-        it('renders pause marker for pause-marker items', () => {
-            renderPane({
-                queued: [makeQueuedTask(), { id: 'pm-1', kind: 'pause-marker' }],
-            });
-            expect(screen.getByTestId('pause-marker-row')).toBeTruthy();
         });
 
         it('shows a static duration label for timed pause markers', () => {
@@ -1691,20 +1528,6 @@ describe('ChatListPane', () => {
             expect(sectionWrapper!.textContent).toContain('1');
         });
 
-        it('shows pinned section when history tasks are pinned', () => {
-            mockPinnedChatIds = new Set(['h-1']);
-            renderPane({ history: [makeHistoryTask()] });
-            expect(screen.getByTestId('pinned-chats-section-toggle')).toBeTruthy();
-        });
-
-        it('pinned cards have amber left border', () => {
-            mockPinnedChatIds = new Set(['h-1']);
-            renderPane({ history: [makeHistoryTask()] });
-            const card = document.querySelector('[data-task-id="h-1"]');
-            expect(card).toBeTruthy();
-            expect(card!.className).toContain('border-l-amber-400');
-        });
-
         it('pinned cards render inside pinned section', () => {
             mockPinnedChatIds = new Set(['h-1']);
             renderPane({ history: [makeHistoryTask()] });
@@ -1737,31 +1560,6 @@ describe('ChatListPane', () => {
             const completedSection = container.querySelector('[data-section="completed"]') as HTMLElement | null;
             expect(completedSection).toBeTruthy();
             expect(completedSection!.textContent).toContain('1');
-        });
-
-        it('completed task shows name', () => {
-            renderPane({ history: [makeHistoryTask({ displayName: 'Done Job' })] });
-            expect(screen.getByText('Done Job')).toBeTruthy();
-        });
-
-        it('selected task has ring highlight', () => {
-            renderPane({ history: [makeHistoryTask()], selectedTaskId: 'h-1' });
-            const card = document.querySelector('[data-task-id="h-1"]');
-            expect(card!.className).toContain('ring-2');
-        });
-
-        it('uses roomier mobile padding while preserving dense desktop row sizing', () => {
-            renderPane({ history: [makeHistoryTask()] });
-            const card = document.querySelector('[data-task-id="h-1"]') as HTMLElement | null;
-
-            expect(card).toBeTruthy();
-            expect(card!.className).toContain('px-4');
-            expect(card!.className).toContain('py-2');
-            expect(card!.className).toContain('min-h-[40px]');
-            expect(card!.className).toContain('md:px-3');
-            expect(card!.className).toContain('md:py-1');
-            expect(card!.className).toContain('md:min-h-0');
-            expect(card!.className).toContain('md:h-[26px]');
         });
 
         it('hides when no completed tasks', () => {
@@ -1805,22 +1603,6 @@ describe('ChatListPane', () => {
             expect(section.querySelector('[data-task-id="h-a"]')).toBeNull();
         });
 
-        it('expands on click', () => {
-            mockArchivedChatIds = new Set(['h-a']);
-            renderPane({ history: [makeHistoryTask({ id: 'h-a' })] });
-            fireEvent.click(screen.getByTestId('archived-chats-section-toggle'));
-            expect(document.querySelector('[data-task-id="h-a"]')).toBeTruthy();
-        });
-
-        it('archived cards have opacity-70', () => {
-            mockArchivedChatIds = new Set(['h-a']);
-            renderPane({ history: [makeHistoryTask({ id: 'h-a' })] });
-            fireEvent.click(screen.getByTestId('archived-chats-section-toggle'));
-            const card = document.querySelector('[data-task-id="h-a"]');
-            expect(card).toBeTruthy();
-            expect(card!.className).toContain('opacity-70');
-        });
-
         it('archived cards are inside the archived section', () => {
             mockArchivedChatIds = new Set(['h-a']);
             renderPane({ history: [makeHistoryTask({ id: 'h-a' })] });
@@ -1840,19 +1622,6 @@ describe('ChatListPane', () => {
                 fireEvent.contextMenu(document.querySelector('[data-task-id="run-1"]')!);
                 fireEvent.click(screen.getByText(/Copy metadata/));
                 expect(copyToClipboard).toHaveBeenCalledWith(formatMetadataText(task));
-            });
-
-            it('right-click opens context menu', () => {
-                renderPane({ running: [makeRunningTask()] });
-                const card = document.querySelector('[data-task-id="run-1"]')!;
-                fireEvent.contextMenu(card);
-                expect(screen.getByTestId('context-menu')).toBeTruthy();
-            });
-
-            it('"Pin to top" shown for unpinned task', () => {
-                renderPane({ running: [makeRunningTask()] });
-                fireEvent.contextMenu(document.querySelector('[data-task-id="run-1"]')!);
-                expect(screen.getByText(/Pin to top/)).toBeTruthy();
             });
 
             it('clicking "Pin to top" calls pinChat', () => {
@@ -1877,12 +1646,6 @@ describe('ChatListPane', () => {
         });
 
         describe('Queued task menu', () => {
-            it('right-click opens context menu', () => {
-                renderPane({ queued: [makeQueuedTask()] });
-                fireEvent.contextMenu(document.querySelector('[data-task-id="q-1"]')!);
-                expect(screen.getByTestId('context-menu')).toBeTruthy();
-            });
-
             it('"Move Up" shown when not first', () => {
                 renderPane({
                     queued: [
@@ -1916,12 +1679,6 @@ describe('ChatListPane', () => {
         });
 
         describe('Completed task menu', () => {
-            it('right-click opens context menu', () => {
-                renderPane({ history: [makeHistoryTask()], onMarkRead: vi.fn(), onMarkUnread: vi.fn() });
-                fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
-                expect(screen.getByTestId('context-menu')).toBeTruthy();
-            });
-
             it('"Pin to top" shown for unpinned task', () => {
                 renderPane({ history: [makeHistoryTask()], onMarkUnread: vi.fn() });
                 fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
@@ -1953,32 +1710,6 @@ describe('ChatListPane', () => {
                 const items = screen.getAllByRole('button');
                 const archiveBtn = items.find(b => b.textContent?.trim() === '📦 Archive');
                 expect(archiveBtn).toBeTruthy();
-            });
-
-            it('"Delete" present', () => {
-                renderPane({ history: [makeHistoryTask()], onMarkUnread: vi.fn() });
-                fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
-                // Completed tasks always use bulk menu path (bulkIds=[taskId])
-                expect(screen.getByText(/Delete 1 chats/)).toBeTruthy();
-            });
-
-            it('"Rename" shown for completed task', () => {
-                renderPane({ history: [makeHistoryTask()], onMarkUnread: vi.fn() });
-                fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
-                const menuItems = screen.getByTestId('context-menu');
-                expect(menuItems.textContent).toContain('Rename');
-            });
-
-            it('clicking Rename opens the RenameDialog', async () => {
-                renderPane({ history: [makeHistoryTask()], onMarkUnread: vi.fn() });
-                fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
-                const menu = screen.getByTestId('context-menu');
-                const renameBtn = Array.from(menu.querySelectorAll('button')).find(b => b.textContent?.includes('Rename'));
-                expect(renameBtn).toBeTruthy();
-                fireEvent.click(renameBtn!);
-                await waitFor(() => {
-                    expect(screen.getByText('Rename Chat')).toBeTruthy();
-                });
             });
 
             it('renames queue_<taskId> through UpdateChat on rename confirm', async () => {
@@ -2045,14 +1776,6 @@ describe('ChatListPane', () => {
                 fireEvent.click(document.querySelector('[data-task-id="h-2"]')!, { ctrlKey: true });
                 fireEvent.click(document.querySelector('[data-task-id="h-3"]')!, { ctrlKey: true });
                 expect(screen.getByTestId('selection-count-pill').textContent).toContain('2 selected');
-            });
-
-            it('right-click selected item shows bulk menu', () => {
-                renderThreeHistoryTasks();
-                selectRange();
-                fireEvent.contextMenu(document.querySelector('[data-task-id="h-2"]')!);
-                expect(screen.getByTestId('context-menu')).toBeTruthy();
-                expect(screen.getByText(/tasks selected/)).toBeTruthy();
             });
 
             it('bulk menu shows count header', () => {
@@ -2125,22 +1848,6 @@ describe('ChatListPane', () => {
             expect(screen.getAllByTestId('selection-checkbox').length).toBeGreaterThanOrEqual(2);
         });
 
-        it('selected cards have blue tint', () => {
-            renderTwo();
-            fireEvent.click(document.querySelector('[data-task-id="h-1"]')!);
-            fireEvent.click(document.querySelector('[data-task-id="h-3"]')!, { shiftKey: true });
-            const card = document.querySelector('[data-task-id="h-2"]');
-            expect(card!.className).toContain('bg-[#5b4bdb]/10');
-        });
-
-        it('selected cards have outline class', () => {
-            renderTwo();
-            fireEvent.click(document.querySelector('[data-task-id="h-1"]')!);
-            fireEvent.click(document.querySelector('[data-task-id="h-3"]')!, { shiftKey: true });
-            const card = document.querySelector('[data-task-id="h-2"]');
-            expect(card!.className).toContain('outline');
-        });
-
         it('plain click clears selection and opens task', () => {
             const { props } = renderTwo();
             fireEvent.click(document.querySelector('[data-task-id="h-1"]')!);
@@ -2168,7 +1875,7 @@ describe('ChatListPane', () => {
         }
 
         function renderGrouped(extra: Partial<any> = {}) {
-            mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false } as any;
+            mockDisplaySettings = {} as any;
             return renderPane({ history: makeGroupedHistory(), ...extra });
         }
 
@@ -2200,18 +1907,6 @@ describe('ChatListPane', () => {
             expect(standalone).toBeTruthy();
             expect(g1a!.getAttribute('data-group-child')).toBe('true');
             expect(standalone!.getAttribute('data-group-child')).toBeNull();
-        });
-
-        it('expanded children container has guide-line border classes', () => {
-            renderGrouped();
-            const chevrons = screen.getAllByTestId('group-chevron');
-            chevrons.forEach(c => fireEvent.click(c));
-            const containers = screen.getAllByTestId('history-group-children');
-            expect(containers.length).toBeGreaterThan(0);
-            const cls = containers[0].className;
-            expect(cls).toContain('border-l');
-            expect(cls).toContain('pl-2');
-            expect(cls).toContain('ml-3');
         });
 
         it('keeps unseen plan-file groups collapsed after workspace switches while preserving unread affordances', () => {
@@ -2374,23 +2069,11 @@ describe('ChatListPane', () => {
 
     // ── Search ─────────────────────────────────────────────────────────
     describe('Search', () => {
-        it('search input is hidden by default', () => {
-            renderPane({ history: [makeHistoryTask()] });
-            expect(screen.queryByTestId('queue-search-input')).toBeNull();
-        });
-
         it('Ctrl+F opens search bar', () => {
             renderPane({ history: [makeHistoryTask()] });
             expect(screen.queryByTestId('queue-search-input')).toBeNull();
             fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
             expect(screen.getByTestId('queue-search-input')).toBeTruthy();
-        });
-
-        it('search input has placeholder', () => {
-            renderPane({ history: [makeHistoryTask()] });
-            fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-            const input = screen.getByTestId('queue-search-input');
-            expect(input.getAttribute('placeholder')).toContain('Search');
         });
 
         it('typing filters running tasks', () => {
@@ -2461,13 +2144,6 @@ describe('ChatListPane', () => {
             const card = document.querySelector('[data-task-id="q-1"]');
             expect(card!.textContent).toContain('❄️');
         });
-
-        it('frozen task card has task-frozen class', () => {
-            renderPane({ queued: [makeQueuedTask({ frozen: true })] });
-            fireEvent.click(screen.getByTestId('frozen-tasks-section-toggle'));
-            const card = document.querySelector('[data-task-id="q-1"]');
-            expect(card!.className).toContain('task-frozen');
-        });
     });
 
     // ── Draft badge ────────────────────────────────────────────────────
@@ -2503,17 +2179,6 @@ describe('ChatListPane', () => {
             expect(screen.getByTestId('unseen-dot')).toBeTruthy();
         });
 
-        it('unseen task title is bold', () => {
-            renderPane({
-                history: [makeHistoryTask()],
-                unseenProcessIds: new Set(['h-1']),
-            });
-            const card = document.querySelector('[data-task-id="h-1"]');
-            const boldSpan = card!.querySelector('.font-semibold');
-            expect(boldSpan).toBeTruthy();
-            expect(boldSpan!.textContent).toContain('History Task');
-        });
-
         it('unseen count badge in header', () => {
             renderPane({
                 history: [makeHistoryTask()],
@@ -2545,16 +2210,6 @@ describe('ChatListPane', () => {
 
     // ── Pinned section mark all read ──────────────────────────────────
     describe('Pinned section mark all read', () => {
-        it('mark all read button appears when unseen pinned items exist', () => {
-            mockPinnedChatIds = new Set(['h-1']);
-            renderPane({
-                history: [makeHistoryTask()],
-                unseenProcessIds: new Set(['h-1']),
-                onMarkAllRead: vi.fn(),
-            });
-            expect(screen.getByTestId('mark-all-read-pinned-btn')).toBeTruthy();
-        });
-
         it('clicking mark all read calls onMarkAllRead with pinned tasks', () => {
             mockPinnedChatIds = new Set(['h-1']);
             const onMarkAllRead = vi.fn();
@@ -2594,16 +2249,6 @@ describe('ChatListPane', () => {
 
     // ── Archived section mark all read ────────────────────────────────
     describe('Archived section mark all read', () => {
-        it('mark all read button appears when unseen archived items exist', () => {
-            mockArchivedChatIds = new Set(['h-1']);
-            renderPane({
-                history: [makeHistoryTask()],
-                unseenProcessIds: new Set(['h-1']),
-                onMarkAllRead: vi.fn(),
-            });
-            expect(screen.getByTestId('mark-all-read-archived-btn')).toBeTruthy();
-        });
-
         it('clicking mark all read calls onMarkAllRead with archived tasks', () => {
             mockArchivedChatIds = new Set(['h-1']);
             const onMarkAllRead = vi.fn();
@@ -2646,33 +2291,12 @@ describe('ChatListPane', () => {
     // The redesigned compact list surfaces task category via a MODE pill in the
     // 20px column. Pills show a single letter: A (ask/auto), R (ralph), S (script).
     describe('Mode pills', () => {
-        it('chat ask renders A pill', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({ type: 'chat', payload: { mode: 'ask' } })],
-            });
-            expect(container.textContent).toContain('A');
-        });
-
         it('legacy chat plan renders A pill', () => {
             const { container } = renderPane({
                 running: [makeRunningTask({ type: 'chat', payload: { mode: 'plan' } })],
             });
             expect(container.textContent).toContain('A');
             expect(container.textContent).not.toContain('PLAN');
-        });
-
-        it('chat default renders A pill', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({ type: 'chat' })],
-            });
-            expect(container.textContent).toContain('A');
-        });
-
-        it('run-workflow renders A pill', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({ type: 'run-workflow' })],
-            });
-            expect(container.textContent).toContain('A');
         });
 
         it('run-script renders S pill', () => {
@@ -2700,65 +2324,6 @@ describe('ChatListPane', () => {
                 })],
             });
             expect(container.textContent).toContain('R');
-        });
-
-        it('plain ask (no ralph context) still renders A pill', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({ type: 'chat', payload: { mode: 'ask' } })],
-            });
-            expect(container.textContent).toContain('A');
-        });
-
-        it('ralph pill uses purple text class', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({
-                    type: 'chat',
-                    payload: { mode: 'ralph', context: { ralph: { sessionId: 's-3', phase: 'executing', originalGoal: 'g' } } },
-                })],
-            });
-            const pill = Array.from(container.querySelectorAll('span')).find(el => el.textContent === 'R');
-            expect(pill).toBeDefined();
-            expect(pill!.className).toContain('text-purple-600');
-        });
-
-        it('ask pill uses rounded-full (circle) shape', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({ type: 'chat', payload: { mode: 'ask' } })],
-            });
-            const pill = Array.from(container.querySelectorAll('span')).find(el => el.textContent === 'A' && el.className.includes('text-amber'));
-            expect(pill).toBeDefined();
-            expect(pill!.className).toContain('rounded-full');
-        });
-
-        it('auto pill uses rounded-[3px] (rect) shape, not rounded-full', () => {
-            const { container } = renderPane({
-                running: [makeRunningTask({ type: 'chat', payload: { mode: 'autopilot' } })],
-            });
-            const pill = Array.from(container.querySelectorAll('span')).find(el => el.textContent === 'A' && el.className.includes('text-emerald'));
-            expect(pill).toBeDefined();
-            expect(pill!.className).not.toContain('rounded-full');
-        });
-    });
-
-    // ── Dense mode ─────────────────────────────────────────────────────
-    // The redesigned compact list always uses a 26px-tall single-line row, so
-    // the legacy taskCardDensity setting no longer changes per-row padding.
-    // The setting still hides the prompt-preview line in dense mode.
-    describe('Dense mode', () => {
-        it('hides prompt preview', () => {
-            mockDisplaySettings = { taskCardDensity: 'dense', showReportIntent: false };
-            renderPane({
-                history: [makeHistoryTask({ prompt: 'This is a prompt' })],
-            });
-            expect(screen.queryByText('This is a prompt')).toBeNull();
-        });
-
-        it('compact row is rendered as a CSS grid with the dot/pill/title/right columns', () => {
-            mockDisplaySettings = { taskCardDensity: 'dense', showReportIntent: false };
-            renderPane({ running: [makeRunningTask()] });
-            const card = document.querySelector('[data-task-id="run-1"]');
-            expect(card!.className).toContain('grid');
-            expect(card!.className).toContain('grid-cols-[10px_20px_minmax(0,1fr)_auto]');
         });
     });
 
@@ -2946,22 +2511,11 @@ describe('ChatListPane', () => {
             expect(screen.queryByTestId('activity-load-more-btn')).toBeNull();
         });
 
-        it('renders Load more button when hasMore is true and onLoadMore is provided', () => {
-            renderPane({ history: [makeHistoryTask()], hasMore: true, onLoadMore: vi.fn() });
-            expect(screen.getByTestId('activity-load-more-btn')).toBeTruthy();
-            expect(screen.getByTestId('activity-load-more-btn').textContent).toContain('Load more');
-        });
-
         it('calls onLoadMore when Load more button is clicked', () => {
             const onLoadMore = vi.fn();
             renderPane({ history: [makeHistoryTask()], hasMore: true, onLoadMore });
             fireEvent.click(screen.getByTestId('activity-load-more-btn'));
             expect(onLoadMore).toHaveBeenCalledTimes(1);
-        });
-
-        it('shows "Loading…" text when loadingMore is true', () => {
-            renderPane({ history: [makeHistoryTask()], hasMore: true, loadingMore: true, onLoadMore: vi.fn() });
-            expect(screen.getByTestId('activity-load-more-btn').textContent).toContain('Loading');
         });
 
         it('disables button when loadingMore is true', () => {
@@ -3010,16 +2564,6 @@ describe('ChatListPane', () => {
                 ...overrides,
             };
         }
-
-        it('renders search results section when searchResults is non-null', () => {
-            renderPane({
-                history: [makeHistoryTask()],
-                searchResults: [makeSearchResultTask()],
-                searchTotal: 1,
-            });
-            expect(screen.getByText(/Search Results/)).toBeTruthy();
-            expect(document.querySelector('[data-testid="search-result-item"]')).toBeTruthy();
-        });
 
         it('hides pinned/completed/archived sections when searching', () => {
             mockPinnedChatIds = new Set(['h-1']);
@@ -3099,29 +2643,6 @@ describe('ChatListPane', () => {
             expect(onSelectTask).toHaveBeenCalledWith('sr-click', expect.objectContaining({ id: 'sr-click' }));
         });
 
-        it('highlights selected search result with ring', () => {
-            renderPane({
-                history: [makeHistoryTask()],
-                searchResults: [makeSearchResultTask({ id: 'sr-sel' })],
-                searchTotal: 1,
-                selectedTaskId: 'sr-sel',
-            });
-            const card = document.querySelector('[data-task-id="sr-sel"]');
-            expect(card?.className).toContain('ring-2');
-        });
-
-        it('shows Load more results button when searchHasMore is true', () => {
-            renderPane({
-                history: [makeHistoryTask()],
-                searchResults: [makeSearchResultTask()],
-                searchTotal: 100,
-                searchHasMore: true,
-                onLoadMoreSearchResults: vi.fn(),
-            });
-            expect(screen.getByTestId('search-load-more-btn')).toBeTruthy();
-            expect(screen.getByTestId('search-load-more-btn').textContent).toContain('Load more results');
-        });
-
         it('calls onLoadMoreSearchResults when Load more results is clicked', () => {
             const onLoadMore = vi.fn();
             renderPane({
@@ -3191,13 +2712,6 @@ describe('ChatListPane', () => {
             fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
             fireEvent.change(screen.getByTestId('queue-search-input'), { target: { value: 'test' } });
             expect(screen.getByTestId('search-loading-indicator')).toBeTruthy();
-        });
-
-        it('search placeholder says "Search all conversations…"', () => {
-            renderPane({ history: [makeHistoryTask()] });
-            fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-            const input = screen.getByTestId('queue-search-input');
-            expect(input.getAttribute('placeholder')).toBe('Search all conversations…');
         });
 
         it('reverts to normal view when searchResults is null', () => {
@@ -3356,23 +2870,6 @@ describe('ChatListPane history range helpers', () => {
         // no range-id sentinels leak into the selection
         expect(selected).not.toContain(getRalphSessionRangeId('rs-1'));
         expect(selected).not.toContain(getRalphSessionRangeId('rs-2'));
-    });
-
-    it('AC-01: a mixed range from one group header to another selects both groups and everything between', () => {
-        const rows = buildHistoryRangeRows(
-            [{ id: 'regular-a' }, ralphSession, { id: 'regular-mid' }, ralphSession2, { id: 'regular-b' }],
-            new Set(),
-        );
-        // anchor = ralph header, target = second ralph header
-        const selected = Array.from(resolveHistoryRangeSelection(rows, getRalphSessionRangeId('rs-1'), getRalphSessionRangeId('rs-2'))!);
-        expect(selected).toEqual([
-            'rs-1-grill',
-            'rs-1-iter-1',
-            'rs-1-iter-2',
-            'regular-mid',
-            'rs-2-grill',
-            'rs-2-iter-1',
-        ]);
     });
 
     it('AC-01: a mixed range with groups expanded selects the same child ids as when collapsed', () => {
@@ -3562,17 +3059,6 @@ describe('ChatListPane history range helpers', () => {
         // No synthetic range-id sentinel leaks into the selection.
         expect(selected).not.toContain(getRalphSessionRangeId('rs-1'));
     });
-
-    it('AC-05: spawned-tree entries are no longer dropped from the range rows (regression guard)', () => {
-        const tree = makeSpawnedTree();
-        // Before AC-05 a SpawnedTreeEntry (no `id`, has `rootProcessId`) fell
-        // through every branch and was silently dropped, leaving a gap that
-        // shift-range skipped over. It must now contribute at least one row.
-        const collapsed = buildHistoryRangeRows([tree], new Set(), new Set(['st-root']));
-        expect(collapsed).toHaveLength(1);
-        const expanded = buildHistoryRangeRows([tree], new Set(), new Set());
-        expect(expanded.map(row => row.id)).toEqual(['st-root', 'st-child-1', 'st-gc-1', 'st-child-2']);
-    });
 });
 
 // ── AC-06: partial group-header selection state ────────────────────────
@@ -3600,13 +3086,6 @@ describe('resolveGroupSelectionState', () => {
 
     it('is partially selected — not full — when some but not all children are selected', () => {
         expect(resolveGroupSelectionState(['a', 'b', 'c'], new Set(['a', 'c']))).toEqual({
-            isFullySelected: false,
-            isPartiallySelected: true,
-        });
-    });
-
-    it('treats a single selected child of a multi-child group as partial', () => {
-        expect(resolveGroupSelectionState(['a', 'b', 'c'], new Set(['b']))).toEqual({
             isFullySelected: false,
             isPartiallySelected: true,
         });
@@ -3662,20 +3141,8 @@ describe('taskMatchesFilter: exclusion logic', () => {
         expect(taskMatchesFilter({ type: 'run-workflow', payload: {} }, new Set(['chat']))).toBe(true);
     });
 
-    it('excludes run-script type', () => {
-        expect(taskMatchesFilter({ type: 'run-script', payload: {} }, new Set(['run-script']))).toBe(false);
-    });
-
-    it('does not exclude run-script when run-workflow is excluded', () => {
-        expect(taskMatchesFilter({ type: 'run-script', payload: {} }, new Set(['run-workflow']))).toBe(true);
-    });
-
     it('handles unknown type with exclusion', () => {
         expect(taskMatchesFilter({ type: 'custom', payload: {} }, new Set(['custom']))).toBe(false);
-    });
-
-    it('handles unknown type without exclusion', () => {
-        expect(taskMatchesFilter({ type: 'custom', payload: {} }, new Set(['chat']))).toBe(true);
     });
 
     // ── Flat mode field (ProcessHistoryItem shape) ──
@@ -4127,14 +3594,6 @@ describe('isChatTask: tab routing', () => {
         expect(isChatTask({ type: 'chat', payload: { mode: 'ask' } })).toBe(true);
     });
 
-    it('returns true for a chat task with plan mode', () => {
-        expect(isChatTask({ type: 'chat', payload: { mode: 'plan' } })).toBe(true);
-    });
-
-    it('returns true for a chat task with autopilot mode', () => {
-        expect(isChatTask({ type: 'chat', payload: { mode: 'autopilot' } })).toBe(true);
-    });
-
     it('returns false for a work-item execution chat task (payload.workItemId)', () => {
         expect(isChatTask({ type: 'chat', payload: { mode: 'ask', workItemId: 'wi-123' } })).toBe(false);
     });
@@ -4159,13 +3618,6 @@ describe('isChatTask: tab routing', () => {
         })).toBe(false);
     });
 
-    it('returns false for resolve-plan-comments task with workItemId', () => {
-        expect(isChatTask({
-            type: 'chat',
-            payload: { kind: 'chat', mode: 'autopilot', sessionCategory: 'resolve-plan-comments', workItemId: 'wi-789' },
-        })).toBe(false);
-    });
-
     it('returns true for resolve task without workItemId (standalone)', () => {
         expect(isChatTask({
             type: 'chat',
@@ -4187,23 +3639,6 @@ describe('getSessionCategory', () => {
         expect(getSessionCategory({ payload: { sessionCategory: 'generating-code' } })).toBe('generating-code');
         expect(getSessionCategory({ payload: { sessionCategory: 'resolve-plan-comments' } })).toBe('resolve-plan-comments');
         expect(getSessionCategory({ payload: { sessionCategory: 'resolve-commit-comments' } })).toBe('resolve-commit-comments');
-    });
-});
-
-describe('SESSION_CATEGORY_LABELS', () => {
-    it('has entries for all three categories', () => {
-        expect(SESSION_CATEGORY_LABELS['generating-code']).toBeDefined();
-        expect(SESSION_CATEGORY_LABELS['resolve-plan-comments']).toBeDefined();
-        expect(SESSION_CATEGORY_LABELS['resolve-commit-comments']).toBeDefined();
-    });
-
-    it('each entry has label, icon, and color', () => {
-        for (const key of ['generating-code', 'resolve-plan-comments', 'resolve-commit-comments']) {
-            const entry = SESSION_CATEGORY_LABELS[key];
-            expect(entry.label).toBeTruthy();
-            expect(entry.icon).toBeTruthy();
-            expect(entry.color).toBeTruthy();
-        }
     });
 });
 

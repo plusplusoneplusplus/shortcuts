@@ -7,12 +7,18 @@
  * Extends BaseExecutor so it inherits the shared streaming/cancellation
  * plumbing, output-file management, and session lifecycle helpers.
  *
+ * When the task queue is coc-server's, the script runs there
+ * (`rust/server/src/shell_scripts.rs`); what is made of its result is the same.
+ *
  * Must NOT import or reference chat/autopilot logic.
  */
 
 import { spawn } from 'child_process';
+import { randomUUID } from 'crypto';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { captureProcessTree, internalChannel, storeOwner, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
 import type { RunScriptPayload } from '../tasks/task-types';
 import { BaseExecutor } from './base-executor';
 import { formatScriptResponse } from '../task-strategies/run-script-strategy';
@@ -29,6 +35,17 @@ export interface ShellExecutionResult {
     timedOut: boolean;
 }
 
+/** What coc-server says of a script that ended. */
+interface ServerScriptResult {
+    stdout: string;
+    stderr: string;
+    exitCode: number | null;
+    timedOut: boolean;
+    durationMs: number;
+}
+
+const AREA = 'shell_scripts';
+
 // ============================================================================
 // ShellExecutor
 // ============================================================================
@@ -43,14 +60,17 @@ export class ShellExecutor extends BaseExecutor {
 
     /**
      * Execute a run-script task: spawn the shell command, capture output,
-     * persist it to disk, and return a structured result.
+     * persist it to disk, and return a structured result. `stop` ends the
+     * script and every process it started.
      */
-    async execute(task: QueuedTask): Promise<ShellExecutionResult> {
+    async execute(task: QueuedTask, stop?: AbortSignal): Promise<ShellExecutionResult> {
         const payload = task.payload as unknown as RunScriptPayload;
         const processId = toQueueProcessId(task.id);
         const cwd = payload.workingDirectory || this.defaultWorkingDirectory;
 
-        const shellResult = await this.spawnScript(payload.script, cwd, task);
+        const shellResult = storeOwner('queue') === 'server'
+            ? await this.runInServer(payload.script, cwd, task, stop)
+            : await this.spawnScript(payload.script, cwd, task, stop);
 
         // Persist accumulated output to disk (non-fatal)
         await this.persistOutput(processId, shellResult.response);
@@ -62,12 +82,44 @@ export class ShellExecutor extends BaseExecutor {
     // Private helpers
     // ========================================================================
 
+    private async runInServer(
+        script: string,
+        cwd: string | undefined,
+        task: QueuedTask,
+        stop?: AbortSignal,
+    ): Promise<ShellExecutionResult> {
+        if (stop?.aborted) {throw new Error('Task cancelled');}
+        const channel = internalChannel();
+        const id = randomUUID();
+        const end = () => {
+            channel.call(AREA, 'stop', { id }).catch(error => getLogger().warn(LogCategory.AI, `[ShellExecutor] Could not stop the script of ${task.id}: ${error instanceof Error ? error.message : String(error)}`));
+        };
+        stop?.addEventListener('abort', end, { once: true });
+        try {
+            // As long as the script takes.
+            const { stdout, stderr, exitCode, timedOut, durationMs } = await channel.call<ServerScriptResult>(
+                AREA, 'run', { id, script, workingDirectory: cwd, timeoutMs: task.config?.timeoutMs }, 0);
+            const success = !timedOut && exitCode === 0;
+            return {
+                success,
+                response: formatScriptResponse(script, cwd, success, stdout, stderr, exitCode, timedOut, durationMs),
+                result: { stdout, stderr, exitCode },
+                durationMs,
+                timedOut,
+            };
+        } finally {
+            stop?.removeEventListener('abort', end);
+        }
+    }
+
     private spawnScript(
         script: string,
         cwd: string | undefined,
         task: QueuedTask,
+        stop?: AbortSignal,
     ): Promise<ShellExecutionResult> {
         const startTime = Date.now();
+        if (stop?.aborted) {return Promise.reject(new Error('Task cancelled'));}
 
         return new Promise((resolve, reject) => {
             const child = spawn(script, [], { shell: true, cwd });
@@ -85,15 +137,25 @@ export class ShellExecutor extends BaseExecutor {
                 }, timeoutMs);
             }
 
+            const end = () => {
+                if (child.pid === undefined) {return;}
+                captureProcessTree(child.pid).then(terminateProcessTree).then(({ survivors }) => {
+                    if (survivors.length > 0) {throw new Error(`still running: ${survivors.join(', ')}`);}
+                }).catch(error => getLogger().warn(LogCategory.AI, `[ShellExecutor] Could not stop the script of ${task.id}: ${error instanceof Error ? error.message : String(error)}`));
+            };
+            stop?.addEventListener('abort', end, { once: true });
+
             child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
             child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
 
             child.on('error', (err) => {
+                stop?.removeEventListener('abort', end);
                 if (timer) clearTimeout(timer);
                 reject(err);
             });
 
             child.on('close', (exitCode) => {
+                stop?.removeEventListener('abort', end);
                 if (timer) clearTimeout(timer);
                 const durationMs = Date.now() - startTime;
                 const success = !timedOut && exitCode === 0;

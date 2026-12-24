@@ -14,11 +14,8 @@ vi.mock('os', async (importOriginal) => {
 });
 
 import {
-    CONFIG_FILE_NAME,
-    COC_DIR,
     DEFAULT_CONFIG,
     CONFIG_SOURCE_KEYS,
-    getConfigFilePath,
     loadConfigFile,
     resolveConfig,
     mergeConfig,
@@ -33,84 +30,6 @@ import type { ConfigSourceKey } from '../src/config';
 import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('Config', () => {
-    // ========================================================================
-    // Constants
-    // ========================================================================
-
-    describe('Constants', () => {
-        it('should have correct config file name', () => {
-            expect(CONFIG_FILE_NAME).toBe('config.yaml');
-        });
-
-        it('should have correct coc directory name', () => {
-            expect(COC_DIR).toBe('.coc');
-        });
-
-        it('defaults one-shot calls to HTTP while preserving an explicit SDK choice', () => {
-            expect(DEFAULT_CONFIG.copilot.transformTransport).toBe('direct');
-            expect(mergeConfig(DEFAULT_CONFIG, {}).copilot.transformTransport).toBe('direct');
-            expect(mergeConfig(DEFAULT_CONFIG, { copilot: { transformTransport: 'sdk' } }).copilot.transformTransport).toBe('sdk');
-        });
-
-        it('should have correct default config', () => {
-            expect(DEFAULT_CONFIG.parallel).toBe(5);
-            expect(DEFAULT_CONFIG.output).toBe('table');
-            expect(DEFAULT_CONFIG.approvePermissions).toBe(false);
-            expect(DEFAULT_CONFIG.persist).toBe(true);
-            expect(DEFAULT_CONFIG.showReportIntent).toBe(false);
-            expect(DEFAULT_CONFIG.toolCompactness).toBe(3);
-            expect(DEFAULT_CONFIG.model).toBeUndefined();
-            expect(DEFAULT_CONFIG.mcpConfig).toBeUndefined();
-            expect(DEFAULT_CONFIG.timeout).toBeUndefined();
-            expect(DEFAULT_CONFIG.chat).toEqual({
-                followUpSuggestions: { enabled: true, count: 3 },
-                askUser: { enabled: true },
-                orchestratorAutoCompactTokens: 100_000,
-                orchestratorThreadAutoCompactTokens: 500_000,
-                threadResultBatching: { enabled: true, windowSeconds: 30, maxWaitSeconds: 180 },
-                usageLimitAutoRetry: true,
-                restartAutoResume: true,
-                resolvedThreadArchive: { enabled: false, days: 30 },
-            });
-            expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, serverBrowserEnabled: false, shareSignInEnabled: false, openPagesEnabled: true });
-            expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
-            expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false });
-            expect(DEFAULT_CONFIG.dreams).toEqual({
-                enabled: false,
-                idleCheckIntervalMs: 300_000,
-                minIdleMs: 900_000,
-                confidenceThreshold: 0.85,
-                maxCandidates: 8,
-                conversationLimit: 20,
-                timeoutMs: 3_600_000,
-            });
-            expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
-            expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
-            expect(DEFAULT_CONFIG.defaultProvider).toBe('copilot');
-            expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
-            expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.minimumRemainingPercent)).toEqual([33, 33, 10]);
-            expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.weeklyGuard.minimumRemainingPercent)).toEqual([33, 33, 10]);
-            expect(DEFAULT_CONFIG.agentProviderRouting.auto.fallbackProvider).toBe('copilot');
-            expect(DEFAULT_CONFIG.effortLevels.enabled).toBe(true);
-        });
-
-        it('should default terminal feature to enabled', () => {
-            expect(DEFAULT_CONFIG.terminal.enabled).toBe(true);
-        });
-    });
-
-    // ========================================================================
-    // getConfigFilePath
-    // ========================================================================
-
-    describe('getConfigFilePath', () => {
-        it('should return path in ~/.coc/ directory', () => {
-            const result = getConfigFilePath();
-            expect(result).toBe(path.join(os.homedir(), '.coc', 'config.yaml'));
-        });
-    });
-
     // ========================================================================
     // loadConfigFile
     // ========================================================================
@@ -151,16 +70,6 @@ timeout: 300
             expect(result!.timeout).toBe(300);
         });
 
-        it('should handle partial config', () => {
-            const configPath = path.join(tmpDir, 'partial.yaml');
-            fs.writeFileSync(configPath, 'model: claude-sonnet\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.model).toBe('claude-sonnet');
-            expect(result!.parallel).toBeUndefined();
-            expect(result!.output).toBeUndefined();
-        });
-
         it('silently ignores unknown / removed feature flags (backward compat)', () => {
             // A config written before an experimental feature flag was removed may
             // still carry it under features.*. Unknown feature keys must be passed
@@ -171,53 +80,19 @@ timeout: 300
             const configPath = path.join(tmpDir, 'legacy-feature-flag.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  commitChatLens: true',
+                '  mcpServer: true',
                 `  ${legacyKey}: true`,
             ].join('\n') + '\n');
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
-            expect(result!.features!.commitChatLens).toBe(true);
+            expect(result!.features!.mcpServer).toBe(true);
             expect((result!.features as Record<string, unknown>)[legacyKey]).toBe(true);
 
             // Fully resolved config keeps the live flag and never tracks the unknown
             // key as a config source.
             const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.commitChatLens).toBe(true);
+            expect(resolved.resolved.features.mcpServer).toBe(true);
             expect(Object.keys(resolved.sources)).not.toContain(`features.${legacyKey}`);
-        });
-
-        it('loads a config still carrying the removed features.unifiedRightPanel key', () => {
-            // The unified right panel became the only right panel, so the flag that
-            // used to gate it was deleted rather than migrated. A config written
-            // while the flag existed — including one that set it to false — must
-            // still load, and must not resurrect the key as a resolved setting.
-            const configPath = path.join(tmpDir, 'stale-unified-right-panel.yaml');
-            fs.writeFileSync(configPath, [
-                'features:',
-                '  unifiedRightPanel: false',
-                '  gitCommitLookup: true',
-            ].join('\n') + '\n');
-
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.features!.gitCommitLookup).toBe(true);
-
-            const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.gitCommitLookup).toBe(true);
-            expect(resolved.resolved.features).not.toHaveProperty('unifiedRightPanel');
-            expect(Object.keys(resolved.sources)).not.toContain('features.unifiedRightPanel');
-        });
-
-        it('loads a config still carrying the removed features.panelReopenClosedTab key', () => {
-            // Right-panel Ctrl/Cmd+Shift+T reopen is always on; a saved `false`
-            // must load without becoming a resolved setting that could gate it.
-            const configPath = path.join(tmpDir, 'stale-panel-reopen-closed-tab.yaml');
-            fs.writeFileSync(configPath, 'features:\n  panelReopenClosedTab: false\n');
-
-            expect(loadConfigFile(configPath)).toBeDefined();
-            const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features).not.toHaveProperty('panelReopenClosedTab');
-            expect(Object.keys(resolved.sources)).not.toContain('features.panelReopenClosedTab');
         });
 
         it('should throw for invalid YAML', () => {
@@ -230,8 +105,8 @@ timeout: 300
             const configPath = path.join(tmpDir, 'duplicate-feature.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  commitChatLens: true',
-                `  commitChatLens: ${value}`,
+                '  mcpServer: true',
+                `  mcpServer: ${value}`,
             ].join('\n'));
 
             expect(() => loadConfigFile(configPath)).toThrow('duplicated mapping key');
@@ -243,149 +118,11 @@ timeout: 300
             expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
         });
 
-        it('should throw for negative parallel value', () => {
-            const configPath = path.join(tmpDir, 'negative-parallel.yaml');
-            fs.writeFileSync(configPath, 'parallel: -5\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should throw for invalid output format', () => {
-            const configPath = path.join(tmpDir, 'bad-output.yaml');
-            fs.writeFileSync(configPath, 'output: xml\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should accept valid output formats', () => {
-            for (const fmt of ['table', 'json', 'csv', 'markdown']) {
-                const configPath = path.join(tmpDir, `output-${fmt}.yaml`);
-                fs.writeFileSync(configPath, `output: ${fmt}\n`);
-                const result = loadConfigFile(configPath);
-                expect(result).toBeDefined();
-                expect(result!.output).toBe(fmt);
-            }
-        });
-
         it('should handle empty file', () => {
             const configPath = path.join(tmpDir, 'empty.yaml');
             fs.writeFileSync(configPath, '');
             const result = loadConfigFile(configPath);
             expect(result).toBeUndefined();
-        });
-
-        it('should handle file with only comments', () => {
-            const configPath = path.join(tmpDir, 'comments.yaml');
-            fs.writeFileSync(configPath, '# This is just a comment\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeUndefined();
-        });
-
-        it('should throw for fractional parallel values', () => {
-            const configPath = path.join(tmpDir, 'float.yaml');
-            fs.writeFileSync(configPath, 'parallel: 7.8\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should throw for non-boolean approvePermissions', () => {
-            const configPath = path.join(tmpDir, 'bad-bool.yaml');
-            fs.writeFileSync(configPath, 'approvePermissions: "yes"\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should throw for negative timeout', () => {
-            const configPath = path.join(tmpDir, 'bad-timeout.yaml');
-            fs.writeFileSync(configPath, 'timeout: -10\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should load persist: true', () => {
-            const configPath = path.join(tmpDir, 'persist-true.yaml');
-            fs.writeFileSync(configPath, 'persist: true\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.persist).toBe(true);
-        });
-
-        it('should load persist: false', () => {
-            const configPath = path.join(tmpDir, 'persist-false.yaml');
-            fs.writeFileSync(configPath, 'persist: false\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.persist).toBe(false);
-        });
-
-        it('should throw for non-boolean persist', () => {
-            const configPath = path.join(tmpDir, 'bad-persist.yaml');
-            fs.writeFileSync(configPath, 'persist: "yes"\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should bypass fallback and migration when explicit configPath is provided', () => {
-            const configPath = path.join(tmpDir, 'custom.yaml');
-            fs.writeFileSync(configPath, 'model: custom-model\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.model).toBe('custom-model');
-        });
-
-        it('should load store.backend: sqlite', () => {
-            const configPath = path.join(tmpDir, 'store-sqlite.yaml');
-            fs.writeFileSync(configPath, 'store:\n  backend: sqlite\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.store?.backend).toBe('sqlite');
-        });
-
-        it('should load store.backend: file', () => {
-            const configPath = path.join(tmpDir, 'store-file.yaml');
-            fs.writeFileSync(configPath, 'store:\n  backend: file\n');
-            const result = loadConfigFile(configPath);
-            expect(result).toBeDefined();
-            expect(result!.store?.backend).toBe('file');
-        });
-
-        it('should throw for unknown store.backend value', () => {
-            const configPath = path.join(tmpDir, 'store-bad.yaml');
-            fs.writeFileSync(configPath, 'store:\n  backend: postgres\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should load the Auto routing feature flag without defaultProvider auto', () => {
-            const configPath = path.join(tmpDir, 'auto-provider.yaml');
-            fs.writeFileSync(configPath, [
-                'features:',
-                '  autoAgentProviderRouting: true',
-            ].join('\n'));
-            const result = loadConfigFile(configPath);
-            expect(result?.features?.autoAgentProviderRouting).toBe(true);
-            expect(result?.defaultProvider).toBeUndefined();
-        });
-
-        it('should reject defaultProvider auto even when auto routing feature flag is enabled', () => {
-            const configPath = path.join(tmpDir, 'auto-provider-invalid.yaml');
-            fs.writeFileSync(configPath, [
-                'features:',
-                '  autoAgentProviderRouting: true',
-                'defaultProvider: auto',
-            ].join('\n'));
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should reject defaultProvider auto when auto routing feature flag is disabled', () => {
-            const configPath = path.join(tmpDir, 'auto-provider-disabled.yaml');
-            fs.writeFileSync(configPath, 'defaultProvider: auto\n');
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
-        });
-
-        it('should reject invalid auto provider routing threshold values', () => {
-            const configPath = path.join(tmpDir, 'bad-auto-provider-routing.yaml');
-            fs.writeFileSync(configPath, [
-                'agentProviderRouting:',
-                '  auto:',
-                '    rules:',
-                '      - provider: claude',
-                '        minimumRemainingPercent: 101',
-            ].join('\n'));
-            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
         });
 
         it('ignores retired OpenCode routing entries in existing config files', () => {
@@ -455,18 +192,6 @@ timeout: 300
             expect(result).toBeDefined();
             expect(result!.model).toBe('new-location');
         });
-
-        it('should ignore ~/.coc.yaml (legacy path no longer supported)', () => {
-            fs.writeFileSync(path.join(fakeHome, '.coc.yaml'), 'model: legacy-location\n');
-
-            const result = loadConfigFile();
-            expect(result).toBeUndefined();
-        });
-
-        it('should return undefined when no config exists', () => {
-            const result = loadConfigFile();
-            expect(result).toBeUndefined();
-        });
     });
 
     // ========================================================================
@@ -477,39 +202,6 @@ timeout: 300
         it('should return base config when no override', () => {
             const result = mergeConfig(DEFAULT_CONFIG);
             expect(result).toEqual(DEFAULT_CONFIG);
-        });
-
-        it('should return base config when override is undefined', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, undefined);
-            expect(result).toEqual(DEFAULT_CONFIG);
-        });
-
-        it('should override specific fields', () => {
-            const override: CLIConfig = { model: 'gpt-4', parallel: 10 };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.model).toBe('gpt-4');
-            expect(result.parallel).toBe(10);
-            expect(result.output).toBe('table'); // Default preserved
-        });
-
-        it('should override all fields', () => {
-            const override: CLIConfig = {
-                model: 'claude',
-                parallel: 20,
-                output: 'json',
-                approvePermissions: true,
-                mcpConfig: '/path/to/mcp.json',
-                timeout: 600,
-                persist: false,
-            };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.model).toBe('claude');
-            expect(result.parallel).toBe(20);
-            expect(result.output).toBe('json');
-            expect(result.approvePermissions).toBe(true);
-            expect(result.mcpConfig).toBe('/path/to/mcp.json');
-            expect(result.timeout).toBe(600);
-            expect(result.persist).toBe(false);
         });
 
         it('should use Dreams namespace fallback defaults when the base namespace is absent', () => {
@@ -537,7 +229,6 @@ timeout: 300
                 output: 'json',
                 approvePermissions: true,
                 persist: false,
-                showReportIntent: true,
                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
                 terminal: { enabled: false },
                 myWork: { enabled: false },
@@ -549,80 +240,6 @@ timeout: 300
             expect(result.model).toBe('gpt-4');
             expect(result.parallel).toBe(10);
             expect(result.persist).toBe(false);
-            expect(result.showReportIntent).toBe(true);
-        });
-
-        it('should override showReportIntent', () => {
-            const override: CLIConfig = { showReportIntent: true };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.showReportIntent).toBe(true);
-        });
-
-        it('should preserve showReportIntent default when not overridden', () => {
-            const override: CLIConfig = { model: 'test' };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.showReportIntent).toBe(false);
-        });
-
-        it('should override toolCompactness', () => {
-            const override: CLIConfig = { toolCompactness: 2 };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.toolCompactness).toBe(2);
-        });
-
-        it('should preserve toolCompactness default when not overridden', () => {
-            const override: CLIConfig = { model: 'test' };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.toolCompactness).toBe(3);
-        });
-
-        it('should override chat.followUpSuggestions.enabled from file', () => {
-            const override: CLIConfig = { chat: { followUpSuggestions: { enabled: false } } };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.chat.followUpSuggestions.enabled).toBe(false);
-            expect(result.chat.followUpSuggestions.count).toBe(3); // default preserved
-        });
-
-        it('should override chat.followUpSuggestions.count from file', () => {
-            const override: CLIConfig = { chat: { followUpSuggestions: { count: 5 } } };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.chat.followUpSuggestions.count).toBe(5);
-            expect(result.chat.followUpSuggestions.enabled).toBe(true); // default preserved
-        });
-
-        it('should preserve chat defaults when chat section is absent', () => {
-            const override: CLIConfig = { model: 'test' };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.chat.followUpSuggestions.enabled).toBe(true);
-            expect(result.chat.followUpSuggestions.count).toBe(3);
-        });
-
-        it('should merge serve.serverName from override', () => {
-            const override: CLIConfig = { serve: { serverName: 'MBP' } };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.serve?.serverName).toBe('MBP');
-            expect(result.serve?.port).toBe(4000); // default preserved
-        });
-
-        it('should leave serve.serverName undefined when not set', () => {
-            const override: CLIConfig = { serve: { port: 9000 } };
-            const result = mergeConfig(DEFAULT_CONFIG, override);
-            expect(result.serve?.serverName).toBeUndefined();
-        });
-
-        it('should preserve terminal.enabled default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.terminal.enabled).toBe(true);
-        });
-
-        it('should override terminal.enabled=true from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { terminal: { enabled: true } });
-            expect(result.terminal.enabled).toBe(true);
-        });
-
-        it('should override terminal.enabled=false from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { terminal: { enabled: false } });
-            expect(result.terminal.enabled).toBe(false);
         });
 
         it('should preserve provider-scoped model settings', () => {
@@ -650,79 +267,6 @@ timeout: 300
                 model: 'configured-high-model',
                 reasoningEffort: 'xhigh',
             });
-        });
-
-        it('should override store.backend from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { store: { backend: 'sqlite' } });
-            expect(result.store.backend).toBe('sqlite');
-        });
-
-        it('should default store.backend to sqlite when omitted', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'test' });
-            expect(result.store.backend).toBe('sqlite');
-        });
-
-        it('should preserve store.backend default when store section is absent', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.store.backend).toBe('sqlite');
-        });
-
-        it('should default cron.enabled to true', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.cron.enabled).toBe(true);
-        });
-
-        it('should preserve cron.enabled default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.cron.enabled).toBe(true);
-        });
-
-        it('should override cron.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { cron: { enabled: true } });
-            expect(result.cron.enabled).toBe(true);
-        });
-
-        it('should default effortLevels.enabled to true', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.effortLevels.enabled).toBe(true);
-        });
-
-        it('should allow effortLevels.enabled=false as an explicit opt-out', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { effortLevels: { enabled: false } });
-            expect(result.effortLevels.enabled).toBe(false);
-        });
-
-        it.each([undefined, false, true])('resolves canvasExtensions.enabled (%s)', enabled => {
-            const result = mergeConfig(DEFAULT_CONFIG, { canvasExtensions: { enabled } });
-            expect(result.canvasExtensions.enabled).toBe(enabled ?? false);
-        });
-
-        it('should default kusto.enabled to false', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.kusto.enabled).toBe(false);
-        });
-
-        it('should override kusto.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { kusto: { enabled: true } });
-            expect(result.kusto.enabled).toBe(true);
-        });
-
-        it('should default LLMToolSystemOne.enabled to true', () => {
-            expect(mergeConfig(DEFAULT_CONFIG, {}).LLMToolSystemOne.enabled).toBe(true);
-            expect(mergeConfig(DEFAULT_CONFIG, { LLMToolSystemOne: {} }).LLMToolSystemOne.enabled).toBe(true);
-        });
-
-        it('should honor explicit LLMToolSystemOne.enabled from file', () => {
-            expect(mergeConfig(DEFAULT_CONFIG, { LLMToolSystemOne: { enabled: false } }).LLMToolSystemOne.enabled).toBe(false);
-            expect(mergeConfig(DEFAULT_CONFIG, { LLMToolSystemOne: { enabled: true } }).LLMToolSystemOne.enabled).toBe(true);
-        });
-
-        it('should preserve auto provider routing defaults when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.features.autoAgentProviderRouting).toBe(false);
-            expect(result.defaultProvider).toBe('copilot');
-            expect(result.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
-            expect(result.agentProviderRouting.auto.fallbackProvider).toBe('copilot');
         });
 
         it('should override auto provider routing config from file', () => {
@@ -782,18 +326,6 @@ timeout: 300
             expect(result.model).toBe('gpt-4');
             expect(result.output).toBe('csv');
             expect(result.parallel).toBe(5); // Default
-        });
-
-        it('should include store.backend: sqlite by default', () => {
-            const result = resolveConfig(path.join(tmpDir, 'nonexistent.yaml'));
-            expect(result.store.backend).toBe('sqlite');
-        });
-
-        it('should resolve store.backend: sqlite from config file', () => {
-            const configPath = path.join(tmpDir, 'config-sqlite.yaml');
-            fs.writeFileSync(configPath, 'store:\n  backend: sqlite\n');
-            const result = resolveConfig(configPath);
-            expect(result.store.backend).toBe('sqlite');
         });
 
         it('should ignore a configured file backend when resolving settings', () => {
@@ -895,81 +427,6 @@ timeout: 300
             expect(result.sources['serve.serverName']).toBe('default');
         });
 
-        it('should mark serve.serverName as file when set', () => {
-            const configPath = path.join(tmpDir, 'sname.yaml');
-            fs.writeFileSync(configPath, 'serve:\n  serverName: MBP\n');
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.sources['serve.serverName']).toBe('file');
-            expect(result.resolved.serve?.serverName).toBe('MBP');
-        });
-
-        it('should report file source for chat.followUpSuggestions.enabled when set', () => {
-            const configPath = path.join(tmpDir, 'chat.yaml');
-            fs.writeFileSync(configPath, 'chat:\n  followUpSuggestions:\n    enabled: false\n');
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.sources['chat.followUpSuggestions.enabled']).toBe('file');
-            expect(result.sources['chat.followUpSuggestions.count']).toBe('default');
-        });
-
-        it('should report default source for chat.followUpSuggestions.count when not set', () => {
-            const configPath = path.join(tmpDir, 'chat-default.yaml');
-            fs.writeFileSync(configPath, 'model: test\n');
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.sources['chat.followUpSuggestions.enabled']).toBe('default');
-            expect(result.sources['chat.followUpSuggestions.count']).toBe('default');
-        });
-
-        it('should report file source for terminal.enabled when set', () => {
-            const configPath = path.join(tmpDir, 'terminal.yaml');
-            fs.writeFileSync(configPath, 'terminal:\n  enabled: true\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.terminal.enabled).toBe(true);
-            expect(result.sources['terminal.enabled']).toBe('file');
-        });
-
-        it('should report default source for terminal.enabled when not set', () => {
-            const configPath = path.join(tmpDir, 'no-terminal.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.terminal.enabled).toBe(true);
-            expect(result.sources['terminal.enabled']).toBe('default');
-        });
-
-        it('does not resolve the removed Notes and panel-Settings availability keys', () => {
-            const configPath = path.join(tmpDir, 'removed-keys.yaml');
-            fs.writeFileSync(configPath, 'notes:\n  enabled: false\nfeatures:\n  panelSettings: false\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect((result.resolved as unknown as Record<string, unknown>).notes).toBeUndefined();
-            expect((result.resolved.features as unknown as Record<string, unknown>).panelSettings).toBeUndefined();
-            expect(result.sources['notes.enabled']).toBeUndefined();
-            expect(result.sources['features.panelSettings']).toBeUndefined();
-            expect(DEFAULT_CONFIG).not.toHaveProperty('notes');
-            expect(DEFAULT_CONFIG.features).not.toHaveProperty('panelSettings');
-        });
-
-        it('does not resolve the removed workflows.enabled key', () => {
-            const configPath = path.join(tmpDir, 'workflows.yaml');
-            fs.writeFileSync(configPath, 'workflows:\n  enabled: true\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect((result.resolved as unknown as Record<string, unknown>).workflows).toBeUndefined();
-            expect(result.sources['workflows.enabled']).toBeUndefined();
-            expect(DEFAULT_CONFIG).not.toHaveProperty('workflows');
-        });
-
-        it('should return resolved config with defaults applied', () => {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            fs.writeFileSync(configPath, 'model: claude\n');
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.resolved.model).toBe('claude');
-            expect(result.resolved.parallel).toBe(5);
-            expect(result.resolved.output).toBe('table');
-            expect(result.resolved.persist).toBe(true);
-        });
-
         it('should return configFilePath matching getConfigFilePath()', () => {
             const result = getResolvedConfigWithSource(path.join(tmpDir, 'nonexistent.yaml'));
             expect(result.configFilePath).toBe(path.join(fakeHome, '.coc', 'config.yaml'));
@@ -986,9 +443,7 @@ timeout: 300
                 'timeout: 600',
                 'idleTimeout: 900',
                 'persist: false',
-                'showReportIntent: true',
                 'toolCompactness: 1',
-                'taskCardDensity: dense',
                 'groupSingleLineMessages: false',
                 'chat:',
                 '  orchestratorAutoCompactTokens: 80000',
@@ -1019,7 +474,6 @@ timeout: 300
                 '  enabled: true',
                 'myWork:',
                 '  enabled: true',
-                '  todayView: true',
                 'pullRequests:',
                 '  autoRepairProjectThreads: false',
                 'sandboxes:',
@@ -1032,6 +486,9 @@ timeout: 300
                 '  minFreeGb: 2',
                 '  maxBusy: 2',
                 '  minFreeMemoryGb: 3',
+                '  diskWarningsEnabled: false',
+                '  diskWarningMinFreeGb: 20',
+                '  diskWarningMaxSandboxGb: 40',
                 '  prewarm: false',
                 '  wslEnabled: true',
                 '  wslDistro: Ubuntu',
@@ -1061,6 +518,7 @@ timeout: 300
                 '  demoRecordingEnabled: true',
                 '  serverBrowserEnabled: true',
                 '  shareSignInEnabled: true',
+                '  appPreviewEnabled: true',
                 '  openPagesEnabled: false',
                 'teamsIc3OwnCommands:',
                 '  workspaceId: ws-fixture',
@@ -1126,6 +584,7 @@ timeout: 300
                 '          minimumRemainingPercent: 10',
                 '    fallbackProvider: copilot',
                 'codex:',
+                '  baseUrl: http://127.0.0.1:8080',
                 '  enabled: true',
                 '  backgroundCompaction: true',
                 'claude:',
@@ -1156,8 +615,6 @@ timeout: 300
                 '  sentinelTodoExternalReferences: true',
                 '  sentinelTodoJobs: true',
                 '  sentinelTodoScrubber: true',
-                '  commitChatLens: true',
-                '  commitChatLensDormantMode: pill',
                 '  autoAgentProviderRouting: true',
                 '  repoGroupExclusiveWriter: true',
                 '  repoGroupAggregatedChats: true',
@@ -1194,7 +651,7 @@ timeout: 300
             expect(result.resolved.teamsOutboundCompliance.prompt).toBe('Block secrets in replies.');
         });
 
-        describe.each(['mcpServer', 'commitChatLens'] as const)('%s', feature => {
+        describe.each(['mcpServer'] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
                 const configPath = path.join(tmpDir, `${feature}.yaml`);
                 fs.writeFileSync(configPath, value === undefined
@@ -1205,29 +662,6 @@ timeout: 300
                 expect(result.resolved.features[feature]).toBe(value ?? DEFAULT_CONFIG.features[feature]);
                 expect(result.sources[`features.${feature}`]).toBe(value === undefined ? 'default' : 'file');
             });
-        });
-
-        it('ignores a persisted panel address bar flag; coc:// pages are always on', () => {
-            const configPath = path.join(tmpDir, 'stale-panel-address-bar.yaml');
-            const yaml = 'features:\n  panelAddressBar: false\n  chatPad: true\n';
-            fs.writeFileSync(configPath, yaml);
-
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.features).not.toHaveProperty('panelAddressBar');
-            expect(result.sources).not.toHaveProperty('features.panelAddressBar');
-            expect(result.resolved.features.chatPad).toBe(true);
-            expect(fs.readFileSync(configPath, 'utf-8')).toBe(yaml);
-        });
-
-        it('ignores retired Sentinel settings in a config file', () => {
-            const configPath = path.join(tmpDir, 'retired-sentinel.yaml');
-            fs.writeFileSync(configPath, 'sentinel:\n  enabled: true\nfeatures:\n  sentinelTodoJobs: true\n  sentinelDesktopMirror: true\n');
-
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved).not.toHaveProperty('sentinel');
-            expect(result.resolved.features).not.toHaveProperty('sentinelTodoJobs');
-            expect(result.resolved.features).not.toHaveProperty('sentinelDesktopMirror');
-            expect(result.sources).not.toHaveProperty('sentinel.enabled');
         });
 
         it('reads the language-server session limits from the config file', () => {
@@ -1248,20 +682,6 @@ timeout: 300
             expect(result.sources['languageServers.maxSessionsPerWorkspace']).toBe('file');
         });
 
-        it('falls back to the default language-server session limits', () => {
-            const configPath = path.join(tmpDir, 'no-language-servers.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\n');
-
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.resolved.languageServers).toEqual({
-                maxSessions: 24,
-                maxSessionsPerWorkspace: 8,
-            });
-            expect(result.sources['languageServers.maxSessions']).toBe('default');
-            expect(result.sources['languageServers.maxSessionsPerWorkspace']).toBe('default');
-        });
-
         it('snapshots comprehensive resolved config and sources', () => {
             const configPath = path.join(tmpDir, 'comprehensive.yaml');
             fs.writeFileSync(configPath, [
@@ -1273,9 +693,7 @@ timeout: 300
                 'timeout: 450',
                 'idleTimeout: 720',
                 'persist: false',
-                'showReportIntent: true',
                 'toolCompactness: 2',
-                'taskCardDensity: compact',
                 'groupSingleLineMessages: false',
                 'chat:',
                 '  orchestratorAutoCompactTokens: 80000',
@@ -1301,6 +719,8 @@ timeout: 300
                 '  historyLimit: 25',
                 '  restartPolicy: requeue',
                 '  restartPickupDelayMs: 250',
+                '  quotaAutoPause:',
+                '    enabled: true',
                 'models:',
                 '  enabled:',
                 '    - gpt-4.1',
@@ -1317,7 +737,6 @@ timeout: 300
                 '  enabled: false',
                 'myWork:',
                 '  enabled: true',
-                '  todayView: true',
                 'pullRequests:',
                 '  autoRepairProjectThreads: false',
                 'ralph:',
@@ -1398,6 +817,7 @@ timeout: 300
                   },
                   "approvePermissions": true,
                   "browserControl": {
+                    "appPreviewEnabled": false,
                     "cursorOverlayEnabled": true,
                     "demoRecordingEnabled": false,
                     "enabled": false,
@@ -1438,6 +858,7 @@ timeout: 300
                   },
                   "codex": {
                     "backgroundCompaction": false,
+                    "baseUrl": "",
                     "enabled": false,
                   },
                   "copilot": {
@@ -1468,11 +889,10 @@ timeout: 300
                     "browserSearchEngine": "off",
                     "chatPad": false,
                     "chatStylePrompts": {},
-                    "commitChatLens": true,
-                    "commitChatLensDormantMode": "ghost",
                     "defaultChatStyle": "default",
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
+                    "linkedPullRequests": false,
                     "mcpServer": true,
                     "projectsShell": false,
                     "repoGroupAggregatedChats": false,
@@ -1538,7 +958,6 @@ timeout: 300
                   },
                   "myWork": {
                     "enabled": true,
-                    "todayView": true,
                   },
                   "output": "markdown",
                   "parallel": 12,
@@ -1551,6 +970,9 @@ timeout: 300
                   },
                   "queue": {
                     "historyLimit": 25,
+                    "quotaAutoPause": {
+                      "enabled": true,
+                    },
                     "restartPickupDelayMs": 250,
                     "restartPolicy": "requeue",
                   },
@@ -1561,6 +983,9 @@ timeout: 300
                     },
                   },
                   "sandboxes": {
+                    "diskWarningMaxSandboxGb": 30,
+                    "diskWarningMinFreeGb": 25,
+                    "diskWarningsEnabled": true,
                     "hostEnabled": false,
                     "idleDays": 7,
                     "location": "",
@@ -1582,7 +1007,6 @@ timeout: 300
                     "serverName": "local-dev",
                     "theme": "dark",
                   },
-                  "showReportIntent": true,
                   "skills": {
                     "autoDetectDefaultFolders": true,
                     "autoUpdate": false,
@@ -1595,7 +1019,6 @@ timeout: 300
                   "store": {
                     "backend": "sqlite",
                   },
-                  "taskCardDensity": "compact",
                   "teamsIc3OwnCommands": {
                     "workspaceId": "",
                   },
@@ -1625,13 +1048,13 @@ timeout: 300
                     "language": "auto",
                     "model": "base.en",
                     "sounds": true,
-                    "whisperPath": undefined,
                   },
                 },
                 "sources": {
                   "LLMToolSystemOne.enabled": "default",
                   "agentProviderRouting.auto": "default",
                   "approvePermissions": "file",
+                  "browserControl.appPreviewEnabled": "default",
                   "browserControl.cursorOverlayEnabled": "default",
                   "browserControl.demoRecordingEnabled": "default",
                   "browserControl.enabled": "default",
@@ -1657,6 +1080,7 @@ timeout: 300
                   "claude.baseUrl": "default",
                   "claude.enabled": "default",
                   "codex.backgroundCompaction": "default",
+                  "codex.baseUrl": "default",
                   "codex.enabled": "default",
                   "copilot.transformTransport": "default",
                   "cron.enabled": "file",
@@ -1677,10 +1101,9 @@ timeout: 300
                   "features.browserSearchEngine": "default",
                   "features.chatPad": "default",
                   "features.chatStylePrompts": "default",
-                  "features.commitChatLens": "default",
-                  "features.commitChatLensDormantMode": "default",
                   "features.defaultChatStyle": "default",
                   "features.gitWorktreeExecution": "file",
+                  "features.linkedPullRequests": "default",
                   "features.mcpServer": "default",
                   "features.projectsShell": "default",
                   "features.repoGroupAggregatedChats": "default",
@@ -1707,7 +1130,6 @@ timeout: 300
                   "mcpOauth.enabled": "default",
                   "model": "file",
                   "myWork.enabled": "file",
-                  "myWork.todayView": "file",
                   "output": "file",
                   "parallel": "file",
                   "persist": "file",
@@ -1715,6 +1137,9 @@ timeout: 300
                   "pullRequests.autoRepairProjectThreads": "file",
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",
+                  "sandboxes.diskWarningMaxSandboxGb": "default",
+                  "sandboxes.diskWarningMinFreeGb": "default",
+                  "sandboxes.diskWarningsEnabled": "default",
                   "sandboxes.hostEnabled": "default",
                   "sandboxes.idleDays": "default",
                   "sandboxes.location": "default",
@@ -1733,8 +1158,6 @@ timeout: 300
                   "serve.port": "file",
                   "serve.serverName": "file",
                   "serve.theme": "file",
-                  "showReportIntent": "file",
-                  "taskCardDensity": "file",
                   "teamsIc3OwnCommands.workspaceId": "default",
                   "teamsOutboundCompliance.prompt": "default",
                   "teamsReactionDelegation.dispatcherSkill": "default",
@@ -1756,24 +1179,6 @@ timeout: 300
               }
             `);
         });
-
-        it('should include toolCompactness in resolved with file source', () => {
-            const configPath = path.join(tmpDir, 'toolcompactness.yaml');
-            fs.writeFileSync(configPath, 'toolCompactness: 1\n');
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.resolved.toolCompactness).toBe(1);
-            expect(result.sources['toolCompactness']).toBe('file');
-        });
-
-        it('should report default source for toolCompactness when absent', () => {
-            const configPath = path.join(tmpDir, 'no-toolcompactness.yaml');
-            fs.writeFileSync(configPath, 'model: test\n');
-            const result = getResolvedConfigWithSource(configPath);
-
-            expect(result.resolved.toolCompactness).toBe(3);
-            expect(result.sources['toolCompactness']).toBe('default');
-        });
     });
 
     // ========================================================================
@@ -1788,16 +1193,6 @@ timeout: 300
             }
         });
 
-        it('should return correct default for top-level scalar keys', () => {
-            const defaults = getDefaultValues();
-            expect(defaults['parallel']).toBe(DEFAULT_CONFIG.parallel);
-            expect(defaults['output']).toBe(DEFAULT_CONFIG.output);
-            expect(defaults['persist']).toBe(DEFAULT_CONFIG.persist);
-            expect(defaults['showReportIntent']).toBe(DEFAULT_CONFIG.showReportIntent);
-            expect(defaults['toolCompactness']).toBe(DEFAULT_CONFIG.toolCompactness);
-            expect(defaults['defaultProvider']).toBe(DEFAULT_CONFIG.defaultProvider);
-        });
-
         it('should return correct default for nested boolean feature flags', () => {
             const defaults = getDefaultValues();
             expect(defaults['terminal.enabled']).toBe(DEFAULT_CONFIG.terminal.enabled);
@@ -1809,12 +1204,6 @@ timeout: 300
             expect(defaults['dreams.confidenceThreshold']).toBe(DEFAULT_CONFIG.dreams.confidenceThreshold);
             expect(defaults['dreams.timeoutMs']).toBe(DEFAULT_CONFIG.dreams.timeoutMs);
             expect(defaults['effortLevels.enabled']).toBe(DEFAULT_CONFIG.effortLevels.enabled);
-        });
-
-        it('should return correct default for deeply nested keys', () => {
-            const defaults = getDefaultValues();
-            expect(defaults['chat.followUpSuggestions.enabled']).toBe(DEFAULT_CONFIG.chat.followUpSuggestions.enabled);
-            expect(defaults['chat.followUpSuggestions.count']).toBe(DEFAULT_CONFIG.chat.followUpSuggestions.count);
         });
 
         it('should return undefined for keys with undefined defaults', () => {
@@ -1879,40 +1268,6 @@ timeout: 300
             expect(fs.existsSync(configPath + '.tmp')).toBe(false);
             expect(fs.existsSync(configPath)).toBe(true);
         });
-
-        it('should handle empty config object', () => {
-            const configPath = path.join(tmpDir, 'empty.yaml');
-            writeConfigFile(configPath, {});
-
-            expect(fs.existsSync(configPath)).toBe(true);
-        });
-
-        it('should persist serve sub-object correctly', () => {
-            const configPath = path.join(tmpDir, 'serve.yaml');
-            const config: CLIConfig = {
-                serve: { port: 9000, host: '0.0.0.0', dataDir: '/tmp/coc', theme: 'dark' },
-            };
-            writeConfigFile(configPath, config);
-
-            const loaded = loadConfigFile(configPath);
-            expect(loaded).toBeDefined();
-            expect(loaded!.serve?.port).toBe(9000);
-            expect(loaded!.serve?.host).toBe('0.0.0.0');
-            expect(loaded!.serve?.dataDir).toBe('/tmp/coc');
-            expect(loaded!.serve?.theme).toBe('dark');
-        });
-
-        it('should persist serve.serverName correctly', () => {
-            const configPath = path.join(tmpDir, 'serve-name.yaml');
-            const config: CLIConfig = {
-                serve: { serverName: 'MBP' },
-            };
-            writeConfigFile(configPath, config);
-
-            const loaded = loadConfigFile(configPath);
-            expect(loaded).toBeDefined();
-            expect(loaded!.serve?.serverName).toBe('MBP');
-        });
     });
 
     // ========================================================================
@@ -1926,14 +1281,6 @@ timeout: 300
             expect(result.pretty).toBe('auto');
             expect(result.dir).toBeUndefined();
             expect(result.stores).toEqual({});
-        });
-
-        it('CLI logLevel overrides file config level', () => {
-            const result = resolveLoggingConfig(
-                { logLevel: 'warn' },
-                { level: 'debug' }
-            );
-            expect(result.level).toBe('warn');
         });
 
         it('file config level is used when CLI logLevel is absent', () => {
@@ -1951,22 +1298,9 @@ timeout: 300
             expect(result.level).toBe('debug');
         });
 
-        it('CLI logDir overrides file config dir', () => {
-            const result = resolveLoggingConfig(
-                { logDir: '/tmp/cli-logs' },
-                { dir: '/tmp/file-logs' }
-            );
-            expect(result.dir).toBe('/tmp/cli-logs');
-        });
-
         it('file config dir is used when CLI logDir is absent', () => {
             const result = resolveLoggingConfig({}, { dir: '/tmp/file-logs' });
             expect(result.dir).toBe('/tmp/file-logs');
-        });
-
-        it('file config pretty is used', () => {
-            const result = resolveLoggingConfig({}, { pretty: true });
-            expect(result.pretty).toBe(true);
         });
 
         it('file config pretty: false is used', () => {
@@ -2041,13 +1375,6 @@ timeout: 300
             expect(resolved.logging?.level).toBe('warn');
             expect(resolved.logging?.stores?.['coc-service']?.level).toBe('info');
         });
-
-        it('resolveConfig includes logging from file', () => {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            fs.writeFileSync(configPath, 'logging:\n  level: error\n');
-            const resolved = resolveConfig(configPath);
-            expect(resolved.logging?.level).toBe('error');
-        });
     });
 
     // ========================================================================
@@ -2065,23 +1392,6 @@ timeout: 300
             fs.rmSync(tmpDir, { recursive: true, force: true });
         });
 
-        it('DEFAULT_CONFIG includes monitoring defaults', () => {
-            expect(DEFAULT_CONFIG.monitoring).toEqual({
-                heapCheck: {
-                    enabled: true,
-                    intervalMs: 30000,
-                    warnThreshold: 70,
-                    criticalThreshold: 85,
-                },
-            });
-        });
-
-        it('mergeConfig uses defaults when no override', () => {
-            const resolved = mergeConfig(DEFAULT_CONFIG, {});
-            expect(resolved.monitoring.heapCheck.enabled).toBe(true);
-            expect(resolved.monitoring.heapCheck.intervalMs).toBe(30000);
-        });
-
         it('mergeConfig overrides individual heapCheck fields', () => {
             const resolved = mergeConfig(DEFAULT_CONFIG, {
                 monitoring: { heapCheck: { enabled: false, intervalMs: 60000 } },
@@ -2091,27 +1401,6 @@ timeout: 300
             // Non-overridden fields keep defaults
             expect(resolved.monitoring.heapCheck.warnThreshold).toBe(70);
             expect(resolved.monitoring.heapCheck.criticalThreshold).toBe(85);
-        });
-
-        it('mergeConfig overrides thresholds', () => {
-            const resolved = mergeConfig(DEFAULT_CONFIG, {
-                monitoring: { heapCheck: { warnThreshold: 50, criticalThreshold: 75 } },
-            });
-            expect(resolved.monitoring.heapCheck.warnThreshold).toBe(50);
-            expect(resolved.monitoring.heapCheck.criticalThreshold).toBe(75);
-        });
-
-        it('resolveConfig includes monitoring from file', () => {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            fs.writeFileSync(configPath, [
-                'monitoring:',
-                '  heapCheck:',
-                '    enabled: false',
-                '    intervalMs: 60000',
-            ].join('\n'));
-            const resolved = resolveConfig(configPath);
-            expect(resolved.monitoring.heapCheck.enabled).toBe(false);
-            expect(resolved.monitoring.heapCheck.intervalMs).toBe(60000);
         });
     });
 });

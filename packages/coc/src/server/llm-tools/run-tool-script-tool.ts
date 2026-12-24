@@ -18,13 +18,15 @@ import {
     MAX_SCRIPT_DEPTH,
     RUN_TOOL_SCRIPT_TOOL_NAME,
     runToolScript,
+    scriptsServedByCocServer,
     toModelPayload,
     type Tool,
     type ToolEvent,
     type ToolInvocation,
 } from '../../agents';
+import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { createMcpScriptTools, MCP_CALL_TOOL_NAME, type McpScriptScope } from './mcp-script-tools';
+import { createMcpScriptTools, type McpScriptScope } from './mcp-script-tools';
 
 export interface RunToolScriptToolDeps {
     /** The scriptable tools of this turn (already filtered and approval-gated). */
@@ -45,42 +47,17 @@ interface RunToolScriptArgs {
     code?: unknown;
 }
 
-export function buildRunToolScriptDescription(toolNames: readonly string[], mcpServerNames: readonly string[] = []): string {
-    const callable = [...toolNames, RUN_TOOL_SCRIPT_TOOL_NAME].map(name => `tools.${name}`).join(', ');
-    const mcpCall = toolNames.includes(MCP_CALL_TOOL_NAME)
-        ? ' and tools.mcp_call({ server, tool, args }) to call one (resolves to its text, parsed as JSON when possible)'
-        : '';
-    const mcp = mcpServerNames.length > 0
-        ? `MCP servers: ${mcpServerNames.join(', ')}; use tools.mcp_list_tools({ server }) to see their tools${mcpCall}. `
-        : '';
-    return 'Run a JavaScript script that calls CoC tools as async functions and returns only what you `return`. '
-        + 'Use it for loops, filtering, or fan-out across many tool calls. '
-        + 'Each call resolves to the tool\'s result, parsed as JSON when possible, otherwise a string. '
-        + `Callable: ${callable}. `
-        + mcp
-        + `Limits: ${MAX_CALLS_PER_SCRIPT} tool calls per script, ${MAX_IN_FLIGHT_PER_SCRIPT} in flight, `
-        + `nested run_tool_script up to depth ${MAX_SCRIPT_DEPTH}. `
-        + 'A tool error throws ToolCallError (fields: toolName, message, code); catch it to continue. '
-        + 'console.log output is returned in `logs`. No require, fetch, fs, process or timers.';
-}
-
 export function createRunToolScriptTool(deps: RunToolScriptToolDeps) {
     const mcpServerNames = deps.mcp?.serverNames() ?? [];
     const mcpTools = mcpServerNames.length > 0 ? createMcpScriptTools(deps.mcp!) : [];
     const gatedMcpTools = deps.gateMcpTools?.(mcpTools) ?? mcpTools;
     const scriptTools = [...deps.tools, ...gatedMcpTools];
     const tool = defineTool<RunToolScriptArgs>(RUN_TOOL_SCRIPT_TOOL_NAME, {
-        description: buildRunToolScriptDescription(scriptTools.map(t => t.name), mcpServerNames),
-        parameters: {
-            type: 'object',
-            properties: {
-                code: {
-                    type: 'string',
-                    description: 'Body of an async JS function. Use `await tools.<name>(args)`. `return` the value you want back.',
-                },
-            },
-            required: ['code'],
-        },
+        ...llmToolDefinition(RUN_TOOL_SCRIPT_TOOL_NAME, {
+            toolNames: scriptTools.map(t => t.name),
+            mcpServers: mcpServerNames,
+            limits: { calls: MAX_CALLS_PER_SCRIPT, inFlight: MAX_IN_FLIGHT_PER_SCRIPT, depth: MAX_SCRIPT_DEPTH },
+        }),
         handler: async (args: RunToolScriptArgs, invocation?: ToolInvocation) => {
             if (typeof args?.code !== 'string' || !args.code.trim()) {
                 return { textResultForLlm: 'run_tool_script needs a non-empty `code` string.', resultType: 'failure' };
@@ -110,5 +87,5 @@ export function createRunToolScriptTool(deps: RunToolScriptToolDeps) {
             }
         },
     });
-    return { tool, mcpTools: gatedMcpTools };
+    return { tool: scriptsServedByCocServer(tool, scriptTools), mcpTools: gatedMcpTools };
 }

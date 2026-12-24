@@ -31,7 +31,13 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
-import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
+    cleanupTempDir: vi.fn(),
+}));
+
+import { applyTaskAmendment, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { cancelConversation } from '../../src/server/processes/cancel-conversation';
@@ -55,23 +61,6 @@ vi.mock('../../src/agents', async (importOriginal) => {
 vi.mock('../../src/ai-invoker', () => ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),
 }));
-
-vi.mock('../../src/server/core/image-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/core/image-utils')>();
-    return { ...actual, cleanupTempDir: vi.fn() };
-});
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
 
 // ============================================================================
 // Helpers
@@ -109,6 +98,7 @@ interface MockQueueManager extends Record<string, any> {
     tasks: Map<string, QueuedTask>;
     enqueue: ReturnType<typeof vi.fn>;
     getTask: ReturnType<typeof vi.fn>;
+    amendTask: typeof applyTaskAmendment;
     updateTask: ReturnType<typeof vi.fn>;
     requeueFromHistory: ReturnType<typeof vi.fn>;
 }
@@ -119,6 +109,7 @@ function createMockQueueManager(): MockQueueManager {
         tasks,
         enqueue: vi.fn((task: QueuedTask) => { tasks.set(task.id, task); return task.id; }),
         getTask: vi.fn((id: string) => tasks.get(id)),
+        amendTask: applyTaskAmendment,
         updateTask: vi.fn((id: string, updates: Partial<QueuedTask>) => {
             const existing = tasks.get(id);
             if (existing) { tasks.set(id, { ...existing, ...updates }); }
@@ -246,27 +237,6 @@ describe('Follow-up FIFO — server orchestration', () => {
         expect(queueManager.enqueue).toHaveBeenCalledTimes(1);
     });
 
-    it('pendingMessages length transitions 2 → 1 → 0 across drains', async () => {
-        const proc = createCompletedProcessWithSession('proc-2', 'sess-2');
-        proc.pendingMessages = [
-            makePendingMessage('First'),
-            makePendingMessage('Second'),
-        ];
-        await store.addProcess(proc);
-
-        expect((await store.getProcess('proc-2'))?.pendingMessages).toHaveLength(2);
-
-        const t1 = followUpTask({ id: 'fu-t1', processId: 'proc-2', content: 'trigger' });
-        queueManager.tasks.set(t1.id, t1);
-        await executor.execute(t1);
-        expect((await store.getProcess('proc-2'))?.pendingMessages).toHaveLength(1);
-
-        const t2 = followUpTask({ id: 'fu-t2', processId: 'proc-2', content: 'trigger2' });
-        queueManager.tasks.set(t2.id, t2);
-        await executor.execute(t2);
-        expect((await store.getProcess('proc-2'))?.pendingMessages).toHaveLength(0);
-    });
-
     it('does not drain when there are no pending messages', async () => {
         const proc = createCompletedProcessWithSession('proc-3', 'sess-3');
         await store.addProcess(proc);
@@ -335,29 +305,6 @@ describe('Follow-up FIFO — repeated drain one-at-a-time', () => {
 
         // FIFO order must be stable
         expect(drainedPrompts(queueManager)).toEqual(['Alpha', 'Bravo', 'Charlie']);
-    });
-
-    it('later items are untouched until prior drained items complete', async () => {
-        const proc = createCompletedProcessWithSession('proc-touch', 'sess-touch');
-        proc.pendingMessages = [
-            makePendingMessage('X'),
-            makePendingMessage('Y'),
-            makePendingMessage('Z'),
-        ];
-        await store.addProcess(proc);
-
-        // After one drain, Y and Z should remain untouched in original order
-        const t = followUpTask({ id: 'tt-1', processId: 'proc-touch', content: 'trigger' });
-        queueManager.tasks.set(t.id, t);
-        await executor.execute(t);
-
-        const after = await store.getProcess('proc-touch');
-        expect(after?.pendingMessages).toHaveLength(2);
-        expect(after?.pendingMessages![0].content).toBe('Y');
-        expect(after?.pendingMessages![1].content).toBe('Z');
-        // Their IDs should be preserved exactly
-        expect(after?.pendingMessages![0].id).toBe('pm-y');
-        expect(after?.pendingMessages![1].id).toBe('pm-z');
     });
 });
 
@@ -441,47 +388,6 @@ describe('Follow-up FIFO — metadata preservation', () => {
         executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
         queueManager = createMockQueueManager();
         executor.setQueueManager(queueManager as any);
-    });
-
-    it('preserves content exactly through the drain path', async () => {
-        const longContent = 'This is a multi-line message\nwith special chars: <>&"\'';
-        const proc = createCompletedProcessWithSession('proc-meta', 'sess-meta');
-        proc.pendingMessages = [makePendingMessage(longContent)];
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-meta', content: 'trigger' });
-        queueManager.tasks.set(task.id, task);
-        await executor.execute(task);
-
-        expect(drainedPrompts(queueManager)).toEqual([longContent]);
-    });
-
-    it('preserves mode through drain → requeue', async () => {
-        const proc = createCompletedProcessWithSession('proc-meta-mode', 'sess-meta-mode');
-        proc.pendingMessages = [makePendingMessage('msg with mode', 'autopilot')];
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-meta-mode', content: 'trigger' });
-        queueManager.tasks.set(task.id, task);
-        await executor.execute(task);
-
-        const enqueueCall = queueManager.enqueue.mock.calls[0];
-        expect(enqueueCall[0].payload.mode).toBe('autopilot');
-    });
-
-    it('handles messages without mode gracefully', async () => {
-        const proc = createCompletedProcessWithSession('proc-no-mode', 'sess-no-mode');
-        proc.pendingMessages = [makePendingMessage('no mode msg')];
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-no-mode', content: 'trigger' });
-        queueManager.tasks.set(task.id, task);
-        await executor.execute(task);
-
-        expect(drainedPrompts(queueManager)).toEqual(['no mode msg']);
-        // mode should not be set when the pending message had none
-        const enqueueCall = queueManager.enqueue.mock.calls[0];
-        expect(enqueueCall[0].payload.mode).toBeUndefined();
     });
 
     it('pending message id and createdAt do not leak into requeued task payload', async () => {

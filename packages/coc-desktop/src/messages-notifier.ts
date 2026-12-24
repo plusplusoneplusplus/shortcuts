@@ -1,5 +1,5 @@
 /**
- * Teams message notifications for CoC Desktop.
+ * Teams and Slack message notifications for CoC Desktop.
  *
  * Main subscribes to the local server's `EventService.Watch` messages target
  * stream and turns its `notify` / `retract` / `cleared` events into OS
@@ -10,7 +10,7 @@
  */
 
 import {
-    EventService, WatchRequestSchema, createCocClient, createCocTransport, type WatchMessagesResponse, type WatchResponse,
+    EventService, WatchRequestSchema, createCocClient, createCocTransport, CHAT_NETWORKS, networkOf, type WatchMessagesResponse, type WatchResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { create } from '@bufbuild/protobuf';
 
@@ -71,7 +71,7 @@ export function startMessagesNotifier(deps: MessagesNotifierDeps): { stop(): voi
                 const n = event.value;
                 close(n.conversationId);
                 if (!deps.isFocused()) {
-                    const title = n.title || n.senderName || 'Teams';
+                    const title = n.title || n.senderName || CHAT_NETWORKS[networkOf(n.conversationId)].name;
                     const body = n.title && n.senderName ? `${n.senderName}: ${n.preview}` : n.preview;
                     const notification = deps.show({ title, body, onClick: () => { close(n.conversationId); deps.openChat(n.conversationId); } });
                     shown.set(n.conversationId, { messageId: n.messageId, notification });

@@ -47,7 +47,8 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 });
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 
@@ -139,20 +140,6 @@ describe('suggest_follow_ups tool injection', () => {
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         expect(call.tools.map((t: any) => t.name)).toEqual(['react', 'update_checklist', 'run_tool_script']);
-    });
-
-    it('injects tool for legacy plan payloads through ChatExecutor', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store, {
-            followUpSuggestions: { enabled: true, count: 3 },
-        }));
-        const task = makeChatTask('plan');
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.tools).toBeDefined();
-        const suggestTool = call.tools.find((t: any) => t.name === 'suggest_follow_ups');
-        expect(suggestTool).toBeDefined();
     });
 
     it('injects tool for AutopilotExecutor when enabled', async () => {
@@ -324,5 +311,3 @@ describe('suggest_follow_ups onToolEvent orchestration', () => {
         expect(result.pendingSuggestions).toBeUndefined();
     });
 });
-
-

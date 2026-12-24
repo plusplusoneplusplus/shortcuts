@@ -17,11 +17,10 @@
  * end in `ready` or `failed`. A `requestId` makes a retried create return the
  * first sandbox. Every Git write to one shared clone runs alone.
  *
- * Release (thread resolved, idle, discarded) never loses work by default:
- * uncommitted changes become a snapshot commit, the folder goes, the branch
- * stays in the cache and the sandbox is `parked` until restored or 30 days
- * pass. Unused clones leave the cache after 30 days. `recover()` cleans up
- * after a restart.
+ * Uncommitted changes become a snapshot commit. Small ignored local files
+ * outside generated folders are kept privately until restore or final removal.
+ * Unused clones leave the cache after 30 days. `recover()` cleans up after a
+ * restart.
  *
  * Prewarming (`prewarm` on): every repo a sandbox used keeps one spare
  * checkout of its default branch, already set up, at `<location>/<id>/<repo>/`
@@ -40,8 +39,9 @@
  *
  * Every decision and the location's own file work (paths, quotas, disk
  * reservations, status, upkeep, spare state, setup outcomes, which ignored
- * files to copy, which worktrees belong to a sandbox) is coc-native's
- * (`rust/core/src/sandbox_manager.rs`). This file keeps the async
+ * files to copy) is coc-native's (`rust/core/src/sandbox_manager.rs`), and so
+ * is what a sandbox's worktrees hold and the snapshot that keeps it
+ * (`rust/core/src/sandboxes/worktrees.rs`). This file keeps the async
  * orchestration around the host's ports: the Git and setup runners, the
  * per-clone and per-sandbox locks, the preparation slots' waiters,
  * background work, tree deletions and renames (Node `fs`, whose error codes
@@ -53,20 +53,22 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
+import { addWorktree, NativeCallError, runSandboxOp, execGitAsync, githubRateLimitFromGitError, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    isPullRequestSettled, nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBaseRefCandidates, sandboxBuildWorktreeBranch,
-    sandboxCacheToDrop, sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCommonDirIsClone, sandboxCopyCandidates,
+    nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBuildWorktreeBranch,
+    sandboxCacheToDrop, sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCopyCandidates,
     sandboxCopyErrorMessage, sandboxDiskShortfall, sandboxFitsDisk, sandboxGitAuthEnv, sandboxHostLimits, sandboxIdle, sandboxIsInside,
     sandboxLifecycleRoute, sandboxListClones, sandboxMaxCopied, sandboxParkedExpired, sandboxParseRepoUrl, sandboxParseRequestId, sandboxPlanRequest, sandboxPrepareRoot,
     sandboxPrewarmPlan, sandboxReadSpare, sandboxRealPath, sandboxRecordTitle, sandboxReleaseAction, sandboxRepoKeyOf, sandboxReusableWarmSetup, sandboxSameRepoUrl,
     sandboxSetupOutcome, sandboxSpareCandidates, sandboxSpareRoot, sandboxStatusSummary, sandboxTrashEntries, sandboxWantsAuthHeader, sandboxWarmStatePath,
-    sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork, sandboxWorktrees, sandboxWriteSpare,
+    sandboxWriteSpare,
 } from '@plusplusoneplusplus/coc-native';
-import type { ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
+import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
+import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedPathOverlaps, savedSandboxLocalPaths, saveSandboxLocalFiles } from './sandbox-local-files';
+import { getServerLogger } from '../logging/server-logger';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -109,8 +111,10 @@ export interface SandboxRecordStore {
 
 /** What the host knows about work inside a sandbox. */
 export interface SandboxActivity {
-    /** Whether something (a chat) is running in the sandbox now. */
+    /** Whether a chat is active. */
     isBusy(sandbox: SandboxInfo): Promise<boolean>;
+    /** Whether additional work prevents automatic cleanup. */
+    isAutoBusy?(sandbox: SandboxInfo): Promise<boolean>;
     /** Latest activity in the sandbox (ms since epoch); `Infinity` while busy, 0 when none. */
     lastActivity(sandbox: SandboxInfo): Promise<number>;
     /** Whether the work in the sandbox is finished (every thread resolved), so it can be parked now. */
@@ -220,12 +224,18 @@ const SETUP_TIMEOUT_MS = 30 * 60 * 1000;
 /** Characters of setup output the default runner keeps while it runs (the record keeps 4000). */
 const SETUP_OUTPUT_CHARS = 4000;
 const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
-const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 /** Folder under the sandbox location where removed sandboxes wait to be deleted. */
 const TRASH_DIR = '.trash';
 const POST_MOVE_ERROR = 'The sandbox folder was moved and its branches kept, but cleanup failed: ';
 
-const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd) ? runWslSetup(command, cwd, env, SETUP_TIMEOUT_MS) : new Promise(resolve => {
+function errorCode(error: unknown): string {
+    if (error !== null && typeof error === 'object' && 'code' in error && (typeof error.code === 'string' || typeof error.code === 'number')) {
+        return String(error.code);
+    }
+    return 'UNKNOWN';
+}
+
+export const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd) ? runWslSetup(command, cwd, env, SETUP_TIMEOUT_MS) : new Promise(resolve => {
     let output = '';
     const keep = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-SETUP_OUTPUT_CHARS * 2); };
     const child = spawn(command, [], { shell: true, cwd, env: env ? { ...process.env, ...env } : process.env, windowsHide: true });
@@ -239,7 +249,7 @@ const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd
     child.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0, output }); });
 });
 
-const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
+export const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
     ? { timeout: opts.timeout ?? 0, env: { GIT_TERMINAL_PROMPT: '0', ...opts.env } }
     : opts?.timeout !== undefined || opts?.env ? { ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(opts.env ? { env: opts.env } : {}) } : undefined);
 
@@ -263,6 +273,9 @@ interface PlannedRepo {
     copy?: SandboxCopySource;
 }
 
+/** What {@link SandboxManager} offers its host, whichever process does the work. */
+export type SandboxEngine = Pick<SandboxManager, keyof SandboxManager>;
+
 export class SandboxManager {
     /** The Git runner every sandbox command goes through. */
     readonly git: SandboxGitRunner;
@@ -281,6 +294,7 @@ export class SandboxManager {
     /** Background preparations, for tests and shutdown. */
     private readonly pending = new Map<string, Promise<void>>();
     private readonly restoring = new Set<string>();
+    private readonly localFileRetry = new Map<string, { until: number; activity: number }>();
     /** Bytes held for checkouts being written now. */
     private reservedBytes = 0;
     /** Preparations running now, and those waiting for a slot. */
@@ -343,6 +357,11 @@ export class SandboxManager {
      * per-repo usage, disk, the warm cache and Git sign-ins. `enabled` is the
      * host's hosting switch.
      */
+    async diskFreeBytes(): Promise<number | undefined> {
+        await this.prepareLocation();
+        return this.freeBytes(this.sandboxesDir);
+    }
+
     async status(enabled: boolean): Promise<SandboxManagerStatus> {
         await this.prepareLocation();
         const location = this.sandboxesDir;
@@ -384,8 +403,9 @@ export class SandboxManager {
     /** The machine's load and how many sandboxes are working on it (preparing, or a chat queued or running). */
     private async hostLoad(records: SandboxInfo[]): Promise<SandboxHostLoad> {
         const machine = (this.options.machine ?? readMachineLoad)();
-        const busy = await Promise.all(records.map(record => record.status === 'preparing'
-            || (record.status === 'ready' && this.options.activity.isBusy(record).catch(() => false))));
+        const busy = await Promise.all(records.map(async record => record.status === 'preparing'
+            || (record.status === 'ready' && (await this.options.activity.isBusy(record).catch(() => false)
+                || await this.options.activity.isAutoBusy?.(record).catch(() => false) === true))));
         const limits = sandboxHostLimits(machine.cpus, this.options.maxBusy?.(), this.options.minAvailableMemBytes?.());
         return {
             ...machine,
@@ -401,7 +421,8 @@ export class SandboxManager {
         const requestId = parseRequestId(request?.requestId);
         if (requestId) {
             const since = Date.parse(this.now()) - REQUEST_ID_WINDOW_MS;
-            const earlier = this.list().find(record => record.requestId === requestId && Date.parse(record.createdAt) >= since);
+            // A removed one too: asking again must not bring its work back in a second sandbox.
+            const earlier = this.options.records.list().find(record => record.requestId === requestId && Date.parse(record.createdAt) >= since);
             if (earlier) {return earlier;}
         }
         const plan = sandboxPlanRequest(request?.repos, request?.available);
@@ -547,21 +568,52 @@ export class SandboxManager {
      * `force`, a writable worktree with uncommitted changes refuses that.
      * Releasing a parked sandbox removes it for good.
      */
-    async release(id: string, options: { force?: boolean; park?: boolean | 'always' } = {}): Promise<SandboxInfo> {
+    async release(id: string, options: { force?: boolean; park?: boolean | 'always'; automatic?: boolean } = {}): Promise<SandboxInfo> {
         return this.withSandboxLock(id, () => this.releaseLocked(id, options));
     }
 
-    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always' }): Promise<SandboxInfo> {
+    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always'; automatic?: boolean }): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
-        if (record.status !== 'parked' && await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
+        const retry = this.localFileRetry.get(id);
+        if (options.automatic && retry && Date.parse(this.now()) < retry.until) {
+            const activity = await this.options.activity.lastActivity(record).catch(() => retry.activity);
+            const resumed = activity > retry.activity || (retry.activity === Number.POSITIVE_INFINITY && Number.isFinite(activity));
+            if (!resumed) {throw new SandboxError(409, 'Sandbox local files will be checked again later');}
+        }
+        if (record.status !== 'parked') {await this.assertNotBusy(record, options.automatic === true);}
+        if (options.automatic && record.status !== 'ready' && record.status !== 'parked' && fs.existsSync(record.rootPath)) {
+            const message = 'Sandbox kept: its checkout is not ready, so local files cannot be safely saved.';
+            this.save({ ...record, error: message });
+            throw new SandboxError(409, message);
+        }
 
         const location = path.dirname(record.rootPath);
         const parkMode = options.park === 'always' ? 'always' : options.park === true ? 'if-work' : 'never';
-        const hasUnsavedWork = record.status === 'ready' && parkMode === 'if-work'
-            ? await this.hasUnsavedWork(record)
+        let hasUnsavedWork = record.status === 'ready' && parkMode === 'if-work'
+            ? await runSandboxOp<boolean>('worktrees.hasUnsavedWork', { record }, this.worktreeHost)
             : false;
+        let savedFiles = false;
+        const worktrees: Array<{ dir: string; snapshot: boolean }> = [];
+        if (record.status === 'ready' && parkMode !== 'never') {
+            for (const repo of record.repos) {
+                for (const tree of await this.worktrees(record, repo)) {worktrees.push({ dir: tree.dir, snapshot: !repo.readOnly });}
+            }
+            try {
+                savedFiles = (await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git)) > 0;
+                hasUnsavedWork ||= savedFiles || hasSandboxLocalFileConflicts(this.options.dataDir, record.id);
+            } catch (error) {
+                getServerLogger().warn({ step: 'save-local-files', code: errorCode(error) }, 'Could not save sandbox local files');
+                if (options.automatic) {
+                    const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
+                    this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
+                }
+                const message = 'Sandbox kept: local files could not be saved or exceed the backup size limit.';
+                this.save({ ...record, error: message });
+                throw new SandboxError(409, message);
+            }
+        }
         const action = sandboxReleaseAction({
             status: record.status,
             parkMode,
@@ -573,27 +625,46 @@ export class SandboxManager {
         let keptBranches: string[] = [];
         if (record.status !== 'parked') {
             const present = record.repos.filter(repo => fs.existsSync(repo.path));
-            for (const repo of present) {
-                if (repo.readOnly) {continue;}
-                const clone = sandboxClonePath(location, repo.url);
-                if (park) {
-                    keptBranches.push(...await this.withCloneLock(clone, () => this.snapshotWorktrees(record, repo)));
-                    keptBranches.push(...(await this.worktreeWork(record, repo)).filter(sandboxWorktreeHoldsWork).flatMap(work => work.branch ? [work.branch] : []));
-                } else {
-                    const hasUncommittedWork = !options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
-                    const repoAction = sandboxReleaseAction({
-                        status: record.status,
-                        parkMode,
-                        hasUnsavedWork,
-                        force: options.force === true,
-                        hasUncommittedWork,
-                    });
-                    if (repoAction === 'refuse-uncommitted-work') {
-                        throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
+            try {
+                for (const repo of present) {
+                    if (repo.readOnly) {continue;}
+                    const clone = sandboxClonePath(location, repo.url);
+                    if (park) {
+                        keptBranches.push(...await this.withCloneLock(clone, () => this.inspect<string[]>('worktrees.snapshot', { record, repo })));
+                        keptBranches.push(...await this.inspect<string[]>('worktrees.heldBranches', { record, repo }));
+                    } else {
+                        const hasUncommittedWork = !options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
+                        const repoAction = sandboxReleaseAction({
+                            status: record.status,
+                            parkMode,
+                            hasUnsavedWork,
+                            force: options.force === true,
+                            hasUncommittedWork,
+                        });
+                        if (repoAction === 'refuse-uncommitted-work') {
+                            throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
+                        }
                     }
                 }
+                if (record.status === 'ready' && parkMode !== 'never') {
+                    try {
+                        await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git, true);
+                    } catch (error) {
+                        getServerLogger().warn({ step: 'verify-local-files', code: errorCode(error) }, 'Could not verify sandbox local files');
+                        if (options.automatic) {
+                            const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
+                            this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
+                        }
+                        const message = 'Sandbox kept: local files changed or could not be saved.';
+                        this.save({ ...record, error: message });
+                        throw new SandboxError(409, message);
+                    }
+                }
+                await this.discardFolder(record, options.automatic === true);
+            } catch (error) {
+                if (savedFiles) {await removeSandboxLocalFiles(this.options.dataDir, record.id);}
+                throw error;
             }
-            await this.discardFolder(record);
             // Once the folder moves, even a failed housekeeping step must not
             // leave a ready record pointing at a checkout that no longer exists.
             const { sizeBytes: _size, error: _error, ...rest } = record;
@@ -602,6 +673,7 @@ export class SandboxManager {
                 keptBranches: [...new Set([...(record.keptBranches ?? []), ...keptBranches])],
             };
             this.save(checkpoint);
+            this.localFileRetry.delete(id);
             try {
                 for (const clone of new Set(record.repos.map(repo => sandboxClonePath(location, repo.url)))) {
                     if (fs.existsSync(clone)) {
@@ -630,6 +702,7 @@ export class SandboxManager {
             if (!fs.existsSync(clone)) {continue;}
             await this.withCloneLock(clone, () => this.git(['branch', '-D', record.branch], clone)).catch(() => undefined);
         }
+        await removeAllSandboxLocalFiles(this.options.dataDir, record.id);
         const removed: SandboxInfo = { ...kept, status: 'removed', updatedAt: this.now() };
         this.save(removed);
         return removed;
@@ -690,11 +763,7 @@ export class SandboxManager {
                 const args = repo.readOnly ? ['worktree', 'add', '--detach', target, ref] : ['worktree', 'add', target, ref];
                 await this.withCloneLock(clone, async () => {
                     if (fs.existsSync(path.join(repo.path, '.git'))) {
-                        const common = (await this.git(['rev-parse', '--git-common-dir'], repo.path)).trim();
-                        const head = (await this.git(repo.readOnly ? ['rev-parse', 'HEAD'] : ['symbolic-ref', '--short', 'HEAD'], repo.path)).trim();
-                        if (!sandboxCommonDirIsClone(repo.path, common, clone) || head !== ref) {
-                            throw new Error('An existing checkout does not match the sandbox repository and branch');
-                        }
+                        await runSandboxOp('worktrees.checkExisting', { path: repo.path, clone, ref, readOnly: repo.readOnly }, this.worktreeHost);
                     } else {
                         await this.git(['worktree', 'prune'], clone);
                         await this.git(args, clone, { timeout: WORKTREE_TIMEOUT });
@@ -703,9 +772,16 @@ export class SandboxManager {
                 await this.initSubmodules(clone, repo.path, parsed[index]);
                 sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
+            let conflicts: boolean;
+            try {
+                conflicts = await restoreSandboxLocalFiles(this.options.dataDir, record);
+            } catch {
+                throw new Error('Could not restore saved local files; the private copy was kept');
+            }
             await this.options.onPrepared?.(record);
+            await removeSandboxLocalFiles(this.options.dataDir, record.id);
             const { parkedAt: _parkedAt, keptBranches: _kept, error, ...rest } = record;
-            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now(), ...(error && !error.startsWith(POST_MOVE_ERROR) ? { error } : {}) };
+            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now(), ...(conflicts ? { error: 'Some saved local files were not restored and remain in private storage.' } : error && !error.startsWith(POST_MOVE_ERROR) ? { error } : {}) };
             this.save(restored);
             return restored;
         } catch (error) {
@@ -770,16 +846,17 @@ export class SandboxManager {
     /**
      * Hourly upkeep. A ready or failed sandbox idle for `idleDays` days, or
      * whose threads are all resolved, is released: parked when it holds work,
-     * removed otherwise. Busy sandboxes are left alone. A sandbox parked for
+     * removed otherwise. Busy sandboxes stay.
+     * A sandbox parked for
      * longer than `parkDays` is removed for good, and shared clones no sandbox
-     * has used for `cacheDays` leave the cache. `include` narrows which
-     * sandboxes are considered. Returns the ids released.
+     * has used for `cacheDays` leave the cache. With `localOnly`, only this
+     * server's own sandboxes are considered. Returns the ids released.
      */
-    async sweepIdle(idleDays: number, include: (sandbox: SandboxInfo) => boolean = () => true): Promise<string[]> {
+    async sweepIdle(idleDays: number, options: { localOnly?: boolean } = {}): Promise<string[]> {
         const now = this.now();
         const released: string[] = [];
         for (const record of this.list()) {
-            if (!include(record)) {continue;}
+            if (options.localOnly && record.local !== true) {continue;}
             if (this.pending.has(record.id) || record.status === 'preparing') {continue;}
             try {
                 if (record.status === 'parked') {
@@ -791,7 +868,7 @@ export class SandboxManager {
                 const activity = await this.options.activity.lastActivity(record).catch(() => 0);
                 const idle = sandboxIdle(record.updatedAt, activity, now, idleDays);
                 if (!idle && !(await this.options.activity.isResolved?.(record).catch(() => false))) {continue;}
-                await this.release(record.id, { force: true, park: true });
+                await this.release(record.id, { force: true, park: true, automatic: true });
                 released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next sweep.
@@ -830,100 +907,41 @@ export class SandboxManager {
         for (const entry of sandboxTrashEntries(location)) {this.deleteTrash(entry.id, entry.path);}
     }
 
-    async isDirty(repo: SandboxRepo): Promise<boolean> {
-        return (await this.git(['status', '--porcelain'], repo.path)).trim().length > 0;
-    }
-
-    /** Whether the worktree has commits on top of its base. */
-    async hasCommits(repo: SandboxRepo): Promise<boolean> {
-        if (!repo.baseSha) {return false;}
-        const count = (await this.git(['rev-list', '--count', `${repo.baseSha}..HEAD`], repo.path)).trim();
-        return Number(count) > 0;
-    }
-
     // ------------------------------------------------------------------
 
-    /** Uncommitted changes in any worktree, or commits no remote branch has (or, in the main checkout, no pull request). Unreadable worktrees count as work. */
-    private async hasUnsavedWork(record: SandboxInfo): Promise<boolean> {
-        for (const repo of record.repos) {
-            if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
-            try {
-                if ((await this.worktreeWork(record, repo, { lookupMerged: false })).some(work => work.uncommitted || work.unpushedCommits > 0)) {return true;}
-                if (!repo.pullRequest && await this.hasCommits(repo)) {return true;}
-            } catch {
-                return true;
-            }
+    /** What the native rules about a sandbox's checkouts ask this manager. */
+    readonly worktreeHost: NativeHost = {
+        git: (args: string[], cwd: string) => this.git(args, cwd),
+        branchMerged: async (repo: SandboxRepo, branch: string) => {
+            const key = `${repo.url}#${branch}`;
+            if (this.mergedBranches.has(key)) {return true;}
+            const merged = await this.options.branchMerged?.(repo, branch) === true;
+            if (merged) {this.mergedBranches.add(key);}
+            return merged;
+        },
+    };
+
+    /** Read a repo's worktrees; a checkout Git cannot vouch for is refused, so closing never deletes it. */
+    private async inspect<T>(op: string, args: { record: SandboxInfo; repo: SandboxRepo; lookupMerged?: boolean }): Promise<T> {
+        try {
+            return await runSandboxOp<T>(op, args, this.worktreeHost);
+        } catch (error) {
+            throw error instanceof NativeCallError ? new SandboxError(409, error.message) : error;
         }
-        return false;
     }
 
     /** This repo's worktrees inside the sandbox, excluding other sandboxes sharing its clone. */
-    async worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
-        return (await this.worktreeSet(record, repo)).entries.map(({ dir, branch }) => ({ dir, ...(branch !== undefined ? { branch } : {}) }));
-    }
-
-    /** {@link worktrees} with each folder's real path, and the real path of the repo's own checkout. */
-    private async worktreeSet(record: SandboxInfo, repo: SandboxRepo): Promise<{ entries: Array<{ dir: string; branch?: string; real: string }>; mine: string }> {
-        const clone = sandboxClonePath(path.dirname(record.rootPath), repo.url);
-        const porcelain = await this.git(['worktree', 'list', '--porcelain'], clone);
-        try {
-            return sandboxWorktrees(porcelain, record.rootPath, repo.path, repo.name);
-        } catch (error) {
-            throw new SandboxError(409, error instanceof Error ? error.message : String(error));
-        }
+    worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
+        return this.inspect('worktrees.list', { record, repo });
     }
 
     /**
      * Every worktree of a writable repo that sits inside the sandbox folder (the
      * main checkout and any a chat added with `git worktree add`), with the work
-     * each holds. The shared clone also lists other sandboxes' worktrees; those
-     * are left out. An unreadable worktree counts as holding uncommitted work.
+     * each holds. An unreadable worktree counts as holding uncommitted work.
      */
-    async worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
-        const { entries: listed, mine } = await this.worktreeSet(record, repo);
-        const clone = sandboxClonePath(path.dirname(record.rootPath), repo.url);
-        const mainRef = await this.defaultBranchRef(clone, repo);
-        const others = listed.map(entry => entry.real);
-        const result: SandboxWorktreeWork[] = [];
-        for (const entry of listed) {
-            const base = { repo: repo.name, path: entry.dir, main: entry.real === mine, ...(entry.branch ? { branch: entry.branch } : {}) };
-            try {
-                const uncommitted = sandboxWorktreeHasUncommittedChanges(
-                    await this.git(['status', '--porcelain'], entry.dir),
-                    entry.real,
-                    others,
-                );
-                const unpushedCommits = Number((await this.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], entry.dir)).trim()) || 0;
-                let unmergedCommits = 0;
-                if (unpushedCommits === 0 && mainRef) {
-                    unmergedCommits = Number((await this.git(['rev-list', '--count', `${mainRef}..HEAD`], entry.dir)).trim()) || 0;
-                    if (unmergedCommits > 0 && entry.branch && !uncommitted && await this.branchHandled(repo, entry.branch, record, options.lookupMerged !== false)) {unmergedCommits = 0;}
-                }
-                result.push({ ...base, uncommitted, unpushedCommits, unmergedCommits });
-            } catch {
-                result.push({ ...base, uncommitted: true, unpushedCommits: 0, unmergedCommits: 0 });
-            }
-        }
-        return result;
-    }
-
-    /** The clone's default branch as a remote-tracking ref, or the repo's base commit. */
-    private async defaultBranchRef(clone: string, repo: SandboxRepo): Promise<string | undefined> {
-        const head = (await this.git(['symbolic-ref', '--short', '-q', 'HEAD'], clone).catch(() => '')).trim();
-        const ref = head ? `refs/remotes/origin/${head}` : undefined;
-        if (ref && (await this.git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], clone).catch(() => '')).trim()) {return ref;}
-        return repo.baseSha;
-    }
-
-    /** Whether a branch's work is finished: its pull request settled (the sandbox's own branch), or merged (found by the host). */
-    private async branchHandled(repo: SandboxRepo, branch: string, record: SandboxInfo, lookup: boolean): Promise<boolean> {
-        if (branch === record.branch) {return repo.pullRequest ? isPullRequestSettled(repo.pullRequest) : false;}
-        if (!lookup || !this.options.branchMerged) {return false;}
-        const key = `${repo.url}#${branch}`;
-        if (this.mergedBranches.has(key)) {return true;}
-        const merged = await this.options.branchMerged(repo, branch).catch(() => false);
-        if (merged) {this.mergedBranches.add(key);}
-        return merged;
+    worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
+        return this.inspect('worktrees.work', { record, repo, ...options });
     }
 
     /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
@@ -946,12 +964,24 @@ export class SandboxManager {
      * never fall back to deleting in place: Windows can allow deletion of the
      * contents while a process's current directory keeps the root locked.
      */
-    private async discardFolder(record: SandboxInfo): Promise<void> {
+    private async assertNotBusy(record: SandboxInfo, automatic: boolean): Promise<void> {
+        if (await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
+        if (automatic && await this.options.activity.isAutoBusy?.(record)) {
+            throw new SandboxError(409, 'A background command or terminal in this sandbox is still open');
+        }
+    }
+
+    private async discardFolder(record: SandboxInfo, automatic: boolean): Promise<void> {
         const trashDir = path.join(path.dirname(record.rootPath), TRASH_DIR);
         const trash = path.join(trashDir, `${record.id}-${Date.now()}`);
         if (!fs.existsSync(record.rootPath)) {return;}
         try {
             await fs.promises.mkdir(trashDir, { recursive: true });
+        } catch (error) {
+            throw new SandboxError(409, `Cannot move sandbox "${record.id}" for cleanup: ${error instanceof Error ? error.message : String(error)}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped.`);
+        }
+        await this.assertNotBusy(record, automatic);
+        try {
             await fs.promises.rename(record.rootPath, trash);
         } catch (error) {
             throw new SandboxError(409, `Cannot move sandbox "${record.id}" for cleanup: ${error instanceof Error ? error.message : String(error)}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped.`);
@@ -984,27 +1014,6 @@ export class SandboxManager {
     /** Resolves once every background folder delete has finished (tests, shutdown). */
     async settleDeletes(): Promise<void> {
         while (this.trashDeletes.size) {await Promise.all([...this.trashDeletes]);}
-    }
-
-    /**
-     * Commit everything in each worktree of the repo (untracked files too) on
-     * its own branch. A detached worktree that holds work gets a branch, so the
-     * commits stay reachable once the folder is gone.
-     */
-    private async snapshotWorktrees(record: SandboxInfo, repo: SandboxRepo): Promise<string[]> {
-        const created: string[] = [];
-        for (const work of await this.worktreeWork(record, repo, { lookupMerged: false })) {
-            if (work.uncommitted) {
-                await this.git(['add', '-A'], work.path);
-                await this.git(['-c', 'user.name=CoC', '-c', 'user.email=coc@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', SNAPSHOT_MESSAGE], work.path);
-            }
-            if (!work.branch && (work.uncommitted || work.unpushedCommits > 0)) {
-                const sha = (await this.git(['rev-parse', '--short', 'HEAD'], work.path)).trim();
-                await this.git(['branch', `${record.branch}-detached-${sha}`, 'HEAD'], work.path);
-                created.push(`${record.branch}-detached-${sha}`);
-            }
-        }
-        return created;
     }
 
     /** Runs `fn` alone among repo additions to one sandbox. */
@@ -1292,6 +1301,8 @@ export class SandboxManager {
             await this.withCloneLock(clone, async () => {
                 await removeTree(target);
                 await this.git(['worktree', 'prune'], clone).catch(() => undefined);
+                // The checkout may have made the branch already; a fresh worktree makes it again.
+                if (branch) {await this.git(['branch', '-D', branch], clone).catch(() => undefined);}
             }).catch(() => undefined);
             return false;
         }
@@ -1354,7 +1365,7 @@ export class SandboxManager {
         if (planned.copy) {
             const copy = planned.copy;
             try {
-                next = { ...next, copied: await timed('copy', repo.name, () => this.copyIgnored(copy, repo.path)) };
+                next = { ...next, copied: await timed('copy', repo.name, () => this.copyIgnored(copy, repo.path, sandbox)) };
             } catch (error) {
                 copyError = sandboxCopyErrorMessage(error instanceof Error ? error.message : String(error));
             }
@@ -1376,12 +1387,15 @@ export class SandboxManager {
     }
 
     /** Copy the ignored entries of `source.from` that match its patterns into `target`, never over existing files. */
-    private async copyIgnored(source: SandboxCopySource, target: string): Promise<string[]> {
+    private async copyIgnored(source: SandboxCopySource, target: string, sandbox: SandboxInfo): Promise<string[]> {
         const listed = await this.git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], source.from);
+        const saved = await savedSandboxLocalPaths(this.options.dataDir, sandbox.id);
         const max = sandboxMaxCopied();
         const copied: string[] = [];
         for (const rel of sandboxCopyCandidates(listed, source.patterns)) {
             const dest = path.join(target, rel);
+            const relative = path.relative(sandbox.rootPath, dest);
+            if (saved.some(file => savedPathOverlaps(relative, file))) {continue;}
             if (fs.existsSync(dest)) {continue;}
             await fs.promises.mkdir(path.dirname(dest), { recursive: true });
             await copyTree(path.join(source.from, rel), dest);
@@ -1409,19 +1423,13 @@ export class SandboxManager {
             if (wslFolder(clone)) {await configureWslClone(clone, this.git);}
             await fs.promises.writeFile(path.join(clone, CLONE_KEY_FILE), `${sandboxRepoKeyOf(parsed)}\n`);
             await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
-        });
+        }).catch(error => { throw githubRateLimitFromGitError(parsed.url, error) ?? error; });
         return clone;
     }
 
     /** Commit for `baseRef` (a remote branch, tag or commit), or the remote's default branch. */
-    private async resolveBase(clone: string, baseRef?: string): Promise<string> {
-        const head = baseRef ? undefined : (await this.git(['symbolic-ref', '--short', 'HEAD'], clone).catch(() => '')).trim();
-        const candidates = sandboxBaseRefCandidates(baseRef, head);
-        for (const candidate of candidates) {
-            const sha = (await this.git(['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`], clone).catch(() => '')).trim();
-            if (sha) {return sha;}
-        }
-        throw new Error(baseRef ? `Base ref "${baseRef}" does not resolve to a commit` : 'The repository has no commits');
+    private resolveBase(clone: string, baseRef?: string): Promise<string> {
+        return runSandboxOp('worktrees.resolveBase', { clone, baseRef }, this.worktreeHost);
     }
 }
 

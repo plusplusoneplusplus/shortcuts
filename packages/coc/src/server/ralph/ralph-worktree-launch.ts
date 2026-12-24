@@ -13,8 +13,7 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { WorktreeExecutionRequest, WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
-import { GitWorktreeService } from '../worktree/worktree-service';
-import { RalphSessionStore } from './ralph-session-store';
+import { GitWorktrees, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 
 export interface CreateRalphLaunchWorktreeInput {
     /** Validated opt-in worktree request (undefined = not requested / opted out). */
@@ -89,22 +88,15 @@ export async function createRalphLaunchWorktree(
         return { ok: false, error: 'Workspace root is not available for worktree execution' };
     }
 
-    const service = new GitWorktreeService({ dataDir, db: input.store.getDatabase() });
     try {
-        const created = await service.createWorktree({
+        const worktree = await new GitWorktrees(input.store.getDatabase(), dataDir).create(sourceRepoRoot, {
             workspaceId,
-            sourceRepoRoot,
             runId: input.sessionId,
             baseRef: input.request.baseRef,
             slug: ralphBranchSlug(input.goalSpec),
             ralphSessionId: input.sessionId,
         });
-        return {
-            ok: true,
-            worktree: created.metadata,
-            warning: created.warning,
-            workingDirectory: created.metadata.path,
-        };
+        return { ok: true, worktree, warning: worktree.sourceDirtyWarning, workingDirectory: worktree.path };
     } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }

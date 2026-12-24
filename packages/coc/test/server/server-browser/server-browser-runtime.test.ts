@@ -1,8 +1,11 @@
+import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserCommand, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
-import { findChromium } from '../../../src/server/server-browser/chromium-executable';
+import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
 import { ServerBrowserRuntime, serverBrowserChatKey } from '../../../src/server/server-browser/server-browser-runtime';
 
@@ -180,6 +183,33 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
         runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
         expect((await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` })).title).toBe('Home');
         await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 10_000 });
+    });
+
+    // On a busy Windows machine Chromium's helpers outlive it like this; the stand-in for that is a shell script.
+    it.skipIf(process.platform === 'win32')('does not wait for helpers that outlive Chromium when it stops or crashes', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-test-'));
+        const executable = path.join(dir, 'chromium');
+        const pid = path.join(dir, 'pid');
+        fs.writeFileSync(executable, `#!/bin/sh\nsleep 20 &\necho $$ > '${pid}'\nexec '${findChromium()}' "$@"\n`, { mode: 0o755 });
+        const start = (idleStopMs?: number) => {
+            browser = new ServerBrowser({ executable: () => executable, args: ['--no-sandbox'], idleStopMs });
+            runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
+        };
+        start(1500);
+        await run({ action: 'open', url: `${base}/` });
+        await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 8000 });
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+
+        await browser.stop();
+        start();
+        const waiting = (await browser.openTab('other')).cdp('Runtime.evaluate', { expression: 'new Promise(() => {})', awaitPromise: true });
+        // Not `Browser.crash`, which takes seconds to end Chromium on some machines.
+        process.kill(Number(fs.readFileSync(pid, 'utf8')), 'SIGKILL');
+        await expect(waiting).rejects.toThrow('Chromium stopped (SIGKILL)');
+        expect(browser.running).toBe(false);
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+        await browser.stop();
+        fs.rmSync(dir, { recursive: true });
     });
 
     it('gives a command that arrives while the browser stops a new one', async () => {

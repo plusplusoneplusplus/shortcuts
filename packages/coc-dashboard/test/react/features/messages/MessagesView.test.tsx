@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
-    ChannelPostSchema, ChannelSchema, ChatMessageSchema, ConversationKind, TeamSchema, GroupAlerts, ConversationSchema, MessageSearchHitSchema, MessagingState, TextRangeSchema,
+    channelConversationId, ChannelPostSchema, ChannelSchema, ChatAttachmentSchema, ChatMessageSchema, ConversationKind, TeamSchema, GroupAlerts, ConversationSchema, MessageSearchHitSchema, MessagingProvider, MessagingState, parseChannelConversationId, TextRangeSchema,
     WatchMessagesResponseSchema,
     type ChatMessage, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { Highlighted, MessagesView, useMessagesUnread } from '../../../../src/react/features/messages/MessagesView';
+import { acceptImages, Highlighted, mentionQuery, MessagesView, useMessagesUnread } from '../../../../src/react/features/messages/MessagesView';
 import {
-    channelRouteId, MessagingStore, parseChannelRouteId, rpcBaseUrl, type MessagingClient,
+    MessagingStore, rpcBaseUrl, type MessagingClient,
 } from '../../../../src/react/features/messages/messagingStore';
 import { parseShellRoute, messagesChatHash } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -21,7 +21,7 @@ const message = (id: string, text: string, fromMe = false, minute = 0): ChatMess
 
 const TEAM = 'team-1';
 const CHANNEL = '19:general@thread.tacv2';
-const CHANNEL_ID = channelRouteId(TEAM, CHANNEL);
+const CHANNEL_ID = channelConversationId(TEAM, CHANNEL);
 const post = (id: string, text: string, minute: number, extra: Partial<ChatMessage> = {}): ChatMessage => create(ChatMessageSchema, {
     id, conversationId: 'channel/x', senderId: 'sam', senderName: 'Sam Lee', text, sentAt: at(minute), ...extra,
 });
@@ -39,7 +39,8 @@ function fakeClient(state = MessagingState.READY, channelsState = MessagingState
             nextPageToken: '',
         })),
         listChatMessages: vi.fn(async () => ({ messages: [message('2', 'see you', false, 5), message('1', 'hi there', true, 1)], nextPageToken: '' })),
-        sendChatMessage: vi.fn(async () => ({ messageId: '3' })),
+        sendChatMessage: vi.fn(async (_req: unknown) => ({ messageId: '3' })),
+        getChatImage: vi.fn(async () => ({ data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), mimeType: 'image/png' })),
         editChatMessage: vi.fn(async () => ({})),
         deleteChatMessage: vi.fn(async () => ({})),
         setReaction: vi.fn(async () => ({})),
@@ -121,7 +122,7 @@ describe('MessagesView', () => {
     it('explains when Teams chats are not set up and hides the badge', async () => {
         const { store } = fakeClient(MessagingState.NOT_CONFIGURED, MessagingState.NOT_CONFIGURED);
         render(<><MessagesView chatId={null} store={store} /><Badge store={store} /></>);
-        await waitFor(() => expect(screen.getByTestId('messages-not-ready')).toHaveTextContent(/not set up/));
+        await waitFor(() => expect(screen.getByTestId('messages-not-ready')).toHaveTextContent(/Set the region/));
         expect(screen.getByTestId('badge')).toHaveTextContent('hidden');
     });
 
@@ -147,7 +148,7 @@ describe('MessagesView', () => {
         const composer = screen.getByTestId('messages-composer');
         fireEvent.change(composer, { target: { value: 'on my way' } });
         fireEvent.keyDown(composer, { key: 'Enter' });
-        await waitFor(() => expect(client.sendChatMessage).toHaveBeenCalledWith({ conversationId: DM, text: 'on my way' }));
+        await waitFor(() => expect(client.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ conversationId: DM, text: 'on my way', images: [] })));
         await waitFor(() => expect((composer as HTMLTextAreaElement).value).toBe(''));
         expect(client.sendTyping).toHaveBeenCalled();
         await waitFor(() => expect(client.watchMessages).toHaveBeenCalled());
@@ -159,6 +160,70 @@ describe('MessagesView', () => {
         expect(screen.getByTestId('badge')).toHaveTextContent('4');
         act(() => emit({ case: 'messageDeleted', value: { $typeName: 'coc.v1.MessageDeleted', conversationId: DM, messageId: '9' } }, 3));
         await waitFor(() => expect(screen.getAllByTestId('messages-message').at(-1)).toHaveTextContent('This message was deleted'));
+    });
+
+    it('mentions people with @, quotes the message replied to and sends pasted and attached images', async () => {
+        const { store, client } = fakeClient();
+        render(<MessagesView chatId={DM} store={store} />);
+        await screen.findAllByTestId('messages-message');
+        const composer = screen.getByTestId('messages-composer') as HTMLTextAreaElement;
+        fireEvent.change(composer, { target: { value: 'thanks @al', selectionStart: 10 } });
+        const option = await screen.findByTestId('messages-mention-option');
+        expect(option).toHaveTextContent('Alex Kim');
+        fireEvent.keyDown(composer, { key: 'Enter' });
+        await waitFor(() => expect(composer.value).toBe('thanks @Alex Kim '));
+        expect(screen.queryByTestId('messages-mention-picker')).toBeNull();
+
+        const quoted = screen.getAllByTestId('messages-message').find(row => row.textContent?.includes('see you'))!;
+        fireEvent.click(quoted.querySelector('[data-testid="messages-reply"]')!);
+        expect(await screen.findByTestId('messages-reply-quote')).toHaveTextContent('Alex Kim');
+
+        const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'chart.png', { type: 'image/png' });
+        fireEvent.paste(composer, { clipboardData: { files: [png] } });
+        const pdf = new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' });
+        fireEvent.change(screen.getByTestId('messages-attach-input'), { target: { files: [pdf] } });
+        expect(await screen.findByTestId('messages-attach-error')).toHaveTextContent('Only images can be sent');
+        expect(screen.getAllByTestId('messages-attachment')).toHaveLength(1);
+
+        fireEvent.click(screen.getByTestId('messages-send'));
+        await waitFor(() => expect(client.sendChatMessage).toHaveBeenCalled());
+        const req = client.sendChatMessage.mock.calls[0][0] as {
+            text: string; mentions: unknown[]; quote: { messageId: string; senderName: string; preview: string }; images: { filename: string; mimeType: string; data: Uint8Array }[];
+        };
+        expect(req.text).toBe('thanks @Alex Kim ');
+        expect(req.mentions).toEqual([{ userId: 'alex', displayName: 'Alex Kim' }]);
+        expect(req.quote).toMatchObject({ messageId: '2', senderName: 'Alex Kim', preview: 'see you' });
+        expect(req.images).toEqual([expect.objectContaining({ filename: 'chart.png', mimeType: 'image/png' })]);
+        await waitFor(() => expect(screen.queryByTestId('messages-replying')).toBeNull());
+        expect(screen.queryByTestId('messages-attachment')).toBeNull();
+    });
+
+    it('shows quotes, inline images and files in received messages', async () => {
+        const createObjectURL = vi.fn(() => 'blob:image-1');
+        Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+        const { store, client } = fakeClient();
+        client.listChatMessages.mockResolvedValueOnce({ messages: [
+            create(ChatMessageSchema, { ...message('5', 'here it is', false, 6), replyToId: '1', attachments: [
+                create(ChatAttachmentSchema, { id: 'ams/eu-api.asm.skype.com/obj', kind: 'image', name: 'chart.png' }),
+                create(ChatAttachmentSchema, { kind: 'file', name: 'Plan.docx', link: 'https://contoso.sharepoint.com/plan' }),
+            ] }),
+            message('1', 'can you send the chart?', true, 1),
+        ], nextPageToken: '' });
+        render(<MessagesView chatId={DM} store={store} />);
+        expect(await screen.findByTestId('messages-quote')).toHaveTextContent('Youcan you send the chart?');
+        expect(await screen.findByTestId('messages-image')).toHaveAttribute('src', 'blob:image-1');
+        expect(client.getChatImage).toHaveBeenCalledWith({ conversationId: DM, attachmentId: 'ams/eu-api.asm.skype.com/obj' });
+        expect(screen.getByTestId('messages-file')).toHaveAttribute('href', 'https://contoso.sharepoint.com/plan');
+    });
+
+    it('finds the @ query at the caret and accepts only images Teams shows', () => {
+        expect(mentionQuery('hi @al', 6)).toEqual({ start: 3, query: 'al' });
+        expect(mentionQuery('mail a@b', 8)).toBeNull();
+        expect(mentionQuery('no at', 5)).toBeNull();
+        const png = (size: number) => new File([new Uint8Array(size)], 'a.png', { type: 'image/png' });
+        expect(acceptImages([png(10)], 0).images).toHaveLength(1);
+        expect(acceptImages([png(10)], 10).error).toMatch(/At most 10/);
+        expect(acceptImages([new File(['x'], 'a.svg', { type: 'image/svg+xml' })], 0).error).toMatch(/not a PNG/);
     });
 
     it('shows a send failure without clearing the composer', async () => {
@@ -217,7 +282,7 @@ describe('MessagesView', () => {
         const box = screen.getByTestId('messages-search');
         fireEvent.change(box, { target: { value: ' there ' } });
         const hit = await screen.findByTestId('messages-search-hit');
-        expect(client.searchMessages).toHaveBeenCalledWith({ query: 'there', limit: 50 });
+        expect(client.searchMessages).toHaveBeenCalledWith({ query: 'there', limit: 50, provider: MessagingProvider.TEAMS });
         expect(hit).toHaveAttribute('href', messagesChatHash(DM));
         expect(hit).toHaveTextContent('Alex Kim');
         expect(hit.querySelector('mark')).toHaveTextContent('there');
@@ -236,8 +301,8 @@ describe('MessagesView', () => {
 
     it('routes channel ids through the messages hash', () => {
         expect(parseShellRoute(messagesChatHash(CHANNEL_ID))).toEqual({ kind: 'messages', chatId: CHANNEL_ID });
-        expect(parseChannelRouteId(CHANNEL_ID)).toEqual({ teamId: TEAM, channelId: CHANNEL });
-        expect(parseChannelRouteId(DM)).toBeNull();
+        expect(parseChannelConversationId(CHANNEL_ID)).toEqual({ teamId: TEAM, channelId: CHANNEL });
+        expect(parseChannelConversationId(DM)).toBeNull();
     });
 
     it('lists teams and channels under the chats and opens a channel with its posts and latest replies', async () => {
@@ -304,7 +369,7 @@ describe('MessagesView', () => {
         const { store } = fakeClient(MessagingState.NOT_CONFIGURED);
         render(<><MessagesView chatId={null} store={store} /><Badge store={store} /></>);
         expect(await screen.findAllByTestId('messages-channel')).toHaveLength(2);
-        expect(screen.getByTestId('messages-list')).toHaveTextContent(/not set up/);
+        expect(screen.getByTestId('messages-list')).toHaveTextContent(/Set the region/);
         expect(screen.getByTestId('badge')).toHaveTextContent('0');
 
         const signedOut = fakeClient(MessagingState.READY, MessagingState.SIGNED_OUT);

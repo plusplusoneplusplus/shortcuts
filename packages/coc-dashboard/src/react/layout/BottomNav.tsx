@@ -1,10 +1,11 @@
 /** BottomNav — mobile top navigation bar (positioned below the TopBar). Renders only on viewports < 768px (mobile). */
 
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import type { DashboardTab } from '../types/dashboard';
 import { NAV_ITEMS } from './navDestinations';
+import { tr } from '../../i18n';
 
 // ── Contextual repo nav items (removed — handled by MobileTabBar in RepoDetail) ──
 
@@ -14,7 +15,6 @@ export function BottomNav() {
     const { state, dispatch } = useApp();
     const { isMobile } = useBreakpoint();
     const { selectedRepoId } = state;
-    const navRef = useRef<HTMLElement>(null);
 
     // Nav is only visible on mobile when no repo is selected (MobileTabBar handles repo-level nav) and off the repos
     // tab, where `MobileScopeBar` takes the row: there the scope, not the admin destinations, is the primary axis.
@@ -25,31 +25,12 @@ export function BottomNav() {
         location.hash = '#' + tab;
     }, [dispatch]);
 
-    useLayoutEffect(() => {
-        if (!isNavVisible) {
-            document.documentElement.style.setProperty('--bottom-nav-height', '0px');
-            return;
-        }
-        const nav = navRef.current;
-        if (!nav) return;
-        const observer = new ResizeObserver(() => {
-            document.documentElement.style.setProperty('--bottom-nav-height', nav.offsetHeight + 'px');
-        });
-        observer.observe(nav);
-        document.documentElement.style.setProperty('--bottom-nav-height', nav.offsetHeight + 'px');
-        return () => {
-            observer.disconnect();
-            document.documentElement.style.setProperty('--bottom-nav-height', '0px');
-        };
-    }, [isNavVisible]);
-
     if (!isNavVisible) return null;
 
     return (
         <nav
-            ref={navRef}
-            className="fixed top-10 left-0 right-0 z-[8000] h-12 flex items-center overflow-x-auto border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
-            aria-label="Mobile navigation"
+            className="shrink-0 h-12 flex items-center overflow-x-auto border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+            aria-label={tr('layout.mobileNavigation')}
             data-testid="bottom-nav"
         >
             {NAV_ITEMS.map(({ tab, label, icon }) => {

@@ -40,7 +40,7 @@ pub mod tasks;
 
 pub use gates::{GateField, PrGateProgress, RepoGate, RepoGateUpdate, RepoGates};
 pub use history::{HistoryAdd, HistoryEntry, QueueHistory};
-pub use order::{ItemKind, QueueOrder};
+pub use order::{ItemKind, QueueMove, QueueOrder};
 pub use tasks::QueueStats;
 
 use crate::queue_scheduler::{
@@ -463,13 +463,14 @@ impl TaskQueueState {
         true
     }
 
-    /// The dependency links for a task joining conversation `process_id`
+    /// The dependency links for the task `task_id` joining conversation `process_id`
     /// (heads are queue indexes), read from the queue and the running set.
     pub fn plan_queued_admission(
         &self,
         process_id: &str,
         has_predecessor_key: bool,
         before_queued: bool,
+        task_id: &str,
     ) -> AdmissionPlan {
         plan_process_admission(
             self.order.entries(),
@@ -477,6 +478,7 @@ impl TaskQueueState {
             process_id,
             has_predecessor_key,
             before_queued,
+            task_id,
         )
     }
 

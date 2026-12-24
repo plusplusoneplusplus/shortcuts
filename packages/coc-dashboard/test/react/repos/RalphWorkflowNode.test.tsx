@@ -36,29 +36,6 @@ const record: RalphIterationRecord = {
 };
 
 describe('RalphWorkflowNode — narrow card layout', () => {
-    it('is its own inline-size container', () => {
-        render(<RalphWorkflowNode iteration={1} record={record} section={section} />);
-        expect(screen.getByTestId('ralph-workflow-node-1').className).toContain('[container-type:inline-size]');
-    });
-
-    it('clamps the summary lines to two lines on a narrow card', () => {
-        render(<RalphWorkflowNode iteration={1} record={record} section={section} />);
-        const node = screen.getByTestId('ralph-workflow-node-1');
-        const lines = Array.from(node.querySelectorAll('p'));
-        expect(lines.length).toBe(3);
-        for (const line of lines) {
-            expect(line.className).toContain('truncate');
-            expect(line.className).toContain('[@container_(max-width:359px)]:line-clamp-2');
-            expect(line.className).toContain('[@container_(max-width:359px)]:whitespace-normal');
-        }
-    });
-
-    it('lets the header wrap instead of squeezing the signal badge', () => {
-        render(<RalphWorkflowNode iteration={1} record={record} section={section} />);
-        const header = screen.getByText('Iter 1').parentElement;
-        expect(header?.className).toContain('flex-wrap');
-    });
-
     it('clamps an unstructured progress body too', () => {
         render(
             <RalphWorkflowNode

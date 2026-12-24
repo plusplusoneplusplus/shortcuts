@@ -1,6 +1,7 @@
 import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
 import type { ConcreteChatProvider } from '../../../utils/providerSelection';
+import { tr } from '../../../../i18n';
 
 const PROVIDER_LABELS: Record<ConcreteChatProvider, string> = {
     copilot: 'Copilot',
@@ -24,12 +25,12 @@ export function ProviderSwitchConfirmDialog({ source, target, onConfirm, onCance
             id="provider-switch-confirm-dialog"
             open={target !== null}
             onClose={onCancel}
-            title={`Switch from ${sourceLabel} to ${targetLabel}?`}
+            title={tr('chat.switchFromSourceLabelToTargetLabel', { sourceLabel, targetLabel })}
             footer={
                 <>
-                    <Button variant="secondary" data-testid="provider-switch-cancel" onClick={onCancel}>Cancel</Button>
+                    <Button variant="secondary" data-testid="provider-switch-cancel" onClick={onCancel}>{tr('common.cancel')}</Button>
                     <Button variant="primary" data-testid="provider-switch-confirm" onClick={onConfirm}>
-                        Switch to {targetLabel}
+                        {tr('chat.switchToTargetLabel', { targetLabel })}
                     </Button>
                 </>
             }
@@ -37,18 +38,16 @@ export function ProviderSwitchConfirmDialog({ source, target, onConfirm, onCance
             <div
                 className="space-y-3"
                 role="alertdialog"
-                aria-label={`Switch from ${sourceLabel} to ${targetLabel}? This transfer is not lossless.`}
+                aria-label={tr('chat.switchFromSourceLabelToTargetLabelThis', { sourceLabel, targetLabel })}
             >
                 <p>
-                    This starts a new {targetLabel} session. CoC will pass a bounded reconstruction of this conversation,
-                    but the transfer is not lossless.
+                    {tr('chat.thisStartsANewTargetLabelSession', { targetLabel })}
                 </p>
                 <p>
-                    Some earlier details, tool results, images, or provider-specific state may be omitted. The new
-                    provider may interpret the remaining context differently.
+                    {tr('chat.someEarlierDetailsToolResultsImages')}
                 </p>
                 <p>
-                    Your visible chat history, workspace files, and git state will not be changed by switching.
+                    {tr('chat.yourVisibleChatHistoryWorkspaceFiles')}
                 </p>
             </div>
         </Dialog>

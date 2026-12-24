@@ -18,6 +18,9 @@ import { ToolCallDetailSections } from './ToolCallDetailSections';
 import { LlmToolApprovalBadge } from './LlmToolApprovalBadge';
 import { ShellOutputDialog } from './ShellOutputDialog';
 import { useChatRenderContext } from '../ChatRenderContext';
+import { useFullToolOutput } from '../ToolOutputLoader';
+import { withoutCutStructuredResult } from '../../../../api/toolOutputLimit';
+import { tr } from '../../../../../i18n';
 
 interface ToolCallData {
     id?: string;
@@ -57,8 +60,8 @@ export function ToolCallView({
     const variant = useToolCallVariant();
     // Only a running call ticks, so its elapsed duration stays live while every settled row re-renders exactly once.
     const now = useRunningClock(toolCall.status === 'running');
-    const model = useMemo(() => buildToolCallRenderModel(toolCall, variant, now), [toolCall, variant, now]);
-    const [expanded, setExpanded] = useState(model.isTaskComplete);
+    const baseModel = useMemo(() => buildToolCallRenderModel(toolCall, variant, now), [toolCall, variant, now]);
+    const [expanded, setExpanded] = useState(baseModel.isTaskComplete);
     const [hoverVisible, setHoverVisible] = useState(false);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     // Owned here (not in the popover/detail body) so the lightbox survives when
@@ -68,11 +71,23 @@ export function ToolCallView({
     const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const { isMobile } = useBreakpoint();
-    const { wsId, chatId, conversationOwnerKey } = useChatRenderContext();
-    const outputIdentity = JSON.stringify([conversationOwnerKey, wsId, chatId, model.id]);
+    const { wsId, chatId, conversationOwnerKey, turnIndex } = useChatRenderContext();
+    const outputIdentity = JSON.stringify([conversationOwnerKey, wsId, chatId, baseModel.id]);
     const [outputView, setOutputView] = useState<{
         identity: string; output?: string; command: string; availableResponseBytes?: number;
     } | null>(null);
+    // A history read cuts long output; opening the call (or its output window) reads it whole.
+    const full = useFullToolOutput(toolCall, turnIndex, expanded || outputView?.identity === outputIdentity);
+    const loadedCall = useMemo(
+        () => full.call.result === toolCall.result && full.call.error === toolCall.error
+            ? (full.mayBeCut ? withoutCutStructuredResult(toolCall) : toolCall)
+            : { ...toolCall, ...full.call },
+        [toolCall, full.call, full.mayBeCut],
+    );
+    const model = useMemo(
+        () => loadedCall === toolCall ? baseModel : buildToolCallRenderModel(loadedCall, variant, now),
+        [loadedCall, toolCall, baseModel, variant, now],
+    );
     const outputReturnFocusRef = useRef<HTMLElement | null>(null);
     const closeOutput = useCallback(() => setOutputView(null), []);
     useEffect(() => { setOutputView(null); }, [outputIdentity]);
@@ -171,13 +186,14 @@ export function ToolCallView({
         />
     ) : null;
     const outputDialog = outputView?.identity === outputIdentity ? (
-        <ShellOutputDialog key={outputIdentity} output={outputView.output} command={outputView.command}
+        <ShellOutputDialog key={outputIdentity} output={loadedCall !== toolCall ? (typeof loadedCall.result === 'string' ? model.resultText : model.error) : outputView.output} command={outputView.command}
+            loading={full.loading} loadFailed={full.failed} onRetry={full.retry}
             availableResponseBytes={outputView.availableResponseBytes} onClose={closeOutput} returnFocusRef={outputReturnFocusRef} />
     ) : null;
     const outputButton = model.isShellLike ? <button type="button"
         className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] underline"
-        aria-label="Show available command output" title="Show available command output"
-        onClick={e => { e.stopPropagation(); showShellOutput(); }}>Output</button> : null;
+        aria-label={tr('chat.showAvailableCommandOutput')} title={tr('chat.showAvailableCommandOutput')}
+        onClick={e => { e.stopPropagation(); showShellOutput(); }}>{tr('chat.output')}</button> : null;
 
     const responseSize = model.responseSize ? (
         <span
@@ -190,8 +206,18 @@ export function ToolCallView({
             aria-label={model.responseSize.explanation}
             data-testid="tool-call-response-size"
         >
-            {model.responseSize.label}
+            {full.mayBeCut ? tr('chat.responseSizeAtLeast', { size: model.responseSize.label }) : model.responseSize.label}
         </span>
+    ) : null;
+    const fullStatus = expanded && (full.loading || full.failed) ? (
+        <div className="text-[11px]" data-testid="tool-call-full-output-status">
+            {full.failed ? (
+                <span role="alert" className="text-[#cf222e] dark:text-[#f14c4c]">
+                    {tr('chat.fullOutputFailed')}{' '}
+                    <button type="button" className="underline" onClick={full.retry}>{tr('chat.fullOutputRetry')}</button>
+                </span>
+            ) : <span role="status" className="text-[#6b7280] dark:text-[#9aa0a6]">{tr('chat.loadingFullOutput')}</span>}
+        </div>
     ) : null;
 
     if (isWhisperRow) {
@@ -241,7 +267,7 @@ export function ToolCallView({
                                 : model.kindPillClass,
                         )}
                         data-testid="tool-call-kind"
-                        title={model.isSemanticShell ? 'Executed through shell; expand for the exact command' : undefined}
+                        title={model.isSemanticShell ? tr('chat.executedThroughShellExpandForThe') : undefined}
                     >
                         {model.kindInfo.label}
                     </span>
@@ -249,8 +275,8 @@ export function ToolCallView({
                         <button
                             type="button"
                             className="text-[#9aa0a6] hover:text-[#1f2328] dark:hover:text-[#cccccc] shrink-0 text-[10px]"
-                            aria-label={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
-                            title={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
+                            aria-label={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
+                            title={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 onToggleSubtools?.();
@@ -287,7 +313,8 @@ export function ToolCallView({
                                     )}
                                 </>
                             ) : (
-                                model.metric.text
+                                // A cut output counts only what was sent: "at least".
+                                <>{full.mayBeCut ? '≥ ' : ''}{model.metric.text}</>
                             )}
                         </span>
                     )}
@@ -302,8 +329,8 @@ export function ToolCallView({
                         <button
                             type="button"
                             className="text-[#9aa0a6] hover:text-[#5b4bdb] dark:hover:text-[#79c0ff] shrink-0 text-[11px]"
-                            aria-label="Preview result"
-                            title="Preview result"
+                            aria-label={tr('chat.previewResult')}
+                            title={tr('chat.previewResult')}
                             data-testid="mobile-preview-btn"
                             onClick={handleMobilePreviewTap}
                         >
@@ -317,6 +344,7 @@ export function ToolCallView({
                 {hasDetails && expanded && (
                     <div className="tool-call-row-body border-t border-[#ececec] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#1e1e1e] px-3 py-1.5 space-y-1.5 text-xs select-text">
                         <ToolCallDetailSections model={model} errorClassName="text-[#cf222e]" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
+                        {fullStatus}
                     </div>
                 )}
                 {children && (
@@ -366,8 +394,8 @@ export function ToolCallView({
                     <button
                         type="button"
                         className="text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
-                        aria-label={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
-                        title={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
+                        aria-label={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
+                        title={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                         onClick={(e) => {
                             e.stopPropagation();
                             onToggleSubtools?.();
@@ -401,8 +429,8 @@ export function ToolCallView({
                         type="button"
                         className={cn('text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] shrink-0',
                             !model.duration && !model.responseSize && 'ml-auto')}
-                        aria-label="Preview result"
-                        title="Preview result"
+                        aria-label={tr('chat.previewResult')}
+                        title={tr('chat.previewResult')}
                         data-testid="mobile-preview-btn"
                         onClick={handleMobilePreviewTap}
                     >
@@ -420,6 +448,7 @@ export function ToolCallView({
                     !expanded && 'hidden'
                 )} hidden={!expanded}>
                     <ToolCallDetailSections model={model} errorClassName="text-[#f14c4c]" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
+                    {fullStatus}
                 </div>
             )}
             {children && (

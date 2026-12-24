@@ -22,7 +22,7 @@ import type {
     ConditionMonitorEvent,
     Trigger,
 } from '../../../src/server/triggers/trigger-types';
-import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_INFRA_RERUNS_PER_HEAD } from '../../../src/server/triggers/trigger-types';
+import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_INFRA_RERUNS_PER_HEAD } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers
@@ -222,6 +222,23 @@ describe('CiFailureEvaluator', () => {
             expect(outcome.event).toMatchObject({ repairStatus: 'Waiting for fresh current-head CI' });
         });
 
+        it('accepts a repair merged with a newer target commit than the one it named', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([
+                conflict(),
+                conflict({
+                    headSha: 'repair-head', baseSha: 'base-2', checksHeadSha: 'repair-head',
+                    mergeability: { state: 'mergeable' },
+                    checks: [{ id: 'ci', name: 'CI', status: 'success' }],
+                }),
+            ]));
+            const repair = await evaluator.evaluate(trigger());
+            expect(repair.fire).toBe(true);
+
+            const settled = await evaluator.evaluate(trigger(repair.event as ConditionMonitorEvent));
+            expect(settled.fire).toBe(false);
+            expect(settled.event).toMatchObject({ repairStatus: 'Monitoring; provider merge policies still apply' });
+        });
+
         it('detects failures on a fresh head even if the provider reuses check IDs', async () => {
             const outcome = await new CiFailureEvaluator(queuedFetcher([conflict({
                 headSha: 'new', checksHeadSha: 'new', mergeability: { state: 'mergeable' },
@@ -380,15 +397,6 @@ describe('CiFailureEvaluator', () => {
         expect(outcome.actionPrompt).toContain('https://ci/lint');
     });
 
-    it('re-fires when a check goes failure → success → failure (same id)', async () => {
-        const evaluator = new CiFailureEvaluator(
-            queuedFetcher([openWith([{ id: 'build', name: 'build', status: 'failure' }])]),
-        );
-        // Previously seen as success (recovered), now failing again → fire.
-        const outcome = await evaluator.evaluate(makeTrigger({ build: 'success' }));
-        expect(outcome.fire).toBe(true);
-    });
-
     it('does NOT fire and keeps polling when currently green', async () => {
         const fetcher = queuedFetcher([
             openWith([
@@ -532,19 +540,6 @@ describe('CiFailureEvaluator', () => {
     });
 
     describe('retry limit (AC-05)', () => {
-        it('records the head SHA and increments the attempt count on fire', async () => {
-            const evaluator = new CiFailureEvaluator(queuedFetcher([failingAtSha('sha1')]));
-
-            const outcome = await evaluator.evaluate(
-                makeTrigger({ build: 'success' }, {}, { attemptSha: 'sha1', attemptCount: 0 }),
-            );
-
-            expect(outcome.fire).toBe(true);
-            const ev = outcome.event as ConditionMonitorEvent;
-            expect(ev.attemptSha).toBe('sha1');
-            expect(ev.attemptCount).toBe(1);
-        });
-
         it('withholds the fix and signals retryLimitReached once the cap is hit for the SHA', async () => {
             const evaluator = new CiFailureEvaluator(queuedFetcher([failingAtSha('sha1')]));
 

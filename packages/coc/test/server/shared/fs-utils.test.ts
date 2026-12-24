@@ -1,12 +1,12 @@
 /**
- * Unit tests for atomicWriteJSON, atomicWriteJsonUnique, getErrorMessage, and resolveCollision.
+ * Unit tests for atomicWriteJSON, atomicWriteJsonUnique, and getErrorMessage.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { atomicWriteJSON, atomicWriteJsonUnique, getErrorMessage, resolveCollision } from '../../../src/server/shared/fs-utils';
+import { atomicWriteJSON, atomicWriteJsonUnique, getErrorMessage } from '../../../src/server/shared/fs-utils';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -113,71 +113,11 @@ describe('getErrorMessage', () => {
         expect(getErrorMessage('something went wrong')).toBe('something went wrong');
     });
 
-    it('returns String(err) for a numeric thrown value', () => {
-        expect(getErrorMessage(42)).toBe('42');
-    });
-
     it('returns fallback for [object Object] stringification', () => {
         expect(getErrorMessage({}, 'fallback msg')).toBe('fallback msg');
     });
 
-    it('returns default fallback when not provided and err stringifies to [object Object]', () => {
-        expect(getErrorMessage({})).toBe('Unknown error');
-    });
-
-    it('handles null', () => {
-        expect(getErrorMessage(null)).toBe('null');
-    });
-
-    it('handles undefined', () => {
-        expect(getErrorMessage(undefined)).toBe('undefined');
-    });
-
     it('respects a custom fallback parameter', () => {
         expect(getErrorMessage(new Error('real error'), 'custom fallback')).toBe('real error');
-    });
-});
-
-// ---------------------------------------------------------------------------
-// resolveCollision
-// ---------------------------------------------------------------------------
-
-describe('resolveCollision', () => {
-    it('returns the original path when no file exists', async () => {
-        const filePath = path.join(tmpDir, 'nonexistent.md');
-        const result = await resolveCollision(filePath);
-        expect(result).toBe(filePath);
-    });
-
-    it('returns a timestamped variant when the path already exists', async () => {
-        const filePath = path.join(tmpDir, 'existing.md');
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(result).not.toBe(filePath);
-        expect(result).toMatch(/existing-\d+\.md$/);
-    });
-
-    it('preserves the directory of the original path', async () => {
-        const filePath = path.join(tmpDir, 'sub', 'file.txt');
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(path.dirname(result)).toBe(path.dirname(filePath));
-    });
-
-    it('preserves extension for files with extensions', async () => {
-        const filePath = path.join(tmpDir, 'doc.md');
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(result.endsWith('.md')).toBe(true);
-    });
-
-    it('appends timestamp before extension for files with no extension', async () => {
-        const filePath = path.join(tmpDir, 'noext');
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(result).not.toBe(filePath);
-        expect(path.extname(result)).toBe('');
-        expect(result).toMatch(/noext-\d+$/);
     });
 });

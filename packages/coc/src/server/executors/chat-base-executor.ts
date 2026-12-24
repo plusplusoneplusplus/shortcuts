@@ -14,7 +14,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, rememberClaudeContextWindow, turnEnvironmentVariables } from '../processes/auto-compact';
 import type {
     AgentMode,
     Attachment,
@@ -27,18 +27,18 @@ import type {
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type {
     AIProcess,
+    PendingAskUserQuestion,
     ProcessOutputEvent,
     ProcessStore,
     QueuedTask,
     TimelineItem,
+    TurnSource,
 } from '@plusplusoneplusplus/forge';
 import type { DangerousCommandGuardOptions, Tool } from '../../agents';
 import { buildDangerousCommandGuardWiring } from './dangerous-command-guard-wiring';
 import { recordDangerousCommandDecision } from './dangerous-command-audit';
 import {
     approveAllPermissions,
-    findClaudeCatalogModel,
-    modelMetadataStore,
     resolveModelForProvider,
 } from '../../agents';
 import {
@@ -51,92 +51,55 @@ import {
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { rewriteLargePrompt, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
+import { buildRalphGrillSuffix, rewriteLargePrompt } from '@plusplusoneplusplus/coc-native';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
-import {
-    assertNoAskUserConflict,
-    prependSelectedSkillsDirective,
-    resolveSelectedSkillReferences,
-} from './prompt-builder';
+import { assertNoAskUserConflict } from '@plusplusoneplusplus/coc-native';
+import { prependSelectedSkillsDirective, resolveSelectedSkillReferences } from '@plusplusoneplusplus/coc-native';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { ChatExecutorRuntime } from './executor-runtime-contracts';
 import { createFixedQueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
-import { buildChatTurnContext } from './chat-turn-context-builder';
-import { isMessagingJobOrigin } from '../messaging/job-notices';
+import { buildChatTurnContext, type ChatTurnContext } from './chat-turn-context-builder';
+import type { InteractiveAskUserHandles } from './process-session-registry';
+import { readAutomationTurnSource } from '../processes/automation-turn-source';
+import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
-import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
+import type { AskUserEmitControl, AskUserSSEPayload, AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import { noteAskUserAnswers } from '../llm-tools/ask-user-answers';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
-import { buildChatTurnSystemMessage } from './chat-turn-system-message';
-import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
+import { buildChatModeDirective, buildChatTurnSystemMessage, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
+import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
-import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
-import { chatImageIdsBlock } from '../processes/chat-image-ids';
+import { ProviderModels } from './provider-models';
+import { assertIncomingImageFiles, assertChatImageTransport, cleanupChatAttachmentTempDir } from './chat-image-policy';
+import { assertCopilotImageModel, createToolCallLedger, getChatImageAttachments } from '@plusplusoneplusplus/coc-native';
+import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
 import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
-import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '../workspaces/remote-repo-refs';
-import type { RepoGroupChatContext } from '../workspaces/repo-group-chat-context';
-import { createToolCallLedger } from './tool-call-ledger';
+import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '@plusplusoneplusplus/coc-native';
+import type { RepoGroupChatContext } from '@plusplusoneplusplus/coc-native';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
-import { resolveReplyText } from './reply-text';
+import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
+import type { ServerTurns } from './server-turns';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
-
-// ============================================================================
-// Ralph grilling-phase system message suffix
-// ============================================================================
-
-/** Default user-message suffix prepended when `payload.context.ralph.phase === 'grilling'`. */
-export const RALPH_GRILL_SUFFIX = `\
-Load and follow the \`ultra-ralph\` skill, \`grill\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.
-
-Machine contract (parser-required): After gathering answers and before ending, emit exactly one plain-text goal spec block starting with \`## Goal\`.`;
-
-/**
- * Build the Ralph grilling-phase directive that is prepended to the user
- * message (never the system message) on every grilling turn.
- *
- * When an {@link AutoFolderContext} is supplied (resolved to the repo's
- * `notes/Plans` root for ask mode), an explicit goal-file save-location
- * directive is appended so the model persists the final spec as a
- * `*.goal.md` file under `~/.coc/.../notes/Plans/`. This keeps the goal file
- * out of the repository working tree and lets the Notes UI open and
- * manually edit it. The directive lives here in CoC so the generic `grill-me`
- * skill stays host-agnostic.
- */
-export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext): string {
-    const baseSuffix = RALPH_GRILL_SUFFIX;
-
-    if (!autoFolderContext) return baseSuffix;
-
-    const root = toForwardSlashes(autoFolderContext.tasksRoot);
-    const filtered = autoFolderContext.existingFolders.filter(
-        f => f !== 'archive' && !f.startsWith('archive/'),
-    );
-    const folderList = filtered.length > 0 ? filtered.join(', ') : '(none yet)';
-    const fileBlock = `\
-Goal file: persist the final goal spec as a file at \`${root}/<chosen-folder>/<descriptive-name>.goal.md\` so it appears in the Notes tab and can be opened and edited manually. Pick the most relevant existing folder or create a new kebab-case one (≤3 words). Existing folders: ${folderList}. Do not write the goal file into the repository working tree.`;
-
-    return `${baseSuffix}\n\n${fileBlock}`;
-}
 
 // ============================================================================
 // Types
@@ -230,12 +193,62 @@ export interface ChatModeAIOptions {
     /** Clean up resources (e.g. script MCP clients) after execution. */
     dispose?: () => void;
     /**
-     * Dangerous-command guard wiring for this turn. Set only by the ask-mode
-     * path — autopilot and Ralph are explicitly user-authorized and are not
-     * gated. Omitted (or `{ enabled: false }`) leaves the turn exactly as it
-     * was before the guard existed.
+     * Dangerous-command guard wiring for this turn. Set by the ask-mode path,
+     * which can ask the user. Autopilot and Ralph are explicitly
+     * user-authorized and are not gated. Any other turn that leaves it out
+     * refuses a dangerous command while the guard is on.
      */
     dangerousCommandGuard?: DangerousCommandGuardOptions;
+}
+
+/** What a turn's tools are built from (`buildTurnTools`). */
+export interface TurnToolsInput {
+    workspaceId: string | undefined;
+    workingDirectory: string | undefined;
+    /** The message; a `/browser` command in it turns browser mode on. */
+    query: string;
+    provider: ChatProvider;
+    signal?: AbortSignal;
+    /** The turn may change files, so it may open pull requests too. */
+    writes: boolean;
+    /** The messaging app's request this turn answers. */
+    relayRequestId?: string;
+    sessionCarriesHistory?: boolean;
+    browserInputAllowed?: boolean;
+    browserActivation?: boolean;
+    askUser: Parameters<ChatBaseExecutor['buildAskUserWiring']>[1];
+    /** `coc-server` writes the turn's timeline: its tools note there what they did. */
+    timelineElsewhere?: boolean;
+}
+
+/** A turn `coc-server` asks the tools of. */
+export interface TurnToolsRequest {
+    chatId: string;
+    taskId: string;
+    /** The chat's first message. */
+    first: boolean;
+    payload: ChatPayload;
+    provider: ChatProvider;
+    mode: ChatMode;
+    workingDirectory: string | undefined;
+    sessionCarriesHistory: boolean;
+}
+
+export interface OpenTurnTools {
+    context: Pick<ChatTurnContext, 'tools' | 'parts' | 'dispose'>;
+    /** Asks the user on a card of the chat; a card the turn's end takes away is a `deny`. */
+    askApproval: NonNullable<InteractiveAskUserHandles['askApproval']>;
+    close: () => Promise<void>;
+}
+
+export type OwnToolsTurn = Pick<TurnToolsInput, 'query' | 'provider' | 'signal' | 'timelineElsewhere'>;
+
+/** The tools of a first message whose kind of chat does not get the standard ones. */
+export interface OwnTools {
+    tools: Tool<unknown>[];
+    toolGuidance: string;
+    parts?: ChatTurnContext['parts'];
+    dispose?: () => void;
 }
 
 // ============================================================================
@@ -310,19 +323,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected readonly runtime: ChatExecutorRuntime;
     /** Active AI provider — used to guard against provider mismatches on follow-up resume. */
     protected readonly provider: 'copilot' | 'codex' | 'claude' | 'freehand';
-    /**
-     * Per-provider model-metadata cache for reasoning-effort resolution. The
-     * shared `modelMetadataStore` is warmed from the default provider only, so
-     * non-default providers (Codex/Claude) resolve from their own `listModels()`
-     * result, cached here to avoid re-spawning a CLI on every turn.
-     */
-    private readonly providerReasoningModelCache = new Map<ChatProvider, ModelInfo[]>();
+    private readonly providerModels: ProviderModels;
 
     constructor(store: ProcessStore, options: ChatModeExecutorOptions, dataDir?: string) {
         super(store, dataDir);
         this.approvePermissions = options.approvePermissions !== false;
         this.defaultWorkingDirectory = options.workingDirectory;
         this.aiService = options.aiService;
+        this.providerModels = new ProviderModels(options.aiService);
         // A caller that supplies no port keeps exactly the values it passed.
         // `askUser` stays opt-in here (rather than following DEFAULT_CONFIG)
         // because a caller with no config service has not enabled the feature.
@@ -349,9 +357,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * and so the bridge aborts against `provider` — the provider this turn is
      * really being sent to, which during a cross-provider switch is not yet the
      * provider persisted on the process. Always returns a controller so the
-     * signal can be passed to the SDK unconditionally.
+     * signal can be passed to the SDK unconditionally. `server` runs the turn
+     * when it is coc-server's.
      */
-    protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
+    protected registerTurnAbortController(processId: string, provider: ChatProvider, server?: ServerTurns): AbortController {
         const controller = new AbortController();
         // A new turn is new work: drop any status line (intent, todo step,
         // tool activity, "reply finished, still running") an earlier turn or
@@ -360,6 +369,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
+            ...(server ? { server } : {}),
             steer: (steeringId, dispatch) => controller.signal.aborted
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
@@ -539,22 +549,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         provider?: ChatProvider,
         service?: ISDKService,
     ): Promise<ModelInfo | undefined> {
-        if (provider && provider !== 'copilot') {
-            return service ? this.getProviderReasoningModel(provider, service, modelId) : undefined;
-        }
-
-        if (modelId) {
-            let model = modelMetadataStore.getModel(modelId);
-            if (!model && !modelMetadataStore.isInitialized()) {
-                await modelMetadataStore.initialize(this.aiService as unknown as { listModels(): Promise<ModelInfo[]> });
-                model = modelMetadataStore.getModel(modelId);
-            }
-            if (model) {
-                return model;
-            }
-        }
-
-        return undefined;
+        return this.providerModels.forTurn(provider ?? 'copilot', service, modelId);
     }
 
     protected async assertChatImageModel(
@@ -566,36 +561,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         if (provider !== 'copilot' || !getChatImageAttachments(attachments).length) return;
         // Use this provider's service, never the shared default-provider cache:
         // its catalog may belong to a different provider with the same model ID.
-        const model = modelId ? await this.getProviderReasoningModel(provider, service, modelId) : undefined;
+        const model = modelId ? await this.providerModels.inCatalog(provider, service, modelId) : undefined;
         assertCopilotImageModel(modelId, model);
-    }
-
-    private async getProviderReasoningModel(
-        provider: ChatProvider,
-        service: ISDKService,
-        modelId: string | undefined,
-    ): Promise<ModelInfo | undefined> {
-        let models = this.providerReasoningModelCache.get(provider);
-        if (!models) {
-            if (typeof service.listModels !== 'function') {
-                return undefined;
-            }
-            try {
-                models = await service.listModels() as unknown as ModelInfo[];
-                this.providerReasoningModelCache.set(provider, models);
-            } catch {
-                // Leave the cache unset so a later turn can retry discovery.
-                return undefined;
-            }
-        }
-        // Claude catalogs use CLI alias ids ('default'/'opus'/'haiku') while
-        // configs and effort tiers may carry family aliases ('sonnet') or
-        // legacy dashed/dotted ids — bridge those shapes. Other providers
-        // match by exact id only.
-        if (provider === 'claude') {
-            return findClaudeCatalogModel(models, modelId);
-        }
-        return modelId ? models.find(m => m.id === modelId) : undefined;
     }
 
     // ========================================================================
@@ -644,7 +611,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     /**
      * Apply the prompt decorations both chat turn paths share: the
      * selected-skills directive, the repo-group member listing, and the
-     * remote repo references (`#repo@server`, see `remote-repo-refs.ts`).
+     * remote repo references (`#repo@server`, see coc-native `remote-repo-refs.ts`).
      *
      * The skills directive always rides the prompt (it names the skills the
      * user picked for *this* message). The repo-group listing is conditional,
@@ -865,19 +832,51 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             questionRelayRequestId?: () => string | undefined;
         },
     ): { enabled: boolean; deps: AskUserToolDeps } {
+        /** Where a card also goes, when a messaging app started the turn or the job. */
+        const relayOf = (process: AIProcess | undefined, questions: AskUserSSEPayload[]) => {
+            const origin = isMessagingJobOrigin(process?.metadata?.messagingOrigin)
+                ? process.metadata.messagingOrigin : undefined;
+            const requestId = opts.questionRelayRequestId?.() ?? (origin ? questions[0]?.batchId : undefined);
+            return { origin, requestId, relay: this.runtime.getAskUserQuestionRelay?.() };
+        };
+        /** Show stored questions on the pages and in the messaging app. */
+        const showCard = async (shown: AskUserSSEPayload[], { origin, requestId, relay }: ReturnType<typeof relayOf>, control?: AskUserEmitControl) => {
+            for (const askUser of shown) {
+                this.store.emitProcessEvent(processId, { type: 'ask-user', askUser });
+            }
+            // Approvals and secrets are answered in the dashboard only.
+            const questions = shown.filter(question => !question.approval && question.type !== 'sensitive-input');
+            if (requestId && questions.length > 0) {
+                await relay?.relay({ processId, requestId, origin, questions, control });
+            }
+        };
+        /** Show what is left open once questions were closed. */
+        const showRemaining = (remaining: PendingAskUserQuestion[] | undefined) => {
+            if (!remaining) {
+                this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
+                return;
+            }
+            const next = remaining[0].batchId;
+            for (const question of remaining.filter(q => q.batchId === next)) {
+                this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
+            }
+        };
         return {
             enabled: this.askUser.enabled,
             deps: {
+                served: {
+                    processId,
+                    posted: async questions => showCard(questions, relayOf(await getProcessInfo(this.store, processId), questions)),
+                    closed: showRemaining,
+                },
                 emitQuestions: async (questionPayloads, control) => {
                     let questionsToEmit = questionPayloads;
                     const process = await getProcessInfo(this.store, processId);
-                    const origin = isMessagingJobOrigin(process?.metadata?.messagingOrigin)
-                        ? process.metadata.messagingOrigin : undefined;
-                    const requestId = opts.questionRelayRequestId?.() ?? (origin ? questionsToEmit[0]?.batchId : undefined);
-                    const relay = this.runtime.getAskUserQuestionRelay?.();
+                    const target = relayOf(process, questionsToEmit);
+                    const { origin, requestId, relay } = target;
                     // A connector-started turn has nobody at the desktop
                     // dashboard, the only place a secret can be pasted.
-                    if (control && requestId && relay?.owns?.({ processId, requestId, origin })) {
+                    if (control && requestId && await relay?.owns?.({ processId, requestId, origin })) {
                         for (const question of questionsToEmit) {
                             if (question.type === 'sensitive-input') control.resolveUnavailable(question.questionId);
                         }
@@ -890,18 +889,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const persisted = control ? questionsToEmit : questionsToEmit.map(question => ({ ...question, detached: true }));
                     const earlier = (process?.pendingAskUser ?? []).filter(question => question.detached);
                     await this.store.updateProcess(processId, { pendingAskUser: [...earlier, ...persisted] });
-                    for (const questionPayload of questionsToEmit) {
-                        this.store.emitProcessEvent(processId, {
-                            type: 'ask-user',
-                            askUser: questionPayload,
-                        });
-                    }
-                    // Approvals and secrets are answered in the dashboard only.
-                    const questions = questionsToEmit.filter(question =>
-                        !question.approval && question.type !== 'sensitive-input');
-                    if (requestId && questions.length > 0) {
-                        relay?.relay({ processId, requestId, origin, questions, control });
-                    }
+                    await showCard(questionsToEmit, target, control);
                 },
                 closeQuestions: async (requests) => {
                     const process = await getProcessInfo(this.store, processId);
@@ -914,15 +902,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const batchOf = new Map((process?.pendingAskUser ?? []).map(q => [q.questionId, q.batchId]));
                     await noteAskUserAnswers(this.store, processId, result.closed.flatMap(item => item.answer
                         ? [{ questionId: item.questionId, batchId: batchOf.get(item.questionId), answer: item.answer, inChat: true }]
-                        : [])).catch(() => { /* the close itself went through */ });
-                    if (!remaining) {
-                        this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
-                    } else {
-                        const next = remaining[0].batchId;
-                        for (const question of remaining.filter(q => q.batchId === next)) {
-                            this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
-                        }
-                    }
+                        : []), process?.pendingAskUser).catch(() => { /* the close itself went through */ });
+                    showRemaining(remaining);
                     return result;
                 },
                 computeTurnIndex: opts.computeTurnIndex,
@@ -1006,7 +987,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * conversation's cache is lost.
      *
      * The message carries no mode input by design — see
-     * `chat-turn-system-message.ts`.
+     * `buildChatTurnSystemMessage` (coc-native `executor-prompts.ts`).
      */
     protected async buildFirstTurnSystemMessage(input: {
         task: QueuedTask;
@@ -1027,6 +1008,194 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             decisionToolsAvailable: input.decisionToolsAvailable,
             notePath: payload.context?.noteChat?.notePath,
         });
+    }
+
+    /**
+     * Build the tools of a chat turn, and register its question handles so
+     * answers and approvals find it. The one place both chat turn paths, and
+     * the turns `coc-server` runs ({@link openTurnTools}), wire them.
+     */
+    protected async buildTurnTools(processId: string, input: TurnToolsInput): Promise<ChatTurnContext> {
+        const { workspaceId, workingDirectory, signal } = input;
+        const cronDeps = this.buildCronToolDeps(processId);
+        const ctx = await buildChatTurnContext({
+            sessionCarriesHistory: input.sessionCarriesHistory,
+            dataDir: this.dataDir,
+            store: this.store,
+            workspaceId,
+            processId,
+            query: input.query,
+            followUpSuggestions: this.followUpSuggestions,
+            enqueueChat: this.runtime.getEnqueueChat?.(),
+            launchRalph: this.runtime.getLaunchRalph?.(),
+            sendMessage: this.runtime.getSendMessage?.(),
+            sendToConversationRuntime: this.sendToConversationRuntimeFor(processId, input.relayRequestId, workspaceId),
+            scheduleWakeup: cronDeps.scheduleWakeup,
+            cronTools: cronDeps.cronTools,
+            systemOne: this.buildSystemOneDeps(processId, workspaceId, workingDirectory),
+            kustoRuntime: this.runtime.getKustoRuntime?.(),
+            canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
+            ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
+            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
+            browserInputAllowed: input.browserInputAllowed,
+            browserState: this.runtime.getBrowserToolState?.(),
+            browserSignal: signal,
+            browserActivation: input.browserActivation,
+            // Write-capable modes only: ask mode is read-only and never opens PRs.
+            appPreview: input.writes,
+            createPullRequest: input.writes ? this.buildCreatePullRequestDeps(processId, workspaceId, workingDirectory) : undefined,
+            includeToolScripting: input.provider !== 'codex',
+            ...this.timelineNotes(processId, input.timelineElsewhere),
+            workingDirectory,
+            // Registered in every mode, so the tool block stays the same and a
+            // mid-chat mode switch keeps the conversation's prefix cache.
+            askUser: this.buildAskUserWiring(processId, input.askUser),
+        });
+        this.setAskUserHandles(processId, {
+            askApproval: ctx.askUser!.askApproval,
+            answerQuestion: ctx.askUser!.answerQuestion,
+            skipQuestion: ctx.askUser!.skipQuestion,
+            answerQuestions: ctx.askUser!.answerQuestions,
+            cancelAll: ctx.askUser!.cancelAll,
+            hasPending: ctx.askUser!.hasPending,
+            offersAskUser: this.askUserSurvivedFiltering(ctx.tools),
+        });
+        return ctx;
+    }
+
+    /** What a first message's payload says about its tools. */
+    private firstTurnTools(taskId: string, payload: ChatPayload, isAsk: boolean) {
+        const relayRequestId = payload.relayRequestId ?? taskId;
+        return {
+            workspaceId: payload.workspaceId,
+            relayRequestId,
+            browserActivation: 'resumedFrom' in payload ? false : undefined,
+            writes: !isAsk,
+            // An autopilot chat open in the dashboard is attended, so its questions are answerable.
+            askUser: {
+                computeTurnIndex: () => 1,
+                ...(isAsk ? { questionRelayRequestId: () => relayRequestId } : { isInteractive: () => true }),
+            },
+        };
+    }
+
+    /** What a later message's payload says about its tools; `turnSource` when no one wrote it. */
+    protected laterTurnTools(
+        process: AIProcess, mode: ChatMode, computeTurnIndex: () => number,
+        { turnSource, relayRequestId, browserDemo }: { turnSource?: TurnSource; relayRequestId?: string; browserDemo?: { inputAllowed: false } },
+    ) {
+        const writes = mode === 'autopilot' || mode === 'ralph';
+        return {
+            relayRequestId,
+            browserInputAllowed: browserDemo ? false : undefined,
+            writes,
+            askUser: {
+                computeTurnIndex,
+                // A machine-triggered turn (cron / wakeup / trigger) can ask its phone origin
+                // when handed off; other unattended turns short-circuit at call time.
+                isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
+                questionRelayRequestId: () => writes ? undefined : relayRequestId,
+            },
+        };
+    }
+
+    /** The own tools of this executor's first messages; none for the standard ones. */
+    protected buildOwnTools(
+        _processId: string, _payload: ChatPayload, _workingDirectory: string | undefined, _turn: OwnToolsTurn,
+    ): Promise<OwnTools> | undefined {
+        return undefined;
+    }
+
+    /**
+     * What a bundle of own tools gets beside them, once the browser is on: the
+     * browser tool and the chat's project tools (decision cards, thread tools,
+     * PR queries). Only the ones the bundle lacks, or a duplicate list would
+     * differ from the follow-up's and restart a live Claude session.
+     */
+    private async addBrowserTools(
+        processId: string, payload: ChatPayload, prompt: string, tools: Tool<unknown>[], signal: AbortSignal, timelineElsewhere?: boolean,
+    ): Promise<ChatTurnContext | undefined> {
+        if (tools.some(tool => tool.name === 'browser') || !this.runtime.getBrowserControlRuntime?.()?.getEnabled()) return undefined;
+        const context = await buildChatTurnContext({
+            browserOnly: true, dataDir: this.dataDir, store: this.store,
+            workspaceId: payload.workspaceId, processId, query: prompt,
+            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
+            browserState: this.runtime.getBrowserToolState?.(),
+            browserSignal: signal,
+            browserActivation: 'resumedFrom' in payload ? false : undefined,
+            ...this.timelineNotes(processId, timelineElsewhere),
+        });
+        const present = new Set(tools.map(tool => tool.name));
+        tools.push(...context.tools.filter(tool => !present.has(tool.name)));
+        return context;
+    }
+
+    /**
+     * The tools of a turn that `coc-server` runs (`front-turn-tools.ts`). They
+     * and its approval cards work as for a turn that runs here, until `close`.
+     */
+    async openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        const { chatId, payload, mode, workingDirectory } = request;
+        const process = await getProcessInfo(this.store, chatId);
+        if (!process) {throw new Error(`Process not found: ${chatId}`);}
+        const abort = new AbortController();
+        const own = request.first ? await this.buildOwnTools(chatId, payload, workingDirectory, {
+            query: payload.prompt, provider: request.provider, signal: abort.signal, timelineElsewhere: true,
+        }) : undefined;
+        if (own) {
+            const browser = await this.addBrowserTools(chatId, payload, payload.prompt, own.tools, abort.signal, true);
+            const dispose = () => {
+                own.dispose?.();
+                browser?.dispose();
+            };
+            return {
+                context: {
+                    tools: own.tools,
+                    parts: own.parts ?? { projectThreadsDigest: '', ...browser?.parts, toolGuidance: own.toolGuidance },
+                    dispose,
+                },
+                // As for these chats here, nothing asks the user.
+                askApproval: async () => 'deny',
+                close: async () => {
+                    abort.abort();
+                    dispose();
+                },
+            };
+        }
+        let input: Pick<TurnToolsInput, 'relayRequestId' | 'browserInputAllowed' | 'browserActivation' | 'writes' | 'askUser'>;
+        if (request.first) {
+            input = this.firstTurnTools(request.taskId, payload, mode === 'ask');
+        } else {
+            const context = payload.context as Record<string, unknown> | undefined;
+            const turnIndex = await this.store.getNextTurnIndex!(chatId);
+            const demo = context?.browserDemo as { inputAllowed?: unknown } | undefined;
+            input = this.laterTurnTools(process, mode, () => turnIndex, {
+                turnSource: readAutomationTurnSource(context),
+                relayRequestId: payload.relayRequestId,
+                ...(demo?.inputAllowed === false ? { browserDemo: { inputAllowed: false } } : {}),
+            });
+        }
+        const workspaceId = request.first ? payload.workspaceId
+            : process.metadata?.workspaceId as string | undefined
+                ?? (workingDirectory ? await this.resolveWorkspaceIdForPathFn(workingDirectory) : undefined);
+        const context = await this.buildTurnTools(chatId, {
+            ...input, workspaceId, workingDirectory, query: payload.prompt, provider: request.provider,
+            sessionCarriesHistory: request.sessionCarriesHistory, signal: abort.signal, timelineElsewhere: true,
+        });
+        const handles = this.getAskUserHandles(chatId)!;
+        return {
+            context,
+            askApproval: handles.askApproval!,
+            close: async () => {
+                abort.abort();
+                context.dispose();
+                handles.cancelAll();
+                // The chat's next turn may have registered its own by now.
+                if (this.getAskUserHandles(chatId) !== handles) {return;}
+                this.clearAskUserHandles(chatId);
+                await this.settlePendingAskUserAtTurnEnd(chatId, false);
+            },
+        };
     }
 
     /**
@@ -1069,54 +1238,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
         const processId = toQueueProcessId(task.id);
 
-        const cronDeps = this.buildCronToolDeps(processId);
-
-        const ctx = await buildChatTurnContext({
-            dataDir: this.dataDir,
-            store: this.store,
-            workspaceId: payload.workspaceId,
-            processId,
-            query: prompt,
-            followUpSuggestions: this.followUpSuggestions,
-            enqueueChat: this.runtime.getEnqueueChat?.(),
-            launchRalph: this.runtime.getLaunchRalph?.(),
-            sendMessage: this.runtime.getSendMessage?.(),
-            sendToConversationRuntime: this.sendToConversationRuntimeFor(processId, payload.relayRequestId ?? task.id, payload.workspaceId),
-            scheduleWakeup: cronDeps.scheduleWakeup,
-            cronTools: cronDeps.cronTools,
-            systemOne: this.buildSystemOneDeps(processId, payload.workspaceId, workingDirectory),
-            kustoRuntime: this.runtime.getKustoRuntime?.(),
-            canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
-            ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
-            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-            browserState: this.runtime.getBrowserToolState?.(),
-            browserSignal: signal,
-            browserActivation: 'resumedFrom' in payload ? false : undefined,
-            // Autopilot-only: ask mode is read-only and never opens PRs.
-            createPullRequest: isAsk ? undefined : this.buildCreatePullRequestDeps(processId, payload.workspaceId, workingDirectory),
-            // Registered in autopilot too, so the tool block is identical to
-            // ask mode and a mid-chat mode switch does not invalidate the
-            // conversation's prefix cache. An autopilot chat open in the
-            // dashboard is attended, so the question is answerable.
-            onLlmToolApprovalDecision: (record) => this.recordLlmToolApproval(processId, record),
-            includeToolScripting: (payload.provider ?? this.provider) !== 'codex',
-            onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-            workingDirectory,
-            askUser: this.buildAskUserWiring(processId, {
-                computeTurnIndex: () => 1,
-                ...(isAsk
-                    ? { questionRelayRequestId: () => payload.relayRequestId ?? task.id }
-                    : { isInteractive: () => true }),
-            }),
-        });
-        this.setAskUserHandles(processId, {
-            askApproval: ctx.askUser!.askApproval,
-            answerQuestion: ctx.askUser!.answerQuestion,
-            skipQuestion: ctx.askUser!.skipQuestion,
-            answerQuestions: ctx.askUser!.answerQuestions,
-            cancelAll: ctx.askUser!.cancelAll,
-            hasPending: ctx.askUser!.hasPending,
-            offersAskUser: this.askUserSurvivedFiltering(ctx.tools),
+        const ctx = await this.buildTurnTools(processId, {
+            ...this.firstTurnTools(task.id, payload, isAsk),
+            query: prompt, workingDirectory, signal,
+            provider: payload.provider ?? this.provider,
         });
 
         // Grilling is an ask-mode contract (it produces a `.goal.md` spec for a
@@ -1262,20 +1387,21 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     async execute(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<ChatModeExecutionResult> {
         const processId = toQueueProcessId(task.id);
-        const provider = (task.payload as unknown as ChatPayload).provider ?? this.provider;
+        const payload = { ...task.payload } as unknown as ChatPayload;
+        const provider = payload.provider ?? this.provider;
         const turnAbort = this.registerTurnAbortController(processId, provider);
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
-            const payload = task.payload as unknown as ChatPayload;
             const sandbox = await executionSandbox(payload.workspaceId ?? task.repoId, this.runtime.prepareChatWorkspace, preparedSandbox);
             if (sandbox) {
                 Object.assign(payload, sandboxExecutionPaths(sandbox, payload));
             }
             inventoryCapture = await this.beginToolInventoryCapture(
                 processId, provider, turnAbort.signal,
-                (task.payload as unknown as ChatPayload).workspaceId,
+                payload.workspaceId,
             );
-            return await this.executeTurn(task, prompt, turnAbort, inventoryCapture);
+            // The turn fills in its own copy of the payload (sandbox paths, images).
+            return await this.executeTurn({ ...task, payload: payload as unknown as Record<string, unknown> }, prompt, turnAbort, inventoryCapture);
         } finally {
             inventoryCapture?.dispose();
             this.releaseTurnAbortController(processId, turnAbort);
@@ -1291,21 +1417,13 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const workingDirectory = payload.workingDirectory || payload.folderPath || this.defaultWorkingDirectory;
 
         let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, pinWarm, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
-        // Specialized chat executors keep their own bundles but share the browser turn context.
-        if (!tools.some(tool => tool.name === 'browser')
-            && this.runtime.getBrowserControlRuntime?.()?.getEnabled()) {
-            const browser = await buildChatTurnContext({
-                browserOnly: true, dataDir: this.dataDir, store: this.store,
-                workspaceId: payload.workspaceId, processId, query: prompt,
-                browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-                browserState: this.runtime.getBrowserToolState?.(),
-                browserSignal: turnAbort.signal,
-                browserActivation: 'resumedFrom' in payload ? false : undefined,
-                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
-            });
-            tools.push(...browser.tools);
-            if (browser.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
+        if (agentMode !== 'autopilot') {
+            // The specialized chat executors have nobody to ask, so a dangerous command is refused.
+            dangerousCommandGuard ??= this.buildDangerousCommandGuardWiring(processId, { isInteractive: () => false });
         }
+        // Specialized chat executors keep their own bundles but share the browser turn context.
+        const browser = await this.addBrowserTools(processId, payload, prompt, tools, turnAbort.signal);
+        if (browser?.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
 
         this.persistSystemPromptAsync(processId, task.type, systemMessage?.content);
 
@@ -1313,8 +1431,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // reconstructable from the raw row.
         this.beginChatTurn(processId, { enqueuedAt: task.createdAt });
 
-        // Rehydrate externalized images from blob store before image decoding
-        await rehydrateImagesIfNeeded(payload as unknown as Record<string, unknown>);
+        // Load externalized images from the blob store before image decoding
+        Object.assign(payload, await rehydrateImagesIfNeeded(payload));
 
         let attachments: Attachment[] | undefined;
         let imageTempDir: string | undefined;
@@ -1467,9 +1585,24 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 workingDirectory,
             });
             const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
-            const environmentVariables = await this.resolveChatEnvironmentVariables(payload.workspaceId);
-            // A first turn has no usage yet, so only Codex's background compaction switch applies.
-            const { codexThreadConfig } = nativeCompactionOptions(taskProvider, undefined, readNativeCompactionSettings(this.dataDir));
+            // Copilot and Claude compact in the background themselves. A first
+            // turn has no reported window yet, so the model's known one stands
+            // in; the follow-up computes the same options, and a live Claude
+            // session (pinned orchestrators) is not restarted for a changed
+            // environment after its first turn.
+            const nativeCompaction = await resolveTurnNativeCompaction({
+                store: this.store,
+                dataDir: this.dataDir,
+                processId,
+                provider: taskProvider,
+                orchestrator: !!pinWarm,
+                process: await Promise.resolve(this.store.getProcess(processId)).catch(() => undefined),
+                modelId: policy.modelId,
+                modelMetadata: policy.modelMetadata,
+            });
+            const environmentVariables = turnEnvironmentVariables(
+                await this.resolveChatEnvironmentVariables(payload.workspaceId), nativeCompaction);
+            const { codexThreadConfig } = nativeCompaction;
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1491,6 +1624,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     idleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
+                    processId,
                     pinWarm,
                     systemMessage,
                     tools,
@@ -1499,6 +1633,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
                     ...(environmentVariables ? { environmentVariables } : {}),
+                    ...(nativeCompaction.backgroundCompactionThreshold !== undefined
+                        ? { backgroundCompactionThreshold: nativeCompaction.backgroundCompactionThreshold }
+                        : {}),
                     ...(codexThreadConfig ? { codexThreadConfig } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
@@ -1560,6 +1697,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             if (!result.success) {
                 throw new Error(result.error || 'AI execution failed');
             }
+            // The window Claude reported for this turn's model, so the next
+            // chat's first turn starts with the same environment.
+            if (taskProvider === 'claude') rememberClaudeContextWindow(this.dataDir, policy.modelId, result.tokenUsage?.tokenLimit);
 
             // Capture session state BEFORE the finally block runs cleanup.
             // (return value expressions are evaluated before finally executes)

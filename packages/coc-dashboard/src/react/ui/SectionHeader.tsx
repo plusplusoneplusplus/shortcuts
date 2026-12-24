@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { cn } from './cn';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 export interface SectionHeaderProps {
     title: string;
@@ -23,12 +25,10 @@ export function SectionHeader({ title, onRefresh, refreshing, actions, className
                         size="sm"
                         onClick={onRefresh}
                         disabled={refreshing}
-                        title={`Refresh ${title}`}
+                        title={tr('ui.refreshTitle', { title })}
                         data-testid={`${title.toLowerCase().replace(/\s+/g, '-')}-refresh-btn`}
                     >
-                        <span className={cn('inline-block', refreshing && 'animate-spin')}>↻</span>
-                        {' '}Refresh
-                    </Button>
+                        <Tr k="ui.refresh" tags={{ span: <span className={cn('inline-block', refreshing && 'animate-spin')} /> }} /></Button>
                 )}
                 {actions}
             </div>

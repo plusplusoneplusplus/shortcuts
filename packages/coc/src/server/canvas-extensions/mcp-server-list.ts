@@ -1,10 +1,6 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { canvasMcpServerList, type CanvasMcpServerList } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
-
-/** Wire shape of the Copilot SDK `session.mcp.list` result (`McpServerList`), which the SDK does not export. */
-export interface CanvasMcpServerList {
-    servers: { name: string; status: 'pending' | 'disabled' | 'connected' | 'failed'; source: 'user' | 'workspace'; error?: string }[];
-}
 
 /**
  * Answer `session.mcp.list` from the owner workspace's MCP configuration, the
@@ -23,12 +19,8 @@ export async function listCanvasMcpServers(options: {
         store: options.store, dataDir: options.dataDir,
         workspace: { id: workspace.id, rootPath: workspace.rootPath },
     });
-    const enabled = workspace.enabledMcpServers;
-    return {
-        servers: Object.entries(resolution.servers).map(([name, server]) => ({
-            name,
-            status: enabled === null || enabled === undefined || enabled.includes(name) ? 'pending' : 'disabled',
-            source: server.source === 'global' ? 'user' : 'workspace',
-        })),
-    };
+    return canvasMcpServerList(
+        Object.entries(resolution.servers).map(([name, server]) => ({ name, source: server.source })),
+        workspace.enabledMcpServers,
+    );
 }

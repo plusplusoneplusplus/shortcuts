@@ -15,30 +15,30 @@ use crate::providers::service::{PullRequestsService, WorkItemsService};
 use crate::providers::types::*;
 
 #[derive(Clone)]
-pub(super) struct Reply {
-    pub(super) status: u16,
-    pub(super) body: Vec<u8>,
-    pub(super) content_type: &'static str,
+pub(crate) struct Reply {
+    pub(crate) status: u16,
+    pub(crate) body: Vec<u8>,
+    pub(crate) content_type: &'static str,
 }
 
-pub(super) fn ok(body: Value) -> Reply {
+pub(crate) fn ok(body: Value) -> Reply {
     Reply { status: 200, body: body.to_string().into_bytes(), content_type: "application/json" }
 }
 
-pub(super) fn status(status: u16, body: &str) -> Reply {
+pub(crate) fn status(status: u16, body: &str) -> Reply {
     Reply { status, body: body.as_bytes().to_vec(), content_type: "text/plain" }
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Seen {
-    pub(super) name: String,
-    pub(super) url: String,
-    pub(super) body: Value,
+pub(crate) struct Seen {
+    pub(crate) name: String,
+    pub(crate) url: String,
+    pub(crate) body: Value,
 }
 
 impl Seen {
     /// The decoded value of a query key, if present.
-    pub(super) fn query(&self, key: &str) -> Option<String> {
+    pub(crate) fn query(&self, key: &str) -> Option<String> {
         let query = self.url.split_once('?')?.1;
         query.split('&').find_map(|pair| {
             let (k, v) = pair.split_once('=')?;
@@ -70,7 +70,7 @@ fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(super) type Dynamic = Arc<dyn Fn(&Seen) -> Reply + Send + Sync>;
+pub(crate) type Dynamic = Arc<dyn Fn(&Seen) -> Reply + Send + Sync>;
 
 #[derive(Default)]
 struct State {
@@ -79,26 +79,26 @@ struct State {
     seen: Vec<Seen>,
 }
 
-pub(super) struct Fixture {
-    pub(super) base: String,
+pub(crate) struct Fixture {
+    pub(crate) base: String,
     state: Arc<Mutex<State>>,
 }
 
 impl Fixture {
     /// Replies are consumed in order; the last one repeats.
-    pub(super) fn route(&self, name: &str, replies: Vec<Reply>) {
+    pub(crate) fn route(&self, name: &str, replies: Vec<Reply>) {
         self.state.lock().unwrap().routes.insert(name.to_string(), replies.into());
     }
 
-    pub(super) fn dynamic(&self, name: &str, f: impl Fn(&Seen) -> Reply + Send + Sync + 'static) {
+    pub(crate) fn dynamic(&self, name: &str, f: impl Fn(&Seen) -> Reply + Send + Sync + 'static) {
         self.state.lock().unwrap().dynamic.insert(name.to_string(), Arc::new(f));
     }
 
-    pub(super) fn calls(&self, name: &str) -> Vec<Seen> {
+    pub(crate) fn calls(&self, name: &str) -> Vec<Seen> {
         self.state.lock().unwrap().seen.iter().filter(|s| s.name == name).cloned().collect()
     }
 
-    pub(super) fn call(&self, name: &str) -> Seen {
+    pub(crate) fn call(&self, name: &str) -> Seen {
         self.calls(name).pop().unwrap_or_else(|| {
             let seen: Vec<_> =
                 self.state.lock().unwrap().seen.iter().map(|s| s.url.clone()).collect();
@@ -123,7 +123,7 @@ fn locations(area: &str) -> Value {
     json!({ "count": value.len(), "value": value })
 }
 
-pub(super) fn fixture() -> Fixture {
+pub(crate) fn fixture() -> Fixture {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let state = Arc::new(Mutex::new(State::default()));
@@ -213,7 +213,7 @@ fn handle(stream: std::net::TcpStream, state: Arc<Mutex<State>>) {
     let _ = stream.write_all(&reply.body);
 }
 
-pub(super) fn pr_json(id: i64) -> Value {
+pub(crate) fn pr_json(id: i64) -> Value {
     json!({
         "pullRequestId": id,
         "title": "Title",
@@ -233,11 +233,11 @@ pub(super) fn pr_json(id: i64) -> Value {
     })
 }
 
-pub(super) fn adapter(f: &Fixture) -> AdoPullRequests {
+pub(crate) fn adapter(f: &Fixture) -> AdoPullRequests {
     AdoPullRequests::new(&f.base, "tok".into(), Some("proj".into()), None, None).unwrap()
 }
 
-pub(super) fn id(n: i64) -> Id {
+pub(crate) fn id(n: i64) -> Id {
     Id::Num(n)
 }
 
@@ -456,7 +456,7 @@ async fn merge_failure_surfaces_an_error() {
     assert!(result.is_err());
 }
 
-pub(super) fn work_item(id: i64) -> Value {
+pub(crate) fn work_item(id: i64) -> Value {
     json!({
         "id": id, "rev": 1, "url": format!("https://dev.azure.com/org/_apis/wit/workItems/{id}"),
         "fields": {
@@ -505,4 +505,28 @@ async fn work_items_failures_are_reported() {
     let service = AdoWorkItems::new(&f.base, "tok".into()).unwrap();
     let err = service.get_work_item(&id(5), Some("proj")).await.unwrap_err();
     assert!(!err.message().is_empty());
+}
+
+#[tokio::test]
+async fn pull_requests_for_commit_query_both_ways_once_newest_first() {
+    let f = fixture();
+    let mut older = pr_json(1);
+    older["creationDate"] = json!("2023-01-01T00:00:00.000Z");
+    f.route(
+        "git.getPullRequestQuery",
+        vec![ok(json!({ "results": [
+            { "abc": [older.clone(), pr_json(2)] },
+            { "abc": [pr_json(2)] },
+        ] }))],
+    );
+    let list = adapter(&f).list_pull_requests_for_commit("repo", "abc").await.unwrap();
+    assert_eq!(list.iter().map(|p| p.number).collect::<Vec<_>>(), vec![2, 1]);
+    let call = f.call("git.getPullRequestQuery");
+    assert_eq!(call.body["queries"][0], json!({ "type": "commit", "items": ["abc"] }));
+    assert_eq!(call.body["queries"][1]["type"], "lastMergeCommit");
+    assert!(adapter(&f).capabilities().list_pull_requests_for_commit);
+
+    f.route("git.getPullRequestQuery", vec![status(500, "boom")]);
+    let err = adapter(&f).list_pull_requests_for_commit("repo", "abc").await.unwrap_err();
+    assert!(err.message().contains("Failed to find pull requests for commit abc"), "{err:?}");
 }

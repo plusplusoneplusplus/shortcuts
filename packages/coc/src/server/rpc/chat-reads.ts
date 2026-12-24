@@ -11,7 +11,7 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
     ChatKind, ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
-    limitToolOutputs, snippetFromMarked, turnToProto,
+    limitToolOutputs, limitTurnToolOutputs, snippetFromMarked, turnToProto, withAttachmentRefs,
     type Chat, type GetChatRequest, type ListChatsRequest, type ListMessagesRequest, type Message, type SearchChatsRequest,
 } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, AIProcessStatus, ConversationTurn, ProcessFilter, ProcessIndexEntry } from '@plusplusoneplusplus/forge';
@@ -51,6 +51,15 @@ async function connect<T>(work: () => Promise<T>): Promise<T> {
         throw error;
     }
 }
+
+export function chatSearchError(error: unknown): ConnectError {
+    if (error instanceof ConnectError) {return error;}
+    return new ConnectError(`searching the messages failed: ${error instanceof Error ? error.message : String(error)}`, Code.Internal);
+}
+
+/** FULL reads keep attachments as stored; only a caller that asks leaves their bytes out. */
+const withoutAttachmentData = (message: Message, req: ListMessagesRequest): Message =>
+    req.omitAttachmentData ? withAttachmentRefs(message, true) : message;
 
 const statusFilter = (values: string[]): AIProcessStatus[] | undefined => {
     const valid = values.filter(s => STATUSES.has(s)) as AIProcessStatus[];
@@ -114,8 +123,9 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             const previous = i > 0 ? turns[i - 1] : undefined;
             const message = deps.toMessage(detail.process.id, turn, detail.process, previous?.role === 'user' ? previous.timestamp : undefined);
             // The dashboard's ask_user card reads the call's result: give an answered card its answers.
-            message.turn = turnToProto(withAskUserAnswers(turn, answers) as unknown as Parameters<typeof turnToProto>[0]);
-            return limitToolOutputs(message, req.toolOutputMaxBytes);
+            message.turn = limitTurnToolOutputs(
+                turnToProto(withAskUserAnswers(turn, answers) as unknown as Parameters<typeof turnToProto>[0]), req.toolOutputMaxBytes, req.keepToolNames);
+            return withoutAttachmentData(limitToolOutputs(message, req.toolOutputMaxBytes, req.keepToolNames), req);
         });
         return {
             messages,
@@ -137,8 +147,8 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
                 const message = deps.toMessage(process.id, turn, process);
                 message.pinned = true;
                 if (turn.pinnedAt) {message.pinnedAt = timestampFromDate(new Date(turn.pinnedAt));}
-                if (full) {message.turn = turnToProto(turn as unknown as Parameters<typeof turnToProto>[0]);}
-                return limitToolOutputs(message, req.toolOutputMaxBytes);
+                if (full) {message.turn = limitTurnToolOutputs(turnToProto(turn as unknown as Parameters<typeof turnToProto>[0]), req.toolOutputMaxBytes, req.keepToolNames);}
+                return withoutAttachmentData(limitToolOutputs(message, req.toolOutputMaxBytes, req.keepToolNames), req);
             });
         return { messages, nextPageToken: '' };
     }
@@ -180,7 +190,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             ...(req.until ? { until: timestampDate(req.until) } : {}),
             limit, offset: Math.max(0, req.offset),
         };
-        const { results, total } = await connect(() => reads.search(req.query, filter));
+        const { results, total } = await connect(() => reads.search(req.query, filter)).catch(error => { throw chatSearchError(error); });
         return {
             total,
             results: results.map(hit => {

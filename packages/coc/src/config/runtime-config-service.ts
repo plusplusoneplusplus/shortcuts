@@ -5,35 +5,23 @@
  * Consumers obtain the current config snapshot from this service instead of
  * independently calling resolveConfig(). Admin config writes go through
  * updateConfig() so disk writes, validation, source refresh, revision bumping,
- * and listener notifications happen in one place.
+ * and listener notifications happen in one place. While `coc-server` owns the
+ * settings, `front-runtime-config.ts` stands in for it.
  */
 
 import type { ConfigSourceKey, ConfigFieldSource, AdminConfigWithSource } from '../config';
 import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    loadConfigFile,
-    writeConfigFile,
+    updateConfigFile,
     getConfigFilePath,
     getResolvedConfigWithSource,
     getDefaultValues,
 } from '../config';
-import { validateConfigWithSchema } from './schema';
-import { ADMIN_CONFIG_FIELDS } from '../server/admin/admin-config-fields';
-import { deleteConfigValueAtPath } from '@plusplusoneplusplus/coc-native';
+import { updateConfigFileSettings, type ConfigChangeEffect } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Types
 // ============================================================================
-
-/** Runtime behavior classification for admin-editable config fields. */
-export type ConfigFieldRuntime = 'live' | 'reloadable' | 'restartRequired';
-
-/** Effect of a config field change after an update. */
-export interface ConfigChangeEffect {
-    field: string;
-    runtime: ConfigFieldRuntime;
-    requiresRestart: boolean;
-}
 
 /** Snapshot of the current runtime config state. */
 export interface RuntimeConfigSnapshot {
@@ -66,8 +54,14 @@ export class RuntimeConfigService {
         configPath?: string;
         /** Pre-loaded file config (skips file I/O for initial resolution). */
         fileConfig?: CLIConfig;
+        /** The state to start from, when it is kept elsewhere. */
+        snapshot?: RuntimeConfigSnapshot;
     }) {
         this._configPath = options?.configPath ?? getConfigFilePath();
+        if (options?.snapshot) {
+            ({ config: this._config, sources: this._sources, revision: this._revision } = options.snapshot);
+            return;
+        }
         this._revision = 0;
 
         const initial = getResolvedConfigWithSource(options?.configPath, options?.fileConfig);
@@ -133,7 +127,7 @@ export class RuntimeConfigService {
      * config-file / default value. Does not persist to disk and does not bump
      * the revision — this is infrastructure truth, not a user edit.
      */
-    setRuntimeAddress(host: string, port: number): void {
+    async setRuntimeAddress(host: string, port: number): Promise<void> {
         if (this._config.serve) {
             this._config = {
                 ...this._config,
@@ -156,8 +150,8 @@ export class RuntimeConfigService {
      * Serialized through a promise queue so concurrent admin writes
      * cannot corrupt the config file.
      *
-     * @param patch - Flat key/value pairs matching ADMIN_CONFIG_FIELDS keys.
-     * @param remove - ADMIN_CONFIG_FIELDS keys to drop from the config file, so
+     * @param patch - Flat key/value pairs matching ADMIN_SETTING_DEFINITIONS keys.
+     * @param remove - ADMIN_SETTING_DEFINITIONS keys to drop from the config file, so
      *   they fall back to their defaults. Not validated: any field can be reset,
      *   including ones that refuse `null`.
      * @returns Updated snapshot with effects describing which fields changed.
@@ -171,7 +165,7 @@ export class RuntimeConfigService {
         return new Promise<RuntimeConfigUpdateResult>((resolve, reject) => {
             this._updateQueue = this._updateQueue.then(async () => {
                 try {
-                    const result = this._applyUpdate(patch, remove);
+                    const result = await this._applyUpdate(patch, remove);
                     resolve(result);
                 } catch (err) {
                     reject(err);
@@ -181,74 +175,38 @@ export class RuntimeConfigService {
     }
 
     /**
-     * Internal: validate, write, refresh, bump revision, notify.
+     * Internal: validate, write, reload.
      * Called inside the serialization queue.
      */
-    private _applyUpdate(
+    private async _applyUpdate(
         patch: Record<string, unknown>,
         remove: readonly string[] = [],
-    ): RuntimeConfigUpdateResult {
-        // 1. Validate all present editable fields via registry
-        const errors: string[] = [];
-        const matchedFields: typeof ADMIN_CONFIG_FIELDS[number][] = [];
-
-        for (const field of ADMIN_CONFIG_FIELDS) {
-            if (field.key in patch) {
-                const err = field.validate(patch[field.key]);
-                if (err) {
-                    errors.push(err);
-                } else {
-                    matchedFields.push(field);
-                }
-            }
-        }
-
-        if (errors.length > 0) {
-            throw new Error(errors.join('; '));
-        }
-
-        // Removed keys need no validation: dropping one restores its default.
-        const removedFields = ADMIN_CONFIG_FIELDS.filter(field => remove.includes(field.key) && !(field.key in patch));
-
-        if (matchedFields.length === 0 && removedFields.length === 0) {
-            throw new Error('No valid editable fields in patch');
-        }
-
-        // 2. Load current file config
-        const existing: CLIConfig = loadConfigFile(this._configPath) ?? {};
-
-        // 3. Apply validated fields
-        for (const field of matchedFields) {
-            field.apply(existing, patch[field.key]);
-        }
-        for (const field of removedFields) {
-            deleteConfigValueAtPath(existing as unknown as Record<string, unknown>, field.key);
-        }
-
-        // 4. Validate cross-field constraints before mutating disk.
-        validateConfigWithSchema(existing);
-
-        // 5. Write to disk (atomic write-then-rename)
-        writeConfigFile(this._configPath, existing);
-
-        // 6. Refresh in-memory snapshot from disk
-        const fresh = getResolvedConfigWithSource(this._configPath);
-        this._config = fresh.resolved;
-        this._sources = fresh.sources;
-
-        // 7. Bump revision
+    ): Promise<RuntimeConfigUpdateResult> {
+        // Change the file (atomic; computed again if another write got in first)
+        let effects: ConfigChangeEffect[] = [];
+        await updateConfigFile(this._configPath, existing => {
+            const updated = updateConfigFileSettings(existing, patch, remove);
+            effects = updated.effects;
+            return updated.config;
+        });
+        this.refresh();
         this._revision++;
+        return { ...this.notify(), effects };
+    }
 
-        // 8. Build effects using actual field runtime classification
-        const effects: ConfigChangeEffect[] = [...matchedFields, ...removedFields].map(field => ({
-            field: field.key,
-            runtime: field.runtime,
-            requiresRestart: field.runtime === 'restartRequired',
-        }));
+    /** `coc-server` saved the config: `snapshot` is its JSON. Only the owner of the settings saves them. */
+    saved(_snapshot: string): void {
+        throw new Error('coc-server saved the config, but this server owns the settings');
+    }
 
+    protected replace(snapshot: RuntimeConfigSnapshot): void {
+        ({ config: this._config, sources: this._sources, revision: this._revision } = snapshot);
+    }
+
+    /** Tell the listeners about the config as it is now. */
+    protected notify(): RuntimeConfigSnapshot {
         const snapshot = this.getSnapshot();
 
-        // 9. Notify listeners
         for (const listener of this._listeners) {
             try {
                 listener(snapshot);
@@ -257,7 +215,7 @@ export class RuntimeConfigService {
             }
         }
 
-        return { ...snapshot, effects };
+        return snapshot;
     }
 
     // ── Listeners ────────────────────────────────────────────────────────

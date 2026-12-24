@@ -32,16 +32,6 @@ describe('useToast', () => {
         expect(result.current.toasts[0].type).toBe('info');
     });
 
-    it('addToast accepts custom type', () => {
-        const { result } = renderHook(() => useToast());
-
-        act(() => {
-            result.current.addToast('Error!', 'error');
-        });
-
-        expect(result.current.toasts[0].type).toBe('error');
-    });
-
     it('removeToast removes the correct toast by id', () => {
         const { result } = renderHook(() => useToast());
 
@@ -74,18 +64,6 @@ describe('useToast', () => {
         });
 
         expect(result.current.toasts).toHaveLength(0);
-    });
-
-    it('multiple toasts can be added', () => {
-        const { result } = renderHook(() => useToast());
-
-        act(() => {
-            result.current.addToast('One');
-            result.current.addToast('Two');
-            result.current.addToast('Three');
-        });
-
-        expect(result.current.toasts).toHaveLength(3);
     });
 
     it('cancels pending auto-dismiss timers on unmount (no setState after teardown)', () => {

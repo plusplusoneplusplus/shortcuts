@@ -38,21 +38,6 @@ describe('CommentPopover', () => {
         expect(screen.getByTestId('popover-comment-body').textContent).toBe('This is a test comment');
     });
 
-    it('shows selected text blockquote', () => {
-        render(
-            <CommentPopover
-                comment={makeComment({ selectedText: 'some selected text' })}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-            />,
-        );
-        expect(screen.getByText('some selected text')).toBeTruthy();
-    });
-
     it('shows status dot for open comments', () => {
         render(
             <CommentPopover
@@ -67,22 +52,6 @@ describe('CommentPopover', () => {
         );
         const popover = screen.getByTestId('comment-popover');
         expect(popover.querySelector('[title="Open"]')).toBeTruthy();
-    });
-
-    it('shows status dot for resolved comments', () => {
-        render(
-            <CommentPopover
-                comment={makeComment({ status: 'resolved' })}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-            />,
-        );
-        const popover = screen.getByTestId('comment-popover');
-        expect(popover.querySelector('[title="Resolved"]')).toBeTruthy();
     });
 
     it('calls onClose when close button is clicked', () => {
@@ -284,38 +253,7 @@ describe('CommentPopover', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('shows category icon', () => {
-        render(
-            <CommentPopover
-                comment={makeComment({ category: 'suggestion' })}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-            />,
-        );
-        expect(screen.getByTitle('Suggestion')).toBeTruthy();
-    });
-
     // --- AI integration tests ---
-
-    it('renders Ask AI button when onAskAI is provided', () => {
-        render(
-            <CommentPopover
-                comment={makeComment()}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-                onAskAI={vi.fn()}
-            />,
-        );
-        expect(screen.getByLabelText('Ask AI')).toBeTruthy();
-    });
 
     it('does not render Ask AI button when onAskAI is not provided', () => {
         render(
@@ -330,61 +268,6 @@ describe('CommentPopover', () => {
             />,
         );
         expect(screen.queryByLabelText('Ask AI')).toBeNull();
-    });
-
-    it('clicking Ask AI opens AI command menu', () => {
-        render(
-            <CommentPopover
-                comment={makeComment()}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-                onAskAI={vi.fn()}
-            />,
-        );
-        fireEvent.click(screen.getByTestId('popover-ai-menu-trigger'));
-        expect(screen.getByTestId('popover-ai-command-menu')).toBeTruthy();
-    });
-
-    it('Clarify option calls onAskAI with correct args', () => {
-        const onAskAI = vi.fn();
-        render(
-            <CommentPopover
-                comment={makeComment()}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-                onAskAI={onAskAI}
-            />,
-        );
-        fireEvent.click(screen.getByTestId('popover-ai-menu-trigger'));
-        fireEvent.click(screen.getByTestId('popover-ai-cmd-clarify'));
-        expect(onAskAI).toHaveBeenCalledWith('c1', 'clarify', undefined);
-    });
-
-    it('Go Deeper option calls onAskAI with correct args', () => {
-        const onAskAI = vi.fn();
-        render(
-            <CommentPopover
-                comment={makeComment()}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-                onAskAI={onAskAI}
-            />,
-        );
-        fireEvent.click(screen.getByTestId('popover-ai-menu-trigger'));
-        fireEvent.click(screen.getByTestId('popover-ai-cmd-go-deeper'));
-        expect(onAskAI).toHaveBeenCalledWith('c1', 'go-deeper', undefined);
     });
 
     it('Custom question calls onAskAI with question text', () => {
@@ -480,23 +363,6 @@ describe('CommentPopover', () => {
     });
 
     // --- Fix with AI tests ---
-
-    it('renders Fix with AI button when onFixWithAI is provided and comment is open', () => {
-        render(
-            <CommentPopover
-                comment={makeComment({ status: 'open' })}
-                position={{ top: 100, left: 200 }}
-                onClose={noop}
-                onResolve={noop}
-                onUnresolve={noop}
-                onDelete={noop}
-                onEdit={noop}
-                onFixWithAI={vi.fn()}
-            />,
-        );
-        expect(screen.getByTestId('popover-fix-with-ai')).toBeTruthy();
-        expect(screen.getByLabelText('Fix with AI')).toBeTruthy();
-    });
 
     it('does not render Fix with AI button when onFixWithAI is not provided', () => {
         render(

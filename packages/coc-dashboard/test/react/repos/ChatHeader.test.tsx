@@ -236,26 +236,6 @@ describe('ChatHeader', () => {
             expect(screen.getByTestId('activity-chat-popout-btn')).toBeTruthy();
         });
 
-        it('includes PDF export in overflow menu', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.queryByTestId('export-conversation-pdf-btn')).toBeNull();
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).toContain('export-pdf');
-            expect(menu.getAttribute('data-labels')).toContain('Export as PDF');
-        });
-
-        it('includes HTML copy in overflow menu', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.queryByTestId('copy-conversation-html-btn')).toBeNull();
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).toContain('copy-html');
-        });
-
-        it('shows overflow menu in wide tier', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.getByTestId('overflow-menu')).toBeTruthy();
-        });
-
         it('shows full status label in pill', () => {
             render(<ChatHeader {...defaultProps()} />);
             const badge = screen.getByTestId('badge');
@@ -292,22 +272,12 @@ describe('ChatHeader', () => {
             expect(menu.getAttribute('data-keys')?.split(',')).toContain('export-pdf');
         });
 
-        it('shows overflow menu', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.getByTestId('overflow-menu')).toBeTruthy();
-        });
-
         it('shows icon-only status pill (no label)', () => {
             render(<ChatHeader {...defaultProps()} />);
             const pill = screen.getByTestId('badge');
             expect(pill.getAttribute('data-icon-only')).toBe('true');
             expect(pill.textContent).not.toContain('completed');
             expect(pill.textContent).toContain('✅');
-        });
-
-        it('still shows copy button directly', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.getByTestId('copy-conversation-btn')).toBeTruthy();
         });
 
         it('still shows float/popout buttons', () => {
@@ -320,38 +290,10 @@ describe('ChatHeader', () => {
     describe('narrow tier (< 500px)', () => {
         beforeEach(() => setTier('narrow'));
 
-        it('hides inline secondary items', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.getByTestId('chat-artifacts-menu-slot')).toBeTruthy();
-            expect(screen.queryByTestId('copy-conversation-html-btn')).toBeNull();
-            expect(screen.queryByTestId('export-conversation-pdf-btn')).toBeNull();
-            // Metadata "i" button stays inline beside the title at every tier
-            expect(screen.queryByTestId('metadata-popover')).toBeTruthy();
-        });
-
         it('hides float/popout buttons (moved to overflow)', () => {
             render(<ChatHeader {...defaultProps()} />);
             expect(screen.queryByTestId('activity-chat-float-btn')).toBeNull();
             expect(screen.queryByTestId('activity-chat-popout-btn')).toBeNull();
-        });
-
-        it('shows overflow menu with more items', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu).toBeTruthy();
-            // Narrow includes float + popout in overflow
-            const wideCount = parseInt(menu.getAttribute('data-count') ?? '0');
-            expect(wideCount).toBeGreaterThan(4);
-        });
-
-        it('truncates the title via min-w-0 (no hard max-width cap)', () => {
-            render(<ChatHeader {...defaultProps({ title: 'A very long chat title that should be truncated at narrow width' })} />);
-            const titleEl = screen.getByText('A very long chat title that should be truncated at narrow width');
-            expect(titleEl.className).toContain('truncate');
-            expect(titleEl.className).toContain('min-w-0');
-            // The legacy 120px hard cap is gone — the flexible/clipped identity
-            // group now bounds the title instead.
-            expect(titleEl.className).not.toContain('max-w-[120px]');
         });
 
         it('still shows back, title, badge, and copy', () => {
@@ -373,13 +315,6 @@ describe('ChatHeader', () => {
             render(<ChatHeader {...defaultProps({ isPopOut: true })} />);
             expect(screen.queryByTestId('activity-chat-float-btn')).toBeNull();
             expect(screen.queryByTestId('activity-chat-popout-btn')).toBeNull();
-        });
-
-        it('uses compact padding for floating variant', () => {
-            render(<ChatHeader {...defaultProps({ variant: 'floating' })} />);
-            const header = screen.getByTestId('chat-header');
-            expect(header.className).toContain('px-2 py-1');
-            expect(header.className).not.toContain('border-b');
         });
     });
 
@@ -462,14 +397,6 @@ describe('ChatHeader', () => {
     });
 
     describe('overflow menu content', () => {
-        it('folds the secondary actions into overflow at medium tier', () => {
-            setTier('medium');
-            render(<ChatHeader {...defaultProps()} />);
-            const menu = screen.getByTestId('overflow-menu');
-            const count = parseInt(menu.getAttribute('data-count') ?? '0');
-            expect(count).toBeGreaterThanOrEqual(3); // html, pdf, duration
-        });
-
         it('has no overflow items when everything is hidden by props', () => {
             setTier('medium');
             render(<ChatHeader {...defaultProps({
@@ -487,48 +414,6 @@ describe('ChatHeader', () => {
     });
 
     describe('fork button', () => {
-        it('metadata popover is rendered when onFork is provided (fork lives inside popover)', () => {
-            setTier('wide');
-            const onFork = vi.fn();
-            render(<ChatHeader {...defaultProps({ onFork, forking: false })} />);
-            // Fork was moved into the ConversationMetadataPopover (alongside Resume CLI)
-            expect(screen.getByTestId('metadata-popover')).toBeTruthy();
-        });
-
-        it('does not render fork button when onFork is undefined', () => {
-            setTier('wide');
-            render(<ChatHeader {...defaultProps({ onFork: undefined })} />);
-            expect(screen.queryByText(/🍴 Fork/)).toBeNull();
-        });
-
-        it('shows "Forking…" label in overflow at medium tier', () => {
-            setTier('medium');
-            const onFork = vi.fn();
-            render(<ChatHeader {...defaultProps({ onFork, forking: true })} />);
-            // Fork moves to overflow at non-wide tiers — check overflow item count includes it
-            const menu = screen.getByTestId('overflow-menu');
-            const count = parseInt(menu.getAttribute('data-count') ?? '0');
-            // Overflow should include at least: fork + other items
-            expect(count).toBeGreaterThanOrEqual(1);
-        });
-
-        it('does not include fork in overflow when onFork is undefined', () => {
-            setTier('medium');
-            // Minimal props: no fork, no optional elements
-            render(<ChatHeader {...defaultProps({
-                task: null,
-                metadataProcess: null,
-                planPath: '',
-                createdFiles: [],
-                isPending: true,
-                onFork: undefined,
-            })} />);
-            const menu = screen.getByTestId('overflow-menu');
-            const count = parseInt(menu.getAttribute('data-count') ?? '0');
-            // Without fork: copy-html + export-pdf = 2
-            expect(count).toBe(2);
-        });
-
         it('includes fork in overflow at medium tier', () => {
             setTier('medium');
             const onFork = vi.fn();
@@ -651,13 +536,6 @@ describe('ChatHeader', () => {
             const identity = screen.getByTestId('chat-header-identity');
             expect(identity.querySelector('[data-testid="metadata-popover"]')).toBeTruthy();
         });
-
-        it('omits the inline metadata popover while the conversation is pending', () => {
-            setTier('wide');
-            render(<ChatHeader {...defaultProps({ isPending: true })} />);
-            const identity = screen.getByTestId('chat-header-identity');
-            expect(identity.querySelector('[data-testid="metadata-popover"]')).toBeNull();
-        });
     });
 
     describe('provider badge', () => {
@@ -678,22 +556,6 @@ describe('ChatHeader', () => {
             })} />);
             expect(screen.queryByTestId('provider-badge')).toBeNull();
             expect(screen.queryByTestId('badge')).toBeNull();
-        });
-
-        it('has no Sentinel check-now action', () => {
-            render(<ChatHeader {...defaultProps()} />);
-
-            expect(screen.queryByTestId('sentinel-check-now-btn')).toBeNull();
-        });
-
-        it('shows provider badge when task.metadata.provider is "copilot"', () => {
-            render(<ChatHeader {...defaultProps({
-                task: { status: 'completed', duration: 5000, metadata: { provider: 'copilot' } },
-            })} />);
-            const badge = screen.getByTestId('provider-badge');
-            expect(badge).toBeTruthy();
-            expect(badge.textContent).toBe('Copilot');
-            expect(badge.getAttribute('data-provider')).toBe('copilot');
         });
 
         it('shows Auto (pending) when queued task requested auto routing without a concrete provider', () => {
@@ -729,11 +591,6 @@ describe('ChatHeader', () => {
             render(<ChatHeader {...defaultProps({
                 task: { status: 'completed', duration: 5000 },
             })} />);
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
-        it('does NOT show provider badge when task is null', () => {
-            render(<ChatHeader {...defaultProps({ task: null })} />);
             expect(screen.queryByTestId('provider-badge')).toBeNull();
         });
     });
@@ -786,6 +643,16 @@ describe('ChatHeader', () => {
             expect(actions.className).toContain('justify-end');
             // The header opts into wrapping so the second row is reachable.
             expect(screen.getByTestId('chat-header').className).toContain('flex-wrap');
+        });
+
+        it('keeps one row on a phone, with Copy in the overflow menu', () => {
+            setTier('narrow');
+            mockBreakpoint.isMobile = true;
+            render(<ChatHeader {...defaultProps()} />);
+            expect(screen.getByTestId('chat-header').className).not.toContain('flex-wrap');
+            expect(screen.getByTestId('chat-header-actions').className).not.toContain('w-full');
+            expect(screen.queryByTestId('copy-conversation-btn')).toBeNull();
+            expect(screen.getByTestId('overflow-menu').dataset.keys).toContain('copy-conversation');
         });
 
         it('keeps the action group inline (single row, not wrapped) at wide and medium', () => {

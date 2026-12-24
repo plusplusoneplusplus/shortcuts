@@ -1,0 +1,236 @@
+{
+  "registry": [
+    {
+      "name": "browser",
+      "label": "Browser",
+      "description": "Control the CoC desktop browser.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "suggest_follow_ups",
+      "label": "Follow-Up Suggestions",
+      "description": "Suggests follow-up actions after the AI responds.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "react",
+      "label": "Emoji Reactions",
+      "description": "Lets the AI react to your message with an emoji.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "update_checklist",
+      "label": "Progress Checklist",
+      "description": "Lets the AI show a checklist of its steps that it ticks off as it works.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "search_conversations",
+      "label": "Search Conversations",
+      "description": "Full-text search over past conversation history.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "get_conversation",
+      "label": "Get Conversation",
+      "description": "Fetches the full transcript of a past session.",
+      "enabledByDefault": true,
+      "readOnly": true
+    },
+    {
+      "name": "send_message",
+      "label": "Send Message",
+      "description": "Starts a thread (in place, or in a fresh sandbox here or on a remote server) or posts a follow-up into an existing one.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "cancel_thread",
+      "label": "Cancel Thread",
+      "description": "Stops a thread's queued or running work, keeping its history; a project chat can stop its own threads on other servers.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "list_workspaces",
+      "label": "List Workspaces",
+      "description": "Lists local and remote repos (and projects) with their IDs, for targeting Send Message.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "list_projects",
+      "label": "List Projects",
+      "description": "Lists local and remote projects with their project chats, for messaging another project with Send Message.",
+      "enabledByDefault": true,
+      "readOnly": true
+    },
+    {
+      "name": "list_remote_servers",
+      "label": "List Remote Servers",
+      "description": "Lists this computer and the registered remote CoC servers with their connection and sandbox capacity.",
+      "enabledByDefault": true,
+      "readOnly": true
+    },
+    {
+      "name": "update_remote_server",
+      "label": "Update Remote Server",
+      "description": "Runs an action on a remote CoC server's link from this computer; today Reconnect (SSH or Dev Tunnel) when it dropped.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "manage_sandbox",
+      "label": "Manage Sandbox",
+      "description": "Lists, closes or deletes the sandboxes on this computer or a remote CoC server, e.g. to free a full server.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "add_sandbox_repo",
+      "label": "Add Sandbox Repo",
+      "description": "In a project sandbox, checks out another of the project's repos on the same branch when the task needs it.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "ask_user",
+      "label": "Ask User",
+      "description": "Poses interactive questions to the user during execution.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "scheduleWakeup",
+      "label": "Schedule Wakeup",
+      "description": "Schedules a one-shot delayed follow-up message into the conversation.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "write_artifact",
+      "label": "Write Artifact",
+      "description": "Creates or updates a static artifact (Markdown, code, SVG, Excalidraw, HTML) beside the chat.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "save_artifact_file",
+      "label": "Save Artifact File",
+      "description": "Saves an image, HTML or SVG file the agent wrote as an artifact beside the chat.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "read_artifact",
+      "label": "Read Artifact",
+      "description": "Reads an artifact's content and revision.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "reply_artifact_comment",
+      "label": "Reply to Artifact Comment",
+      "description": "Answers (and optionally resolves) a comment the user left on an artifact.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "reply_page_comment",
+      "label": "Reply to Page Comment",
+      "description": "Answers a comment the user pinned to a web page in the browser, and can mark it fixed.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "read_canvas",
+      "label": "Read Canvas",
+      "description": "Reads a canvas: Kusto query state or owner-scoped generated extension paths.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "extension_canvas",
+      "label": "Extension Canvas",
+      "scriptable": false,
+      "readOnly": false,
+      "description": "Publishes and runs a conversation-owned Node extension.mjs package.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "list_canvas_capabilities",
+      "label": "List Canvas Capabilities",
+      "description": "Lists installed canvas extensions and their declared canvases and actions.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "manage_canvas",
+      "label": "Manage Canvas",
+      "description": "Opens an installed canvas (or reopens a saved instance) and closes canvas instances while keeping their saved records.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "invoke_canvas_action",
+      "label": "Invoke Canvas Action",
+      "description": "Invokes a declared action on an open canvas instance.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "execute_kusto_query",
+      "label": "Execute Kusto Query",
+      "description": "Executes a read-only KQL query and returns bounded structured results without saving a canvas.",
+      "enabledByDefault": true,
+      "readOnly": true
+    },
+    {
+      "name": "execute_kusto_command",
+      "label": "Execute Kusto Command",
+      "description": "Executes a management command after fresh foreground approval, returning bounded results without saving a canvas.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "kusto_query",
+      "label": "Kusto Query",
+      "description": "Runs a Kusto (KQL) query server-side and shows the result as an interactive Kusto query canvas.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "pad_set",
+      "label": "Chat Pad",
+      "description": "Saves short key facts (IDs, accounts, time windows, links) as rows on the chat's sticky pad. Write-only; the AI never reads the pad.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "system_one",
+      "label": "System One (Quick Decisions)",
+      "description": "Fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot, even in Claude/Codex chats.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "create_pull_request",
+      "label": "Create Pull Request",
+      "description": "Opens a GitHub or Azure DevOps pull request for this chat's repo or an explicitly selected writable group member and links it to the chat. Autopilot only; used only when you ask for a PR.",
+      "enabledByDefault": true,
+      "scriptable": false
+    },
+    {
+      "name": "query_pull_request",
+      "label": "Query Pull Request",
+      "description": "Reads GitHub or Azure DevOps pull requests for a repository the AI names: list with status/author/CI filters, or get full details by ID. Read-only.",
+      "enabledByDefault": true,
+      "readOnly": true
+    },
+    {
+      "name": "tavily_web_search",
+      "label": "Tavily Web Search",
+      "description": "Searches the live web via Tavily API for current information.",
+      "enabledByDefault": false
+    },
+    {
+      "name": "mcp_call",
+      "label": "MCP Call",
+      "description": "Calls a workspace MCP server tool from run_tool_script.",
+      "enabledByDefault": true
+    },
+    {
+      "name": "run_tool_script",
+      "label": "Tool Scripting",
+      "description": "Runs a short JavaScript script that calls other CoC tools in loops or in parallel and returns only the script result.",
+      "enabledByDefault": true
+    }
+  ]
+}

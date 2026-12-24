@@ -26,6 +26,8 @@
  * HTML builders are all unit-testable under plain Node/vitest.
  */
 
+import { tr } from './i18n';
+
 /** IPC channel: find-bar renderer → main, "search the page for this text". */
 export const FIND_IN_PAGE_CHANNEL = 'coc-desktop:find-in-page';
 /** IPC channel: find-bar renderer → main, "clear the current find selection". */
@@ -55,15 +57,15 @@ export const FIND_BAR_TOP = 52;
  * Render the match-count label shown in the find bar. Mirrors the shape of an
  * Electron `found-in-page` result: `activeMatchOrdinal` is the 1-based index of
  * the highlighted match and `matches` is the total. Zero matches reads as
- * "No results"; otherwise "3/12".
+ * `noResults`; otherwise "3/12".
  *
  * Kept as a standalone, dependency-free function so it can be both unit-tested
  * here AND embedded verbatim into the find-bar page script (via `.toString()`),
  * keeping a single source of truth for the formatting.
  */
-export function formatFindCount(activeMatchOrdinal: number, matches: number): string {
+export function formatFindCount(activeMatchOrdinal: number, matches: number, noResults: string): string {
     if (!matches || matches <= 0) {
-        return 'No results';
+        return noResults;
     }
     return activeMatchOrdinal + '/' + matches;
 }
@@ -156,7 +158,7 @@ export function buildFindBarPageScript(): string {
 
   api.onResult(function (result) {
     if (!input.value) { count.textContent = ''; return; }
-    count.textContent = formatFindCount(result.activeMatchOrdinal, result.matches);
+    count.textContent = formatFindCount(result.activeMatchOrdinal, result.matches, ${JSON.stringify(tr('find.noResults'))});
   });
 
   // Called by the main process (executeJavaScript) whenever the bar is shown:
@@ -201,11 +203,11 @@ export function buildFindBarHtml(): string {
 </style>
 </head>
 <body role="search">
-  <input id="find-input" type="text" placeholder="Find" aria-label="Find in page" autofocus>
+  <input id="find-input" type="text" placeholder="${tr('find.placeholder')}" aria-label="${tr('find.label')}" autofocus>
   <span id="find-count"></span>
-  <button id="find-prev" type="button" title="Previous match (Shift+Enter)">&#8593;</button>
-  <button id="find-next" type="button" title="Next match (Enter)">&#8595;</button>
-  <button id="find-close" type="button" title="Close (Esc)">&#10005;</button>
+  <button id="find-prev" type="button" title="${tr('find.previous')}">&#8593;</button>
+  <button id="find-next" type="button" title="${tr('find.next')}">&#8595;</button>
+  <button id="find-close" type="button" title="${tr('find.close')}">&#10005;</button>
   <script>${buildFindBarPageScript()}</script>
 </body>
 </html>`;

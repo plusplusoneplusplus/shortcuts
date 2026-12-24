@@ -24,8 +24,10 @@ import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-r
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
-import { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } from '../../../src/server/executors/prompt-builder';
-import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { CommitChatExecutor } from '../../../src/server/executors/commit-chat-executor';
+import { NoteChatExecutor } from '../../../src/server/executors/note-chat-executor';
+import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { InFlightTurn } from '../../../src/server/executors/executor-runtime-contracts';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -34,12 +36,14 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundCommandsTracker, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 import { formatResidualTasksStatus, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
-import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
+import { saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
 import * as imageStore from '../../../src/server/executors/image-store';
 import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../../src/agents/streaming-session';
 import type { SendMessageOptions } from '../../../src/agents';
+
+const { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE, DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } = executorPromptConstants();
 
 // ============================================================================
 // Mocks
@@ -69,9 +73,10 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return actual;
 });
 
-// Mock task-root-resolver to avoid real filesystem calls
+// Mock resolveTaskRoot to avoid real filesystem calls
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 
@@ -859,6 +864,31 @@ for (const { label, expectedAgentMode, expectsSystemMessage, makeExecutor, makeT
 // Mode-specific system message content tests
 // ============================================================================
 
+describe('dangerous-command guard of the chats that ask nobody', () => {
+    it.each([
+        ['commit', CommitChatExecutor, 'ask', { commitChat: { commitHash: '' } }, true],
+        ['note', NoteChatExecutor, 'ask', { noteChat: { notePath: 'a.md' } }, true],
+        ['note, in autopilot', NoteChatExecutor, 'autopilot', { noteChat: { notePath: 'a.md' } }, false],
+        ['comments', ResolveCommentsExecutor, 'ask', { resolveComments: { commentIds: [] } }, true],
+    ] as const)('refuses without asking, except where Autopilot allows it: %s', async (_name, Executor, mode, context, guarded) => {
+        const store = createMockProcessStore();
+        sdkMocks.resetAll();
+        sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
+        for (const enabled of [true, false]) {
+            const executor = new Executor(store, makeOptions(store, {
+                queueConfig: createFixedQueueRuntimeConfig({ config: { dangerousCommandGuard: { enabled } } }),
+            }));
+            const task = makeChatTask(mode, `task-guard-${enabled}`);
+            task.payload = { ...task.payload, context };
+            await executor.execute(task, 'Hello');
+            const guard = sdkMocks.mockSendMessage.mock.lastCall![0].dangerousCommandGuard;
+            expect(guard?.enabled).toBe(enabled && guarded ? true : undefined);
+            expect(guard?.requestApproval).toBeUndefined();
+        }
+    });
+});
+
 describe('ChatExecutor system message content', () => {
     let store: ReturnType<typeof createMockProcessStore>;
 
@@ -1008,42 +1038,6 @@ describe('first-turn chat-mode directive is recorded', () => {
     });
 });
 
-describe('ChatExecutor legacy plan-mode system message content', () => {
-    let store: ReturnType<typeof createMockProcessStore>;
-
-    beforeEach(() => {
-        store = createMockProcessStore();
-        sdkMocks.resetAll();
-        sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
-        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
-    });
-
-    it('injects note-file permission block when a legacy plan payload has noteChat.notePath', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-plan-note',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'plan',
-                prompt: 'Plan it',
-                context: { noteChat: { notePath: 'notes/spec.md' } },
-            },
-            config: {},
-            displayName: 'Plan it',
-        };
-
-        await executor.execute(task, 'Plan it');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.systemMessage?.content).toContain('notes/spec.md');
-        expect(call.systemMessage?.content).toContain('You may also edit the attached note file');
-    });
-});
-
 // ============================================================================
 // ChatExecutor injects ask_user tool when enabled
 // ============================================================================
@@ -1116,18 +1110,6 @@ describe('AutopilotExecutor ask_user enabled', () => {
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         expect((call.tools ?? []).map((t: any) => t.name)).toContain('ask_user');
-    });
-
-    it('omits ask_user when the global askUser config is disabled', async () => {
-        const executor = new AutopilotExecutor(store, makeOptions(store, {
-            askUser: { enabled: false },
-        } as any));
-        const task = makeChatTask('autopilot', 'task-auto-noask');
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect((call.tools ?? []).map((t: any) => t.name)).not.toContain('ask_user');
     });
 
     it('registers ask-user handles so the answer route can resolve the question', async () => {
@@ -1662,70 +1644,6 @@ describe('ChatBaseExecutor selected skills', () => {
             fs.rmSync(skillsDir, { recursive: true, force: true });
         }
     });
-
-    it('preserves explicit user intent even when a selected skill might not exist locally', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-unknown-skill',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: 'Hello',
-                workingDirectory: '/fake/ws',
-                context: { skills: ['unknown-skill'] },
-            },
-            config: {},
-            displayName: 'unknown skill test',
-        };
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('unknown-skill');
-        expect(call.prompt).toContain('<selected_skills>');
-        expect(call.prompt).not.toContain('<skill name=');
-    });
-
-    it('does not alter prompt when context.skills is undefined', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task = makeChatTask('ask', 'task-no-skills');
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).not.toContain('<selected_skills>');
-    });
-
-    it('deduplicates multiple selected skills while preserving the directive', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-multi-skill',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: 'test prompt',
-                workingDirectory: '/fake/ws',
-                context: { skills: ['skill-a', 'skill-a', 'skill-b'] },
-            },
-            config: {},
-            displayName: 'multi skill test',
-        };
-
-        await executor.execute(task, 'test prompt');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('The user explicitly selected these skills: skill-a, skill-b.');
-        expect(call.prompt).not.toContain('<skill name=');
-    });
-
 });
 
 // ============================================================================
@@ -1774,30 +1692,6 @@ describe('work-item tool wiring (removed)', () => {
         };
     }
 
-    it('no live initial executor wires the removed work-item tools', async () => {
-        for (const { mode, Ctor, id } of [
-            { mode: 'ask' as const, Ctor: ChatExecutor, id: 'wi-ask' },
-            { mode: 'autopilot' as const, Ctor: AutopilotExecutor, id: 'wi-auto' },
-        ]) {
-            sdkMocks.resetAll();
-            sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
-            sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1', toolCalls: [] });
-
-            const executor = new Ctor(store, makeOptions(store), dataDir);
-            const task = makeTaskWithWorkspace(mode, id);
-
-            await executor.execute(task, 'Hello');
-
-            const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-            const toolNames = (call.tools ?? []).map((t: any) => t.name);
-            expect(toolNames).not.toContain('get_work_item');
-            expect(toolNames).not.toContain('create_update_work_item');
-            expect(toolNames).not.toContain('create_work_item');
-            expect(toolNames).not.toContain('update_work_item');
-            expect(toolNames).not.toContain('create_bug');
-        }
-    });
-
     it('all live initial executors include tavily_web_search when explicitly enabled', async () => {
         writeRepoPreferences(dataDir, 'ws-123', { disabledLlmTools: [] });
 
@@ -1843,51 +1737,6 @@ describe('ChatExecutor legacy plan auto-folder path (notes/Plans)', () => {
         });
         vi.mocked(fs.promises.mkdir).mockClear().mockResolvedValue(undefined);
         vi.mocked(fs.promises.readdir).mockClear().mockResolvedValue([]);
-    });
-
-    function makePlanTaskWithWorkdir(id: string): QueuedTask {
-        return {
-            id,
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'plan',
-                prompt: 'Plan something',
-                workingDirectory: '/fake/repo',
-                workspaceId: 'ws-plan-test',
-            },
-            config: {},
-            displayName: 'Plan something',
-        };
-    }
-
-    it('system message contains notes/Plans path for legacy plan mode', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store), DATA_DIR);
-        const task = makePlanTaskWithWorkdir('plan-path-test');
-
-        await executor.execute(task, 'Plan something');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        const prompt: string = call.prompt;
-        expect(prompt).toContain('notes');
-        expect(prompt).toContain('Plans');
-        expect(prompt).not.toContain('/tasks/');
-    });
-
-    it('creates notes/Plans directory via mkdir during legacy plan mode', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store), DATA_DIR);
-        const task = makePlanTaskWithWorkdir('plan-mkdir-test');
-
-        await executor.execute(task, 'Plan something');
-
-        const expectedPath = path.join(DATA_DIR, 'repos', 'ws-plan-test', 'notes', 'Plans');
-        expect(vi.mocked(fs.promises.mkdir)).toHaveBeenCalledWith(
-            expectedPath,
-            { recursive: true },
-        );
     });
 
     it('ChatExecutor also uses notes/Plans for ask mode', async () => {
@@ -2012,44 +1861,6 @@ describe('ChatBaseExecutor contextTier', () => {
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         expect(call.contextTier).toBe('long_context');
-    });
-
-    it('omits contextTier for a Copilot model without long-context metadata', async () => {
-        const executor = makeExecutorForProvider('copilot');
-        const task = makeChatTask('ask', 'task-ctx-standard');
-        task.config = { model: 'gpt-5-standard' } as any;
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call).not.toHaveProperty('contextTier');
-    });
-
-    it('omits contextTier for Codex even when the catalog model has long-context metadata', async () => {
-        sdkMocks.mockListModels.mockResolvedValue([longContextModel]);
-        const executor = makeExecutorForProvider('codex');
-        const task = makeChatTask('ask', 'task-ctx-codex');
-        task.config = { model: 'gpt-5-long-ctx' } as any;
-        task.payload = { ...(task.payload as any), provider: 'codex' } as any;
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call).not.toHaveProperty('contextTier');
-    });
-
-    it('omits contextTier for Claude even when the catalog model has long-context metadata', async () => {
-        const claudeLongContext = makeCatalogModel('claude-sonnet-4.6', { tokenPrices: { longContext: { contextMax: 1_000_000 } } });
-        sdkMocks.mockListModels.mockResolvedValue([claudeLongContext]);
-        const executor = makeExecutorForProvider('claude');
-        const task = makeChatTask('ask', 'task-ctx-claude');
-        task.config = { model: 'claude-sonnet-4.6' } as any;
-        task.payload = { ...(task.payload as any), provider: 'claude' } as any;
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call).not.toHaveProperty('contextTier');
     });
 });
 

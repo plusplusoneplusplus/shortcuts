@@ -9,30 +9,23 @@
  */
 
 import type { AIProcess, ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { ISDKService, TransformOptions } from '../../agents';
+import type { ISDKService } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
 import { resolveRecordedProvider, type ProcessBindingSource } from '../processes/active-provider-session';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
-import { visiblePromptText } from '@plusplusoneplusplus/coc-native';
+import { buildTitlePrompt, cleanGeneratedTitle, titleGenerationPolicy, titleModelMismatch, visiblePromptText } from '@plusplusoneplusplus/coc-native';
 
-const SCRIPT_TITLE_MAX_LEN = 60;
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;
 
 /**
- * The cheapest model each provider offers for a title. Product policy is owned
- * here by the caller; the SDK transform boundary owns no model default.
+ * The policy (naming provider, its cheapest model) for a chat's title. A
+ * chat's own provider names it; the rule is native (`titleGenerationPolicy`).
+ * Product policy is owned here by the caller; the SDK transform boundary
+ * owns no model default.
  */
-export const TITLE_GENERATION_MODELS = {
-    copilot: { model: 'gpt-6-luna' },
-    codex: { model: 'gpt-6-luna', reasoningEffort: 'low' },
-    claude: { model: 'haiku' },
-} as const satisfies Partial<Record<ChatProvider, Pick<TransformOptions, 'model' | 'reasoningEffort'>>>;
-
-/** A chat's own provider names it. Freehand has no known cheap model, so Copilot names its chats. */
-function titleProvider(process: ProcessBindingSource | undefined, defaultProvider: ChatProvider): keyof typeof TITLE_GENERATION_MODELS {
-    const provider = (process && resolveRecordedProvider(process)) ?? defaultProvider;
-    return provider === 'freehand' ? 'copilot' : provider;
+function titlePolicy(process: ProcessBindingSource | undefined, defaultProvider: ChatProvider) {
+    return titleGenerationPolicy((process && resolveRecordedProvider(process)) ?? defaultProvider);
 }
 
 export interface TitleGenerationServiceOptions {
@@ -46,25 +39,6 @@ export interface TitleGenerationServiceOptions {
     defaultWorkingDirectory?: string;
     queueManager?: TaskQueueManager;
     timeoutMs?: number;
-}
-
-/**
- * Derive a short, human-readable title from a shell script without any AI call.
- *
- * Takes the first non-empty, non-comment line and truncates it to
- * SCRIPT_TITLE_MAX_LEN characters. Falls back to "Script" for empty/comment-only input.
- */
-export function deriveScriptTitle(script: string): string {
-    const lines = script.split('\n');
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-            return trimmed.length > SCRIPT_TITLE_MAX_LEN
-                ? trimmed.substring(0, SCRIPT_TITLE_MAX_LEN)
-                : trimmed;
-        }
-    }
-    return 'Script';
 }
 
 /**
@@ -130,23 +104,7 @@ export class TitleGenerationService {
             return;
         }
 
-        const truncatedUser = stripInjectedUserBlocks(firstUserContent).substring(0, 400);
-        const truncatedAssistant = firstAssistantContent.trim().substring(0, 400);
-
-        const prompt = truncatedAssistant
-            ? [
-                'Summarise the following conversation as a short title (max 8 words, no punctuation).',
-                'Focus on what was actually done or discussed, not on the instruction itself.',
-                '',
-                `User: "${truncatedUser}"`,
-                `Assistant: "${truncatedAssistant}"`,
-            ].join('\n')
-            : [
-                'Summarise the following request as a short title (max 8 words, no punctuation).',
-                'Focus on what the user is asking about, not on the instruction itself.',
-                '',
-                `User: "${truncatedUser}"`,
-            ].join('\n');
+        const prompt = buildTitlePrompt(firstUserContent, firstAssistantContent);
 
         const title = await this.generateTitle(prompt, existing);
         if (!title) return;
@@ -161,8 +119,7 @@ export class TitleGenerationService {
         // transform primitive owns safe isolation defaults (no MCP/tools, denied
         // permissions, fresh non-resumable request); this caller owns product
         // policy (provider, model, prompt) and never reuses a session/client.
-        const provider = titleProvider(process, this.options.defaultProvider ?? 'copilot');
-        const policy = TITLE_GENERATION_MODELS[provider];
+        const { provider, ...policy } = titlePolicy(process, this.options.defaultProvider ?? 'copilot');
         // Copilot's direct transport takes no environment.
         const environmentVariables = provider === 'copilot'
             ? undefined
@@ -178,12 +135,9 @@ export class TitleGenerationService {
         }
         // Defend against silent provider fallback: a title produced by a
         // different model is not what product policy requested.
-        if (result.effectiveModel && result.effectiveModel !== policy.model) {
-            throw new Error(
-                `AI title generation used unexpected model '${result.effectiveModel}' (expected '${policy.model}')`,
-            );
-        }
-        return (result.text ?? '').trim().replace(/[".]/g, '');
+        const mismatch = titleModelMismatch(result.effectiveModel, policy.model);
+        if (mismatch) throw new Error(mismatch);
+        return cleanGeneratedTitle(result.text ?? '');
     }
 
     private syncQueueDisplayName(processId: string, title: string): void {

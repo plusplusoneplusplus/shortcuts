@@ -13,7 +13,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { RichEditor } from '@plusplusoneplusplus/tiptap-react/editor';
 import { CodeBlock, codeLowlight } from '@plusplusoneplusplus/tiptap-react/code-block';
 import { ResizableImage } from '@plusplusoneplusplus/tiptap-react/image';
-import { MermaidBlock } from '@plusplusoneplusplus/tiptap-react/mermaid';
+import { MermaidBlock } from './extensions/mermaidBlock';
 import { MathInline, MathDisplay } from '@plusplusoneplusplus/tiptap-react/math';
 import { MapBlock } from '@plusplusoneplusplus/tiptap-embeds/map';
 import { PdfBlock } from './extensions/pdfBlock';
@@ -43,6 +43,7 @@ import { openCanvasLink } from '../../repo-detail/unified-right-panel/openCanvas
 import '@plusplusoneplusplus/tiptap-react/styles.css';
 import '@plusplusoneplusplus/tiptap-embeds/styles.css';
 import './noteEditor.css';
+import { tr } from '../../../../i18n';
 
 // ── Props ───────────────────────────────────────────────────────────────────
 
@@ -85,7 +86,7 @@ export { getLinkHoverTitle, getLinkOpenTitle } from '@plusplusoneplusplus/tiptap
 
 export function RichEditorCore({
     readOnly = false,
-    placeholder = 'Start writing…',
+    placeholder = tr('notes.startWriting'),
     commentsEnabled = false,
     onCommentActivated,
     onChange,

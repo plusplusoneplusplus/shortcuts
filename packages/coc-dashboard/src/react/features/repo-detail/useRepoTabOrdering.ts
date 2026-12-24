@@ -11,6 +11,7 @@ import { moveRepoTabOrder, moveRepoTabOrderToIndex, sanitizeRepoTabOrder } from 
 import type { ToastContextValue } from '../../contexts/ToastContext';
 import { getHorizontalDropPosition, getVerticalDropPosition, REPO_TAB_DRAG_MIME } from './repoTabModel';
 import { getUserPreferences, patchUserPreferences, replaceUserPreferences } from '../../api/settings';
+import { tr } from '../../../i18n';
 
 export type RepoDropIndicator = { targetId: string; position: 'before' | 'after' } | null;
 
@@ -76,7 +77,7 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
             await patchUserPreferences({ repoTabOrder: sanitized });
         } catch (error) {
             console.warn('Failed to save repo tab order', error);
-            toast?.addToast(`${getSpaCocClientErrorMessage(error, 'Failed to save repo tab order')}. The order will stay for this session and retry on the next reorder.`, 'error');
+            toast?.addToast(tr('repoDetail.errorTheOrderWillStayFor', { error: getSpaCocClientErrorMessage(error, tr('repoDetail.failedToSaveRepoTabOrder')) }), 'error');
         }
     }, [repoIds, toast]);
 
@@ -84,7 +85,7 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
         setDraggedRepoId(null);
         setRepoDropIndicator(null);
         void persistRepoTabOrder(nextOrder);
-        setRepoLiveMessage('Repository tab order updated.');
+        setRepoLiveMessage(tr('repoDetail.repositoryTabOrderUpdated'));
     }, [persistRepoTabOrder]);
 
     const resetRepoTabOrder = useCallback(async () => {
@@ -94,17 +95,17 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
             const { repoTabOrder: _repoTabOrder, ...rest } = prefs;
             await replaceUserPreferences(rest);
             setCustomizeRepoTabs(false);
-            toast?.addToast('Repo tab order reset', 'success');
-            setRepoLiveMessage('Repository tab order reset.');
+            toast?.addToast(tr('repoDetail.repoTabOrderReset'), 'success');
+            setRepoLiveMessage(tr('repoDetail.repositoryTabOrderReset'));
         } catch (error) {
             console.warn('Failed to reset repo tab order', error);
-            toast?.addToast(getSpaCocClientErrorMessage(error, 'Failed to reset repo tab order'), 'error');
+            toast?.addToast(getSpaCocClientErrorMessage(error, tr('repoDetail.failedToResetRepoTabOrder')), 'error');
         }
     }, [toast]);
 
     const enterCustomizeRepoTabs = useCallback(() => {
         setCustomizeRepoTabs(true);
-        setRepoLiveMessage('Repo tab customize mode started.');
+        setRepoLiveMessage(tr('repoDetail.repoTabCustomizeModeStarted'));
     }, []);
 
     useEffect(() => {
@@ -125,7 +126,7 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
             setDraggedRepoId(null);
             setRepoDropIndicator(null);
             setCustomizeRepoTabs(false);
-            setRepoLiveMessage('Repo tab customize mode finished.');
+            setRepoLiveMessage(tr('repoDetail.repoTabCustomizeModeFinished'));
         };
         document.addEventListener('keydown', handler);
         return () => document.removeEventListener('keydown', handler);

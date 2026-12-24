@@ -5,6 +5,7 @@
 
 import type { ReactNode } from 'react';
 import { isFileDiffComment, isLineDiffComment, type DiffComment, type LineDiffComment } from '../../../../comments/diff-comment-types';
+import { tr } from '../../../../i18n';
 
 /** Line comments for the diff viewers, file comments for this strip. */
 export function splitFileComments(comments: DiffComment[]): { lineComments: LineDiffComment[]; fileComments: DiffComment[] } {
@@ -17,9 +18,9 @@ export function FileLevelComments({ comments, renderCommentThread }: {
     renderCommentThread: (comment: DiffComment) => ReactNode;
 }) {
     if (!comments.length) return null;
-    return <section aria-label="File comments" data-testid="file-level-comments"
+    return <section aria-label={tr('git.fileComments')} data-testid="file-level-comments"
         className="mb-1 flex flex-col gap-1 border-b border-[#e0e0e0] pb-1 dark:border-[#3c3c3c]">
-        <span className="px-1 text-[11px] font-medium text-[#616161] dark:text-[#999]">File comments ({comments.length})</span>
+        <span className="px-1 text-[11px] font-medium text-[#616161] dark:text-[#999]">{tr('git.fileCommentsCount', { count: comments.length })}</span>
         {comments.map(comment => <div key={comment.id} data-file-comment-id={comment.id} className="rounded">{renderCommentThread(comment)}</div>)}
     </section>;
 }

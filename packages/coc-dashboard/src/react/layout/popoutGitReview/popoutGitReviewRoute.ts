@@ -12,6 +12,8 @@
 
 import { lookupCloneBaseUrl, registerCloneBaseUrls } from '../../repos/cloneRegistry';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
+import { decodeSegment } from '../routePath';
 
 export interface PopOutGitReviewParams {
     workspaceId: string;
@@ -51,9 +53,11 @@ export function parsePopOutGitReviewRoute(hash: string, search: string): PopOutG
     }
 
     if (parts[2] === 'pr' && parts[3]) {
+        const prId = decodeSegment(parts[3]);
+        if (prId === null) return null;
         const repoId = searchParams.get('repo') ?? workspaceId;
         const originId = searchParams.get('origin')?.trim() || undefined;
-        return { workspaceId, reviewType: 'pr', prId: decodeURIComponent(parts[3]), repoId, originId, cloneBaseUrl, sourceSelectionId };
+        return { workspaceId, reviewType: 'pr', prId, repoId, originId, cloneBaseUrl, sourceSelectionId };
     }
 
     // 'pr' without a prId is invalid
@@ -62,7 +66,9 @@ export function parsePopOutGitReviewRoute(hash: string, search: string): PopOutG
     }
 
     if (parts[2]) {
-        return { workspaceId, reviewType: 'commit', commitHash: decodeURIComponent(parts[2]), cloneBaseUrl, sourceSelectionId };
+        const commitHash = decodeSegment(parts[2]);
+        if (commitHash === null) return null;
+        return { workspaceId, reviewType: 'commit', commitHash, cloneBaseUrl, sourceSelectionId };
     }
 
     return null;
@@ -70,9 +76,9 @@ export function parsePopOutGitReviewRoute(hash: string, search: string): PopOutG
 
 /** Short label shown in the pop-out top bar and used as the document-title base. */
 export function popOutGitReviewLabel(params: PopOutGitReviewParams): string {
-    if (params.reviewType === 'commit') return `Commit ${(params.commitHash ?? '').slice(0, 7)}`;
-    if (params.reviewType === 'pr') return `PR #${params.prId}`;
-    return 'Branch Range Review';
+    if (params.reviewType === 'commit') return tr('layout.commitCommitHash', { commitHash: (params.commitHash ?? '').slice(0, 7) });
+    if (params.reviewType === 'pr') return tr('layout.prPrId', { prId: params.prId });
+    return tr('layout.branchRangeReview');
 }
 
 /** Full `document.title` for the pop-out window. */
@@ -80,7 +86,7 @@ export function popOutGitReviewDocumentTitle(
     params: PopOutGitReviewParams,
     options: { hostname?: string; prTitle?: string; commitTitle?: string } = {},
 ): string {
-    const brand = options.hostname ? `CoC @ ${options.hostname}` : 'CoC';
+    const brand = options.hostname ? tr('layout.coCHostname', { hostname: options.hostname }) : 'CoC';
     const base = popOutGitReviewLabel(params);
     if (params.reviewType === 'commit' && options.commitTitle) return `${base}: ${options.commitTitle} — ${brand}`;
     const title = params.reviewType === 'pr' && options.prTitle ? `${base} — ${options.prTitle}` : base;

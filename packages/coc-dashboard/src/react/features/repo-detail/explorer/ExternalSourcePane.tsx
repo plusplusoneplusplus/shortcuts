@@ -26,6 +26,7 @@ import {
     registerExternalSemanticTokens,
     type ExternalSemanticTokensMonaco,
 } from '../../language-servers/externalSemanticTokens';
+import { tr } from '../../../../i18n';
 
 export interface ExternalSourcePaneProps {
     /** Opaque capability id issued by the host that produced the definition. */
@@ -79,7 +80,7 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
                 </span>
                 <span
                     className="text-[10px] px-1.5 py-0.5 rounded bg-[#e4e6f1] dark:bg-[#37373d] text-[#616161] dark:text-[#cccccc] flex-shrink-0"
-                    title="This file is outside the workspace and cannot be edited."
+                    title={tr('repoDetail.thisFileIsOutsideTheWorkspace')}
                     data-testid="external-source-badge"
                 >
                     {EXTERNAL_SOURCE_LABEL}
@@ -89,8 +90,8 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
                     <button
                         type="button"
                         onClick={onClose}
-                        title="Close"
-                        aria-label="Close external source"
+                        title={tr('common.close')}
+                        aria-label={tr('repoDetail.closeExternalSource')}
                         className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] bg-transparent border-none cursor-pointer"
                         data-testid="external-source-close"
                     >
@@ -117,7 +118,7 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
                             className="px-3 py-2 m-0 text-xs text-[#848484]"
                             data-testid="external-source-unavailable"
                         >
-                            {record?.failure ?? 'Definition source unavailable.'}
+                            {record?.failure ?? tr('repoDetail.definitionSourceUnavailable')}
                         </p>
                     )}
             </div>

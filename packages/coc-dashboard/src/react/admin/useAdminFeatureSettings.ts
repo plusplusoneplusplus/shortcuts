@@ -8,6 +8,7 @@ import { loadEnabledAdminWorkspaceSkills } from './adminWorkspaceSkills';
 import type { CocClient } from '../api/coc-client';
 import { ADMIN_SETTING_DEFINITIONS, getFeatureSettingTab, readAdminSettingValue, type FeatureSettingTab, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 export type FeatureValues = Record<string, boolean | string | number>;
 
@@ -25,11 +26,11 @@ export function readFeatureValues(resolved: unknown): FeatureValues {
 function configUpdate(values: FeatureValues): Record<string, boolean | string | number | null> {
     if (values['features.teamsOutboundCompliance'] === true
         && !String(values['teamsOutboundCompliance.prompt'] ?? '').trim()) {
-        throw new Error('A nonblank decision prompt is required when outbound compliance check is enabled.');
+        throw new Error(tr('admin.aNonblankDecisionPromptIsRequired'));
     }
     const commandWorkspace = values['teamsRouting.workspaceId'];
     if (values['features.teamsIc3OwnCommands'] === true && !commandWorkspace) {
-        throw new Error('Select a command workspace before enabling own commands.');
+        throw new Error(tr('admin.selectACommandWorkspaceBeforeEnabling'));
     }
     return Object.fromEntries(Object.entries(values).map(([key, value]) => {
         const spec = FEATURES_CARD_SETTINGS.find(def => def.key === key)?.value;
@@ -42,11 +43,11 @@ async function validateReactionDelegation(client: CocClient, values: FeatureValu
     const workspaceId = values['teamsRouting.workspaceId'];
     const dispatcherSkill = values['teamsReactionDelegation.dispatcherSkill'];
     if (typeof workspaceId !== 'string' || !workspaceId || typeof dispatcherSkill !== 'string' || !dispatcherSkill) {
-        throw new Error('Select an execution workspace and dispatcher skill before enabling reaction delegation.');
+        throw new Error(tr('admin.selectAnExecutionWorkspaceAndDispatcher'));
     }
     const skills = await loadEnabledAdminWorkspaceSkills(client, workspaceId);
     if (!skills.some(skill => skill.name === dispatcherSkill)) {
-        throw new Error('The dispatcher skill is missing or disabled in the execution workspace.');
+        throw new Error(tr('admin.theDispatcherSkillIsMissingOr'));
     }
 }
 
@@ -106,12 +107,12 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
         try {
             await validateReactionDelegation(adminServer.client, featureValues);
             await updateServerConfig(configUpdate(featureValues), adminServer.client);
-            addToast('Settings saved', 'success');
+            addToast(tr('admin.settingsSaved'), 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             if (!adminServer.isRemote) applyRuntimeConfigPatch(readRuntimeFeatureValues(featureValues));
             setFeaturesSnapshot({ ...featureValues });
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setFeaturesSaving(false);
         }
@@ -137,8 +138,11 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
         setSavingTab(tab);
         try {
             await validateReactionDelegation(adminServer.client, saved);
-            await updateServerConfig(configUpdate(saved), adminServer.client);
-            addToast('Settings saved', 'success');
+            const patch = tab === 'sandboxes'
+                ? Object.fromEntries(Object.entries(saved).filter(([key, value]) => value !== featuresSnapshot[key]))
+                : saved;
+            await updateServerConfig(configUpdate(patch), adminServer.client);
+            addToast(tr('admin.settingsSaved'), 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             const runtimeValues: Record<string, unknown> = {};
             for (const def of defs) {
@@ -147,11 +151,11 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
             if (!adminServer.isRemote) applyRuntimeConfigPatch(runtimeValues);
             setFeaturesSnapshot(prev => ({ ...prev, ...saved }));
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setSavingTab(null);
         }
-    }, [adminServer, featureValues, addToast]);
+    }, [adminServer, featureValues, featuresSnapshot, addToast]);
 
     const handleCancelTab = useCallback((tab: FeatureSettingTab) => {
         const reverted: FeatureValues = {};

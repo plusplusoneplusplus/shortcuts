@@ -14,8 +14,7 @@ import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { processOperationAdmission } from './process-operation-admission';
-import { CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
-import { applyFolder, processWorkspaceId, type ChatFolderGroupStore } from './chat-folders';
+import { ChatLayoutError, type ChatLayout } from '@plusplusoneplusplus/coc-native';
 
 /** A refused change: 400 bad input, 404 unknown chat/folder/workspace, 409 busy. */
 export class ChatUpdateError extends Error {
@@ -59,11 +58,16 @@ export interface ChatUpdates {
 
 export interface ChatUpdateDeps {
     store: ChatUpdateStore;
-    folders: ChatFolderGroupStore;
+    layout: ChatLayout;
     getWsServer?: () => ProcessWebSocketServer | undefined;
 }
 
-export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDeps): ChatUpdates {
+/** The workspace a chat belongs to; some in-memory shapes only hold it at the top. */
+function processWorkspaceId(process: AIProcess): string {
+    return process.metadata?.workspaceId || (process as { workspaceId?: string }).workspaceId || '';
+}
+
+export function createChatUpdates({ store, layout, getWsServer }: ChatUpdateDeps): ChatUpdates {
     async function find(id: string): Promise<AIProcess> {
         const process = await store.getProcess(id) ?? (isQueueProcessId(id) ? await store.getProcess(toTaskId(id)) : undefined);
         if (!process) {throw new ChatUpdateError(404, `chat ${id} not found`);}
@@ -103,7 +107,7 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
             const process = await find(id);
             // A turn after `at` shows the chat in its live state again.
             const threadResolution = { resolved, at: new Date().toISOString() };
-            await store.updateProcess(process.id, { metadata: { ...(process.metadata ?? {}), threadResolution } as AIProcess['metadata'] });
+            await store.updateProcess(process.id, { metadata: { ...(process.metadata ?? {}), threadResolution } as AIProcess['metadata'] }, process.metadata);
             // A Resolve or Reopen by hand settles the thread's own request either way.
             cancelThreadResolveRequest(store, process.id);
             // Resolving the thread ends a "GitHub refused the push" mark: the user has seen it.
@@ -113,21 +117,15 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
         async setFolder(id, folderId) {
             const process = await find(id);
             const workspaceId = processWorkspaceId(process);
-            if (folderId !== null) {
-                const scoped = folders.getGroup(workspaceId, folderId);
-                if (!scoped || scoped.type !== CHAT_FOLDER_GROUP_TYPE) {
-                    // Checked at write time, so a concurrent folder delete refuses instead of filing into nothing.
-                    if (folders.findGroupAnywhere(folderId, { type: CHAT_FOLDER_GROUP_TYPE })) {
-                        throw new ChatUpdateError(400, 'the folder belongs to a different workspace');
-                    }
-                    throw new ChatUpdateError(404, `folder ${folderId} not found`);
-                }
+            try {
+                layout.fileChat(workspaceId, process.id, folderId);
+            } catch (error) {
+                throw error instanceof ChatLayoutError ? new ChatUpdateError(error.status, error.message) : error;
             }
-            applyFolder(folders, workspaceId, process.id, folderId);
         },
 
         folderOf(workspaceId, id) {
-            return folders.findMembership(workspaceId, id, { type: CHAT_FOLDER_GROUP_TYPE })?.groupId;
+            return layout.folderOf(workspaceId, id);
         },
 
         async move(id, workspaceId) {
@@ -152,7 +150,7 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
                 await store.updateProcess(proc.id, {
                     archived: true,
                     metadata: { ...(proc.metadata ?? {}), movedToProcessId: moved.id, movedToWorkspaceId: target.id } as AIProcess['metadata'],
-                });
+                }, proc.metadata);
                 getWsServer?.()?.broadcastProcessEvent({
                     type: 'process-added',
                     process: {

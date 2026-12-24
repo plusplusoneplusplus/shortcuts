@@ -1,6 +1,8 @@
 'use strict';
 /**
- * Records golden.json from the PRE-PORT forge TypeScript connectors.
+ * Records golden.json from the PRE-PORT forge TypeScript connectors. The Dev
+ * Tunnel scenarios have since been recorded from the Rust core (it retries
+ * failed tunnels); keep those entries when running this.
  * Recorded on e6c16d9940, the last commit with packages/forge/src/connectors.
  * Run from the repo root on such a commit,
  * after building coc-shared, coc-core, coc-native and forge:

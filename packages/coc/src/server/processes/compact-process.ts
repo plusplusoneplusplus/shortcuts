@@ -21,7 +21,9 @@ import { randomUUID } from 'crypto';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { conversationExecutionAdmission, processOperationAdmission } from './process-operation-admission';
 import { pendingMessageTask } from './queued-pending-message';
-import { APIError, badRequest, internalError } from '../errors';
+import { checkCompactable, usageAfterCompaction, type ChatContextUsage } from '@plusplusoneplusplus/coc-native';
+import { APIError, badRequest, nativeRule, internalError } from '../errors';
+import { serverTurns } from '../executors/server-turns';
 import { type ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 
@@ -53,62 +55,15 @@ function usageNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-/**
- * Resolve the context-window fields to persist after a successful compaction.
- *
- * A provider-supplied `contextUsage` snapshot wins field-for-field. Anything the
- * provider did not supply is derived by subtraction: compaction summarizes the
- * conversation history and leaves the system prompt and tool definitions alone,
- * so a known total reduction is charged entirely to the conversation segment.
- * That keeps the segmented bar internally coherent, which it would not be if
- * only the total moved. Clamping at 0 is safe to persist — the stores skip only
- * `undefined`, so a `0` writes as `0`.
- *
- * Returns `undefined` (write nothing) when the compaction failed, or when there
- * is neither a snapshot nor a usable prior total to subtract from — a compaction
- * that freed nothing must not write a usage row.
- */
-export function resolvePostCompactionUsage(
-    proc: AIProcess,
-    result: { success?: boolean; contextUsage?: Record<string, unknown> } | undefined,
-    tokensRemoved: number,
-): Partial<AIProcess> | undefined {
-    if (!result?.success) return undefined;
-    const snapshot = result.contextUsage;
-    const hasSnapshot = Boolean(snapshot && Object.keys(snapshot).length > 0);
-    const priorCurrent = usageNumber(proc.currentTokens);
-    if (!hasSnapshot && (priorCurrent == null || tokensRemoved <= 0)) return undefined;
-
-    const subtract = (prior: number | undefined): number | undefined =>
-        prior == null ? undefined : Math.max(0, prior - tokensRemoved);
-
-    const usage: Partial<AIProcess> = {};
-    const currentTokens = usageNumber(snapshot?.currentTokens) ?? subtract(priorCurrent);
-    if (currentTokens != null) usage.currentTokens = currentTokens;
-    const conversationTokens = usageNumber(snapshot?.conversationTokens)
-        ?? subtract(usageNumber(proc.conversationTokens));
-    if (conversationTokens != null) usage.conversationTokens = conversationTokens;
-    // The untouched segments are only written when the provider measured them;
-    // otherwise the stored values already hold.
-    const tokenLimit = usageNumber(snapshot?.tokenLimit);
-    if (tokenLimit != null) usage.tokenLimit = tokenLimit;
-    const systemTokens = usageNumber(snapshot?.systemTokens);
-    if (systemTokens != null) usage.systemTokens = systemTokens;
-    const toolDefinitionsTokens = usageNumber(snapshot?.toolDefinitionsTokens);
-    if (toolDefinitionsTokens != null) usage.toolDefinitionsTokens = toolDefinitionsTokens;
-
-    return Object.keys(usage).length > 0 ? usage : undefined;
-}
-
 /** The guard error that prevents compacting `proc` right now, if any. */
 export function compactGuardError(proc: AIProcess): APIError | undefined {
-    if (!readActiveProviderSession(proc).sessionId) {
-        return badRequest('Process has no SDK session to compact');
-    }
-    // Idle guard: a running/queued/cancelling status — or any buffered
-    // pending message — would race the compaction. Mirror the rewind guard.
-    if (!IDLE_STATUSES.has(proc.status) || (proc.pendingMessages?.length ?? 0) > 0) {
-        return new APIError(409, 'Conversation must be idle (not running, queued, or streaming) to compact.', 'CONVERSATION_NOT_IDLE');
+    try {
+        nativeRule(() => checkCompactable({
+            status: proc.status, pending: proc.pendingMessages?.length ?? 0, sessionId: readActiveProviderSession(proc).sessionId,
+        }));
+    } catch (error) {
+        if (error instanceof APIError) {return error;}
+        throw error;
     }
     return undefined;
 }
@@ -118,7 +73,7 @@ export async function compactProcess(
     proc: AIProcess,
     customInstructions?: string,
     bridge?: CompactionQueueBridge,
-    onQueued?: (taskId: string) => void,
+    onQueued?: (taskId: string) => void | Promise<void>,
     options?: { trigger?: 'auto'; admissionHeld?: boolean },
 ): Promise<CompactProcessOutcome> {
     // Acquire execution before mutation admission: turns need mutation admission
@@ -138,12 +93,45 @@ export async function compactProcess(
     finally { if (admissions.get(key) === pending) admissions.delete(key); }
 }
 
+/** Tell open pages the chat's new context usage. Best effort: they also read it with the chat. */
+function emitUsage(store: Pick<ProcessStore, 'emitProcessEvent'>, id: string, usage: ChatContextUsage): void {
+    try {
+        store.emitProcessEvent(id, {
+            type: 'token-usage',
+            ...(usage.tokenLimit != null ? { sessionTokenLimit: usage.tokenLimit } : {}),
+            ...(usage.currentTokens != null ? { sessionCurrentTokens: usage.currentTokens } : {}),
+            ...(usage.systemTokens != null ? { sessionSystemTokens: usage.systemTokens } : {}),
+            ...(usage.toolDefinitionsTokens != null ? { sessionToolTokens: usage.toolDefinitionsTokens } : {}),
+            ...(usage.conversationTokens != null ? { sessionConversationTokens: usage.conversationTokens } : {}),
+        });
+    } catch { /* the stored chat is the durable path */ }
+}
+
+function compactionError(message: string, unsupported: boolean): APIError {
+    return unsupported
+        ? new APIError(422, message, 'COMPACT_UNSUPPORTED')
+        : internalError(`Failed to compact SDK session: ${message}`);
+}
+
+/** coc-server runs the chats of this provider: it compacts this one and stores what comes of it. */
+async function compactInServer(
+    store: Pick<ProcessStore, 'emitProcessEvent'>, proc: AIProcess, instructions?: string,
+): Promise<CompactProcessOutcome> {
+    const done = await serverTurns().compact(proc.id, proc.status, instructions).catch((error: Error) => {
+        throw compactionError(error.message, false);
+    });
+    if ('error' in done) throw compactionError(done.error, done.unsupported);
+    const usage = done.usage ?? undefined;
+    if (usage) emitUsage(store, proc.id, usage);
+    return { result: done.result, tokensBefore: usageNumber(proc.currentTokens), tokensAfter: usage?.currentTokens };
+}
+
 async function admitCompaction(
     store: Pick<ProcessStore, 'updateProcess' | 'emitProcessEvent' | 'appendConversationTurn'>,
     proc: AIProcess,
     customInstructions?: string,
     bridge?: CompactionQueueBridge,
-    onQueued?: (taskId: string) => void,
+    onQueued?: (taskId: string) => void | Promise<void>,
     options?: { trigger?: 'auto'; admissionHeld?: boolean },
     executionHeld = false,
 ): Promise<CompactProcessOutcome> {
@@ -174,6 +162,7 @@ async function admitCompaction(
             }
             const taskId = randomUUID();
             const instructions = resolveCompactionInstructions(customInstructions) ?? customInstructions;
+            let queued = current.metadata;
             try {
                 await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, {
                     id: taskId, processId: current.id, type: 'chat', priority: 'normal',
@@ -183,23 +172,24 @@ async function admitCompaction(
                     config: { retryOnFailure: false, retryAttempts: 0, pauseOnFailure: false, timeoutMs: 0, cancelRunning: false },
                     displayName: 'Compact conversation',
                 });
-                await fullStore.updateProcess(current.id, { metadata: {
+                queued = {
                     ...current.metadata, type: current.metadata?.type ?? 'chat',
                     compaction: { state: 'queued', taskId, priorStatus: current.status,
                         startedAt: new Date().toISOString(), ...(instructions ? { customInstructions: instructions } : {}) },
                     ...(auto && current.metadata?.autoCompact
                         ? { autoCompact: { ...(current.metadata.autoCompact as object), taskId } } : {}),
-                } });
+                };
+                await fullStore.updateProcess(current.id, { metadata: queued }, current.metadata);
                 // Buffered work follows an automatic boundary, retaining its
                 // original receipt/order ahead of messages admitted afterwards.
                 if (auto) for (const message of current.pendingMessages ?? []) {
                     const input = pendingMessageTask(current, message);
                     if (!bridge.getTask?.(input.id!)) await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, input);
                 }
-                onQueued?.(taskId);
+                await onQueued?.(taskId);
             } catch (error) {
                 bridge.cancelQueuedTask?.(taskId);
-                await fullStore.updateProcess(current.id, { metadata: current.metadata }).catch(() => {});
+                await fullStore.updateProcess(current.id, { metadata: current.metadata }, queued).catch(() => {});
                 throw error;
             }
             return { taskId, result: { state: 'queued', taskId } };
@@ -218,6 +208,7 @@ async function admitCompaction(
     const instructions = resolveCompactionInstructions(customInstructions);
     const activeBinding = readActiveProviderSession(proc);
     const provider = activeBinding.provider as ChatProvider;
+    if (serverTurns().compacts(provider)) return compactInServer(store, proc, instructions);
 
     // ── Persist in-progress compacting state (AC-01) ──
     // Mark the process running and record compaction metadata BEFORE the
@@ -229,13 +220,13 @@ async function admitCompaction(
     // above), so it is the correct state to restore on settle.
     const priorStatus = proc.status;
     const startedAt = new Date().toISOString();
-    // Both stores REPLACE `metadata` on update rather than deep-merging,
+    // The store writes the metadata fields that changed and does not merge inside them,
     // so spread the existing metadata wholesale and only own `compaction`.
     const baseMeta = (proc.metadata ?? { type: proc.type ?? 'chat' }) as GenericProcessMetadata;
     const writeCompaction = async (status: AIProcessStatus, compaction: ProcessCompactionState, fields?: Partial<AIProcess>) => {
         const current = 'getProcess' in store ? await (store as ProcessStore).getProcess(id) : undefined;
         return store.updateProcess(id, { status, metadata: { ...(current?.metadata ?? baseMeta),
-            compaction: { ...(baseMeta.compaction?.taskId && ['queued', 'running'].includes(baseMeta.compaction.state) ? { taskId: baseMeta.compaction.taskId } : {}), ...compaction } }, ...(fields ?? {}) });
+            compaction: { ...(baseMeta.compaction?.taskId && ['queued', 'running'].includes(baseMeta.compaction.state) ? { taskId: baseMeta.compaction.taskId } : {}), ...compaction } }, ...(fields ?? {}) }, current?.metadata ?? baseMeta);
     };
 
     await writeCompaction('running', {
@@ -247,6 +238,9 @@ async function admitCompaction(
 
     const { sdkServiceRegistry, isCompactUnsupportedError } = await import('../../agents');
     try {
+        await serverTurns().closeWarm([id]).catch((error: unknown) => {
+            throw new Error(`Could not release the warm chat process in coc-server: ${error instanceof Error ? error.message : String(error)}`);
+        });
         const sdkService = sdkServiceRegistry.getOrThrow(provider);
         const result = await (proc.workingDirectory
             // Claude runs the compaction in the chat's folder, as its turns do.
@@ -266,7 +260,7 @@ async function admitCompaction(
         // Without this the meter stays frozen at the pre-compaction
         // number until the next turn ends, contradicting the "freed ~N
         // tokens" result turn we are about to append.
-        const usage = resolvePostCompactionUsage(proc, result, tokensRemoved);
+        const usage = usageAfterCompaction(proc, result, tokensRemoved);
         // Best-effort multi-tab nicety only: a terminal-status process
         // has no SSE subscriber, so the durable delivery is the store
         // write above plus the client's post-compaction refresh. Emitted
@@ -274,16 +268,7 @@ async function admitCompaction(
         // compacting window can receive it. Session fields only — no
         // turnIndex, no tokenUsage — so it can never rewrite a turn.
         if (usage) {
-            try {
-                store.emitProcessEvent(id, {
-                    type: 'token-usage',
-                    ...(usage.tokenLimit != null ? { sessionTokenLimit: usage.tokenLimit } : {}),
-                    ...(usage.currentTokens != null ? { sessionCurrentTokens: usage.currentTokens } : {}),
-                    ...(usage.systemTokens != null ? { sessionSystemTokens: usage.systemTokens } : {}),
-                    ...(usage.toolDefinitionsTokens != null ? { sessionToolTokens: usage.toolDefinitionsTokens } : {}),
-                    ...(usage.conversationTokens != null ? { sessionConversationTokens: usage.conversationTokens } : {}),
-                });
-            } catch { /* the store write below is the durable path */ }
+            emitUsage(store, id, usage);
         }
         // Restore the prior terminal status and record the completed
         // result so the UI can drop the in-progress bubble.
@@ -328,10 +313,7 @@ async function admitCompaction(
             ...(instructions ? { customInstructions: instructions } : {}),
             error: err?.message ? String(err.message) : String(err),
         });
-        if (isCompactUnsupportedError(err)) {
-            throw new APIError(422, err?.message || `Compaction is not supported for provider '${provider}'.`, 'COMPACT_UNSUPPORTED');
-        }
-        throw internalError(`Failed to compact SDK session: ${err?.message || err}`);
+        throw compactionError(err?.message || String(err), isCompactUnsupportedError(err));
     }
 }
 
@@ -344,7 +326,7 @@ export async function cancelQueuedCompaction(store: ProcessStore, proc: AIProces
         if (!bridge.cancelQueuedTask?.(compaction.taskId)) return false;
         await store.updateProcess(proc.id, { metadata: { ...current.metadata!, compaction: {
             ...compaction, state: 'cancelled', completedAt: new Date().toISOString(),
-        } } });
+        } } }, current.metadata);
         return true;
     });
 }

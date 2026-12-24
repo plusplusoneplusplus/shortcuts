@@ -4,8 +4,9 @@ import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-p
 import { formatUsageLimitRetryTime, isSandboxClosedFailure, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
+import { decodeSegment, decodeSegments, encodeSegment, hashSegments, invalidExplorerOwner } from '../../layout/routePath';
 import { parseProcessLink } from '../../shared/dashboard-discovery/process-link';
+import { tr } from '../../../i18n';
 
 export type ProjectKind = 'repo' | 'group';
 
@@ -90,7 +91,7 @@ function toProject(ws: any): ShellProject | null {
         ...(group && typeof ws.projectSortOrder === 'number' ? { sortOrder: ws.projectSortOrder } : {}),
         ...(remote ? {
             baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
-            serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
+            serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? tr('projects.remote')),
             ...(remoteInfo?.serverId ? { serverId: remoteInfo.serverId } : {}),
             ...(remoteInfo?.connection ? { connection: remoteInfo.connection as RemoteServerRuntimeStatus } : {}),
             offline: remoteInfo?.connection === 'offline' || remoteInfo?.connection === 'failed',
@@ -127,7 +128,7 @@ export function buildProjectSections(
         failureByLabel.set(failure.serverLabel, failure);
         if (!remote.has(failure.serverLabel)) {remote.set(failure.serverLabel, []);}
     }
-    const sections: ProjectSection[] = [{ label: 'Local', remote: false, projects: local.sort(compareProjects) }];
+    const sections: ProjectSection[] = [{ label: tr('projects.local'), remote: false, projects: local.sort(compareProjects) }];
     for (const label of [...remote.keys()].sort((a, b) => a.localeCompare(b))) {
         const projects = remote.get(label)!.sort(compareProjects);
         const first = projects[0];
@@ -188,14 +189,14 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
 export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled' | 'limited';
 
 export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
-    'needs-you': 'Needs you',
-    working: 'Working',
-    queued: 'Queued',
-    residual: 'Still running',
-    done: 'Done',
-    failed: 'Failed',
-    cancelled: 'Stopped',
-    limited: 'Waiting',
+    'needs-you': tr('projects.needsYou'),
+    working: tr('projects.working'),
+    queued: tr('projects.queued2'),
+    residual: tr('projects.stillRunning'),
+    done: tr('common.done'),
+    failed: tr('projects.failed'),
+    cancelled: tr('projects.stopped'),
+    limited: tr('projects.waiting'),
 };
 
 /** Minimal fields read from a `processes.summaries` entry. */
@@ -239,15 +240,15 @@ export interface ThreadResolution {
 export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved' | 'limited';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
-    review: 'Ready for review',
-    waiting: 'Waiting on you',
-    failed: 'Failed',
-    working: 'Working',
-    residual: 'Finished · still running',
-    idle: 'Idle',
-    stopped: 'Stopped',
-    resolved: 'Resolved',
-    limited: 'Waiting',
+    review: tr('projects.readyForReview'),
+    waiting: tr('projects.waitingOnYou'),
+    failed: tr('projects.failed'),
+    working: tr('projects.working'),
+    residual: tr('projects.finishedStillRunning'),
+    idle: tr('projects.idle'),
+    stopped: tr('projects.stopped'),
+    resolved: tr('projects.resolved'),
+    limited: tr('projects.waiting'),
 };
 
 export interface StageInput {
@@ -331,11 +332,11 @@ export function usageLimitWaiting(retryAt: string | undefined): boolean {
 
 /** Retry time, with the day for limits that do not end today. */
 export function usageLimitRetryLine(retryAt: string, now = Date.now()): string {
-    return `Retries at ${formatUsageLimitRetryTime(Date.parse(retryAt), now)}`;
+    return tr('projects.retriesAtRetryAt', { retryAt: formatUsageLimitRetryTime(Date.parse(retryAt), now) });
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {
-    return chatDisplayTitle(summary) || 'Untitled chat';
+    return chatDisplayTitle(summary) || tr('projects.untitledChat');
 }
 
 export interface ShellThread {
@@ -442,6 +443,7 @@ export interface ArtifactRef { selectionId: string; artifactId: string }
  */
 export type ShellRoute =
     | { kind: 'home' }
+    | { kind: 'invalid' }
     | { kind: 'inbox' }
     | { kind: 'plugins' }
     | { kind: 'projects' }
@@ -462,33 +464,39 @@ export type ShellRoute =
 
 export function parseShellRoute(hash: string): ShellRoute {
     if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
-    if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     const segments = hashSegments(hash.split('?')[0]);
+    const decoded = decodeSegments(segments);
+    if (!decoded) {
+        const owner = invalidExplorerOwner(hash);
+        return owner === null || isRepoGroupWorkspaceId(owner)
+            ? { kind: 'invalid' } : { kind: 'project', selectionId: owner };
+    }
+    if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'plugins') {return { kind: 'plugins' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
     if (segments[0] === 'artifacts') {
         return segments[1] && segments[2]
-            ? { kind: 'artifacts', open: { selectionId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
+            ? { kind: 'artifacts', open: { selectionId: decoded[1], artifactId: decoded[2] } }
             : { kind: 'artifacts' };
     }
     if (segments[0] === 'scheduled') {
         return segments[1] && segments[2]
-            ? { kind: 'scheduled', open: { selectionId: decodeSegment(segments[1]), scheduleId: decodeSegment(segments[2]) } }
+            ? { kind: 'scheduled', open: { selectionId: decoded[1], scheduleId: decoded[2] } }
             : { kind: 'scheduled' };
     }
     if (segments[0] === 'search') {return { kind: 'search' };}
-    if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decodeSegment(segments[1]) : null };}
+    if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decoded[1] : null };}
     if (segments[0] !== 'repos' || !segments[1]) {return { kind: 'home' };}
-    const selectionId = decodeSegment(segments[1]);
+    const selectionId = decoded[1];
     if (segments[2] === 'remote-chats' && segments[3]) {
         return segments[4]
-            ? { kind: 'remote-chat', selectionId, linkId: decodeSegment(segments[3]), processId: decodeSegment(segments[4]) }
-            : { kind: 'remote-chat', selectionId, linkId: decodeSegment(segments[3]) };
+            ? { kind: 'remote-chat', selectionId, linkId: decoded[3], processId: decoded[4] }
+            : { kind: 'remote-chat', selectionId, linkId: decoded[3] };
     }
     if (segments[2] === 'chats' || segments[2] === 'activity') {
         return segments[3]
-            ? { kind: 'chat', selectionId, taskId: decodeSegment(segments[3]) }
+            ? { kind: 'chat', selectionId, taskId: decoded[3] }
             : { kind: 'new-chat', selectionId };
     }
     return { kind: 'project', selectionId };

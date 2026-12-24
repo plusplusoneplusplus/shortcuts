@@ -151,10 +151,42 @@ impl NativeTriggerStoreHandle {
     pub fn count_active(&self) -> Result<f64> {
         trigger::count_active(&self.database).map(|count| count as f64).map_err(to_napi_error)
     }
+}
 
-    /// Take the SQLite writer inside an open transaction.
+/// The PR auto-repair ledger (`pr_auto_repair_armed`) over one shared
+/// `NativeDatabaseHandle`: which (origin, PR, task) a project thread's PR
+/// monitor was auto-armed for.
+#[napi]
+pub struct NativePrAutoRepairLedgerHandle {
+    database: coc_native_core::sqlite::Database,
+}
+
+#[napi]
+impl NativePrAutoRepairLedgerHandle {
+    /// Opens the ledger, creating its table when missing.
+    #[napi(constructor)]
+    pub fn new(database: &NativeDatabaseHandle) -> Result<Self> {
+        let database = database.database.clone();
+        trigger::ensure_auto_repair_table(&database).map_err(to_napi_error)?;
+        Ok(Self { database })
+    }
+
     #[napi]
-    pub fn reserve_writer(&self) -> Result<()> {
-        trigger::reserve_writer(&self.database).map_err(to_napi_error)
+    pub fn has(&self, origin_id: String, pr_id: String, task_id: String) -> Result<bool> {
+        trigger::auto_repair_armed(&self.database, &origin_id, &pr_id, &task_id)
+            .map_err(to_napi_error)
+    }
+
+    /// Record an auto-arm; an existing row is kept.
+    #[napi]
+    pub fn record(
+        &self,
+        origin_id: String,
+        pr_id: String,
+        task_id: String,
+        armed_at: String,
+    ) -> Result<()> {
+        trigger::record_auto_repair(&self.database, &origin_id, &pr_id, &task_id, &armed_at)
+            .map_err(to_napi_error)
     }
 }

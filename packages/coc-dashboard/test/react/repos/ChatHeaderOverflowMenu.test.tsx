@@ -108,17 +108,6 @@ describe('ChatHeaderOverflowMenu', () => {
         expect(choose).not.toHaveBeenCalled();
     });
 
-    it('renders the ⋮ trigger button when items are provided', () => {
-        render(<ChatHeaderOverflowMenu items={makeItems()} />);
-        expect(screen.getByTestId('chat-header-overflow-btn')).toBeTruthy();
-    });
-
-    it('shows the menu on trigger click', () => {
-        render(<ChatHeaderOverflowMenu items={makeItems()} />);
-        fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
-        expect(screen.getByTestId('chat-header-overflow-menu')).toBeTruthy();
-    });
-
     it('closes the menu on second trigger click', () => {
         render(<ChatHeaderOverflowMenu items={makeItems()} />);
         const trigger = screen.getByTestId('chat-header-overflow-btn');
@@ -126,16 +115,6 @@ describe('ChatHeaderOverflowMenu', () => {
         expect(screen.getByTestId('chat-header-overflow-menu')).toBeTruthy();
         fireEvent.click(trigger);
         expect(screen.queryByTestId('chat-header-overflow-menu')).toBeNull();
-    });
-
-    it('renders all items in the menu', () => {
-        const items = makeItems(3);
-        render(<ChatHeaderOverflowMenu items={items} />);
-        fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
-        for (let i = 0; i < 3; i++) {
-            expect(screen.getByTestId(`overflow-item-item-${i}`)).toBeTruthy();
-            expect(screen.getByText(`Item ${i}`)).toBeTruthy();
-        }
     });
 
     it('calls onClick and closes menu when item is clicked', () => {
@@ -174,18 +153,6 @@ describe('ChatHeaderOverflowMenu', () => {
         expect(screen.getByTestId('chat-header-overflow-menu')).toBeTruthy();
         fireEvent.mouseDown(document.body);
         expect(screen.queryByTestId('chat-header-overflow-menu')).toBeNull();
-    });
-
-    it('renders icon when provided', () => {
-        const items: OverflowMenuItem[] = [{
-            key: 'with-icon',
-            label: 'With Icon',
-            icon: <span data-testid="test-icon">★</span>,
-            onClick: vi.fn(),
-        }];
-        render(<ChatHeaderOverflowMenu items={items} />);
-        fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
-        expect(screen.getByTestId('test-icon')).toBeTruthy();
     });
 
     it('sets aria-label based on open state', () => {

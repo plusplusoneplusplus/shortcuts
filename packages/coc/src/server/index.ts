@@ -1,8 +1,12 @@
 import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
+import { frontPhonePorts, openFrontPhonePorts } from './front-phone-ports';
 import { takeFrontConfig } from './front';
-import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
+import { takeOwnerSwitches } from './owner-switches';
+import { createFrontEventHandler } from './front-events';
+import { frontRegistrations } from './front-registrations';
+import { installRequestBoundary } from './shared/request-boundary';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -10,23 +14,24 @@ import { reconcileGeneratedPublications } from './canvas-extensions/generated-pu
 
 import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
-import { deleteGeneratedCanvasRecords, loadCanvasExtensionInstances } from './canvas-extensions/instance-records';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
 import { resolveOwnerCanvasExtensions } from './canvas-extensions/generated-packages';
 import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
-import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
+import { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
+import { CanvasExtensionHostRegistry, type CanvasExtensionRegistryOptions } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
+import { handOverLogs } from './logging/front-logs';
 import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity } from './servers/server-identity';
+import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -44,11 +49,13 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
+import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
-import { startAgentGitCredentials } from './accounts/git-credential-helper';
+import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, setCodexBaseUrl, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles } from '@plusplusoneplusplus/coc-native';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
@@ -59,21 +66,22 @@ import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from 
 import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
 import { ServerBrowser } from './server-browser/server-browser';
 import { BrowserStreamServer } from './server-browser/browser-stream-server';
+import { FrontServerBrowser } from './server-browser/front-server-browser';
 import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
-import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
-import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
+import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from '@plusplusoneplusplus/coc-native';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
-import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
-import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
+import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
+import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from '@plusplusoneplusplus/coc-native';
 import { createScheduleInfrastructure } from './infrastructure/schedule-infrastructure';
 import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 import { createTurnPerformanceInfrastructure } from './infrastructure/turn-performance-infrastructure';
-import { ConversationToolInventoryStore } from './storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
-import { createCiChecksFetcher } from './triggers/ci-checks-fetcher';
+import { createCiChecksFetcher, createCiRepoScope } from './triggers/ci-checks-fetcher';
 import { createCiInfraRerunner, createCiLogFetcher } from './triggers/ci-log-fetcher';
 import { createMcpOauthInfrastructure } from './mcp-oauth';
 import type { CronInfrastructure } from './infrastructure/cron-infrastructure';
@@ -84,41 +92,58 @@ import { createWatcherInfrastructure } from './infrastructure/watcher-infrastruc
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
 import { ExplorerWatcher } from './repos/explorer-watcher';
 import { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
-import { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
+import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
-import { RuntimeConfigService } from '../config/runtime-config-service';
+import { openRuntimeConfig } from '../config/front-runtime-config';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
 import { getBundledSkillsPath, getMyWorkSkillsPath } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
-import { shortenHostname } from './core/hostname-utils';
+import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
+import { FrontTeamsChats } from './messaging/front-teams-chats';
+import { FrontTeamsConnection } from './messaging/front-teams-connection';
+import { FrontWhatsApp } from './messaging/front-whatsapp';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
+import { AccountChatsRuntime } from './messaging/account-chats-runtime';
+import { FrontAccountChats } from './messaging/front-account-chats';
+import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
-import { registerRpcServices } from './rpc/register-services';
+import { createFrontLanguageServers } from './language-servers/front-language-servers';
+import { FrontPageSockets } from './streaming/front-page-sockets';
+import { createFrontSockets } from './shared/front-sockets';
+import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
+import type { ServerServiceDeps } from './rpc/server-service';
+import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
-import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
+import { FrontPeerChannel } from './peers/front-peer-channel';
+import { PeerChannel } from './peers/peer-channel';
+import { startPeerLinks } from './peers/peer-links';
+import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
+import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
-import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
+import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
+import { FrontRemoteServers } from './servers/front-remote-servers';
+import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
 import { installRemoteProxy } from './servers/remote-proxy';
-import { SyncEngine } from './sync/sync-engine';
+import { FrontSyncEngine, SyncEngine, type NotesMirrorEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
-import { onRepoPreferencesChanged } from './preferences/repository';
+import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
-import { ChatPadStore } from './pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
@@ -148,9 +173,10 @@ interface CloseHandlerDeps {
     notesSearchPreferencesDispose: () => void;
     scheduleManager: { dispose(): void };
     scheduleInfraDispose: () => void;
-    notesGitTimerManager: NotesGitTimerManager;
+    notesGitTimerManager: NotesAutoCommits;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
+    queueLink?: { close(): Promise<void> };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
     serverBrowser?: { stop(): Promise<void> };
@@ -174,8 +200,9 @@ interface CloseHandlerDeps {
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
     teamsChannels?: { dispose(): void };
+    accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
-    syncEngines?: Map<string, SyncEngine>;
+    syncEngines?: Map<string, NotesMirrorEngine>;
     autoPullManager?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
@@ -202,6 +229,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
+        deps.accountChats?.forEach(chats => chats.dispose());
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -242,6 +270,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         }
 
         queuePersistence.dispose();
+        await deps.queueLink?.close();
         if (!closeOptions?.drain) {
             bridge.dispose();
         }
@@ -287,12 +316,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Behind the Rust front (front.ts) clients, phones and tunnels reach this
     // server at the front's address, not at the loopback port it listens on.
     const front = takeFrontConfig();
+    // Agents, terminals and sandboxes started from here must not inherit them.
+    takeOwnerSwitches();
+    if (storeOwner('logs') === 'server') {handOverLogs();}
     const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
     // Reject invalid capabilities before opening stores, migrating state or listening.
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
+    // coc-server runs and writes these providers' turns: their rows and live events are its.
+    if (store instanceof SqliteProcessStore && (['claude', 'codex', 'copilot'] as const).some(provider => serverWritesTurns(provider))) store.writeTurnsWith(turnWrites());
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 
@@ -319,7 +353,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         );
     });
 
-    const runtimeConfigService = new RuntimeConfigService({ configPath: options.configPath, fileConfig: options.fileConfig });
+    const runtimeConfigService = await openRuntimeConfig({ configPath: options.configPath, fileConfig: options.fileConfig });
 
     // Live read of the admin-edited chat-style prompt text. `buildChatStyleBlock`
     // is synchronous and called deep inside prompt assembly, so it pulls the
@@ -358,7 +392,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let terminalInfra: import('./infrastructure/terminal-infrastructure').TerminalInfrastructure | undefined;
 
     // Forward declaration — language-server infra is created after the HTTP server
-    let languageServerInfra: import('./infrastructure/language-server-infrastructure').LanguageServerInfrastructure | undefined;
+    let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | LanguageServerInfrastructure | undefined;
 
     // Forward declaration — cron infra is created after queue infra
     // One owner for server-side background timers (cron and trigger ticks so far).
@@ -384,8 +418,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // store + queue bridge live) after the queue infra is created; the late-bound
     // getter passed to createQueueInfrastructure reads this once routes register.
     let sendMessageCapability: import('./llm-tools/send-to-conversation-tool').SendMessageFn | undefined;
-    const serverBrowser = new ServerBrowser();
     const useServerBrowser = () => runtimeConfigService.config.browserControl.serverBrowserEnabled === true;
+    const serverBrowserEnabled = () => useServerBrowser() && wsServer.browserControl.getEnabled();
+    const shareSignInEnabled = () => runtimeConfigService.config.browserControl.shareSignInEnabled === true;
+    const appPreviewEnabled = () => useServerBrowser() && runtimeConfigService.config.browserControl.appPreviewEnabled === true;
+    const serverBrowser = storeOwner('server_browser') === 'server'
+        ? new FrontServerBrowser(() => ({ enabled: serverBrowserEnabled(), sharing: shareSignInEnabled(), apps: appPreviewEnabled() }))
+        : new ServerBrowser();
     let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined) | undefined;
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
     let sendToConversationRuntime: import('./llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined;
@@ -409,6 +448,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Codex even when it was enabled after startup. Codex authentication is owned
     // by the Codex SDK/CLI rather than the CoC server.
     registerCodexSDKService();
+    setCodexBaseUrl(resolvedConfig.codex.baseUrl);
+    runtimeConfigService.onChange(({ config }) => setCodexBaseUrl(config.codex.baseUrl));
 
     // Register the Claude provider unconditionally so the /api/agent-providers
     // endpoint and per-chat routing can check availability regardless of whether
@@ -505,16 +546,22 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const unsubscribeKustoConfig = runtimeConfigService.onChange(() => kustoRuntime.syncConfig());
     const extensionCanvasStore = new CanvasStore(dataDir);
     for (const workspace of await store.getWorkspaces()) extensionCanvasStore.listCanvases(workspace.id);
-    const canvasExtensionHosts = new CanvasExtensionHostRegistry({
+    const canvasNotifier = createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer });
+    const canvasExtensionDeps = {
         getOwnerScriptRunner: () => bridge.runOwnerScript,
         listMcpServers: owner => listCanvasMcpServers({ store, dataDir, workspaceId: owner.workspaceId }),
-        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
-        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
-        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
         config: () => runtimeConfigService.config, store, dataDir,
         log: message => getServerLogger().warn(message),
         send: (...args) => canvasExtensionCallbacks.send(...args),
         ephemeralQuery: (...args) => canvasExtensionCallbacks.ephemeralQuery(...args),
+    } satisfies Partial<CanvasExtensionRegistryOptions>;
+    const frontCanvasExtensions = storeOwner('canvas_extensions') === 'server'
+        ? new FrontCanvasExtensions({ ...canvasExtensionDeps, canvasStore: extensionCanvasStore, notifier: canvasNotifier }) : undefined;
+    const canvasExtensionHosts = frontCanvasExtensions ?? new CanvasExtensionHostRegistry({
+        ...canvasExtensionDeps,
+        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
+        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
+        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
     });
     const unsubscribeCanvasExtensionsConfig = runtimeConfigService.onChange(() => {
         void canvasExtensionHosts.syncConfig().catch(error => getServerLogger().warn({ error }, 'Canvas extension cleanup failed'));
@@ -523,21 +570,22 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         config: () => runtimeConfigService.config,
         hosts: canvasExtensionHosts,
         canvasStore: extensionCanvasStore,
-        notifier: createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer }),
+        notifier: canvasNotifier,
     };
 
     // Reconcile durable owners before exposing routes; never start extension code during recovery.
-    for (const owner of await listSessionWorkspaceOwners(dataDir)) {
+    if (canvasExtensionHosts instanceof FrontCanvasExtensions) {await canvasExtensionHosts.start();}
+    else for (const owner of await listSessionWorkspaceOwners(dataDir)) {
         const conversation = await store.getProcess(owner.processId, owner.workspaceId);
         if (!conversation || conversation.metadata?.workspaceId !== owner.workspaceId) {
             await canvasExtensionHosts.stopConversation(owner, true);
         } else {
-            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, ...owner, dataDir, processStore: store }); }
+            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, hosts: canvasExtensionHosts, ...owner, dataDir, processStore: store }); }
             catch (error) { getServerLogger().warn({ error, ...owner }, 'Generated canvas recovery failed; retained for retry'); }
         }
     }
 
-    const { registry, bridge, queuePersistence, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
+    const { registry, bridge, queuePersistence, queueLink, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
         store, dataDir, { ...options, aiService: resolvedAiService }, queueConfig,
         () => wsServer,
         () => {
@@ -564,7 +612,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // triggerInfra is created after queue infra (like cronInfra), so read it
         // lazily through this closure.
         () => triggerInfra ? {
-            manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger,
+            manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger, frontWatches: triggerInfra.frontWatches,
             autoRepairProjectThreads: () => runtimeConfigService.config.pullRequests?.autoRepairProjectThreads !== false,
         } : undefined,
         // Late-bound enqueue capability for the `send_message` tool;
@@ -636,11 +684,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     } catch {
         // Non-fatal.
     }
-    watchBackgroundCommandStatus(store);
+    if (storeOwner('running_work') === 'server') {backgroundCommandsTracker.handOver(internalChannel());}
+    else {watchBackgroundCommandStatus(store);}
     backgroundScheduler.register({
         id: 'background-commands:sweep',
         when: { every: 5_000 },
-        enabled: () => backgroundCommandsTracker.total() > 0,
+        enabled: () => storeOwner('running_work') === 'node' && backgroundCommandsTracker.total() > 0,
         run: () => backgroundCommandsTracker.sweep(),
     });
 
@@ -766,6 +815,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             } catch { /* best-effort broadcast */ }
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
+        ciRepoScope: createCiRepoScope({ dataDir, store }),
         ciLogFetcher: createCiLogFetcher({ dataDir }),
         ciInfraRerunner: createCiInfraRerunner({ dataDir }),
         // A thread waiting on its PR (a pending wake-up) continues as soon as it merges.
@@ -878,11 +928,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Eagerly register all known workspaces with the schedule manager so repo
     // schedules start timers immediately — not lazily on first HTTP request.
     const allWorkspaces = await store.getWorkspaces();
+    // Tokens saved by an older version sit in a file; move them to the system's
+    // secret store where there is one. Those it refuses keep working from the file.
+    void (async () => getAccountsService(dataDir).store.tokens.moveToOsStore())().catch(error =>
+        getServerLogger().warn({ error }, 'Could not move GitHub tokens to the system secret store'));
     // fetch/pull/push run by CoC send the connected account for the repo.
     const disposeGitNetworkCredentials = registerGitNetworkCredentials(dataDir, store);
     // Agents' own git commands ask `coc git-credential` for the same account.
     const disposeAgentGitCredentials = await startAgentGitCredentials(dataDir, store,
-        error => getServerLogger().warn({ error }, 'Could not set up the Git credential helper'));
+        err => getServerLogger().warn({ err }, 'Could not set up the Git credential helper'));
     for (const ws of allWorkspaces) {
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     }
@@ -894,22 +948,27 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
-    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
+    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
-    const notesGitTimerManager = new NotesGitTimerManager();
-    const remoteServerStore = new RemoteServerStore(store.getDatabase());
+    const notesGitTimerManager = createNotesAutoCommits();
+    const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
+        type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
+    });
+    const frontRemoteServers = storeOwner('remote_servers') === 'server' ? new FrontRemoteServers() : undefined;
+    await frontRemoteServers?.open();
+    // While `coc-server` owns the remote servers, the connectors here connect nothing.
+    const remoteServerStore = frontRemoteServers ? undefined : new RemoteServerStore(store.getDatabase());
     const remoteServerConnector = new DevTunnelConnector();
     const remoteServerSshConnector = new SshConnector({
-        onIdentityObserved: (server, identity) => remoteServerStore.rememberSshIdentity(server, identity),
-        onStateChanged: serverId => wsServer?.broadcastProcessEvent({
-            type: 'server-topology-changed', serverId, action: 'connection', timestamp: Date.now(),
-        }),
+        onIdentityObserved: (server, identity) => remoteServerStore?.rememberSshIdentity(server, identity),
+        onStateChanged: serverId => onRemoteServerChanged(serverId, 'connection'),
     });
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
-    const syncEngines = new Map<string, SyncEngine>();
+    const notesSyncInFront = storeOwner('notes_sync') === 'server';
+    const syncEngines = new Map<string, NotesMirrorEngine>();
     for (const workspaceId of ['my_work']) {
-        syncEngines.set(workspaceId, new SyncEngine({
+        syncEngines.set(workspaceId, notesSyncInFront ? new FrontSyncEngine(workspaceId) : new SyncEngine({
             dataDir,
             workspaceId,
             aiInvoker,
@@ -920,19 +979,30 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const routes: Route[] = [];
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed,
+    const stopGitRoots = keepGitRootsCurrent(dataDir, store, changeFeed,
+        err => getServerLogger().warn({ err }, 'Could not write the repo folders for the Git credential helper'));
+    // Typed events to and from other CoC servers (rust: peer_channel). Opened
+    // after the startup capability checks so a failed start never leaves
+    // peer-channel.db open (Windows then can't remove the data folder).
+    // With COC_STORE_OWNER_PEER_CHANNEL=server, coc-server keeps it and runs PeerService.
+    const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
+    await frontPeerChannel?.open();
+    const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
         resolvedAiService, getWsServer: () => wsServer,
         decisionService,
         queuePersistence,
+        queueStored: queueLink && (() => queueLink.stored()),
         getTerminalSessionManager: () => terminalInfra?.terminalSessionManager,
         resolvedConfig,
         runtimeConfigService,
         canvasExtensionRuntime,
         remoteServerStore,
+        frontRemoteServers,
         remoteServerConnector,
         remoteServerSshConnector,
         getLocalBaseUrl: () => localBaseUrl,
@@ -962,7 +1032,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setBrowserControl: (getRuntime, state) => {
             getBrowserRuntime = () => {
                 const desktop = getRuntime();
-                return desktop && new ServerBrowserRuntime(desktop, serverBrowser, useServerBrowser);
+                return desktop && new ServerBrowserRuntime(desktop, serverBrowser, useServerBrowser, appPreviewEnabled);
             };
             browserState = state;
         },
@@ -992,9 +1062,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 hostname: liveConfig.serve?.serverName || shortenHostname(rawHostname),
                 features: buildRuntimeFeatures(liveConfig),
                 bindAddress: publicHost,
+                language: readGlobalPreferences(dataDir).language,
             });
         },
-        store, spaETag: () => getBundleETag(runtimeConfigService.revision),
+        store, spaETag: () => getBundleETag(`${runtimeConfigService.revision}:${readGlobalPreferences(dataDir).language}`),
         staticDir: DASHBOARD_DIST_DIR,
         getIconSvg: () => generateIconSvg(rawHostname),
     });
@@ -1012,105 +1083,192 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    const teamsChats = new (storeOwner('teams_chats') === 'server' ? FrontTeamsChats : TeamsChatsRuntime)(
+        { teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    const frontTeamsChats = teamsChats instanceof FrontTeamsChats ? teamsChats : undefined;
     runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
-    const teamsChannels = new TeamsChannelsRuntime({
+    const teamsChannels = frontTeamsChats ? undefined : new TeamsChannelsRuntime({
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
+    const accountChats = storeOwner('account_chats') === 'server'
+        ? new FrontAccountChats({ dataDir, slackApiUrl: options.slackApiUrl, telegramMockAddress: options.telegramMockAddress })
+        : [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)].map(network => new AccountChatsRuntime({ dataDir, network }));
+    const frontAccountChats = accountChats instanceof FrontAccountChats ? accountChats : undefined;
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
     let tunnelPhonePort: TunnelPhonePort | undefined;
     const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
+    const phonePorts = storeOwner('phone_ports') === 'server' ? frontPhonePorts() : undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
-    const handleRpc = createRpcHandler(router => registerRpcServices(router, {
+    const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
+    const devices: RpcServerContext['devices'] = {
+        profile: devTunnelProfile,
+        getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
+        getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
+        scheduler: backgroundScheduler,
+        tailnet: phonePorts?.tailnet ?? { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+        pairingPort: phonePorts?.pairingPort ?? {
+            ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
+            close: () => pairingPort?.close() ?? Promise.resolve(),
+        },
+        tunnelPhonePort: useDedicatedPhonePort ? phonePorts?.tunnelPhonePort ?? {
+            ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+        } : undefined,
+    };
+    const serverDeps: ServerServiceDeps = {
+        getName: getServerName,
+        version: readCocVersion(),
+        identity: serverIdentity,
+        startedAt: new Date(),
+        usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
+        configFilePath: () => runtimeConfigService.configPath,
+        dashboardBuild: getDashboardBuildId,
+        chatCount: () => store.getProcessCount(),
+        runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
+        bindAddress: publicHost,
+        dataDir,
+        stats: rpcDeps.stats,
+        terminals: rpcDeps.terminals,
+        voice: rpcDeps.voice,
+        admin: rpcDeps.admin,
+    };
+    const canvasExtensions = createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime });
+    let rpcMethods: () => string[] = () => [];
+    const rpcContext: RpcServerContext = {
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
+        peers: peerChannel,
         store,
-        server: {
-            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
-            version: readCocVersion(),
-            identity: serverIdentity,
-            startedAt: new Date(),
-            usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
-            configFilePath: () => runtimeConfigService.configPath,
-            dashboardBuild: getDashboardBuildId,
-            chatCount: () => store.getProcessCount(),
-            runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
-            bindAddress: publicHost,
-        },
-        devices: {
-            profile: devTunnelProfile,
-            getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
-            getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
-            scheduler: backgroundScheduler,
-            tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-            pairingPort: {
-                ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
-                close: () => pairingPort?.close() ?? Promise.resolve(),
-            },
-            tunnelPhonePort: useDedicatedPhonePort ? {
-                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
-            } : undefined,
-        },
+        server: serverDeps,
+        devices,
         canvases: canvasMutations,
-        canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
+        canvasExtensions,
         notes: notesFileOps,
         scheduleManager,
         teamsChats,
         teamsChannels,
+        accountChats,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
+    };
+    const handleRpc = createRpcHandler(router => {
+        rpcMethods = () => servedMethods(router);
+        registerRpcServices(router, rpcContext);
+    }, undefined, queueLink && (() => queueLink.stored()));
+    const handleFrontEvent = createFrontEventHandler(frontRegistrations({
+        admin: rpcDeps.admin, dataDir, store, scheduleManager, repoTreeService,
+        getWsServer: () => wsServer,
+        bridge,
+        comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
+        agentProviders: rpcDeps.providers,
+        completionAi: resolvedAiService,
+        projects: { ...rpcDeps.projects, changes: changeFeed },
+        dreams: dreamsFront,
+        projectUpkeep: projectUpkeep.front,
+        projectReplies: handOffs.front,
+        messaging: rpcDeps.messagingFront,
+        workspaceDirectory: rpcDeps.workspaceDirectory,
+        compactFromMessaging: rpcDeps.compactFromMessaging,
+        chatActs: rpcDeps,
+        chatMessages: rpcDeps.chatMessages,
+        sandboxes: rpcDeps.sandboxes,
+        machineName: getServerName,
+        serverInfo: { server: serverDeps, methods: () => rpcMethods() },
+        canvases: canvasMutations,
+        canvasExtensions,
+        defaultAgent: rpcDeps.defaultAgent,
+        mcpConfig,
+        mcpSignIns: rpcDeps.extensions.mcpAuthOps?.context,
+        settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
+        accountChats: frontAccountChats,
+        teamsChats: frontTeamsChats,
+        teamsConnection: teamsMessagingManager instanceof FrontTeamsConnection ? teamsMessagingManager : undefined,
+        messagingConnections: rpcDeps.messagingConnections,
+        whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
+        queueLink,
+        ralphSessions: rpcDeps.ralphSessions,
+        queueConfig,
+        chatTimers: cronInfra?.frontTimers,
+        prWatches: triggerInfra?.frontWatches,
+        frontCanvasExtensions,
+        serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,
+        remoteServers: frontRemoteServers,
+        peerChannel: frontPeerChannel,
+        onRemoteServerChanged,
+        turns: {
+            aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
+            prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+            openTurnTools: request => bridge.openTurnTools(request),
+        },
+        devices,
+        config: () => runtimeConfigService.config,
+        cronEnabled: resolvedConfig?.cron?.enabled ?? false,
+        terminalsEnabled: resolvedConfig.terminal.enabled,
+        changes: changeFeed,
+        chats: {
+            store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
+            chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
+            botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
+        },
     }));
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {
         trackRequest(req, res);
-        if (!handleMcp(req, res) && !handleRpc(req, res)) {
+        if (!handleFrontEvent(req, res) && !handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });
     // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
+    // While coc-server owns the ports it has checked them, and this checks tailnet peers again.
     const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
-    pairingPort = createPairingPort(server, phoneGate);
-    server.on('close', () => { void pairingPort?.close(); });
+    installRequestBoundary(server);
+    if (!phonePorts) {
+        pairingPort = createPairingPort(server, phoneGate);
+        server.on('close', () => { void pairingPort?.close(); });
+    }
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
-    if (useDedicatedPhonePort) {
+    if (useDedicatedPhonePort && !phonePorts) {
         tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => front?.port ?? (server.address() as AddressInfo).port);
         server.on('close', () => { void tunnelPhonePort?.close(); });
     }
     server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
-    terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
+    const frontTerminals = storeOwner('terminals') === 'server';
+    if (!frontTerminals) {terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);}
+    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontSockets('terminal') : terminalInfra?.terminalWsServer;
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
-    languageServerInfra = createLanguageServerInfrastructure(store, dataDir, {
+    languageServerInfra = storeOwner('language_servers') === 'server' ? createFrontLanguageServers() : createLanguageServerInfrastructure(store, dataDir, {
         maxSessions: () => runtimeConfigService.config.languageServers.maxSessions,
         maxSessionsPerWorkspace: () => runtimeConfigService.config.languageServers.maxSessionsPerWorkspace,
     });
 
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
-    const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled(),
-        () => runtimeConfigService.config.browserControl.shareSignInEnabled === true);
+    const browserStream = serverBrowser instanceof FrontServerBrowser ? serverBrowser
+        : new BrowserStreamServer(store, serverBrowser, serverBrowserEnabled, shareSignInEnabled);
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
+    await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
+    await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
-        terminalInfra?.terminalWsServer,
+        terminalWs,
         languageServerInfra.languageServerWsServer,
         () => runtimeConfigService.config.features.botManagedConversations === true,
         undefined,
@@ -1118,10 +1276,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             const workspaceId = process.metadata?.workspaceId;
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
-            browserNavigationApprovals.forgetConversation(workspaceId, process.id);
-            void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
+            wsServer.browserControl.forgetConversation(workspaceId, process.id);
+            void (serverBrowser instanceof FrontServerBrowser ? serverBrowser.closeChat(workspaceId, process.id)
+                : serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id))).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
-            pageCommentStore.deleteChat(workspaceId, process.id);
+            pageCommentStore.deleteChat(workspaceId, process.id)
+                .catch(error => getServerLogger().warn({ err: error }, 'Could not delete a chat\'s page comments'));
         },
         event => {
             canvasExtensionHosts.onProcessChange(event);
@@ -1130,16 +1290,34 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         rpcWsServer,
         browserStream,
+        storeOwner('page_sockets') === 'server' ? new FrontPageSockets(dataDir) : undefined,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);
         // A chat in one of this server's sandboxes is a project sandbox thread.
         if (workspaceId && isSandboxWorkspaceId(workspaceId) && message.type.startsWith('process-')) changeFeed.notify('sandboxes');
     });
-    // Remote servers' chat changes reach dashboards as `sandboxes` signals.
-    const remoteChangeRelay = new RemoteChangeRelay({ servers: () => remoteServerRuntime.list(), feed: changeFeed, scheduler: backgroundScheduler });
-    remoteChangeRelay.start();
-    server.on('close', () => remoteChangeRelay.stop());
+    // Changes to chats in sandboxes hosted for other servers are pushed to
+    // those servers; theirs reach this server's dashboards and thread reports
+    // the same way (see routes: registerSandboxChanges).
+    const stopSandboxSignals = startSandboxChangeSignals({
+        feed: changeFeed,
+        channel: peerChannel,
+        hostedFor: workspaceId => {
+            if (!isSandboxWorkspaceId(workspaceId)) return undefined;
+            const record = readSandboxRecordByWorkspace(store, workspaceId);
+            return record && !record.local ? record.origin?.server : undefined;
+        },
+    });
+    // With the listeners above in place, tell each server sandboxes here were
+    // made for to read them again: a change from before now is not lost.
+    void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
+    // Calls from servers that dial this one run against its own API.
+    // With coc-server keeping the channel, it checks each call and leaves
+    // those it does not answer itself to this server's router.
+    if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
+    const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
+    server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);
@@ -1147,7 +1325,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => {
         wsServer.browserControl.syncPolicies();
-        if (!useServerBrowser() || !wsServer.browserControl.getEnabled()) void serverBrowser.stop();
+        if (serverBrowser instanceof ServerBrowser && !serverBrowserEnabled()) void serverBrowser.stop();
         browserStream.syncEnabled();
     });
     const { taskWatcher, notesWatcher } =
@@ -1159,17 +1337,25 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         process.stderr.write(`[ModelMetadataStore] warm-up failed: ${(err as Error)?.message ?? err}\n`);
     }
 
+    // Before the first connection: coc-server opens some at once and keeps them, and closing waits for those it can't end.
+    const activeSockets = new Set<import('net').Socket>();
+    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
+    if (storeOwner('web_pages') === 'server') {
+        await internalChannel().call('web_pages', 'open', { dataDir, dist: asarUnpackedPath(DASHBOARD_DIST_DIR), host: publicHost });
+    }
+    if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
     if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
     }
-    tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
-    server.on('close', () => { void tailnet?.close(); });
-    if (teamsMessagingManager.getStatus().enabled) {
-        void teamsMessagingManager.connect().catch(err => {
-            process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
-        });
+    if (!phonePorts) {
+        tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+        server.on('close', () => { void tailnet?.close(); });
     }
+    void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
+        process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    });
     if (whatsappMessagingManager.getStatus().enabled) {
         void whatsappMessagingManager.connect().catch(err => {
             process.stderr.write(`[WhatsAppMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -1211,16 +1397,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // identity-qualified chat links cannot resolve against a server whose
         // identity the dashboard never observed.
         void Promise.allSettled([
-            remoteServerConnector.connectConfigured(remoteServerStore.list()),
-            remoteServerSshConnector.connectConfigured(remoteServerStore.list()),
+            remoteServerConnector.connectConfigured(remoteServerStore?.list() ?? []),
+            remoteServerSshConnector.connectConfigured(remoteServerStore?.list() ?? []),
         ]).then(() => remoteServerRuntime.list()).catch(() => { /* best-effort probe */ });
     } catch (error) {
         process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
     }
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
 
-    // Start sync engines after server is listening (fire-and-forget — never blocks startup)
-    for (const [workspaceId, engine] of syncEngines) {
+    // Start sync engines after server is listening (fire-and-forget — never blocks startup).
+    // coc-server starts its own.
+    for (const [workspaceId, engine] of notesSyncInFront ? [] : syncEngines) {
         try {
             const prefsPath = path.join(dataDir, 'repos', workspaceId, 'preferences.json');
             if (fs.existsSync(prefsPath)) {
@@ -1232,21 +1419,19 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         } catch { /* best-effort */ }
     }
     activeWorkspaceBackgroundRefresher.start();
-    dreamIdleScheduler.start();
+    dreamIdleScheduler?.start();
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;
     // Overlay the real bound address onto the config snapshot so the admin
     // "Listening on" row reflects reality (e.g. desktop's ephemeral port).
     const publicPort = front?.port ?? actualPort;
-    runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
+    await runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
     // In-process loopback clients (MCP chat tools) call this server directly.
     localBaseUrl = formatLocalBaseUrl(host, actualPort);
     const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;
     const url = `http://${displayHost}:${publicPort}`;
 
-    const activeSockets = new Set<import('net').Socket>();
-    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
 
     return {
         server, store, wsServer, port: publicPort, host: publicHost, url,
@@ -1260,14 +1445,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 unsubscribeCanvasExtensionsConfig();
                 return canvasExtensionHosts.dispose();
             },
-            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); },
+            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
-            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
-            terminalWsServer: terminalInfra?.terminalWsServer,
+            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
+            terminalWsServer: terminalWs,
             rpcWsServer,
-            serverBrowser,
+            serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
             browserStream,
             terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,
@@ -1281,7 +1466,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats: [accountChats].flat(),
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,
@@ -1303,8 +1488,9 @@ export type { ExecutionServerOptions, ExecutionServer, Route, ServerCloseOptions
 export type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 // Runtime Config Service
+export { prepareChatDatabase } from './front';
 export { RuntimeConfigService } from '../config/runtime-config-service';
-export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeEffect, ConfigFieldRuntime, ConfigChangeListener } from '../config/runtime-config-service';
+export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeListener } from '../config/runtime-config-service';
 
 // HTTP helpers (canonical source: shared/router.ts)
 export { sendJson, send404, send400, send500, sendError, readJsonBody } from './shared/router';
@@ -1321,7 +1507,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, ClientMessage } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';
@@ -1342,7 +1528,7 @@ export { generateDashboardHtml } from './spa';
 export type { DashboardOptions } from './spa';
 
 // Global workspace
-export { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_NAME } from './workspaces/global-workspace';
+export { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_NAME } from '@plusplusoneplusplus/coc-native';
 
 // Queue
 export { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive, DEFAULT_FOLLOW_UP_SUGGESTIONS } from './queue/queue-executor-bridge';
@@ -1366,7 +1552,6 @@ export type { ITaskExecutor } from './executors/executor-types';
 export { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 export { SqliteQueuePersistence } from './queue/sqlite-queue-persistence';
 export type { RestartPolicy } from './queue/sqlite-queue-persistence';
-export { ImageBlobStore } from './queue/image-blob-store';
 
 // Data management
 export { DataWiper } from './storage/data-wiper';
@@ -1377,12 +1562,12 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin
-export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
-export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
+export { registerAdminRoutes } from './admin/admin-handler';
+export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
-export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from './schedule/schedule-manager';
+export { ScheduleManager, validateCronExpression, nextCronTime, describeCron, inspectCron } from './schedule/schedule-manager';
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
@@ -1395,8 +1580,6 @@ export type { CronInfrastructure, CronInfrastructureOptions } from './infrastruc
 // Tasks
 export type { ChatPayload } from './tasks/task-types';
 export { isChatPayload, hasTaskGenerationContext } from './tasks/task-types';
-export { resolveTaskRoot, ensureTaskRoot, resolveAllTaskRoots } from './tasks/task-root-resolver';
-export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
 export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
 export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
@@ -1445,4 +1628,3 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
-/** @internal */ export { createNotesRootOps } from './notes/notes-roots-ops';

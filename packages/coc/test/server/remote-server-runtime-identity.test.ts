@@ -152,6 +152,37 @@ describe('remote runtime destination identity', () => {
             status: 'offline', effectiveUrl: server.url, lastChecked: 2, error: 'down' });
         await service.healthById(server.id);
         expect(observed).toHaveBeenCalledTimes(2);
-        expect(service.runtimeById(server.id)).toMatchObject({ status: 'offline', serverIdentity: undefined });
+        expect(service.runtimeById(server.id)?.status).toBe('offline');
+        // Offline, it is still the server it last answered as.
+        expect(service.runtimeById(server.id)?.serverIdentity).toBe('destination-a');
+    });
+
+    it('keeps the last identity while a server is down, also after a restart here, until its address changes', async () => {
+        const { service, store, server } = setup('url');
+        await service.healthById(server.id);
+        vi.mocked(checkRemoteServerHealth).mockResolvedValue({ serverId: server.id, kind: 'url',
+            status: 'offline', effectiveUrl: server.url, lastChecked: 2, error: 'down' });
+        await service.healthById(server.id);
+        expect(service.runtimeById(server.id)?.serverIdentity).toBe('destination-a');
+        // A restart here: a new runtime over the same saved servers, the server still down.
+        const restarted = new RemoteServerRuntimeService({ store, connector: { getState: () => undefined } as any, listHealthRefreshMs: 0 });
+        expect(restarted.runtimeById(server.id)?.serverIdentity).toBe('destination-a');
+        await restarted.healthById(server.id);
+        expect(restarted.list()[0].serverIdentity).toBe('destination-a');
+        // A label edit keeps it; a new address forgets it.
+        await restarted.update(server.id, { label: 'Renamed' });
+        expect(restarted.runtimeById(server.id)?.serverIdentity).toBe('destination-a');
+        await restarted.update(server.id, { url: 'http://localhost:52000' });
+        expect(restarted.runtimeById(server.id)?.serverIdentity).toBeUndefined();
+    });
+
+    it('takes a new identity the server answers with over the saved one', async () => {
+        const { service, store, server } = setup('url');
+        await service.healthById(server.id);
+        vi.mocked(checkRemoteServerHealth).mockResolvedValueOnce({ serverId: server.id, kind: 'url',
+            status: 'online', effectiveUrl: server.url, serverIdentity: 'destination-b', lastChecked: 2 });
+        await service.healthById(server.id);
+        expect(service.runtimeById(server.id)?.serverIdentity).toBe('destination-b');
+        expect(store.get(server.id)?.knownIdentity).toBe('destination-b');
     });
 });

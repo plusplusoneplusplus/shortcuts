@@ -8,12 +8,11 @@ import { Code } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ExtensionKind, ExtensionService, ExtensionSetting, SkillOrigin } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerExtensionService } from '../../../src/server/rpc/extension-service';
-import { PluginService } from '../../../src/server/plugins/plugin-service';
 import { fakeGitHub, sha } from './fake-github';
 import { createSkillOps } from '../../../src/server/skills/skill-ops';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { enabledSandboxPlugins, saveSandboxPluginSnapshot } from '../../../src/server/sandboxes/sandbox-plugins';
-import { resetPluginServicesForTests } from '../../../src/server/plugins';
+import { PluginService, resetPluginServicesForTests } from '../../../src/server/plugins';
 
 const unavailableSkill = vi.hoisted(() => ({
     dir: '', error: '', reads: 0, finish: undefined as (() => void) | undefined,
@@ -57,7 +56,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         const workspaceStore = createMockProcessStore({ initialWorkspaces: [{ id: 'p', name: 'Project', rootPath: path.join(dataDir, 'repo') }] });
         const skills = createSkillOps({ store: workspaceStore, dataDir, config: {
             loadConfigFile: () => ({ skills: { autoDetectDefaultFolders: false, globalExtraFolders: [path.join(dataDir, 'extra')] } }),
-            writeConfigFile: () => {},
+            updateConfigFile: async () => {},
             getConfigFilePath: () => path.join(dataDir, 'config.yaml'),
         } });
         const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store, skills }));

@@ -21,6 +21,7 @@ import { createE2EMockSDKService, type E2EMockAIControls } from './mock-ai';
 import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { registerSeedStore } from './seed';
+import { startE2EFront } from './rust-front';
 export { safeRmSync } from '../../helpers/safe-rm';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
@@ -44,6 +45,10 @@ export interface ServerFixture {
     mockAI: E2EMockAIControls;
     /** Server data directory (e.g. ~/.coc in production, temp dir in tests) */
     dataDir: string;
+    /** Where the server finds Slack; override it with a mock Slack server's address. */
+    slackApiUrl: string | undefined;
+    /** A mock Telegram's address, to use instead of Telegram. */
+    telegramMockAddress: string | undefined;
 }
 
 /**
@@ -56,7 +61,7 @@ export interface ServerFixture {
  * cannot delay startup on a slow CDN. The package includes PowerShell support.
  * Lazy mermaid/d3 scripts pass through; other CDN requests get an empty stub.
  */
-async function patchApiResponses(page: Page): Promise<void> {
+export async function patchApiResponses(page: Page): Promise<void> {
     await page.route('**://cdnjs.cloudflare.com/**', async route => {
         const url = route.request().url();
         if (/highlight\.min\.js/.test(url)) {
@@ -112,7 +117,10 @@ async function patchApiResponses(page: Page): Promise<void> {
 }
 
 export const test = base.extend<ServerFixture & { _context: ServerContext }>({
-    _context: async ({}, use) => {
+    slackApiUrl: [undefined, { option: true }],
+    telegramMockAddress: [undefined, { option: true }],
+
+    _context: async ({ slackApiUrl, telegramMockAddress }, use) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-'));
 
         // Write memory-config.json so memory routes use the temp dir instead of ~/.coc/memory
@@ -134,6 +142,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             }),
         );
 
+        const front = await startE2EFront(tmpDir);
         const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const mockAI = createE2EMockSDKService();
 
@@ -157,8 +166,16 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             dataDir: tmpDir,
             aiService: mockAI.service,
             configPath,
+            slackApiUrl,
+            telegramMockAddress,
         });
 
+        if (front) {Object.defineProperty(server, 'url', { value: front.url });}
+        // The page's server is coc-server when there is one, so closing the
+        // server closes both. A test may have closed it before the teardown does.
+        const close = server.close;
+        let closed: Promise<void> | undefined;
+        server.close = () => closed ??= close().then(() => front?.close());
         const unregisterSeedStore = registerSeedStore(server.url, store);
         await use({ server, mockAI, tmpDir });
 

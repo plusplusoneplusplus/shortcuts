@@ -1,0 +1,902 @@
+//! The channel's durable state, in its own SQLite file so it never shares a
+//! migration with the process database:
+//!
+//! - `outbox`: events this server still has to get to a peer, in send order
+//!   (`seq`) per peer. A row leaves only when the peer accepted it (Deliver)
+//!   or acked it (Stream), or when it expires into `dead`.
+//! - `seen`: events this server handled, by sender and id, with the handler's
+//!   result, so a repeat is answered again without running the handler.
+//! - `inbox`: per sender, the sending database's epoch and the highest `seq`
+//!   handled from it ([`coc_api_core::peer_delivery`] decides with it), so a
+//!   repeat is told apart by number and a new stream resumes after it.
+//! - `dead`: events given up on, for the admin page and logs.
+//! - `data_out` / `data_in`: large data this server shares with a peer, and
+//!   data a peer shares with it, with how much of it is here
+//!   ([`super::data`] keeps the bytes in files beside the database).
+//!
+//! The rules (what runs, when an event is given up, how long a record is
+//! kept) are `coc_api_core::peer_delivery`, proved with Verus.
+
+use std::path::Path;
+
+use coc_api_core::peer_delivery::{self, Admit};
+use parking_lot::Mutex;
+use rusqlite::{params, Connection, OptionalExtension};
+
+/// Events not delivered within this long are given up on (Yiheng, 2026-12-22).
+pub const EVENT_TTL_MS: i64 = peer_delivery::EVENT_TTL_MS as i64;
+/// Seen ids outlive every resend of the same event.
+pub const SEEN_TTL_MS: i64 = peer_delivery::SEEN_TTL_MS as i64;
+/// Dead events are kept this long for inspection.
+pub const DEAD_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+const SCHEMA: &str = r#"
+PRAGMA journal_mode = WAL;
+CREATE TABLE IF NOT EXISTS outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    peer TEXT NOT NULL,
+    id TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    created_ms INTEGER NOT NULL,
+    coalesce_key TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS outbox_peer_seq ON outbox(peer, seq);
+CREATE TABLE IF NOT EXISTS seen (
+    sender TEXT NOT NULL,
+    id TEXT NOT NULL,
+    result TEXT,
+    seen_ms INTEGER NOT NULL,
+    PRIMARY KEY (sender, id)
+);
+CREATE TABLE IF NOT EXISTS inbox (
+    sender TEXT PRIMARY KEY,
+    epoch TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    seen_ms INTEGER NOT NULL
+);
+DROP TABLE IF EXISTS cursor;
+CREATE TABLE IF NOT EXISTS data_out (
+    id TEXT PRIMARY KEY,
+    peer TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS data_in (
+    sender TEXT NOT NULL,
+    id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    meta TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    received INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    handled INTEGER NOT NULL DEFAULT 0,
+    created_ms INTEGER NOT NULL,
+    PRIMARY KEY (sender, id)
+);
+CREATE TABLE IF NOT EXISTS dead (
+    seq INTEGER NOT NULL,
+    peer TEXT NOT NULL,
+    id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    dead_ms INTEGER NOT NULL
+);
+"#;
+
+/// One queued event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutboxEvent {
+    pub seq: i64,
+    pub peer: String,
+    pub id: String,
+    pub event_type: String,
+    pub payload: String,
+    pub created_at: String,
+    pub attempts: i64,
+}
+
+/// One event given up on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeadEvent {
+    pub peer: String,
+    pub id: String,
+    pub event_type: String,
+    pub created_at: String,
+    pub reason: String,
+}
+
+pub struct Store {
+    conn: Mutex<Connection>,
+    epoch: String,
+}
+
+/// Milliseconds for the proved rules, which count from 0.
+fn ms(value: i64) -> u64 {
+    value.max(0) as u64
+}
+
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let conn = Connection::open(path).map_err(err)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(err)?;
+        Self::ready(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self, String> {
+        Self::ready(Connection::open_in_memory().map_err(err)?)
+    }
+
+    fn ready(conn: Connection) -> Result<Self, String> {
+        conn.execute_batch(SCHEMA).map_err(err)?;
+        // New on every open, so a database restored from a copy (whose
+        // numbers may repeat ones a peer already counted) never has an
+        // event skipped: the peer's count for an older epoch doesn't apply.
+        let epoch = uuid::Uuid::new_v4().simple().to_string();
+        Ok(Self { conn: Mutex::new(conn), epoch })
+    }
+
+    /// This open database's id, sent with every queued event.
+    pub fn epoch(&self) -> &str {
+        &self.epoch
+    }
+
+    /// Close the database file now (Windows can't delete an open file).
+    /// Later calls fail: the store is left with an empty in-memory database.
+    pub fn close(&self) {
+        if let Ok(empty) = Connection::open_in_memory() {
+            drop(std::mem::replace(&mut *self.conn.lock(), empty));
+        }
+    }
+
+    /// Queue an event for `peer`. With a `coalesce_key`, an event with the
+    /// same key still waiting for that peer stands for this one: its id is
+    /// returned and nothing is added. Returns the event's id.
+    #[allow(clippy::too_many_arguments)]
+    pub fn enqueue(
+        &self,
+        peer: &str,
+        id: &str,
+        event_type: &str,
+        payload: &str,
+        created_at: &str,
+        now_ms: i64,
+        coalesce_key: Option<&str>,
+    ) -> Result<String, String> {
+        let conn = self.conn.lock();
+        if let Some(key) = coalesce_key {
+            let existing: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM outbox WHERE peer = ?1 AND coalesce_key = ?2 AND attempts = 0 ORDER BY seq LIMIT 1",
+                    params![peer, key],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(err)?;
+            if let Some(existing) = existing {
+                return Ok(existing);
+            }
+        }
+        conn.execute(
+            // A repeat of an id still queued is the same event.
+            "INSERT INTO outbox (peer, id, type, payload, created_at, created_ms, coalesce_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(id) DO NOTHING",
+            params![peer, id, event_type, payload, created_at, now_ms, coalesce_key],
+        )
+        .map_err(err)?;
+        Ok(id.to_owned())
+    }
+
+    /// Count events up to `up_to_seq` as sent to `peer` (handed to its
+    /// stream): a later event with the same coalesce key is then queued on its
+    /// own, since the peer may have handled the sent one before that change.
+    pub fn mark_sent(&self, peer: &str, up_to_seq: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE outbox SET attempts = 1 WHERE peer = ?1 AND seq <= ?2 AND attempts = 0",
+                params![peer, up_to_seq],
+            )
+            .map(|_| ())
+            .map_err(err)
+    }
+
+    /// Events for `peer` after `after_seq`, oldest first.
+    pub fn pending(
+        &self,
+        peer: &str,
+        after_seq: i64,
+        limit: u32,
+    ) -> Result<Vec<OutboxEvent>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT seq, peer, id, type, payload, created_at, attempts FROM outbox WHERE peer = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![peer, after_seq, limit], |row| {
+                Ok(OutboxEvent {
+                    seq: row.get(0)?,
+                    peer: row.get(1)?,
+                    id: row.get(2)?,
+                    event_type: row.get(3)?,
+                    payload: row.get(4)?,
+                    created_at: row.get(5)?,
+                    attempts: row.get(6)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    /// Peers with events waiting.
+    pub fn peers_with_pending(&self) -> Result<Vec<String>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn.prepare_cached("SELECT DISTINCT peer FROM outbox").map_err(err)?;
+        let rows = stmt.query_map([], |row| row.get(0)).map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    /// Drop `peer`'s events up to and including `up_to_seq` (Stream acks).
+    pub fn ack(&self, peer: &str, up_to_seq: i64) -> Result<usize, String> {
+        self.conn
+            .lock()
+            .execute("DELETE FROM outbox WHERE peer = ?1 AND seq <= ?2", params![peer, up_to_seq])
+            .map_err(err)
+    }
+
+    /// Drop one event the peer accepted (Deliver).
+    pub fn remove(&self, id: &str) -> Result<(), String> {
+        self.conn.lock().execute("DELETE FROM outbox WHERE id = ?1", params![id]).map_err(err)?;
+        Ok(())
+    }
+
+    /// Count a failed attempt; returns the attempts so far.
+    pub fn record_failure(&self, id: &str, error: &str) -> Result<i64, String> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE outbox SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1",
+            params![id, error],
+        )
+        .map_err(err)?;
+        conn.query_row("SELECT attempts FROM outbox WHERE id = ?1", params![id], |row| row.get(0))
+            .optional()
+            .map_err(err)
+            .map(|a| a.unwrap_or(0))
+    }
+
+    /// Move events not delivered within `EVENT_TTL_MS` to `dead`, and drop
+    /// old records of handled events and dead events. Returns the events
+    /// given up on. Only time gives an event up, never a count of tries.
+    pub fn expire(&self, now_ms: i64) -> Result<Vec<DeadEvent>, String> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction().map_err(err)?;
+        let mut given_up = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT seq, peer, id, type, payload, created_at, attempts, last_error, created_ms FROM outbox",
+                )
+                .map_err(err)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    let attempts: i64 = row.get(6)?;
+                    let last_error: Option<String> = row.get(7)?;
+                    let created_ms: i64 = row.get(8)?;
+                    let reason = format!("not delivered within 24 h ({attempts} attempts)");
+                    let reason = match last_error {
+                        Some(e) if !e.is_empty() => format!("{reason}; last error: {e}"),
+                        _ => reason,
+                    };
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        reason,
+                        created_ms,
+                    ))
+                })
+                .map_err(err)?;
+            for row in rows {
+                let (seq, peer, id, event_type, payload, created_at, reason, created_ms) =
+                    row.map_err(err)?;
+                if peer_delivery::give_up(ms(created_ms), ms(now_ms)) {
+                    given_up.push((seq, peer, id, event_type, payload, created_at, reason));
+                }
+            }
+        }
+        for (seq, peer, id, event_type, payload, created_at, reason) in &given_up {
+            tx.execute(
+                "INSERT INTO dead (seq, peer, id, type, payload, created_at, reason, dead_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![seq, peer, id, event_type, payload, created_at, reason, now_ms],
+            )
+            .map_err(err)?;
+            tx.execute("DELETE FROM outbox WHERE seq = ?1", params![seq]).map_err(err)?;
+        }
+        // The same cut as `peer_delivery::keep_seen`, done in SQL.
+        tx.execute("DELETE FROM seen WHERE seen_ms < ?1", params![now_ms - SEEN_TTL_MS])
+            .map_err(err)?;
+        tx.execute("DELETE FROM inbox WHERE seen_ms < ?1", params![now_ms - SEEN_TTL_MS])
+            .map_err(err)?;
+        tx.execute("DELETE FROM dead WHERE dead_ms < ?1", params![now_ms - DEAD_TTL_MS])
+            .map_err(err)?;
+        tx.commit().map_err(err)?;
+        Ok(given_up
+            .into_iter()
+            .map(|(_, peer, id, event_type, _, created_at, reason)| DeadEvent {
+                peer,
+                id,
+                event_type,
+                created_at,
+                reason,
+            })
+            .collect())
+    }
+
+    /// Events given up on, newest first.
+    pub fn dead(&self, limit: u32) -> Result<Vec<DeadEvent>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare_cached("SELECT peer, id, type, created_at, reason FROM dead ORDER BY dead_ms DESC, seq DESC LIMIT ?1")
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![limit], |row| {
+                Ok(DeadEvent {
+                    peer: row.get(0)?,
+                    id: row.get(1)?,
+                    event_type: row.get(2)?,
+                    created_at: row.get(3)?,
+                    reason: row.get(4)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    /// Where `sender`'s queued events stand here: the epoch and the last
+    /// `seq` handled from it (`("", 0)` when none). A stream from `sender`
+    /// resumes after it.
+    pub fn inbox(&self, sender: &str) -> Result<(String, i64), String> {
+        self.conn
+            .lock()
+            .query_row("SELECT epoch, seq FROM inbox WHERE sender = ?1", params![sender], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .map_err(err)
+            .map(|r| r.unwrap_or_default())
+    }
+
+    /// Whether to run `sender`'s event, by [`peer_delivery::admit`]: a
+    /// repeat is answered with the first run's result instead.
+    pub fn admit(&self, sender: &str, epoch: &str, seq: i64, id: &str) -> Result<Received, String> {
+        let conn = self.conn.lock();
+        let seen: Option<Option<String>> = conn
+            .query_row(
+                "SELECT result FROM seen WHERE sender = ?1 AND id = ?2",
+                params![sender, id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        let inbox: Option<(String, i64)> = conn
+            .query_row("SELECT epoch, seq FROM inbox WHERE sender = ?1", params![sender], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .map_err(err)?;
+        let (same_epoch, cursor) = match &inbox {
+            Some((e, c)) => (e == epoch && !epoch.is_empty(), ms(*c)),
+            None => (false, 0),
+        };
+        Ok(match peer_delivery::admit(same_epoch, cursor, ms(seq), seen.is_some()) {
+            Admit::Run => Received::Run,
+            Admit::Duplicate => Received::Duplicate(seen.flatten()),
+        })
+    }
+
+    /// Record that `sender`'s event ran, with its result, and move the
+    /// sender's count on by [`peer_delivery::advance`], in one transaction.
+    pub fn commit(
+        &self,
+        sender: &str,
+        epoch: &str,
+        seq: i64,
+        id: &str,
+        result: Option<&str>,
+        now_ms: i64,
+    ) -> Result<(), String> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO seen (sender, id, result, seen_ms) VALUES (?1, ?2, ?3, ?4)",
+            params![sender, id, result, now_ms],
+        )
+        .map_err(err)?;
+        if seq > 0 && !epoch.is_empty() {
+            let inbox: Option<(String, i64)> = tx
+                .query_row(
+                    "SELECT epoch, seq FROM inbox WHERE sender = ?1",
+                    params![sender],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(err)?;
+            let (same_epoch, cursor) = match &inbox {
+                Some((e, c)) => (e == epoch, ms(*c)),
+                None => (false, 0),
+            };
+            let next = peer_delivery::advance(same_epoch, cursor, ms(seq));
+            tx.execute(
+                "INSERT INTO inbox (sender, epoch, seq, seen_ms) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(sender) DO UPDATE SET epoch = excluded.epoch, seq = excluded.seq, seen_ms = excluded.seen_ms",
+                params![sender, epoch, next as i64, now_ms],
+            )
+            .map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+
+    pub fn add_data_out(&self, row: &DataOut, now_ms: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "INSERT INTO data_out (id, peer, size, sha256, created_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![row.id, row.peer, row.size, row.sha256, now_ms],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    /// Data shared with `peer` (all peers when `None`) that it doesn't have yet.
+    pub fn data_out(&self, peer: Option<&str>) -> Result<Vec<DataOut>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT id, peer, size, sha256 FROM data_out WHERE ?1 IS NULL OR peer = ?1 ORDER BY created_ms",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![peer], |row| {
+                Ok(DataOut {
+                    id: row.get(0)?,
+                    peer: row.get(1)?,
+                    size: row.get(2)?,
+                    sha256: row.get(3)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    pub fn remove_data_out(&self, id: &str) -> Result<(), String> {
+        self.conn.lock().execute("DELETE FROM data_out WHERE id = ?1", params![id]).map_err(err)?;
+        Ok(())
+    }
+
+    /// Note data `sender` announced; a repeat changes nothing.
+    pub fn add_data_in(&self, sender: &str, row: &DataIn, now_ms: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "INSERT INTO data_in (sender, id, type, meta, size, sha256, created_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(sender, id) DO NOTHING",
+                params![sender, row.id, row.data_type, row.meta, row.size, row.sha256, now_ms],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn data_in(&self, sender: &str, id: &str) -> Result<Option<DataIn>, String> {
+        self.conn
+            .lock()
+            .query_row(
+                "SELECT id, type, meta, size, sha256, received, done, handled FROM data_in WHERE sender = ?1 AND id = ?2",
+                params![sender, id],
+                data_in_row,
+            )
+            .optional()
+            .map_err(err)
+    }
+
+    /// Data from `sender` (all senders when `None`) still coming or not yet handled.
+    pub fn data_in_open(&self, sender: Option<&str>) -> Result<Vec<(String, DataIn)>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT id, type, meta, size, sha256, received, done, handled, sender FROM data_in WHERE handled = 0 AND (?1 IS NULL OR sender = ?1) ORDER BY created_ms",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![sender], |row| Ok((row.get(8)?, data_in_row(row)?)))
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    pub fn set_data_in(
+        &self,
+        sender: &str,
+        id: &str,
+        received: i64,
+        done: bool,
+    ) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE data_in SET received = ?3, done = ?4 WHERE sender = ?1 AND id = ?2",
+                params![sender, id, received, done],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn data_in_handled(&self, sender: &str, id: &str) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE data_in SET handled = 1 WHERE sender = ?1 AND id = ?2",
+                params![sender, id],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    /// Shared data past its time: outgoing after `EVENT_TTL_MS` (given up),
+    /// incoming after `SEEN_TTL_MS`. Their rows are removed; the caller
+    /// removes their files.
+    pub fn expire_data(&self, now_ms: i64) -> Result<ExpiredData, String> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction().map_err(err)?;
+        let out: Vec<DataOut> = {
+            let mut stmt = tx
+                .prepare("SELECT id, peer, size, sha256, created_ms FROM data_out")
+                .map_err(err)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        DataOut {
+                            id: row.get(0)?,
+                            peer: row.get(1)?,
+                            size: row.get(2)?,
+                            sha256: row.get(3)?,
+                        },
+                        row.get::<_, i64>(4)?,
+                    ))
+                })
+                .map_err(err)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (data, created_ms) = row.map_err(err)?;
+                if peer_delivery::give_up(ms(created_ms), ms(now_ms)) {
+                    out.push(data);
+                }
+            }
+            out
+        };
+        for data in &out {
+            tx.execute("DELETE FROM data_out WHERE id = ?1", params![data.id]).map_err(err)?;
+        }
+        let gone: Vec<(String, String)> = {
+            let mut stmt =
+                tx.prepare("SELECT sender, id FROM data_in WHERE created_ms < ?1").map_err(err)?;
+            let rows = stmt
+                .query_map(params![now_ms - SEEN_TTL_MS], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(err)?;
+            rows.collect::<Result<_, _>>().map_err(err)?
+        };
+        tx.execute("DELETE FROM data_in WHERE created_ms < ?1", params![now_ms - SEEN_TTL_MS])
+            .map_err(err)?;
+        tx.commit().map_err(err)?;
+        Ok((out, gone))
+    }
+}
+
+/// Data this server shares with `peer`.
+/// Data given up on the sending side, and `(sender, id)` of data let go here.
+pub type ExpiredData = (Vec<DataOut>, Vec<(String, String)>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+
+pub struct DataOut {
+    pub id: String,
+    pub peer: String,
+    pub size: i64,
+    pub sha256: String,
+}
+
+/// Data a peer shares with this server, and how much of it is here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataIn {
+    pub id: String,
+    pub data_type: String,
+    pub meta: String,
+    pub size: i64,
+    pub sha256: String,
+    pub received: i64,
+    pub done: bool,
+    pub handled: bool,
+}
+
+fn data_in_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DataIn> {
+    Ok(DataIn {
+        id: row.get(0)?,
+        data_type: row.get(1)?,
+        meta: row.get(2)?,
+        size: row.get(3)?,
+        sha256: row.get(4)?,
+        received: row.get(5)?,
+        done: row.get(6)?,
+        handled: row.get(7)?,
+    })
+}
+
+/// What to do with a received event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Received {
+    /// Run its handler, then [`Store::commit`].
+    Run,
+    /// It ran before: answer with this result, if the record still has it.
+    Duplicate(Option<String>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(store: &Store, peer: &str, id: &str, now: i64) -> String {
+        store.enqueue(peer, id, "t", "{}", "2026-12-22T00:00:00Z", now, None).unwrap()
+    }
+
+    #[test]
+    fn pending_is_per_peer_and_ordered() {
+        let store = Store::open_in_memory().unwrap();
+        put(&store, "a", "1", 0);
+        put(&store, "b", "2", 0);
+        put(&store, "a", "3", 0);
+        let ids: Vec<_> = store.pending("a", 0, 10).unwrap().into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["1", "3"]);
+        let first = store.pending("a", 0, 10).unwrap()[0].seq;
+        let after: Vec<_> =
+            store.pending("a", first, 10).unwrap().into_iter().map(|e| e.id).collect();
+        assert_eq!(after, ["3"]);
+        assert_eq!(store.peers_with_pending().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn ack_drops_up_to_seq_for_that_peer_only() {
+        let store = Store::open_in_memory().unwrap();
+        put(&store, "a", "1", 0);
+        put(&store, "b", "2", 0);
+        put(&store, "a", "3", 0);
+        let seq = store.pending("a", 0, 1).unwrap()[0].seq;
+        store.ack("a", seq).unwrap();
+        assert_eq!(store.pending("a", 0, 10).unwrap().len(), 1);
+        assert_eq!(store.pending("b", 0, 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn close_lets_go_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("peer-store-close-{}", std::process::id()));
+        let path = dir.join("peer-channel.db");
+        let store = Store::open(&path).unwrap();
+        put(&store, "p", "1", 0);
+        store.close();
+        assert!(store.pending("p", 0, 10).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn coalesce_key_keeps_one_waiting_event() {
+        let store = Store::open_in_memory().unwrap();
+        let a = store.enqueue("p", "1", "t", "{}", "x", 0, Some("k")).unwrap();
+        let b = store.enqueue("p", "2", "t", "{}", "x", 0, Some("k")).unwrap();
+        assert_eq!(a, "1");
+        assert_eq!(b, "1");
+        assert_eq!(store.pending("p", 0, 10).unwrap().len(), 1);
+        // An event already tried may be on its way: a new one is queued after it.
+        store.record_failure("1", "down").unwrap();
+        let c = store.enqueue("p", "3", "t", "{}", "x", 0, Some("k")).unwrap();
+        assert_eq!(c, "3");
+        // So may one handed to the peer's stream.
+        let seq = store.pending("p", 0, 10).unwrap()[1].seq;
+        store.mark_sent("p", seq).unwrap();
+        let d = store.enqueue("p", "4", "t", "{}", "x", 0, Some("k")).unwrap();
+        assert_eq!(d, "4");
+        assert_eq!(store.enqueue("p", "5", "t", "{}", "x", 0, Some("k")).unwrap(), "4");
+    }
+
+    #[test]
+    fn expire_gives_up_by_time_only() {
+        let store = Store::open_in_memory().unwrap();
+        put(&store, "p", "old", 0);
+        put(&store, "p", "new", EVENT_TTL_MS);
+        put(&store, "p", "failing", EVENT_TTL_MS);
+        // However often a peer refuses an event, it is kept for the full 24 h.
+        for _ in 0..1000 {
+            store.record_failure("failing", "boom").unwrap();
+        }
+        let dead = store.expire(EVENT_TTL_MS + 1).unwrap();
+        let ids: Vec<_> = dead.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, ["old"]);
+        let left: Vec<_> = store.pending("p", 0, 10).unwrap().into_iter().map(|e| e.id).collect();
+        assert_eq!(left, ["new", "failing"]);
+        let dead = store.expire(2 * EVENT_TTL_MS + 1).unwrap();
+        assert!(dead.iter().any(|d| d.id == "failing" && d.reason.contains("last error: boom")));
+        assert_eq!(store.dead(10).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_handled_event_is_answered_from_its_record() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(store.admit("s", "e1", 1, "a").unwrap(), Received::Run);
+        store.commit("s", "e1", 1, "a", Some("{\"ok\":1}"), 0).unwrap();
+        assert_eq!(
+            store.admit("s", "e1", 1, "a").unwrap(),
+            Received::Duplicate(Some("{\"ok\":1}".into()))
+        );
+        // Another sender's event with the same id is its own.
+        assert_eq!(store.admit("other", "e1", 1, "a").unwrap(), Received::Run);
+        // A request (seq 0) is told apart by its record alone.
+        assert_eq!(store.admit("s", "", 0, "r").unwrap(), Received::Run);
+        store.commit("s", "", 0, "r", None, 0).unwrap();
+        assert_eq!(store.admit("s", "", 0, "r").unwrap(), Received::Duplicate(None));
+        assert_eq!(store.inbox("s").unwrap(), ("e1".into(), 1));
+    }
+
+    #[test]
+    fn the_count_skips_numbers_already_handled_and_restarts_with_a_new_epoch() {
+        let store = Store::open_in_memory().unwrap();
+        store.commit("s", "e1", 5, "a", None, 0).unwrap();
+        // The count never moves back.
+        store.commit("s", "e1", 3, "b", None, 0).unwrap();
+        assert_eq!(store.inbox("s").unwrap(), ("e1".into(), 5));
+        // A lower number from the same database ran already, record or not.
+        assert_eq!(store.admit("s", "e1", 4, "c").unwrap(), Received::Duplicate(None));
+        assert_eq!(store.admit("s", "e1", 6, "d").unwrap(), Received::Run);
+        // The sender reopened its database: its numbers count from scratch.
+        assert_eq!(store.admit("s", "e2", 1, "e").unwrap(), Received::Run);
+        store.commit("s", "e2", 1, "e", None, 0).unwrap();
+        assert_eq!(store.inbox("s").unwrap(), ("e2".into(), 1));
+    }
+
+    #[test]
+    fn records_last_twice_as_long_as_an_event_is_resent() {
+        let store = Store::open_in_memory().unwrap();
+        store.commit("s", "e1", 1, "a", Some("1"), 0).unwrap();
+        store.expire(EVENT_TTL_MS + 1).unwrap();
+        assert_eq!(store.admit("s", "e2", 0, "a").unwrap(), Received::Duplicate(Some("1".into())));
+        store.expire(SEEN_TTL_MS + 1).unwrap();
+        assert_eq!(store.admit("s", "e2", 0, "a").unwrap(), Received::Run);
+        assert_eq!(store.inbox("s").unwrap(), (String::new(), 0));
+    }
+
+    #[test]
+    fn each_open_has_its_own_epoch_and_keeps_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let first = {
+            let store = Store::open(&path).unwrap();
+            put(&store, "p", "1", 0);
+            store.commit("q", "x", 7, "a", None, 0).unwrap();
+            store.epoch().to_owned()
+        };
+        let store = Store::open(&path).unwrap();
+        assert_ne!(store.epoch(), first);
+        assert_eq!(store.pending("p", 0, 10).unwrap().len(), 1);
+        assert_eq!(store.inbox("q").unwrap(), ("x".into(), 7));
+    }
+
+    /// The receiver stops (crash, kill, power loss) at each point of
+    /// receiving one event; the sender then sends it again, as it does until
+    /// the event is accepted or acked.
+    #[test]
+    fn a_receiver_crash_at_any_point_neither_loses_nor_repeats_a_recorded_event() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let reopen = || Store::open(&path).unwrap();
+
+        // Before the handler: nothing ran, so the repeat runs.
+        assert_eq!(reopen().admit("s", "e1", 1, "a").unwrap(), Received::Run);
+        assert_eq!(reopen().admit("s", "e1", 1, "a").unwrap(), Received::Run);
+
+        // Between the handler and the record: the repeat runs the handler
+        // again. This is the one case handlers must absorb (they are safe to
+        // run twice for one event id); the record can't share a transaction
+        // with what the handler changed.
+        assert_eq!(reopen().admit("s", "e1", 1, "a").unwrap(), Received::Run);
+
+        // After the record, before the ack: the repeat is answered from the
+        // record and the handler does not run.
+        reopen().commit("s", "e1", 1, "a", Some("done"), 0).unwrap();
+        let store = reopen();
+        assert_eq!(
+            store.admit("s", "e1", 1, "a").unwrap(),
+            Received::Duplicate(Some("done".into()))
+        );
+        // And a stream resumes after it.
+        assert_eq!(store.inbox("s").unwrap(), ("e1".into(), 1));
+    }
+
+    #[test]
+    fn a_sender_crash_before_the_ack_resends_and_after_it_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        {
+            let store = Store::open(&path).unwrap();
+            put(&store, "p", "1", 0);
+            put(&store, "p", "2", 0);
+            let first = store.pending("p", 0, 1).unwrap()[0].seq;
+            store.ack("p", first).unwrap();
+        }
+        // Reopened (a new epoch): the unacked event is still there to send.
+        let store = Store::open(&path).unwrap();
+        let left: Vec<_> = store.pending("p", 0, 10).unwrap().into_iter().map(|e| e.id).collect();
+        assert_eq!(left, ["2"]);
+    }
+
+    #[test]
+    fn sending_an_id_again_while_it_waits_queues_nothing_new() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(store.enqueue("p", "fixed", "t", "{}", "x", 0, None).unwrap(), "fixed");
+        assert_eq!(store.enqueue("p", "fixed", "t", "{}", "x", 0, None).unwrap(), "fixed");
+        assert_eq!(store.pending("p", 0, 10).unwrap().len(), 1);
+    }
+
+    /// A database written by the previous release (a `cursor` table, no
+    /// `inbox`) upgrades in place: waiting events stay queued once each, and
+    /// handled events are still answered from their record.
+    #[test]
+    fn a_database_from_the_previous_release_upgrades_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                r#"
+CREATE TABLE outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, peer TEXT NOT NULL, id TEXT NOT NULL UNIQUE, type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, created_ms INTEGER NOT NULL, coalesce_key TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+CREATE INDEX outbox_peer_seq ON outbox(peer, seq);
+CREATE TABLE seen (sender TEXT NOT NULL, id TEXT NOT NULL, result TEXT, seen_ms INTEGER NOT NULL, PRIMARY KEY (sender, id));
+CREATE TABLE cursor (peer TEXT PRIMARY KEY, seq INTEGER NOT NULL);
+CREATE TABLE dead (seq INTEGER NOT NULL, peer TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, reason TEXT NOT NULL, dead_ms INTEGER NOT NULL);
+INSERT INTO outbox (peer, id, type, payload, created_at, created_ms, attempts) VALUES ('p', 'w1', 't', '{}', 'x', 0, 0), ('p', 'w2', 't', '{}', 'x', 0, 31);
+INSERT INTO seen (sender, id, result, seen_ms) VALUES ('s', 'old', '"r"', 0);
+INSERT INTO cursor (peer, seq) VALUES ('s', 9);
+"#,
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        let waiting: Vec<_> =
+            store.pending("p", 0, 10).unwrap().into_iter().map(|e| e.id).collect();
+        // Past the old 30-try limit too: only age gives an event up now.
+        assert_eq!(waiting, ["w1", "w2"]);
+        assert!(store.expire(1).unwrap().is_empty());
+        // The old receiver count is gone, so the sender's stream starts from
+        // its oldest kept event; what ran before is told apart by its record.
+        assert_eq!(store.inbox("s").unwrap(), (String::new(), 0));
+        assert_eq!(
+            store.admit("s", "e1", 3, "old").unwrap(),
+            Received::Duplicate(Some("\"r\"".into()))
+        );
+        assert_eq!(store.admit("s", "e1", 4, "new").unwrap(), Received::Run);
+        drop(store);
+        // Opening again changes nothing more.
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.pending("p", 0, 10).unwrap().len(), 2);
+    }
+}

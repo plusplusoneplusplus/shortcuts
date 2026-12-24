@@ -2,31 +2,35 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChannelPostSchema, ChannelSchema, ChatMessageSchema, ConversationKind, TeamSchema, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
-    MessageSearchHitSchema, MessagingService, MessagingState, NotifyPolicySchema,
+    ChannelPostSchema, ChannelSchema, ChatAttachmentSchema, ChatMessageSchema, ConversationKind, TeamSchema, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
+    MessageSearchHitSchema, MessagingService, MessagingState, NetworkStatusChangedSchema, NotifyPolicySchema,
     type ChatMessage, type Conversation, type NotifyPolicy, type Team, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '../gen/coc/v1/messaging_pb';
 import { TextRangeSchema } from '../gen/coc/v1/common_pb';
+import { ACCOUNT_NETWORKS, accountIdPrefix, channelConversationId, CHAT_NETWORKS, networkOf, type AccountNetwork, type ChatNetwork } from '../conversation-ids';
 import { snippetAround } from '../search';
 import { createMockMessagingConnections } from './mock-messaging-connections';
 
 const ME = 'user-me';
 const MINUTE = 60_000;
 const PAGE = 20;
+const SLACK_TEAM = accountIdPrefix('slack', 'T0MOCK');
+const TELEGRAM_CHAT = `${accountIdPrefix('telegram', '1000')}/u7`;
 /** Replies shown under each channel post. */
 const LATEST_REPLIES = 3;
 
-/** The conversation id channel messages carry. */
-export function mockChannelConversationId(teamId: string, channelId: string): string {
-    return `channel/${encodeURIComponent(teamId)}/${encodeURIComponent(channelId)}`;
-}
-
 type Event = WatchMessagesResponse['event'];
+
+/** The network a request names; Teams when it names none. */
+function networkFor(provider: MessagingProvider): ChatNetwork {
+    return ACCOUNT_NETWORKS.find(network => CHAT_NETWORKS[network].provider === provider) ?? 'teams';
+}
 
 /**
  * Teams chats for the mock server: a few chats with history, and a reply from
  * the other person a moment after each message sent to a one-on-one chat, so
- * a client can see live messages and notifications without Teams.
+ * a client can see live messages and notifications without Teams. A small
+ * Slack workspace and a Telegram chat appear once their account is `connected`.
  */
 export class MockMessaging {
     readonly conversations: Conversation[];
@@ -38,6 +42,8 @@ export class MockMessaging {
     private readonly unread = new Map<string, number>();
     private readonly listeners = new Set<(event: Event) => void>();
     private nextId = 1;
+    /** The accounts that are connected; see the messaging connection RPCs. */
+    readonly connected = new Set<ChatNetwork>(['teams']);
 
     constructor(now: Date = new Date(), private readonly replyDelayMs = 60) {
         const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
@@ -51,6 +57,8 @@ export class MockMessaging {
             msg('19:design@thread.v2', '2002', 90, ME, 'Me', 'Looks good, one comment on the header.'),
             msg('19:standup@thread.v2', '3001', 600, 'user-alex', 'Alex Kim', 'Notes from today are posted.'),
             msg('48:notes', '4001', 1440, ME, 'Me', 'Remember to renew the cert.'),
+            msg(`${SLACK_TEAM}/D0JO`, '1790000000.000100', 12, 'U0JO', 'Jo Park', 'Lunch at noon?'),
+            msg(TELEGRAM_CHAT, '11', 15, '7', 'Sam Lee', 'Train is late.'),
         ];
         const last = (id: string) => this.messages.filter(m => m.conversationId === id).at(-1);
         const conversation = (id: string, kind: ConversationKind, title: string, unread: boolean) => create(ConversationSchema, {
@@ -61,6 +69,8 @@ export class MockMessaging {
             conversation('19:design@thread.v2', ConversationKind.GROUP, 'Design review', false),
             conversation('19:standup@thread.v2', ConversationKind.MEETING, 'Daily standup', false),
             conversation('48:notes', ConversationKind.SELF, '', false),
+            conversation(`${SLACK_TEAM}/D0JO`, ConversationKind.DIRECT, 'Jo Park', false),
+            conversation(TELEGRAM_CHAT, ConversationKind.DIRECT, 'Sam Lee', false),
         ];
         this.unread.set('19:alex@unq.gbl.spaces', 1);
         const channel = (teamId: string, id: string, name: string, extra: { archived?: boolean; restricted?: boolean } = {}) =>
@@ -75,8 +85,9 @@ export class MockMessaging {
                 channel('team-design', '19:design-general@thread.tacv2', 'General'),
                 channel('team-design', '19:old@thread.tacv2', 'Archive 2025', { archived: true }),
             ] }),
+            create(TeamSchema, { id: SLACK_TEAM, name: 'Acme', channels: [channel(SLACK_TEAM, 'C0LAUNCH', 'launch')] }),
         ];
-        const general = mockChannelConversationId('team-eng', '19:general@thread.tacv2');
+        const general = channelConversationId('team-eng', '19:general@thread.tacv2');
         const post = (id: string, minutesAgo: number, senderId: string, senderName: string, text: string, threadRootId = '') =>
             create(ChatMessageSchema, { id, conversationId: general, threadRootId, senderId, senderName, fromMe: senderId === ME,
                 sentAt: at(minutesAgo), text });
@@ -87,13 +98,14 @@ export class MockMessaging {
             post('c103', 270, 'user-sam', 'Sam Lee', 'Thanks both!', 'c100'),
             post('c104', 260, 'user-jo', 'Jo Park', 'Linux arm passes as well.', 'c100'),
             post('c200', 45, 'user-alex', 'Alex Kim', 'Heads up: CI runners are slow this afternoon.'),
+            msg(channelConversationId(SLACK_TEAM, 'C0LAUNCH'), '1790000000.000200', 20, 'U0JO', 'Jo Park', 'Launch is on Thursday.'),
         ];
     }
 
     channelPosts(teamId: string, channelId: string): ChatMessage[] {
         const team = this.teams.find(t => t.id === teamId);
         if (!team?.channels.some(c => c.id === channelId)) {throw new ConnectError('channel not found', Code.NotFound);}
-        const id = mockChannelConversationId(teamId, channelId);
+        const id = channelConversationId(teamId, channelId);
         return this.channelMessages.filter(m => m.conversationId === id);
     }
 
@@ -103,11 +115,25 @@ export class MockMessaging {
             throw new ConnectError('post not found', Code.NotFound);
         }
         const message = create(ChatMessageSchema, {
-            id: `c${5000 + this.nextId++}`, conversationId: mockChannelConversationId(teamId, channelId), threadRootId: replyToId,
+            id: `c${5000 + this.nextId++}`, conversationId: channelConversationId(teamId, channelId), threadRootId: replyToId,
             senderId: ME, senderName: 'Me', fromMe: true, sentAt: timestampFromDate(new Date()), text,
         });
         this.channelMessages.push(message);
         return message;
+    }
+
+    /** Whether an id belongs to the network a request names. */
+    isOf(provider: MessagingProvider, id: string): boolean {
+        const network = networkFor(provider);
+        return this.connected.has(network) && networkOf(id) === network;
+    }
+
+    setConnected(network: AccountNetwork, connected: boolean): void {
+        if (connected === this.connected.has(network)) {return;}
+        if (connected) {this.connected.add(network);} else {this.connected.delete(network);}
+        this.emit({ case: 'networkStatusChanged', value: create(NetworkStatusChangedSchema, {
+            provider: CHAT_NETWORKS[network].provider, state: connected ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
+        }) });
     }
 
     conversation(id: string): Conversation {
@@ -135,11 +161,15 @@ export class MockMessaging {
         for (const listener of [...this.listeners]) {listener(event);}
     }
 
-    add(conversationId: string, senderId: string, senderName: string, text: string, threadRootId = ''): ChatMessage {
+    /** Images sent to the mock, by attachment id. */
+    readonly images = new Map<string, { data: Uint8Array; mimeType: string }>();
+
+    add(conversationId: string, senderId: string, senderName: string, text: string, threadRootId = '',
+        extras: Partial<Pick<ChatMessage, 'replyToId' | 'attachments' | 'mentionUserIds'>> = {}): ChatMessage {
         const conversation = this.conversation(conversationId);
         const message = create(ChatMessageSchema, {
             id: String(5000 + this.nextId++), conversationId, threadRootId, senderId, senderName, fromMe: senderId === ME,
-            sentAt: timestampFromDate(new Date()), text,
+            sentAt: timestampFromDate(new Date()), text, ...extras,
         });
         this.messages.push(message);
         conversation.lastMessage = message;
@@ -212,14 +242,20 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
     const newest = (a: ChatMessage, b: ChatMessage) =>
         (b.sentAt ? timestampDate(b.sentAt).getTime() : 0) - (a.sentAt ? timestampDate(a.sentAt).getTime() : 0);
     return {
-        ...createMockMessagingConnections(),
-        getMessagingStatus: () => ({
-            state: MessagingState.READY,
-            account: { provider: MessagingProvider.TEAMS, userId: ME, displayName: 'Mock User' },
-            notifyPolicy: state.policy,
-        }),
+        ...createMockMessagingConnections(state),
+        getMessagingStatus({ provider }) {
+            const network = networkFor(provider);
+            const connected = state.connected.has(network);
+            return {
+                state: connected ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
+                account: connected ? {
+                    provider: CHAT_NETWORKS[network].provider, userId: ME, displayName: 'Mock User', workspaceName: network === 'slack' ? 'Acme' : '',
+                } : undefined,
+                notifyPolicy: state.policy,
+            };
+        },
         listConversations: (req) => {
-            const sorted = [...state.conversations].sort((a, b) =>
+            const sorted = state.conversations.filter(c => state.isOf(req.provider, c.id)).sort((a, b) =>
                 (b.lastActivityAt ? timestampDate(b.lastActivityAt).getTime() : 0) - (a.lastActivityAt ? timestampDate(a.lastActivityAt).getTime() : 0));
             const { items, next } = page(sorted, req.pageToken);
             return { conversations: items, nextPageToken: next };
@@ -238,7 +274,7 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
             const limit = req.limit > 0 ? Math.min(req.limit, 200) : 50;
             const hits = state.messages
-                .filter(m => !m.deleted && (!req.conversationId || m.conversationId === req.conversationId))
+                .filter(m => !m.deleted && (req.conversationId ? m.conversationId === req.conversationId : state.isOf(req.provider, m.conversationId)))
                 .sort(newest)
                 .flatMap(m => {
                     const found = snippetAround(m.text, query);
@@ -251,9 +287,22 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             return { hits };
         },
         sendChatMessage: (req) => {
-            required(req.text, 'text');
-            const message = state.add(required(req.conversationId, 'conversation_id'), ME, 'Me', req.text, req.threadRootId);
+            if (req.images.length === 0) {required(req.text, 'text');}
+            if (req.images.length > 10) {throw new ConnectError('at most 10 images', Code.InvalidArgument);}
+            const attachments = req.images.map(image => {
+                const id = `mock-image-${state.images.size + 1}`;
+                state.images.set(id, { data: image.data, mimeType: image.mimeType });
+                return create(ChatAttachmentSchema, { id, kind: 'image', name: image.filename });
+            });
+            const message = state.add(required(req.conversationId, 'conversation_id'), ME, 'Me', req.text, req.threadRootId, {
+                replyToId: req.quote?.messageId ?? '', attachments, mentionUserIds: req.mentions.map(m => m.userId),
+            });
             return { messageId: message.id };
+        },
+        getChatImage: (req) => {
+            const image = state.images.get(required(req.attachmentId, 'attachment_id'));
+            if (!image) {throw new ConnectError('image not found', Code.NotFound);}
+            return { data: image.data, mimeType: image.mimeType };
         },
         editChatMessage: (req) => {
             const message = state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));
@@ -311,7 +360,10 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             }
             return { notifyPolicy: paths.includes('notify_policy') ? state.policy : undefined };
         },
-        listTeams: () => ({ state: MessagingState.READY, teams: state.teams }),
+        listTeams: ({ provider }) => ({
+            state: state.connected.has(networkFor(provider)) ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
+            teams: state.teams.filter(team => state.isOf(provider, team.id)),
+        }),
         listChannelPosts: (req) => {
             const all = state.channelPosts(required(req.teamId, 'team_id'), required(req.channelId, 'channel_id'));
             const roots = all.filter(m => !m.threadRootId).sort(newest);

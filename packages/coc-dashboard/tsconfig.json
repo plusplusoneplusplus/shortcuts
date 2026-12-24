@@ -3,7 +3,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "target": "ES2020",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": ["ES2020", "ES2021.Intl", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
     "esModuleInterop": true,
@@ -17,7 +17,8 @@
       "@spa/ui/*": ["src/react/ui/*"],
       "@spa/ui": ["src/react/ui/index.ts"],
       "@spa/shared/*": ["src/react/shared/*"],
-      "@spa/shared": ["src/react/shared/index.ts"]
+      "@spa/shared": ["src/react/shared/index.ts"],
+      "@plusplusoneplusplus/tiptap-kit/mermaid": ["src/shared/mermaidLoader.ts"]
     }
   },
   "include": ["src/**/*"],

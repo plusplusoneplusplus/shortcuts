@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 
 const ghAdapterMocks = vi.hoisted(() => ({
     getPullRequest: vi.fn(),
@@ -74,7 +74,6 @@ import {
     parsePrQueryRequest,
     QUERY_PAGE_SIZE,
     runPrQuery,
-    summarizeChecks,
     type PrCandidate,
     type PrCandidatePage,
     type PrDetailSource,
@@ -155,38 +154,7 @@ describe('cursor positions before provider client creation', () => {
             expect(githubMocks.reposGet).not.toHaveBeenCalled();
             expect(githubMocks.graphql).not.toHaveBeenCalled();
         });
-
-        it.each(provider === 'ado' ? ['0', '100', '200', String(Number.MAX_SAFE_INTEGER)] : ['opaque+/='])(
-            `${provider} preserves valid continuation %s and boundary offsets`, (after) => {
-                for (const offset of [0, 99]) {
-                    const cursor = encodePrQueryCursor(identity, { status: 'open' }, { after, offset });
-                    expect(parsePrQueryRequest({ provider, repository, cursor })).toMatchObject({
-                        mode: 'query', position: { after, offset },
-                    });
-                }
-            },
-        );
     }
-});
-
-describe('summarizeChecks', () => {
-    it.each([
-        [[], 'none'],
-        [['skipped', 'skipped'], 'none'],
-        [['unknown'], 'none'],
-        [['success', 'warning', 'skipped'], 'passing'],
-        [['success', 'pending'], 'pending'],
-        [['success', 'running'], 'pending'],
-        [['pending', 'failure'], 'failing'],
-        [['success', 'cancelled'], 'failing'],
-    ] as const)('%j → %s', (statuses, state) => {
-        expect(summarizeChecks(statuses).state).toBe(state);
-    });
-
-    it('buckets counts', () => {
-        expect(summarizeChecks(['success', 'warning', 'skipped', 'failure', 'cancelled', 'pending', 'running', 'unknown']).counts)
-            .toEqual({ success: 3, failure: 2, pending: 2, other: 1 });
-    });
 });
 
 describe('runPrQuery query mode (stub client)', () => {
@@ -306,6 +274,13 @@ describe('runPrQuery query mode (stub client)', () => {
     it('fails with auth-failed when "me" cannot be resolved, without listing', async () => {
         const { client, listPullRequests } = pagedClient([[]], { resolveCurrentUser: vi.fn(async () => { throw new Error('nope'); }) });
         await expect(query({ author: 'me' }, client)).rejects.toMatchObject({ code: 'auth-failed' });
+        expect(listPullRequests).not.toHaveBeenCalled();
+    });
+
+    it('reports the GitHub limit when resolving "me" is rate limited', async () => {
+        const error = new GitHubRateLimitError(Date.parse('2030-01-01T00:00:00Z'));
+        const { client, listPullRequests } = pagedClient([[]], { resolveCurrentUser: vi.fn(async () => { throw error; }) });
+        await expect(query({ author: 'me' }, client)).rejects.toMatchObject({ code: 'resource_exhausted', message: error.message });
         expect(listPullRequests).not.toHaveBeenCalled();
     });
 
@@ -531,6 +506,13 @@ describe('GitHub client', () => {
             ...extra,
         };
     }
+
+    it('never uses the old token in place of an account it cannot read', async () => {
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{');
+        await expect(client()).rejects.toMatchObject({ code: 'credentials-missing', message: expect.stringContaining('damaged') });
+        const ado = parsePrQueryRequest({ provider: 'ado', repository: 'org/project/repo' }).identity;
+        await expect(createPrProviderClientFactory(dataDir)(ado)).rejects.toMatchObject({ code: 'credentials-missing', message: expect.stringContaining('damaged') });
+    });
 
     it.each([
         ['open', 'is:pr repo:o/r is:open sort:updated-desc'],

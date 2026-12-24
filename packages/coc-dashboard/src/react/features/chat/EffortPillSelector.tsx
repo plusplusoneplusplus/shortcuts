@@ -12,6 +12,7 @@
 import { useRef, useState } from 'react';
 import { cn } from '../../ui/cn';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
 
@@ -48,29 +49,29 @@ export interface EffortPillSelectorProps {
 const ALL_EFFORT_PILL_OPTIONS: readonly EffortPillOption[] = [
     {
         value: 'low',
-        label: 'Low',
-        title: 'Low effort — fast, shallow reasoning',
+        label: tr('chat.low'),
+        title: tr('chat.lowEffortFastShallowReasoning'),
         barClass: 'text-[#848484] dark:text-[#9e9e9e]',
         filled: 1,
     },
     {
         value: 'medium',
-        label: 'Medium',
-        title: 'Medium effort — balanced',
+        label: tr('chat.medium'),
+        title: tr('chat.mediumEffortBalanced'),
         barClass: 'text-[#5b4bdb] dark:text-[#8577f5]',
         filled: 2,
     },
     {
         value: 'high',
-        label: 'High',
-        title: 'High effort — deep reasoning, slower',
+        label: tr('chat.high'),
+        title: tr('chat.highEffortDeepReasoningSlower'),
         barClass: 'text-[#8250df] dark:text-[#b392f0]',
         filled: 3,
     },
     {
         value: 'xhigh',
-        label: 'Extra High',
-        title: 'Extra High effort — maximum reasoning depth, slowest',
+        label: tr('chat.extraHigh'),
+        title: tr('chat.extraHighEffortMaximumReasoningDepth'),
         barClass: 'text-[#cf222e] dark:text-[#ff7b72]',
         filled: 4,
     },
@@ -125,7 +126,7 @@ export function EffortPillSelector({
     useDismiss(open, [containerRef], () => setOpen(false));
 
     const selectedOption = value ? options.find(o => o.value === value) : undefined;
-    const triggerLabel = selectedOption?.label ?? 'Auto';
+    const triggerLabel = selectedOption?.label ?? tr('chat.auto');
     const triggerFilled = selectedOption?.filled ?? 0;
     const triggerBarClass = selectedOption?.barClass ?? 'text-[#848484] dark:text-[#999]';
 
@@ -149,15 +150,15 @@ export function EffortPillSelector({
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
                 title={disabled
-                    ? (disabledTitle ?? 'Effort selector disabled')
-                    : `Reasoning effort: ${triggerLabel}${value === null ? ' (model default)' : ''}`}
+                    ? (disabledTitle ?? tr('chat.effortSelectorDisabled'))
+                    : value === null ? tr('chat.reasoningEffortTriggerLabelModelDefault', { triggerLabel }) : tr('chat.reasoningEffortTriggerLabel', { triggerLabel })}
                 data-testid="effort-pill-trigger-btn"
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                aria-label="Reasoning effort"
+                aria-label={tr('chat.reasoningEffort')}
             >
                 <BarsIcon filled={triggerFilled} className={triggerBarClass} />
-                <span className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate">
+                <span className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate [@container_(max-width:339px)]:hidden">
                     {triggerLabel}
                 </span>
                 <svg
@@ -179,7 +180,7 @@ export function EffortPillSelector({
                         'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
                     )}
                     role="listbox"
-                    aria-label="Select reasoning effort"
+                    aria-label={tr('chat.selectReasoningEffort')}
                     data-testid="effort-pill-menu"
                 >
                     {/* "Auto" entry — clears the override so the executor falls back to the persisted per-model effort
@@ -189,7 +190,7 @@ export function EffortPillSelector({
                         type="button"
                         role="option"
                         aria-selected={value === null}
-                        title="No override — use the model's default reasoning effort"
+                        title={tr('chat.noOverrideUseTheModelsDefault')}
                         onClick={() => {
                             onChange(null);
                             setOpen(false);
@@ -204,7 +205,7 @@ export function EffortPillSelector({
                         data-selected={value === null ? 'true' : 'false'}
                     >
                         <BarsIcon filled={0} className="text-[#848484] dark:text-[#999]" />
-                        <span className="font-medium leading-tight min-w-0 truncate">Auto</span>
+                        <span className="font-medium leading-tight min-w-0 truncate">{tr('chat.auto')}</span>
                         {value === null && (
                             <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
                                 <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

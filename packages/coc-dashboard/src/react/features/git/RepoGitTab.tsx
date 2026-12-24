@@ -58,6 +58,7 @@ import { RepoGitOverlays } from './repoGitTab/RepoGitOverlays';
 import type { GitContextMenuState, PersistedGitView, RightPanelView, SkillMenuContext } from './repoGitTab/types';
 import { viewIdentity } from './repoGitTab/selectionModel';
 import { gitService } from './gitService';
+import { tr } from '../../../i18n';
 
 export { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
 export { buildBranchRangeSkillPrompt } from './repoGitTab/gitPrompts';
@@ -406,7 +407,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                         if (job && job.status !== 'running') {
                             actions.stopPullPolling();
                             if (job.status === 'failed') {
-                                actions.setActionError(job.error || 'Pull failed');
+                                actions.setActionError(job.error || tr('git.pullFailed'));
                             }
                         }
                     })
@@ -493,7 +494,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
     const handleCrossCloneCherryPickApplied = useCallback((response: RunResponse, target: string) => {
         data.refreshAll();
         const commitHash = response.sha;
-        showToast(`Cherry-picked to ${target}${commitHash ? ` (${commitHash.slice(0, 7)})` : ''}`);
+        showToast(tr('git.cherryPickedToTargetValue', { target, value: commitHash ? ` (${commitHash.slice(0, 7)})` : '' }));
     }, [data.refreshAll, showToast]);
 
     const handleAmendConfirm = useCallback((title: string, body: string) => {
@@ -673,7 +674,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                     onClick={data.retry}
                     data-testid="git-tab-retry"
                 >
-                    Retry
+                    {tr('common.retry')}
                 </button>
             </div>
         );

@@ -2,15 +2,14 @@ import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
 import { createHash } from 'node:crypto';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
-import { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
+import { isTeamsCommandChat, normalizeTeamsRobotReaction, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import { TrouterClient, type TrouterStatus } from '@plusplusoneplusplus/coc-native';
 import { Ic3ReactionClient, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import type { TeamsMessagingManager } from './teams-messaging-manager';
+import type { TeamsConnection } from './teams-messaging-manager';
 import type { TeamsIc3CommandSource } from './teams-ic3-own-command-reply';
 import type { createTeamsReactionExecution } from './teams-reaction-execution';
 import { resolveTeamsReactionDispatcher } from './teams-reaction-dispatcher';
-import { normalizeTeamsRobotReaction } from './teams-reaction-evidence';
 import { createTeamsReactionPickup } from './teams-reaction-pickup';
 import { safeErrorDiagnostics } from './safe-error-diagnostics';
 import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance } from './teams-outbound-compliance';
@@ -21,7 +20,7 @@ type Result = Extract<Awaited<ReturnType<Pickup['handle']>>, { admitted: true }>
 type Failure = 'configuration' | 'connection' | 'notification' | 'pickup' | 'delivery' | 'capacity';
 
 interface Options {
-    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'>;
+    teams: Pick<TeamsConnection, 'getIc3Region' | 'onIc3RegionChange'>;
     config: Pick<RuntimeConfigService, 'config' | 'onChange'>;
     store: ProcessStore;
     dataDir: string;
@@ -160,8 +159,7 @@ export function createTeamsReactionRuntime(options: Options) {
 
                 const notificationOptions: ConstructorParameters<typeof TrouterClient>[0] = {
                     expectedAccount: { tenantId: account.tenantId, objectId: account.userId },
-                    target: () => active() ? chatId => chatId === '48:notes'
-                        || /^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(chatId) : null,
+                    target: () => active() ? isTeamsCommandChat : null,
                     onState: value => {
                         if (!active()) return;
                         getLogger().info(LogCategory.AI, `[Teams reactions] Notification state: ${value}.`);

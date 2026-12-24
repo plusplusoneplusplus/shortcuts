@@ -12,7 +12,7 @@ import {
     LOCAL_RUN_SERVER_ID, sandboxRunLocation,
     SandboxApplyMode, SandboxApplyOutcome, SandboxApplyResultSchema, SandboxCachedRepoSchema, SandboxCapacityState,
     SandboxChatSchema, SandboxCloseCheckSchema, SandboxFirstChatSchema, SandboxFirstChatState, SandboxFirstChatStatusSchema,
-    SandboxHostLoadSchema, SandboxHostSignInSchema, SandboxOriginSchema, SandboxProjectExtensionsSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
+    SandboxDiskUsageSchema, SandboxHostLoadSchema, SandboxHostSignInSchema, SandboxOriginSchema, SandboxProjectExtensionsSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
     SandboxPullRequestState, SandboxArtifactSchema, SandboxRepoCloseStateSchema, SandboxRepoSchema, SandboxRepoSpecSchema, SandboxRepoUsageSchema,
     SandboxSchema, SandboxSetupFailureSchema, SandboxSetupSchema, SandboxStartupSchema, SandboxStartupStepSchema, SandboxState, SandboxThreadReportSchema, SandboxThreadReportState,
     SandboxThreadSchema, SandboxThreadState,
@@ -162,7 +162,7 @@ export function sandboxMessage(s: SandboxInfo): Sandbox {
         })),
         availableRepoDetails: (s.available ?? []).map(repoSpecMessage),
         origin: s.origin ? create(SandboxOriginSchema, {
-            server: s.origin.server, project: s.origin.project ?? '', instructions: s.origin.instructions ?? '',
+            server: s.origin.server, project: s.origin.project ?? '', instructions: s.origin.instructions ?? '', label: s.origin.label ?? '',
         }) : undefined,
         updatedAt: time(s.updatedAt), requestId: s.requestId ?? '',
         firstChat: s.firstChat ? create(SandboxFirstChatStatusSchema, {
@@ -184,7 +184,8 @@ export function sandboxOverviewMessage(row: SandboxOverviewRow): Sandbox {
         projectId: row.usedBy.projectId ?? '', projectName: row.usedBy.projectName ?? '',
         chats: row.chats.map(sandboxChatMessage),
         pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url, number: numberFromUrl(p.url) })),
-        sizeBytes: bytes(row.sizeBytes), createdAt: time(row.createdAt), activityAt: time(row.activityAt),
+        sizeBytes: bytes(row.sizeBytes), ...(row.measuredSizeBytes !== undefined ? { measuredSizeBytes: BigInt(row.measuredSizeBytes) } : {}),
+        measuredAt: time(row.measuredAt), createdAt: time(row.createdAt), activityAt: time(row.activityAt),
         parkedAt: time(row.parkedAt), error: row.error ?? '',
         startup: startupMessage(row.startup),
     });
@@ -196,12 +197,20 @@ export function capacityMessage(s: SandboxManagerStatus): GetSandboxCapacityResp
         state: CAPACITY[s.state] ?? SandboxCapacityState.UNSPECIFIED,
         max: s.capacity.max, active: s.capacity.active, preparing: s.capacity.preparing, parked: s.capacity.parked,
         maxPerRepo: s.perRepo.default, location: s.disk.location,
-        freeBytes: bytes(s.disk.freeBytes), minFreeBytes: bytes(s.disk.minFreeBytes),
+        freeBytes: bytes(s.disk.freeBytes), freeBytesKnown: s.disk.freeBytes !== undefined, minFreeBytes: bytes(s.disk.minFreeBytes),
         enabled: s.enabled,
         repoUsage: s.perRepo.usage.map(u => create(SandboxRepoUsageSchema, u)),
         cacheBytes: bytes(s.disk.cacheBytes),
         cachedRepos: s.cachedRepos.map(c => create(SandboxCachedRepoSchema, { repo: c.repo, lastFetchAt: time(c.lastFetchAt) })),
         signIns: s.auth.map(a => create(SandboxHostSignInSchema, { host: a.host, ok: a.ok, how: a.how ?? '' })),
+        diskWarningsEnabled: s.diskWarnings?.enabled ?? false,
+        diskWarningHostName: s.diskWarnings?.hostName ?? '',
+        diskWarningMinFreeBytes: BigInt(s.diskWarnings?.minFreeBytes ?? 0),
+        diskWarningMaxSandboxBytes: BigInt(s.diskWarnings?.maxSandboxBytes ?? 0),
+        diskWarningLowFree: s.diskWarnings?.lowFree ?? false,
+        largestSandboxes: (s.diskWarnings?.largest ?? []).map(item => create(SandboxDiskUsageSchema, {
+                id: item.id, title: item.title, measuredSizeBytes: BigInt(item.sizeBytes), measuredAt: time(item.measuredAt), chatId: item.processId ?? '',
+        })),
         ...(s.host ? { hostLoad: create(SandboxHostLoadSchema, {
             cpus: s.host.cpus, loadAvg1m: s.host.loadAvg1m, totalMemoryBytes: bytes(s.host.totalMemBytes),
             availableMemoryBytes: bytes(s.host.availableMemBytes), busySandboxes: s.host.busySandboxes,
@@ -271,7 +280,7 @@ export function createSandboxRequestMessage(body: CreateSandboxRequest): Omit<Cr
         available: (body.available ?? []).map(repoSpecMessage),
         title: body.title ?? '',
         origin: body.origin ? create(SandboxOriginSchema, {
-            server: body.origin.server, project: body.origin.project ?? '', instructions: body.origin.instructions ?? '',
+            server: body.origin.server, project: body.origin.project ?? '', instructions: body.origin.instructions ?? '', label: body.origin.label ?? '',
         }) : undefined,
         requestId: body.requestId ?? '',
         firstChat: body.firstChat ? create(SandboxFirstChatSchema, {
@@ -335,7 +344,7 @@ export function createSandboxRequestJson(req: CreateSandboxRequestMessage): Crea
         ...(req.available.length ? { available: req.available.map(repoSpecJson) } : {}),
         ...opt('title', req.title),
         ...(req.origin ? { origin: {
-            server: req.origin.server, ...opt('project', req.origin.project), ...opt('instructions', req.origin.instructions),
+            server: req.origin.server, ...opt('project', req.origin.project), ...opt('instructions', req.origin.instructions), ...opt('label', req.origin.label),
         } } : {}),
         ...opt('requestId', req.requestId),
         ...(fc ? { firstChat: {
@@ -381,7 +390,7 @@ export function sandboxJson(s: Sandbox): SandboxInfo {
             url: r.url, name: r.name, readOnly: r.readOnly, ...opt('baseRef', r.baseRef), ...opt('setupCommand', r.setupCommand),
         })) } : {}),
         ...(s.origin ? { origin: {
-            server: s.origin.server, ...opt('project', s.origin.project), ...opt('instructions', s.origin.instructions),
+            server: s.origin.server, ...opt('project', s.origin.project), ...opt('instructions', s.origin.instructions), ...opt('label', s.origin.label),
         } } : {}),
         createdAt: iso(s.createdAt) ?? '', updatedAt: iso(s.updatedAt) ?? iso(s.activityAt) ?? '',
         ...opt('error', s.error), ...opt('parkedAt', iso(s.parkedAt)), ...opt('requestId', s.requestId),
@@ -406,9 +415,15 @@ export function capacityJson(c: GetSandboxCapacityResponse): SandboxManagerStatu
         capacity: { max: c.max, active: c.active, preparing: c.preparing, parked: c.parked },
         perRepo: { default: c.maxPerRepo, usage: c.repoUsage.map(u => ({ repo: u.repo, active: u.active, limit: u.limit })) },
         disk: {
-            location: c.location, ...(c.freeBytes ? { freeBytes: Number(c.freeBytes) } : {}),
+            location: c.location, ...(c.freeBytesKnown || c.freeBytes ? { freeBytes: Number(c.freeBytes) } : {}),
             minFreeBytes: Number(c.minFreeBytes), cacheBytes: Number(c.cacheBytes),
         },
+        ...(c.diskWarningsEnabled || c.diskWarningHostName ? { diskWarnings: {
+            enabled: c.diskWarningsEnabled, hostName: c.diskWarningHostName, lowFree: c.diskWarningLowFree,
+            minFreeBytes: Number(c.diskWarningMinFreeBytes), maxSandboxBytes: Number(c.diskWarningMaxSandboxBytes),
+            largest: c.largestSandboxes.map(item => ({ id: item.id, title: item.title, sizeBytes: Number(item.measuredSizeBytes),
+                measuredAt: iso(item.measuredAt) ?? '', ...(item.chatId ? { processId: item.chatId } : {}) })),
+        } } : {}),
         cachedRepos: c.cachedRepos.map(r => ({ repo: r.repo, ...opt('lastFetchAt', iso(r.lastFetchAt)) })),
         auth: c.signIns.map(a => ({ host: a.host, ok: a.ok, ...(a.how ? { how: a.how as 'account' | 'gh' | 'az' | 'git' } : {}) })),
         // Older servers send no load; a 0-CPU load is no reading.
@@ -424,7 +439,7 @@ export function closeCheckJson(c: SandboxCloseCheckMessage): SandboxCloseCheck {
     return {
         running: c.running.map(r => ({ processId: r.chatId, ...opt('title', r.title), status: r.status })),
         waiting: c.waiting.map(w => ({ processId: w.chatId, ...opt('title', w.title), questions: w.pendingQuestions })),
-        repos: c.repos.map(r => ({ name: r.name, uncommitted: r.uncommitted, unpushedCommits: r.unpushedCommits })),
+        repos: c.repos.map(r => ({ name: r.name, uncommitted: r.uncommitted, unpushedCommits: r.unpushedCommits, ...(r.unreadable ? { unreadable: true } : {}) })),
     };
 }
 

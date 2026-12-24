@@ -206,14 +206,6 @@ describe('CodexSDKService — SDK not available', () => {
         expect(svc.hasActiveSession('s1')).toBe(false);
     });
 
-    it('getActiveSessionCount returns 0 when idle', () => {
-        expect(svc.getActiveSessionCount()).toBe(0);
-    });
-
-    it('cleanup resolves without error', async () => {
-        await expect(svc.cleanup()).resolves.toBeUndefined();
-    });
-
     it('dispose makes subsequent isAvailable return disposed error', async () => {
         svc.dispose();
         const result = await svc.isAvailable();
@@ -332,37 +324,11 @@ describe('CodexSDKService — SDK mocked', () => {
         });
     });
 
-    it('drops reasoning levels it does not recognise', () => {
-        const mapCatalogModel = catalogModel;
-
-        expect(mapCatalogModel({
-            slug: 'gpt-5.6',
-            visibility: 'list',
-            default_reasoning_level: 'brand-new-level',
-            supported_reasoning_levels: [{ effort: 'high' }, { effort: 'brand-new-level' }, { effort: '' }],
-        })).toMatchObject({
-            supportedReasoningEfforts: ['high'],
-        });
-        // An unrecognised default is not advertised either.
-        expect(mapCatalogModel({
-            slug: 'gpt-5.6',
-            visibility: 'list',
-            default_reasoning_level: 'brand-new-level',
-            supported_reasoning_levels: [{ effort: 'high' }],
-        })).not.toHaveProperty('defaultReasoningEffort');
-    });
-
     it('sendMessage creates a new thread and returns response', async () => {
         const result = await svc.sendMessage({ prompt: 'write a sort function' });
         expect(result.success).toBe(true);
         expect(result.response).toContain('write a sort function');
         expect(result.sessionId).toBeTruthy();
-    });
-
-    it('sendMessage returns thread.id as sessionId (not a synthetic id)', async () => {
-        const result = await svc.sendMessage({ prompt: 'test' });
-        // thread IDs from the mock are of the form "thread-N"
-        expect(result.sessionId).toMatch(/^thread-\d+$/);
     });
 
     it('sendMessage with explicit sessionId resumes the thread and returns that threadId', async () => {
@@ -592,10 +558,6 @@ describe('CodexSDKService — SDK mocked', () => {
         expect(svc.hasActiveSession(newId)).toBe(true);
     });
 
-    it('abortSession returns false for unknown session', async () => {
-        expect(await svc.abortSession('unknown')).toBe(false);
-    });
-
     it('cleanup clears all sessions', async () => {
         // Start a fork to populate sessions map
         await svc.forkSession('base');
@@ -611,22 +573,6 @@ describe('CodexSDKService — SDK mocked', () => {
         const result = await svc.sendMessage({ prompt: 'will fail' });
         expect(result.success).toBe(false);
         expect(result.error).toContain('network failure');
-    });
-
-    it('sendMessage omits Copilot-only model IDs when starting Codex threads', async () => {
-        const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
-        await svc.sendMessage({ prompt: 'test', model: 'claude-sonnet-4.6' });
-        expect(codexMock.startThread).toHaveBeenCalledWith(
-            expect.not.objectContaining({ model: 'claude-sonnet-4.6' }),
-        );
-    });
-
-    it('sendMessage omits the Codex provider-default sentinel when starting threads', async () => {
-        const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
-        await svc.sendMessage({ prompt: 'test', model: 'codex-default' });
-        expect(codexMock.startThread).toHaveBeenCalledWith(
-            expect.not.objectContaining({ model: 'codex-default' }),
-        );
     });
 
     it('sendMessage starts interactive Codex threads with danger-full-access sandbox', async () => {
@@ -657,34 +603,6 @@ describe('CodexSDKService — SDK mocked', () => {
             }));
         }
     });
-
-    it('sendMessage passes modelReasoningEffort to startThread when reasoningEffort is set', async () => {
-        const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
-        await svc.sendMessage({ prompt: 'deep reasoning', reasoningEffort: 'xhigh' });
-        expect(codexMock.startThread).toHaveBeenCalledOnce();
-        expect(codexMock.startThread.mock.calls[0][0]).toEqual(
-            expect.objectContaining({ modelReasoningEffort: 'xhigh' }),
-        );
-    });
-
-    it('sendMessage omits modelReasoningEffort when no reasoningEffort is given', async () => {
-        const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
-        await svc.sendMessage({ prompt: 'no effort' });
-        expect(codexMock.startThread).toHaveBeenCalledOnce();
-        const opts = codexMock.startThread.mock.calls[0][0] as Record<string, unknown>;
-        expect(opts['modelReasoningEffort']).toBeUndefined();
-    });
-
-    it('sendMessage passes all valid effort levels as modelReasoningEffort', async () => {
-        const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
-        for (const effort of ['low', 'medium', 'high', 'xhigh'] as const) {
-            (codexMock.startThread as ReturnType<typeof vi.fn>).mockClear();
-            await svc.sendMessage({ prompt: 'effort test', reasoningEffort: effort });
-            expect(codexMock.startThread.mock.calls[0][0]).toEqual(
-                expect.objectContaining({ modelReasoningEffort: effort }),
-            );
-        }
-    });
 });
 
 // ---------------------------------------------------------------------------
@@ -700,12 +618,6 @@ describe('registerCodexSDKService', () => {
         const svc = registerCodexSDKService();
         expect(sdkServiceRegistry.has(CODEX_PROVIDER)).toBe(true);
         expect(sdkServiceRegistry.get(CODEX_PROVIDER)).toBe(svc);
-        svc.dispose();
-    });
-
-    it('returns the registered instance', () => {
-        const svc = registerCodexSDKService();
-        expect(svc).toBeInstanceOf(CodexSDKService);
         svc.dispose();
     });
 

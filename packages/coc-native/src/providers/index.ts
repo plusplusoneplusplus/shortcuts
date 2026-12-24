@@ -10,6 +10,7 @@
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from '../loader';
+import { GitHubRateLimitError } from '../github-rate-limit';
 import type * as Bindings from '../native-bindings';
 import { AuthError, MicrosoftTokenProvider } from '../sdks';
 import type { AuthErrorCode } from '../sdks';
@@ -141,6 +142,7 @@ type NativeError =
     | { kind: 'precondition'; message: string }
     | { kind: 'auto-merge-refused'; message: string; reason: string; transient: boolean }
     | { kind: 'http'; status: number; message: string; errorKind: string }
+    | { kind: 'rate-limited'; retryAt?: number }
     | { kind: 'graphql'; message: string; errors: unknown[] }
     | { kind: 'aborted' }
     | { kind: 'auth'; message: string; code: string }
@@ -154,6 +156,8 @@ function rebuildError(error: NativeError): Error {
             return new AutoMergeRefusedError(error.message, error.reason as AutoMergeRefusalReason, error.transient);
         case 'http':
             return new ProviderHttpError(error.message, error.status, error.errorKind);
+        case 'rate-limited':
+            return new GitHubRateLimitError(error.retryAt);
         case 'graphql':
             return new GitHubGraphqlError(error.message, error.errors);
         case 'aborted': {
@@ -231,7 +235,7 @@ function cancelFor(addon: NativeProvidersAddon, signal: AbortSignal | undefined)
 const OPTIONAL_METHODS = [
     'getDiff', 'getCommits', 'getChecks', 'getFileBytes', 'setAutoMerge', 'submitReview', 'createReviewThread',
     'replyToThread', 'setThreadResolved', 'setThreadStatus', 'setReviewerRequired', 'getCheckLog',
-    'mergePullRequest', 'getViewer',
+    'mergePullRequest', 'getViewer', 'listPullRequestsForCommit',
 ] as const;
 const REQUIRED_METHODS = [
     'listPullRequests', 'getPullRequest', 'createPullRequest', 'updatePullRequest', 'getThreads', 'createThread',
@@ -276,9 +280,11 @@ export function createGitHubPullRequestsAdapter(params: {
     token: string;
     owner: string;
     repo: string;
+    /** Defaults to github.com's API. */
+    baseUrl?: string;
 }): IPullRequestsService {
     const addon = loadNativeProviders();
-    return serviceFromHandle(addon, addon.ProviderServiceHandle.github(params.token, params.owner, params.repo));
+    return serviceFromHandle(addon, addon.ProviderServiceHandle.github(params.token, params.owner, params.repo, params.baseUrl));
 }
 
 /** An Azure DevOps pull request service; `token` is a bearer token. */
@@ -549,23 +555,6 @@ export interface ParsedRemote {
     provider: 'github' | 'ado';
 }
 
-export interface GitHubDeviceCode {
-    deviceCode: string;
-    userCode: string;
-    verificationUri: string;
-    /** Seconds until the code expires. */
-    expiresIn: number;
-    /** Minimum seconds between polls. */
-    interval: number;
-}
-
-export type GitHubDevicePoll =
-    | { state: 'pending'; interval?: number }
-    | { state: 'approved'; token: string; scopes: string[] }
-    | { state: 'expired' }
-    | { state: 'denied' }
-    | { state: 'error'; message: string };
-
 export interface GitHubAccountUser {
     login: string;
     name?: string;
@@ -621,31 +610,6 @@ function hostFetch(fetchImpl: AccountsFetch | undefined): (request: string) => P
         }
         return JSON.stringify({ status: response.status, headers, body: typeof response.text === 'function' ? await response.text() : JSON.stringify(await response.json().catch(() => ({}))) });
     };
-}
-
-export async function startGitHubDeviceFlow(options: {
-    clientId: string;
-    host?: string;
-    scopes?: string[];
-    fetch?: AccountsFetch;
-}): Promise<GitHubDeviceCode> {
-    const { fetch: fetchImpl, ...rest } = options;
-    return unwrapGitHubAuth(
-        await loadNativeProviders().providersCall('startGitHubDeviceFlow', JSON.stringify([rest]), hostFetch(fetchImpl)),
-    ) as GitHubDeviceCode;
-}
-
-/** Ask once whether the user approved the code. Callers wait `interval` seconds between polls. */
-export async function pollGitHubDeviceFlow(options: {
-    clientId: string;
-    deviceCode: string;
-    host?: string;
-    fetch?: AccountsFetch;
-}): Promise<GitHubDevicePoll> {
-    const { fetch: fetchImpl, ...rest } = options;
-    return unwrap(
-        await loadNativeProviders().providersCall('pollGitHubDeviceFlow', JSON.stringify([rest]), hostFetch(fetchImpl)),
-    ) as GitHubDevicePoll;
 }
 
 /** Who a token belongs to. Throws `GitHubAuthError` with status 401 for a revoked or bad token. */

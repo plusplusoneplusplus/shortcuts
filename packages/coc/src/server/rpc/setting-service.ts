@@ -4,10 +4,19 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '@plusplusoneplusplus/coc-api';
 import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, validateCustomSetting } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
+import { proxyProblem } from '../../agents/proxy-check';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
-import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../preferences/merge-policy';
-import { readGlobalPreferences, readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../preferences/repository';
-import type { GlobalPreferences, PerRepoPreferences } from '../preferences/schema';
+import {
+    applyGlobalPreferencesPatch,
+    applyRepoPreferencesPatch,
+    readGlobalPreferences,
+    readPreferences,
+    readRepoPreferences,
+    updatePreferences,
+    updateRepoPreferences,
+    type GlobalPreferences,
+    type PerRepoPreferences,
+} from '../preferences-handler';
 import { tasksCall } from './task-files';
 import { createAccountRpcs } from './account-settings';
 import { createSettingKeys } from './setting-keys';
@@ -105,14 +114,8 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
         async checkClaudeProxy({ baseUrl }) {
             const invalid = baseUrl ? validateCustomSetting('claude.baseUrl', baseUrl) : 'Enter the proxy address first.';
             if (invalid) {throw new ConnectError(invalid, Code.InvalidArgument);}
-            let response: Response;
-            try {
-                response = await fetch(`${baseUrl.replace(/\/+$/, '')}/health`, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
-            } catch {
-                throw new ConnectError(`Nothing answered at ${baseUrl}. Check that the proxy is running.`, Code.Unavailable);
-            }
-            await response.body?.cancel();
-            if (!response.ok) {throw new ConnectError(`${baseUrl} answered with HTTP ${response.status}, so it may not be a Claude proxy.`, Code.FailedPrecondition);}
+            const problem = await proxyProblem(baseUrl);
+            if (problem) {throw new ConnectError(problem.message, problem.answered ? Code.FailedPrecondition : Code.Unavailable);}
             return {};
         },
 
@@ -196,17 +199,23 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
         }
         const values = Object.fromEntries(written);
         if (scope.kind === 'user') {
-            const file = readPreferences(deps.dataDir);
-            const current: Record<string, unknown> = { ...(file.global ?? {}) };
-            for (const k of req.removeKeys) {delete current[k];}
-            const { preferences } = applyGlobalPreferencesPatch(current as GlobalPreferences, values);
-            writePreferences(deps.dataDir, { ...file, global: preferences });
+            let preferences: GlobalPreferences = {};
+            await updatePreferences(deps.dataDir, file => {
+                const current: Record<string, unknown> = { ...(file.global ?? {}) };
+                for (const k of req.removeKeys) {delete current[k];}
+                ({ preferences } = applyGlobalPreferencesPatch(current as GlobalPreferences, values));
+                return { ...file, global: preferences };
+            });
             return { ...prefsAnswer(preferences, []), restartRequired: false };
         }
-        const current: Record<string, unknown> = { ...readRepoPreferences(deps.dataDir, scope.id) };
-        for (const k of req.removeKeys) {delete current[k];}
-        const { preferences, patch } = applyRepoPreferencesPatch(current as PerRepoPreferences, values);
-        writeRepoPreferences(deps.dataDir, scope.id, preferences);
+        let preferences: PerRepoPreferences = {};
+        let patch: PerRepoPreferences = {};
+        await updateRepoPreferences(deps.dataDir, scope.id, existing => {
+            const current: Record<string, unknown> = { ...existing };
+            for (const k of req.removeKeys) {delete current[k];}
+            ({ preferences, patch } = applyRepoPreferencesPatch(current as PerRepoPreferences, values));
+            return preferences;
+        });
         applyRepoPreferencesLiveEffects({
             ...deps,
             kind: req.removeKeys.length ? 'replace' : 'patch',

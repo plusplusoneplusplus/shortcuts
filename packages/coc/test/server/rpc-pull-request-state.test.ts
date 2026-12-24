@@ -167,6 +167,13 @@ describe('chat bindings', () => {
         expect((await client().listPullRequestChats({ repoId: 'b' })).chats.map(c => c.chatId)).toEqual(['chat-b']);
     });
 
+    it('stores the bare task id when given the queue chat id CreateChat answers', async () => {
+        await client().updatePullRequestChat({ repoId: 'a', number: 7, chatId: 'queue_task-7' });
+        expect((await client().listPullRequestChats({ repoId: 'a', number: 7 })).chats.map(c => c.chatId)).toEqual(['task-7']);
+        expect((await client().listPullRequestChats({ repoId: 'a', chatId: 'queue_task-7' })).chats.map(c => c.number)).toEqual([7]);
+        expect((await client().listPullRequestChats({ repoId: 'a', chatId: 'task-7' })).chats.map(c => c.number)).toEqual([7]);
+    });
+
     it('moves a pre-origin workspace row to the origin on first read', async () => {
         await store.registerWorkspace({ id: 'a', name: 'app', rootPath: path.join(tmpDir, 'a'), remoteUrl: REMOTES.a });
         store.getDatabase().prepare('INSERT INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at) VALUES (?, ?, ?, ?)')
@@ -205,6 +212,15 @@ describe('chat bindings', () => {
 
         await client().updatePullRequestChat({ repoId: 'a', number: 5, chatId: 'chat-b' });
         expect((await client().listPullRequestChats({ repoId: 'a', number: 5 })).chats.map(c => c.chatId)).toEqual(['chat-b']);
+    });
+
+    it('archives a queued chat, which is stored with its queue prefix', async () => {
+        await store.addProcess({
+            id: 'queue_task-8', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'old', fullPrompt: 'old', conversationTurns: [],
+        });
+        await client().updatePullRequestChat({ repoId: 'a', number: 8, chatId: 'queue_task-8' });
+        expect(await client().updatePullRequestChat({ repoId: 'a', number: 8, archiveBoundChat: true })).toMatchObject({ archivedChatId: 'task-8' });
+        expect((await store.getProcess('queue_task-8'))?.archived).toBe(true);
     });
 
     it('unbinds a binding whose chat is gone and answers no archived chat', async () => {

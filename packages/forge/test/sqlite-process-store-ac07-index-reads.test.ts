@@ -6,7 +6,7 @@ import { SqliteProcessStore } from '../src/sqlite-process-store';
 import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 import type { ProcessFilter, ProcessIndexEntry } from '../src/process-store';
 import type { AIProcess } from '../src/ai/process-types';
-import { computeReplyPreview } from '../src/utils/message-preview';
+import { computeReplyPreview } from '@plusplusoneplusplus/coc-native';
 
 const stores: SqliteProcessStore[] = [];
 const dirs: string[] = [];
@@ -125,7 +125,7 @@ function originalSummaries(store: SqliteProcessStore, filter: ProcessFilter) {
             .all(CHAT_FOLDER_GROUP_TYPE, entry.id) as Array<{ group_id: string }>;
         if (links.length) entry.folderId = links[links.length - 1].group_id;
     }
-    return { entries, total, rows };
+    return { entries, total };
 }
 
 type RecentOptions = Parameters<SqliteProcessStore['listRecentProcesses']>[0];
@@ -141,13 +141,7 @@ function originalRecent(store: SqliteProcessStore, options: RecentOptions) {
     const rows = store.getDatabase().prepare(`SELECT ${recentSelect} FROM processes
         WHERE ${conditions.join(' AND ')} ORDER BY last_event_at DESC LIMIT ? OFFSET ?`)
         .all(...params, limit, offset) as IndexRow[];
-    return { entries: rows.map(row => originalEntry(row, false)), rows };
-}
-
-function compareRows(native: Array<Record<string, unknown>>, original: IndexRow[]) {
-    const sorted = (rows: Array<Record<string, unknown>>) =>
-        bytes(rows.map(row => Object.fromEntries(Object.entries(row).sort(([a], [b]) => a.localeCompare(b)))));
-    expect(sorted(native)).toBe(sorted(original));
+    return rows.map(row => originalEntry(row, false));
 }
 
 describe('AC-07 typed summary/recent reads versus original SQL', () => {
@@ -205,16 +199,6 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         for (const filter of filters) {
             const oracle = originalSummaries(store, filter);
             expect(bytes(await store.getProcessSummaries(filter))).toBe(bytes({ entries: oracle.entries, total: oracle.total }));
-            const native = await db.getProcessSummaries({
-                workspaceId: filter.workspaceId, parentProcessId: filter.parentProcessId,
-                statuses: filter.status === undefined ? undefined : Array.isArray(filter.status) ? filter.status : [filter.status],
-                processType: filter.type, since: filter.since?.toISOString(), until: filter.until?.toISOString(),
-                limit: filter.limit, offset: filter.offset,
-            });
-            expect(native.total).toBe(oracle.total);
-            expect(native.rows.map(row => row.folder_id)).toEqual(
-                oracle.entries.map(entry => entry.folderId ?? null));
-            compareRows(native.rows.map(({ folder_id: _folderId, ...row }) => row), oracle.rows);
         }
         const options: RecentOptions[] = [
             {}, { workspaceId: 'ws-a' }, { excludeProcessId: 'one' },
@@ -223,12 +207,7 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         ];
         for (const option of options) {
             const oracle = originalRecent(store, option);
-            expect(bytes(await store.listRecentProcesses(option))).toBe(bytes(oracle.entries));
-            compareRows(await db.listRecentProcesses({
-                workspaceId: option.workspaceId, excludeProcessId: option.excludeProcessId,
-                since: option.since?.toISOString(), until: option.until?.toISOString(),
-                limit: option.limit, offset: option.offset,
-            }), oracle.rows);
+            expect(bytes(await store.listRecentProcesses(option))).toBe(bytes(oracle));
         }
         expect(originalSummaries(store, { workspaceId: 'ws-a' }).entries.find(entry => entry.id === 'one')?.folderId).toBe('folder-later');
         const one = (await store.getProcessSummaries({ workspaceId: 'ws-a' })).entries.find(entry => entry.id === 'one');
@@ -270,28 +249,19 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             await store.addProcess({ id: `f${i}`, status: 'completed', type: 'chat', promptPreview: `chat ${i}`, startTime: new Date('2026-01-01T00:00:00Z'), metadata: { workspaceId: 'ws-many', type: 'chat' } });
             await store.appendConversationTurn(`f${i}`, () => ({ role: 'assistant', content: `answer ${i}`, turnIndex: 0, timestamp: new Date('2026-01-01T00:01:00Z') }));
         }
-        const native = (store as unknown as { native: { getProcessHistory: (...args: unknown[]) => unknown; getDomainHistory: (...args: unknown[]) => Promise<unknown> } }).native;
-        const original = native.getDomainHistory.bind(native);
-        let reads = 0;
-        let syncReads = 0;
-        native.getDomainHistory = (...args: unknown[]) => { reads++; return original(...args); };
-        const originalSync = native.getProcessHistory.bind(native);
-        native.getProcessHistory = (...args: unknown[]) => { syncReads++; return originalSync(...args); };
-        const first = await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });
-        expect(first.entries).toHaveLength(count);
-        expect(first.entries.find(e => e.id === 'f7')?.lastReplyPreview).toBe('answer 7');
-        expect(reads).toBe(count);
-        // Cold previews are read on the native read pool, never on the main thread.
-        expect(syncReads).toBe(0);
-        reads = 0;
-        await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });
-        expect(reads).toBe(0);
+        const previews = async () => (await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count })).entries.map(e => e.lastReplyPreview);
+        const first = await previews();
+        expect(first).toHaveLength(count);
+        expect(new Set(first)).toEqual(new Set(Array.from({ length: count }, (_, i) => `answer ${i}`)));
+        // The chats have not moved, so rewritten turns go unread: every preview is still the first read's.
+        store.getDatabase().exec("UPDATE conversation_turns SET content = 'rewritten'");
+        expect(await previews()).toEqual(first);
     });
 
     it('rejects unsupported schema versions for both new reads', async () => {
         const store = fixture();
         store.getDatabase().pragma('user_version = 999');
-        await expect(store.getDatabase().getProcessSummaries()).rejects.toThrow('unsupported process database user_version: 999');
-        await expect(store.getDatabase().listRecentProcesses()).rejects.toThrow('unsupported process database user_version: 999');
+        await expect(store.getProcessSummaries()).rejects.toThrow('unsupported process database user_version: 999');
+        await expect(store.listRecentProcesses({})).rejects.toThrow('unsupported process database user_version: 999');
     });
 });

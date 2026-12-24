@@ -16,6 +16,7 @@ import type { FileReference } from './file-path-preview';
 import { OPEN_CANVAS_REFERENCE_EVENT, type CanvasLink } from '../canvasLink';
 import { openCanvasLink } from '../../features/repo-detail/unified-right-panel/openCanvasLink';
 import { listWorkspaceRows } from '../../repos/projectRepos';
+import { tr } from '../../../i18n';
 
 const PreviewPane = lazy(() => import('../../features/repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
@@ -61,7 +62,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             event.stopPropagation();
             request?.abort();
             if (!rawWorkspaceId) {
-                setError('No workspace is available to open this file.');
+                setError(tr('shared.noWorkspaceIsAvailableToOpen'));
                 return;
             }
             const controller = new AbortController();
@@ -82,7 +83,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                 // the workspace list need not have been loaded by the app shell.
                 const route = ownerRoute === undefined ? resolveCloneRoute(workspaceId) : resolveCloneRoute(ownerRoute);
                 if (route.kind !== 'local' && !parseRemoteCloneKey(ownerRoute)) {
-                    throw new Error('The owning remote server is unavailable.');
+                    throw new Error(tr('shared.theOwningRemoteServerIsUnavailable'));
                 }
                 const client = workspacePreviewClient(rawWorkspaceId, ownerRoute ?? null);
                 const workspaces = await listWorkspaceRows(client, controller.signal);
@@ -101,11 +102,11 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                 }, controller.signal);
                 if (controller.signal.aborted || !element.isConnected) return;
                 if (workspacePreviewClient(rawWorkspaceId, ownerRoute ?? null) !== client) {
-                    throw new Error('The owning remote server changed. Please open the link again.');
+                    throw new Error(tr('shared.theOwningRemoteServerChangedPlease'));
                 }
                 if (target.type === 'directory') {
                     window.dispatchEvent(new CustomEvent(OPEN_PANEL_DIRECTORY_EVENT, { detail: target.detail }));
-                    if (!target.detail.handled) throw new Error('The folder panel is unavailable in this view.');
+                    if (!target.detail.handled) throw new Error(tr('shared.theFolderPanelIsUnavailableIn'));
                 } else if (host) {
                     openUnifiedPanelTab(host.workspaceId, target.input);
                 } else {
@@ -115,7 +116,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                     setFallback(target.input);
                 }
             })().catch(cause => {
-                if (!controller.signal.aborted) setError(getSpaCocClientErrorMessage(cause, 'Failed to open file.'));
+                if (!controller.signal.aborted) setError(getSpaCocClientErrorMessage(cause, tr('shared.failedToOpenFile')));
             });
         };
         const handleCanvas = (event: Event) => {
@@ -152,7 +153,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             {error && <div role="alert" className="p-2 text-xs text-red-500">{error}</div>}
             {children}
             {fallback && <FloatingDialog title={fallback.label} open resizable noPadding className="w-[80vw] h-[70vh]" onClose={() => setFallback(null)}>
-                <Suspense fallback={<div>Loading…</div>}>
+                <Suspense fallback={<div>{tr('common.loading')}</div>}>
                     <PreviewPane repoId={fallback.ownerWorkspaceId} routingRef={fallback.ownerRoutingRef}
                         filePath={fallback.resourceId.startsWith(WORKSPACE_PREVIEW_PREFIX)
                             ? fallback.resourceId : WORKSPACE_PREVIEW_PREFIX + fallback.resourceId}

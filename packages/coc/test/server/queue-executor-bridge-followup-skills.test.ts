@@ -119,6 +119,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     };
     return {
         ...actual,
+        ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
         resolveWorkspaceExecutionContext: ensureBareLinuxContext,
         normalizeExecutionPath: (pathLike: string) => {
@@ -149,12 +150,6 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-server')>();
     return {
         ...actual,
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
 
@@ -195,7 +190,9 @@ describe('executeFollowUp — skill configuration', () => {
 
     // 1 -----------------------------------------------------------------------
     it('should pass skillDirectories to sendMessage when global skills dir exists', async () => {
-        const dataDir = path.join(os.homedir(), '.coc');
+        // The folders exist only through the mocked `access`; the native skill
+        // scan reads the real filesystem, so use a data dir with no real skills.
+        const dataDir = path.join(os.tmpdir(), 'coc-followup-skills-absent', '.coc');
         const globalSkillsDir = path.join(dataDir, 'skills');
 
         (fs.promises.access as ReturnType<typeof vi.fn>).mockImplementation((p: unknown) =>
@@ -310,7 +307,9 @@ describe('executeFollowUp — skill configuration', () => {
 
     // 7 -----------------------------------------------------------------------
     it('should order repo-local before global skills dir', async () => {
-        const dataDir = path.join(os.homedir(), '.coc');
+        // The folders exist only through the mocked `access`; the native skill
+        // scan reads the real filesystem, so use a data dir with no real skills.
+        const dataDir = path.join(os.tmpdir(), 'coc-followup-skills-absent', '.coc');
         const globalSkillsDir = path.join(dataDir, 'skills');
         const workDir = process.platform === 'win32'
             ? String.raw`C:\tmp\my-project`

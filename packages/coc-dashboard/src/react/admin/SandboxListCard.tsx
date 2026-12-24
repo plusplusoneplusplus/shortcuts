@@ -8,6 +8,7 @@ import { createRpcClient } from '../api/rpc';
 import { formatGb } from './SandboxDiskCard';
 import { formatRelativeTime } from '../utils/format';
 import { formatStepDuration, startupSteps } from '../shared/sandboxStartup';
+import { tr } from '../../i18n';
 
 const RUNNING = new Set(['queued', 'running', 'cancelling']);
 
@@ -22,7 +23,7 @@ export function sandboxRowState(row: Sandbox): Exclude<SandboxFilter, 'all'> | '
 }
 
 const STATE_LABELS: Record<ReturnType<typeof sandboxRowState>, string> = {
-    running: 'Chat running', ready: 'Ready', parked: 'Parked', failed: 'Failed', preparing: 'Preparing',
+    running: tr('admin.chatRunning'), ready: tr('admin.ready'), parked: tr('admin.parked'), failed: tr('admin.failed'), preparing: tr('admin.preparing'),
 };
 const STATE_BADGES: Record<ReturnType<typeof sandboxRowState>, string> = {
     running: 'ar-badge-accent', ready: 'ar-badge-success', parked: 'ar-badge-warning', failed: 'ar-badge-danger', preparing: '',
@@ -30,52 +31,54 @@ const STATE_BADGES: Record<ReturnType<typeof sandboxRowState>, string> = {
 
 /** "Project CoC · this computer", "Project group-x · from laptop", "Server abc (no project)". */
 export function sandboxUsedBy(row: Sandbox): string {
-    const where = row.local ? 'this computer' : row.serverLabel ? `from ${row.serverLabel}` : row.serverId ? `from ${row.serverId}` : 'unknown server';
-    if (row.projectId) {return `Project ${row.projectName || row.projectId} · ${where}`;}
-    return row.local ? 'This computer (no project)' : `${where.replace(/^from /, 'Server ')} (no project)`;
+    const server = row.serverLabel || row.serverId;
+    const where = row.local ? tr('admin.whereThisComputer') : server ? tr('admin.fromServer', { server }) : tr('admin.unknownServer');
+    if (row.projectId) {return tr('admin.projectProjectNameWhere', { projectName: row.projectName || row.projectId, where });}
+    return row.local ? tr('admin.thisComputerNoProject') : server ? tr('admin.serverNoProject', { server }) : tr('admin.unknownServerNoProject');
 }
 
 /** Time to ready and the slowest step; every step in the hover title. Empty for sandboxes made before timings were kept. */
 function SandboxStartupCell({ row }: { row: Sandbox }) {
     const { steps, slowest, totalMs } = startupSteps(row.startup);
     if (totalMs === undefined && steps.length === 0) {return <span className="text-[var(--ar-text-mute)]">—</span>;}
-    const title = steps.map(step => `${step.label}: ${formatStepDuration(step.ms)}${step.failed ? ' (failed)' : ''}`).join('\n');
+    const title = steps.map(step => `${step.failed ? tr('admin.stepFailed', { step: `${step.label}: ${formatStepDuration(step.ms)}` }) : `${step.label}: ${formatStepDuration(step.ms)}`}`).join('\n');
     return (
         <div data-testid="sandbox-startup" title={title}>
             {totalMs !== undefined && <div className="whitespace-nowrap">{formatStepDuration(totalMs)}</div>}
-            {slowest && <div className="text-[11.5px] text-[var(--ar-text-mute)]" data-testid="sandbox-startup-slowest">slowest: {slowest.label} {formatStepDuration(slowest.ms)}</div>}
+            {slowest && <div className="text-[11.5px] text-[var(--ar-text-mute)]" data-testid="sandbox-startup-slowest">{tr('admin.slowestLabelMs', { label: slowest.label, ms: formatStepDuration(slowest.ms) })}</div>}
         </div>
     );
 }
 
 /** "2 chats: Fix login (running), Add tests" / "Work kept on its branch". */
 export function sandboxChatsLine(row: Sandbox): string {
-    if (row.state === SandboxState.PARKED) {return 'Work kept on its branch; restore it to continue';}
-    if (row.chats.length === 0) {return row.state === SandboxState.READY ? 'No chats yet' : '';}
+    if (row.state === SandboxState.PARKED) {return tr('admin.workKeptOnItsBranchRestore');}
+    if (row.chats.length === 0) {return row.state === SandboxState.READY ? tr('admin.noChatsYet') : '';}
     const names = row.chats.slice(0, 3).map(chat => {
         const name = chat.title || chat.promptPreview || chat.chatId;
-        const note = chat.waitingOnYou ? 'waiting on you' : RUNNING.has(chat.status) ? 'running' : '';
-        return note ? `${name} (${note})` : name;
+        const note = chat.waitingOnYou ? tr('admin.waitingOnYouLower') : RUNNING.has(chat.status) ? tr('admin.runningLower') : '';
+        return note ? tr('admin.nameWithNote', { name, note }) : name;
     });
-    const more = row.chats.length > 3 ? `, +${row.chats.length - 3} more` : '';
-    return `${row.chats.length} ${row.chats.length === 1 ? 'chat' : 'chats'}: ${names.join(', ')}${more}`;
+    if (row.chats.length > 3) {names.push(tr('admin.countMoreLower', { count: row.chats.length - 3 }));}
+    return tr('admin.countChatsNames', { count: row.chats.length, names: names.join(tr('admin.listComma')) });
 }
 
 /** What removing the sandbox would lose, or null when every change is pushed. */
 export function removeWarning(check: SandboxCloseCheck | undefined): string | null {
     const lost = (check?.repos ?? []).flatMap(repo => [
-        ...(repo.unpushedCommits > 0 ? [`${repo.unpushedCommits} unpushed ${repo.unpushedCommits === 1 ? 'commit' : 'commits'} in ${repo.name}`] : []),
-        ...(repo.uncommitted ? [`uncommitted changes in ${repo.name}`] : []),
+        ...(repo.unpushedCommits > 0 ? [tr('admin.countUnpushedCommitsInName', { count: repo.unpushedCommits, name: repo.name })] : []),
+        ...(repo.unreadable ? [tr('admin.whateverNameHoldsUnreadable', { name: repo.name })]
+            : repo.uncommitted ? [tr('admin.uncommittedChangesInName', { name: repo.name })] : []),
     ]);
-    return lost.length ? `This loses ${lost.join(', ')}. The thread can't continue unless its branch was pushed.` : null;
+    return lost.length ? tr('admin.thisLosesLostTheThreadCant', { lost: lost.join(tr('admin.listComma')) }) : null;
 }
 
 /** What the card says when the list can't load; an old CoC has no SandboxService. */
 function listError(err: unknown): string {
     if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
-        return 'This machine runs an older CoC that cannot list its sandboxes.';
+        return tr('admin.thisMachineRunsAnOlderCoC2');
     }
-    return 'Sandbox list unavailable.';
+    return tr('admin.sandboxListUnavailable');
 }
 
 /**
@@ -93,6 +96,11 @@ export function SandboxListCard() {
     const [confirm, setConfirm] = useState<{ id: string; warning: string | null } | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => setRefresh(value => value + 1), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -135,7 +143,7 @@ export function SandboxListCard() {
             setRefresh(value => value + 1);
         } catch (err) {
             const message = err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message : String(err);
-            setActionError(`${row.title}: ${message || `Could not ${kind} the sandbox.`}`);
+            setActionError(`${row.title}: ${message || tr('admin.couldNotKindTheSandbox', { kind })}`);
         } finally {
             setBusy(null);
             setConfirm(null);
@@ -143,29 +151,29 @@ export function SandboxListCard() {
     };
 
     return (
-        <SettingsCard title="Sandboxes" description="Every sandbox on the configured machine, what made it and what runs in it." data-testid="sandbox-list-card">
+        <SettingsCard title={tr('admin.sandboxes')} description={tr('admin.everySandboxOnTheConfiguredMachine')} data-testid="sandbox-list-card">
             <div className="ar-teams">
                 <div className="ar-teams-overview">
-                    <div className="ar-teams-status" role="group" aria-label="Filter sandboxes">
+                    <div className="ar-teams-status" role="group" aria-label={tr('admin.filterSandboxes')}>
                     {(['all', 'running', 'ready', 'parked', 'failed'] as const).map(key => (
                         <button key={key} type="button" data-testid={`sandbox-filter-${key}`} aria-pressed={filter === key}
                             className={`ar-btn ar-btn-sm ${filter === key ? 'ar-btn-primary' : 'ar-btn-ghost'}`} onClick={() => setFilter(key)}>
-                            {key === 'all' ? 'All' : STATE_LABELS[key === 'running' ? 'running' : key]} {counts[key]}
+                            {key === 'all' ? tr('common.all') : STATE_LABELS[key === 'running' ? 'running' : key]} {counts[key]}
                         </button>
                     ))}
                     </div>
-                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setRefresh(value => value + 1)}>Refresh</button>
+                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setRefresh(value => value + 1)}>{tr('common.refresh')}</button>
                 </div>
                 {error && <p className="ar-teams-error" role="alert">{error}</p>}
                 {actionError && <p className="ar-teams-error" role="alert" data-testid="sandbox-action-error">{actionError}</p>}
-                {rows === null && !error && <p className="ar-hint">Loading...</p>}
-                {rows !== null && shown.length === 0 && <p className="ar-hint" data-testid="sandbox-list-empty">{rows.length === 0 ? 'No sandboxes on this machine.' : 'No sandboxes match this filter.'}</p>}
+                {rows === null && !error && <p className="ar-hint">{tr('common.loadingDots')}</p>}
+                {rows !== null && shown.length === 0 && <p className="ar-hint" data-testid="sandbox-list-empty">{rows.length === 0 ? tr('admin.noSandboxesOnThisMachine') : tr('admin.noSandboxesMatchThisFilter')}</p>}
                 {shown.length > 0 && (
                     <div style={{ overflowX: 'auto' }}>
-                        <table className="w-full border-collapse text-[12.5px]" style={{ color: 'var(--ar-text)' }} aria-label="Sandboxes" data-testid="sandbox-list">
+                        <table className="w-full border-collapse text-[12.5px]" style={{ color: 'var(--ar-text)' }} aria-label={tr('admin.sandboxes')} data-testid="sandbox-list">
                             <thead>
                                 <tr className="text-left" style={{ color: 'var(--ar-text-mute)' }}>
-                                    {['Sandbox', 'Used by', 'Repos', 'Status', 'Startup', 'Size', 'Last activity', ''].map(head => (
+                                    {[tr('admin.columnSandbox'), tr('admin.usedBy'), tr('admin.columnRepos'), tr('admin.columnStatus'), tr('admin.columnStartup'), tr('admin.columnSize'), tr('admin.lastActivity'), ''].map(head => (
                                         <th key={head} className="border-b border-[var(--ar-border-strong)] px-2 py-1.5 font-medium">{head}</th>
                                     ))}
                                 </tr>
@@ -186,27 +194,32 @@ export function SandboxListCard() {
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2">
                                                 {row.repos.map(name => <code key={name} className="mr-1">{name}</code>)}
-                                                {row.availableRepos.length ? <div className="text-[11.5px] text-[var(--ar-text-mute)]">can add {row.availableRepos.join(', ')}</div> : null}
+                                                {row.availableRepos.length ? <div className="text-[11.5px] text-[var(--ar-text-mute)]">{tr('admin.canAddAvailableRepos', { availableRepos: row.availableRepos.join(', ') })}</div> : null}
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2">
                                                 <span className={`ar-badge whitespace-nowrap ${STATE_BADGES[state]}`}>{STATE_LABELS[state]}</span>
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2"><SandboxStartupCell row={row} /></td>
-                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{row.sizeBytes > 0n && state !== 'parked' ? formatGb(Number(row.sizeBytes)) : '—'}</td>
+                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap" data-testid="sandbox-measured-size">
+                                                {state === 'parked' ? '—' : row.measuredSizeBytes === undefined ? <><div>{tr('common.unknown')}</div>{row.measuredAt && <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(timestampDate(row.measuredAt).toISOString())}</div>}</> : <>
+                                                    <div>{formatGb(Number(row.measuredSizeBytes))}</div>
+                                                    <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(row.measuredAt ? timestampDate(row.measuredAt).toISOString() : null)}</div>
+                                                </>}
+                                            </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null)}</td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">
                                                 {chat && !server.isRemote && row.state === SandboxState.READY && (
-                                                    <a href={`#process/${encodeURIComponent(chat.chatId)}`} className="mr-3 text-[var(--ar-accent)] hover:underline" data-testid="sandbox-open-chat">Open chat</a>
+                                                    <a href={`#process/${encodeURIComponent(chat.chatId)}`} className="mr-3 text-[var(--ar-accent)] hover:underline" data-testid="sandbox-open-chat">{tr('admin.openChat')}</a>
                                                 )}
                                                 {row.state === SandboxState.PARKED && (
-                                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>Restore</button>
+                                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>{tr('admin.restore')}</button>
                                                 )}
                                                 {state !== 'running' && state !== 'preparing' && (confirm?.id === row.id
                                                     ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy !== null} data-testid="sandbox-discard-confirm" onClick={() => void act(row, 'discard')}>
-                                                        {busy === row.id ? 'Removing...' : 'Remove for good?'}
+                                                        {busy === row.id ? tr('admin.removing') : tr('admin.removeForGood')}
                                                     </button>
                                                     : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => void askDiscard(row)}>
-                                                        {row.state === SandboxState.READY ? 'Discard' : 'Remove'}
+                                                        {row.state === SandboxState.READY ? tr('admin.discard') : tr('common.remove')}
                                                     </button>)}
                                                 {confirm?.id === row.id && confirm.warning && (
                                                     <p role="alert" className="mt-1 max-w-[260px] whitespace-normal text-[11.5px] text-[var(--ar-danger)]" data-testid="sandbox-discard-warning">{confirm.warning}</p>

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { quotaList, quotaOptions, snapshot, type QuotaProviderInit } from '../../helpers/provider-quota';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { agentProviderQuotaIndicator as AgentProviderQuotaIndicator } from '../../../src/react/shared/AgentProviderQuotaIndicator';
+import { agentProviderQuotaIndicator as AgentProviderQuotaIndicator, formatResetDate } from '../../../src/react/shared/AgentProviderQuotaIndicator';
 
 const mocks = vi.hoisted(() => ({
     listQuota: vi.fn(),
@@ -60,16 +60,6 @@ describe('AgentProviderQuotaIndicator', () => {
         expect(gauge.getAttribute('data-used-percent')).toBe('75');
         expect(gauge.getAttribute('data-gauge-background')).toContain('75%');
         expect(mocks.listQuota).toHaveBeenCalledWith(false);
-    });
-
-    it('is desktop-only through responsive visibility classes', async () => {
-        mocks.listQuota.mockResolvedValue(quotaResponse());
-
-        render(<AgentProviderQuotaIndicator />);
-
-        const container = await screen.findByTestId('agent-provider-quota-container');
-        expect(container.className).toContain('hidden');
-        expect(container.className).toContain('md:block');
     });
 
     it('reflects placement on the portaled panel (down by default, up when requested)', async () => {
@@ -134,8 +124,8 @@ describe('AgentProviderQuotaIndicator', () => {
         expect(copilotRow.textContent).toContain('Copilot');
         expect(copilotRow.textContent).toContain('Chat');
         expect(copilotRow.textContent).toContain('15 / 100 used');
-        // Minute-level reset timestamp plus a remaining-time countdown.
-        expect(copilotRow.textContent).toContain('Reset 2026-06-07 00:00');
+        // Local reset time plus a remaining-time countdown.
+        expect(copilotRow.textContent).toContain('Reset Jun 7, 2026, 12:00 AM');
         expect(copilotRow.textContent).toContain('13h 58m left');
 
         const codexRow = screen.getByTestId('quota-provider-row-codex');
@@ -149,12 +139,12 @@ describe('AgentProviderQuotaIndicator', () => {
         const codexWeekly = screen.getByTestId('quota-provider-window-codex-seven_day');
         expect(codexWeekly.textContent).toContain('10 / 100 used');
         // Multi-day windows collapse to a days + hours countdown.
-        expect(codexWeekly.textContent).toContain('Reset 2026-06-13 00:00');
+        expect(codexWeekly.textContent).toContain('Reset Jun 13, 2026, 12:00 AM');
         expect(codexWeekly.textContent).toContain('6d 13h left');
 
         const codexFiveHour = screen.getByTestId('quota-provider-window-codex-five_hour');
         expect(codexFiveHour.textContent).toContain('80 / 100 used');
-        expect(codexFiveHour.textContent).toContain('Reset 2026-06-06 15:00');
+        expect(codexFiveHour.textContent).toContain('Reset Jun 6, 2026, 3:00 PM');
         expect(codexFiveHour.textContent).toContain('4h 58m left');
 
         const claudeRow = screen.getByTestId('quota-provider-row-claude');
@@ -185,7 +175,7 @@ describe('AgentProviderQuotaIndicator', () => {
         expect(mocks.queueHistory).not.toHaveBeenCalled();
     });
 
-    it('marks an elapsed reset as due and handles a missing reset date', async () => {
+    it('marks an elapsed reset as passed and handles a missing reset date', async () => {
         mocks.listQuota.mockResolvedValue(quotaResponse({
             providers: [
                 {
@@ -204,7 +194,7 @@ describe('AgentProviderQuotaIndicator', () => {
         fireEvent.click(await screen.findByTestId('agent-provider-quota-indicator'));
 
         const codexFiveHour = await screen.findByTestId('quota-provider-window-codex-five_hour');
-        expect(codexFiveHour.textContent).toContain('Reset 2026-06-06 09:00 · due');
+        expect(codexFiveHour.textContent).toContain('Reset Jun 6, 2026, 9:00 AM · passed');
         expect(codexFiveHour.textContent).not.toContain('left');
 
         const codexWeekly = screen.getByTestId('quota-provider-window-codex-seven_day');
@@ -289,5 +279,22 @@ describe('AgentProviderQuotaIndicator', () => {
         const button = await screen.findByTestId('agent-provider-quota-indicator');
         await waitFor(() => expect(button.getAttribute('data-state')).toBe('neutral'));
         expect(button.getAttribute('data-used-percent')).toBe('0');
+    });
+
+    describe('formatResetDate time zones', () => {
+        const originalTz = process.env.TZ;
+        afterEach(() => {
+            if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz;
+        });
+
+        it.each([
+            ['America/Los_Angeles', '2026-12-24T07:30:00.000Z'],
+            ['Asia/Shanghai', '2026-12-23T15:30:00.000Z'],
+        ])('shows the local 23:30 Dec 23 reset in %s', (tz, iso) => {
+            process.env.TZ = tz;
+            const now = Date.parse(iso) - 3_600_000;
+            expect(formatResetDate(iso, now)).toBe('Reset Dec 23, 2026, 11:30 PM · 1h 0m left');
+            expect(formatResetDate(iso, Date.parse(iso) + 1000)).toBe('Reset Dec 23, 2026, 11:30 PM · passed');
+        });
     });
 });

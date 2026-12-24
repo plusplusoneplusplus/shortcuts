@@ -29,6 +29,8 @@ import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
 import { DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
+import { createMockPeerService } from './mock-peers';
+import { PeerService } from '../gen/coc/v1/peer_pb';
 import { mockProjectFeed } from './mock-project-activity';
 import { GitService } from '../gen/coc/v1/git_pb';
 import { blankMockRepo, createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
@@ -45,7 +47,6 @@ import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-project-groups';
-import { createMockDelegationMethods } from './mock-delegation';
 import { createMockAdmin, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
@@ -397,7 +398,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         listTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
-        ...createMockDelegationMethods(),
         ...createMockTerminals(),
         ...(({ voice: _, ...methods }) => methods)(voiceMethods),
     };
@@ -1105,6 +1105,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         // The mock has no dreams: no cards, and running them is NotFound.
         listDreamCards: () => ({ cards: [], automationId: '' }),
+        // The mock has no cron engine: only an empty expression is refused.
+        checkCronExpression: (req) => (req.expression.trim()
+            ? { error: '', text: req.expression.trim(), timeZone: 'UTC' }
+            : { error: 'Enter five fields: minute hour day month weekday', text: '', timeZone: 'UTC' }),
         updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
     };
 
@@ -1177,6 +1181,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(FileService, files);
         router.service(GitService, notifyOnWrites(git, changes, ['git']));
         router.service(MessagingService, messaging);
+        router.service(PeerService, createMockPeerService(heartbeatMs));
         router.service(ProjectService, project);
         router.service(PullRequestService, pullRequests);
         router.service(SandboxService, sandboxes);

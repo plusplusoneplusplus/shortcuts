@@ -6,6 +6,7 @@
 
 import { Button } from '../../ui';
 import type { ProjectAccessApproval } from './hooks/useChatSSE';
+import { tr } from '../../../i18n';
 
 export interface ProjectAccessCardProps {
     approval: ProjectAccessApproval;
@@ -25,7 +26,7 @@ export function ProjectAccessCard({ approval, options, disabled, onAnswer }: Pro
             className="mx-2 my-3 rounded-lg border border-[#d4d4d4] bg-white p-3 text-[13px] text-[#1e1e1e] shadow-sm dark:border-[#3e3e3e] dark:bg-[#252526] dark:text-[#e0e0e0]"
             data-testid="project-access-card"
         >
-            <p className="font-semibold">Add this {folder ? 'folder' : 'repository'} to {approval.projectName}?</p>
+            <p className="font-semibold">{folder ? tr('chat.addThisFolderToProjectName', { projectName: approval.projectName }) : tr('chat.addThisRepositoryToProjectName', { projectName: approval.projectName })}</p>
             <div className="mt-2 flex items-center gap-2.5 rounded-md border border-[#d4d4d4]/70 px-2.5 py-2 dark:border-[#3e3e3e]">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4 shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
                     <path d={folder ? FOLDER_PATH : BRANCH_PATH} />
@@ -35,15 +36,15 @@ export function ProjectAccessCard({ approval, options, disabled, onAnswer }: Pro
                     <p className="text-xs text-[#717171] dark:text-[#9d9d9d]" data-testid="project-access-location">{approval.location}</p>
                     {(approval.machine || approval.branch) && (
                         <p className="text-xs text-[#717171] dark:text-[#9d9d9d]">
-                            {approval.machine ? `on ${approval.machine}` : `Branch ${approval.branch}`}
+                            {approval.machine ? tr('chat.onMachine', { machine: approval.machine }) : tr('chat.branchBranch', { branch: approval.branch })}
                         </p>
                     )}
                 </div>
             </div>
             <p className="mt-2 text-xs text-[#717171] dark:text-[#9d9d9d]" data-testid="project-access-scope">
                 {approval.readOnly
-                    ? 'Read only: chats in this project will be able to read it, not change it.'
-                    : 'Every chat in this project will be able to read and change it.'}
+                    ? tr('chat.readOnlyChatsInThisProject')
+                    : tr('chat.everyChatInThisProjectWill')}
             </p>
             <div className="mt-3 flex justify-end gap-2">
                 <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onAnswer(deny.value)} data-testid="project-access-deny">{deny.label}</Button>

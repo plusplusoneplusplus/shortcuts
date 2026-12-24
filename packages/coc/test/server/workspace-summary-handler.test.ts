@@ -13,7 +13,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
@@ -238,28 +238,6 @@ describe('Workspace Summary Handler', () => {
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.tasks.children.length).toBe(2);
-        });
-    });
-
-    // ========================================================================
-    // Old endpoints are removed
-    // ========================================================================
-
-    describe('Old endpoints removed', () => {
-        it('GET /api/workspaces/:id/workflows should return 404', async () => {
-            const srv = await startServer();
-            const id = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${id}/workflows`);
-            expect(res.status).toBe(404);
-        });
-
-        it('GET /api/workspaces/:id/tasks should return 404', async () => {
-            const srv = await startServer();
-            const id = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${id}/tasks`);
-            expect(res.status).toBe(404);
         });
     });
 });

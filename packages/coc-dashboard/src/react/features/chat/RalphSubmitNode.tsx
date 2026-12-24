@@ -12,6 +12,7 @@ import type React from 'react';
 import { cn } from '../../ui/cn';
 import { formatDuration } from '../../utils/format';
 import type { RalphSubmitRecord, RalphSubmitStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 export interface RalphSubmitNodeProps {
     submit: RalphSubmitRecord;
@@ -27,10 +28,10 @@ const STATUS_DOT: Record<RalphSubmitStatus, string> = {
 };
 
 const STATUS_LABEL: Record<RalphSubmitStatus, string> = {
-    queued: 'Queued',
-    running: 'Running',
-    completed: 'Completed',
-    failed: 'Failed',
+    queued: tr('chat.queued2'),
+    running: tr('chat.running2'),
+    completed: tr('chat.completed'),
+    failed: tr('chat.failed2'),
 };
 
 function durationLabel(submit: RalphSubmitRecord): string | null {
@@ -65,7 +66,7 @@ export function RalphSubmitNode({ submit, onSelect }: RalphSubmitNodeProps): Rea
                 }
                 : undefined}
             data-testid={`ralph-submit-node-${submit.submitIndex}`}
-            aria-label={`PR submit #${submit.submitIndex}`}
+            aria-label={tr('chat.prSubmitSubmitIndex', { submitIndex: submit.submitIndex })}
             className={cn(
                 'group flex w-full gap-3 rounded-md border border-l-2 px-3 py-2 text-left',
                 'border-emerald-200 border-l-emerald-400 bg-emerald-50/60 shadow-sm',
@@ -82,7 +83,7 @@ export function RalphSubmitNode({ submit, onSelect }: RalphSubmitNodeProps): Rea
             />
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-200">
-                    <span>PR submit #{submit.submitIndex}</span>
+                    <span>{tr('chat.prSubmitSubmitIndex', { submitIndex: submit.submitIndex })}</span>
                     <span
                         className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200"
                         data-testid={`ralph-submit-status-${submit.submitIndex}`}
@@ -105,7 +106,7 @@ export function RalphSubmitNode({ submit, onSelect }: RalphSubmitNodeProps): Rea
                             data-testid={`ralph-submit-link-${submit.submitIndex}`}
                             className="text-emerald-700 underline hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100"
                         >
-                            {typeof submit.prNumber === 'number' ? `PR #${submit.prNumber}` : submit.prUrl}
+                            {typeof submit.prNumber === 'number' ? tr('chat.prPrNumber', { prNumber: submit.prNumber }) : submit.prUrl}
                         </a>
                     </p>
                 ) : (
@@ -114,12 +115,12 @@ export function RalphSubmitNode({ submit, onSelect }: RalphSubmitNodeProps): Rea
                         data-testid={`ralph-submit-summary-${submit.submitIndex}`}
                     >
                         {submit.status === 'failed'
-                            ? (submit.error ?? 'Submit failed')
+                            ? (submit.error ?? tr('chat.submitFailed'))
                             : submit.status === 'running'
-                                ? 'Publishing pull request…'
+                                ? tr('chat.publishingPullRequest')
                                 : submit.status === 'completed'
-                                    ? 'Completed'
-                                    : 'Queued for submit'}
+                                    ? tr('chat.completed')
+                                    : tr('chat.queuedForSubmit')}
                     </p>
                 )}
             </div>

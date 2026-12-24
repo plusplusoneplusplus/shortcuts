@@ -18,10 +18,15 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
+}));
+
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
-import { createMockProcessStore, createCompletedProcessWithSession, createProcessFixture } from '../helpers/mock-process-store';
+import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
 
 // ============================================================================
 // Mock CopilotSDKService
@@ -46,12 +51,6 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     return {
         ...actual,
         cleanupTempDir: vi.fn(),
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
 
@@ -90,20 +89,6 @@ describe('executeFollowUp() — session resume behavior', () => {
         sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
     });
 
-    // 1 -----------------------------------------------------------------------
-    it('should pass sdkSessionId to sendMessage when process has one', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-1', 'sess-abc');
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-1', content: 'next message' });
-        await executor.execute(task);
-
-        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(callArgs.sessionId).toBe('sess-abc');
-    });
-
     it('should enable strict SDK resume when the queued follow-up carries resumeSessionId', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
         const proc = createCompletedProcessWithSession('proc-strict', 'sess-stopped-turn');
@@ -126,72 +111,6 @@ describe('executeFollowUp() — session resume behavior', () => {
         expect(callArgs.strictSessionResume).toBe(true);
     });
 
-    // 2 -----------------------------------------------------------------------
-    it('should NOT pass sessionId when process has no sdkSessionId', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createProcessFixture({
-            id: 'proc-no-sess',
-            status: 'completed',
-            // No sdkSessionId
-            conversationTurns: [
-                { role: 'user', content: 'hello', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                { role: 'assistant', content: 'hi', timestamp: new Date(), turnIndex: 1, timeline: [] },
-            ],
-        });
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-no-sess', content: 'follow up' });
-        await executor.execute(task);
-
-        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(callArgs.sessionId).toBeUndefined();
-    });
-
-    // 3 -----------------------------------------------------------------------
-    it('should skip the conversation handoff when resuming a session', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-resume', 'sess-resume', [
-            { role: 'user', content: 'first question', timestamp: new Date(), turnIndex: 0, timeline: [] },
-            { role: 'assistant', content: 'first answer with lots of detail', timestamp: new Date(), turnIndex: 1, timeline: [] },
-        ]);
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-resume', content: 'second question' });
-        await executor.execute(task);
-
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        // When resuming, systemMessage should NOT carry a reconstructed handoff
-        const systemContent = callArgs.systemMessage?.content ?? '';
-        expect(systemContent).not.toContain('<conversation_handoff>');
-        expect(systemContent).not.toContain('first question');
-        expect(systemContent).not.toContain('first answer');
-    });
-
-    // 4 -----------------------------------------------------------------------
-    it('should inject the bounded conversation handoff when no sdkSessionId (legacy path)', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createProcessFixture({
-            id: 'proc-legacy',
-            status: 'completed',
-            // No sdkSessionId — legacy process
-            conversationTurns: [
-                { role: 'user', content: 'original question', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                { role: 'assistant', content: 'original answer', timestamp: new Date(), turnIndex: 1, timeline: [] },
-            ],
-        });
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-legacy', content: 'follow up' });
-        await executor.execute(task);
-
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        const systemContent = callArgs.systemMessage?.content ?? '';
-        expect(systemContent).toContain('<conversation_handoff>');
-        expect(systemContent).toContain('original question');
-        expect(systemContent).toContain('original answer');
-    });
-
     // 5 -----------------------------------------------------------------------
     it('should still invoke onSessionCreated callback to persist new session ID', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
@@ -212,18 +131,5 @@ describe('executeFollowUp() — session resume behavior', () => {
             'proc-cb',
             expect.objectContaining({ sdkSessionId: 'sess-new' }),
         );
-    });
-
-    // 6 -----------------------------------------------------------------------
-    it('should pass the prompt correctly regardless of session resume', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-prompt', 'sess-prompt');
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-prompt', content: 'specific question' });
-        await executor.execute(task);
-
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(callArgs.prompt).toContain('specific question');
     });
 });

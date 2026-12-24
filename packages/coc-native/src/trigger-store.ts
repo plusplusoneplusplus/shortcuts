@@ -92,9 +92,4 @@ export class NativeTriggerStore {
     public countActive(): number {
         return withSqliteError(() => this.handle.countActive());
     }
-
-    /** Take the SQLite writer inside an open transaction. */
-    public reserveWriter(): void {
-        withSqliteError(() => this.handle.reserveWriter());
-    }
 }

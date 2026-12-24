@@ -1,9 +1,5 @@
 /**
- * Tests for Router — persistent MiniReposSidebar removed.
- *
- * Verifies that:
- * - mini-sidebar-layout and persistent-mini-sidebar are never rendered on any tab
- * - Each tab still renders its view content directly
+ * Tests for Router activity deep-link handling.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -25,7 +21,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({
         state: {
             activeTab: mockActiveTab,
             selectedRepoId: mockSelectedRepoId,
-            reposSidebarCollapsed: false,
             wsStatus: 'open',
         },
         dispatch: mockDispatch,
@@ -64,8 +59,6 @@ vi.mock('../../../src/react/features/logs/LogsView', () => ({
 
 // ── Tests ──────────────────────────────────────────────────────────────────
 
-const NON_REPOS_TABS: DashboardTab[] = ['memory', 'skills', 'admin', 'logs'];
-
 beforeEach(() => {
     mockActiveTab = 'repos';
     mockSelectedRepoId = null;
@@ -86,29 +79,6 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     window.location.hash = '';
-});
-
-describe('Router — no persistent mini sidebar on any tab', () => {
-    it('does NOT render mini-sidebar-layout on repos tab', () => {
-        mockActiveTab = 'repos';
-        const { container } = render(<Router />);
-        expect(container.querySelector('[data-testid="mini-sidebar-layout"]')).toBeNull();
-        expect(container.querySelector('[data-testid="persistent-mini-sidebar"]')).toBeNull();
-    });
-
-    it.each(NON_REPOS_TABS)('does NOT render mini-sidebar-layout on %s tab', (tab) => {
-        mockActiveTab = tab;
-        const { container } = render(<Router />);
-        expect(container.querySelector('[data-testid="mini-sidebar-layout"]')).toBeNull();
-        expect(container.querySelector('[data-testid="persistent-mini-sidebar"]')).toBeNull();
-        expect(container.querySelector('[data-testid="mini-repos-sidebar"]')).toBeNull();
-    });
-
-    it('renders ReposView directly on repos tab', () => {
-        mockActiveTab = 'repos';
-        const { container } = render(<Router />);
-        expect(container.querySelector('#view-repos')).not.toBeNull();
-    });
 });
 
 describe('Router activity deep-link handling', () => {

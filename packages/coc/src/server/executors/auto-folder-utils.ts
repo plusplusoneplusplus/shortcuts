@@ -4,7 +4,7 @@ import * as path from 'path';
 import type { ChatMode } from '../tasks/task-types';
 import { normalizeChatMode } from '../tasks/task-types';
 import { getNotesRoot } from '../notes/notes-paths';
-import { resolveTaskRoot } from '../tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 
 /**
@@ -62,85 +62,12 @@ export async function resolveAutoFolderContext(
     return { tasksRoot: folderRoot, existingFolders };
 }
 
-/**
- * Input for {@link suppressesAutoFolder}: a queued chat payload (first turn),
- * a process metadata record (follow-up turns), or both.
- */
-export interface SuppressesAutoFolderInput {
-    payload?: unknown;
-    metadata?: Record<string, unknown> | null;
-}
-
-function isNonEmptyRecord(value: unknown): boolean {
-    return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-/**
- * Chat kinds bound to a specific artifact - a note, a commit, or a pull
- * request - never get the plan save-location block. Those conversations are
- * scoped to the thing they are about; a standing `notes/Plans/<name>.plan.md`
- * save target invites unrequested file writes and, for note chats, competes
- * with the note the chat is actually editing.
- *
- * Ralph grilling suppression is handled separately at its own call site: it
- * replaces the block with a user-message directive rather than dropping it.
- */
-export function suppressesAutoFolder(input: SuppressesAutoFolderInput): boolean {
-    const payloadContext = isNonEmptyRecord(input.payload)
-        ? (input.payload as { context?: unknown }).context
-        : undefined;
-    const context = isNonEmptyRecord(payloadContext)
-        ? payloadContext as Record<string, unknown>
-        : undefined;
-    if (context) {
-        if (isNonEmptyRecord(context.pullRequestChat)) return true;
-        if (isNonEmptyRecord(context.commitChat)) return true;
-        if (isNonEmptyRecord(context.noteChat)) return true;
-    }
-
-    const metadata = isNonEmptyRecord(input.metadata)
-        ? input.metadata as Record<string, unknown>
-        : undefined;
-    if (metadata) {
-        if (isNonEmptyRecord(metadata.pullRequestChat)) return true;
-        if (isNonEmptyRecord(metadata.commitChat)) return true;
-        if (typeof metadata.notePath === 'string' && metadata.notePath.trim()) return true;
-    }
-
-    return false;
-}
-
-/**
- * Whether this chat is in a Ralph grilling phase, read from the payload
- * (first turn) or the denormalized `metadata.ralph` projection (follow-ups).
- *
- * Grilling owns its own output contract — a `.goal.md` file for general Ralph,
- * a Work Item content version for Goal items — so it must never also receive
- * the generic `.plan.md` destination.
- */
-export function isRalphGrillingContext(input: SuppressesAutoFolderInput): boolean {
-    const sources: unknown[] = [];
-    if (isNonEmptyRecord(input.payload)) sources.push((input.payload as { context?: unknown }).context);
-    if (isNonEmptyRecord(input.metadata)) sources.push((input.metadata as { ralph?: unknown }).ralph);
-
-    for (const source of sources) {
-        if (!isNonEmptyRecord(source)) continue;
-        const record = source as Record<string, unknown>;
-        if (record.phase === 'grilling') return true;
-        const ralph = record.ralph;
-        if (isNonEmptyRecord(ralph) && (ralph as Record<string, unknown>).phase === 'grilling') return true;
-    }
-    return false;
-}
-
-/**
- * Whether this turn must not receive the generic plan save destination.
- *
- * The union of the two independent exclusions: artifact-bound chats (see
- * {@link suppressesAutoFolder}) and Ralph grilling
- * ({@link isRalphGrillingContext}). Shared by the first-turn and follow-up
- * paths so the two cannot drift apart on eligibility.
- */
-export function suppressesPlanSaveGuidance(input: SuppressesAutoFolderInput): boolean {
-    return suppressesAutoFolder(input) || isRalphGrillingContext(input);
-}
+// Which turns never get the plan save destination (a chat bound to a pull
+// request, a commit or a note, and Ralph grilling) is decided in
+// `@plusplusoneplusplus/coc-native` (`executor-prompts.ts`).
+export {
+    isRalphGrillingContext,
+    suppressesAutoFolder,
+    suppressesPlanSaveGuidance,
+    type PlanSaveExclusionInput as SuppressesAutoFolderInput,
+} from '@plusplusoneplusplus/coc-native';

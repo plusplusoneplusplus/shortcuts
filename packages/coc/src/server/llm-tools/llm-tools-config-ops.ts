@@ -11,11 +11,10 @@ import {
     readRepoPreferences,
     toApprovalPreferences,
     validatePerRepoPreferences,
-    writeRepoPreferences,
+    updateRepoPreferences,
 } from '../preferences-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
-import { getEffectiveDefaultDisabledTools, getEffectiveLlmToolRegistry, isLlmToolApprovalGateable, type LlmToolMeta } from './llm-tool-registry';
-import { withToolParameterMetadata } from './llm-tool-parameter-schemas';
+import { getEffectiveDefaultDisabledTools, llmToolSettingsList, type LlmToolMeta } from '@plusplusoneplusplus/coc-native';
 
 export interface LlmToolsConfig {
     tools: LlmToolMeta[];
@@ -48,32 +47,31 @@ export interface LlmToolsConfigOpsOptions {
     getLiveFeatureFlags?: ApiRouteContext['getLiveFeatureFlags'];
 }
 
-/** Registry entries for the settings UI: parameter summaries plus approval gateability. */
-function buildSettingsToolList(registry: readonly LlmToolMeta[]): LlmToolMeta[] {
-    return withToolParameterMetadata(registry).map(tool => ({
-        ...tool,
-        approvalGateable: isLlmToolApprovalGateable(tool.name),
-    }));
+type LiveFeatureFlags = ReturnType<NonNullable<ApiRouteContext['getLiveFeatureFlags']>>;
+
+/** The flags that hide tools from the settings list. */
+export function llmToolFlags(flags: LiveFeatureFlags | undefined, cronEnabled: boolean) {
+    return {
+        cronEnabled,
+        canvasExtensionsEnabled: flags?.canvasExtensionsEnabled ?? false,
+        kustoEnabled: flags?.kustoEnabled ?? false,
+        browserControlEnabled: flags?.browserControlEnabled ?? false,
+        llmToolSystemOneEnabled: flags?.llmToolSystemOneEnabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled,
+        chatPadEnabled: flags?.chatPadEnabled === true,
+    };
 }
+
+/** Whether chats can read other conversations. */
+export const canSearchConversations = (store: ProcessStore): boolean => typeof store.searchConversations === 'function';
 
 export function createLlmToolsConfigOps(options: LlmToolsConfigOpsOptions): LlmToolsConfigOps {
     const { store, dataDir } = options;
-    const tools = () => {
-        const flags = options.getLiveFeatureFlags?.();
-        return buildSettingsToolList(getEffectiveLlmToolRegistry({
-            cronEnabled: options.cronEnabled ?? false,
-            canvasExtensionsEnabled: flags?.canvasExtensionsEnabled ?? false,
-            kustoEnabled: flags?.kustoEnabled ?? false,
-            browserControlEnabled: flags?.browserControlEnabled,
-            llmToolSystemOneEnabled: flags?.llmToolSystemOneEnabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled,
-            chatPadEnabled: flags?.chatPadEnabled === true,
-        }));
-    };
+    // Registry entries for the settings UI, with parameter summaries and approval gateability.
+    const tools = () => llmToolSettingsList(llmToolFlags(options.getLiveFeatureFlags?.(), options.cronEnabled ?? false));
     const requireWorkspace = async (id: string) => {
         if (!id) {throw new LlmToolsConfigError('repo id is required', 'invalid');}
         if (!(await store.getWorkspaces()).some(w => w.id === id)) {throw new LlmToolsConfigError(`workspace ${id} not found`, 'not-found');}
     };
-    const conversationRetrievalAvailable = () => typeof store.searchConversations === 'function';
 
     return {
         async read(workspaceId) {
@@ -82,7 +80,7 @@ export function createLlmToolsConfigOps(options: LlmToolsConfigOpsOptions): LlmT
                 tools: tools(),
                 disabledLlmTools: dataDir ? readEffectiveDisabledLlmTools(dataDir, workspaceId) : getEffectiveDefaultDisabledTools(),
                 approvalRequiredLlmTools: dataDir ? readApprovalRequiredLlmTools(dataDir, workspaceId) : [],
-                conversationRetrievalAvailable: conversationRetrievalAvailable(),
+                conversationRetrievalAvailable: canSearchConversations(store),
             };
         },
 
@@ -97,17 +95,16 @@ export function createLlmToolsConfigOps(options: LlmToolsConfigOpsOptions): LlmT
                     throw new LlmToolsConfigError('tool lists must be arrays of strings', 'invalid');
                 }
             }
-            const merged = validatePerRepoPreferences({
-                ...readRepoPreferences(dataDir, workspaceId),
+            const merged = await updateRepoPreferences(dataDir, workspaceId, current => validatePerRepoPreferences({
+                ...current,
                 ...(hasDisabled ? { disabledLlmTools: update.disabledLlmTools } : {}),
                 ...(hasApproval ? toApprovalPreferences(update.approvalRequiredLlmTools!) : {}),
-            });
-            writeRepoPreferences(dataDir, workspaceId, merged);
+            }));
             return {
                 tools: tools(),
                 disabledLlmTools: merged.disabledLlmTools ?? getEffectiveDefaultDisabledTools(),
                 approvalRequiredLlmTools: readApprovalRequiredLlmTools(dataDir, workspaceId),
-                conversationRetrievalAvailable: conversationRetrievalAvailable(),
+                conversationRetrievalAvailable: canSearchConversations(store),
             };
         },
     };

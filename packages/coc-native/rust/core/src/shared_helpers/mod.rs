@@ -1,7 +1,7 @@
 //! Shared server rules. The browser receives generated contracts and registry data.
 
-mod browser;
-mod config;
+pub(crate) mod browser;
+pub(crate) mod config;
 mod events;
 mod provider;
 mod repair;
@@ -42,6 +42,15 @@ pub fn data() -> Value {
     data["constants"]["FEATURE_CARD_GROUPS"] = data["groups"].clone();
     data["constants"]["FEATURE_SETTING_TABS"] = data["tabs"].clone();
     data
+}
+
+/// The dashboard's feature flags for a config, by name.
+pub fn runtime_flags(config: &Value) -> Value {
+    let mut flags = config::call("runtimeFlags", &json!([config])).unwrap_or_default();
+    if let Some(flags) = flags.as_object_mut() {
+        flags.retain(|_, value| !undefined(value));
+    }
+    flags
 }
 
 pub fn call(operation: &str, args: &Value) -> Result<Value, String> {

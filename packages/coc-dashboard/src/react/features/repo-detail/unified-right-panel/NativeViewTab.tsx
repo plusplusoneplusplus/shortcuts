@@ -1,14 +1,15 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useNativeViewPlacement } from './useNativeViewPlacement';
 import { placeBrowserWebview } from './browserWebviewLayerStore';
+import { tr } from '../../../../i18n';
 
 export const nativeViewToolbarButton = 'rounded px-2 py-1 hover:bg-[#e8e8e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-[#37373d]';
 /** The quiet row behind native view controls. */
 export const nativeViewToolbar = 'flex-shrink-0 items-center gap-1.5 border-b border-[#e5e5e5] bg-[#f8f8f8] px-2 py-1 text-xs dark:border-[#333] dark:bg-[#252526]';
 /** A round icon-only button, used in the navigation capsule and for toolbar menus. */
-export const nativeViewIconButton = 'inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[#424242] hover:bg-[#e8e8e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#c5c5c5] dark:hover:bg-[#37373d]';
+export const nativeViewIconButton = 'tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[#424242] hover:bg-[#e8e8e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#c5c5c5] dark:hover:bg-[#37373d]';
 /** The pill around an address, editable (browser) or read-only (HTML page path). */
-export const nativeViewAddressField = 'h-7 min-w-0 flex-1 rounded-full border border-[#e0e0e0] bg-white shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
+export const nativeViewAddressField = 'tap-target h-7 min-w-0 flex-1 rounded-full border border-[#e0e0e0] bg-white shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
 
 /** The part of a desktop view bridge that places a native view. */
 export interface NativeViewBridge {
@@ -97,15 +98,15 @@ export function NativeViewNavButtons({
     return (
         <div
             role="group"
-            aria-label="Page navigation"
+            aria-label={tr('repoDetail.pageNavigation')}
             className="inline-flex flex-shrink-0 items-center gap-px rounded-full border border-[#e0e0e0] bg-white p-px shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
             data-testid={`${testIdPrefix}-nav`}
         >
             <button
                 className={nativeViewIconButton}
                 type="button"
-                aria-label="Back"
-                title="Back"
+                aria-label={tr('common.back')}
+                title={tr('common.back')}
                 disabled={disabled || !canGoBack}
                 onClick={() => onNav('back')}
                 data-testid={`${testIdPrefix}-back`}
@@ -115,8 +116,8 @@ export function NativeViewNavButtons({
             <button
                 className={nativeViewIconButton}
                 type="button"
-                aria-label="Forward"
-                title="Forward"
+                aria-label={tr('repoDetail.forward')}
+                title={tr('repoDetail.forward')}
                 disabled={disabled || !canGoForward}
                 onClick={() => onNav('forward')}
                 data-testid={`${testIdPrefix}-forward`}
@@ -128,8 +129,8 @@ export function NativeViewNavButtons({
                 <button
                     className={nativeViewIconButton}
                     type="button"
-                    aria-label="Stop"
-                    title="Stop"
+                    aria-label={tr('repoDetail.stop')}
+                    title={tr('repoDetail.stop')}
                     onClick={() => onNav('stop')}
                     data-testid={`${testIdPrefix}-stop`}
                 >
@@ -139,8 +140,8 @@ export function NativeViewNavButtons({
                 <button
                     className={nativeViewIconButton}
                     type="button"
-                    aria-label="Reload"
-                    title="Reload"
+                    aria-label={tr('repoDetail.reload')}
+                    title={tr('repoDetail.reload')}
                     disabled={disabled}
                     onClick={() => onNav('reload')}
                     data-testid={`${testIdPrefix}-reload`}

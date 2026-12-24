@@ -14,11 +14,36 @@
  *
  * The manager is intentionally generic: it knows nothing about CI checks or
  * follow-up delivery specifics. Those live in the injected evaluator/executor.
+ *
+ * The decisions (tick gates and route, writer admission, receipt delivery
+ * states, completion, stale-request release, terminal stops, sibling
+ * rechecks, receipt ids) run in coc-native (`trigger-lifecycle`); they
+ * answer patches applied onto the trigger objects here, so the persisted
+ * key order is unchanged. This class owns timers, store writes, events and
+ * the async calls.
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import {
+    admitTriggerDelivery,
+    beginTriggerDelivery,
+    claimTriggerWriter,
+    completeTriggerAction,
+    failTriggerDelivery,
+    isTriggerWatched,
+    newTriggerRepairDelivery,
+    releaseStaleTriggerRepair,
+    terminateTrigger,
+    triggerEvaluatedGate,
+    triggerKeepsPolling,
+    triggerPollIntervalMs,
+    triggerReceiptId,
+    triggerSettledRechecks,
+    triggerStaleRepairCheck,
+    triggerTickGate,
+    triggerTickRoute,
+} from '@plusplusoneplusplus/coc-native';
 import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
-import { createHash, randomUUID } from 'crypto';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
 import type { TriggerStore } from './trigger-store';
@@ -30,7 +55,6 @@ import type {
     TriggerOutcome,
     TriggerStatus,
 } from './trigger-types';
-import { DEFAULT_CI_POLL_INTERVAL_MS, MAX_CONFLICT_FIX_TOTAL, isTriggerExpired } from './trigger-types';
 
 // ============================================================================
 // Pluggable interfaces
@@ -68,7 +92,7 @@ export interface EvaluationOutcome {
     prAutoFix?: PrAutoFixSource;
     /**
      * Set by an evaluator when a fire was withheld because the per-head-SHA
-     * retry cap was reached (AC-05, {@link MAX_CI_FIX_ATTEMPTS}). The manager
+     * retry cap was reached (AC-05, coc-native's `MAX_CI_FIX_ATTEMPTS`). The manager
      * surfaces this once as a human-facing notice (log + `trigger-updated`
      * change event). Cleared automatically once a new commit resets the count.
      */
@@ -149,11 +173,49 @@ export interface TriggerManagerDeps {
     now?: () => number;
 }
 
+/** What the rest of the server uses of the watches; coc-server's are behind the same calls (`front-pr-watches.ts`). */
+export interface TriggerWatches {
+    armAll(): void;
+    arm(trigger: Trigger): void;
+    disarm(triggerId: string): void;
+    shutdownAll(): void;
+    onActionComplete(triggerId: string, success: boolean, deliveryId?: string): Promise<void> | void;
+    findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined>;
+    releaseStaleRepair(triggerId: string, deliveryId: string, reason: string): Promise<void> | void;
+    repairNow(triggerId: string): Promise<void>;
+}
+
+/**
+ * Why a CI fix request that is about to run no longer applies, or
+ * undefined when it still does. Outdated: the PR merged or closed, its
+ * monitor was turned off, or a newer commit was pushed after the failure
+ * was seen (that push's CI is judged on its own). Read-only; a provider
+ * read failure counts as still current, since dropping a real fix is worse
+ * than running one late.
+ */
+export async function findStaleRepairReason(
+    deps: Pick<TriggerManagerDeps, 'store' | 'readPrHead'>, triggerId: string, deliveryId: string,
+): Promise<string | undefined> {
+    const trigger = deps.store.getById(triggerId);
+    let check = triggerStaleRepairCheck(trigger, deliveryId, !!deps.readPrHead);
+    if (check.kind === 'readPr' && trigger && deps.readPrHead) {
+        let pr: { prStatus: string; headSha?: string };
+        try {
+            pr = await deps.readPrHead(trigger);
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[TriggerManager] Could not re-check PR for ${triggerId}; delivering the fix request: ${err instanceof Error ? err.message : String(err)}`);
+            return undefined;
+        }
+        check = triggerStaleRepairCheck(trigger, deliveryId, true, pr);
+    }
+    return check.kind === 'stale' ? check.reason : undefined;
+}
+
 // ============================================================================
 // TriggerManager
 // ============================================================================
 
-export class TriggerManager {
+export class TriggerManager implements TriggerWatches {
     private readonly deps: TriggerManagerDeps;
     private readonly now: () => number;
     private stopped = false;
@@ -168,8 +230,8 @@ export class TriggerManager {
         this.scheduler = new PeriodicEntryScheduler<Trigger>({
             scheduler: deps.scheduler,
             idPrefix: 'trigger:',
-            getFallbackIntervalMs: trigger => getPollInterval(trigger.event),
-            isActive: trigger => this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger)),
+            getFallbackIntervalMs: trigger => triggerPollIntervalMs(trigger),
+            isActive: trigger => isTriggerWatched(trigger),
             persist: trigger => this.deps.store.update(trigger),
             onTick: id => { void this.onTick(id); },
             logLabel: 'TriggerManager',
@@ -186,13 +248,8 @@ export class TriggerManager {
      * triggers are loaded from the DB.
      */
     armAll(): void {
-        this.scheduler.armAll(this.deps.store.getAll().filter(trigger =>
-            this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger))));
-    }
-
-    /** To-do wake rules (PR merge and date/time) were removed; stored ones stay inert. */
-    private eventAllowed(trigger: Trigger): boolean {
-        return trigger.event.monitor === 'ci-failure' && !trigger.binding;
+        // To-do wake rules (PR merge and date/time) were removed; stored ones stay inert.
+        this.scheduler.armAll(this.deps.store.getAll().filter(trigger => isTriggerWatched(trigger)));
     }
 
     /**
@@ -222,56 +279,17 @@ export class TriggerManager {
      * Report that an in-flight action finished (success or failure). Clears the
      * suppression guard so the next failing transition can fire again — subject
      * to the per-head-SHA retry cap enforced by the CI-failure evaluator
-     * ({@link MAX_CI_FIX_ATTEMPTS}). The trigger keeps polling either way.
+     * (coc-native's `MAX_CI_FIX_ATTEMPTS`). The trigger keeps polling either way.
      */
     onActionComplete(triggerId: string, _success: boolean, deliveryId?: string): void {
         const trigger = this.deps.store.getById(triggerId);
-        if (!trigger) return;
-        if (!trigger.inFlight) return;
-        if (trigger.event.monitor === 'ci-failure' && trigger.event.repairDelivery
-            && trigger.event.repairDelivery.id !== deliveryId) return;
-        trigger.inFlight = false;
-        trigger.revision += 1;
-        if (trigger.event.monitor === 'ci-failure') {
-            trigger.event.repairDelivery = undefined;
-            trigger.event.repairStatus = _success
-                ? 'Repair completed; waiting for the provider head and fresh CI'
-                : 'Repair failed or resolution is ambiguous; human action required';
-            if (!_success && trigger.event.conflictAwaitingHead) {
-                trigger.event.conflictBlocked = trigger.event.repairStatus;
-            }
-        }
+        if (!trigger || !completeTriggerAction(trigger, _success, deliveryId)) return;
         this.deps.store.update(trigger);
         this.emit({ type: 'trigger-updated', trigger });
     }
 
-    /**
-     * Why a CI fix request that is about to run no longer applies, or
-     * undefined when it still does. Outdated: the PR merged or closed, its
-     * monitor was turned off, or a newer commit was pushed after the failure
-     * was seen (that push's CI is judged on its own). Read-only; a provider
-     * read failure counts as still current, since dropping a real fix is worse
-     * than running one late.
-     */
-    async findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined> {
-        const trigger = this.deps.store.getById(triggerId);
-        if (!trigger || trigger.event.monitor !== 'ci-failure') return undefined;
-        const receipt = trigger.event.repairDelivery;
-        if (!receipt || receipt.id !== deliveryId) return undefined;
-        if (trigger.status === 'disarmed') return 'the PR monitor is off';
-        if (!this.deps.readPrHead) return undefined;
-        let pr: { prStatus: string; headSha?: string };
-        try {
-            pr = await this.deps.readPrHead(trigger);
-        } catch (err) {
-            getLogger().debug(LogCategory.AI, `[TriggerManager] Could not re-check PR for ${triggerId}; delivering the fix request: ${err instanceof Error ? err.message : String(err)}`);
-            return undefined;
-        }
-        if (pr.prStatus === 'merged' || pr.prStatus === 'closed') return `the PR is ${pr.prStatus}`;
-        if (receipt.headSha && pr.headSha && pr.headSha !== receipt.headSha) {
-            return `a newer commit ${pr.headSha.slice(0, 7)} was pushed`;
-        }
-        return undefined;
+    findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined> {
+        return findStaleRepairReason(this.deps, triggerId, deliveryId);
     }
 
     /**
@@ -280,12 +298,8 @@ export class TriggerManager {
      */
     releaseStaleRepair(triggerId: string, deliveryId: string, reason: string): void {
         const trigger = this.deps.store.getById(triggerId);
-        if (!trigger || trigger.event.monitor !== 'ci-failure' || trigger.event.repairDelivery?.id !== deliveryId) return;
+        if (!trigger || !releaseStaleTriggerRepair(trigger, deliveryId, reason)) return;
         getLogger().info(LogCategory.AI, `[TriggerManager] Skipped an outdated CI fix request for ${triggerId}: ${reason}`);
-        trigger.inFlight = false;
-        trigger.revision += 1;
-        trigger.event.repairDelivery = undefined;
-        trigger.event.repairStatus = `Skipped an outdated fix request: ${reason}`;
         this.deps.store.update(trigger);
         this.emit({ type: 'trigger-updated', trigger });
     }
@@ -319,10 +333,10 @@ export class TriggerManager {
             logger.warn(LogCategory.AI, `[TriggerManager] Tick for unknown trigger ${triggerId}`);
             return;
         }
-        if (!this.eventAllowed(trigger)) return;
-        if (trigger.status !== 'active' && !(manualCi && trigger.status === 'paused') && !hasPendingRepair(trigger)) return;
+        const gate = triggerTickGate(trigger, manualCi, this.now());
+        if (gate === 'skip') return;
         // TTL expiry → terminal auto-disarm.
-        if (isTriggerExpired(trigger, this.now())) {
+        if (gate === 'expire') {
             this.terminate(trigger, 'expired', 'TTL exceeded');
             return;
         }
@@ -354,13 +368,13 @@ export class TriggerManager {
         // in-flight action completed and cleared the guard).
         if (this.stopped) return;
         const current = this.deps.store.getById(triggerId);
-        if (!current || (current.status !== 'active' && !(manualCi && current.status === 'paused') && !hasPendingRepair(current))) return;
-        if (current.revision !== trigger.revision) {
+        const after = triggerEvaluatedGate(current, trigger.revision, manualCi);
+        if (after === 'skip' || !current) return;
+        if (after === 'stale') {
             // Edited while evaluating (e.g. a new PR): the outcome is stale.
             this.reschedule(current);
             return;
         }
-        if (!this.eventAllowed(current)) return;
         current.lastTickAt = new Date(this.now()).toISOString();
 
         // Evaluator-requested terminal auto-disarm (e.g. PR merged/closed).
@@ -376,58 +390,38 @@ export class TriggerManager {
             current.event.conflictSteerKey = outcome.headsUp.key;
         }
 
-        if (current.inFlight && current.event.monitor === 'ci-failure' && current.event.repairDelivery?.state === 'pending') {
-            if (manualCi) throw new Error('A repair is already in flight for this PR');
+        const seenHead = outcome.event.monitor === 'ci-failure' ? outcome.event.attemptSha : undefined;
+        const route = triggerTickRoute(current, outcome.fire, seenHead, manualCi);
+        if (route.route === 'deliverPending' || route.route === 'releaseStale') {
+            if (route.error) throw new Error(route.error);
             // A delivery retry for a head the PR has moved past is outdated.
-            const receipt = current.event.repairDelivery;
-            const seenHead = outcome.event.monitor === 'ci-failure' ? outcome.event.attemptSha : undefined;
-            if (receipt.headSha && seenHead && seenHead !== receipt.headSha) {
-                this.releaseStaleRepair(triggerId, receipt.id, `a newer commit ${seenHead.slice(0, 7)} was pushed`);
-                this.reschedule(this.deps.store.getById(triggerId) ?? current);
-                return;
-            }
-            await this.deliverRepair(current);
+            if (route.route === 'releaseStale') this.releaseStaleRepair(triggerId, route.deliveryId!, route.reason!);
+            else await this.deliverRepair(current);
             this.reschedule(this.deps.store.getById(triggerId) ?? current);
             return;
         }
-        if (current.inFlight && current.event.monitor === 'ci-failure' && current.event.repairDelivery?.state === 'blocked') {
+        if (route.route === 'wait') {
             this.reschedule(current);
             return;
         }
 
-        if (outcome.fire && !current.inFlight) {
+        if (route.route === 'fire') {
             const prompt = outcome.actionPrompt ?? current.action.prompt;
             if (outcome.event.monitor === 'ci-failure') {
-                outcome.event.repairDelivery = { id: randomUUID(), prompt, state: 'pending', attempts: 0,
-                    ...(outcome.prAutoFix ? { prAutoFix: outcome.prAutoFix } : {}),
-                    ...(outcome.event.attemptSha ? { headSha: outcome.event.attemptSha } : {}) };
+                outcome.event.repairDelivery = newTriggerRepairDelivery(prompt, outcome.prAutoFix, outcome.event.attemptSha);
             }
-            let claimBlocker = 'Waiting for the existing PR repair writer';
+            let claimBlocker: string | undefined;
             const claimed = this.deps.store.transaction(() => {
                 const latest = this.deps.store.getById(triggerId);
-                if (!latest || latest.inFlight || latest.status !== current.status
-                    || latest.revision !== current.revision || latest.lastTickAt !== trigger.lastTickAt) return false;
-                if (outcome.event.monitor === 'ci-failure') {
-                    const event = outcome.event;
-                    const peers = this.deps.store.getAll().filter(t => t.id !== triggerId
-                        && t.event.monitor === 'ci-failure'
-                        && ((event.prKey && t.event.prKey === event.prKey)
-                            || (t.event.originId === event.originId && t.event.prId === event.prId)));
-                    if (peers.some(t => t.inFlight)) return false;
-                    if (outcome.repairKind === 'conflict' && event.conflictAttemptKey) {
-                        const attemptKey = event.conflictAttemptKey;
-                        const previousAttempt = peers.some(t => t.event.monitor === 'ci-failure'
-                            && (t.event.conflictAttempts?.[attemptKey] ?? 0) > 0);
-                        const total = [latest, ...peers].reduce((sum, t) => sum + (t.event.monitor === 'ci-failure'
-                            ? Object.values(t.event.conflictAttempts ?? {}).reduce((count, n) => count + n, 0) : 0), 0);
-                        if (previousAttempt || total >= MAX_CONFLICT_FIX_TOTAL) {
-                            claimBlocker = previousAttempt
-                                ? 'This PR/head/base conflict already has a repair attempt; inspect its owner chat'
-                                : 'PR conflict repair budget exhausted across owner monitors; human action required';
-                            return false;
-                        }
-                    }
-                }
+                claimBlocker = claimTriggerWriter({
+                    id: triggerId,
+                    latest,
+                    expected: { status: current.status, revision: current.revision, lastTickAt: trigger.lastTickAt },
+                    event: outcome.event,
+                    repairKind: outcome.repairKind,
+                    all: latest ? this.deps.store.getAll() : [],
+                });
+                if (claimBlocker !== undefined || !latest) return false;
                 latest.inFlight = true;
                 latest.event = outcome.event;
                 latest.lastTickAt = current.lastTickAt;
@@ -438,7 +432,7 @@ export class TriggerManager {
                 const latest = this.deps.store.getById(triggerId);
                 if (latest?.event.monitor === 'ci-failure') {
                     const changed = latest.event.repairStatus !== claimBlocker;
-                    latest.event.repairStatus = claimBlocker;
+                    latest.event.repairStatus = claimBlocker!;
                     this.reschedule(latest);
                     if (changed) this.emit({ type: 'trigger-updated', trigger: latest });
                 }
@@ -466,13 +460,13 @@ export class TriggerManager {
             return;
         }
 
-        if (outcome.fire && current.inFlight) {
+        if (route.route === 'suppress') {
             // Suppressed: a fix is already in flight. Deliberately do NOT
             // persist the advanced event state, so the pending failing
             // transition is re-detected once the in-flight fix completes.
             logger.debug(LogCategory.AI, `[TriggerManager] Suppressing fire for ${triggerId} (fix in flight)`);
             this.reschedule(current);
-            if (manualCi) throw new Error('A repair is already in flight for this PR');
+            if (route.error) throw new Error(route.error);
             return;
         }
 
@@ -504,7 +498,7 @@ export class TriggerManager {
         const headsUp = outcome.headsUp;
         const trigger = this.deps.store.getById(triggerId);
         if (!headsUp || !this.deps.steer || trigger?.event.monitor !== 'ci-failure') return false;
-        const receiptId = `pr-conflict-steer:${trigger.id}:${createHash('sha256').update(headsUp.key).digest('hex').slice(0, 16)}`;
+        const receiptId = triggerReceiptId('pr-conflict-steer', trigger.id, headsUp.key);
         let steered = false;
         try {
             steered = await this.deps.steer(trigger, receiptId, headsUp.text);
@@ -529,14 +523,10 @@ export class TriggerManager {
      */
     private async onPrSettled(trigger: Trigger, settled: { status: 'merged' | 'closed'; prNumber: string }): Promise<void> {
         if (settled.status === 'merged' && trigger.event.monitor === 'ci-failure') {
-            const originId = trigger.event.originId;
-            const soon = this.now() + BASE_MOVED_RECHECK_MS;
-            for (const sibling of this.deps.store.getAll()) {
-                if (sibling.id === trigger.id || sibling.status !== 'active' || sibling.event.monitor !== 'ci-failure'
-                    || sibling.event.originId !== originId || !this.eventAllowed(sibling)) continue;
-                const due = sibling.nextTickAt ? Date.parse(sibling.nextTickAt) : NaN;
-                if (!Number.isNaN(due) && due <= soon) continue;
-                sibling.nextTickAt = new Date(soon).toISOString();
+            const all = this.deps.store.getAll();
+            for (const { id, nextTickAt } of triggerSettledRechecks(trigger, true, all, this.now())) {
+                const sibling = all.find(t => t.id === id)!;
+                sibling.nextTickAt = nextTickAt;
                 this.deps.store.update(sibling);
                 this.arm(sibling);
             }
@@ -553,7 +543,7 @@ export class TriggerManager {
     private async deliverNotice(triggerId: string, notice: { key: string; text: string }): Promise<void> {
         const trigger = this.deps.store.getById(triggerId);
         if (!trigger || !this.deps.notify || trigger.event.monitor !== 'ci-failure') return;
-        const receiptId = `pr-repair-notice:${trigger.id}:${createHash('sha256').update(notice.key).digest('hex').slice(0, 16)}`;
+        const receiptId = triggerReceiptId('pr-repair-notice', trigger.id, notice.key);
         try {
             if (!await this.deps.notify(trigger, receiptId, notice.text)) return;
         } catch (err) {
@@ -573,37 +563,25 @@ export class TriggerManager {
 
     private async deliverRepair(trigger: Trigger, manual = false): Promise<void> {
         if (trigger.event.monitor !== 'ci-failure') return;
-        const receipt = trigger.event.repairDelivery;
-        if (!receipt || receipt.state !== 'pending' || (receipt.retryAt ?? 0) > this.now()) return;
-        if (receipt.attempts >= 2) {
-            receipt.state = 'blocked';
-            trigger.event.repairStatus = 'Repair delivery exhausted or ambiguous; inspect the owner chat before retrying';
-            this.deps.store.update(trigger);
+        const start = beginTriggerDelivery(trigger, this.now());
+        if (start === 'skip') return;
+        this.deps.store.update(trigger);
+        if (start === 'exhausted') {
             this.emit({ type: 'trigger-updated', trigger });
             return;
         }
-        receipt.attempts += 1;
-        this.deps.store.update(trigger);
+        const receipt = trigger.event.repairDelivery!;
         try {
             await this.deps.actionExecutor.execute(trigger, trigger.action, receipt.prompt, receipt.prAutoFix);
             const current = this.deps.store.getById(trigger.id);
-            if (current?.event.monitor === 'ci-failure' && current.event.repairDelivery?.id === receipt.id) {
-                current.event.repairDelivery.state = 'admitted';
-                if (current.status === 'paused') {
-                    this.disarm(current.id);
-                    current.nextTickAt = null;
-                }
+            const admitted = current ? admitTriggerDelivery(current, receipt.id) : undefined;
+            if (current && admitted) {
+                if (admitted.disarm) this.disarm(current.id);
                 this.deps.store.update(current);
             }
         } catch (error) {
             const current = this.deps.store.getById(trigger.id);
-            if (current?.event.monitor === 'ci-failure' && current.event.repairDelivery?.id === receipt.id) {
-                const exhausted = receipt.attempts >= 2;
-                current.event.repairDelivery.state = exhausted ? 'blocked' : 'pending';
-                current.event.repairDelivery.retryAt = this.now() + 2 * current.event.pollIntervalMs;
-                current.event.repairStatus = exhausted
-                    ? 'Repair delivery exhausted or ambiguous; check owner chat and permissions before retrying'
-                    : 'Repair delivery failed; backing off with the same durable receipt';
+            if (current && failTriggerDelivery(current, receipt.id, receipt.attempts, this.now())) {
                 this.deps.store.update(current);
                 this.emit({ type: 'trigger-updated', trigger: current });
             }
@@ -614,7 +592,7 @@ export class TriggerManager {
 
     /** Persist `nextTickAt` and (re)arm the timer at the event's poll cadence. */
     private reschedule(trigger: Trigger): void {
-        if (!this.stopped && (trigger.status === 'active' || hasPendingRepair(trigger))) {
+        if (!this.stopped && triggerKeepsPolling(trigger)) {
             this.scheduler.reschedule(trigger);
         }
         else this.deps.store.update(trigger);
@@ -629,15 +607,9 @@ export class TriggerManager {
     ): void {
         getLogger().info(LogCategory.AI, `[TriggerManager] ${status} trigger ${trigger.id}: ${reason}`);
         this.disarm(trigger.id);
-        trigger.status = status;
-        trigger.nextTickAt = null;
-        if (outcome) {
-            trigger.outcome = outcome;
-            trigger.outcomeReason = reason;
-            trigger.revision += 1;
-        }
+        const type = terminateTrigger(trigger, status, reason, outcome);
         this.deps.store.update(trigger);
-        this.emit({ type: status === 'expired' ? 'trigger-expired' : 'trigger-disarmed', trigger });
+        this.emit({ type, trigger });
     }
 
     private emit(event: TriggerChangeEvent): void {
@@ -648,26 +620,4 @@ export class TriggerManager {
             // Best-effort broadcast — never let a listener break the tick.
         }
     }
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-/**
- * After a monitored PR merges, other monitored PRs of the same origin are
- * re-checked this soon (their base probably moved). Short enough to beat the
- * steady poll, long enough for the provider to recompute mergeability.
- */
-export const BASE_MOVED_RECHECK_MS = 15_000;
-
-/** Poll cadence for an event. */
-function getPollInterval(event: TriggerEvent): number {
-    if (event.type === 'condition-monitor') return event.pollIntervalMs;
-    return DEFAULT_CI_POLL_INTERVAL_MS;
-}
-
-function hasPendingRepair(trigger: Trigger): boolean {
-    return trigger.status === 'paused' && trigger.inFlight && trigger.event.monitor === 'ci-failure'
-        && trigger.event.repairDelivery?.state === 'pending';
 }

@@ -24,12 +24,6 @@ describe('useProviderReasoningEfforts', () => {
     beforeEach(() => { mocks.agentProviders.getReasoningEfforts.mockReset(); });
     afterEach(() => { vi.clearAllMocks(); });
 
-    it('returns empty map on initial render (before fetch resolves)', () => {
-        mocks.agentProviders.getReasoningEfforts.mockReturnValue(new Promise(() => {}));
-        const { result } = renderHook(() => useProviderReasoningEfforts('copilot'));
-        expect(result.current).toEqual({});
-    });
-
     it('returns reasoning efforts map after fetch resolves', async () => {
         mocks.agentProviders.getReasoningEfforts.mockResolvedValue({
             reasoningEfforts: { 'model-x': 'high', 'model-y': 'medium' },

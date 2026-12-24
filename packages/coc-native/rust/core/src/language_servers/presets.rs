@@ -19,8 +19,8 @@
 //!   install command where one is known, when the host has no copy. JSON, CSS
 //!   and HTML are absent on purpose: Monaco ships its own workers for them.
 //! - C#, Java and Kotlin run one process per workspace from the workspace
-//!   root (csharp-ls finds the solution itself; a JVM per module of a
-//!   multi-module build would not fit any memory budget).
+//!   root (Roslyn and the JVM servers load every project below it; one per
+//!   module of a multi-module build would not fit any memory budget).
 //! - YAML sets `workspaceSymbols: false`: nearly every repository has YAML
 //!   and its server has no symbols worth searching, so Go To All never
 //!   starts it.
@@ -105,4 +105,29 @@ pub fn merge_with_built_ins_json(configured: &str) -> String {
     let configured: Vec<OrderedObject> =
         entries.iter().filter_map(|entry| serde_json::from_str(entry.get()).ok()).collect();
     serde_json::to_string(&merge_with_built_ins(&configured)).expect("definitions serialize")
+}
+
+/// The installable ids CoC still offers to install for a workspace: only a
+/// preset whose effective definition still runs the preset's own command can
+/// use CoC's install. `effective` holds `(id, command)` pairs.
+pub fn installable_for_effective(
+    installable: &[String],
+    effective: &[(String, Option<String>)],
+) -> Vec<String> {
+    let preset_command = |id: &str| -> Option<String> {
+        built_in_definitions()
+            .iter()
+            .find(|preset| preset.parse::<String>("id").as_deref() == Some(id))
+            .and_then(|preset| preset.parse::<String>("command"))
+    };
+    installable
+        .iter()
+        .filter(|id| {
+            let preset = preset_command(id);
+            effective
+                .iter()
+                .any(|(effective_id, command)| effective_id == *id && *command == preset)
+        })
+        .cloned()
+        .collect()
 }

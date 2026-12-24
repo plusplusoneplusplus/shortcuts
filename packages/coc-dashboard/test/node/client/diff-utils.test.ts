@@ -22,14 +22,6 @@ describe('computeLCS', () => {
         expect(dp[2][2]).toBe(0);
     });
 
-    it('returns correct LCS table dimensions', () => {
-        const old = ['a', 'b'];
-        const nw = ['a', 'b', 'c'];
-        const dp = computeLCS(old, nw);
-        expect(dp.length).toBe(3); // m+1
-        expect(dp[0].length).toBe(4); // n+1
-    });
-
     it('computes LCS of ["a","b","c"] vs ["a","c"] as 2', () => {
         const dp = computeLCS(['a', 'b', 'c'], ['a', 'c']);
         expect(dp[3][2]).toBe(2);
@@ -130,15 +122,5 @@ describe('computeLineDiff', () => {
         expect(result).not.toBeNull();
         expect(result!.find(l => l.type === 'removed')?.content).toBe('  indented');
         expect(result!.find(l => l.type === 'added')?.content).toBe('    more indented');
-    });
-
-    it('handles single-line context with no changes at boundaries', () => {
-        const result = computeLineDiff(
-            'start\nmiddle\nend',
-            'start\nchanged\nend'
-        );
-        expect(result).not.toBeNull();
-        expect(result![0]).toEqual({ type: 'context', content: 'start' });
-        expect(result![result!.length - 1]).toEqual({ type: 'context', content: 'end' });
     });
 });

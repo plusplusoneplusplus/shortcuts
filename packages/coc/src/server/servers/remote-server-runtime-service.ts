@@ -1,13 +1,12 @@
+import { createRemoteServerConnections } from '@plusplusoneplusplus/coc-native';
 import type { DevTunnelConnector } from './devtunnel-connector';
-import type { SshConnector, SshConnectionState } from './ssh-connector';
+import type { SshConnector } from './ssh-connector';
 import { checkRemoteServerHealth, requestRemoteServerRestart, type RemoteRestartResult } from './remote-server-health';
 import type {
     DevTunnelRemoteServer,
     RemoteServer,
-    RemoteServerCreateInput,
     RemoteServerHealth,
     RemoteServerRuntime,
-    RemoteServerRuntimeStatus,
     RemoteServerWithRuntime,
     SshRemoteServer,
 } from './remote-server-types';
@@ -31,18 +30,6 @@ export interface RemoteServerRuntimeServiceOptions {
     listHealthRefreshMs?: number;
 }
 
-type HealthCache = Map<string, RemoteServerHealth>;
-
-/**
- * Consecutive failed health probes through a DevTunnel the connector still
- * calls online before it is treated as stale and reconnected. `devtunnel
- * connect` can stay alive after sleep, a network change, or a host re-host
- * while its forward no longer reaches the remote, and `connect()` short-circuits
- * on a live child, so without this the server stays unreachable until a manual
- * Reconnect.
- */
-export const STALE_TUNNEL_HEALTH_MISSES = 2;
-
 /**
  * `list()` is called on hot paths (every ListRemoteServers, every sandbox
  * thread lookup), so it starts at most one background health probe per server
@@ -64,22 +51,24 @@ export class RemoteServerActionError extends Error {
     }
 }
 
-/** Map a cached url health probe onto the runtime status vocabulary. */
-function urlRuntimeStatus(health: RemoteServerHealth | undefined): RemoteServerRuntimeStatus {
-    if (!health) {
-        return 'idle';
-    }
-    return health.status === 'online' ? 'online' : 'offline';
+/** What the rest of the server does with the remote servers, whichever process owns them. */
+export interface RemoteServerRuntimeApi {
+    /** The servers as they are known now; starts health probes in the background. */
+    list(): RemoteServerWithRuntime[];
+    getServer(id: string): RemoteServer | undefined;
+    create(input: unknown): Promise<RemoteServerWithRuntime>;
+    update(id: string, input: unknown): Promise<RemoteServerWithRuntime | undefined>;
+    remove(id: string): boolean | Promise<boolean>;
+    /** The health of a server that is not saved. */
+    test(input: unknown): Promise<RemoteServerHealth>;
+    reconnect(id: string): Promise<RemoteServerRuntime | undefined>;
+    restart(id: string): Promise<RemoteServerRestartOutcome | undefined>;
+    healthById(id: string): Promise<RemoteServerHealth | undefined>;
 }
 
-export class RemoteServerRuntimeService {
-    private readonly healthCache: HealthCache = new Map();
-    private readonly healthProbes = new Map<string, symbol>();
-    private readonly healthInFlight = new Set<string>();
-    /** Per server: when `list()` last started a background probe. */
-    private readonly listProbeAt = new Map<string, number>();
-    /** Per tunnel ID: failed probes in a row while the connector reports online. */
-    private readonly staleTunnelMisses = new Map<string, number>();
+export class RemoteServerRuntimeService implements RemoteServerRuntimeApi {
+    /** Health answers, the probes that still count, and stale tunnels. */
+    private readonly connections = createRemoteServerConnections();
 
     constructor(private readonly options: RemoteServerRuntimeServiceOptions) {}
 
@@ -92,10 +81,6 @@ export class RemoteServerRuntimeService {
 
     getServer(id: string): RemoteServer | undefined {
         return this.options.store.get(id);
-    }
-
-    validateCreate(value: unknown): RemoteServerCreateInput {
-        return this.options.store.validateCreate(value);
     }
 
     async create(value: unknown): Promise<RemoteServerWithRuntime> {
@@ -131,7 +116,8 @@ export class RemoteServerRuntimeService {
         return true;
     }
 
-    async test(input: RemoteServerCreateInput): Promise<RemoteServerHealth> {
+    async test(value: unknown): Promise<RemoteServerHealth> {
+        const input = this.options.store.validateCreate(value);
         if (input.kind === 'url') {
             return checkRemoteServerHealth({
                 serverId: 'test',
@@ -159,7 +145,13 @@ export class RemoteServerRuntimeService {
             addedAt: Date.now(),
             updatedAt: Date.now(),
         };
-        return this.healthForServer(server);
+        try {
+            return await this.healthForServer(server);
+        } finally {
+            // The test's own `ssh` would hold the local port, so the server
+            // added after it could not forward there.
+            this.options.sshConnector?.disconnect(server.id);
+        }
     }
 
     async connect(id: string): Promise<RemoteServerRuntime | undefined> {
@@ -229,8 +221,7 @@ export class RemoteServerRuntimeService {
 
     /** `announce: false` for probes whose caller already reports the change (create/update). */
     async healthForServer(server: RemoteServer, { announce = true }: { announce?: boolean } = {}): Promise<RemoteServerHealth> {
-        const probe = Symbol();
-        this.healthProbes.set(server.id, probe);
+        const probe = this.connections.beginProbe(server.id);
         await this.connectManaged(server);
         const runtime = this.toRuntime(server);
         const adoptedToken = server.kind === 'ssh' ? this.options.sshConnector?.adoptedHealthToken?.(server.id) : undefined;
@@ -245,10 +236,10 @@ export class RemoteServerRuntimeService {
             lastError: runtime.lastError,
         });
         // Updates/removals and newer probes revoke delayed results.
-        if (this.healthProbes.get(server.id) === probe) {
+        if (this.connections.isCurrent(server.id, probe)) {
             const before = this.toRuntime(server);
             if (server.kind === 'ssh' && adoptedToken !== this.options.sshConnector?.adoptedHealthToken?.(server.id)) {
-                this.healthProbes.delete(server.id);
+                this.connections.endProbe(server.id);
                 return { serverId: server.id, kind: 'ssh', status: 'offline', localPort: server.localPort,
                     lastChecked: health.lastChecked, error: 'The SSH connection changed during the health check.' };
             }
@@ -258,8 +249,11 @@ export class RemoteServerRuntimeService {
                 health = { serverId: server.id, kind: 'ssh', status: 'offline', localPort: server.localPort,
                     lastChecked: health.lastChecked, error: 'The existing SSH tunnel no longer reaches the saved server identity.' };
             }
-            this.healthCache.set(server.id, health);
-            this.healthProbes.delete(server.id);
+            this.connections.endProbe(server.id, JSON.stringify(health));
+            // Saved, so the server is still known as itself while it is down, also after a restart here.
+            if (health.status === 'online' && health.serverIdentity && health.serverIdentity !== server.knownIdentity) {
+                this.options.store.rememberKnownIdentity(server, health.serverIdentity);
+            }
             const after = this.toRuntime(server);
             if (announce && (before.serverIdentity !== after.serverIdentity || before.status !== after.status)) {
                 this.options.onRuntimeObserved?.(server.id);
@@ -274,22 +268,15 @@ export class RemoteServerRuntimeService {
     /**
      * Reconnect a tunnel whose `devtunnel connect` child is alive (so the
      * connector reports online) but whose forward fails health checks
-     * {@link STALE_TUNNEL_HEALTH_MISSES} times in a row. Runs in the background
+     * a few times in a row: it can stay alive after sleep, a network change or a
+     * host re-host while its forward reaches nothing. Runs in the background
      * so the health answer is not delayed; the connector shares any attempt
      * already in flight.
      */
     private recoverStaleTunnel(server: DevTunnelRemoteServer, health: RemoteServerHealth): void {
         const { tunnelId } = server;
-        if (health.status === 'online' || this.options.connector.getState(tunnelId).status !== 'online') {
-            this.staleTunnelMisses.delete(tunnelId);
-            return;
-        }
-        const misses = (this.staleTunnelMisses.get(tunnelId) ?? 0) + 1;
-        if (misses < STALE_TUNNEL_HEALTH_MISSES) {
-            this.staleTunnelMisses.set(tunnelId, misses);
-            return;
-        }
-        this.staleTunnelMisses.delete(tunnelId);
+        const connected = this.options.connector.getState(tunnelId).status === 'online';
+        if (!this.connections.tunnelProbed(tunnelId, health.status === 'online', connected)) return;
         getServerLogger().child({ component: 'remote-servers' }).warn(
             { tunnelId, error: health.error },
             'DevTunnel fails health checks while connected; reconnecting',
@@ -304,44 +291,9 @@ export class RemoteServerRuntimeService {
     }
 
     toRuntime(server: RemoteServer): RemoteServerRuntime {
-        if (server.kind === 'url') {
-            const health = this.healthCache.get(server.id);
-            return {
-                serverId: server.id,
-                kind: 'url',
-                serverIdentity: health?.effectiveUrl === server.url ? health.serverIdentity : undefined,
-                effectiveUrl: server.url,
-                status: urlRuntimeStatus(health),
-                lastChecked: health?.lastChecked,
-                lastError: health?.status === 'online' ? undefined : health?.error,
-            };
-        }
-        if (server.kind === 'ssh') {
-            const state: SshConnectionState | undefined = this.options.sshConnector?.getState(server.id);
-            return {
-                serverId: server.id,
-                kind: 'ssh',
-                serverIdentity: this.identityAtEndpoint(server.id, state?.effectiveUrl),
-                effectiveUrl: state?.effectiveUrl,
-                status: state?.status ?? 'idle',
-                localPort: server.localPort,
-                lastChecked: state?.lastChecked,
-                lastError: state?.lastError,
-            };
-        }
-        const state = this.options.connector.getState(server.tunnelId);
-        return {
-            serverId: server.id,
-            kind: 'devtunnel',
-            serverIdentity: this.identityAtEndpoint(server.id, state.effectiveUrl),
-            effectiveUrl: state.effectiveUrl,
-            status: state.status,
-            tunnelId: server.tunnelId,
-            localPort: state.port,
-            publicUrl: state.publicUrl,
-            lastChecked: state.lastChecked,
-            lastError: state.lastError,
-        };
+        const state = server.kind === 'ssh' ? this.options.sshConnector?.getState(server.id)
+            : server.kind === 'devtunnel' ? this.options.connector.getState(server.tunnelId) : undefined;
+        return JSON.parse(this.connections.runtime(JSON.stringify(server), JSON.stringify(state ?? null))) as RemoteServerRuntime;
     }
 
     decorate(server: RemoteServer): RemoteServerWithRuntime {
@@ -357,11 +309,6 @@ export class RemoteServerRuntimeService {
             lastChecked: runtime.lastChecked,
             lastError: runtime.lastError,
         } as RemoteServerWithRuntime;
-    }
-
-    private identityAtEndpoint(serverId: string, endpoint: string | undefined): string | undefined {
-        const health = this.healthCache.get(serverId);
-        return endpoint && health?.effectiveUrl === endpoint ? health.serverIdentity : undefined;
     }
 
     private async connectManaged(server: RemoteServer): Promise<void> {
@@ -386,27 +333,22 @@ export class RemoteServerRuntimeService {
         const now = Date.now();
         const fresh = this.options.listHealthRefreshMs ?? LIST_HEALTH_REFRESH_MS;
         for (const server of servers) {
-            if (this.healthInFlight.has(server.id)
-                || now - (this.listProbeAt.get(server.id) ?? -Infinity) < fresh
-                || (server.kind !== 'url' && this.toRuntime(server).status !== 'online')) {
+            if ((server.kind !== 'url' && this.toRuntime(server).status !== 'online')
+                || !this.connections.claimListedProbe(server.id, now, fresh)) {
                 continue;
             }
-            this.listProbeAt.set(server.id, now);
-            this.healthInFlight.add(server.id);
             void this.healthForServer(server)
                 .catch(() => {
                     // checkRemoteServerHealth never rejects; this is defensive only.
                 })
                 .finally(() => {
-                    this.healthInFlight.delete(server.id);
+                    this.connections.listedProbeDone(server.id);
                 });
         }
     }
 
     private cleanupChangedRuntime(before: RemoteServer, updated: RemoteServer): void {
-        this.listProbeAt.delete(before.id);
-        this.healthProbes.delete(before.id);
-        this.healthCache.delete(before.id);
+        this.connections.forget(before.id);
         if (before.kind === 'devtunnel' && (updated.kind !== 'devtunnel' || updated.tunnelId !== before.tunnelId)) {
             this.disconnectIfUnusedTunnel(before.tunnelId);
         }
@@ -420,9 +362,7 @@ export class RemoteServerRuntimeService {
     }
 
     private cleanupRemovedRuntime(removed: RemoteServer): void {
-        this.listProbeAt.delete(removed.id);
-        this.healthProbes.delete(removed.id);
-        this.healthCache.delete(removed.id);
+        this.connections.forget(removed.id);
         if (removed.kind === 'devtunnel') {
             this.disconnectIfUnusedTunnel(removed.tunnelId);
         }

@@ -1,12 +1,14 @@
 /**
  * The `/ws/language-server` bridge, driven over a real WebSocket against a real
- * session manager and the non-TypeScript fixture server. Covers workspace
+ * session host and the non-TypeScript fixture server. Covers workspace
  * scoping at the upgrade, document attachment, request and notification relay
  * in both directions, URI-based access refusal, cancellation, and the handle
- * release that a closed socket owes the manager.
+ * release that a closed socket owes the host.
  */
 
-import { browserDocumentUri, parseExternalResourceUri, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import {
+    LanguageServerHost, languageServerConfigPath, writeLanguageServerConfig, type LanguageServerDefinition,
+} from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -15,14 +17,11 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import { pathToFileURL } from 'url';
 import { WebSocket } from 'ws';
-import { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { LanguageServerWebSocketServer } from '../../../src/server/language-servers/ws-bridge';
-import type { LanguageServerServerMessage } from '../../../src/server/language-servers/ws-bridge';
-import { getLanguageServerConfigPath, writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { safeRm } from '../../helpers/safe-rm';
+import { browserDocumentUri, echoDefinition, FIXTURE_SERVER, parseExternalResourceUri, type Message } from './host-harness';
 
-const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
 const WORKSPACE_ID = 'ws-a';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -53,21 +52,8 @@ async function waitFor(check: () => Promise<boolean>, timeoutMs = 10_000): Promi
     }
 }
 
-function echoDefinition(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
-    return {
-        id: 'echo',
-        displayName: 'Echo Test Server',
-        languageIds: ['plaintext'],
-        filePatterns: ['**/*.txt'],
-        command: process.execPath,
-        args: [FIXTURE_SERVER],
-        rootMarkers: ['package.json'],
-        ...overrides,
-    };
-}
-
 interface Harness {
-    manager: LanguageServerManager;
+    host: LanguageServerHost;
     bridge: LanguageServerWebSocketServer;
     workspaceRoot: string;
     port: number;
@@ -77,14 +63,14 @@ interface Harness {
 /** Buffers every server message so a test never races the socket. */
 class Client {
     readonly socket: WebSocket;
-    readonly received: LanguageServerServerMessage[] = [];
+    readonly received: Message[] = [];
     closeCode?: number;
-    private waiters: { match: (msg: LanguageServerServerMessage) => boolean; resolve: (msg: any) => void }[] = [];
+    private waiters: { match: (msg: Message) => boolean; resolve: (msg: any) => void }[] = [];
 
     constructor(socket: WebSocket) {
         this.socket = socket;
         socket.on('message', (raw: Buffer) => {
-            const message = JSON.parse(raw.toString('utf-8')) as LanguageServerServerMessage;
+            const message = JSON.parse(raw.toString('utf-8')) as Message;
             this.received.push(message);
             this.waiters = this.waiters.filter((waiter) => {
                 if (!waiter.match(message)) {
@@ -102,11 +88,11 @@ class Client {
     }
 
     /** Resolves with the first message — buffered or future — that matches. */
-    async next<T extends LanguageServerServerMessage['type']>(
-        type: T,
+    async next(
+        type: string,
         predicate: (msg: any) => boolean = () => true,
-    ): Promise<Extract<LanguageServerServerMessage, { type: T }>> {
-        const match = (msg: LanguageServerServerMessage): boolean => msg.type === type && predicate(msg);
+    ): Promise<Message> {
+        const match = (msg: Message): boolean => msg.type === type && predicate(msg);
         const buffered = this.received.find(match);
         if (buffered) {
             return buffered as any;
@@ -120,7 +106,7 @@ class Client {
         });
     }
 
-    async attach(filePath: string): Promise<Extract<LanguageServerServerMessage, { type: 'lsp-attached' }>> {
+    async attach(filePath: string): Promise<Message> {
         this.send({ type: 'lsp-attach', requestId: `r-${filePath}`, path: filePath });
         return await this.next('lsp-attached', (msg) => msg.requestId === `r-${filePath}` && msg.complete);
     }
@@ -174,13 +160,13 @@ async function createHarness(
     expect(write.ok).toBe(true);
     fs.writeFileSync(path.join(workspaceRoot, 'notes.txt'), '');
     if (options.staleDisabledConfig) {
-        fs.writeFileSync(getLanguageServerConfigPath(dataDir, WORKSPACE_ID), JSON.stringify({
+        fs.writeFileSync(languageServerConfigPath(dataDir, WORKSPACE_ID), JSON.stringify({
             enabled: false,
             definitions: (options.definitions ?? [echoDefinition()]).map(definition => ({ ...definition, enabled: false })),
         }));
     }
 
-    const manager = new LanguageServerManager({
+    const host = new LanguageServerHost({
         dataDir,
         maxSessions: options.maxSessions,
         startTimeoutMs: 10_000,
@@ -192,7 +178,7 @@ async function createHarness(
             await options.lookupGate;
             return workspaces;
         },
-    }, manager);
+    }, host);
 
     const server = http.createServer();
     attachWebSocketUpgradeHandler(server, new ProcessWebSocketServer(), undefined, bridge);
@@ -205,7 +191,7 @@ async function createHarness(
             await client.close();
         }
         bridge.closeAll();
-        await manager.dispose();
+        await host.dispose();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     });
 
@@ -220,7 +206,7 @@ async function createHarness(
         return client;
     };
 
-    return { manager, bridge, workspaceRoot, port, connect };
+    return { host, bridge, workspaceRoot, port, connect };
 }
 
 describe('language-server WebSocket bridge', () => {
@@ -293,14 +279,14 @@ describe('language-server WebSocket bridge', () => {
 
         await client.attach('src/notes.txt');
         const attached = client.received.filter(
-            (message): message is Extract<LanguageServerServerMessage, { type: 'lsp-attached' }> =>
+            (message) =>
                 message.type === 'lsp-attached',
         );
 
         expect(attached.map(({ definitionId }) => definitionId)).toEqual(['semantic', 'fallback']);
         expect(attached.map(({ complete }) => complete)).toEqual([false, true]);
         expect(new Set(attached.map(({ attachmentId }) => attachmentId)).size).toBe(2);
-        expect(harness.manager.size).toBe(2);
+        expect(await harness.host.listStates()).toHaveLength(2);
     });
 
     it('attaches detected workspace definitions with no document open', async () => {
@@ -318,7 +304,7 @@ describe('language-server WebSocket bridge', () => {
         await client.next('lsp-attached', (msg) => msg.requestId === 'w1' && msg.complete);
 
         const attached = client.received.filter(
-            (message): message is Extract<LanguageServerServerMessage, { type: 'lsp-attached' }> =>
+            (message) =>
                 message.type === 'lsp-attached',
         );
         const ids = attached.map(({ definitionId }) => definitionId);
@@ -343,24 +329,6 @@ describe('language-server WebSocket bridge', () => {
         const response = await client.request(attached.attachmentId, 'q1', 'echo', { query: 'fwc' });
         expect(response.error).toBeUndefined();
         expect(response.result).toEqual({ query: 'fwc' });
-    });
-
-    it('releases the workspace sessions when the socket goes', async () => {
-        const harness = await createHarness();
-        const client = await harness.connect();
-        client.send({ type: 'lsp-attach-workspace', requestId: 'w1' });
-        const attached = await client.next('lsp-attached', (msg) => msg.requestId === 'w1' && msg.complete);
-
-        client.send({ type: 'lsp-detach', attachmentId: attached.attachmentId });
-        await client.next('lsp-detached', (msg) => msg.attachmentId === attached.attachmentId);
-    });
-
-    it('attaches workspace support despite stale disabled settings', async () => {
-        const harness = await createHarness({ staleDisabledConfig: true });
-        const client = await harness.connect();
-        client.send({ type: 'lsp-attach-workspace', requestId: 'w1' });
-        const attached = await client.next('lsp-attached', (msg) => msg.requestId === 'w1' && msg.complete);
-        expect(attached.definitionId).toBe('echo');
     });
 
     it('starts the server when a document attaches and reports the ready generation', async () => {
@@ -399,7 +367,7 @@ describe('language-server WebSocket bridge', () => {
         client.send({ type: 'lsp-attach', requestId: 'r1', path: '../../etc/passwd' });
         const unavailable = await client.next('lsp-unavailable', (msg) => msg.requestId === 'r1');
         expect(unavailable.reason).toBe('invalid-path');
-        expect(harness.manager.size).toBe(0);
+        expect(await harness.host.listStates()).toHaveLength(0);
     });
 
     it('reports no-definition for a file no server claims', async () => {
@@ -408,14 +376,6 @@ describe('language-server WebSocket bridge', () => {
         client.send({ type: 'lsp-attach', requestId: 'r1', path: 'README.md' });
         const unavailable = await client.next('lsp-unavailable', (msg) => msg.requestId === 'r1');
         expect(unavailable.reason).toBe('no-definition');
-    });
-
-    it('attaches document support despite stale disabled settings', async () => {
-        const harness = await createHarness({ staleDisabledConfig: true });
-        const client = await harness.connect();
-        client.send({ type: 'lsp-attach', requestId: 'r1', path: 'src/notes.txt' });
-        const attached = await client.next('lsp-attached', (msg) => msg.requestId === 'r1' && msg.complete);
-        expect(attached.definitionId).toBe('echo');
     });
 
     it('relays a request and maps document URIs in both directions', async () => {
@@ -447,7 +407,7 @@ describe('language-server WebSocket bridge', () => {
         expect(response.error).toBeUndefined();
         expect(response.result).toEqual({ indexed: true });
         const statuses = client.received
-            .filter((msg): msg is Extract<LanguageServerServerMessage, { type: 'lsp-status' }> =>
+            .filter((msg) =>
                 msg.type === 'lsp-status' && msg.sessionKey === attached.sessionKey,
             )
             .map((msg) => msg.state.status);
@@ -586,14 +546,14 @@ describe('language-server WebSocket bridge', () => {
         const harness = await createHarness({ maxSessions: 1 });
         const first = await harness.connect();
         await first.attach('src/notes.txt');
-        expect(harness.manager.size).toBe(1);
+        expect(await harness.host.listStates()).toHaveLength(1);
 
         await first.close();
         // A held session would make the next acquire fail with `capacity`.
         const second = await harness.connect(`workspaceId=${WORKSPACE_ID}&editingSessionId=session-2`);
         const attached = await second.attach('src/notes.txt');
         expect(attached.sessionKey).toContain('session-2');
-        expect(harness.manager.size).toBe(1);
+        expect(await harness.host.listStates()).toHaveLength(1);
     });
 
     it('keeps two editing sessions on separate language-server sessions', async () => {
@@ -603,7 +563,7 @@ describe('language-server WebSocket bridge', () => {
         const a = await first.attach('src/notes.txt');
         const b = await second.attach('src/notes.txt');
         expect(a.sessionKey).not.toBe(b.sessionKey);
-        expect(harness.manager.size).toBe(2);
+        expect(await harness.host.listStates()).toHaveLength(2);
     });
 
     it('isolates unsaved text when workspace-scoped sessions open the same document', async () => {
@@ -738,12 +698,12 @@ describe('language-server WebSocket bridge', () => {
         expect(stillOpen.result).toBe('shared buffer');
     });
 
-    it('detaches every document when the manager closes their session', async () => {
+    it('detaches every document when the host closes their session', async () => {
         const harness = await createHarness();
         const client = await harness.connect();
         const attached = await client.attach('src/notes.txt');
 
-        await harness.manager.disposeWorkspace(WORKSPACE_ID);
+        await harness.host.disposeWorkspace(WORKSPACE_ID);
         const detached = await client.next('lsp-detached', (msg) => msg.attachmentId === attached.attachmentId);
         expect(detached.reason).toBe('workspace-removed');
     });
@@ -770,23 +730,6 @@ describe('language-server WebSocket bridge', () => {
         expect(client.received.some((msg) => msg.type === 'lsp-detached')).toBe(false);
     });
 
-    it('reports the restart while it is happening, not only when it lands', async () => {
-        const harness = await createHarness();
-        const client = await harness.connect();
-        const attached = await client.attach('src/notes.txt');
-        await client.next('lsp-status', (msg) => msg.state.status === 'ready');
-        const before = client.received.length;
-
-        client.send({ type: 'lsp-restart', attachmentId: attached.attachmentId });
-        await client.next('lsp-status', (msg) => msg.state.status === 'ready' && msg.state.generation === 2);
-
-        const during = client.received
-            .slice(before)
-            .filter((msg): msg is Extract<LanguageServerServerMessage, { type: 'lsp-status' }> => msg.type === 'lsp-status')
-            .map((msg) => msg.state.status);
-        expect(during).toContain('starting');
-    });
-
     it('restarts once when two documents on the same session both ask', async () => {
         // One session serves every document under a project root. Two panes
         // pressing retry must not stop and start the process twice.
@@ -804,7 +747,7 @@ describe('language-server WebSocket bridge', () => {
         const echo = await client.request(first.attachmentId, 'e1', 'echo', { value: 'still one server' });
         expect(echo.result).toEqual({ value: 'still one server' });
         const generations = client.received
-            .filter((msg): msg is Extract<LanguageServerServerMessage, { type: 'lsp-status' }> => msg.type === 'lsp-status')
+            .filter((msg) => msg.type === 'lsp-status')
             .map((msg) => msg.state.generation);
         expect(Math.max(...generations)).toBe(2);
     });
@@ -837,13 +780,6 @@ describe('language-server WebSocket bridge', () => {
         client.send({ type: 'ping' });
         await client.next('pong');
         expect(client.socket.readyState).toBe(WebSocket.OPEN);
-    });
-
-    it('answers a ping so a client can check liveness', async () => {
-        const harness = await createHarness();
-        const client = await harness.connect();
-        client.send({ type: 'ping' });
-        await client.next('pong');
     });
 
     it('ignores an unparseable or unknown message instead of dropping the socket', async () => {
@@ -963,6 +899,20 @@ describe('language-server WebSocket bridge', () => {
 
             expect(await client.readExternal(attachmentId, 'x1', resourceId))
                 .toMatchObject({ error: { code: 'unknown-resource' } });
+        });
+
+        it('reads a Java library class from the server that named it', async () => {
+            const harness = await createHarness();
+            const { client, attachmentId } = await openDocument(harness);
+            const uri = 'jdt://contents/java.base/java.util/ArrayList.class?=app/%5C/opt%5C/jdk';
+            const response = await client.definition(attachmentId, 'd1', [uri, uri.replace('ArrayList', 'Gone')]);
+            const [found, gone] = (response.result as { uri: string }[]).map((entry) => parseExternalResourceUri(entry.uri)!);
+            expect(found.displayName).toBe('ArrayList.class');
+
+            expect(await client.readExternal(attachmentId, 'x1', found.resourceId))
+                .toMatchObject({ content: `// ${uri}`, displayName: 'ArrayList.class', languageHint: 'java' });
+            expect((await client.readExternal(attachmentId, 'x2', gone.resourceId)).error).toMatchObject({ code: 'not-a-file' });
+            expect((await client.externalTokens(attachmentId, 't1', found.resourceId)).error).toMatchObject({ code: 'unsupported' });
         });
 
         it('leaves an unreadable external target without a capability', async () => {

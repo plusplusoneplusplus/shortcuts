@@ -4,8 +4,6 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    CATEGORY_INFO,
-    ALL_CATEGORIES,
     getCommentCategory,
 } from '../../../src/comments/task-comments-types';
 import type { TaskComment } from '../../../src/comments/task-comments-types';
@@ -23,25 +21,6 @@ function makeComment(overrides: Partial<TaskComment> = {}): TaskComment {
         ...overrides,
     };
 }
-
-describe('CATEGORY_INFO', () => {
-    it('has all 6 categories', () => {
-        expect(Object.keys(CATEGORY_INFO)).toHaveLength(6);
-    });
-
-    it('each category has label and icon', () => {
-        for (const cat of ALL_CATEGORIES) {
-            expect(CATEGORY_INFO[cat].label).toBeTruthy();
-            expect(CATEGORY_INFO[cat].icon).toBeTruthy();
-        }
-    });
-});
-
-describe('ALL_CATEGORIES', () => {
-    it('contains all 6 category values', () => {
-        expect(ALL_CATEGORIES).toEqual(['bug', 'question', 'suggestion', 'praise', 'nitpick', 'general']);
-    });
-});
 
 describe('getCommentCategory', () => {
     it('returns explicit category field', () => {

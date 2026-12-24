@@ -11,18 +11,22 @@
  * Remote servers use their static headers, or a still-valid access token read
  * from the Copilot OAuth cache. The cache is never written or refreshed; a
  * server that answers 401 fails with `auth-required: <server>`.
+ * With `COC_STORE_OWNER_MCP_CLIENT=server`, `coc-server` holds the connections
+ * ({@link FrontMcpScope}), and answers the scripts it runs itself. Which servers
+ * and tools a script may use is still decided here.
  * Host-owned extension operations use fresh SDK sessions for HTTP/SSE,
  * preserving native authentication without changing the ordinary script path.
  */
 
-import { defineTool, type MCPServerConfig, type Tool } from '../../agents';
+import { defineTool, servedByCocServer, type MCPServerConfig, type Tool } from '../../agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { readMcpServerAccessToken } from '@plusplusoneplusplus/coc-native';
+import { llmToolDefinition, readMcpServerAccessToken, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { FrontMcpScope, type McpFrontChannel } from './front-mcp-scope';
 import { withSdkMcpSession, isSdkToolArguments } from './sdk-mcp-client';
 
 export const MCP_LIST_TOOLS_TOOL_NAME = 'mcp_list_tools';
@@ -32,8 +36,8 @@ export const MCP_CONNECT_TIMEOUT_MS = 15_000;
 export interface McpScriptScopeOptions {
     /** The turn's resolved MCP servers (already allow-listed for its workspace). */
     servers: Record<string, MCPServerConfig> | undefined;
-    /** Extra per-tool filter, e.g. the turn's `excludedTools` / provider allowlists. */
-    isToolAllowed?: (server: string, tool: string) => boolean;
+    /** Tools the turn leaves out, by any name of {@link mcpToolFilterNames}. */
+    excludedTools?: string[];
     connectTimeoutMs?: number;
     /** Home directory holding `.copilot/mcp-oauth-config/` (tests). */
     homeDir?: string;
@@ -41,6 +45,8 @@ export interface McpScriptScopeOptions {
     completeResults?: boolean;
     workingDirectory?: string;
     dataDir?: string;
+    /** The coc-server that holds the connections (tests); by default the one this server runs behind, if it owns them. */
+    front?: McpFrontChannel;
 }
 
 export interface McpScriptToolInfo {
@@ -74,6 +80,8 @@ export function createExcludedMcpToolFilter(
 export class McpScriptScope {
     private readonly servers: Record<string, MCPServerConfig>;
     private readonly connections = new Map<string, Promise<McpConnection>>();
+    private readonly front?: FrontMcpScope;
+    private readonly isToolAllowed?: (server: string, tool: string) => boolean;
     private closed = false;
     private readonly sdkRequests = new Map<AbortController, Promise<unknown>>();
 
@@ -81,11 +89,30 @@ export class McpScriptScope {
         this.servers = Object.fromEntries(
             Object.entries(options.servers ?? {}).filter(([, config]) => config.enabled !== false),
         );
+        this.isToolAllowed = createExcludedMcpToolFilter(options.excludedTools);
+        if (options.front || storeOwner('mcp_client') === 'server') {
+            this.front = new FrontMcpScope({
+                servers: this.servers, excludedTools: options.excludedTools, connectTimeoutMs: options.connectTimeoutMs ?? MCP_CONNECT_TIMEOUT_MS,
+                homeDir: options.homeDir, completeResults: options.completeResults,
+            }, options.front);
+        }
     }
 
     /** Server names scripts may use; read from config, nothing is started. */
     serverNames(): string[] {
         return Object.keys(this.servers);
+    }
+
+    /**
+     * How `coc-server` finds the scope to answer a script itself; undefined
+     * when this process has to.
+     */
+    get opensInCocServer(): (() => Promise<string>) | undefined {
+        const front = this.options.completeResults ? undefined : this.front;
+        return front && (async () => {
+            if (this.closed) throw new Error('MCP scope is closed');
+            return front.open();
+        });
     }
 
     async listTools(server: string, signal?: AbortSignal): Promise<McpScriptToolInfo[]> {
@@ -98,6 +125,7 @@ export class McpScriptScope {
                         ? [{ name: tool.mcpToolName, description: tool.description, inputSchema: tool.input_schema }] : []);
             });
         }
+        if (this.front) return (await this.front.listTools(server, signal)).filter(t => this.isAllowed(server, t.name));
         const connection = await this.connect(server, signal);
         return (await this.loadTools(server, connection, signal)).filter(t => this.isAllowed(server, t.name));
     }
@@ -118,6 +146,7 @@ export class McpScriptScope {
                     ? { resultType: 'success', textResultForLlm: result } : result);
             });
         }
+        if (this.front) return this.front.callTool(server, tool, args ?? {}, signal);
         const connection = await this.connect(server, signal);
         const tools = await this.loadTools(server, connection, signal);
         if (!tools.some(t => t.name === tool)) throw new Error(`unknown-tool: ${server}/${tool}`);
@@ -142,6 +171,7 @@ export class McpScriptScope {
         this.closed = true;
         for (const controller of this.sdkRequests.keys()) controller.abort();
         await Promise.allSettled([...this.sdkRequests.values()]);
+        await this.front?.close().catch(() => undefined);
         const pending = [...this.connections.values()];
         this.connections.clear();
         await Promise.all(pending.map(p => p.then(c => c.client.close(), () => undefined).catch(() => undefined)));
@@ -179,7 +209,7 @@ export class McpScriptScope {
     private isAllowed(server: string, tool: string): boolean {
         const allowList = this.servers[server].tools;
         if (allowList && !allowList.includes('*') && !allowList.includes(tool)) return false;
-        return this.options.isToolAllowed?.(server, tool) ?? true;
+        return this.isToolAllowed?.(server, tool) ?? true;
     }
 
     private connect(server: string, signal?: AbortSignal): Promise<McpConnection> {
@@ -198,6 +228,10 @@ export class McpScriptScope {
     private async open(server: string, signal?: AbortSignal): Promise<McpConnection> {
         const client = new Client({ name: 'coc-run-tool-script', version: '1.0.0' });
         const transport = this.createTransport(server);
+        // On Windows a missing command first starts cmd.exe, so this error comes
+        // after the start, and connecting only says that the connection closed.
+        let missing: Error | undefined;
+        client.onerror = error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') missing = error; };
         try {
             await this.request(server, () => client.connect(transport, {
                 signal,
@@ -205,7 +239,7 @@ export class McpScriptScope {
             }));
         } catch (err) {
             await client.close().catch(() => undefined);
-            throw err;
+            throw missing ?? err;
         }
         if (this.closed) {
             await client.close().catch(() => undefined);
@@ -268,32 +302,20 @@ export class McpScriptScope {
 /** The script-facing tools of a scope. Approval and filtering wrap these at the call site. */
 export function createMcpScriptTools(scope: McpScriptScope): Tool<any>[] {
     const listTools = defineTool<{ server?: string }>(MCP_LIST_TOOLS_TOOL_NAME, {
-        description: 'List the tools of one connected MCP server.',
-        parameters: {
-            type: 'object',
-            properties: { server: { type: 'string', description: 'MCP server name.' } },
-            required: ['server'],
-        },
+        ...llmToolDefinition(MCP_LIST_TOOLS_TOOL_NAME),
         handler: async (args, invocation) => {
             const server = args?.server as string;
             return JSON.stringify({ server, tools: await scope.listTools(server, invocation?.signal) });
         },
     });
     const call = defineTool<{ server?: string; tool?: string; args?: Record<string, unknown> }>(MCP_CALL_TOOL_NAME, {
-        description: 'Call one tool on a connected MCP server.',
-        parameters: {
-            type: 'object',
-            properties: {
-                server: { type: 'string', description: 'MCP server name.' },
-                tool: { type: 'string', description: 'Tool name on that server.' },
-                args: { type: 'object', description: 'Tool arguments.' },
-            },
-            required: ['server', 'tool'],
-        },
+        ...llmToolDefinition(MCP_CALL_TOOL_NAME),
         handler: async (args, invocation) =>
             scope.callTool(args?.server as string, args?.tool as string, args?.args, invocation?.signal),
     });
-    return [listTools, call];
+    const open = scope.opensInCocServer;
+    if (!open) return [listTools, call];
+    return [listTools, call].map(tool => servedByCocServer<any>(tool, { context: () => ({}), host: () => ({ 'mcp.scope': open }) }));
 }
 
 interface CallResultLike {

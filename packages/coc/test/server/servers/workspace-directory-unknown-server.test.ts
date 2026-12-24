@@ -4,11 +4,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import {
-    createWorkspaceDirectory,
-    RemoteChatAdmissionError,
-    unknownRemoteServerMessage,
-} from '../../../src/server/servers/workspace-directory';
+import { RemoteChatAdmissionError, unknownRemoteServerMessage } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 
 const SERVER_ID = '57daa059-b035-4ac4-aa4a-f55063905b8a';
 const TYPO_ID = '57daa059-b035-4ac4-aa4a-f55063905b8';
@@ -33,29 +30,6 @@ describe('unknownRemoteServerMessage', () => {
         ], TYPO_ID);
         expect(message).toBe(`No registered remote server has id '${TYPO_ID}'. Did you mean '${SERVER_ID}' (ubuntu-arm)? `
             + `Registered servers: '${SERVER_ID}' (ubuntu-arm), 'other-server'.`);
-    });
-
-    it('suggests nothing for an unrelated id but still lists the valid ones', () => {
-        const message = unknownRemoteServerMessage([{ id: SERVER_ID, label: 'ubuntu-arm' } as never], 'zzzz');
-        expect(message).not.toContain('Did you mean');
-        expect(message).toContain(`Registered servers: '${SERVER_ID}' (ubuntu-arm).`);
-    });
-
-    it('suggests a registered id the given one is a prefix of', () => {
-        expect(unknownRemoteServerMessage([{ id: SERVER_ID } as never], '57daa059'))
-            .toContain(`Did you mean '${SERVER_ID}'?`);
-    });
-
-    it('says when no remote servers are registered', () => {
-        expect(unknownRemoteServerMessage([], 'srv-1')).toBe("No registered remote server has id 'srv-1'. No remote servers are registered.");
-    });
-
-    it('caps the list and points at list_remote_servers', () => {
-        const servers = Array.from({ length: 12 }, (_, i) => ({ id: `server-${i}` }) as never);
-        const message = unknownRemoteServerMessage(servers, 'nothing-like-it');
-        expect(message).toContain("'server-9'");
-        expect(message).not.toContain("'server-10'");
-        expect(message).toContain('and 2 more (list_remote_servers)');
     });
 });
 

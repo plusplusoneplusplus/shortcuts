@@ -27,14 +27,14 @@ export function resetNativeAddonCache(): void {
 }
 
 export {
-    acquireClaudeCredential, AuthError, ClaudeCredentialError, DEFAULT_MICROSOFT_CLIENT_ID,
-    exchangeMicrosoftRefreshToken, loadNativeAuth, loadNativeClaudeAuth, loadNativeGitHubAuth,
+    acquireClaudeCredential, AppSecretStore, AuthError, ClaudeCredentialError, DEFAULT_MICROSOFT_CLIENT_ID,
+    exchangeMicrosoftRefreshToken, GitHubDeviceSignIn, GitHubTokenError, GitHubTokenStore, loadNativeAuth, loadNativeClaudeAuth, loadNativeGitHubAuth,
     loadNativeMicrosoftOAuthRefresh, MicrosoftOAuthRefreshError, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
     readGitHubCredential,
 } from '../sdks/auth-sdk/node/src/index';
 export type {
-    AuthErrorCode, ClaudeCredentialOptions, ClaudeCredentialSnapshot, GitHubAccount, GitHubCredentialOptions,
-    GitHubCredentialSnapshot, MicrosoftAccount, MicrosoftOAuthOptions, MicrosoftOAuthRefreshOptions,
+    AppSecretStoreOptions, AuthErrorCode, ClaudeCredentialOptions, ClaudeCredentialSnapshot, GitHubAccount, GitHubCredentialOptions,
+    GitHubCredentialSnapshot, GitHubDeviceCode, GitHubDeviceSignInOptions, GitHubGrant, MicrosoftAccount, MicrosoftOAuthOptions, MicrosoftOAuthRefreshOptions,
     MicrosoftOAuthRefreshRejection, MicrosoftOAuthRefreshResponse, MicrosoftSignInInstructions,
     MicrosoftSignInResult, MicrosoftToken, MicrosoftTokenProviderOptions, MicrosoftTokenSource,
     OAuthRefreshRejection,
@@ -52,14 +52,14 @@ export type {
 } from '../sdks/auth-sdk/node/src/index';
 
 export {
-    loadNativeMessaging, loadNativeStore, loadNativeTeams, MessageStore, MessagingError, NativeTeamsError, TeamsIc3Session,
-    WhatsAppConnector,
+    loadNativeMessaging, loadNativeStore, loadNativeTeams, MessageStore, MessagingError, MessagingSession, MockTeamsServer, NativeTeamsError,
+    startMockSlackServer, startMockTelegramServer, TeamsIc3Session, TelegramSignIn, WhatsAppConnector,
 } from '../sdks/messaging-sdk/node/src/index';
 export type {
     ConnectorStatus, ImageDownloadOptions, MessagingConnector, MessagingConnectorOptions, MessagingDelivery,
-    MessagingErrorCode, MessagingInboundImage, MessagingInboundMessage, MessagingMention, MessagingOutboundMedia,
+    MessagingErrorCode, MessagingInboundImage, MockTeamsMessage, MockTeamsRequest, MessagingInboundMessage, MessagingMention, MessagingOutboundMedia,
     MessagingPairingChallenge, MessagingRequestOptions, MessagingSendOptions, MessagingTarget,
-    MessagingWhatsAppMetadata, NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3Chat,
+    MessagingSessionEvent, MessagingWhatsAppMetadata, MockSlackServer, MockTelegramServer, SessionNotifyPolicy, TelegramSignInStep, NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3Chat,
     TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message,
     TeamsIc3Notification, TeamsIc3NotifyPolicy, TeamsIc3Page, TeamsIc3Request, TeamsIc3Result,
     TeamsIc3SessionOptions, TeamsIc3WatchOptions, WhatsAppConnectorOptions,

@@ -3,6 +3,7 @@ import type { ExplorerBlobResponse, ExplorerContentReplaceFile, ExplorerContentR
 import { getSpaCocClient } from '../../../api/cocClient';
 import { repoFiles, serverFiles } from './repoFiles';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
+import { tr } from '../../../../i18n';
 
 /** Drops `.git` folders at any depth of a tree listing. */
 export function withoutGitFolders(entries: ExplorerTreeEntry[]): ExplorerTreeEntry[] {
@@ -15,7 +16,7 @@ export const explorerApi = {
     deleteEntry(workspaceId: string, path: string, routingRef?: string | null): Promise<{ success: true }> {
         const ref = routingRef === undefined ? workspaceId : routingRef;
         if (resolveCloneRoute(ref).kind === 'unresolved-remote') {
-            return Promise.reject(new Error('The owning server is unavailable. Deletion was not sent.'));
+            return Promise.reject(new Error(tr('repoDetail.theOwningServerIsUnavailableDeletion')));
         }
         return repoFiles(getCocClientForWorkspace(ref)).deleteEntry(workspaceId, path);
     },
@@ -82,16 +83,20 @@ export const explorerApi = {
         path: string,
         content: string,
         routingRef?: string | null,
-    ): Promise<{ success: boolean }> {
+        baseRevision?: string,
+    ): Promise<{ success: boolean; revision?: string }> {
+        if (baseRevision === undefined) {
+            return Promise.reject(new Error(tr('shared.fileRevisionUnavailable')));
+        }
         return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
-            .writeBlob(workspaceId, path, content);
+            .writeBlob(workspaceId, path, content, baseRevision);
     },
 
     reveal(workspaceId: string, path: string, routingRef?: string | null): Promise<void> {
         const ref = routingRef === undefined ? workspaceId : routingRef;
         // Never let a remote clone's path fall through to the local server.
         if (resolveCloneRoute(ref).kind === 'unresolved-remote') {
-            return Promise.reject(new Error('The owning server is unavailable. The file was not revealed.'));
+            return Promise.reject(new Error(tr('repoDetail.theOwningServerIsUnavailableThe')));
         }
         return repoFiles(getCocClientForWorkspace(ref)).reveal(workspaceId, path);
     },

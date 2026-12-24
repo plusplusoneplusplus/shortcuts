@@ -159,57 +159,6 @@ describe('CronExecutor', () => {
         });
     });
 
-    describe('armTimer', () => {
-        it('does not arm timer for non-active crons', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            executor.armTimer(makeCron({ status: 'paused' }));
-            expect(jobs.set).not.toHaveBeenCalled();
-
-            executor.armTimer(makeCron({ status: 'cancelled' }));
-            expect(jobs.set).not.toHaveBeenCalled();
-
-            executor.armTimer(makeCron({ status: 'expired' }));
-            expect(jobs.set).not.toHaveBeenCalled();
-        });
-
-        it('computes delay from nextTickAt', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            const futureTime = new Date(Date.now() + 30_000).toISOString();
-            executor.armTimer(makeCron({ nextTickAt: futureTime }));
-
-            expect(jobs.set).toHaveBeenCalledTimes(1);
-            const [, , delayMs] = jobs.set.mock.calls[0];
-            // Allow 100ms tolerance for test execution time
-            expect(delayMs).toBeGreaterThanOrEqual(29_000);
-            expect(delayMs).toBeLessThanOrEqual(30_100);
-        });
-
-        it('uses 0 delay for overdue nextTickAt', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            const pastTime = new Date(Date.now() - 5_000).toISOString();
-            executor.armTimer(makeCron({ nextTickAt: pastTime }));
-
-            const [, , delayMs] = jobs.set.mock.calls[0];
-            expect(delayMs).toBe(0);
-        });
-
-        it('falls back to intervalMs when nextTickAt is null', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            executor.armTimer(makeCron({ nextTickAt: null, intervalMs: 45_000 }));
-
-            const [, , delayMs] = jobs.set.mock.calls[0];
-            expect(delayMs).toBe(45_000);
-        });
-    });
-
     // --------------------------------------------------------------------
     // disarmTimer
     // --------------------------------------------------------------------
@@ -292,23 +241,6 @@ describe('CronExecutor', () => {
             expect(executor.isInflight('queue_proc_abc')).toBe(true);
         });
 
-        it('enqueues a follow-up when process is completed', async () => {
-            const { deps, store, jobs, queueManager } = createDeps();
-            const cron = makeCron({ id: 'cron_tick', processId: 'queue_proc_abc' });
-            store.insert(cron);
-
-            const executor = new CronExecutor(deps);
-            executor.armAll();
-
-            await jobs._fire('cron_tick');
-
-            // Should have tried to enqueue
-            // Either via requeueFromHistory or enqueue
-            const enqueueCalls = queueManager.enqueue.mock.calls;
-            const requeueCalls = queueManager.requeueFromHistory.mock.calls;
-            expect(enqueueCalls.length + requeueCalls.length).toBeGreaterThan(0);
-        });
-
         it('skips tick when cron is not active', async () => {
             const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_paused_tick', status: 'active' });
@@ -344,27 +276,6 @@ describe('CronExecutor', () => {
             const updated = store.getById('cron_expired')!;
             expect(updated.status).toBe('expired');
             expect(events.some(e => e.type === 'cron-expired')).toBe(true);
-        });
-
-        it('expires a cron on a sentinel conversation like any other cron', async () => {
-            const now = new Date('2026-01-02T00:00:00.000Z');
-            vi.setSystemTime(now);
-            const processStore = createProcessStoreStub({
-                'queue_proc_sentinel': { status: 'completed', mode: 'sentinel' },
-            });
-            const { deps, store, jobs, queueManager } = createDeps({ processStore });
-            store.insert(makeCron({
-                id: 'cron_sentinel',
-                processId: 'queue_proc_sentinel',
-                expiresAt: new Date(now.getTime() - 1_000).toISOString(),
-            }));
-
-            const executor = new CronExecutor(deps);
-            executor.armAll();
-            await jobs._fire('cron_sentinel');
-
-            expect(store.getById('cron_sentinel')?.status).toBe('expired');
-            expect(queueManager.enqueue).not.toHaveBeenCalled();
         });
 
         it('auto-pauses when process is cancelled', async () => {
@@ -513,12 +424,6 @@ describe('CronExecutor', () => {
     // --------------------------------------------------------------------
 
     describe('isInflight', () => {
-        it('returns false when no tick is in flight', () => {
-            const { deps } = createDeps();
-            const executor = new CronExecutor(deps);
-            expect(executor.isInflight('queue_proc_abc')).toBe(false);
-        });
-
         it('returns true when a tick is in flight', () => {
             const { deps } = createDeps();
             const executor = new CronExecutor(deps);

@@ -7,19 +7,25 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// MessagingService reads and writes the signed-in user's Microsoft Teams
-// chats (one-on-one, group and meeting chats) through the server. Message
-// text and HTML are untrusted provider content: render HTML only through a
-// sanitizer.
+// MessagingService reads and writes the signed-in user's Microsoft Teams,
+// Slack and Telegram chats (one-on-one, group and meeting chats) and channels
+// through the server. A read that lists things names its network in
+// `provider`, where unset means Teams; ids name theirs, and those of Slack
+// and Telegram start with "slack/" and "telegram/".
+// Message text and HTML are untrusted provider content: render HTML only
+// through a sanitizer.
 service MessagingService {
-  // GetMessagingStatus says whether Teams is set up and signed in, and the
-  // current notification settings.
+  // GetMessagingStatus says whether a network is set up and signed in, and
+  // the current notification settings.
   rpc GetMessagingStatus(GetMessagingStatusRequest) returns (GetMessagingStatusResponse);
   // ListConversations lists chats, newest activity first, one page at a time.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
   // ListChatMessages reads one chat's messages, newest first, one page at a time.
   rpc ListChatMessages(ListChatMessagesRequest) returns (ListChatMessagesResponse);
   rpc SendChatMessage(SendChatMessageRequest) returns (SendChatMessageResponse);
+  // GetChatImage returns one inline image of a chat message, by the
+  // attachment id the message lists.
+  rpc GetChatImage(GetChatImageRequest) returns (GetChatImageResponse);
   // EditChatMessage replaces the text of one of the user's own messages.
   rpc EditChatMessage(EditChatMessageRequest) returns (EditChatMessageResponse);
   // DeleteChatMessage deletes one of the user's own messages.
@@ -37,7 +43,13 @@ service MessagingService {
   // the server has synced, not Teams itself.
   rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
   // The server's Teams and WhatsApp messaging connections (the bots that
-  // relay chats to CoC), as the Settings page shows and edits them. Status,
+  // relay chats to CoC) and its Slack and Telegram accounts, as the Settings
+  // page shows and edits them. Slack takes {"token", "appToken"} to connect.
+  // Telegram takes {"apiId", "apiHash", "phone"}, then {"code"} and, for an
+  // account that has one, {"password"}: `question` in the status says what it
+  // waits for, and {"cancel": true} gives the sign-in up. {"enabled": false}
+  // disconnects either, which ends the sign-in and deletes the saved
+  // messages; no answer ever holds a secret. Status,
   // config fields and history entries are JSON objects (Struct) in the
   // shapes the Settings page reads. A provider that is not set up, or
   // connection history while it is off, is NotFound; a provider that is
@@ -58,11 +70,13 @@ service MessagingService {
   rpc ListChannelBindingChats(ListChannelBindingChatsRequest) returns (ListChannelBindingChatsResponse);
   rpc UpdateChannelBinding(UpdateChannelBindingRequest) returns (UpdateChannelBindingResponse);
 
-  // Teams channels. These use the Teams messaging sign-in in Admin >
+  // Channels. Those of Teams use the Teams messaging sign-in in Admin >
   // Messaging (tenant ID, then Sign in), not the chats sign-in, and have no
-  // live events: re-read to refresh.
+  // live events: re-read to refresh. Those of Slack have live events, and the
+  // chat methods take the conversation_id their messages carry.
   //
-  // ListTeams lists the user's teams with their channels.
+  // ListTeams lists the user's teams (a Slack workspace is one) with their
+  // channels.
   rpc ListTeams(ListTeamsRequest) returns (ListTeamsResponse);
   // ListChannelPosts reads a channel's posts, newest first, one page at a
   // time, each with its latest replies.
@@ -77,15 +91,20 @@ enum MessagingProvider {
   MESSAGING_PROVIDER_UNSPECIFIED = 0;
   MESSAGING_PROVIDER_TEAMS = 1;
   MESSAGING_PROVIDER_WHATSAPP = 2;
+  MESSAGING_PROVIDER_SLACK = 3;
+  // A personal Telegram account.
+  MESSAGING_PROVIDER_TELEGRAM = 4;
 }
 
 enum MessagingState {
   MESSAGING_STATE_UNSPECIFIED = 0;
-  // Teams is not set up on this server (no region chosen).
+  // Not set up on this server (Teams: no region chosen).
   MESSAGING_STATE_NOT_CONFIGURED = 1;
   // Set up, but no usable sign-in.
   MESSAGING_STATE_SIGNED_OUT = 2;
   MESSAGING_STATE_READY = 3;
+  // Signed in before, and not reached yet: READY or SIGNED_OUT follows.
+  MESSAGING_STATE_CONNECTING = 4;
 }
 
 enum ConversationKind {
@@ -114,9 +133,11 @@ message NotifyPolicy {
 
 message MessagingAccount {
   MessagingProvider provider = 1;
-  // The Teams user id.
+  // The network's user id.
   string user_id = 2;
   string display_name = 3;
+  // The Slack workspace. Untrusted provider text.
+  string workspace_name = 4;
 }
 
 message Conversation {
@@ -155,6 +176,44 @@ message ChatMessage {
   bool truncated = 12;
   // User ids the message mentions.
   repeated string mention_user_ids = 13;
+  // The message this one quotes in reply (chats).
+  string reply_to_id = 14;
+  // Shared files and inline images.
+  repeated ChatAttachment attachments = 15;
+}
+
+// A file or image in a message. Names and links are untrusted provider text.
+message ChatAttachment {
+  // Set for inline images: pass it to GetChatImage.
+  string id = 1;
+  // "image" or "file" (also "video", "audio", "sticker", "link").
+  string kind = 2;
+  string name = 3;
+  // HTTPS link that opens it in Teams, OneDrive or SharePoint.
+  string link = 4;
+}
+
+// A person to link in a sent message: the first "@display_name" in the
+// text, or in front of the text when it does not name them.
+message ChatMention {
+  string user_id = 1;
+  string display_name = 2;
+}
+
+// The message a chat reply quotes.
+message ChatQuote {
+  string message_id = 1;
+  string sender_id = 2;
+  string sender_name = 3;
+  // Plain text, shortened to a preview.
+  string preview = 4;
+}
+
+// An image to show inline: PNG, JPEG, GIF or WebP, at most 10 MB.
+message ChatImage {
+  bytes data = 1;
+  string filename = 2;
+  string mime_type = 3;
 }
 
 message MessagingNotification {
@@ -191,6 +250,8 @@ message WatchMessagesResponse {
     ConversationRead cleared = 9;
     // Teams sign-in or setup changed; call GetMessagingStatus.
     StatusChanged status_changed = 10;
+    // The same for another network.
+    NetworkStatusChanged network_status_changed = 11;
   }
   // Unread messages across all chats, for a badge.
   uint32 total_unread = 20;
@@ -224,20 +285,30 @@ message StatusChanged {
   MessagingState state = 1;
 }
 
-message GetMessagingStatusRequest {}
+message NetworkStatusChanged {
+  MessagingProvider provider = 1;
+  MessagingState state = 2;
+}
+
+message GetMessagingStatusRequest {
+  // Unset means Teams.
+  MessagingProvider provider = 1;
+}
 
 message GetMessagingStatusResponse {
   MessagingState state = 1;
-  // Set when state is READY.
+  // Set when state is READY, and for Slack and Telegram whenever one is set up.
   MessagingAccount account = 2;
   NotifyPolicy notify_policy = 3;
-  // Why the last sign-in failed, when state is SIGNED_OUT. Safe to show.
+  // Why there is no usable sign-in or connection. Safe to show.
   string error = 4;
 }
 
 message ListConversationsRequest {
   // From the previous page's next_page_token; empty for the first page.
   string page_token = 1;
+  // Unset means Teams.
+  MessagingProvider provider = 2;
 }
 
 message ListConversationsResponse {
@@ -261,15 +332,33 @@ message ListChatMessagesResponse {
 
 message SendChatMessageRequest {
   string conversation_id = 1;
-  // Reply in this thread.
+  // Reply in this thread. In a Slack chat this is the only way to reply;
+  // Telegram has no threads and takes a quote.
   string thread_root_id = 2;
+  // May be empty when the message has images.
   string text = 3;
   // Send text as HTML instead of plain text.
   bool html = 4;
+  repeated ChatMention mentions = 5;
+  // Quote this message (chats; not with thread_root_id).
+  ChatQuote quote = 6;
+  // Up to 10.
+  repeated ChatImage images = 7;
 }
 
 message SendChatMessageResponse {
   string message_id = 1;
+}
+
+message GetChatImageRequest {
+  string conversation_id = 1;
+  string attachment_id = 2;
+}
+
+message GetChatImageResponse {
+  bytes data = 1;
+  // Sniffed from the bytes; empty when not a known image type.
+  string mime_type = 2;
 }
 
 message EditChatMessageRequest {
@@ -277,6 +366,7 @@ message EditChatMessageRequest {
   string message_id = 2;
   string text = 3;
   bool html = 4;
+  repeated ChatMention mentions = 5;
 }
 
 message EditChatMessageResponse {}
@@ -291,7 +381,8 @@ message DeleteChatMessageResponse {}
 message SetReactionRequest {
   string conversation_id = 1;
   string message_id = 2;
-  // Teams reaction key, for example "like", "heart", "laugh".
+  // Teams reaction key, for example "like", "heart", "laugh". Slack takes
+  // "like", an emoji or its name for one, Telegram "like" or an emoji.
   string reaction = 3;
 }
 
@@ -329,6 +420,9 @@ message SearchMessagesRequest {
   string conversation_id = 2;
   // At most this many hits (1-200; 0 means 50).
   int32 limit = 3;
+  // Which network's chats to search when conversation_id is empty. Unset
+  // means Teams.
+  MessagingProvider provider = 4;
 }
 
 message MessageSearchHit {
@@ -466,6 +560,8 @@ message UpdateChannelBindingResponse {
 message ListTeamsRequest {
   // Skip the server's short-lived cache of teams and channels.
   bool refresh = 1;
+  // Unset means Teams.
+  MessagingProvider provider = 2;
 }
 
 message ListTeamsResponse {
@@ -492,14 +588,17 @@ message Channel {
   string name = 3;
   string description = 4;
   bool archived = 5;
-  // True for private and shared channels.
+  // True for private and shared channels of Teams.
   bool restricted = 6;
+  // Someone wrote after the user's read position (Slack).
+  bool unread = 7;
 }
 
 message ChannelPost {
   // The post itself; its conversation_id names the channel.
   ChatMessage message = 1;
-  // The newest few replies, oldest first. Read the rest with ListPostReplies.
+  // The newest few replies, oldest first; none for Slack. Read the rest with
+  // ListPostReplies.
   repeated ChatMessage latest_replies = 2;
   int32 reply_count = 3;
 }

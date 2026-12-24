@@ -5,8 +5,8 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
-import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
-import { formatTeamsOutbound } from '../../../src/server/messaging/teams-outbound-format';
+import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplusplus/coc-native';
+import { formatTeamsOutbound } from '@plusplusoneplusplus/coc-native';
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
 import { getRepoDataPath } from '../../../src/server/paths';
@@ -1284,7 +1284,7 @@ describe('TeamsAnswerRelay new topics', () => {
             } as QueuedTask);
             queue.emit('taskCompleted', tasks.get('fixed-follow'));
             await fixed.reconcile();
-            expect(send).toHaveBeenCalledWith(expect.stringContaining('original answer'), 'thread-root');
+            await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.stringContaining('original answer'), 'thread-root'));
             expect((await fixed.resolveThread(input))?.process?.id).toBe('new');
         } finally {
             fixed.dispose();

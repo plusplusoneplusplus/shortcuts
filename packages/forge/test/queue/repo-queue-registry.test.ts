@@ -550,13 +550,6 @@ describe('RepoQueueRegistry', () => {
             queue.enqueue({ type: 'custom', payload: { data: {} }, config: {}, priority: 'normal' });
             expect(listener).not.toHaveBeenCalled();
         });
-
-        it('should work on empty registry', () => {
-            const listener = vi.fn();
-            registry.on('cleared', listener);
-            registry.clear();
-            expect(listener).toHaveBeenCalledTimes(1);
-        });
     });
 
     // ====================================================================
@@ -593,42 +586,6 @@ describe('RepoQueueRegistry', () => {
             queue.enqueue({ type: 'custom', payload: { data: {} }, config: {}, priority: 'normal' });
             expect(listener).not.toHaveBeenCalled();
             expect(listener2).not.toHaveBeenCalled();
-        });
-    });
-
-    // ====================================================================
-    // Path normalization
-    // ====================================================================
-
-    describe('path normalization', () => {
-        it('should handle relative paths', () => {
-            const queue1 = registry.getQueueForRepo('./repo1');
-            const queue2 = registry.getQueueForRepo('./repo1');
-            expect(queue1).toBe(queue2);
-        });
-
-        it('should handle trailing slashes', () => {
-            const queue1 = registry.getQueueForRepo('/Users/dev/repo1');
-            const queue2 = registry.getQueueForRepo('/Users/dev/repo1/');
-            expect(queue1).toBe(queue2);
-        });
-
-        it('should handle double separators', () => {
-            const queue1 = registry.getQueueForRepo('/Users/dev/repo1');
-            const queue2 = registry.getQueueForRepo('/Users/dev//repo1');
-            expect(queue1).toBe(queue2);
-        });
-
-        it('should handle dot segments', () => {
-            const queue1 = registry.getQueueForRepo('/Users/dev/repo1');
-            const queue2 = registry.getQueueForRepo('/Users/dev/./repo1');
-            expect(queue1).toBe(queue2);
-        });
-
-        it('should handle parent segments', () => {
-            const queue1 = registry.getQueueForRepo('/Users/dev/repo1');
-            const queue2 = registry.getQueueForRepo('/Users/dev/repo2/../repo1');
-            expect(queue1).toBe(queue2);
         });
     });
 

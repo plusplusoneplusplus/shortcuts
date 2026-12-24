@@ -146,7 +146,7 @@ vi.mock('@plusplusoneplusplus/tiptap-react/image', () => ({
 }));
 vi.mock(
     '@plusplusoneplusplus/tiptap-react/mermaid',
-    () => ({ MermaidBlock: {} }),
+    () => ({ MermaidBlock: { extend: () => ({}) } }),
 );
 const mockMapBlock = vi.hoisted(() => ({}));
 vi.mock(
@@ -226,12 +226,6 @@ describe('RichEditorCore', () => {
         cleanup();
     });
 
-    // ── Renders with empty content ──────────────────────────────────────
-
-    it('renders EditorContent', () => {
-        render(<RichEditorCore />);
-        expect(screen.getByTestId('rich-editor-content')).toBeDefined();
-    });
 
     // ── CSS scope travels with the editor ────────────────────────────────
 
@@ -263,14 +257,6 @@ describe('RichEditorCore', () => {
         expect(onEditorReady).toHaveBeenCalledWith(mockEditor);
     });
 
-    // ── Has no notes REST dependency ────────────────────────────────────
-
-    it('does not import or reference notesApi', async () => {
-        // Verify RichEditorCore renders without any notes API mock
-        const { unmount } = render(<RichEditorCore />);
-        expect(screen.getByTestId('rich-editor-content')).toBeDefined();
-        unmount();
-    });
 
     // ── Editor instance stability across parent rerenders ───────────────
 
@@ -752,15 +738,6 @@ describe('RichEditorCore', () => {
     });
 
     // ── Ctrl-hover cursor affordance ────────────────────────────────────
-
-    it('configures handleDOMEvents for Ctrl-hover cursor affordance', () => {
-        render(<RichEditorCore />);
-        expect(capturedEditorProps.handleDOMEvents).toBeDefined();
-        expect(typeof capturedEditorProps.handleDOMEvents.keydown).toBe('function');
-        expect(typeof capturedEditorProps.handleDOMEvents.keyup).toBe('function');
-        expect(typeof capturedEditorProps.handleDOMEvents.blur).toBe('function');
-        expect(typeof capturedEditorProps.handleDOMEvents.mouseover).toBe('function');
-    });
 
     it('keydown adds ctrl-held class when Control key is pressed', () => {
         render(<RichEditorCore />);

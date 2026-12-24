@@ -10,6 +10,7 @@
 import { decodePath, encodePath } from '../../../layout/routePath';
 import { parseCanvasLink } from '../../../shared/canvasLink';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
+import { tr } from '../../../../i18n';
 
 export type CocAddress =
     | { kind: 'settings' }
@@ -72,10 +73,10 @@ export function artifactPageResourceId(chatId: string | null, artifactId: string
     return `coc-artifact:${encodeURIComponent(chatId ?? '')}:${artifactId}`;
 }
 
-export const COC_ADDRESS_UNSUPPORTED = 'Not supported yet';
-export const COC_ADDRESS_INVALID = 'Not a valid coc:// address';
-export const CANVAS_ADDRESS_INVALID = 'Not a valid canvas:// address';
-export const ARTIFACT_ADDRESS_INVALID = 'Not a valid artifact:// address';
+export const COC_ADDRESS_UNSUPPORTED = tr('repoDetail.notSupportedYet');
+export const COC_ADDRESS_INVALID = tr('repoDetail.notAValidCocAddress');
+export const CANVAS_ADDRESS_INVALID = tr('repoDetail.notAValidCanvasAddress');
+export const ARTIFACT_ADDRESS_INVALID = tr('repoDetail.notAValidArtifactAddress');
 
 const COC_SCHEME = /^coc:\/\//i;
 const CANVAS_SCHEME = /^canvas:\/\//i;
@@ -123,9 +124,8 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
     }
     if (host === 'notes') {
         if (parts.length === 1) return { kind: 'notes' };
-        let notePath: string;
-        try { notePath = decodePath(parts.slice(1)); } catch { return { error: COC_ADDRESS_INVALID }; }
-        if (!isNoteDeepPath(notePath)) return { error: COC_ADDRESS_INVALID };
+        const notePath = decodePath(parts.slice(1));
+        if (notePath === null || !isNoteDeepPath(notePath)) return { error: COC_ADDRESS_INVALID };
         return { kind: 'notes', notePath };
     }
     if (host === 'git') {
@@ -200,14 +200,14 @@ export function artifactIdOfAddress(url: string | undefined): string | null {
 
 /** The tab label of a `coc://` page. A canvas or artifact page uses this until its title loads. */
 export function cocAddressLabel(address: CocAddress): string {
-    if (address.kind === 'settings') return 'Settings';
-    if (address.kind === 'terminal') return 'Terminal';
-    if (address.kind === 'canvas') return 'Canvas';
-    if (address.kind === 'artifact') return 'Artifact';
-    if (address.kind === 'notes') return 'Notes';
-    if (address.kind === 'git') return 'Git';
+    if (address.kind === 'settings') return tr('common.settings');
+    if (address.kind === 'terminal') return tr('repoDetail.terminal');
+    if (address.kind === 'canvas') return tr('repoDetail.canvas');
+    if (address.kind === 'artifact') return tr('repoDetail.artifact');
+    if (address.kind === 'notes') return tr('repoDetail.notes');
+    if (address.kind === 'git') return tr('repoDetail.git');
     if (address.kind === 'ralph') return 'Ralph';
-    return 'Automation';
+    return tr('repoDetail.automation');
 }
 
 /**

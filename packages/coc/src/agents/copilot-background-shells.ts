@@ -13,12 +13,14 @@
  * an empty list, never a failed turn.
  */
 
-import { captureProcessTree, terminateProcessTree, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
+import { captureProcessTree, copilotRunningShells, terminateProcessTree, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundTasksInfo } from './streaming-session';
 import { getAIServiceLogger } from './logger';
 
 /** The slice of a Copilot session this needs. */
 export interface CopilotTasksSession {
+    /** Its shells' process ids are a WSL distribution's, and mean nothing on this computer. */
+    readonly inWsl?: boolean;
     rpc?: { tasks?: { list?: () => Promise<{ tasks?: unknown[] }> } };
 }
 
@@ -28,24 +30,15 @@ const DEFAULT_TIMEOUT_MS = 2000;
 
 /** Running shell tasks with a PID, or [] when the session cannot say. */
 export async function listRunningCopilotShells(session: CopilotTasksSession, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ShellEntry[]> {
-    const list = session.rpc?.tasks?.list;
-    if (typeof list !== 'function') return [];
+    const tasks = session.rpc?.tasks;
+    if (typeof tasks?.list !== 'function') return [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         const result = await Promise.race([
-            list.call(session.rpc!.tasks),
+            tasks.list(),
             new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), timeoutMs); }),
         ]);
-        const shells: ShellEntry[] = [];
-        for (const task of result?.tasks ?? []) {
-            const t = task as { type?: unknown; status?: unknown; id?: unknown; pid?: unknown; description?: unknown; command?: unknown };
-            if (t.type !== 'shell' || t.status !== 'running' || typeof t.id !== 'string') continue;
-            if (typeof t.pid !== 'number' || !Number.isInteger(t.pid) || t.pid <= 0) continue;
-            const description = (typeof t.description === 'string' && t.description.trim())
-                || (typeof t.command === 'string' && t.command.trim()) || undefined;
-            shells.push({ id: t.id, type: 'shell', pid: t.pid, ...(description ? { description } : {}) });
-        }
-        return shells;
+        return copilotRunningShells(result?.tasks);
     } catch {
         return [];
     } finally {
@@ -65,6 +58,8 @@ export const COPILOT_SHELL_EXIT_GRACE_MS = 1000;
  * Never throws.
  */
 export async function captureCopilotShellTrees(session: CopilotTasksSession, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ProcessTreeSnapshot[]> {
+    // They end with their CLI ({@link WslAgent.stop}).
+    if (session.inWsl) return [];
     const shells = await listRunningCopilotShells(session, timeoutMs);
     const pids = shells.flatMap(shell => (shell.pid ? [shell.pid] : []));
     const snapshots = await Promise.all(pids.map(pid => captureProcessTree(pid).catch(() => undefined)));

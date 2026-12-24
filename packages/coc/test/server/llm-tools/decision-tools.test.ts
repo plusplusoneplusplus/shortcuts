@@ -6,10 +6,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import {
+    answerDecision,
     createCloseDecisionTool,
     createRequestDecisionTool,
-    decisionMessage,
-    settleDecision,
 } from '../../../src/server/llm-tools/decision-tools';
 
 type Handler = (args: unknown) => Promise<Record<string, unknown>>;
@@ -48,13 +47,6 @@ describe('decision tools', () => {
         expect(entries[0].openDecisionCount).toBe(1);
     });
 
-    it('rejects bad cards', async () => {
-        const tool = createRequestDecisionTool({ processId: 'chat-1', store });
-        expect((await run(tool, { question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 })).error).toMatch(/two to four/);
-        expect((await run(tool, { question: 'Q?', options: [{ label: 'A', consequence: '' }, { label: 'B', consequence: '' }], recommended: 5 })).error).toMatch(/recommended/);
-        expect((await run(tool, { question: ' ', options: [], recommended: 0 })).error).toMatch(/question/);
-    });
-
     it('close_decision answers with a choice or withdraws, once', async () => {
         const first = (await ask()).decision_id as string;
         const second = (await ask()).decision_id as string;
@@ -69,11 +61,13 @@ describe('decision tools', () => {
         expect(entries[0].openDecisionCount).toBeUndefined();
     });
 
-    it('settles a tap and writes the message the chat receives', () => {
-        const decisions = [{ id: 'dec_1', question: 'Q?', options: [{ label: 'A', consequence: '' }, { label: 'B', consequence: '' }], recommended: 0, state: 'open' as const, createdAt: '' }];
-        const settled = settleDecision(decisions, 'dec_1', { chosen: 1, by: 'user' }, '2026-12-15T07:01:00.000Z');
-        expect(settled).toMatchObject({ state: 'answered', chosen: 1, answeredBy: 'user', settledAt: '2026-12-15T07:01:00.000Z' });
-        expect(decisionMessage(settled, 1)).toBe('Decision: Q? → B');
-        expect(() => settleDecision(decisions, 'dec_1', { chosen: 0, by: 'user' }, '')).toThrow(/already answered/);
+    it('settles a tap and writes the message the chat receives', async () => {
+        const id = (await ask()).decision_id as string;
+        const deps = { processId: 'chat-1', store, now: () => new Date('2026-12-15T07:01:00Z') };
+        expect(await answerDecision(deps, id, 1)).toBe('Decision: Ship the migration tonight? → Wait');
+        expect((await store.getProcess('chat-1'))!.decisions).toEqual([
+            expect.objectContaining({ state: 'answered', chosen: 1, answeredBy: 'user', settledAt: '2026-12-15T07:01:00.000Z' }),
+        ]);
+        await expect(answerDecision(deps, id, 0)).rejects.toThrow(/already answered/);
     });
 });

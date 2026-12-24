@@ -1,6 +1,7 @@
+import { parseQuestionReply } from '@plusplusoneplusplus/coc-native';
 import { describe, expect, it, vi } from 'vitest';
 import {
-    AskUserQuestionRelayHub, QUESTION_RELAY_TEXT, buildQuestionLayout, parseQuestionReply,
+    AskUserQuestionRelayHub, QUESTION_RELAY_TEXT, buildQuestionLayout,
     type QuestionLayout, type QuestionReplyInbound, type QuestionTransport,
 } from '../../../src/server/messaging/ask-user-relay';
 import { createAskUserTool, type AskUserAnswerInput, type AskUserQuestion, type AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
@@ -14,64 +15,6 @@ const transcription = { type: 'select' as const, options: [
     { value: 'cloud', label: 'Cloud' }, { value: 'local', label: 'Local' }, { value: 'both', label: 'Both' },
 ] };
 const ordinaryQuestions = [select, multi, { type: 'yes-no' as const }, { type: 'confirm' as const }, { type: 'text' as const }];
-
-describe('parseQuestionReply', () => {
-    it('parses select by number or option text, case-insensitively', () => {
-        expect(parseQuestionReply(select, '2')).toEqual({ kind: 'answer', value: 'lite' });
-        expect(parseQuestionReply(select, ' postgres ')).toEqual({ kind: 'answer', value: 'pg' });
-        expect(parseQuestionReply(select, 'LITE')).toEqual({ kind: 'answer', value: 'lite' });
-        expect(parseQuestionReply(select, '3')).toEqual({ kind: 'answer', value: '3' });
-        expect(parseQuestionReply(select, 'mysql')).toEqual({ kind: 'answer', value: 'mysql' });
-    });
-
-    it('parses multi-select from comma or space separated numbers', () => {
-        expect(parseQuestionReply(multi, '1,3')).toEqual({ kind: 'answer', value: ['a', 'c'] });
-        expect(parseQuestionReply(multi, '1 3 1')).toEqual({ kind: 'answer', value: ['a', 'c'] });
-        expect(parseQuestionReply(multi, '2, 3')).toEqual({ kind: 'answer', value: ['b', 'c'] });
-        expect(parseQuestionReply(multi, 'beta')).toEqual({ kind: 'answer', value: ['b'] });
-        expect(parseQuestionReply(multi, 'C')).toEqual({ kind: 'answer', value: ['c'] });
-        expect(parseQuestionReply(multi, '1,4')).toEqual({ kind: 'answer', value: '1,4' });
-    });
-
-    it('parses yes-no and confirm as booleans', () => {
-        for (const type of ['yes-no', 'confirm'] as const) {
-            expect(parseQuestionReply({ type }, 'Y')).toEqual({ kind: 'answer', value: true });
-            expect(parseQuestionReply({ type }, 'yes')).toEqual({ kind: 'answer', value: true });
-            expect(parseQuestionReply({ type }, 'n')).toEqual({ kind: 'answer', value: false });
-            expect(parseQuestionReply({ type }, 'NO')).toEqual({ kind: 'answer', value: false });
-            expect(parseQuestionReply({ type }, 'maybe')).toEqual({ kind: 'answer', value: 'maybe' });
-        }
-    });
-
-    it('accepts any text for text questions and skip for every type', () => {
-        expect(parseQuestionReply({ type: 'text' }, '  use port 8080 ')).toEqual({ kind: 'answer', value: 'use port 8080' });
-        expect(parseQuestionReply({ type: 'text' }, '   ')).toMatchObject({ kind: 'invalid' });
-        for (const q of ordinaryQuestions) {
-            expect(parseQuestionReply(q, ' Skip ')).toEqual({ kind: 'skip' });
-            expect(parseQuestionReply(q, ' \n\t ')).toEqual({ kind: 'invalid', error: 'Please reply with your answer.' });
-            expect(parseQuestionReply(q, 'skip this question')).toEqual({ kind: 'answer', value: 'skip this question' });
-        }
-    });
-
-    it.each(ordinaryQuestions)('preserves natural-language replies for $type', question => {
-        expect(parseQuestionReply(question, `  ${clarification}\n`)).toEqual({ kind: 'answer', value: clarification });
-        expect(parseQuestionReply(question, 'yes, but explain first\nplease')).toEqual({
-            kind: 'answer', value: 'yes, but explain first\nplease',
-        });
-    });
-
-    it('accepts the transcription clarification without selecting an option', () => {
-        expect(parseQuestionReply(transcription, clarification)).toEqual({ kind: 'answer', value: clarification });
-    });
-
-    it.each(['0', '999', '-1', '1,2', '1.5'])('preserves unrecognized numeric select reply %s', reply => {
-        expect(parseQuestionReply(select, reply)).toEqual({ kind: 'answer', value: reply });
-    });
-
-    it.each(['0', '999', '-1', '1,4', '1,explain', '1.5'])('preserves unrecognized numeric multi-select reply %s', reply => {
-        expect(parseQuestionReply(multi, reply)).toEqual({ kind: 'answer', value: reply });
-    });
-});
 
 describe('buildQuestionLayout', () => {
     const payload = (patch: Partial<AskUserSSEPayload>): AskUserSSEPayload => ({
@@ -87,26 +30,6 @@ describe('buildQuestionLayout', () => {
             options: ['1. Postgres — server', '2. SQLite'],
             hint: 'Reply: 1-2, your own answer, or "skip"',
         });
-    });
-
-    it('marks the recommended option, since a text chat cannot highlight it', () => {
-        expect(buildQuestionLayout(payload({ ...select, options: [
-            { value: 'pg', label: 'Postgres', description: 'server' }, { value: 'lite', label: 'SQLite' },
-        ], recommended: 0 }), 0, 1).options).toEqual(['1. Postgres (recommended) — server', '2. SQLite']);
-    });
-
-    it('omits progress for single questions and picks per-type hints', () => {
-        expect(buildQuestionLayout(payload({}), 0, 1)).toEqual({
-            question: 'Which database?', options: [], hint: 'Reply: your answer or "skip"',
-        });
-        expect(buildQuestionLayout(payload(multi), 0, 1).hint).toBe('Reply: 1,2, your own answer, or "skip"');
-        expect(buildQuestionLayout(payload({ type: 'yes-no' }), 0, 1).hint).toBe('Reply: yes / no, your own answer, or "skip"');
-        expect(buildQuestionLayout(payload({ type: 'confirm' }), 0, 1).hint).toBe('Reply: yes / no, your own answer, or "skip"');
-        for (const type of ['select', 'multi-select'] as const) {
-            expect(buildQuestionLayout(payload({ type, options: [select.options[0]] }), 0, 1).hint)
-                .toBe('Reply: 1, your own answer, or "skip"');
-            expect(buildQuestionLayout(payload({ type, options: [] }), 0, 1).hint).toBe('Reply: your answer or "skip"');
-        }
     });
 });
 
@@ -347,12 +270,6 @@ describe('textarea relay contract', () => {
         expect(parseQuestionReply(question, 'SKIP')).toEqual({ kind: 'skip' });
         expect(parseQuestionReply(question, '')).toMatchObject({ kind: 'invalid' });
         expect(parseQuestionReply(question, 'é'.repeat(16385))).toMatchObject({ kind: 'invalid' });
-    });
-    it('treats send as text without a default and omits the accept hint', () => {
-        expect(parseQuestionReply({ type: 'textarea' }, 'send')).toEqual({ kind: 'answer', value: 'send', edited: true });
-        const layout = buildQuestionLayout({ batchId: 'b', questionId: 'q', question: 'Review', type: 'textarea', turnIndex: 0, index: 0, batchSize: 1 }, 0, 1);
-        expect(layout.hint).not.toContain('"send"');
-        expect(layout.draft).toBeUndefined();
     });
     it('includes the full draft and the send hint in layout', () => {
         const layout = buildQuestionLayout({ ...question, batchId: 'b', questionId: 'q', question: 'Review', turnIndex: 0, index: 0, batchSize: 1 }, 0, 1);

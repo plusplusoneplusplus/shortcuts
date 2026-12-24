@@ -129,7 +129,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({
 
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => ({
-        taskCardDensity: 'normal',
     }),
 }));
 
@@ -293,30 +292,6 @@ describe('ChatListPane provider badge', () => {
 
 
     describe('codex provider', () => {
-        it('does NOT show provider-badge for task with provider="codex" at top level', async () => {
-            const tasks = [makeTask({ id: 'task-a', displayName: 'Codex Chat', provider: 'codex' })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
-        it('does NOT show provider-badge for task with metadata.provider="codex"', async () => {
-            const tasks = [makeTask({ id: 'task-b', displayName: 'Codex Meta Chat', metadata: { provider: 'codex' } })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
-        it('does NOT show provider-badge for task with payload.provider="codex"', async () => {
-            const tasks = [makeTask({ id: 'task-c', displayName: 'Codex Payload Chat', payload: { mode: 'ask', provider: 'codex' } })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
         it('uses codex color for a running task from top-level, metadata, and payload providers', async () => {
             expectProviderDot(await renderRunningTask({ id: 'task-codex-top', provider: 'codex' }), 'codex');
             expectProviderDot(await renderRunningTask({ id: 'task-codex-meta', metadata: { provider: 'codex' } }), 'codex');
@@ -325,40 +300,12 @@ describe('ChatListPane provider badge', () => {
     });
 
     describe('copilot provider (default)',() => {
-        it('does NOT show provider-badge for task with provider="copilot"', async () => {
-            const tasks = [makeTask({ id: 'task-d', displayName: 'Copilot Chat', provider: 'copilot' })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
-        it('does NOT show provider-badge when no provider is set', async () => {
-            const tasks = [makeTask({ id: 'task-e', displayName: 'Default Chat' })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
         it('uses copilot color for a running task with missing provider metadata', async () => {
             expectProviderDot(await renderRunningTask({ id: 'task-default' }), 'copilot');
         });
     });
 
     describe('mixed provider list', () => {
-        it('shows no badges for a mixed copilot/codex/no-provider list', async () => {
-            const tasks = [
-                makeTask({ id: 'task-1', displayName: 'Copilot Chat', provider: 'copilot' }),
-                makeTask({ id: 'task-2', displayName: 'Codex Chat', provider: 'codex' }),
-                makeTask({ id: 'task-3', displayName: 'No Provider Chat' }),
-            ];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
         it('shows no badges for a mixed copilot/codex/claude list', async () => {
             const tasks = [
                 makeTask({ id: 'task-1', displayName: 'Copilot Chat', provider: 'copilot' }),
@@ -373,30 +320,6 @@ describe('ChatListPane provider badge', () => {
     });
 
     describe('claude provider', () => {
-        it('does NOT show provider-badge for task with provider="claude" at top level', async () => {
-            const tasks = [makeTask({ id: 'task-f', displayName: 'Claude Chat', provider: 'claude' })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
-        it('does NOT show provider-badge for task with metadata.provider="claude"', async () => {
-            const tasks = [makeTask({ id: 'task-g', displayName: 'Claude Meta Chat', metadata: { provider: 'claude' } })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
-        it('does NOT show provider-badge for task with payload.provider="claude"', async () => {
-            const tasks = [makeTask({ id: 'task-h', displayName: 'Claude Payload Chat', payload: { mode: 'ask', provider: 'claude' } })];
-            await act(async () => {
-                render(<ChatListPane {...defaultProps} history={tasks} />);
-            });
-            expect(screen.queryByTestId('provider-badge')).toBeNull();
-        });
-
         it('uses claude color for a running task from top-level, metadata, and payload providers', async () => {
             expectProviderDot(await renderRunningTask({ id: 'task-claude-top', provider: 'claude' }), 'claude');
             expectProviderDot(await renderRunningTask({ id: 'task-claude-meta', metadata: { provider: 'claude' } }), 'claude');

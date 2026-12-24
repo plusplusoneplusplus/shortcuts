@@ -84,6 +84,17 @@ describe('electron-builder packaging config', () => {
         }
     });
 
+    it('unpacks what programs outside the archive read of forge and coc', () => {
+        const unpack = buildConfig().asarUnpack ?? [];
+        for (const file of [
+            'node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/grill-me/SKILL.md',
+            'node_modules/@plusplusoneplusplus/forge/resources/my-work-skills/x/SKILL.md',
+            'node_modules/@plusplusoneplusplus/coc/dist/server/core/build-info.js',
+        ]) {
+            expect(unpack.some((glob) => path.matchesGlob(file, glob)), file).toBe(true);
+        }
+    });
+
     it('ships a single macOS dmg (no duplicate zip artifact)', () => {
         expect(buildConfig().mac?.target).toEqual(['dmg']);
     });
@@ -203,6 +214,11 @@ describe('electron-builder packaging config', () => {
             }
             // Only the binary: nothing else named like it leaves the archive.
             expect((config.asarUnpack ?? []).some((glob) => path.matchesGlob('node_modules/@plusplusoneplusplus/coc/dist/coc-server.js', glob))).toBe(false);
+        });
+
+        it('unpacks the dashboard, which coc-server reads from disk', () => {
+            const script = 'node_modules/@plusplusoneplusplus/coc/dist/server/spa/client/dist/bundle.js';
+            expect((buildConfig().asarUnpack ?? []).some((glob) => path.matchesGlob(script, glob))).toBe(true);
         });
 
         it('declares coc-native as a production dependency of the server package', () => {

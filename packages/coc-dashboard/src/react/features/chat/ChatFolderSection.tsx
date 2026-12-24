@@ -13,6 +13,7 @@ import { cn } from '../../ui';
 import { chatFolderColorHex, type ChatFolderRow } from './chat-folder-tree';
 import type { ChatFolderDropTarget, ChatFolderDropZone } from './chat-folder-drag';
 import { CHAT_FOLDER_COLORS, clampChatFolderNameInput, normalizeChatFolderName, type ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 /** Per-depth indent, in px. v1 renders folders at depth 0 and members at depth 1. */
 export const CHAT_FOLDER_INDENT_PX = 14;
@@ -145,7 +146,7 @@ export function ChatFolderNameEditor({
         <div className="px-3 py-1 flex flex-col gap-0.5" data-testid={testId}>
             <div className="h-[24px] flex items-center gap-1.5">
                 {showColorPicker && (
-                    <div className="flex items-center gap-1 shrink-0" role="radiogroup" aria-label="Folder color">
+                    <div className="flex items-center gap-1 shrink-0" role="radiogroup" aria-label={tr('chat.folderColor')}>
                         {CHAT_FOLDER_COLORS.map(preset => (
                             <button
                                 key={preset}
@@ -189,8 +190,8 @@ export function ChatFolderNameEditor({
                         // Blur with text commits; blur while empty cancels.
                         if (name.trim().length === 0) {cancel();} else {commit(name, color);}
                     }}
-                    placeholder="Folder name"
-                    aria-label="Folder name"
+                    placeholder={tr('chat.folderName')}
+                    aria-label={tr('chat.folderName')}
                     className="min-w-0 flex-1 h-[20px] rounded-[3px] border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] px-1.5 text-[12px] leading-none text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
                     data-testid="chat-folder-name-input"
                 />
@@ -199,7 +200,7 @@ export function ChatFolderNameEditor({
                 className="pl-1 text-[10px] leading-none font-mono text-[#848484] dark:text-[#a0a0a0]"
                 data-testid={duplicate ? 'chat-folder-duplicate-hint' : 'chat-folder-editor-hint'}
             >
-                {duplicate ? 'A folder with this name already exists' : 'Enter to save · Esc to cancel'}
+                {duplicate ? tr('chat.aFolderWithThisNameAlready') : tr('chat.enterToSaveEscToCancel')}
             </div>
         </div>
     );
@@ -273,7 +274,7 @@ function FolderHeaderAction({ label, testId, onClick, disabled, children }: Fold
         <button
             type="button"
             className={cn(
-                'inline-flex items-center justify-center h-[18px] w-[22px] rounded-[3px] transition-opacity',
+                'tap-target inline-flex items-center justify-center h-[18px] w-[22px] rounded-[3px] transition-opacity',
                 'text-[#848484] dark:text-[#a0a0a0] hover:bg-[#e8e8e8] dark:hover:bg-[#2f2f2f] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:group-focus-within:opacity-100',
                 disabled && 'opacity-40 md:group-hover:opacity-40 hover:bg-transparent dark:hover:bg-transparent cursor-default',
@@ -351,24 +352,24 @@ export function ChatFolderSection({
             <div className="group sticky top-0 z-[2] w-full flex items-center gap-1 pr-3 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors">
                 <button
                     type="button"
-                    className="flex-1 min-w-0 flex items-center text-left pl-3 py-1"
+                    className="tap-target flex-1 min-w-0 flex items-center text-left pl-3 py-1"
                     onClick={onToggleSection}
                     data-testid="chat-folders-section-toggle"
                     aria-expanded={expanded}
                 >
                     <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
                         <span className="text-[10px]">{expanded ? '▼' : '▶'}</span>
-                        Folders
+                        {tr('chat.folders')}
                     </span>
                 </button>
                 {onNewFolder && (
-                    <FolderHeaderAction label="New folder" testId="chat-list-new-folder-btn" onClick={onNewFolder}>
+                    <FolderHeaderAction label={tr('chat.newFolder')} testId="chat-list-new-folder-btn" onClick={onNewFolder}>
                         <NewFolderIcon />
                     </FolderHeaderAction>
                 )}
                 {onCollapseAll && (
                     <FolderHeaderAction
-                        label="Collapse all folders"
+                        label={tr('chat.collapseAllFolders')}
                         testId="chat-list-collapse-all-folders-btn"
                         onClick={onCollapseAll}
                         disabled={collapseAllDisabled}
@@ -566,7 +567,7 @@ function ChatFolderTreeRow({
                         className="shrink-0 w-3 text-[12px] leading-none text-[#848484] dark:text-[#a0a0a0] opacity-0 group-hover/folder:opacity-100 focus:opacity-100"
                         onClick={event => { event.stopPropagation(); onOpenFolderMenu(folder.id, event); }}
                         data-testid="chat-folder-menu-btn"
-                        aria-label={`Folder actions for ${folder.name}`}
+                        aria-label={tr('chat.folderActionsForName', { name: folder.name })}
                     >⋯</button>
                 )}
             </div>
@@ -575,7 +576,7 @@ function ChatFolderTreeRow({
                     className="px-3 py-0.5 text-[10px] leading-none font-mono text-[#5b4bdb] dark:text-[#8577f5]"
                     data-testid="chat-folder-drop-hint"
                 >
-                    {`Move into "${folder.name}"`}
+                    {tr('chat.moveIntoName', { name: folder.name })}
                 </div>
             )}
             {expanded && members.length > 0 && (
@@ -598,7 +599,7 @@ function ChatFolderTreeRow({
                     data-testid="chat-folder-empty"
                     {...bodyDropProps}
                 >
-                    Empty — drag chats here, or start a chat in this folder.
+                    {tr('chat.emptyDragChatsHereOrStart')}
                 </div>
             )}
         </div>

@@ -72,7 +72,7 @@ export function recordDangerousCommandDecision(
                 ...(proc.metadata ?? {}),
                 [DANGEROUS_COMMAND_AUDIT_METADATA_KEY]: { decisions },
             };
-            await store.updateProcess(processId, { metadata });
+            await store.updateProcess(processId, { metadata }, proc.metadata);
         })
         .catch((err) => {
             getLogger().debug(

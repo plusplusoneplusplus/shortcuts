@@ -24,13 +24,9 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
-import { getRalphContext } from '@plusplusoneplusplus/coc-native';
-import { RalphGrillingStore } from '../ralph/grilling-state';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
-import {
-    buildRalphSynthesisPrompt,
-    RALPH_SYNTHESIS_HINT_MAX_LENGTH,
-} from '../ralph/synthesis-prompt';
+import { buildRalphSynthesisPrompt, getRalphContext, RALPH_SYNTHESIS_HINT_MAX_LENGTH } from '@plusplusoneplusplus/coc-native';
+import { RalphGrillingStore } from '@plusplusoneplusplus/coc-native';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
 
@@ -153,7 +149,7 @@ export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
             const existingMetadata = procMetadata as Record<string, unknown>;
             const nextMetadata = { ...existingMetadata, ralph: ralphMetadata };
             try {
-                await store.updateProcess(proc.id, { metadata: nextMetadata as any });
+                await store.updateProcess(proc.id, { metadata: nextMetadata as any }, proc.metadata);
             } catch (err) {
                 getLogger().warn(
                     LogCategory.AI,
@@ -250,7 +246,7 @@ export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
                 // Rollback: best-effort detach of the freshly attached ralph
                 // metadata so the chat returns to a clean ask-mode state.
                 try {
-                    await store.updateProcess(proc.id, { metadata: existingMetadata as any });
+                    await store.updateProcess(proc.id, { metadata: existingMetadata as any }, nextMetadata as any);
                 } catch { /* swallow rollback failure */ }
                 getLogger().warn(
                     LogCategory.AI,
@@ -261,7 +257,7 @@ export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
 
             return ({
                 promoted: true,
-                processId: toQueueProcessId(proc.id),
+                processId: isQueueProcessId(proc.id) ? proc.id : toQueueProcessId(proc.id),
                 sessionId,
                 synthesisTaskId: toQueueProcessId(synthesisTaskId),
             });

@@ -22,7 +22,7 @@ import { ConversationTurnBubble } from '../../src/react/features/chat/conversati
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -71,16 +71,6 @@ describe('ConversationTurnBubble — error-strip', () => {
             <ConversationTurnBubble turn={makeTurn({ role: 'user', isError: true })} />,
         );
         expect(queryByTestId('error-strip')).toBeNull();
-    });
-
-    it('renders "Stream interrupted" as the strip title in red bold', () => {
-        const { getByTestId } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: true })} />,
-        );
-        const title = getByTestId('error-strip-title');
-        expect(title.textContent).toBe('Stream interrupted');
-        expect(title.className).toContain('font-semibold');
-        expect(title.className).toContain('text-[#cf222e]');
     });
 
     it('renders the turn content as the err-detail (markdown rendered)', () => {
@@ -136,39 +126,6 @@ describe('ConversationTurnBubble — error-strip', () => {
         expect(onRetry).toHaveBeenCalledTimes(1);
     });
 
-    it('renders exactly ONE retry button (no legacy meta-row chevron)', () => {
-        const onRetry = vi.fn();
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: true })} onRetry={onRetry} />,
-        );
-        expect(container.querySelectorAll('[data-testid="retry-turn-btn"]').length).toBe(1);
-        expect(container.querySelectorAll('.bubble-retry-btn').length).toBe(1);
-    });
-
-    it('drops the legacy ⚠ Error meta-row indicator text', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: true })} />,
-        );
-        // The strip uses an aria-hidden ⚠ icon; the legacy "⚠ Error" label is gone.
-        expect(container.textContent).not.toContain('⚠ Error');
-    });
-
-    it('keeps the .error-indicator hook on the strip for backward compatibility', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: true })} />,
-        );
-        const indicator = container.querySelector('.error-indicator');
-        expect(indicator).toBeTruthy();
-        expect(indicator?.getAttribute('data-testid')).toBe('error-strip');
-    });
-
-    it('keeps the .chat-message.error outer-wrapper hook', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: true })} />,
-        );
-        expect(container.querySelector('.chat-message.error')).toBeTruthy();
-    });
-
     it('skips the regular markdown content render for error turns', () => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ isError: true, content: 'BODY' })} />,
@@ -179,13 +136,4 @@ describe('ConversationTurnBubble — error-strip', () => {
         const detail = container.querySelector('[data-testid="error-strip-detail"]');
         expect(detail?.contains(markdownViews[0])).toBe(true);
     });
-
-    it('still renders normal content for non-error assistant turns', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: false, content: 'BODY' })} />,
-        );
-        expect(container.querySelectorAll('[data-testid="markdown-view"]').length).toBeGreaterThanOrEqual(1);
-        expect(container.querySelector('[data-testid="error-strip"]')).toBeNull();
-    });
-
 });

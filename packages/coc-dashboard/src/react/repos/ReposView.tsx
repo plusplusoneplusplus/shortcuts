@@ -16,6 +16,7 @@ import { RepoGroupView } from './RepoGroupView';
 import { UnlistedWorkspaceChat } from './UnlistedWorkspaceChat';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { findRepoBySelectionId, getRepoSelectionId, getWorkspaceIdFromSelectionId, getWorkspaceSelectionId, parseRemoteCloneKey } from './cloneIdentity';
+import { tr } from '../../i18n';
 
 
 export function ReposView() {
@@ -25,12 +26,7 @@ export function ReposView() {
     const myWorkEnabled = useMyWorkEnabled();
     const isMobile = breakpoint === 'mobile';
     const hasSelection = state.selectedRepoId !== null;
-    const heightClass = isMobile
-        ? hasSelection
-            ? 'h-[calc(100dvh-40px)]'
-            // 40px TopBar + 40px MobileScopeBar.
-            : 'h-[calc(100dvh-40px-40px)]'
-        : 'h-[calc(100vh-40px)]';
+    const heightClass = isMobile ? 'h-full' : 'h-[calc(100dvh-40px)]';
 
     const handleBack = useCallback(() => {
         dispatch({ type: 'SET_SELECTED_REPO', id: null });
@@ -42,7 +38,7 @@ export function ReposView() {
     if (loading && repos.length === 0) {
         return (
             <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-[#848484]`}>
-                Loading repositories...
+                {tr('repos.loadingRepositories')}
             </div>
         );
     }
@@ -54,7 +50,7 @@ export function ReposView() {
     if (loading && state.selectedRepoId && !(myWorkEnabled && state.selectedRepoId === MY_WORK_WORKSPACE_ID) && !isRepoGroupWorkspaceId(state.selectedRepoId) && !findRepoBySelectionId(repos, state.selectedRepoId)) {
         return (
             <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-[#848484]`}>
-                Loading repositories...
+                {tr('repos.loadingRepositories')}
             </div>
         );
     }
@@ -78,7 +74,7 @@ export function ReposView() {
                 </main>
             ) : isRepoGroup && !remoteGroupAvailable ? (
                 <main className="flex-1 flex items-center justify-center text-sm text-[#848484]">
-                    {loading ? 'Loading project...' : 'This remote project is unavailable.'}
+                    {loading ? tr('repos.loadingProject') : tr('repos.thisRemoteProjectIsUnavailable')}
                 </main>
             ) : isRepoGroup ? (
                 // ── Repo group: chat + notes across the member repos ──
@@ -116,7 +112,7 @@ export function ReposView() {
                         <RepoDetail chromeless key={getRepoSelectionId(selectedRepo)} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
                     ) : (
                         <div id="repo-detail-empty" data-testid="repo-detail-empty" className="flex-1 flex items-center justify-center text-sm text-[#848484]">
-                            Select a repository to view details
+                            {tr('repos.selectARepositoryToViewDetails')}
                         </div>
                     )}
                 </main>

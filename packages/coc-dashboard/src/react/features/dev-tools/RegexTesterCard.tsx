@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { REGEX_FLAGS, runRegex } from './logic/regexTester';
 import { cardBodyClass, errorClass, inputClass, labelClass, mutedClass, textareaClass } from './styles';
+import { tr } from '../../../i18n';
 
 const DEFAULT_PATTERN = '(\\w+)@(\\w+)\\.com';
 const DEFAULT_SUBJECT = 'mail ada@example.com or grace@test.com';
@@ -29,8 +30,8 @@ export function RegexTesterCard() {
                     value={pattern}
                     onChange={e => setPattern(e.target.value)}
                     spellCheck={false}
-                    placeholder="pattern"
-                    aria-label="Pattern"
+                    placeholder={tr('devTools.pattern')}
+                    aria-label={tr('devTools.pattern2')}
                     data-testid="regex-pattern"
                     className={`${inputClass} flex-1 min-w-[200px] font-mono`}
                 />
@@ -41,7 +42,7 @@ export function RegexTesterCard() {
                             type="button"
                             onClick={() => toggleFlag(option.flag)}
                             title={option.label}
-                            aria-label={`Flag ${option.flag} (${option.label})`}
+                            aria-label={tr('devTools.flagFlagLabel', { flag: option.flag, label: option.label })}
                             aria-pressed={flags.includes(option.flag)}
                             data-testid={`regex-flag-${option.flag}`}
                             className={`w-7 h-7 rounded text-[11px] font-mono border ${
@@ -57,12 +58,12 @@ export function RegexTesterCard() {
             </div>
 
             <label className={`${labelClass} flex-col items-stretch gap-1`}>
-                Test string
+                {tr('devTools.testString')}
                 <textarea
                     value={subject}
                     onChange={e => setSubject(e.target.value)}
                     spellCheck={false}
-                    aria-label="Test string"
+                    aria-label={tr('devTools.testString')}
                     data-testid="regex-subject"
                     className={textareaClass}
                 />
@@ -75,8 +76,7 @@ export function RegexTesterCard() {
             ) : (
                 <>
                     <p className={mutedClass} data-testid="regex-count">
-                        {result.value.matches.length} match
-                        {result.value.matches.length === 1 ? '' : 'es'}
+                        {tr('devTools.countMatches', { count: result.value.matches.length })}
                     </p>
 
                     <p

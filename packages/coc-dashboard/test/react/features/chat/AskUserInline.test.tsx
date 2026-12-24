@@ -9,9 +9,14 @@ import { AskUserInline } from '../../../../src/react/features/chat/AskUserInline
 import type { AskUserBatch, AskUserQuestion } from '../../../../src/react/features/chat/hooks/useChatSSE';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 import { getAskUserDraft } from '../../../../src/react/features/chat/hooks/useAskUserDraftStore';
-// The approval options come from the server tool that emits the prompt, so a
-// rename there fails this suite instead of silently changing what the user sees.
-import { ASK_USER_APPROVAL_OPTIONS, ASK_USER_LLM_TOOL_APPROVAL_OPTIONS } from '../../../../../coc/src/server/llm-tools/ask-user-tool';
+import { runLlmToolSync } from '@plusplusoneplusplus/coc-native';
+
+// The approval options come from the server's native prompt itself, so a rename
+// there fails this suite instead of silently changing what the user sees.
+const approvalOptions = (kind: 'dangerous-command' | 'llm-tool') =>
+    runLlmToolSync<{ options: { value: string; label: string; description: string }[] }>('askUser.approval', { kind }).options;
+const ASK_USER_APPROVAL_OPTIONS = approvalOptions('dangerous-command');
+const ASK_USER_LLM_TOOL_APPROVAL_OPTIONS = approvalOptions('llm-tool');
 
 const mocks = vi.hoisted(() => {
     const processes = { askUserResponse: vi.fn() };
@@ -362,9 +367,23 @@ describe('AskUserInline', () => {
             await waitFor(() => expect(note).not.toBeDisabled());
             expect(onAnswered).not.toHaveBeenCalled();
             expect(getAskUserDraft('proc-1', 'batch-1')?.answers['q-1'].note).toBe('Explain targets');
+            expect(screen.getByRole('alert')).toHaveTextContent('The answer was not sent. Try again.');
             fireEvent.keyDown(note, { key: 'Enter' });
             await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
             expect(mocks.processes.askUserResponse).toHaveBeenCalledTimes(2);
+            expect(screen.queryByTestId('ask-user-submit-error')).toBeNull();
+        });
+
+        it('shows why the server refused the answer and keeps the entered answer', async () => {
+            mocks.processes.askUserResponse.mockRejectedValueOnce(new ConnectError('Answer is too long', Code.InvalidArgument));
+            const onAnswered = vi.fn();
+            render(<AskUserInline batch={makeBatch([makeQuestion({ type: 'yes-no', options: undefined })])} processId="proc-1" onAnswered={onAnswered} />);
+            fireEvent.click(screen.getByTestId('ask-user-no-radio'));
+            fireEvent.click(screen.getByTestId('ask-user-submit-all-btn'));
+            expect(await screen.findByTestId('ask-user-submit-error')).toHaveTextContent('Answer is too long');
+            expect(onAnswered).not.toHaveBeenCalled();
+            expect(screen.getByTestId('ask-user-no-radio')).toBeChecked();
+            expect(screen.getByTestId('ask-user-submit-all-btn')).not.toBeDisabled();
         });
 
         it.each(['remote-a', 'remote-b'])('routes Enter through the owning workspace client (%s)', async workspaceId => {
@@ -605,18 +624,6 @@ describe('AskUserInline', () => {
             expect(mocks.processes.askUserResponse).toHaveBeenCalled();
         });
         expect(onAnswered).not.toHaveBeenCalled();
-    });
-
-    it('does not use raw fetch()', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = fs.readFileSync(
-            path.resolve(__dirname, '../../../../src/react/features/chat/AskUserInline.tsx'),
-            'utf-8',
-        );
-        expect(source).not.toMatch(/\bfetch\s*\(/);
-        // AC-07: routes the ask_user reply through the clone-aware typed client.
-        expect(source).toContain('useCocClient');
     });
 
     describe('dark-mode styling', () => {

@@ -7,26 +7,23 @@
  *   - ScheduleExecutor       — owns executeRun, runningSchedules
  *
  * Manager itself handles user-schedule CRUD, repo-schedule loading,
- * schedule-move operations, and the EventEmitter bus.  All disk I/O on
- * `.github/schedules/` uses `fs.promises` (non-blocking); YAML files are
- * written by coc-native.
+ * schedule-move operations, and the EventEmitter bus.  Files change only
+ * through the `schedules` store (coc-native's NativeScheduleStore), which may
+ * belong to coc-server; the maps here follow what it answers.
  */
 
 import { EventEmitter } from 'events';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as crypto from 'crypto';
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { getErrorMessage } from '../shared/fs-utils';
 import { getServerLogger } from '../logging/server-logger';
 import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import type { RepoScheduleOverrideStore, ScheduleRunStore } from './schedule-manager-types';
-import { repoScheduleOnBlockError as repoOnBlockError, slugifyName, writeRepoScheduleYaml } from '@plusplusoneplusplus/coc-native';
-import { nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
+import { inspectCron, localTimeZone, type NativeScheduleStore, type ScheduleScope } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
 const SCHEDULE_JOB_PREFIX = 'schedule:';
+const REPO_SCHEDULE_PREFIX = 'repo:';
 import { scheduleRuntimeKey, type ScheduleRuntimeKey } from './schedule-runtime-key';
 import { ScheduleRunHistory } from './schedule-run-history';
 import { RepoScheduleWatcher } from './repo-schedule-watcher';
@@ -37,12 +34,11 @@ import {
     FireRateLimiter,
     MAX_PENDING_FIRES,
     createApiToken,
-    type ScheduleFire,
-} from './schedule-fire';
-import { normalizeChatMode } from '../tasks/task-types';
+} from '@plusplusoneplusplus/coc-native';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 import type {
     ScheduleEntry,
+    ScheduleFire,
     ScheduleRunRecord,
     ScheduleChangeEvent,
 } from './schedule-manager-types';
@@ -72,10 +68,6 @@ export interface RepoScheduleReloadResult {
     error?: string;
 }
 
-function normalizeScheduleMode(mode: unknown): ScheduleEntry['mode'] {
-    return normalizeChatMode(mode);
-}
-
 /** Whether the schedule still has the trigger a fire came from. */
 function canFire(schedule: ScheduleEntry, fire: ScheduleFire): boolean {
     if (fire.trigger === 'api') return !!schedule.api;
@@ -83,25 +75,10 @@ function canFire(schedule: ScheduleEntry, fire: ScheduleFire): boolean {
     return true;
 }
 
-/** Apply updates to an entry; `cron: null` / `events: null` delete those triggers. */
-function applyScheduleUpdates(entry: ScheduleEntry, updates: ScheduleUpdates): void {
-    const { cron, events, ...rest } = updates;
-    Object.assign(entry, rest);
-    if (cron === null) delete entry.cron;
-    else if (cron !== undefined) entry.cron = cron;
-    if (events === null) delete entry.events;
-    else if (events !== undefined) entry.events = events;
-}
-
-function normalizeScheduleUpdates(updates: ScheduleUpdates): ScheduleUpdates {
-    if (!Object.prototype.hasOwnProperty.call(updates, 'mode')) {
-        return updates;
-    }
-    return { ...updates, mode: normalizeScheduleMode(updates.mode) };
-}
+const byCreatedAt = ({ createdAt: a = '' }: ScheduleEntry, { createdAt: b = '' }: ScheduleEntry): number => a < b ? -1 : Number(a > b);
 
 // Cron parsing and timing are native (coc-native's cron capability).
-export { describeCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
+export { describeCron, inspectCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 export { slugifyName } from '@plusplusoneplusplus/coc-native';
 
 // Re-export shared types for backward compatibility
@@ -122,11 +99,13 @@ export class ScheduleManager extends EventEmitter {
     private readonly workspacePaths = new Map<string, string>();
     // Collaborators
     private readonly jobs: BackgroundScheduler;
-    private readonly history = new ScheduleRunHistory();
+    protected readonly history = new ScheduleRunHistory();
     private readonly watcher: RepoScheduleWatcher;
     private readonly executor: ScheduleExecutor;
     // Dependencies
     private readonly persistence: ScheduleYamlPersistence;
+    private readonly store: NativeScheduleStore<ScheduleEntry>;
+    private readonly changeQueues = new Map<string, Promise<void>>();
     private readonly overrideStore: RepoScheduleOverrideStore | null;
     private readonly repoReloadQueues = new Map<string, Promise<RepoScheduleReloadResult>>();
     private readonly fireLimiter = new FireRateLimiter();
@@ -146,6 +125,7 @@ export class ScheduleManager extends EventEmitter {
         super();
         this.jobs = scheduler;
         this.persistence = persistence;
+        this.store = persistence.store;
         this.overrideStore = overrideStore;
         this.watcher = new RepoScheduleWatcher(watchService);
         this.executor = new ScheduleExecutor(
@@ -198,12 +178,11 @@ export class ScheduleManager extends EventEmitter {
     }
 
     /**
-     * Get all schedules for a repo (user + repo-defined merged).
+     * Get all schedules for a repo: the user's, oldest first (as coc-server
+     * lists them too), then the repo's.
      */
     getSchedules(repoId: string): ScheduleEntry[] {
-        const result: ScheduleEntry[] = [];
-        const userMap = this.schedules.get(repoId);
-        if (userMap) result.push(...userMap.values());
+        const result = [...this.schedules.get(repoId)?.values() ?? []].sort(byCreatedAt);
         const repoMap = this.repoSchedules.get(repoId);
         if (repoMap) result.push(...repoMap.values());
         return result;
@@ -232,67 +211,12 @@ export class ScheduleManager extends EventEmitter {
      * Create a new schedule.
      */
     async addSchedule(repoId: string, entry: Omit<ScheduleEntry, 'id' | 'createdAt'>): Promise<ScheduleEntry> {
-        if (entry.cron) validateCronExpression(entry.cron);
-
-        const schedule: ScheduleEntry = {
-            ...entry,
-            mode: normalizeScheduleMode(entry.mode),
-            id: 'sch_' + crypto.randomBytes(6).toString('hex'),
-            createdAt: new Date().toISOString(),
-        };
-
-        if (!this.schedules.has(repoId)) {
-            this.schedules.set(repoId, new Map());
-        }
-        this.schedules.get(repoId)!.set(schedule.id, schedule);
-        await this.persist(repoId);
-
-        if (schedule.status === 'active') {
-            this.scheduleNextRun(repoId, schedule);
-        }
-
-        this.emit('change', {
-            type: 'schedule-added',
-            repoId,
-            scheduleId: schedule.id,
-            schedule,
-        } as ScheduleChangeEvent);
-
-        return schedule;
-    }
-
-    /**
-     * Create or replace a deterministic user schedule.
-     * Used for server-managed schedules whose IDs must survive restart.
-     */
-    async setSchedule(repoId: string, entry: ScheduleEntry): Promise<ScheduleEntry> {
-        if (entry.cron) validateCronExpression(entry.cron);
-
-        const existing = this.schedules.get(repoId)?.get(entry.id);
-        const schedule: ScheduleEntry = {
-            ...entry,
-            mode: normalizeScheduleMode(entry.mode),
-            createdAt: existing?.createdAt ?? entry.createdAt ?? new Date().toISOString(),
-        };
-
-        if (!this.schedules.has(repoId)) {
-            this.schedules.set(repoId, new Map());
-        }
-        this.schedules.get(repoId)!.set(schedule.id, schedule);
-
-        this.jobs.cancel(this.jobId(repoId, schedule.id));
-        await this.persist(repoId);
-        if (schedule.status === 'active') {
-            this.scheduleNextRun(repoId, schedule);
-        }
-
-        this.emit('change', {
-            type: existing ? 'schedule-updated' : 'schedule-added',
-            repoId,
-            scheduleId: schedule.id,
-            schedule,
-        } as ScheduleChangeEvent);
-
+        const schedule = await this.change(repoId, async () => {
+            const created = await this.store.create(repoId, entry);
+            this.adopt(repoId, created);
+            return created;
+        });
+        this.emitChange('schedule-added', repoId, schedule);
         return schedule;
     }
 
@@ -301,72 +225,7 @@ export class ScheduleManager extends EventEmitter {
      * For repo-sourced schedules, field changes are written back to the YAML file.
      */
     async updateSchedule(repoId: string, scheduleId: string, updates: ScheduleUpdates): Promise<ScheduleEntry | undefined> {
-        const normalizedUpdates = normalizeScheduleUpdates(updates);
-        // Check repo schedules first
-        const repoSchedule = this.repoSchedules.get(repoId)?.get(scheduleId);
-        if (repoSchedule) {
-            // Handle status changes via override store
-            if (normalizedUpdates.status && normalizedUpdates.status !== repoSchedule.status) {
-                repoSchedule.status = normalizedUpdates.status;
-                this.overrideStore?.setStatus(repoId, scheduleId, normalizedUpdates.status);
-            }
-
-            // Apply non-status field updates and write back to YAML
-            const { status: _status, ...fieldUpdates } = normalizedUpdates;
-            if (Object.keys(fieldUpdates).length > 0) {
-                if (fieldUpdates.cron) validateCronExpression(fieldUpdates.cron);
-                const onError = fieldUpdates.events !== undefined ? repoOnBlockError(fieldUpdates.events ?? []) : null;
-                if (onError) throw new Error(onError);
-                applyScheduleUpdates(repoSchedule, fieldUpdates);
-                const rootPath = this.workspacePaths.get(repoId);
-                if (!rootPath) {
-                    throw new Error(`No workspace path registered for repo ${repoId}`);
-                }
-                const stem = scheduleId.replace(/^repo:/, '');
-                await this.writeRepoScheduleYaml(rootPath, stem, repoSchedule, repoId);
-            }
-
-            // Reschedule timer
-            this.jobs.cancel(this.jobId(repoId, scheduleId));
-            if (repoSchedule.status === 'active') {
-                this.scheduleNextRun(repoId, repoSchedule);
-            }
-
-            this.emit('change', {
-                type: 'schedule-updated',
-                repoId,
-                scheduleId,
-                schedule: repoSchedule,
-            } as ScheduleChangeEvent);
-
-            return repoSchedule;
-        }
-
-        const schedule = this.schedules.get(repoId)?.get(scheduleId);
-        if (!schedule) return undefined;
-
-        if (normalizedUpdates.cron && normalizedUpdates.cron !== schedule.cron) {
-            validateCronExpression(normalizedUpdates.cron);
-        }
-
-        applyScheduleUpdates(schedule, normalizedUpdates);
-
-        // Reschedule timer if needed
-        this.jobs.cancel(this.jobId(repoId, scheduleId));
-        if (schedule.status === 'active') {
-            this.scheduleNextRun(repoId, schedule);
-        }
-
-        await this.persist(repoId);
-
-        this.emit('change', {
-            type: 'schedule-updated',
-            repoId,
-            scheduleId,
-            schedule,
-        } as ScheduleChangeEvent);
-
-        return schedule;
+        return this.applyChange(repoId, () => this.store.update(this.scope(repoId), scheduleId, updates));
     }
 
     /**
@@ -376,29 +235,11 @@ export class ScheduleManager extends EventEmitter {
     async removeSchedule(repoId: string, scheduleId: string): Promise<boolean> {
         // Block removal of repo schedules — use removeRepoSchedule() instead
         if (this.repoSchedules.get(repoId)?.has(scheduleId)) return false;
-
-        const map = this.schedules.get(repoId);
-        if (!map || !map.has(scheduleId)) return false;
-
-        this.jobs.cancel(this.jobId(repoId, scheduleId));
-        this.forgetFires(repoId, scheduleId);
-        map.delete(scheduleId);
-        this.history.delete(repoId, scheduleId);
-
-        if (map.size === 0) {
-            this.schedules.delete(repoId);
-            await this.persistence.deleteRepo(repoId);
-        } else {
-            await this.persist(repoId);
-        }
-
-        this.emit('change', {
-            type: 'schedule-removed',
-            repoId,
-            scheduleId,
-        } as ScheduleChangeEvent);
-
-        return true;
+        return this.change(repoId, async () => {
+            if (!await this.store.remove(this.scope(repoId), scheduleId)) return false;
+            this.drop(repoId, scheduleId);
+            return true;
+        });
     }
 
     /**
@@ -410,49 +251,32 @@ export class ScheduleManager extends EventEmitter {
      *   repo schedule, or the backing file does not exist.
      */
     async removeRepoSchedule(repoId: string, scheduleId: string): Promise<boolean> {
-        const rootPath = this.workspacePaths.get(repoId);
-        if (!rootPath) {
-            throw new Error('Workspace path not available for this repo');
-        }
+        return this.change(repoId, async () => {
+            await this.store.remove(this.scope(repoId), scheduleId);
+            this.drop(repoId, scheduleId);
+            await this.reloadRepoSchedules(repoId);
+            return true;
+        });
+    }
 
-        const repoMap = this.repoSchedules.get(repoId);
-        if (!repoMap?.has(scheduleId)) {
-            throw new Error('Repo schedule not found');
-        }
-
-        const stem = scheduleId.replace(/^repo:/, '');
-        const scheduleDir = getRepoScheduleDir(rootPath);
-        let deleted = false;
-
-        for (const ext of ['.yaml', '.yml']) {
-            const filePath = path.join(scheduleDir, `${stem}${ext}`);
-            try {
-                await fs.promises.unlink(filePath);
-                deleted = true;
-            } catch (err) {
-                if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
-                throw new Error(`Failed to delete schedule file: ${getErrorMessage(err)}`);
+    /**
+     * Take over a change coc-server made to a schedule's files: read the
+     * schedule again, set its timer and tell the pages.
+     */
+    async refreshSchedule(repoId: string, scheduleId: string): Promise<void> {
+        await this.change(repoId, async () => {
+            const known = this.getSchedule(repoId, scheduleId) !== undefined;
+            if (scheduleId.startsWith(REPO_SCHEDULE_PREFIX)) {
+                await this.reloadRepoSchedules(repoId);
+            } else {
+                const stored = (await this.persistence.loadRepoSchedules(repoId)).find(entry => entry.id === scheduleId);
+                if (stored) this.adopt(repoId, stored);
+                else this.schedules.get(repoId)?.delete(scheduleId);
             }
-        }
-
-        if (!deleted) {
-            throw new Error(`Schedule file not found: ${stem}.yaml`);
-        }
-
-        // Unregister from in-memory map and cancel timer
-        this.jobs.cancel(this.jobId(repoId, scheduleId));
-        this.forgetFires(repoId, scheduleId);
-        this.overrideStore?.remove(repoId, scheduleId);
-        this.history.delete(repoId, scheduleId);
-        await this.reloadRepoSchedules(repoId);
-
-        this.emit('change', {
-            type: 'schedule-removed',
-            repoId,
-            scheduleId,
-        } as ScheduleChangeEvent);
-
-        return true;
+            const schedule = this.getSchedule(repoId, scheduleId);
+            if (schedule) this.emitChange(known ? 'schedule-updated' : 'schedule-added', repoId, schedule);
+            else this.drop(repoId, scheduleId);
+        });
     }
 
     /**
@@ -482,7 +306,7 @@ export class ScheduleManager extends EventEmitter {
         return this.acceptFire(repoId, scheduleId, { ...fire, trigger: 'event' }, this.eventLimiter);
     }
 
-    private async acceptFire(
+    protected async acceptFire(
         repoId: string,
         scheduleId: string,
         fire: ScheduleFire,
@@ -580,135 +404,25 @@ export class ScheduleManager extends EventEmitter {
      * repo→user: creates a user schedule via addSchedule, deletes the YAML file.
      */
     async moveSchedule(repoId: string, scheduleId: string, destination: 'user' | 'repo'): Promise<ScheduleEntry> {
-        const rootPath = this.workspacePaths.get(repoId);
-        if (!rootPath) {
-            throw new Error('Workspace path not available for this repo');
-        }
-
-        const entry = this.getSchedule(repoId, scheduleId);
-        if (!entry) {
-            throw new Error('Schedule not found');
-        }
-
-        if (destination === 'repo') {
-            if (entry.source === 'repo') {
-                throw new Error('Schedule is already a repo schedule');
-            }
-            return this.moveUserToRepo(repoId, entry, rootPath);
-        } else {
-            if (entry.source !== 'repo') {
-                throw new Error('Schedule is already a user schedule');
-            }
-            return this.moveRepoToUser(repoId, entry, rootPath);
-        }
-    }
-
-    /** Write a schedule entry to `.github/schedules/<stem>.yaml`. */
-    private async writeRepoScheduleYaml(rootPath: string, stem: string, entry: ScheduleEntry, repoId: string): Promise<void> {
-        await writeRepoScheduleYaml(getRepoScheduleDir(rootPath), stem, entry, repoId);
-    }
-
-    private async moveUserToRepo(repoId: string, entry: ScheduleEntry, rootPath: string): Promise<ScheduleEntry> {
-        const slug = slugifyName(entry.name);
-        const scheduleDir = getRepoScheduleDir(rootPath);
-
-        // De-duplicate filename if it already exists
-        let finalSlug = slug;
-        let counter = 1;
-        while (await fileExists(path.join(scheduleDir, `${finalSlug}.yaml`))) {
-            finalSlug = `${slug}-${counter}`;
-            counter++;
-        }
-
-        await this.writeRepoScheduleYaml(rootPath, finalSlug, entry, repoId);
-        // The API token stays machine-local: it moves to the repo schedule's override.
-        if (entry.api) this.overrideStore?.setApi(repoId, `repo:${finalSlug}`, entry.api);
-
-        // Remove from user schedules
-        this.jobs.cancel(this.jobId(repoId, entry.id));
-        const map = this.schedules.get(repoId);
-        if (map) {
-            map.delete(entry.id);
-            if (map.size === 0) {
-                this.schedules.delete(repoId);
-                await this.persistence.deleteRepo(repoId);
-            } else {
-                await this.persist(repoId);
-            }
-        }
-
-        // Reload repo schedules so the new file is picked up
-        await this.reloadRepoSchedules(repoId);
-
-        const newEntry = this.repoSchedules.get(repoId)?.get(`repo:${finalSlug}`);
-        if (!newEntry) {
-            throw new Error('Failed to load moved schedule from repo');
-        }
-
-        this.emit('change', {
-            type: 'schedule-removed',
-            repoId,
-            scheduleId: entry.id,
-        } as ScheduleChangeEvent);
-        this.emit('change', {
-            type: 'schedule-added',
-            repoId,
-            scheduleId: newEntry.id,
-            schedule: newEntry,
-        } as ScheduleChangeEvent);
-
-        return newEntry;
-    }
-
-    private async moveRepoToUser(repoId: string, entry: ScheduleEntry, rootPath: string): Promise<ScheduleEntry> {
-        // Create a new user schedule (addSchedule strips source)
-        const newEntry = await this.addSchedule(repoId, {
-            name: entry.name,
-            target: entry.target,
-            cron: entry.cron,
-            events: entry.events,
-            params: { ...entry.params },
-            onFailure: entry.onFailure,
-            status: entry.status,
-            targetType: entry.targetType,
-            outputFolder: entry.outputFolder,
-            model: entry.model,
-            mode: entry.mode,
-            provider: entry.provider,
-            chatPolicy: entry.chatPolicy,
-            api: entry.api,
+        return this.change(repoId, async () => {
+            const moved = await this.store.move(this.scope(repoId), scheduleId, destination);
+            this.drop(repoId, scheduleId);
+            await this.reloadRepoSchedules(repoId);
+            this.adopt(repoId, moved);
+            this.emitChange('schedule-added', repoId, moved);
+            return moved;
         });
-
-        // Delete the YAML file from .github/schedules/
-        const stem = entry.id.replace(/^repo:/, '');
-        const scheduleDir = getRepoScheduleDir(rootPath);
-        for (const ext of ['.yaml', '.yml']) {
-            const filePath = path.join(scheduleDir, `${stem}${ext}`);
-            try {
-                await fs.promises.unlink(filePath);
-            } catch (err) {
-                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-                    getServerLogger().warn({ err, filePath }, 'ScheduleManager: failed to delete repo schedule file');
-                }
-            }
-        }
-
-        // Cancel timer for old repo schedule and reload
-        this.jobs.cancel(this.jobId(repoId, entry.id));
-        this.overrideStore?.remove(repoId, entry.id);
-        await this.reloadRepoSchedules(repoId);
-
-        return newEntry;
     }
 
     // ========================================================================
     // Private — timer management
     // ========================================================================
 
-    private scheduleNextRun(repoId: string, schedule: ScheduleEntry): void {
+    protected scheduleNextRun(repoId: string, schedule: ScheduleEntry): void {
         if (this.disposed || !schedule.cron) return;
 
-        const next = nextCronTime(schedule.cron);
+        // Never throws: a schedule saved with a wrong expression just never runs.
+        const next = inspectCron(schedule.cron, new Date(), localTimeZone()).next;
         if (!next) return;
 
         const delayMs = next.getTime() - Date.now();
@@ -809,22 +523,63 @@ export class ScheduleManager extends EventEmitter {
     }
 
     private async setApiTrigger(repoId: string, scheduleId: string, api: ScheduleEntry['api']): Promise<void> {
-        const repoSchedule = this.repoSchedules.get(repoId)?.get(scheduleId);
-        const schedule = repoSchedule ?? this.schedules.get(repoId)?.get(scheduleId);
-        if (!schedule) throw new Error('Schedule not found');
+        const updated = await this.applyChange(repoId, () => this.store.setApi(this.scope(repoId), scheduleId, api));
+        if (!updated) throw new Error('Schedule not found');
+    }
 
-        if (api) schedule.api = api;
-        else delete schedule.api;
+    private scope(repoId: string): ScheduleScope {
+        return { repoId, rootPath: this.workspacePaths.get(repoId) };
+    }
 
-        if (repoSchedule) this.overrideStore?.setApi(repoId, scheduleId, api);
-        else await this.persist(repoId);
+    /**
+     * Run one change of a repo's schedules after those before it, so what
+     * this server keeps in memory follows the files in order.
+     */
+    private change<T>(repoId: string, operation: () => Promise<T>): Promise<T> {
+        const current = (this.changeQueues.get(repoId) ?? Promise.resolve()).then(operation);
+        const settled = current.then(() => undefined, () => undefined);
+        this.changeQueues.set(repoId, settled);
+        void settled.then(() => {
+            if (this.changeQueues.get(repoId) === settled) this.changeQueues.delete(repoId);
+        });
+        return current;
+    }
 
-        this.emit('change', {
-            type: 'schedule-updated',
-            repoId,
-            scheduleId,
-            schedule,
-        } as ScheduleChangeEvent);
+    /** Take over the schedule `edit` answers, if there was one to edit. */
+    private applyChange(repoId: string, edit: () => Promise<ScheduleEntry | undefined>): Promise<ScheduleEntry | undefined> {
+        return this.change(repoId, async () => {
+            const schedule = await edit();
+            if (!schedule) return undefined;
+            this.adopt(repoId, schedule);
+            this.emitChange('schedule-updated', repoId, schedule);
+            return schedule;
+        });
+    }
+
+    /** Keep a schedule as it is stored now, and set its timer. */
+    protected adopt(repoId: string, schedule: ScheduleEntry): void {
+        const maps = schedule.source === 'repo' ? this.repoSchedules : this.schedules;
+        let map = maps.get(repoId);
+        if (!map) maps.set(repoId, map = new Map());
+        map.set(schedule.id, schedule);
+        this.jobs.cancel(this.jobId(repoId, schedule.id));
+        if (schedule.status === 'active') this.scheduleNextRun(repoId, schedule);
+    }
+
+    /** Forget a schedule that is gone, and say so. */
+    protected drop(repoId: string, scheduleId: string): void {
+        this.jobs.cancel(this.jobId(repoId, scheduleId));
+        this.forgetFires(repoId, scheduleId);
+        this.history.delete(repoId, scheduleId);
+        for (const maps of [this.schedules, this.repoSchedules]) {
+            const map = maps.get(repoId);
+            if (map?.delete(scheduleId) && map.size === 0) maps.delete(repoId);
+        }
+        this.emit('change', { type: 'schedule-removed', repoId, scheduleId } as ScheduleChangeEvent);
+    }
+
+    private emitChange(type: 'schedule-added' | 'schedule-updated', repoId: string, schedule: ScheduleEntry): void {
+        this.emit('change', { type, repoId, scheduleId: schedule.id, schedule } as ScheduleChangeEvent);
     }
 
     /** Job id per (repo, schedule): repo schedules share ids across workspaces. */
@@ -837,19 +592,15 @@ export class ScheduleManager extends EventEmitter {
         if (!schedule) return;
         schedule.status = 'stopped';
         this.jobs.cancel(this.jobId(repoId, scheduleId));
-        this.persist(repoId).catch(err => {
+        this.change(repoId, async () => {
+            const stopped = await this.store.update(this.scope(repoId), scheduleId, { status: 'stopped' });
+            if (stopped) this.adopt(repoId, stopped);
+        }).catch(err => {
             getServerLogger().warn(
                 { err, repoId, scheduleId },
                 'ScheduleManager: failed to persist stopped schedule after failure',
             );
         });
-    }
-
-    private async persist(repoId: string): Promise<void> {
-        // Only persist user-managed schedules (not repo-sourced ones)
-        const map = this.schedules.get(repoId);
-        const schedules = map ? Array.from(map.values()) : [];
-        await this.persistence.saveRepo(repoId, schedules);
     }
 
     // ========================================================================
@@ -941,14 +692,5 @@ export class ScheduleManager extends EventEmitter {
         }
 
         return { ok: true, loaded: newMap.size };
-    }
-}
-
-async function fileExists(p: string): Promise<boolean> {
-    try {
-        await fs.promises.access(p);
-        return true;
-    } catch {
-        return false;
     }
 }

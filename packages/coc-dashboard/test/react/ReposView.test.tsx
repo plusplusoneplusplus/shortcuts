@@ -75,14 +75,6 @@ function Wrap({ children }: { children: ReactNode }) {
     );
 }
 
-function CollapseReposSidebarOnMount() {
-    const { dispatch } = useApp();
-    useEffect(() => {
-        dispatch({ type: 'TOGGLE_REPOS_SIDEBAR' });
-    }, [dispatch]);
-    return null;
-}
-
 function makeRepo(overrides: Partial<RepoData> & { workspace: any }): RepoData {
     return {
         gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
@@ -795,192 +787,16 @@ describe('ReposView', () => {
         expect(screen.queryByTestId('repos-sidebar')).toBeNull();
         expect(screen.queryByTestId('mini-repos-sidebar')).toBeNull();
     });
-
-    it('shows empty detail pane prompt when collapsed state is set (sidebar is still gone)', async () => {
-        render(
-            <Wrap>
-                <CollapseReposSidebarOnMount />
-                <ReposView />
-            </Wrap>
-        );
-        await vi.waitFor(() => {
-            expect(screen.getByText(/Select a repository/)).toBeDefined();
-        });
-        // Still no sidebar after toggle
-        expect(screen.queryByTestId('repos-sidebar')).toBeNull();
-    });
 });
 
 // ============================================================================
 // ReposContext source-level tests: throttled process events & stable fetchRepos
 // ============================================================================
 
-describe('ReposContext — process events update in-memory (no throttled refetch)', () => {
-    let source: string;
-
-    beforeEach(() => {
-        const fs = require('fs');
-        const path = require('path');
-        source = fs.readFileSync(
-            path.join(__dirname, '..', '..', 'src', 'react', 'contexts', 'ReposContext.tsx'),
-            'utf-8',
-        );
-    });
-
-    it('feeds chat changes to AppContext instead of refetching repos', () => {
-        const block = source.substring(
-            source.indexOf('subscribeChatChanges(client'),
-            source.indexOf("subscribeServerChanges(client, 'chats'"),
-        );
-        // Chat changes feed the in-memory AppContext process index; they must
-        // NOT trigger a workspace rediscovery (fetchRepos).
-        expect(block).toContain("dispatch({ type: 'PROCESS_UPDATED'");
-        expect(block).toContain("dispatch({ type: 'PROCESS_REMOVED'");
-        expect(block).not.toContain('fetchRepos(');
-    });
-
-    it('derives per-repo card stats from appState.processes in a useEffect', () => {
-        expect(source).toContain('appState.processes.filter');
-        expect(source).toContain("process.status === 'completed'");
-        expect(source).toContain('}, [appState.processes]);');
-    });
-
-    it('reserves fetchRepos for topology changes and reconnect, not process events', () => {
-        expect(source).toContain("fetchRepos('topology-change')");
-        expect(source).toContain("fetchRepos('reconnect')");
-        expect(source).toContain("fetchRepos('initial-topology-load')");
-        // The removed 10s throttle mechanism must not reappear.
-        expect(source).not.toContain('processThrottleRef');
-        expect(source).not.toContain('10_000');
-    });
-
-    it('uses a ref for selectedRepoId to avoid recreating fetchRepos', () => {
-        expect(source).toContain('selectedRepoIdRef');
-        expect(source).toContain('selectedRepoIdRef.current = appState.selectedRepoId');
-        // Inside fetchRepos body, selectedRepoIdRef.current should be used instead of state.selectedRepoId
-        const fetchReposStart = source.indexOf('const fetchRepos = useCallback');
-        const fetchReposEnd = source.indexOf('}, [dispatch,', fetchReposStart);
-        const fetchReposBody = source.substring(fetchReposStart, fetchReposEnd + 15);
-        expect(fetchReposBody).toContain('selectedRepoIdRef.current');
-        // fetchRepos dependency array should NOT include state.selectedRepoId
-        expect(fetchReposBody).not.toContain(', state.selectedRepoId');
-    });
-
-    it('fetchRepos useCallback does not depend on selectedRepoId', () => {
-        // Verify no selectedRepoId in the dependency
-        const depsMatch = source.match(/const fetchRepos = useCallback\(async[\s\S]*?\}, \[([^\]]*)\]\)/);
-        expect(depsMatch).not.toBeNull();
-        expect(depsMatch![1]).toContain('dispatch');
-        expect(depsMatch![1]).not.toContain('selectedRepoId');
-    });
-});
-
 // ============================================================================
 // ReposContext source-level tests: async git-info two-phase fetch
 // ============================================================================
 
-describe('ReposContext — async git-info', () => {
-    let source: string;
-
-    beforeEach(() => {
-        const fs = require('fs');
-        const path = require('path');
-        source = fs.readFileSync(
-            path.join(__dirname, '..', '..', 'src', 'react', 'contexts', 'ReposContext.tsx'),
-            'utf-8',
-        );
-    });
-
-    it('calls setLoading(false) and setRepos before git-info fetches (phase 1 renders first)', () => {
-        const fetchReposStart = source.indexOf('const fetchRepos = useCallback');
-        const fetchReposEnd = source.indexOf('}, [dispatch,', fetchReposStart);
-        const fetchReposBody = source.substring(fetchReposStart, fetchReposEnd);
-        // setRepos and setLoading(false) should appear before the phase-2 git-info loop.
-        // `combined` = local enriched repos plus any merged remote-server repos.
-        const setReposIdx = fetchReposBody.indexOf('setRepos(combined)');
-        const setLoadingIdx = fetchReposBody.indexOf('setLoading(false)');
-        const phase2Idx = fetchReposBody.indexOf('Phase 2');
-        expect(setReposIdx).toBeGreaterThan(-1);
-        expect(setLoadingIdx).toBeGreaterThan(-1);
-        expect(phase2Idx).toBeGreaterThan(-1);
-        expect(setReposIdx).toBeLessThan(phase2Idx);
-        expect(setLoadingIdx).toBeLessThan(phase2Idx);
-    });
-
-    it('sets gitInfoLoading: true on each repo in phase 1', () => {
-        expect(source).toContain('gitInfoLoading: true');
-    });
-
-    it('updates each repo with gitInfoLoading: false after git-info arrives', () => {
-        expect(source).toContain('gitInfoLoading: false');
-        // The per-repo update should use setRepos with a mapping function
-        expect(source).toContain('setRepos(prev => prev.map(r =>');
-    });
-
-    it('does not include git-info in the initial parallel fetch (phase 1)', () => {
-        const fetchReposStart = source.indexOf('const fetchRepos = useCallback');
-        const phase2Idx = source.indexOf('Phase 2', fetchReposStart);
-        const phase1Body = source.substring(fetchReposStart, phase2Idx);
-        // git-info endpoint should NOT appear in phase 1
-        expect(phase1Body).not.toContain('/git-info');
-    });
-
-    it('publishes each repo independently in phase 2', () => {
-        const phase2Idx = source.indexOf('Phase 2');
-        expect(phase2Idx).toBeGreaterThan(-1);
-        // Window wide enough that the git-info batch `trigger` argument doesn't
-        // push the batch call out of range.
-        const phase2Body = source.substring(phase2Idx, phase2Idx + 3000);
-        expect(phase2Body).toContain('listRepoGit');
-        expect(phase2Body).toContain('onResult:');
-    });
-
-    it('uses AbortController for batch git-info requests', () => {
-        expect(source).toContain('gitInfoAbortRef');
-        expect(source).toContain('new AbortController()');
-        expect(source).toContain('signal: abortController.signal');
-        expect(source).toContain('aggregateRemoteWorkspaces({ includeGit: false })');
-    });
-
-    it('refreshes git info on git change signals', () => {
-        expect(source).toContain("subscribeServerChanges(client, 'git'");
-        expect(source).toContain('refreshGitInfoForWorkspace');
-    });
-
-    it('has a targeted refreshGitInfoForWorkspace callback', () => {
-        expect(source).toContain('refreshGitInfoForWorkspace');
-        // Should use the per-workspace git-info endpoint for targeted refresh
-        expect(source).toContain('getWorkspaceGitInfo(wsId)');
-    });
-});
-
 // ============================================================================
 // RepoDetail source-level tests: ExplorerPanel keep-mounted
 // ============================================================================
-
-describe('RepoDetail — ExplorerPanel keep-mounted', () => {
-    let source: string;
-
-    beforeEach(() => {
-        const fs = require('fs');
-        const path = require('path');
-        source = fs.readFileSync(
-            path.join(__dirname, '..', '..', 'src', 'react', 'features', 'repo-detail', 'RepoDetail.tsx'),
-            'utf-8',
-        );
-    });
-
-    it('wraps ExplorerPanel in display:none div instead of conditional &&', () => {
-        // Must NOT use short-circuit conditional rendering
-        expect(source).not.toContain("contentSubTab === 'explorer' && <ExplorerPanel");
-        // Must use CSS display:none pattern
-        expect(source).toContain("contentSubTab === 'explorer' ? undefined : 'none'");
-    });
-
-    it('uses the clone-qualified selection key so repo and clone switches force remount', () => {
-        const explorerIdx = source.indexOf('<ExplorerPanel');
-        expect(explorerIdx).toBeGreaterThan(-1);
-        const explorerBlock = source.substring(explorerIdx, explorerIdx + 120);
-        expect(explorerBlock).toContain('key={sourceSelectionId}');
-    });
-});

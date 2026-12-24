@@ -13,7 +13,6 @@ export {
     createRootPinoLogger,
     createLogStore,
     createPinoAdapter,
-    createPinoNullLogger,
 } from './pino-logger';
 
 // ============================================================================
@@ -27,27 +26,15 @@ export {
 } from './ai-logger';
 
 // ============================================================================
-// Utils
-// ============================================================================
-
-export * from './utils';
-
-// ============================================================================
 // AI Service
 // ============================================================================
 
 export {
     AIBackendType,
     AIInvocationResult,
-    DEFAULT_PROMPTS,
-    AICommand,
     AICommandMode,
-    DEFAULT_AI_COMMANDS,
     SerializedAICommand,
     SerializedAIMenuConfig,
-    PromptContext,
-    buildPromptFromContext,
-    AIToolType,
     AIProcessStatus,
     AIProcessType,
     SessionCategory,
@@ -56,9 +43,6 @@ export {
     USER_STOP_INTERRUPTION_REASON,
     GenericProcessMetadata,
     GenericGroupMetadata,
-    TypedProcessOptions,
-    ProcessGroupOptions,
-    CompleteGroupOptions,
     CodeReviewProcessMetadata,
     DiscoveryProcessMetadata,
     CodeReviewGroupMetadata,
@@ -70,7 +54,6 @@ export {
     ProcessDecision,
     PendingAskUserAnswerEntry,
     SerializedAIProcess,
-    TrackedProcessFields,
     ConversationTurn,
     SerializedConversationTurn,
     ActiveProviderSession,
@@ -87,10 +70,9 @@ export {
     SerializedToolCall,
     ProcessEventType,
     ProcessEvent,
-    ProcessCounts,
     mergeConsecutiveContentItems,
 } from './ai';
-export type { AIInvoker, AIInvokerOptions, AIInvokerResult, ProcessTracker, SessionMetadata, JobProgress, PromptItem } from './ai';
+export type { AIInvoker, AIInvokerOptions, AIInvokerResult } from './ai';
 export { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from './ai/timeout-defaults';
 export type {
     SupportedProvider, BackgroundTasksInfo,
@@ -117,7 +99,6 @@ export {
     PromptAutocompleteHistoryItem,
     PromptAutocompleteContext,
     ProcessIndexEntry,
-    StoredProcessEntry,
     ForkProcessOptions,
 } from './process-store';
 export { getProcessInfo } from './process-store';
@@ -132,22 +113,9 @@ export type {
 
 export { createProcessEventBus, type ProcessEventBus } from './process-event-bus';
 
-export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult } from './sqlite-process-store';
+export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult, ProcessTurnWriter } from './sqlite-process-store';
 export { SqliteQueueStore } from './sqlite-queue-store';
 export { initializeDatabase, checkpointWal, type WalCheckpointResult, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
-
-// ============================================================================
-// Pipeline Phase/Event Types (from pipeline-types)
-// ============================================================================
-
-export type {
-    PipelinePhase,
-    PipelinePhaseStatus,
-    PipelinePhaseEvent,
-    PipelineProgressEvent,
-    ItemProcessEventData,
-    PipelinePhaseInfo,
-} from './pipeline-types';
 
 // ============================================================================
 // Queue System
@@ -161,47 +129,6 @@ export * from './queue';
 
 // Git services live in coc-native; this routes their log lines here.
 import './git-logger';
-
-// ============================================================================
-// Editor Abstractions
-// ============================================================================
-
-export {
-    // Message protocol
-    SkillInfo as EditorSkillInfo,
-    SerializedPredefinedComment,
-    WebviewSettings,
-    PendingSelection,
-    AIInstructionType,
-    AskAIContext,
-    RecentPrompt,
-    RecentItem,
-    AIModelOption,
-    FollowPromptDialogOptions,
-    LineChange,
-    WebviewToBackendMessage,
-    BackendToWebviewMessage,
-    EditorMessage,
-    // Transport
-    MessageListener,
-    EditorTransport,
-    // Host
-    EditorHost,
-    // State Store
-    StateStore,
-    FileStateStore,
-} from './editor';
-
-// ============================================================================
-// Review (Unified Diff Review)
-// ============================================================================
-
-
-// ============================================================================
-// Memory
-// ============================================================================
-
-export * from './memory';
 
 // ============================================================================
 // Skills

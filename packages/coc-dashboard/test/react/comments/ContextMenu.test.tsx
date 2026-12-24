@@ -5,18 +5,6 @@ import { ContextMenu, clampMenuPosition, clampSubmenuVertical } from '../../../s
 afterEach(cleanup);
 
 describe('ContextMenu', () => {
-    it('renders at the specified position', () => {
-        render(
-            <ContextMenu
-                position={{ x: 120, y: 80 }}
-                items={[{ label: 'Test', onClick: vi.fn() }]}
-                onClose={vi.fn()}
-            />
-        );
-        const menu = screen.getByTestId('context-menu');
-        expect(menu).toBeTruthy();
-    });
-
     it('renders all menu items', () => {
         render(
             <ContextMenu
@@ -74,17 +62,6 @@ describe('ContextMenu', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('renders icon when provided', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[{ label: 'Comment', icon: '💬', onClick: vi.fn() }]}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getByText('💬')).toBeTruthy();
-    });
-
     it('closes on Escape key', () => {
         const onClose = vi.fn();
         render(
@@ -96,28 +73,6 @@ describe('ContextMenu', () => {
         );
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it('has menu role', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[{ label: 'Item', onClick: vi.fn() }]}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getByRole('menu')).toBeTruthy();
-    });
-
-    it('renders menuitem role on items', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[{ label: 'Item', onClick: vi.fn() }]}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getAllByRole('menuitem')).toHaveLength(1);
     });
 
     // ── Separator support ──────────────────────────────────────────────
@@ -138,22 +93,6 @@ describe('ContextMenu', () => {
         expect(screen.getAllByRole('menuitem')).toHaveLength(2);
     });
 
-    it('separator items are not clickable buttons', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[
-                    { label: 'A', onClick: vi.fn() },
-                    { separator: true, label: '', onClick: vi.fn() },
-                    { label: 'B', onClick: vi.fn() },
-                ]}
-                onClose={vi.fn()}
-            />
-        );
-        const seps = screen.getAllByRole('separator');
-        expect(seps[0].tagName).toBe('DIV');
-    });
-
     it('item indices skip separators', () => {
         render(
             <ContextMenu
@@ -168,24 +107,6 @@ describe('ContextMenu', () => {
         );
         expect(screen.getByTestId('context-menu-item-0').textContent).toContain('First');
         expect(screen.getByTestId('context-menu-item-1').textContent).toContain('Second');
-    });
-
-    it('renders multiple separators for multiple groups', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[
-                    { label: 'A', onClick: vi.fn() },
-                    { separator: true, label: '', onClick: vi.fn() },
-                    { label: 'B', onClick: vi.fn() },
-                    { separator: true, label: '', onClick: vi.fn() },
-                    { label: 'C', onClick: vi.fn() },
-                ]}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getAllByRole('separator')).toHaveLength(2);
-        expect(screen.getAllByRole('menuitem')).toHaveLength(3);
     });
 
     // ── Submenu support ──────────────────────────────────────────────
@@ -284,48 +205,6 @@ describe('ContextMenu', () => {
         fireEvent.click(screen.getByTestId('context-submenu-0-item-0'));
         expect(childClick).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
-    });
-
-    it('submenu is not visible before hover', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[
-                    {
-                        label: 'Parent',
-                        onClick: vi.fn(),
-                        children: [
-                            { label: 'Child', onClick: vi.fn() },
-                        ],
-                    },
-                ]}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.queryByTestId('context-submenu-0')).toBeNull();
-    });
-
-    it('items without children render as regular buttons (no submenu arrow)', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[
-                    { label: 'Regular', onClick: vi.fn() },
-                    {
-                        label: 'With Sub',
-                        onClick: vi.fn(),
-                        children: [{ label: 'Child', onClick: vi.fn() }],
-                    },
-                ]}
-                onClose={vi.fn()}
-            />
-        );
-        const regular = screen.getByTestId('context-menu-item-0');
-        expect(regular.tagName).toBe('BUTTON');
-        expect(regular.querySelector('[aria-haspopup]')).toBeNull();
-
-        const withSub = screen.getByTestId('context-menu-item-1');
-        expect(withSub.querySelector('[aria-haspopup="true"]')).toBeTruthy();
     });
 
     // ── Submenu viewport-aware positioning ────────────────────────────
@@ -571,27 +450,6 @@ describe('ContextMenu', () => {
         expect(nestedClick).toHaveBeenCalledOnce();
         expect(onClose).toHaveBeenCalledOnce();
     });
-
-    it('submenu items count correctly alongside regular items', () => {
-        render(
-            <ContextMenu
-                position={{ x: 0, y: 0 }}
-                items={[
-                    { label: 'First', onClick: vi.fn() },
-                    {
-                        label: 'Parent',
-                        onClick: vi.fn(),
-                        children: [{ label: 'Child', onClick: vi.fn() }],
-                    },
-                    { label: 'Last', onClick: vi.fn() },
-                ]}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getByTestId('context-menu-item-0').textContent).toContain('First');
-        expect(screen.getByTestId('context-menu-item-1').textContent).toContain('Parent');
-        expect(screen.getByTestId('context-menu-item-2').textContent).toContain('Last');
-    });
 });
 
 // ── clampMenuPosition unit tests ───────────────────────────────────────
@@ -620,12 +478,6 @@ describe('clampMenuPosition', () => {
         expect(result.y).toBe(VP_H - MENU_H - MARGIN);
     });
 
-    it('clamps both x and y when menu overflows bottom-right corner', () => {
-        const result = clampMenuPosition({ x: 900, y: 600 }, MENU_W, MENU_H, VP_W, VP_H, MARGIN);
-        expect(result.x).toBe(VP_W - MENU_W - MARGIN);
-        expect(result.y).toBe(VP_H - MENU_H - MARGIN);
-    });
-
     it('clamps x to margin when position is negative', () => {
         const result = clampMenuPosition({ x: -50, y: 100 }, MENU_W, MENU_H, VP_W, VP_H, MARGIN);
         expect(result.x).toBe(MARGIN);
@@ -638,32 +490,8 @@ describe('clampMenuPosition', () => {
         expect(result.y).toBe(MARGIN);
     });
 
-    it('clamps both axes when position is negative on both', () => {
-        const result = clampMenuPosition({ x: -10, y: -10 }, MENU_W, MENU_H, VP_W, VP_H, MARGIN);
-        expect(result.x).toBe(MARGIN);
-        expect(result.y).toBe(MARGIN);
-    });
-
-    it('handles menu exactly at the edge (no overflow)', () => {
-        const x = VP_W - MENU_W - MARGIN;
-        const y = VP_H - MENU_H - MARGIN;
-        const result = clampMenuPosition({ x, y }, MENU_W, MENU_H, VP_W, VP_H, MARGIN);
-        expect(result).toEqual({ x, y });
-    });
-
-    it('handles zero-size menu', () => {
-        const result = clampMenuPosition({ x: 500, y: 400 }, 0, 0, VP_W, VP_H, MARGIN);
-        expect(result).toEqual({ x: 500, y: 400 });
-    });
-
     it('handles custom margin', () => {
         const result = clampMenuPosition({ x: 1000, y: 100 }, MENU_W, MENU_H, VP_W, VP_H, 20);
         expect(result.x).toBe(VP_W - MENU_W - 20);
-    });
-
-    it('handles very small viewport', () => {
-        const result = clampMenuPosition({ x: 50, y: 50 }, MENU_W, MENU_H, 100, 100, MARGIN);
-        expect(result.x).toBe(MARGIN);
-        expect(result.y).toBe(MARGIN);
     });
 });

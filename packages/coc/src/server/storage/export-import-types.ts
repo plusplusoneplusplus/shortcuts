@@ -25,9 +25,7 @@ export interface CLIConfig {
     mcpConfig?: string;
     timeout?: number;
     persist?: boolean;
-    showReportIntent?: boolean;
     toolCompactness?: 0 | 1 | 2 | 3;
-    taskCardDensity?: 'compact' | 'dense';
     groupSingleLineMessages?: boolean;
     chat?: {
         followUpSuggestions?: {
@@ -64,7 +62,6 @@ export interface CLIConfig {
         enabled?: boolean;
     };
     features?: {
-        commitChatLens?: boolean;
     };
     store?: {
         backend?: 'file' | 'sqlite';
@@ -80,14 +77,9 @@ export interface DataWiper {
 /** Queue persistence for saving/restoring task queues (opaque handle). */
 export interface QueuePersistence {
     restore(): void;
+    /** Resolves once every queue change up to now is in the database. */
+    stored?(): Promise<void>;
 }
-
-// ============================================================================
-// Constants
-// ============================================================================
-
-/** Current export schema version. Bump when the payload shape changes. */
-export const EXPORT_SCHEMA_VERSION = 1;
 
 // ============================================================================
 // Types
@@ -209,81 +201,10 @@ export interface ImportResult {
 // Validation
 // ============================================================================
 
-export interface ValidationResult {
-    valid: boolean;
-    error?: string;
-}
-
 /**
- * Validate that `raw` conforms to the {@link CoCExportPayload} shape.
- *
- * Checks version, required top-level fields, and basic structural constraints
- * (arrays are arrays, objects are objects). Extra unknown fields are allowed
- * for forward compatibility.
+ * `EXPORT_SCHEMA_VERSION` and `validateExportPayload` (version, required
+ * top-level fields, arrays are arrays and objects objects; unknown extra
+ * fields allowed) live in coc-native's storage snapshot capability.
  */
-export function validateExportPayload(raw: unknown): ValidationResult {
-    if (raw === null || raw === undefined || typeof raw !== 'object') {
-        return { valid: false, error: 'Payload must be a non-null object' };
-    }
-
-    const obj = raw as Record<string, unknown>;
-
-    // version -----------------------------------------------------------
-    if (obj.version === undefined) {
-        return { valid: false, error: 'Missing required field: version' };
-    }
-    if (typeof obj.version !== 'number') {
-        return { valid: false, error: 'Field "version" must be a number' };
-    }
-    if (obj.version !== EXPORT_SCHEMA_VERSION) {
-        return {
-            valid: false,
-            error: `Unsupported schema version ${obj.version} (expected ${EXPORT_SCHEMA_VERSION})`,
-        };
-    }
-
-    // exportedAt --------------------------------------------------------
-    if (typeof obj.exportedAt !== 'string') {
-        return { valid: false, error: 'Missing or invalid field: exportedAt (expected string)' };
-    }
-
-    // metadata ----------------------------------------------------------
-    if (obj.metadata === null || obj.metadata === undefined || typeof obj.metadata !== 'object') {
-        return { valid: false, error: 'Missing or invalid field: metadata (expected object)' };
-    }
-    const meta = obj.metadata as Record<string, unknown>;
-    for (const key of ['processCount', 'workspaceCount', 'queueFileCount']) {
-        if (typeof meta[key] !== 'number') {
-            return { valid: false, error: `metadata.${key} must be a number` };
-        }
-    }
-
-    // array fields ------------------------------------------------------
-    for (const key of ['processes', 'workspaces', 'queueHistory']) {
-        if (!Array.isArray(obj[key])) {
-            return { valid: false, error: `Field "${key}" must be an array` };
-        }
-    }
-
-    // preferences -------------------------------------------------------
-    if (obj.preferences === null || obj.preferences === undefined || typeof obj.preferences !== 'object') {
-        return { valid: false, error: 'Missing or invalid field: preferences (expected object)' };
-    }
-
-    // imageBlobs (optional, forward compat) -----------------------------
-    if (obj.imageBlobs !== undefined && !Array.isArray(obj.imageBlobs)) {
-        return { valid: false, error: 'Field "imageBlobs" must be an array when present' };
-    }
-
-    // repoPreferences (optional, forward compat) -----------------------
-    if (obj.repoPreferences !== undefined && !Array.isArray(obj.repoPreferences)) {
-        return { valid: false, error: 'Field "repoPreferences" must be an array when present' };
-    }
-
-    // scheduleHistory (optional, forward compat) -----------------------
-    if (obj.scheduleHistory !== undefined && !Array.isArray(obj.scheduleHistory)) {
-        return { valid: false, error: 'Field "scheduleHistory" must be an array when present' };
-    }
-
-    return { valid: true };
-}
+export { EXPORT_SCHEMA_VERSION, validateExportPayload } from '@plusplusoneplusplus/coc-native';
+export type { ExportPayloadValidation as ValidationResult } from '@plusplusoneplusplus/coc-native';

@@ -6,9 +6,10 @@
  * - Follow-up path uses metadata.workspaceId
  * - Standard chat path resolves workspace ID
  * - Task generation path resolves workspace ID
- * - Graceful fallback when workspace is not found
+ * - A folder that is no workspace gets the id it would be registered with
  */
 
+import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -28,6 +29,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { computeWorkspaceId } from '@plusplusoneplusplus/coc-native';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
@@ -72,18 +74,14 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-server')>();
     return {
         ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
 
 // Spy on resolveTaskRoot so we can assert what workspaceId was passed
 const mockResolveTaskRoot = vi.fn();
-vi.mock('../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
     resolveTaskRoot: (...args: any[]) => {
         mockResolveTaskRoot(...args);
         // Return a plausible result
@@ -425,7 +423,7 @@ describe('Workspace ID resolution in queue-executor-bridge', () => {
     // ========================================================================
 
     describe('fallback when workspace is not found', () => {
-        it('should fall back to raw path when no workspace matches', async () => {
+        it('should use the id the folder would be registered with when no workspace matches', async () => {
             // Return empty workspaces so no match can be found
             (store.getWorkspaces as any).mockResolvedValue([]);
 
@@ -444,8 +442,9 @@ describe('Workspace ID resolution in queue-executor-bridge', () => {
                 payload: {
                     kind: 'chat' as const,
                     mode: 'autopilot',
-                    prompt: 'do something',
+                    prompt: 'create task',
                     workingDirectory: unknownDir,
+                    context: { taskGeneration: { targetFolder: 'my-feature', mode: 'simple' } },
                 },
                 config: {},
                 displayName: 'fallback test',
@@ -453,11 +452,7 @@ describe('Workspace ID resolution in queue-executor-bridge', () => {
 
             await executor.execute(task);
 
-            // With no matching workspace, should fall back to the raw path
-            if (mockResolveTaskRoot.mock.calls.length > 0) {
-                const lastCall = mockResolveTaskRoot.mock.calls[mockResolveTaskRoot.mock.calls.length - 1][0];
-                expect(lastCall.workspaceId).toBe(unknownDir);
-            }
+            expect(mockResolveTaskRoot).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: computeWorkspaceId(os.hostname(), unknownDir) }));
         });
     });
 });

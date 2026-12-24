@@ -16,15 +16,15 @@ import type {
 } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import type { ChatModeAIOptions, ChatModeExecutorOptions, ChatModeExecutionResult } from './chat-base-executor';
+import type { ChatModeAIOptions, ChatModeExecutorOptions, ChatModeExecutionResult, OwnTools } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
 import {
     buildFollowUpSuggestionsAddon,
     buildSearchConversationsAddon,
     buildTavilyWebSearchAddon,
-    applyLlmToolPreferences,
 } from './prompt-builder';
-import { systemMessageBuilder } from './system-message-builder';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
+import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import { readEffectiveDisabledLlmTools, readRepoPreferences } from '../preferences-handler';
 import { getNotesRoot } from '../notes/notes-paths';
 
@@ -64,12 +64,7 @@ export class NoteChatExecutor extends ChatBaseExecutor {
         return super.execute(task, prompt, preparedSandbox);
     }
 
-    protected async buildModeOptions(
-        task: QueuedTask,
-        prompt: string,
-        workingDirectory: string | undefined,
-    ): Promise<ChatModeAIOptions> {
-        const payload = task.payload as unknown as ChatPayload;
+    protected async buildOwnTools(processId: string, payload: ChatPayload): Promise<OwnTools> {
         const wsId = payload.workspaceId;
 
         // Standard chat tools
@@ -77,17 +72,25 @@ export class NoteChatExecutor extends ChatBaseExecutor {
             this.followUpSuggestions.enabled,
             this.followUpSuggestions.count,
         );
-        const searchConversations = buildSearchConversationsAddon(this.store, wsId, toQueueProcessId(task.id));
+        const searchConversations = buildSearchConversationsAddon(this.store, wsId, processId);
         const tavilySearch = buildTavilyWebSearchAddon(this.dataDir);
 
         const disabledLlmTools = this.dataDir && wsId
             ? readEffectiveDisabledLlmTools(this.dataDir, wsId)
             : undefined;
 
-        const { tools, toolGuidance } = applyLlmToolPreferences(
+        return applyLlmToolPreferences(
             [followUp, searchConversations, tavilySearch],
             disabledLlmTools,
         );
+    }
+
+    protected async buildModeOptions(
+        task: QueuedTask,
+        prompt: string,
+    ): Promise<ChatModeAIOptions> {
+        const payload = task.payload as unknown as ChatPayload;
+        const { tools, toolGuidance } = await this.buildOwnTools(toQueueProcessId(task.id), payload);
 
         const systemMessage = await systemMessageBuilder()
             .appendGlobalSystemPrompt(this.resolveGlobalSystemPrompt())

@@ -16,6 +16,7 @@ import { ThemeProvider } from './layout/ThemeProvider';
 import { TopBar } from './layout/TopBar';
 import { GlobalStatusDock } from './layout/GlobalStatusDock';
 import { SecurityBanner } from './layout/SecurityBanner';
+import { SandboxDiskWarningBanner } from './layout/SandboxDiskWarningBanner';
 import { ServerUpdateBanner } from './layout/server-update/ServerUpdateBanner';
 import { useServerUpdateNotice } from './layout/server-update/useServerUpdateNotice';
 import { BottomNav } from './layout/BottomNav';
@@ -58,6 +59,7 @@ import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
 import { isAdminShellHash } from './admin/adminDialogRoute';
 import { repoClient } from './repos/projectRepos';
+import { tr } from '../i18n';
 
 // Admin is an overlay dialog, not a route. Lazy so the (large) admin shell
 // stays out of the initial bundle even though the host is always mounted.
@@ -139,10 +141,6 @@ function AppInner() {
                 activityFilters: prefRes.activityFilters,
             },
         });
-        if (typeof prefRes.reposSidebarCollapsed === 'boolean') {
-            appDispatch({ type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: prefRes.reposSidebarCollapsed });
-            try { localStorage.setItem('coc-repos-sidebar-collapsed', String(prefRes.reposSidebarCollapsed)); } catch { /* SSR / test */ }
-        }
     }, [appDispatch]);
 
     const loadGlobalPreferences = useCallback(async (markFailure: boolean) => {
@@ -221,9 +219,9 @@ function AppInner() {
         const prev = prevWsStatusRef.current;
         prevWsStatusRef.current = wsStatus;
         if (prev === 'open' && (wsStatus === 'closed' || wsStatus === 'reconnecting')) {
-            addToast('Connection lost — reconnecting…', 'error');
+            addToast(tr('layout.connectionLostReconnecting'), 'error');
         } else if (wsStatus === 'open' && hasConnectedRef.current && prev !== 'open') {
-            addToast('Reconnected', 'success');
+            addToast(tr('layout.reconnected'), 'success');
         }
         if (wsStatus === 'open') {
             hasConnectedRef.current = true;
@@ -368,19 +366,25 @@ function AppInner() {
                     only spans the sidebar) paints the app background rather than the bare (black) window, matching the
                     detail-pane fill on the chat view. */}
                 <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]">
-                    <ServerUpdateBanner
-                        visible={serverUpdate.visible}
-                        onReload={serverUpdate.reload}
-                        onDismiss={serverUpdate.dismiss}
-                    />
-                    <SecurityBanner />
+                    <div className={projectsShell ? 'contents' : 'max-h-[50%] shrink-0 overflow-y-auto md:contents'}>
+                        <ServerUpdateBanner
+                            visible={serverUpdate.visible}
+                            onReload={serverUpdate.reload}
+                            onDismiss={serverUpdate.dismiss}
+                            inFlowOnMobile={!projectsShell}
+                        />
+                        <SecurityBanner />
+                        <SandboxDiskWarningBanner />
+                    </div>
                     {projectsShell ? (
                         <div className="flex-1 overflow-hidden min-h-0">
                             <ProjectsShell onAdminOpen={handleAdminOpen} />
                         </div>
                     ) : (<>
                     <TopBar onAdminOpen={handleAdminOpen} />
-                    <main className="flex-1 overflow-hidden min-h-0 pt-[var(--bottom-nav-height,0px)] md:pt-0">
+                    <BottomNav />
+                    <MobileScopeBar />
+                    <main className="flex-1 overflow-hidden min-h-0">
                         <Router />
                     </main>
                     {/* Remote-first shell: the status cluster docks in a bottom bar the width of the left sidebar
@@ -396,10 +400,6 @@ function AppInner() {
                     </Suspense>
                 )}
                 <FloatingChatManager />
-                {/* Exactly one of these renders at a time on mobile: the scope bar owns the repos tab, BottomNav owns
-                    every other tab. Both publish their height as `--bottom-nav-height`. */}
-                {!projectsShell && <BottomNav />}
-                {!projectsShell && <MobileScopeBar />}
                 <ToastContainer toasts={toasts} removeToast={removeToast} />
                 <BrowserControlSwitchBackNotices />
                 <FloatingBrowserNavigationPrompts />

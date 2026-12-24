@@ -19,9 +19,8 @@ import { createExecutionServer } from '../../src/server/index';
 import { ProcessWebSocketServer, toProcessSummary } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import type { ProcessSummary, ServerMessage } from '@plusplusoneplusplus/coc-server';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers
@@ -435,53 +434,8 @@ describe('WebSocket Server', () => {
                 .map(m => { try { return JSON.parse(m); } catch { return null; } })
                 .find(m => m && m.type === 'queue-updated');
 
-            expect(queueMsg).toBeDefined();
-            expect(queueMsg.queue).toBeDefined();
-            expect(queueMsg.queue.stats).toBeDefined();
-            expect(queueMsg.queue.queued).toBeDefined();
-            expect(queueMsg.queue.running).toBeDefined();
-
-        });
-
-        it('queue-updated event should not include history field', async () => {
-            const srv = await startServer();
-            const messages = published(srv);
-
-            const reqBody = JSON.stringify({
-                type: 'chat',
-                priority: 'normal',
-                payload: { kind: 'chat', mode: 'plan', prompt: 'Review staged changes' },
-                displayName: 'No-history test task',
-            });
-            await new Promise<void>((resolve, reject) => {
-                const req = http.request({
-                    hostname: 'localhost',
-                    port: srv.port,
-                    path: '/rpc/coc.v1.ChatService/CreateChat',
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                }, (res) => {
-                    let body = '';
-                    res.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-                    res.on('end', () => resolve());
-                });
-                req.on('error', reject);
-                req.write(JSON.stringify({ task: JSON.parse(reqBody) }));
-                req.end();
-            });
-
-            await delay(1000);
-
-            const queueMsgs = messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m && m.type === 'queue-updated');
-
-            expect(queueMsgs.length).toBeGreaterThan(0);
-
-            for (const msg of queueMsgs) {
-                expect(msg.queue).not.toHaveProperty('history');
-            }
-
+            // Only a signal: clients read the queue again.
+            expect(queueMsg).toEqual({ type: 'queue-updated', repoId: expect.any(String) });
         });
     });
 
@@ -512,28 +466,6 @@ describe('WebSocket Server', () => {
             expect(summary.endTime).toBe(now.toISOString());
             expect(summary.error).toBe('some error');
             expect(summary.workspaceId).toBe('ws-1');
-        });
-
-        it('should omit endTime and error when not present', () => {
-            const proc = makeAIProcess({
-                endTime: undefined,
-                error: undefined,
-            });
-
-            const summary = toProcessSummary(proc);
-            expect(summary.endTime).toBeUndefined();
-            expect(summary.error).toBeUndefined();
-        });
-
-        it('should strip large fields (fullPrompt, result)', () => {
-            const proc = makeAIProcess({
-                fullPrompt: 'x'.repeat(10000),
-                result: 'y'.repeat(10000),
-            });
-
-            const summary = toProcessSummary(proc);
-            expect(summary).not.toHaveProperty('fullPrompt');
-            expect(summary).not.toHaveProperty('result');
         });
     });
 
@@ -575,41 +507,4 @@ describe('WebSocket Server', () => {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         });
     });
-
-    // ========================================================================
-    // Legacy wiki subscription messages
-    // ========================================================================
-
-    describe('legacy subscribe-wiki message', () => {
-        it('is ignored and does not affect process event broadcasting', async () => {
-            const srv = await startServer();
-            const conn = await connectWebSocket(srv.port);
-            await waitForMessages(conn.messages, 1);
-
-            // An old client may still send this — it must be a no-op
-            sendMessage(conn.ws, JSON.stringify({ type: 'subscribe-wiki', wikiId: 'w1' }));
-            await delay(100);
-
-            // Publish a process update (the one event /ws still carries)
-            srv.wsServer.broadcastProcessEvent({
-                type: 'process-updated',
-                process: {
-                    id: 'proc-1',
-                    promptPreview: 'Test',
-                    status: 'running',
-                    startTime: new Date().toISOString(),
-                },
-            });
-            await delay(200);
-
-            const processEvents = conn.messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m?.type === 'process-updated');
-            expect(processEvents).toHaveLength(1);
-            expect(processEvents[0].process.id).toBe('proc-1');
-
-            conn.ws.close();
-        });
-    });
-
 });

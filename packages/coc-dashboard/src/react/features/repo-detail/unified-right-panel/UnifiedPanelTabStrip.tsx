@@ -48,6 +48,7 @@ import {
 } from './unifiedPanelTabMenuModel';
 import { browserTabAriaKeyShortcut, browserTabShortcutDigits, browserTabShortcutLabel } from './browserTabShortcuts';
 import './unifiedPanelTabs.css';
+import { tr } from '../../../../i18n';
 
 /**
  * The tooltip a tab shows on hover: the full label, its repo if any, and — for the preview slot — what the italics
@@ -59,7 +60,7 @@ export function unifiedTabTooltip(tab: UnifiedPanelTab, hideBrowserRepoLabels = 
     const filePath = unifiedTabFilePathLabel(tab);
     const base = filePath ? `${tab.label} — ${filePath}`
         : repoLabel ? `${tab.label} — ${repoLabel}` : tab.label;
-    return tab.preview ? `${base} (preview — double-click to keep open)` : base;
+    return tab.preview ? tr('repoDetail.basePreviewDoubleClickToKeep', { base }) : base;
 }
 
 /**
@@ -403,7 +404,7 @@ export function UnifiedPanelTabStrip({
             event.preventDefault();
             event.stopPropagation();
             cancelDrag();
-            setLiveMessage('Tab move cancelled.');
+            setLiveMessage(tr('repoDetail.tabMoveCancelled'));
         };
         document.addEventListener('keydown', escape, true);
         return () => document.removeEventListener('keydown', escape, true);
@@ -456,7 +457,7 @@ export function UnifiedPanelTabStrip({
         // Moving right means landing *after* the neighbour, i.e. before whatever
         // follows it — or at the end of the section when nothing does.
         const beforeId = step === -1 ? section[to].id : (section[to + 1]?.id ?? null);
-        moveAndFocus(tab.id, beforeId, `Tab moved ${step === -1 ? 'left' : 'right'}. Position ${to + 1} of ${section.length}.`);
+        moveAndFocus(tab.id, beforeId, step === -1 ? tr('repoDetail.tabMovedLeftPositionToOf', { to: to + 1, count: section.length }) : tr('repoDetail.tabMovedRightPositionToOf', { to: to + 1, count: section.length }));
         tabRefs.current.get(tab.id)?.focus?.();
     };
 
@@ -519,7 +520,7 @@ export function UnifiedPanelTabStrip({
             data-has-resources={hostTabs && hostTabs.length > 0 && tabs.some(tab => tab.id !== fixedId) ? 'true' : undefined}
         >
             {hostTabs && hostTabs.length > 0 && (
-                <div role="tablist" aria-label="Panel views" className="flex flex-shrink-0 items-center gap-0.5 px-1.5" data-testid="unified-panel-host-tabs">
+                <div role="tablist" aria-label={tr('repoDetail.panelViews')} className="flex flex-shrink-0 items-center gap-0.5 px-1.5" data-testid="unified-panel-host-tabs">
                     {hostTabs.map(tab => (
                         <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeHostId}
                             aria-label={tab.label} title={tab.label}
@@ -549,7 +550,7 @@ export function UnifiedPanelTabStrip({
             <div
                 ref={listRef}
                 role="tablist"
-                aria-label="Open resources"
+                aria-label={tr('repoDetail.openResources')}
                 aria-orientation="horizontal"
                 className="unified-panel-tab-list scrollbar-hide flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden"
                 data-testid="unified-panel-tab-list"
@@ -674,7 +675,7 @@ export function UnifiedPanelTabStrip({
                                     const movable = sectionOf(tab);
                                     const index = movable.findIndex(entry => entry.id === tab.id);
                                     const beforeId = position === 'before' ? tab.id : (movable[index + 1]?.id ?? null);
-                                    moveAndFocus(from, beforeId, 'Tab order updated.');
+                                    moveAndFocus(from, beforeId, tr('repoDetail.tabOrderUpdated'));
                                 }
                                 cancelDrag();
                             }}
@@ -731,9 +732,9 @@ export function UnifiedPanelTabStrip({
                             )}
                             <span className="sr-only">
                                 {repoLabel && !showRepoBadge ? ` — ${repoLabel}` : ''}
-                                {tab.preview ? ' (preview — double-click to keep open)' : ''}
-                                {isDirty ? ' (unsaved changes)' : ''}
-                                {hasError ? ' (unavailable)' : ''}
+                                {tab.preview ? ` ${tr('repoDetail.previewDoubleClickToKeepOpen')}` : ''}
+                                {isDirty ? ` ${tr('repoDetail.unsavedChanges2')}` : ''}
+                                {hasError ? ` ${tr('repoDetail.unavailable2')}` : ''}
                             </span>
                             {/* The dirty dot occupies the close button's slot and swaps with it on hover or focus, so
                                 a dirty tab keeps its close affordance and the strip never jumps width. */}
@@ -748,8 +749,8 @@ export function UnifiedPanelTabStrip({
                             )}
                             {tab.id !== fixedId && <button
                                 type="button"
-                                aria-label={`Close ${tab.label}`}
-                                title={`Close ${tab.label}`}
+                                aria-label={tr('repoDetail.closeLabel', { label: tab.label })}
+                                title={tr('repoDetail.closeLabel', { label: tab.label })}
                                 data-testid={`unified-panel-tab-close-${tab.id}`}
                                 onClick={event => {
                                     event.stopPropagation();
@@ -759,7 +760,7 @@ export function UnifiedPanelTabStrip({
                                 draggable={false}
                                 onDragStart={event => { event.preventDefault(); event.stopPropagation(); }}
                                 className={cn(
-                                    'unified-panel-tab-close h-4 w-4 flex-shrink-0 cursor-pointer rounded-full border-none bg-transparent p-0 leading-none',
+                                    'unified-panel-tab-close h-4 w-4 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-7 flex-shrink-0 cursor-pointer rounded-full border-none bg-transparent p-0 leading-none',
                                     'text-[#848484] hover:text-[#1f1f1f] dark:hover:text-white',
                                     isDirty && 'hidden group-hover:block group-focus-within:block',
                                 )}
@@ -800,8 +801,8 @@ export function UnifiedPanelTabStrip({
             {onOpenMenu && (
                 <button
                     type="button"
-                    aria-label="Open resource"
-                    title="Open resource"
+                    aria-label={tr('repoDetail.openResource')}
+                    title={tr('repoDetail.openResource')}
                     data-testid="unified-panel-open-menu"
                     onClick={onOpenMenu}
                     className={cn(

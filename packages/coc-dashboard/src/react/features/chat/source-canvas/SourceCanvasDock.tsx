@@ -13,10 +13,11 @@ import type { SourceCanvasContentState } from './useSourceCanvasContent';
 import type { SourceCanvasTreeState } from './useSourceCanvasTree';
 import type { UseResizablePanelReturn } from '../../../hooks/ui/useResizablePanel';
 import type { ConversationSourceFile } from './conversationSourceFiles';
+import { tr } from '../../../../i18n';
 
 function sheetTitle(fileRef: SourceCanvasFileRef): string {
     const path = fileRef.displayPath || fileRef.fullPath;
-    return path.replace(/\\/g, '/').split('/').pop() || 'Source';
+    return path.replace(/\\/g, '/').split('/').pop() || tr('chat.source');
 }
 
 export interface SourceCanvasDockProps {
@@ -83,7 +84,7 @@ export function SourceCanvasDock({
                 onMouseDown={resize.handleMouseDown}
                 onTouchStart={resize.handleTouchStart}
                 role="separator"
-                aria-label="Resize source canvas panel"
+                aria-label={tr('chat.resizeSourceCanvasPanel')}
                 data-testid="source-canvas-resize-handle"
             />
             <div

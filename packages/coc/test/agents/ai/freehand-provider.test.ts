@@ -4,7 +4,7 @@ import * as os from 'os';
 import { createFreehandSpec, parseFreehandModels, registerFreehandSDKService, FREEHAND_PATH_ENV } from '../../../src/agents/acp/freehand-provider';
 import { AcpSDKService } from '../../../src/agents/acp/acp-sdk-service';
 import { sdkServiceRegistry, FREEHAND_PROVIDER } from '../../../src/agents/sdk-service-registry';
-import { resolveModelForProvider } from '../../../src/agents/provider-model-resolver';
+import { resolveModelForProvider } from '@plusplusoneplusplus/coc-native';
 
 describe('parseFreehandModels', () => {
     it('reads bare slugs and slugs with display names', () => {

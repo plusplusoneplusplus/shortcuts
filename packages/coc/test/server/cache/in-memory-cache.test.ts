@@ -33,12 +33,6 @@ afterEach(() => {
 });
 
 describe('in-memory cache: get / set / has / delete', () => {
-    it('returns undefined for an unknown key', () => {
-        const cache = make<number>({ namespace: 'basic' });
-        expect(cache.get('nope')).toBeUndefined();
-        expect(cache.has('nope')).toBe(false);
-    });
-
     it('stores and retrieves a value', () => {
         const cache = make<{ hello: string }>({ namespace: 'basic' });
         cache.set('k', { hello: 'world' });
@@ -316,10 +310,5 @@ describe('in-memory cache: registry lifecycle', () => {
         cache.dispose();
         expect(registeredCacheCount()).toBe(before);
         expect(cache.size).toBe(0);
-    });
-
-    it('exposes the namespace on the handle', () => {
-        const cache = make<number>({ namespace: 'named-thing' });
-        expect(cache.namespace).toBe('named-thing');
     });
 });

@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 import type { LanguageDocumentSnapshot } from './documentStore';
 import { describeLanguageStatus, type LanguageStatusTone } from './languageStatus';
+import { tr } from '../../../i18n';
 
 export interface LanguageStatusBadgeProps {
     snapshot: LanguageDocumentSnapshot | null;
@@ -65,7 +66,7 @@ export function LanguageStatusBadge({
             >
                 <button
                     type="button"
-                    className="flex min-w-0 items-center gap-1"
+                    className="tap-target flex min-w-0 items-center gap-1"
                     onClick={() => showDetails && setOpen(value => !value)}
                     aria-expanded={showDetails ? open : undefined}
                     data-testid="language-status-summary"
@@ -78,13 +79,13 @@ export function LanguageStatusBadge({
                 {status.canRestart && (
                     <button
                         type="button"
-                        className="flex-shrink-0 px-1 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
+                        className="tap-target flex-shrink-0 px-1 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
                         onClick={onRestart}
                         disabled={status.busy}
-                        title="Restart the language server"
+                        title={tr('languageServers.restartTheLanguageServer')}
                         data-testid="language-restart-btn"
                     >
-                        {isRetry ? 'Retry' : 'Restart'}
+                        {isRetry ? tr('common.retry') : tr('languageServers.restart')}
                     </button>
                 )}
             </span>
@@ -105,7 +106,7 @@ export function LanguageStatusBadge({
                                 onClick={() => { void install.install().then(ok => { if (ok) onRestart(); }); }}
                                 data-testid="language-install-btn"
                             >
-                                {install.installing ? 'Installing… (this can take a few minutes)' : 'Install'}
+                                {install.installing ? tr('languageServers.installingThisCanTakeAFew') : tr('languageServers.install')}
                             </button>
                             {install.error && (
                                 <span className="block mt-1 whitespace-pre-wrap text-[#d32f2f] dark:text-[#f48771]" data-testid="language-install-error">{install.error}</span>
@@ -121,7 +122,7 @@ export function LanguageStatusBadge({
                                 onClick={() => { void navigator.clipboard?.writeText(status.recoveryCommand!); }}
                                 data-testid="language-copy-recovery"
                             >
-                                Copy command
+                                {tr('languageServers.copyCommand')}
                             </button>
                         </span>
                     )}

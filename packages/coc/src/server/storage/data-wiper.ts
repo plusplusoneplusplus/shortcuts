@@ -3,6 +3,8 @@
  * files. Dry-run and execution share the same storage-domain wipe plan.
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     applyStorageWipePlanSummary,
@@ -27,6 +29,7 @@ export interface WipeResult {
     deletedGitOps: number;
     deletedRepoPreferences: number;
     deletedPreferences: boolean;
+    deletedSandboxLocalFiles: boolean;
     preservedFiles: string[];
     errors: string[];
 }
@@ -64,6 +67,8 @@ export class DataWiper {
         });
         const result = createEmptyWipeResult();
         applyStorageWipePlanSummary(result, plan);
+        const sandboxLocalFiles = path.join(this.dataDir, 'sandbox-local-files');
+        result.deletedSandboxLocalFiles = fs.existsSync(sandboxLocalFiles);
 
         if (!dryRun) {
             const release = await this.beforeWipe?.();
@@ -72,6 +77,17 @@ export class DataWiper {
                     dataDir: this.dataDir,
                     store: this.store,
                 }, plan, result);
+                try {
+                    await fs.promises.rm(sandboxLocalFiles, { recursive: true, force: true });
+                } catch {
+                    result.errors.push('Failed to delete private sandbox local files');
+                }
+                try {
+                    // The chats as they were before coc-server took the database over.
+                    await fs.promises.rm(path.join(this.dataDir, 'processes.db.before-rust'), { force: true });
+                } catch {
+                    result.errors.push('Failed to delete the chat database backup');
+                }
             } finally { if (typeof release === 'function') release(); }
         }
 
@@ -88,6 +104,7 @@ function createEmptyWipeResult(): WipeResult {
         deletedGitOps: 0,
         deletedRepoPreferences: 0,
         deletedPreferences: false,
+        deletedSandboxLocalFiles: false,
         preservedFiles: [],
         errors: [],
     };

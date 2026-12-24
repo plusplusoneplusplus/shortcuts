@@ -12,7 +12,8 @@
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { finalizeOrphanedProcess } from './finalize-orphaned-turn';
+import { staleTaskVerdicts } from '@plusplusoneplusplus/coc-native';
+import { endForceFailed, type TaskWork } from './end-force-failed';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 
 const STALE_TASKS_JOB_ID = 'stale-tasks';
@@ -28,6 +29,8 @@ export interface StaleTaskDetectorOptions {
     gracePeriodMs?: number;
     /** Fallback timeout for tasks without a configured timeout (default: DEFAULT_AI_TIMEOUT_MS) */
     defaultTimeoutMs?: number;
+    /** Has the queues' work, so that a stale task's own can be stopped. */
+    work?: TaskWork;
 }
 
 const DEFAULT_CHECK_INTERVAL_MS = 60_000;    // 1 minute
@@ -43,6 +46,7 @@ export class StaleTaskDetector {
     private readonly checkIntervalMs: number;
     private readonly gracePeriodMs: number;
     private readonly defaultTimeoutMs: number;
+    private readonly work: TaskWork | undefined;
     private scheduler: BackgroundScheduler | undefined;
 
     constructor(
@@ -55,6 +59,7 @@ export class StaleTaskDetector {
         this.checkIntervalMs = options.checkIntervalMs ?? DEFAULT_CHECK_INTERVAL_MS;
         this.gracePeriodMs = options.gracePeriodMs ?? DEFAULT_GRACE_PERIOD_MS;
         this.defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
+        this.work = options.work;
     }
 
     /**
@@ -84,29 +89,20 @@ export class StaleTaskDetector {
         const running = this.queueManager.getRunning();
         if (running.length === 0) return 0;
 
-        const now = Date.now();
         let count = 0;
-
-        for (const task of running) {
-            if (!task.startedAt) continue;
-
-            const taskTimeout = task.config?.timeoutMs ?? this.defaultTimeoutMs;
-            if (taskTimeout === 0) continue;
-            const staleThreshold = taskTimeout + this.gracePeriodMs;
-            const elapsed = now - task.startedAt;
-
+        const verdicts = this.verdicts(running);
+        for (const [i, task] of running.entries()) {
             // Only mark stale if exceeded task timeout but not yet grace period
-            if (elapsed > taskTimeout && elapsed <= staleThreshold) {
-                const processId = task.processId;
-                if (this.store && processId) {
-                    try {
-                        await this.store.updateProcess(processId, { stale: true });
-                    } catch {
-                        // Non-fatal
-                    }
+            if (verdicts[i].kind !== 'past-timeout') continue;
+            const processId = task.processId;
+            if (this.store && processId) {
+                try {
+                    await this.store.updateProcess(processId, { stale: true });
+                } catch {
+                    // Non-fatal
                 }
-                count++;
             }
+            count++;
         }
 
         return count;
@@ -120,36 +116,24 @@ export class StaleTaskDetector {
         const running = this.queueManager.getRunning();
         if (running.length === 0) return 0;
 
-        const now = Date.now();
         let count = 0;
+        const verdicts = this.verdicts(running);
+        for (const [i, task] of running.entries()) {
+            const verdict = verdicts[i];
+            if (verdict.kind !== 'stale') continue;
+            this.queueManager.forceFailTask(task.id, verdict.error);
 
-        for (const task of running) {
-            if (!task.startedAt) continue;
+            await endForceFailed(this.work, this.store, task, verdict.error);
 
-            const taskTimeout = task.config?.timeoutMs ?? this.defaultTimeoutMs;
-            if (taskTimeout === 0) continue;
-            const staleThreshold = taskTimeout + this.gracePeriodMs;
-            const elapsed = now - task.startedAt;
-
-            if (elapsed > staleThreshold) {
-                const error = `Task stale — running for ${formatDuration(elapsed)}, exceeded timeout (${formatDuration(taskTimeout)}) + grace period (${formatDuration(this.gracePeriodMs)})`;
-                const processId = task.processId;
-
-                this.queueManager.forceFailTask(task.id, error);
-
-                // Also update linked process in the store. Finalize any
-                // orphaned streaming turn so the UI doesn't show perpetual
-                // streaming, and so accumulated assistant content survives.
-                if (this.store && processId) {
-                    await finalizeOrphanedProcess(this.store, processId, error);
-                }
-
-                process.stderr.write(`[StaleTaskDetector] Force-failed task ${task.id} (${task.displayName || task.type}) — running for ${formatDuration(elapsed)}\n`);
-                count++;
-            }
+            process.stderr.write(`[StaleTaskDetector] Force-failed task ${task.id} (${task.displayName || task.type}) — running for ${verdict.elapsed}\n`);
+            count++;
         }
 
         return count;
+    }
+
+    private verdicts(running: ReturnType<TaskQueueManager['getRunning']>) {
+        return staleTaskVerdicts(running, { now: Date.now(), defaultTimeoutMs: this.defaultTimeoutMs, gracePeriodMs: this.gracePeriodMs });
     }
 
     /**
@@ -158,18 +142,4 @@ export class StaleTaskDetector {
     dispose(): void {
         this.stop();
     }
-}
-
-/**
- * Format milliseconds as human-readable duration (e.g., "5m 30s", "2h 15m").
- */
-function formatDuration(ms: number): string {
-    const seconds = Math.floor(ms / 1000);
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    const remainSec = seconds % 60;
-    if (minutes < 60) return `${minutes}m ${remainSec}s`;
-    const hours = Math.floor(minutes / 60);
-    const remainMin = minutes % 60;
-    return `${hours}h ${remainMin}m`;
 }

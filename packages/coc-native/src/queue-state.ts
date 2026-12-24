@@ -18,6 +18,11 @@
  *
  * Pause reasons are stored as JSON and come back as fresh copies.
  *
+ * Edits by id (move a task up, down, to the top or to a position, insert a
+ * marker at a clamped index) apply the manager's index rules, JavaScript
+ * clamping and `splice` truncation included, pinned by
+ * `queue_edits/golden.json` with the admission check.
+ *
  * Gates come back as plain objects shaped as the manager's records were:
  * their own keys in the order they were first set, a key assigned
  * `undefined` still present. Updates merge like `Object.assign`.
@@ -38,6 +43,10 @@ export type NativeQueueStateSnapshot = Bindings.QueueStateSnapshot;
 export type NativeQueueStateReservation = Bindings.QueueStateReservation;
 /** A queued item's key and its index in the queue, markers included. */
 export type NativeQueueOrderSlot = Bindings.QueueOrderSlot;
+/** A queued task an edit by id found: its key and whether it moved. */
+export type NativeQueueOrderMove = Bindings.QueueOrderMove;
+/** A queued task moved to the top: its key and, when it moved, the key of the item that headed the queue. */
+export type NativeQueueOrderTopMove = Bindings.QueueOrderTopMove;
 export type NativeQueueOrderItem = Bindings.QueueOrderItem;
 export type NativeQueueHistoryStatus = Bindings.QueueHistoryStatus;
 export type NativeQueueHistoryItem = Bindings.QueueHistoryItem;
@@ -375,6 +384,42 @@ export class NativeTaskQueueState {
         return this.handle.moveQueued(from, to);
     }
 
+    /** The first queued task with `id` swaps with the item before it. Its key, when it moved. */
+    public moveQueuedUp(id: string): number | undefined {
+        return opt(this.handle.moveQueuedUp(id));
+    }
+
+    /** The first queued task with `id` swaps with the item after it. Its key, when it moved. */
+    public moveQueuedDown(id: string): number | undefined {
+        return opt(this.handle.moveQueuedDown(id));
+    }
+
+    /** The first queued task with `id` goes to the head. */
+    public moveQueuedToTop(id: string): NativeQueueOrderTopMove | undefined {
+        return opt(this.handle.moveQueuedToTop(id));
+    }
+
+    /** The first queued task with `id` goes to `target`, clamped as `Math.max(0, Math.min(target, length - 1))`. */
+    public moveQueuedToPosition(id: string, target: number): NativeQueueOrderMove | undefined {
+        return opt(this.handle.moveQueuedToPosition(id, target));
+    }
+
+    /** Insert an item at `index`, clamped as `Math.max(0, Math.min(index, length))` and truncated (`NaN` is the head); its key. */
+    public insertQueuedClamped(index: number, item: NativeQueueSchedulerEntry, status: string | undefined): number {
+        return this.handle.insertQueuedClamped(index, item, status);
+    }
+
+    /** The 1-based place of the first queued item (task or marker) with `id`, or -1. */
+    public queuedPosition(id: string): number {
+        return this.handle.queuedPosition(id);
+    }
+
+    /** Throws what `enqueue` throws while draining, or when a positive `maxQueueSize` of tasks is queued. */
+    public checkAdmission(maxQueueSize: number): void {
+        const error = this.handle.checkAdmission(maxQueueSize);
+        if (typeof error === 'string') throw new Error(error);
+    }
+
     /** Replace an item's fields and status in place. Whether it was queued. */
     public syncQueued(key: number, item: NativeQueueSchedulerEntry, status: string | undefined): boolean {
         return this.handle.syncQueued(key, item, status);
@@ -482,9 +527,9 @@ export class NativeTaskQueueState {
         return this.handle.skipQueuedTaskDelay(scope, now);
     }
 
-    /** The dependency links for a task joining conversation `processId`; heads are keys. */
-    public planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): NativeQueueOrderAdmission {
-        return this.handle.planQueuedAdmission(processId, hasPredecessorKey, beforeQueued);
+    /** The dependency links for the task `taskId` joining conversation `processId`; heads are keys. */
+    public planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean, taskId: string): NativeQueueOrderAdmission {
+        return this.handle.planQueuedAdmission(processId, hasPredecessorKey, beforeQueued, taskId);
     }
 
     /** The key of the queued task whose chain takes the released gate. */

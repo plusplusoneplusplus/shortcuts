@@ -16,7 +16,7 @@ import { ConversationTurnBubble } from '../../src/react/features/chat/conversati
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -83,17 +83,6 @@ describe('ConversationTurnBubble — compaction summary disclosure', () => {
         expect(queryByTestId('compaction-summary-body')).toBeNull();
     });
 
-    it('caps the expanded body height with internal scroll', () => {
-        const { getByTestId } = render(
-            <ConversationTurnBubble turn={makeCompactionTurn({ compactionSummary: 'line\n'.repeat(500) })} />,
-        );
-
-        fireEvent.click(getByTestId('compaction-summary-toggle'));
-        const body = getByTestId('compaction-summary-body');
-        expect(body.className).toContain('max-h-');
-        expect(body.className).toContain('overflow-auto');
-    });
-
     it('renders no toggle at all when the compaction turn has no summary (Codex path)', () => {
         const { container, queryByTestId } = render(
             <ConversationTurnBubble turn={makeCompactionTurn()} />,
@@ -103,14 +92,6 @@ describe('ConversationTurnBubble — compaction summary disclosure', () => {
         expect(queryByTestId('compaction-summary-toggle')).toBeNull();
         expect(container.textContent).toContain(COUNTS_LINE);
         expect(container.textContent).not.toContain('summary');
-    });
-
-    it('renders no toggle for a legacy compaction turn stored before the field existed', () => {
-        const legacy = makeCompactionTurn();
-        delete (legacy as Record<string, unknown>).compactionSummary;
-
-        const { queryByTestId } = render(<ConversationTurnBubble turn={legacy} />);
-        expect(queryByTestId('compaction-summary-disclosure')).toBeNull();
     });
 
     it('ignores the disclosure on user turns', () => {

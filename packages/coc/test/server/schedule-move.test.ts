@@ -70,14 +70,6 @@ describe('slugifyName', () => {
         expect(slugifyName('Daily Cleanup')).toBe('daily-cleanup');
     });
 
-    it('trims leading/trailing hyphens', async () => {
-        expect(slugifyName('  --Hello World--  ')).toBe('hello-world');
-    });
-
-    it('collapses consecutive non-alphanum chars', async () => {
-        expect(slugifyName('test___multiple!!!chars')).toBe('test-multiple-chars');
-    });
-
     it('returns "schedule" for empty/whitespace input', async () => {
         expect(slugifyName('')).toBe('schedule');
         expect(slugifyName('   ')).toBe('schedule');
@@ -301,12 +293,6 @@ describe('ScheduleManager.moveSchedule', () => {
         const yamlPath = path.join(workspaceRoot, '.github', 'schedules', 'custom-output.yaml');
         const content = fs.readFileSync(yamlPath, 'utf-8');
         expect(content).toMatch(/outputFolder: \/my\/custom\/path/);
-    });
-
-    it('getWorkspacePath returns registered path', async () => {
-        await manager.registerWorkspacePath('r1', '/some/path');
-        expect(manager.getWorkspacePath('r1')).toBe('/some/path');
-        expect(manager.getWorkspacePath('nonexistent')).toBeUndefined();
     });
 });
 

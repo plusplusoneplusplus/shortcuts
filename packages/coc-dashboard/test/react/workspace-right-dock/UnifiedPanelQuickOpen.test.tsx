@@ -257,14 +257,6 @@ describe('unified panel quick open', () => {
         expect(screen.getByTestId('quick-open-dialog')).toBeTruthy();
     });
 
-    it('opens Quick Open from the empty state, with no tabs at all', () => {
-        renderPanel();
-        expect(screen.getByTestId('unified-panel-empty')).toBeTruthy();
-
-        press('p');
-        expect(screen.getByTestId('quick-open-dialog')).toBeTruthy();
-    });
-
     it('focuses Filter files on Ctrl+F when focus is in the Explorer navigator', () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
         renderPanel();

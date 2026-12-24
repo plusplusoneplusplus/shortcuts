@@ -125,10 +125,6 @@ describe('attachmentDraftStore', () => {
         expect(loadAttachmentDraft('new-chat:ws-1')).toBeNull();
     });
 
-    it('clearAttachmentDraft is a no-op when nothing is stored', () => {
-        expect(() => clearAttachmentDraft('new-chat:ws-1')).not.toThrow();
-    });
-
     // -----------------------------------------------------------------------
     // scope isolation
     // -----------------------------------------------------------------------

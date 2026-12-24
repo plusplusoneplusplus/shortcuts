@@ -7,7 +7,6 @@
  * @see sdk-client-factory.ts — per-request Copilot client (copilot-cli/client.ts) spawning
  * @see session-manager.ts   — active-session tracking / abort
  * @see streaming-session.ts  — streaming state machine
- * @see model-registry.ts    — model definitions and live listing
  * @see request-runner.ts    — sendMessage / transform execution logic
  * @see image-converter.ts   — image-file → data-URL conversion
  */
@@ -18,9 +17,10 @@ import { validateTransport } from './copilot-http/config';
 import type { CopilotProviderConfig } from './copilot-http/types';
 import type { CopilotCliClient as CopilotClient } from './copilot-cli/client';
 import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
-import { copilotCompactContextUsage, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
+import { copilotCompactResult, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
-import { createSdkClient, getLastCopilotElectronSpawn, resolveCopilotCli } from './sdk-client-factory';
+import { copilotCatalogLaunch, copilotSpawnNote, createSdkClient, resolveCopilotCli } from './sdk-client-factory';
+import { launchOrError, agentCatalogInServer, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { resolveCliStoredToken } from './cli-stored-token';
 import { readCopilotCredential } from './copilot-http/credentials';
 import { prepareWslAgent, wslAgentForCopilotSession, type WslAgent } from './wsl/wsl-agent';
@@ -34,7 +34,6 @@ import {
     type TokenUsage,
 } from './types';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
-import { fetchModelsFromClient } from './model-registry';
 export type { StreamingResult, IStreamableSession, StreamingState, StreamingSessionRunOptions, BackgroundTasksInfo } from './streaming-session';
 import { SessionManager } from './session-manager';
 import { isStreamDestroyedError } from './stream-error-guard';
@@ -352,22 +351,34 @@ export class CopilotSDKService implements ISDKService {
      */
     private async runHistoryCompact(session: unknown, customInstructions?: string): Promise<CompactResult> {
         const request = customInstructions ? { customInstructions } : {};
-        const result = await (session as any).rpc.history.compact(request);
-        const contextUsage = copilotCompactContextUsage(result?.contextWindow) as Partial<TokenUsage> | undefined;
-        return {
-            success: result?.success ?? false,
-            tokensRemoved: result?.tokensRemoved ?? 0,
-            messagesRemoved: result?.messagesRemoved ?? 0,
-            summaryContent: result?.summaryContent,
-            ...(contextUsage ? { contextUsage } : {}),
-        };
+        return copilotCompactResult(await (session as any).rpc.history.compact(request));
     }
 
     public async listModels(): Promise<ModelInfo[]> {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const availability = await this.isAvailable();
         if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
-        return fetchModelsFromClient(await this.createClient());
+        if (agentCatalogInServer()) return serverAgentModels('copilot', await this.catalogLaunch());
+        const client = await this.createClient();
+        try {
+            await client.start();
+            return await client.listModels();
+        } finally {
+            client.stop().catch(() => {});
+        }
+    }
+
+    /** How the CLI starts, for coc-server to read the models and the plan usage. */
+    public async catalogLaunch(): Promise<AgentLaunch> {
+        const availability = await this.isAvailable();
+        if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
+        return { ...copilotCatalogLaunch(), entraClientId: DEFAULT_MICROSOFT_CLIENT_ID };
+    }
+
+    /** How coc-server runs a {@link transform} itself: over Copilot's endpoint, or on a CLI started like this; `cli` for one that needs the CLI. */
+    public async transformLaunch(cli = false): Promise<{ transport: 'direct' } | { transport: 'sdk'; launch: AgentLaunch | { error: string } }> {
+        validateTransport(this.transformTransport);
+        return this.transformTransport === 'direct' && !cli ? { transport: 'direct' } : { transport: 'sdk', launch: await launchOrError(this) };
     }
 
     public async getAccountQuota(gitHubToken?: string): Promise<IAccountQuotaResult> {
@@ -381,17 +392,9 @@ export class CopilotSDKService implements ISDKService {
             const result = await (client as any).rpc.account.getQuota(params);
             return normalizeCopilotAccountQuota(result as IAccountQuotaResult);
         } catch (err) {
-            // Under Electron the CLI is launched via a resolved node runtime;
-            // append how it was spawned so a packaged-desktop failure (e.g. the
-            // CLI rejecting an argument) is diagnosable from the error alone.
-            const spawn = getLastCopilotElectronSpawn();
-            if (spawn) {
-                const message = err instanceof Error ? err.message : String(err);
-                throw new Error(
-                    `${message} [copilot CLI spawn: mode=${spawn.mode}, node=${spawn.nodeRuntime}, cli=${spawn.cliPath}]`,
-                );
-            }
-            throw err;
+            const note = copilotSpawnNote();
+            if (!note) throw err;
+            throw new Error(`${err instanceof Error ? err.message : String(err)}${note}`);
         } finally {
             await client.stop();
         }
@@ -473,6 +476,14 @@ export class CopilotSDKService implements ISDKService {
      */
     public getWarmStatus(options: WarmClientRef): WarmStatus {
         return this.warmEngine.getStatus(options.warmKey);
+    }
+
+    public hasWarmClient(options: WarmClientRef): boolean {
+        return this.warmRegistry.has(makeWarmKey(COPILOT_PROVIDER, options.warmKey));
+    }
+
+    public warmClientKeys(): string[] {
+        return this.warmEngine.keys();
     }
 
     /**

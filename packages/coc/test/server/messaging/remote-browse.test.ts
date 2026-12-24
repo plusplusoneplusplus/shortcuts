@@ -9,16 +9,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { createCache } from '../../../src/server/cache';
 import { handleMessagingCommand, type MessagingCommandContext } from '../../../src/server/messaging/messaging-commands';
-import { formatRelativeAge, formatTopicList, RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
+import { RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
 import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
-import {
-    createWorkspaceDirectory, RemoteServerOfflineError,
-    type WorkspaceDirectoryEntry, type WorkspaceDirectoryOptions,
-} from '../../../src/server/servers/workspace-directory';
+import { RemoteServerOfflineError, type WorkspaceDirectoryEntry, type WorkspaceDirectoryOptions } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
 function remoteServer(id: string, label: string, kind: string, effectiveUrl?: string) {
-    return { id, label, kind, url: effectiveUrl, effectiveUrl, status: 'online', addedAt: 0, updatedAt: 0 } as any;
+    return { id, serverIdentity: `identity-${id}`, label, kind, url: effectiveUrl, effectiveUrl, status: 'online', addedAt: 0, updatedAt: 0 } as any;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -325,46 +323,6 @@ describe('local list topics', () => {
 
     it('keeps malformed -v input an unknown command', () => {
         expect(parseMessagingCommand('list topics -x').type).toBe('invalid');
-    });
-});
-
-describe('formatTopicList', () => {
-    const plainFormat = { strong: (t: string) => t, code: (t: string) => t, escape: (t: string) => t };
-    const line = (topic: object) =>
-        formatTopicList([{ id: 'x', ...topic }], { ...plainFormat, header: 'H', footer: 'F', now: NOW }).split('\n')[1];
-
-    it('maps every status to an emoji, unknown to ❔', () => {
-        const statuses: Array<[string | undefined, string]> = [
-            ['running', '⏳'], ['queued', '🕒'], ['completed', '✅'], ['failed', '❌'], ['cancelled', '⏹'],
-            ['paused', '❔'], [undefined, '❔'], ['constructor', '❔'],
-        ];
-        for (const [status, emoji] of statuses) expect(line({ status, title: 't' })).toBe(`${IN}1. ${emoji} t`);
-    });
-
-    it('falls back from title to customTitle to promptPreview, collapses whitespace, and labels untitled topics', () => {
-        expect(line({ customTitle: 'Custom' })).toBe(`${IN}1. ❔ Custom`);
-        expect(line({ promptPreview: 'do\n  the   thing' })).toBe(`${IN}1. ❔ do the thing`);
-        expect(line({})).toBe(`${IN}1. ❔ (untitled)`);
-    });
-
-    it('truncates to 40 characters without splitting surrogate pairs', () => {
-        expect(line({ title: 'a'.repeat(40) })).toBe(`${IN}1. ❔ ${'a'.repeat(40)}`);
-        expect(line({ title: 'a'.repeat(41) })).toBe(`${IN}1. ❔ ${'a'.repeat(39)}…`);
-        expect(line({ title: '😀'.repeat(45) })).toBe(`${IN}1. ❔ ${'😀'.repeat(39)}…`);
-    });
-});
-
-describe('formatRelativeAge', () => {
-    it('buckets into now / Nm / Nh / Nd and clamps future times', () => {
-        expect(formatRelativeAge(undefined, NOW)).toBeUndefined();
-        expect(formatRelativeAge(NOW - 59_999, NOW)).toBe('now');
-        expect(formatRelativeAge(NOW + HOUR, NOW)).toBe('now');
-        expect(formatRelativeAge(NOW - 60_000, NOW)).toBe('1m');
-        expect(formatRelativeAge(NOW - 59 * 60_000, NOW)).toBe('59m');
-        expect(formatRelativeAge(NOW - HOUR, NOW)).toBe('1h');
-        expect(formatRelativeAge(NOW - 23.9 * HOUR, NOW)).toBe('23h');
-        expect(formatRelativeAge(NOW - 24 * HOUR, NOW)).toBe('1d');
-        expect(formatRelativeAge(NOW - 30 * 24 * HOUR, NOW)).toBe('30d');
     });
 });
 

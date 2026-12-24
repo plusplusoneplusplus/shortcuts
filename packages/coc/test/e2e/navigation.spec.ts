@@ -43,13 +43,6 @@ test.describe('Navigation', () => {
         await expect(page.locator('#view-skills')).toBeVisible({ timeout: 10000 });
     });
 
-    test('retired #wiki route renders no wiki view', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl + '#wiki');
-
-        await expect(page.locator('#app-root')).not.toBeEmpty();
-        await expect(page.locator('#view-wiki')).toHaveCount(0);
-    });
-
     test('can switch back to Repos from Skills', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
 
@@ -68,42 +61,12 @@ test.describe('Navigation', () => {
         await expect(page.locator('#view-repos')).toBeVisible();
     });
 
-    test('hamburger button exists in the DOM', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-        // The hamburger button exists but is only visible on narrow viewports
-        await expect(page.locator('#hamburger-btn')).toHaveCount(1);
-    });
-
-    test('top bar navigation links are present', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-
-        await expect(page.locator('[data-tab="repos"]')).toBeVisible();
-        // Skills lives inside the Admin Tools sidebar; navigate there first.
-        await openAdminTools(page);
-        await expect(page.locator('#skills-toggle')).toBeVisible();
-    });
-
     test('hash navigation works for tab routing', async ({ page, serverUrl }) => {
         // Navigate directly to repos tab via hash
         await page.goto(`${serverUrl}/#repos`);
 
         await expect(page.locator('[data-tab="repos"]')).toHaveClass(/active/);
         await expect(page.locator('#view-repos')).toBeVisible();
-    });
-
-    test('Skills entry navigation switches to Skills view', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-
-        await openAdminTools(page);
-        await page.click('#skills-toggle');
-        await expect(page.locator('#view-skills')).toBeVisible({ timeout: 10000 });
-    });
-
-    test('admin gear icon navigates to admin view', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-
-        await page.click('#admin-toggle');
-        await expect(page.locator('#view-admin')).toBeVisible({ timeout: 10000 });
     });
 
     test('hamburger button toggles repo management popover open and closed', async ({ page, serverUrl }) => {

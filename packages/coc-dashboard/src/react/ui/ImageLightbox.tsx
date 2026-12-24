@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { usePortalContainer } from './usePortalContainer';
+import { tr } from '../../i18n';
+import { RunCode } from '../shared/run-code/RunCode';
 
 export interface ImageLightboxProps {
     /** Base64 data URL (or resolved image URL) to show, or null to hide the lightbox */
@@ -25,6 +27,29 @@ interface View {
 
 const FIT_VIEW: View = { scale: MIN_SCALE, x: 0, y: 0 };
 
+/** SVG images by their address: a data URL, or a file name ending in `.svg`. */
+const SVG_SOURCE = /^data:image\/svg\+xml|\.svg(?:$|[?#&])/i;
+
+/** The text of an SVG image, or null for other images and until it is read. */
+function useSvgSource(src: string | null): string | null {
+    const [read, setRead] = useState<{ src: string; text: string } | null>(null);
+    useEffect(() => {
+        if (!src || !SVG_SOURCE.test(src)) return undefined;
+        const abort = new AbortController();
+        fetch(src, { signal: abort.signal })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.text();
+            })
+            .then(text => setRead({ src, text }))
+            .catch(error => {
+                if (!abort.signal.aborted) console.error('Could not read the SVG image', error);
+            });
+        return () => abort.abort();
+    }, [src]);
+    return read && read.src === src ? read.text : null;
+}
+
 function clamp(value: number, min: number, max: number): number {
     return Math.min(Math.max(value, min), max);
 }
@@ -35,6 +60,7 @@ function clamp(value: number, min: number, max: number): number {
  */
 export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
     const portalContainer = usePortalContainer(Boolean(src));
+    const svgSource = useSvgSource(src);
 
     const overlayRef = useRef<HTMLDivElement>(null);
     const imgRef = useRef<HTMLImageElement>(null);
@@ -208,7 +234,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                 src={src}
                 alt={alt}
                 draggable={false}
-                className="max-w-[95vw] max-h-[90vh] object-contain rounded shadow-2xl"
+                className="max-w-[95vw] max-h-[90vh] [&[hidden]]:hidden object-contain rounded shadow-2xl"
                 style={{
                     transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
                     transformOrigin: 'center center',
@@ -220,6 +246,11 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                 onMouseDown={onImageMouseDown}
                 onDoubleClick={onImageDoubleClick}
             />
+            {svgSource !== null && (
+                <div className="absolute bottom-16 left-1/2 w-[min(90vw,640px)] -translate-x-1/2 cursor-default overflow-hidden rounded bg-white dark:bg-[#1e1e1e]">
+                    <RunCode kind="svg" source={svgSource} picture={() => imgRef.current} />
+                </div>
+            )}
             <div
                 className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2"
                 data-testid="lightbox-controls"
@@ -230,7 +261,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                     className={controlBtn}
                     onClick={() => zoomFromCenter(view.scale / BUTTON_ZOOM_STEP)}
                     disabled={view.scale <= MIN_SCALE}
-                    aria-label="Zoom out"
+                    aria-label={tr('ui.zoomOut')}
                     data-testid="lightbox-zoom-out"
                 >
                     −
@@ -240,7 +271,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                     className={controlBtn}
                     onClick={() => zoomFromCenter(view.scale * BUTTON_ZOOM_STEP)}
                     disabled={view.scale >= MAX_SCALE}
-                    aria-label="Zoom in"
+                    aria-label={tr('ui.zoomIn')}
                     data-testid="lightbox-zoom-in"
                 >
                     +
@@ -250,7 +281,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                     className={controlBtn}
                     onClick={() => setView(FIT_VIEW)}
                     disabled={view.scale === MIN_SCALE && view.x === 0 && view.y === 0}
-                    aria-label="Reset zoom"
+                    aria-label={tr('ui.resetZoom')}
                     data-testid="lightbox-reset"
                 >
                     ⤢
@@ -259,7 +290,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
             <button
                 className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-black/50 text-white text-lg leading-none cursor-pointer border-none hover:bg-black/70"
                 onClick={(e) => { e.stopPropagation(); onClose(); }}
-                aria-label="Close lightbox"
+                aria-label={tr('ui.closeLightbox')}
                 data-testid="lightbox-close"
             >
                 ×

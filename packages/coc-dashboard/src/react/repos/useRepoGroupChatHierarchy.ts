@@ -5,6 +5,7 @@ import { chatListApi } from '../api/chatList';
 import { chatGroupsApi } from '../api/chatGroups';
 import type { RepoGroupChatFeedModel } from './repoGroupChatFeed';
 import type { RepoGroupChatOwnerHierarchy } from './repoGroupChatHierarchy';
+import { tr } from '../../i18n';
 
 /** Run summaries and pins belong to the source owner, not the selected navigation scope. */
 export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, baseUrl?: string, searching = false) {
@@ -43,7 +44,7 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
                     } } };
                 });
                 if ([pins, groups].some(result => result.status === 'rejected')) {
-                    setError('Some owner run details could not be loaded.');
+                    setError(tr('repos.someOwnerRunDetailsCouldNot'));
                 }
             });
         }
@@ -54,7 +55,7 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
         const snapshot = current.current;
         const source = snapshot.model?.sources.find(source => source.workspaceId === ownerWorkspaceId);
         if (!source?.available || source.stale || (snapshot.model?.serverKey !== 'local' && !snapshot.baseUrl)) {
-            throw new Error('The owning server is unavailable.');
+            throw new Error(tr('repos.theOwningServerIsUnavailable'));
         }
         const pinKey = `${snapshot.scope}|${ownerWorkspaceId}`;
         pinRevision.current.set(pinKey, (pinRevision.current.get(pinKey) ?? 0) + 1);

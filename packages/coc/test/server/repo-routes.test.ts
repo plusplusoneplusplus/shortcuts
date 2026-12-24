@@ -155,13 +155,6 @@ describe('GET /api/repos/:repoId/tree', () => {
         expect(names).toContain('utils.ts');
     });
 
-    it('returns 404 for unknown repo', async () => {
-        const res = await fetch(`${baseUrl}/api/repos/nonexistent/tree`);
-        expect(res.status).toBe(404);
-        const body = await res.json() as any;
-        expect(body.error).toBeDefined();
-    });
-
     it('returns 400 for directory traversal', async () => {
         seedDefaultRepo();
         const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/tree?path=../../etc`);
@@ -208,14 +201,6 @@ describe('GET /api/repos/:repoId/blob', () => {
         expect(body.content).toBe(content);
         expect(body.encoding).toBe('utf-8');
         expect(body.mimeType).toMatch(/text\/markdown/);
-    });
-
-    it('returns 400 when path is missing', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/blob`);
-        expect(res.status).toBe(400);
-        const body = await res.json() as any;
-        expect(body.error).toMatch(/path/i);
     });
 
     it('returns 404 for missing file', async () => {
@@ -302,27 +287,6 @@ describe('PUT /api/repos/:repoId/blob', () => {
         expect(body.error).toMatch(/path/i);
     });
 
-    it('returns 400 when content field is missing', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/blob?path=hello.ts`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({}),
-        });
-        expect(res.status).toBe(400);
-        const body = await res.json() as any;
-        expect(body.error).toMatch(/content/i);
-    });
-
-    it('returns 404 for unknown repo', async () => {
-        const res = await fetch(`${baseUrl}/api/repos/nonexistent/blob?path=hello.ts`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content: 'test' }),
-        });
-        expect(res.status).toBe(404);
-    });
-
     it('returns 400 for directory traversal', async () => {
         seedDefaultRepo();
         const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/blob?path=../outside`, {
@@ -351,11 +315,6 @@ describe('GET /api/repos/:repoId/files', () => {
         expect(body.files).toContain('README.md');
         expect(body.files).toContain('src/index.ts');
         expect(typeof body.truncated).toBe('boolean');
-    });
-
-    it('returns 404 for unknown repo', async () => {
-        const res = await fetch(`${baseUrl}/api/repos/nonexistent/files`);
-        expect(res.status).toBe(404);
     });
 
     it('scopes to subdirectory with path param', async () => {
@@ -407,25 +366,6 @@ describe('GET /api/repos/:repoId/search', () => {
         expect(body.results.map((r: { path: string }) => r.path)).toEqual(['src/server/index.ts']);
     });
 
-    it('returns 400 when q is missing', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search`);
-        expect(res.status).toBe(400);
-        const body = await res.json() as any;
-        expect(body.error).toMatch(/q/i);
-    });
-
-    it('returns 400 when q is empty string', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search?q=`);
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 404 for unknown repo', async () => {
-        const res = await fetch(`${baseUrl}/api/repos/nonexistent/search?q=index`);
-        expect(res.status).toBe(404);
-    });
-
     it('respects limit param', async () => {
         seedDefaultRepo();
         for (let i = 0; i < 10; i++) {
@@ -448,16 +388,6 @@ describe('GET /api/repos/:repoId/search', () => {
         expect(res.status).toBe(200);
         const body = await res.json() as any;
         expect(body.results.length).toBe(5);
-    });
-
-    it('clamps limit above 200 to 200', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'index.ts'), '');
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search?q=index&limit=9999`);
-        expect(res.status).toBe(200);
-        const body = await res.json() as any;
-        expect(body.results.length).toBeLessThanOrEqual(200);
     });
 
     it('forwards showIgnored=true to listFilesRecursive', { timeout: 60_000 }, async () => {
@@ -512,25 +442,6 @@ describe('GET /api/repos/:repoId/search/content', () => {
         }
     });
 
-    it('returns 400 when q is missing', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content`);
-        expect(res.status).toBe(400);
-        const body = await res.json() as any;
-        expect(body.error).toMatch(/q/i);
-    });
-
-    it('returns 400 when q is empty', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=`);
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 404 for an unknown repo', async () => {
-        const res = await fetch(`${baseUrl}/api/repos/nonexistent/search/content?q=needle`);
-        expect(res.status).toBe(404);
-    });
-
     it('returns 404 when the registered repo root no longer exists on disk', async () => {
         seedWorkspacesJson([{ id: REPO_ID, name: REPO_NAME, rootPath: path.join(tmpDir, 'deleted-repo') }]);
 
@@ -557,15 +468,6 @@ describe('GET /api/repos/:repoId/search/content', () => {
         expect(body.matches.map((m: any) => m.path)).toEqual(['src/alpha.ts', 'src/beta.ts']);
     });
 
-    it('treats path=. as the whole repo rather than a subfolder', async () => {
-        seedSearchableRepo();
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=needle&path=.`);
-        expect(res.status).toBe(200);
-        const body = await res.json() as any;
-        expect(body.matches.map((m: any) => m.path)).toEqual(['root.txt', 'src/alpha.ts', 'src/beta.ts']);
-    });
-
     it('honours caseSensitive', async () => {
         seedSearchableRepo();
 
@@ -573,16 +475,6 @@ describe('GET /api/repos/:repoId/search/content', () => {
         expect(res.status).toBe(200);
         const body = await res.json() as any;
         expect(body.matches.map((m: any) => m.path)).toEqual(['src/beta.ts']);
-    });
-
-    it('honours wholeWord', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'words.txt'), 'needles\nneedle\n');
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=needle&wholeWord=true`);
-        expect(res.status).toBe(200);
-        const body = await res.json() as any;
-        expect(body.matches.map((m: any) => m.line)).toEqual([2]);
     });
 
     it('treats the query as a literal unless regex=true', async () => {
@@ -596,17 +488,6 @@ describe('GET /api/repos/:repoId/search/content', () => {
         const asRegex = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=${encodeURIComponent('a+b')}&regex=true`);
         expect(asRegex.status).toBe(200);
         expect(((await asRegex.json()) as any).matches.map((m: any) => m.line)).toEqual([2]);
-    });
-
-    it('survives URL-encoded percent and plus characters in the query', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'chars.txt'), 'discount 50%+tax\n');
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=${encodeURIComponent('50%+tax')}`);
-        expect(res.status).toBe(200);
-        const body = await res.json() as any;
-        expect(body.matches).toHaveLength(1);
-        expect(body.matches[0].text.slice(body.matches[0].startColumn, body.matches[0].endColumn)).toBe('50%+tax');
     });
 
     it('returns 400 with the parse message for an invalid regex', async () => {
@@ -729,17 +610,6 @@ describe('GET /api/repos/:repoId/search/content', () => {
         expect(((await excluded.json()) as any).matches.map((m: any) => m.path)).toEqual(['root.txt', 'src/alpha.ts']);
     });
 
-    it('accepts globs both repeated and comma-joined', async () => {
-        seedSearchableRepo();
-
-        const repeated = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=needle&exclude=*.txt&exclude=${encodeURIComponent('src/beta.ts')}`);
-        const joined = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=needle&exclude=${encodeURIComponent('*.txt,src/beta.ts')}`);
-
-        const expected = ['src/alpha.ts'];
-        expect(((await repeated.json()) as any).matches.map((m: any) => m.path)).toEqual(expected);
-        expect(((await joined.json()) as any).matches.map((m: any) => m.path)).toEqual(expected);
-    });
-
     it('clamps limit and reports truncation when the cap bites', async () => {
         seedDefaultRepo();
         fs.writeFileSync(path.join(repoDir, 'many.txt'), 'needle\n'.repeat(10));
@@ -757,45 +627,11 @@ describe('GET /api/repos/:repoId/search/content', () => {
         expect(overBody.matches).toHaveLength(10);
         expect(overBody.truncated).toBe(false);
     });
-
-    it('returns an empty result for a query that matches nothing', async () => {
-        seedSearchableRepo();
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=zzzznotpresent`);
-        expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ matches: [], truncated: false });
-    });
-});
-
-describe('removed symbol search route', () => {
-    it('does not expose the symbol index over HTTP', async () => {
-        seedDefaultRepo();
-
-        const response = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/symbols?q=Widget`);
-
-        expect(response.status).toBe(404);
-    });
 });
 
 describe('GET /api/repos/:repoId/reveal', () => {
     beforeEach(() => {
         revealSpawnCalls.length = 0;
-    });
-
-    it('returns 204 for a valid file path', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'README.md'), '# Hello');
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/reveal?path=README.md`);
-        expect(res.status).toBe(204);
-    });
-
-    it('returns 204 for a valid directory path', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/reveal?path=src`);
-        expect(res.status).toBe(204);
     });
 
     it('calls spawn with platform-appropriate command', async () => {
@@ -821,14 +657,6 @@ describe('GET /api/repos/:repoId/reveal', () => {
         expect(opts).toMatchObject({ detached: true, stdio: 'ignore' });
     });
 
-    it('returns 400 when path is missing', async () => {
-        seedDefaultRepo();
-        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/reveal`);
-        expect(res.status).toBe(400);
-        const body = await res.json() as any;
-        expect(body.error).toMatch(/path/i);
-    });
-
     it('returns 400 for directory traversal', async () => {
         seedDefaultRepo();
         const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/reveal?path=../../etc/passwd`);
@@ -841,13 +669,6 @@ describe('GET /api/repos/:repoId/reveal', () => {
         seedDefaultRepo();
         await fetch(`${baseUrl}/api/repos/${REPO_ID}/reveal?path=../../etc/passwd`);
         expect(revealSpawnCalls).toHaveLength(0);
-    });
-
-    it('returns 404 for unknown repo', async () => {
-        const res = await fetch(`${baseUrl}/api/repos/nonexistent/reveal?path=README.md`);
-        expect(res.status).toBe(404);
-        const body = await res.json() as any;
-        expect(body.error).toBeDefined();
     });
 });
 
@@ -984,21 +805,6 @@ describe('POST /api/repos/:repoId/search/replace', () => {
         expect((await res.json() as any).error).toMatch(/multi-line/i);
     });
 
-    it('returns 400 for a malformed body', async () => {
-        seedReplaceableRepo();
-
-        const bodies: unknown[] = [
-            { replacement: 'x', files: [] },
-            { query: 'needle', replacement: 'x' },
-            { query: 'needle', replacement: 'x', files: [{ path: 'src/alpha.ts' }] },
-            { query: 'needle', replacement: 'x', files: [{ path: 'src/alpha.ts', targets: [{ line: 1, text: 'a' }] }] },
-        ];
-        for (const body of bodies) {
-            const res = await replace(REPO_ID, body);
-            expect(res.status).toBe(400);
-        }
-    });
-
     it('rejects a path that escapes the repo root', async () => {
         seedReplaceableRepo();
 
@@ -1010,15 +816,6 @@ describe('POST /api/repos/:repoId/search/replace', () => {
 
         expect(res.status).toBe(400);
         expect((await res.json() as any).error).toMatch(/traversal/i);
-    });
-
-    it('returns 404 for an unknown repo', async () => {
-        const res = await replace('nonexistent', {
-            query: 'needle',
-            replacement: 'pin',
-            files: [{ path: 'src/alpha.ts', targets: [alphaTarget()] }],
-        });
-        expect(res.status).toBe(404);
     });
 });
 

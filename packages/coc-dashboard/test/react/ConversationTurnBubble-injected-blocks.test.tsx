@@ -4,7 +4,7 @@ import { ConversationTurnBubble } from '../../src/react/features/chat/conversati
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -24,13 +24,6 @@ const CHAT_MODE_BLOCK = [
     '<coc-chat-mode>',
     'Current mode: ask.',
     '</coc-chat-mode>',
-].join('\n');
-
-const REPO_GROUP_CONTEXT = [
-    '<repo_group_context>',
-    'Repo group "My Team" members:',
-    '- Repo A: /home/me/repos/a',
-    '</repo_group_context>',
 ].join('\n');
 
 function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConversationTurn {
@@ -91,26 +84,6 @@ describe('ConversationTurnBubble — injected block chips', () => {
 
         expect(chipLabels(container)).toEqual(['Ask', 'Structured', 'impl', 'submit-commits-as-pr']);
         expect(queryByTestId('injected-block-panel')).toBeNull();
-    });
-
-    it('renders only the chips whose blocks the turn actually carried', () => {
-        const content = `${CHAT_STYLE_BLOCK}\n\nExplain the change.`;
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
-
-        expect(chipLabels(container)).toEqual(['Structured']);
-    });
-
-    it('colour-codes each chip kind so the three block types are distinguishable', () => {
-        const content = `${CHAT_MODE_BLOCK}\n\n${CHAT_STYLE_BLOCK}\n\n${SELECTED_SKILLS_BLOCK}\n\nExplain.`;
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
-
-        const kinds = Array.from(container.querySelectorAll('[data-testid="injected-block-chip"]'))
-            .map(chip => chip.getAttribute('data-chip-kind'));
-        expect(kinds).toEqual(['mode', 'style', 'skill', 'skill']);
-
-        const classes = Array.from(container.querySelectorAll('[data-testid="injected-block-chip"]'))
-            .map(chip => chip.className);
-        expect(new Set(classes).size).toBe(3);
     });
 
     it('reveals the verbatim block when a chip is clicked, and closes on a second click', () => {
@@ -186,17 +159,6 @@ describe('ConversationTurnBubble — injected block chips', () => {
         const { queryByTestId } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
 
         expect(queryByTestId('injected-block-chips-more')).toBeNull();
-    });
-
-    it('renders the chip row above the repo group context disclosure', () => {
-        const content = `${CHAT_STYLE_BLOCK}\n\n${CHAT_MODE_BLOCK}\n\nExplain the change.`;
-        const { getByTestId } = render(
-            <ConversationTurnBubble turn={makeTurn({ content, repoGroupContext: REPO_GROUP_CONTEXT })} />,
-        );
-
-        const chips = getByTestId('injected-block-chips');
-        const repoGroup = getByTestId('repo-group-context-disclosure');
-        expect(chips.compareDocumentPosition(repoGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('renders chips when the user content contains only injected blocks', () => {

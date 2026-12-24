@@ -5,6 +5,7 @@ import { escapeHtml } from '../../../utils/format';
 import { normalizeBrowserUrl } from './unifiedBrowserTabs';
 import { nativeViewAddressField } from './NativeViewTab';
 import type { AddressSuggestion } from './gitAddressSuggestions';
+import { tr } from '../../../../i18n';
 
 /** A suggestion row: a history entry or a page's own local suggestion. */
 type SuggestionRow = Pick<BrowserHistorySuggestion, 'url' | 'title'> & Partial<Pick<BrowserHistorySuggestion, 'completion'> & AddressSuggestion>;
@@ -136,7 +137,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
             if (!isCurrent()) return;
             setLoading(false);
             if (!result.ok) {
-                setError(result.message ?? `History unavailable: ${result.reason}`);
+                setError(result.message ?? tr('repoDetail.historyUnavailableReason', { reason: result.reason }));
                 return;
             }
             const suggestions = result.entries.slice(0, 8);
@@ -155,7 +156,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
         }).catch(() => {
             if (!isCurrent()) return;
             setLoading(false);
-            setError('History unavailable. You can still enter a URL.');
+            setError(tr('repoDetail.historyUnavailableYouCanStillEnter'));
         });
         return () => { revision.current++; };
     }, [history, localSuggest, shown, search, refresh, ownerKey, inputRef]);
@@ -338,8 +339,8 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
                         suppress.current = false;
                     }
                 }}
-                placeholder="Enter a URL"
-                aria-label="Address"
+                placeholder={tr('repoDetail.enterAUrl')}
+                aria-label={tr('repoDetail.address')}
                 aria-invalid={invalid}
                 spellCheck={false}
                 autoComplete="off"
@@ -351,7 +352,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
         {shown && createPortal(
             <div data-native-view-overlay style={position}
                 className="fixed z-50 overflow-auto rounded border border-[#c8c8c8] bg-white text-xs text-[#1f1f1f] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]">
-                <div id={id} role="listbox" aria-label={localSuggest ? 'Address suggestions' : 'Browser history suggestions'} aria-busy={loading}>
+                <div id={id} role="listbox" aria-label={localSuggest ? tr('repoDetail.addressSuggestions') : tr('repoDetail.browserHistorySuggestions')} aria-busy={loading}>
                     {entries.map((entry, index) => <div key={entry.url}>
                         {entry.group && entry.group !== entries[index - 1]?.group && <div role="presentation"
                             className="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#616161] dark:text-[#9d9d9d]"
@@ -366,9 +367,9 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
                         </div>
                     </div>)}
                 </div>
-                {loading && <div role="status" className="px-2 py-1">Loading history…</div>}
+                {loading && <div role="status" className="px-2 py-1">{tr('repoDetail.loadingHistory')}</div>}
                 {error && <div role="status" className="px-2 py-1">{error}</div>}
-                {!loading && !error && entries.length === 0 && <div role="status" className="px-2 py-1">{localSuggest ? 'No matches.' : 'No history matches.'}</div>}
+                {!loading && !error && entries.length === 0 && <div role="status" className="px-2 py-1">{localSuggest ? tr('repoDetail.noMatches') : tr('repoDetail.noHistoryMatches')}</div>}
             </div>, document.body)}
     </>;
 }

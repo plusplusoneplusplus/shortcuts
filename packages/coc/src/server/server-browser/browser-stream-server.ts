@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { BROWSER_STREAM_OFF, BrowserStreamClientMessage, BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
+import { protectWebSocketMessage } from '../shared/websocket-message';
 import { isValidPinsCommand, type BrowserAnnotationTab } from '../../browser-control';
 import type { ServerBrowser } from './server-browser';
 import { serverBrowserChatKey, signedInWindowKey } from './server-browser-runtime';
@@ -58,7 +59,12 @@ export class BrowserStreamServer {
     }
 
     handleUpgrade(request: http.IncomingMessage, socket: Duplex, head: Buffer): void {
-        this.wss.handleUpgrade(request, socket, head, ws => { void this.connect(ws, request); });
+        this.wss.handleUpgrade(request, socket, head, ws => {
+            void this.connect(ws, request).catch(err => {
+                getServerLogger().error({ err }, 'Browser stream WebSocket connection failed');
+                ws.close(1011, 'Internal server error');
+            });
+        });
     }
 
     /** Disconnects viewers after the server's own browser was turned off, and ends shared sign-ins once those are off. */
@@ -83,10 +89,10 @@ export class BrowserStreamServer {
         // Messages sent right after connecting must not be lost while the chat is looked up.
         const early: string[] = [];
         let viewer: Viewer | undefined;
-        socket.on('message', data => {
-            if (viewer) this.receive(viewer, String(data));
+        socket.on('message', protectWebSocketMessage(socket, data => {
+            if (viewer) return this.receive(viewer, String(data));
             else early.push(String(data));
-        });
+        }));
         const process = await this.store.getProcess(processId, workspaceId).catch(() => undefined);
         if (process?.metadata?.workspaceId !== workspaceId) { socket.close(4001, 'Unknown chat'); return; }
         if (socket.readyState !== WebSocket.OPEN) return;
@@ -100,21 +106,23 @@ export class BrowserStreamServer {
             void connected.comments?.mode.stop().catch(() => {});
         });
         this.sendTabs(connected);
-        for (const data of early) this.receive(connected, data);
+        for (const data of early) await this.receive(connected, data);
     }
 
-    private receive(viewer: Viewer, data: string): void {
+    private receive(viewer: Viewer, data: string): void | Promise<void> {
         let message: BrowserStreamClientMessage;
         try { message = JSON.parse(data) as BrowserStreamClientMessage; } catch { return; }
+        if (typeof message !== 'object' || message === null || Array.isArray(message)) return;
         if (message.type === 'drawn') {
             viewer.watching?.tab.screencast.drawn(viewer.watching.frames);
             return;
         }
         const tab = 'tab' in message ? message.tab : null;
-        this.handle(viewer, message).catch((error: unknown) => {
-            // Input and frames of a page that just closed or moved on are not worth a message.
-            if (tab === null || message.type === 'input' || message.type === 'watch') return;
-            this.send(viewer, { type: 'error', tab, message: error instanceof Error ? error.message : String(error) });
+        return this.handle(viewer, message).catch((error: unknown) => {
+            getServerLogger().warn({ err: error }, 'Browser stream message failed');
+            if (tab !== null && message.type !== 'input' && message.type !== 'watch') {
+                this.send(viewer, { type: 'error', tab, message: error instanceof Error ? error.message : String(error) });
+            }
         });
     }
 
@@ -148,6 +156,8 @@ export class BrowserStreamServer {
             if (viewer.signedIn) await this.signedIn.end(viewer.signedIn);
             return;
         }
+        // Only coc-server runs apps; the tab list told the viewer so.
+        if (message.type === 'app') return;
         if (message.type === 'watch') this.unwatch(viewer);
         const tab = this.tabs(viewer).find(tab => tab.view === message.tab);
         if (!tab) return;

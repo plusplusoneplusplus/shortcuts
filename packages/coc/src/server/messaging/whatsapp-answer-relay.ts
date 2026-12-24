@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
-import { chunkWhatsAppText, formatWhatsAppQuestion } from '@plusplusoneplusplus/coc-native';
+import { chunkWhatsAppText, formatWhatsAppAnswer, formatWhatsAppQuestion } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { WhatsAppBindings, type WhatsAppBinding } from './whatsapp-bindings';
 import { WhatsAppNotConnectedError } from './whatsapp-messaging-manager';
-import { formatWhatsAppAnswer } from './whatsapp-answer-format';
 import { onTaskTerminal } from './chat-target';
 import type { QuestionTransport, QuestionRelayLocation } from './ask-user-relay';
 import { formatJobNotice, type JobNoticeTransport } from './job-notices';

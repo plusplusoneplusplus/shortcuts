@@ -20,13 +20,20 @@ import { PROVIDER_IDS, parsePercentInput, routerQuotaInput, type NormalizedAutoP
 import { modelsSettingsHash, openConfiguration } from './openConfiguration';
 import type { AdminProviderSettings } from './useAdminProviderSettings';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 type Provider = AdminConcreteAgentProvider;
 type AutoRule = NormalizedAutoProviderRoutingConfig['rules'][number];
 
 const FREEHAND_INSTALL = 'uv tool install freehand-ai';
 
-const PROXY_SETTING = ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'claude.baseUrl')!;
+type ProxiedProvider = 'claude' | 'codex';
+
+const PROXY_SETTINGS = {
+    claude: { field: 'claudeBaseUrl', definition: ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'claude.baseUrl')! },
+    codex: { field: 'codexBaseUrl', definition: ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'codex.baseUrl')! },
+} as const;
 
 // ── What new chats use ──────────────────────────────────────────────────────
 
@@ -55,11 +62,11 @@ function PercentInput({ value, onCommit, label, testId }: { value: number; onCom
 
 /** Why Automatic passes over a provider, short enough for one line of its row. */
 function skipReason(decision: AutoProviderRuleDecision): string {
-    if (!decision.providerAvailable) return 'Not available';
-    if (decision.normalThreshold.status === 'missing') return 'Usage not reported';
+    if (!decision.providerAvailable) return tr('admin.notAvailable');
+    if (decision.normalThreshold.status === 'missing') return tr('admin.usageNotReported');
     const weekly = decision.weeklyGuard.status === 'failed' && decision.normalThreshold.status !== 'failed';
     const check = weekly ? decision.weeklyGuard : decision.normalThreshold;
-    return weekly ? `${check.remainingPercent}% left this week` : `${check.remainingPercent}% left`;
+    return weekly ? tr('admin.remainingPercentLeftThisWeek', { remainingPercent: check.remainingPercent }) : tr('admin.remainingPercentLeft', { remainingPercent: check.remainingPercent });
 }
 
 function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
@@ -87,16 +94,16 @@ function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
     return (
         <div className="aip-auto" data-testid="auto-provider-routing">
             <p data-testid="auto-provider-preview">
-                Uses the first provider below with enough usage left.
-                {preview.provider && <> Right now that&apos;s <strong>{PROVIDER_LABELS[preview.provider]}</strong>.</>}
+                {tr('admin.usesTheFirstProviderBelowWith')}
+                {preview.provider && <>{' '}<Tr k="admin.rightNowThatsProviderLabels" vars={{ provider: PROVIDER_LABELS[preview.provider] }} tags={{ b: <strong /> }} /></>}
             </p>
             <ol className="aip-order-list">
                 {autoConfig.rules.map((rule, index) => {
                     const { provider } = rule;
                     const name = PROVIDER_LABELS[provider];
                     const decision = preview.decisions.find(item => item.provider === provider);
-                    const skipped = !isOn(provider) ? 'Turned off below'
-                        : !rule.enabled ? 'Not included'
+                    const skipped = !isOn(provider) ? tr('admin.turnedOffBelow')
+                        : !rule.enabled ? tr('admin.notIncluded')
                             : decision && !decision.eligible ? skipReason(decision) : null;
                     return (
                         <li key={provider} className="aip-order" data-testid={`auto-provider-rule-${provider}`}>
@@ -108,41 +115,41 @@ function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
                                     {skipped && <div className="aip-provider-meta" data-testid={`auto-provider-skipped-${provider}`}>{skipped}</div>}
                                 </div>
                                 <label className="aip-inline">
-                                    Skip when under
+                                    {tr('admin.skipWhenUnder')}
                                     <PercentInput
                                         value={rule.minimumRemainingPercent}
                                         onCommit={value => editRule(index, { minimumRemainingPercent: value })}
-                                        label={`Skip ${name} when under this percent left`}
+                                        label={tr('admin.skipNameWhenUnderThisPercent', { name })}
                                         testId={`auto-provider-threshold-${provider}`}
                                     />
-                                    % left
+                                    {tr('admin.left')}
                                 </label>
                                 <span className="aip-order-move">
-                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={`Move ${name} up`}
+                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={tr('admin.moveNameUp', { name })}
                                         disabled={index === 0} onClick={() => moveRule(index, -1)} data-testid={`auto-provider-move-up-${provider}`}>↑</button>
-                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={`Move ${name} down`}
+                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={tr('admin.moveNameDown', { name })}
                                         disabled={index === autoConfig.rules.length - 1} onClick={() => moveRule(index, 1)} data-testid={`auto-provider-move-down-${provider}`}>↓</button>
                                 </span>
                             </div>
                             {showMore && (
                                 <div className="aip-order-more" data-testid={`auto-provider-more-${provider}`}>
                                     <span className="aip-inline">
-                                        Include
+                                        {tr('admin.include')}
                                         <AdminToggle checked={rule.enabled} onChange={on => editRule(index, { enabled: on })}
-                                            aria-label={`Include ${name} in Automatic`} data-testid={`auto-provider-rule-enabled-${provider}`} />
+                                            aria-label={tr('admin.includeNameInAutomatic', { name })} data-testid={`auto-provider-rule-enabled-${provider}`} />
                                     </span>
                                     <span className="aip-inline">
-                                        Also skip when the week is under
+                                        {tr('admin.alsoSkipWhenTheWeekIs')}
                                         <PercentInput
                                             value={rule.weeklyGuard.minimumRemainingPercent}
                                             onCommit={value => editRule(index, { weeklyGuard: { ...rule.weeklyGuard, minimumRemainingPercent: value } })}
-                                            label={`Skip ${name} when the week is under this percent left`}
+                                            label={tr('admin.skipNameWhenTheWeekIs', { name })}
                                             testId={`auto-provider-weekly-threshold-${provider}`}
                                         />
-                                        % left
+                                        {tr('admin.left')}
                                         <AdminToggle checked={rule.weeklyGuard.enabled}
                                             onChange={on => editRule(index, { weeklyGuard: { ...rule.weeklyGuard, enabled: on } })}
-                                            aria-label={`Use the weekly limit for ${name}`} data-testid={`auto-provider-weekly-enabled-${provider}`} />
+                                            aria-label={tr('admin.useTheWeeklyLimitForName', { name })} data-testid={`auto-provider-weekly-enabled-${provider}`} />
                                     </span>
                                 </div>
                             )}
@@ -152,7 +159,7 @@ function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
             </ol>
             <div className="aip-auto-foot">
                 <label className="aip-inline">
-                    If none qualify, use
+                    {tr('admin.ifNoneQualifyUse')}
                     <select
                         className="ar-select"
                         value={autoConfig.fallbackProvider}
@@ -165,7 +172,7 @@ function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
                 </label>
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-expanded={showMore}
                     onClick={() => setShowMore(on => !on)} data-testid="auto-provider-more-toggle">
-                    {showMore ? 'Fewer options' : 'More options'}
+                    {showMore ? tr('admin.fewerOptions') : tr('admin.moreOptions')}
                 </button>
             </div>
         </div>
@@ -184,14 +191,14 @@ function NewChatsCard({ providers }: { providers: AdminProviderSettings }) {
     );
     return (
         <section className="ar-card aip-card" aria-labelledby="aip-new-chats" data-testid="settings-default-provider">
-            <h3 className="aip-panel-title" id="aip-new-chats">New chats use</h3>
+            <h3 className="aip-panel-title" id="aip-new-chats">{tr('admin.newChatsUse')}</h3>
             <div className="aip-picks" role="radiogroup" aria-labelledby="aip-new-chats">
-                {choice('auto', 'Automatic', <span className="aip-avatar aip-avatar-auto" aria-hidden="true">✦</span>, autoRouting, () => void update({ autoRouting: true }))}
+                {choice('auto', tr('admin.automaticRouting'), <span className="aip-avatar aip-avatar-auto" aria-hidden="true">✦</span>, autoRouting, () => void update({ autoRouting: true }))}
                 {choices.map(id => choice(id, PROVIDER_LABELS[id], <ProviderAvatar provider={id} />, !autoRouting && defaultProvider === id,
                     () => void update({ autoRouting: false, defaultProvider: id })))}
             </div>
             {restartPending && (
-                <p className="aip-note" data-testid="aip-restart-note">New chats already use this. Background jobs switch after CoC restarts.</p>
+                <p className="aip-note" data-testid="aip-restart-note">{tr('admin.newChatsAlreadyUseThisBackground')}</p>
             )}
             {autoRouting && <AutoRouting providers={providers} />}
         </section>
@@ -215,7 +222,7 @@ function UsageBars({ quotas }: { quotas: QuotaSnapshot[] }) {
                 const label = formatQuotaTypeLabel(quota.type);
                 const left = getQuotaPercent(quota.remainingPercentage);
                 return (
-                    <span key={`${quota.type}-${index}`} className="aip-usage-item" title={`${label}: ${left}% left`}>
+                    <span key={`${quota.type}-${index}`} className="aip-usage-item" title={tr('admin.labelLeftLeft', { label, left })}>
                         {label}
                         <span className={`aip-bar ${getQuotaRiskClasses(left).barClass}`}><span style={{ width: `${left}%` }} /></span>
                         <strong>{left}%</strong>
@@ -228,17 +235,17 @@ function UsageBars({ quotas }: { quotas: QuotaSnapshot[] }) {
 
 function UsageDetails({ quota, quotas }: { quota: ProviderQuota | undefined; quotas: QuotaSnapshot[] }) {
     if (quota?.error) return <span className="aip-provider-meta">{quota.error}</span>;
-    if (quotas.length === 0) return <span className="aip-provider-meta">{quota?.snapshots.length ? 'Unlimited' : 'Not reported'}</span>;
+    if (quotas.length === 0) return <span className="aip-provider-meta">{quota?.snapshots.length ? tr('admin.unlimited') : tr('admin.notReported')}</span>;
     return (
         <ul className="aip-usage-details">
             {quotas.map((item, index) => (
                 <li key={`${item.type}-${index}`}>
                     <strong>{formatQuotaTypeLabel(item.type)}</strong>
-                    {` ${getQuotaPercent(item.remainingPercentage)}% left`}
+                    {` ${tr('admin.remainingPercentageLeft', { remainingPercentage: getQuotaPercent(item.remainingPercentage) })}`}
                     <span className="aip-provider-meta">
-                        {` ${item.usedRequests} of ${item.entitlementRequests} used`}
+                        {` ${tr('admin.usedRequestsOfEntitlementRequestsUsed', { usedRequests: item.usedRequests, entitlementRequests: item.entitlementRequests })}`}
                         {item.resetDate && ` · ${formatResetDate(item.resetDate)}`}
-                        {item.usageAllowedWithExhaustedQuota && ` · Overage allowed${item.overage > 0 ? ` (${item.overage} over)` : ''}`}
+                        {item.usageAllowedWithExhaustedQuota && ` · ${item.overage > 0 ? tr('admin.overageAllowedCount', { overage: item.overage }) : tr('admin.overageAllowed')}`}
                     </span>
                 </li>
             ))}
@@ -249,16 +256,16 @@ function UsageDetails({ quota, quotas }: { quota: ProviderQuota | undefined; quo
 interface RowStatus { tone: 'ok' | 'off' | 'warn'; text: string; detail?: string }
 
 function rowStatus(id: Provider, { settings, availability, installStatuses, installErrors }: AdminProviderSettings): RowStatus {
-    if (id === 'copilot') return { tone: 'ok', text: 'Ready' };
+    if (id === 'copilot') return { tone: 'ok', text: tr('admin.ready') };
     const install = installStatuses[id];
     const state = availability[id];
-    if (install === 'installing') return { tone: 'off', text: 'Installing…' };
-    if (install === 'install-failed') return { tone: 'warn', text: 'Install failed', detail: installErrors[id] };
-    if (install === 'not-installed') return { tone: 'off', text: 'Not installed' };
-    if (!settings.enabled[id]) return { tone: 'off', text: 'Off' };
-    if (!state) return { tone: 'off', text: 'Checking…' };
-    if (!state.available) return { tone: 'warn', text: 'Not ready', detail: state.error };
-    return { tone: 'ok', text: id === 'claude' && settings.claudeBaseUrl ? 'Ready, through a proxy' : 'Ready' };
+    if (install === 'installing') return { tone: 'off', text: tr('admin.installing') };
+    if (install === 'install-failed') return { tone: 'warn', text: tr('admin.installFailed'), detail: installErrors[id] };
+    if (install === 'not-installed') return { tone: 'off', text: tr('admin.notInstalled') };
+    if (!settings.enabled[id]) return { tone: 'off', text: tr('common.off') };
+    if (!state) return { tone: 'off', text: tr('admin.checking') };
+    if (!state.available) return { tone: 'warn', text: tr('admin.notReady'), detail: state.error };
+    return { tone: 'ok', text: (id === 'claude' || id === 'codex') && settings[PROXY_SETTINGS[id].field] ? tr('admin.readyThroughAProxy') : tr('admin.ready') };
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -267,10 +274,30 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 interface ProxyDraft { on: boolean; url: string }
 
-function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDirect, onTest }: {
-    draft: ProxyDraft; setDraft: (draft: ProxyDraft) => void; dirty: boolean; error: string | undefined; saving: boolean;
-    onSave: () => void; onDirect: () => void; onTest: (url: string) => Promise<string | null>;
-}) {
+/** A provider's proxy address. It's typed, so it's the one setting here with a draft. Until it's edited, it follows the saved value. */
+function useProxyAddress(id: ProxiedProvider, { settings, update, saving }: AdminProviderSettings) {
+    const { field, definition } = PROXY_SETTINGS[id];
+    const savedUrl = settings[field];
+    const [edit, setDraft] = useState<ProxyDraft | null>(null);
+    const draft = edit ?? { on: !!savedUrl, url: savedUrl ?? '' };
+    const url = draft.url.trim();
+    const dirty = draft.on && url !== '' && url !== savedUrl;
+    const error = validateAdminSettingValue(definition, url);
+    const save = async () => {
+        if (!dirty || error) return;
+        if (await update({ [field]: url })) setDraft(null);
+    };
+    const connectDirectly = () => {
+        // Keep the address on screen state, so switching back doesn't mean typing it again.
+        setDraft({ on: false, url: draft.url });
+        if (savedUrl) void update({ [field]: '' }).then(saved => { if (!saved) setDraft(null); });
+    };
+    return { id, offered: savedUrl !== undefined, draft, setDraft, dirty, error, saving, save, connectDirectly };
+}
+
+function ProviderConnection({ proxy, onTest }: { proxy: ReturnType<typeof useProxyAddress>; onTest: (url: string) => Promise<string | null> }) {
+    const { id, draft, setDraft, dirty, error, saving, save, connectDirectly } = proxy;
+    const direct = id === 'claude' ? { value: 'anthropic', label: tr('admin.anthropic') } : { value: 'openai', label: tr('admin.openai') };
     const url = draft.url.trim();
     /** The last test, which only counts for the address it tried. `problem` is undefined while it runs. */
     const [test, setTest] = useState<{ url: string; problem?: string | null } | null>(null);
@@ -282,31 +309,31 @@ function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDir
         setTest(latest => latest?.url === url ? { url, problem } : latest);
     };
     return (
-        <Field label="Connection">
+        <Field label={tr('admin.connection')}>
             <AdminSeg
-                aria-label="Claude connection"
-                value={draft.on ? 'proxy' : 'anthropic'}
-                onChange={mode => mode === 'proxy' ? setDraft({ ...draft, on: true }) : onDirect()}
-                options={[{ value: 'anthropic', label: 'Anthropic', testId: 'claude-connection-anthropic' }, { value: 'proxy', label: 'Proxy', testId: 'claude-connection-proxy' }]}
+                aria-label={id === 'claude' ? tr('admin.claudeConnection') : tr('admin.codexConnection')}
+                value={draft.on ? 'proxy' : direct.value}
+                onChange={mode => mode === 'proxy' ? setDraft({ ...draft, on: true }) : connectDirectly()}
+                options={[{ ...direct, testId: `${id}-connection-${direct.value}` }, { value: 'proxy', label: tr('admin.proxy'), testId: `${id}-connection-proxy` }]}
             />
             {draft.on && (
-                <form className="aip-proxy" onSubmit={event => { event.preventDefault(); onSave(); }}>
+                <form className="aip-proxy" onSubmit={event => { event.preventDefault(); void save(); }}>
                     <input
-                        type="url" className="ar-input" aria-label="Proxy address" placeholder="http://127.0.0.1:8080"
+                        type="url" className="ar-input" aria-label={tr('admin.proxyAddress')} placeholder="http://127.0.0.1:8080"
                         autoFocus={!draft.url} spellCheck={false} autoComplete="off"
                         value={draft.url} onChange={event => setDraft({ on: true, url: event.target.value })}
-                        data-testid="claude-proxy-url"
+                        data-testid={`${id}-proxy-url`}
                     />
-                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={!url || !!error || testing} onClick={() => void runTest()} data-testid="claude-proxy-test">
-                        {testing && <Spinner size="sm" />}Test
+                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={!url || !!error || testing} onClick={() => void runTest()} data-testid={`${id}-proxy-test`}>
+                        {testing && <Spinner size="sm" />}{tr('admin.test')}
                     </button>
-                    <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || !!error || saving} data-testid="claude-proxy-save">Save</button>
+                    <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || !!error || saving} data-testid={`${id}-proxy-save`}>{tr('common.save')}</button>
                 </form>
             )}
-            {draft.on && error && <div className="aip-field-error" role="alert" data-testid="claude-proxy-error">{error}</div>}
+            {draft.on && error && <div className="aip-field-error" role="alert" data-testid={`${id}-proxy-error`}>{error}</div>}
             {draft.on && current && !testing && (
-                <div className={current.problem ? 'aip-field-error' : 'aip-field-ok'} role="status" data-testid="claude-proxy-test-result">
-                    {current.problem ?? '✓ The proxy answered'}
+                <div className={current.problem ? 'aip-field-error' : 'aip-field-ok'} role="status" data-testid={`${id}-proxy-test-result`}>
+                    {current.problem ?? tr('admin.theProxyAnswered')}
                 </div>
             )}
         </Field>
@@ -337,15 +364,15 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                 </button>
                 <UsageBars quotas={quotas} />
                 <div className="aip-row-action">
-                    {id === 'copilot' ? <span className="aip-provider-meta">Always on</span>
+                    {id === 'copilot' ? <span className="aip-provider-meta">{tr('admin.alwaysOn')}</span>
                         : installStatus === 'installing' ? <Spinner size="sm" />
                             : canInstall ? (
                                 <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={() => void install(id as 'codex' | 'claude')} data-testid={`btn-install-${id}`}>
-                                    {installStatus === 'install-failed' ? 'Try again' : 'Install'}
+                                    {installStatus === 'install-failed' ? tr('admin.tryAgain') : tr('admin.install')}
                                 </button>
                             ) : (
                                 <AdminToggle checked={settings.enabled[id]} onChange={on => void setProviderEnabled(id, on)}
-                                    aria-label={`Use ${name}`} data-testid={`toggle-${id}-enabled`} />
+                                    aria-label={tr('admin.useName', { name })} data-testid={`toggle-${id}-enabled`} />
                             )}
                 </div>
             </div>
@@ -353,11 +380,11 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
             {open && (
                 <div className="aip-row-body">
                     {children}
-                    {id === 'freehand' && <Field label="Install"><code className="aip-mono">{FREEHAND_INSTALL}</code></Field>}
-                    <Field label="Usage"><UsageDetails quota={quota} quotas={quotas} /></Field>
-                    <Field label="Models">
+                    {id === 'freehand' && <Field label={tr('admin.install')}><code className="aip-mono">{FREEHAND_INSTALL}</code></Field>}
+                    <Field label={tr('admin.usage')}><UsageDetails quota={quota} quotas={quotas} /></Field>
+                    <Field label={tr('admin.models')}>
                         <button type="button" className="aip-link" onClick={() => openConfiguration(modelsSettingsHash(id))} data-testid={`provider-models-${id}`}>
-                            Choose models and effort levels
+                            {tr('admin.chooseModelsAndEffortLevels')}
                         </button>
                     </Field>
                 </div>
@@ -367,44 +394,26 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
 }
 
 export function AIProviderPage({ providers }: { providers: AdminProviderSettings }) {
-    const { settings, update, saving, quotaLoading, quotaError, refresh, testProxy } = providers;
-    const savedUrl = settings.claudeBaseUrl;
-
-    // The proxy address is typed, so it's the one setting here with a draft. Until it's edited, it follows the saved value.
-    const [proxyEdit, setProxyEdit] = useState<ProxyDraft | null>(null);
-    const proxy = proxyEdit ?? { on: !!savedUrl, url: savedUrl ?? '' };
-    const proxyUrl = proxy.url.trim();
-    const proxyDirty = proxy.on && proxyUrl !== '' && proxyUrl !== savedUrl;
-    const proxyError = validateAdminSettingValue(PROXY_SETTING, proxyUrl);
-    const saveProxy = async () => {
-        if (!proxyDirty || proxyError) return;
-        if (await update({ claudeBaseUrl: proxyUrl })) setProxyEdit(null);
-    };
-    const connectDirectly = () => {
-        // Keep the address on screen state, so switching back doesn't mean typing it again.
-        setProxyEdit({ on: false, url: proxy.url });
-        if (savedUrl) void update({ claudeBaseUrl: '' }).then(saved => { if (!saved) setProxyEdit(null); });
-    };
-    useAdminDirtyGuard('claude-proxy', { label: 'Claude proxy address', dirty: proxyDirty, saving, save: saveProxy });
-    useAdminSaveShortcut(true, [{ dirty: proxyDirty, saving, onSave: saveProxy }]);
+    const { saving, quotaLoading, quotaError, refresh, testProxy } = providers;
+    const proxies = { claude: useProxyAddress('claude', providers), codex: useProxyAddress('codex', providers) };
+    useAdminDirtyGuard('claude-proxy', { label: tr('admin.claudeProxyAddress'), dirty: proxies.claude.dirty, saving, save: proxies.claude.save });
+    useAdminDirtyGuard('codex-proxy', { label: tr('admin.codexProxyAddress'), dirty: proxies.codex.dirty, saving, save: proxies.codex.save });
+    useAdminSaveShortcut(true, Object.values(proxies).map(({ dirty, save }) => ({ dirty, saving, onSave: save })));
 
     return (
         <div className="aip-page" data-testid="ai-provider-page">
             <NewChatsCard providers={providers} />
             <section className="ar-card" aria-labelledby="aip-providers">
                 <header className="aip-list-head">
-                    <h3 className="aip-panel-title" id="aip-providers">Providers</h3>
+                    <h3 className="aip-panel-title" id="aip-providers">{tr('admin.providers')}</h3>
                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={refresh} disabled={quotaLoading} data-testid="btn-refresh-quota">
-                        {quotaLoading ? <Spinner size="sm" /> : '↻'} Refresh
+                        {quotaLoading ? <Spinner size="sm" /> : '↻'}{' '}{tr('common.refresh')}
                     </button>
                 </header>
-                {quotaError && <div className="aip-error-banner" data-testid="quota-error-banner">Couldn&apos;t load usage: {quotaError}</div>}
+                {quotaError && <div className="aip-error-banner" data-testid="quota-error-banner">{tr('admin.couldntLoadUsageQuotaError', { quotaError })}</div>}
                 {PROVIDER_IDS.map(id => (
                     <ProviderRow key={id} id={id} providers={providers}>
-                        {id === 'claude' && savedUrl !== undefined && (
-                            <ClaudeConnection draft={proxy} setDraft={setProxyEdit} dirty={proxyDirty} error={proxyError} saving={saving}
-                                onSave={() => void saveProxy()} onDirect={connectDirectly} onTest={testProxy} />
-                        )}
+                        {(id === 'claude' || id === 'codex') && proxies[id].offered && <ProviderConnection proxy={proxies[id]} onTest={testProxy} />}
                     </ProviderRow>
                 ))}
             </section>

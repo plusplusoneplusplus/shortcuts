@@ -45,6 +45,21 @@ pub struct QueueOrderSlot {
     pub index: u32,
 }
 
+/// A queued task an edit by id found: its key and whether it moved.
+#[napi(object)]
+pub struct QueueOrderMove {
+    pub key: u32,
+    pub moved: bool,
+}
+
+/// A queued task moved to the top: its key and, when it moved, the key of
+/// the item that headed the queue.
+#[napi(object)]
+pub struct QueueOrderTopMove {
+    pub key: u32,
+    pub head_key: Option<u32>,
+}
+
 /// A queued or running item as the order holds it. `key` is absent for a
 /// running task (running tasks are named by id).
 #[napi(object)]
@@ -671,6 +686,60 @@ impl NativeTaskQueueStateHandle {
         self.inner.order_mut().move_item(from as usize, to as usize)
     }
 
+    /// The first queued task with `id` swaps with the item before it. Its
+    /// key, when it moved.
+    #[napi]
+    pub fn move_queued_up(&mut self, id: String) -> Option<u32> {
+        self.inner.order_mut().move_up(&id)
+    }
+
+    /// The first queued task with `id` swaps with the item after it. Its
+    /// key, when it moved.
+    #[napi]
+    pub fn move_queued_down(&mut self, id: String) -> Option<u32> {
+        self.inner.order_mut().move_down(&id)
+    }
+
+    /// The first queued task with `id` goes to the head.
+    #[napi]
+    pub fn move_queued_to_top(&mut self, id: String) -> Option<QueueOrderTopMove> {
+        let (key, head_key) = self.inner.order_mut().move_to_top(&id)?;
+        Some(QueueOrderTopMove { key, head_key })
+    }
+
+    /// The first queued task with `id` goes to `target`, clamped to the
+    /// queue (`NaN` is the head, a fraction truncates).
+    #[napi]
+    pub fn move_queued_to_position(&mut self, id: String, target: f64) -> Option<QueueOrderMove> {
+        let moved = self.inner.order_mut().move_to_position(&id, target)?;
+        Some(QueueOrderMove { key: moved.key, moved: moved.moved })
+    }
+
+    /// Insert an item at `index`, clamped to the queue as `Math.max(0,
+    /// Math.min(index, length))` and truncated (`NaN` is the head); its key.
+    #[napi]
+    pub fn insert_queued_clamped(
+        &mut self,
+        index: f64,
+        item: QueueSchedulerEntry,
+        status: Option<String>,
+    ) -> u32 {
+        self.inner.order_mut().insert_clamped(index, entry(item), status)
+    }
+
+    /// The 1-based place of the first queued item with `id`, or -1.
+    #[napi]
+    pub fn queued_position(&self, id: String) -> i64 {
+        self.inner.order().position(&id)
+    }
+
+    /// Why `enqueue` may not admit a task (draining, or `max_queue_size`
+    /// queued tasks when it is positive), as the message it throws.
+    #[napi]
+    pub fn check_admission(&self, max_queue_size: f64) -> Option<String> {
+        self.inner.check_admission(max_queue_size).err()
+    }
+
     /// Replace the fields and status of the item with `key`, which keeps its
     /// place. Whether it was queued.
     #[napi]
@@ -837,16 +906,21 @@ impl NativeTaskQueueStateHandle {
         Ok(self.inner.skip_queued_task_delay(scope(&scope_name)?, now))
     }
 
-    /// The dependency links for a task joining conversation `processId`.
+    /// The dependency links for the task `taskId` joining conversation `processId`.
     #[napi]
     pub fn plan_queued_admission(
         &self,
         process_id: String,
         has_predecessor_key: bool,
         before_queued: bool,
+        task_id: String,
     ) -> QueueOrderAdmission {
-        let plan =
-            self.inner.plan_queued_admission(&process_id, has_predecessor_key, before_queued);
+        let plan = self.inner.plan_queued_admission(
+            &process_id,
+            has_predecessor_key,
+            before_queued,
+            &task_id,
+        );
         QueueOrderAdmission {
             set_predecessor: plan.set_predecessor,
             predecessor_id: plan.predecessor_id,

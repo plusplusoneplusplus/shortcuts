@@ -73,6 +73,7 @@ import {
 import { isAdminShellHash } from '../../admin/adminDialogRoute';
 import { reconnectServer } from '../../utils/serverRegistry';
 import { getRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
+import { tr } from '../../../i18n';
 
 /**
  * The shell's route. Admin is an overlay over the current view, so an admin hash keeps the route underneath: the open
@@ -93,7 +94,7 @@ const NO_REMOTE_FAILURES: never[] = [];
 function PluginsPage() {
     const { addToast } = useGlobalToast();
     return <div className="flex h-full min-h-0 flex-col" data-testid="projects-plugins-view">
-        <header className="border-b border-[#e0e0e0] px-6 py-4 dark:border-[#3c3c3c]"><h1 className="m-0 text-[22px] font-bold">Plugins &amp; Skills</h1></header>
+        <header className="border-b border-[#e0e0e0] px-6 py-4 dark:border-[#3c3c3c]"><h1 className="m-0 text-[22px] font-bold">{tr('projects.pluginsSkills')}</h1></header>
         <div className="admin-redesign min-h-0 flex-1"><div className="h-full overflow-auto p-6"><PluginsPanel addToast={addToast} /></div></div>
     </div>;
 }
@@ -207,7 +208,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         }));
         setMenuError(null);
         setProjectPinned(project.workspaceId, next, project.baseUrl)
-            .catch(err => setMenuError(getSpaCocClientErrorMessage(err, next ? 'Could not pin the project.' : 'Could not unpin the project.')))
+            .catch(err => setMenuError(getSpaCocClientErrorMessage(err, next ? tr('projects.couldNotPinTheProject') : tr('projects.couldNotUnpinTheProject'))))
             .finally(refreshProjectsRef.current);
     }, []);
     // Project pins this browser kept before servers did: move them to the server once.
@@ -237,7 +238,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         setOverrides(prev => ({ pinned: prev.pinned, sortOrder: { ...prev.sortOrder, ...sortOrders } }));
         setMenuError(null);
         moveProject(dragged.workspaceId, sortOrders[dragged.selectionId] ?? 0, baseUrl)
-            .catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not save the project order.')))
+            .catch(err => setMenuError(getSpaCocClientErrorMessage(err, tr('projects.couldNotSaveTheProjectOrder'))))
             .finally(refreshProjectsRef.current);
     }, []);
     // Chat pins this browser kept before servers did: move them to this server once.
@@ -285,7 +286,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         else if (action === 'delete') {setDeleteFor(project);}
         else {
             archive(project, action === 'archive').catch(err =>
-                setMenuError(getSpaCocClientErrorMessage(err, action === 'archive' ? 'Could not archive the project.' : 'Could not unarchive the project.')));
+                setMenuError(getSpaCocClientErrorMessage(err, action === 'archive' ? tr('projects.couldNotArchiveTheProject') : tr('projects.couldNotUnarchiveTheProject'))));
         }
     }, [archive]);
     const onRenameProject = useCallback(async (project: ShellProject, name: string) => {
@@ -326,11 +327,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const pinnedThreads = usePinnedThreads(allProjects, inboxRead?.sandboxes, inboxRead?.retry);
     const unpinThread = useCallback((thread: PinnedThread) => {
         setMenuError(null);
-        pinnedThreads.unpin(thread).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not unpin the thread.')));
+        pinnedThreads.unpin(thread).catch(err => setMenuError(getSpaCocClientErrorMessage(err, tr('projects.couldNotUnpinTheThread'))));
     }, [pinnedThreads.unpin]);
     const pinChat = useCallback((chatId: string) => {
         setMenuError(null);
-        setChatPinned(chatId, true).then(notifyThreadPinsChanged, err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not pin the chat.')));
+        setChatPinned(chatId, true).then(notifyThreadPinsChanged, err => setMenuError(getSpaCocClientErrorMessage(err, tr('projects.couldNotPinTheChat'))));
     }, []);
     // Projects with chats running or queued, on a server that answers.
     const running = useMemo(() => new Set(allProjects.filter(p => {
@@ -347,7 +348,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } : null), [isMobile, drawerOpen, inboxCount, hostNav]);
 
     let main: JSX.Element;
-    if (route.kind === 'inbox') {
+    if (route.kind === 'invalid') {
+        main = <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>;
+    } else if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
     } else if (route.kind === 'plugins') {
         main = <PluginsPage />;
@@ -368,12 +371,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
     } else if (!scope && reposLoading) {
         // Opened straight from a link: the project list is still loading, so it is not "missing" yet.
-        main = <div className="flex h-full items-center justify-center text-[13px] text-[#616161]" data-testid="projects-loading">Loading…</div>;
+        main = <div className="flex h-full items-center justify-center text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-loading">{tr('common.loading')}</div>;
     } else if (!scope) {
         main = (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">
-                <div>This project is not available.</div>
-                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white no-underline">Start a new chat</a>
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-empty">
+                <div>{tr('projects.thisProjectIsNotAvailable')}</div>
+                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white no-underline">{tr('projects.startANewChat')}</a>
             </div>
         );
     } else {
@@ -419,7 +422,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         />
     );
     const sidebarHidden = !isMobile && sidebarCollapsed;
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'plugins' ? 'Plugins & Skills' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? tr('projects.inbox') : route.kind === 'plugins' ? tr('projects.pluginsSkills') : route.kind === 'projects' ? tr('projects.projects') : route.kind === 'artifacts' ? tr('projects.artifacts') : route.kind === 'scheduled' ? tr('projects.scheduled') : route.kind === 'search' ? tr('common.search') : route.kind === 'messages' ? tr('projects.messages') : project?.name ?? 'CoC';
 
     return (
         <ProjectListStatusContext.Provider value={listStatus}>
@@ -440,7 +443,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             {isMobile && drawerOpen && (
                 <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer">
                     {sidebar}
-                    <button type="button" aria-label="Close projects menu" data-testid="projects-sidebar-backdrop"
+                    <button type="button" aria-label={tr('projects.closeProjectsMenu')} data-testid="projects-sidebar-backdrop"
                         onClick={closeDrawer} className="min-w-0 flex-1 bg-black/30" />
                 </div>
             )}
@@ -452,7 +455,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
                         <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} onClick={requestNewChatFocus} data-testid="projects-mobile-new-thread"
                             className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#5b4bdb] no-underline hover:bg-[#e8e8e8] dark:text-[#8577f5] dark:hover:bg-[#2a2d2e]">
-                            New chat
+                            {tr('projects.newChat')}
                         </a>
                     </div>
                 )}
@@ -483,7 +486,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 focus={settingsFor?.focus}
                 onClose={() => setSettingsFor(null)}
                 onArchive={target => {
-                    archive(target, true).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not archive the project.')));
+                    archive(target, true).catch(err => setMenuError(getSpaCocClientErrorMessage(err, tr('projects.couldNotArchiveTheProject'))));
                 }}
                 onDelete={target => setDeleteFor(target)}
                 onAppearanceSaved={refreshProjects}

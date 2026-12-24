@@ -27,6 +27,10 @@ service AutomationService {
   rpc ListDreamCards(ListDreamCardsRequest) returns (ListDreamCardsResponse);
   // Reviews a card: approve, dismiss, convert or supersede it.
   rpc UpdateDreamCard(UpdateDreamCardRequest) returns (UpdateDreamCardResponse);
+  // Checks a cron expression the way Create and Update do, without saving
+  // anything: why it never runs, what it means, and its next run. Never fails
+  // for a bad expression; the reason comes back in the response.
+  rpc CheckCronExpression(CheckCronExpressionRequest) returns (CheckCronExpressionResponse);
 }
 
 enum AutomationState {
@@ -53,6 +57,30 @@ message CronTrigger {
   // IANA name of the zone the server reads the expression in, e.g. "UTC".
   // Empty when the server did not say.
   string time_zone = 3;
+  // Why a new or changed expression like this would be refused, in plain
+  // words, e.g. "Hour must be 0 to 23". Empty when it is accepted. Read-only;
+  // set for a schedule saved before the check existed, which stays and can be
+  // corrected.
+  string error = 4;
+  // With `error`: the saved expression still runs, as it always did (for
+  // example `0/15 * * * *`), so it is not "never runs". The next run is then
+  // the schedule's real one.
+  bool still_runs = 5;
+}
+
+message CheckCronExpressionRequest {
+  string expression = 1;
+}
+
+message CheckCronExpressionResponse {
+  // Why the expression is refused; empty when it is valid.
+  string error = 1;
+  // The expression in words; empty when it is refused.
+  string text = 2;
+  // The next run after now; unset when refused or when none falls within a year.
+  google.protobuf.Timestamp next_run_at = 3;
+  // IANA name of the zone the server reads the expression in.
+  string time_zone = 4;
 }
 
 message RepoEventFilter {

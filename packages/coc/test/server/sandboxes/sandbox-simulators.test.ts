@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { cleanupSandboxSimulators, simulatorBelongsToSandbox, type SimulatorCommandRunner } from '../../../src/server/sandboxes/sandbox-simulators';
+import { cleanupSandboxSimulators, type SimulatorCommandRunner } from '../../../src/server/sandboxes/sandbox-simulators';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
@@ -24,23 +24,6 @@ function simctl(devices: Record<string, { name: string; udid: string; state: str
     };
     return { run, calls };
 }
-
-describe('simulatorBelongsToSandbox', () => {
-    it('matches the whole id or a word that is a long enough prefix of it', () => {
-        expect(simulatorBelongsToSandbox(`CoC Swipe Style ${ID}`, ID)).toBe(true);
-        expect(simulatorBelongsToSandbox('CoC Image Paging sb5ab8ba6', ID)).toBe(true);
-        expect(simulatorBelongsToSandbox('coc-sb5ab8ba61-iphone', ID)).toBe(true);
-    });
-
-    it('leaves simulators without the id alone', () => {
-        expect(simulatorBelongsToSandbox('iPhone 16 Pro', ID)).toBe(false);
-        // Too short to be this sandbox's id.
-        expect(simulatorBelongsToSandbox('CoC sb5ab8b', ID)).toBe(false);
-        // Another sandbox's id.
-        expect(simulatorBelongsToSandbox('CoC Image Paging sb44287ccd2181', ID)).toBe(false);
-        expect(simulatorBelongsToSandbox('CoC sb5ab8ba6ff', ID)).toBe(false);
-    });
-});
 
 describe('cleanupSandboxSimulators', () => {
     const devices = Object.fromEntries([

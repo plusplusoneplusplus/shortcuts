@@ -23,6 +23,8 @@ import { isSandboxFull, sumSandboxUsage, useServerSandboxUsage, type SandboxUsag
 import { useServerTaskCounts, type ServerTaskCounts } from './useServerTaskCounts';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import './servers-layout.css';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -108,10 +110,10 @@ function SrvStatusDot({ status }: { status: UnifiedHealth['status'] }) {
 
 function KindBadge({ kind }: { kind: ServerKind }) {
     const cfg: Record<ServerKind, { label: string; cls: string }> = {
-        local:     { label: 'Local',  cls: 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:bg-[#8577f5]/10 dark:text-[#8577f5]' },
-        url:       { label: 'URL',    cls: 'bg-[#16c060]/10 text-[#16a060] dark:text-[#16c060]' },
-        devtunnel: { label: 'Tunnel', cls: 'bg-[#c586c0]/10 text-[#9a4e9a] dark:text-[#c586c0]' },
-        ssh:       { label: 'SSH',    cls: 'bg-[#16a3b8]/10 text-[#0e7c8c] dark:text-[#3bc9db]' },
+        local:     { label: tr('servers.local'),  cls: 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:bg-[#8577f5]/10 dark:text-[#8577f5]' },
+        url:       { label: tr('servers.url2'),    cls: 'bg-[#16c060]/10 text-[#16a060] dark:text-[#16c060]' },
+        devtunnel: { label: tr('servers.tunnel'), cls: 'bg-[#c586c0]/10 text-[#9a4e9a] dark:text-[#c586c0]' },
+        ssh:       { label: tr('servers.ssh'),    cls: 'bg-[#16a3b8]/10 text-[#0e7c8c] dark:text-[#3bc9db]' },
     };
     const { label, cls } = cfg[kind];
     return (
@@ -163,12 +165,12 @@ function HeaderBar({
     onAdd: () => void;
 }) {
     const filters: [FilterMode, string, number | null][] = [
-        ['all',       'All',    totalCount],
-        ['online',    'Online', onlineCount],
-        ['offline',   'Offline', offlineCount],
-        ['local',     'Local',  null],
-        ['url',       'URL',    null],
-        ['devtunnel', 'Tunnel', null],
+        ['all',       tr('common.all'),    totalCount],
+        ['online',    tr('servers.online'), onlineCount],
+        ['offline',   tr('servers.offline'), offlineCount],
+        ['local',     tr('servers.local'),  null],
+        ['url',       tr('servers.url2'),    null],
+        ['devtunnel', tr('servers.tunnel'), null],
     ];
 
     return (
@@ -177,7 +179,7 @@ function HeaderBar({
                 {/* Title */}
                 <div className="flex items-center gap-2 font-semibold text-[#1e1e1e] dark:text-[#cccccc] text-sm whitespace-nowrap flex-shrink-0">
                     <Svg d={ICON.servers} size={16} />
-                    <span>Servers</span>
+                    <span>{tr('servers.servers')}</span>
                     <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#848484] dark:text-[#9d9d9d] text-[11px] font-semibold font-mono">
                         {totalCount}
                     </span>
@@ -187,7 +189,7 @@ function HeaderBar({
                         <button
                             key={id}
                             onClick={() => onFilter(id)}
-                            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-colors ${
+                            className={`tap-target inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-colors ${
                                 filter === id
                                     ? 'bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#1e1e1e] dark:text-[#e8e8e8]'
                                     : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
@@ -212,10 +214,10 @@ function HeaderBar({
                 <div className="servers-search flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
                     <Svg d={ICON.search} size={12} />
                     <input
-                        placeholder="Search…"
+                        placeholder={tr('servers.search')}
                         value={search}
                         onChange={e => onSearch(e.target.value)}
-                        className="flex-1 bg-transparent border-none outline-none text-[#1e1e1e] dark:text-[#e8e8e8] placeholder:text-[#999] dark:placeholder:text-[#6e6e6e] text-xs min-w-0"
+                        className="tap-target flex-1 bg-transparent border-none outline-none text-[#1e1e1e] dark:text-[#e8e8e8] placeholder:text-[#999] dark:placeholder:text-[#6e6e6e] text-xs min-w-0"
                     />
                     {search && (
                         <button onClick={() => onSearch('')} className="text-[#999] dark:text-[#6e6e6e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">
@@ -231,7 +233,7 @@ function HeaderBar({
                             key={v}
                             title={v}
                             onClick={() => onView(v)}
-                            className={`w-7 h-[26px] flex items-center justify-center transition-colors ${
+                            className={`tap-target w-7 h-[26px] flex items-center justify-center transition-colors ${
                                 view === v
                                     ? 'bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#1e1e1e] dark:text-[#e8e8e8]'
                                     : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
@@ -245,10 +247,10 @@ function HeaderBar({
                 <button
                     data-testid="servers-view-add-btn"
                     onClick={onAdd}
-                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
+                    className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
                 >
                     <Svg d={ICON.plus} size={13} />
-                    Add server
+                    {tr('servers.addServer2')}
                 </button>
             </div>
         </div>
@@ -265,13 +267,13 @@ function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels, sand
     return (
         <div data-testid="summary-strip" className="servers-summary grid grid-cols-6 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0 gap-px bg-[#e0e0e0] dark:bg-[#3c3c3c]">
             {[
-                { label: 'Online',       value: online,     sub: `/${total}`, color: '#16c060' },
-                { label: 'Offline',      value: offline,    sub: `/${total}`, color: offline > 0 ? '#f14c4c' : undefined },
-                { label: 'Active tasks', value: procs,      sub: null,        color: undefined },
-                { label: 'DevTunnels',   value: tunnels,    sub: `/${total}`, color: '#c586c0' },
-                { label: 'SSH tunnels',  value: sshTunnels, sub: `/${total}`, color: '#16a3b8' },
+                { label: tr('servers.online'),       value: online,     sub: `/${total}`, color: '#16c060' },
+                { label: tr('servers.offline'),      value: offline,    sub: `/${total}`, color: offline > 0 ? '#f14c4c' : undefined },
+                { label: tr('servers.activeTasks'), value: procs,      sub: null,        color: undefined },
+                { label: tr('servers.devTunnels'),   value: tunnels,    sub: `/${total}`, color: '#c586c0' },
+                { label: tr('servers.sshTunnels'),  value: sshTunnels, sub: `/${total}`, color: '#16a3b8' },
                 {
-                    label: 'Sandboxes',
+                    label: tr('servers.sandboxes'),
                     value: hasSandboxes ? sandboxes.active : '—',
                     sub: hasSandboxes ? `/${sandboxes.max}` : null,
                     color: hasSandboxes && sandboxes.max > 0 && sandboxes.active >= sandboxes.max ? SANDBOX_FULL_COLOR : undefined,
@@ -313,7 +315,7 @@ function QuickAction({ title, onClick, danger, disabled, testId, children }: {
             onClick={onClick}
             disabled={disabled}
             data-testid={testId}
-            className={`w-6 h-6 flex items-center justify-center rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`tap-target w-6 h-6 flex items-center justify-center rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 danger
                     ? 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#f14c4c] dark:hover:text-[#f48771] hover:bg-[#f14c4c]/10'
                     : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
@@ -357,56 +359,57 @@ function ServerRow({
 
             <SrvStatusDot status={status} />
 
-            <button type="button" aria-label={`View ${server.label} details`} className="server-row-title flex items-center gap-2 min-w-0 text-left">
+            <button type="button" aria-label={tr('servers.viewLabelDetails', { label: server.label })} className="server-row-title tap-target flex items-center gap-2 min-w-0 text-left">
                 <span className="min-w-0 break-words font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8]">{server.label}</span>
                 <KindBadge kind={kind} />
                 {isLocal && (
                     <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
-                        you're here
+                        {tr('servers.youreHere')}
                     </span>
                 )}
             </button>
             <div className="server-row-meta flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#848484] dark:text-[#9d9d9d] font-mono min-w-0">
-                {restarting && <span className="text-[#e5a92b] whitespace-nowrap" data-testid="server-row-restarting">restarting…</span>}
+                {restarting && <span className="text-[#e5a92b] whitespace-nowrap" data-testid="server-row-restarting">{tr('servers.restarting3')}</span>}
                 {health.serverName && (
                     <span className="min-w-0 max-w-full break-words text-[#424242] dark:text-[#cccccc]">{health.serverName}</span>
                 )}
                 {status === 'online' && (
                     <>
-                        {processCount !== undefined && <span className="whitespace-nowrap">{processCount.toLocaleString()} {processCount === 1 ? 'chat' : 'chats'}</span>}
+                        {processCount !== undefined && <span className="whitespace-nowrap">{processCount.toLocaleString()} {processCount === 1 ? tr('servers.chat') : tr('servers.chats')}</span>}
                         {sandboxes?.state === 'loaded' && (
                             <span
                                 className="whitespace-nowrap"
                                 data-testid="server-row-sandboxes"
-                                title={`${sandboxes.status.active} of ${sandboxes.status.max} sandboxes in use`}
+                                title={tr('servers.activeOfMaxSandboxesInUse', { active: sandboxes.status.active, max: sandboxes.status.max })}
                                 style={isSandboxFull(sandboxes.status) ? { color: SANDBOX_FULL_COLOR } : undefined}
                             >
-                                {sandboxes.status.active}/{sandboxes.status.max} sandboxes
+                                {tr('servers.activeMaxSandboxes', { active: sandboxes.status.active, max: sandboxes.status.max })}
                             </span>
                         )}
-                        {uptime !== undefined && <span className="whitespace-nowrap">up {formatUptime(uptime)}</span>}
+                        {uptime !== undefined && <span className="whitespace-nowrap">{tr('servers.upUptime2', { uptime: formatUptime(uptime) })}</span>}
                     </>
                 )}
                 {status === 'offline' && (
                     <>
-                        <span className="text-[#f14c4c] whitespace-nowrap">offline</span>
-                        {health.lastChecked ? <span className="text-[#f14c4c] whitespace-nowrap">last checked {timeAgo(health.lastChecked)}</span> : null}
+                        <span className="text-[#f14c4c] whitespace-nowrap">{tr('servers.offline2')}</span>
+                        {health.lastChecked ? <span className="text-[#f14c4c] whitespace-nowrap">{tr('servers.lastCheckedLastChecked2', { lastChecked: timeAgo(health.lastChecked) })}</span> : null}
                     </>
                 )}
-                {status === 'checking' && <span className="text-[#e5a92b] whitespace-nowrap">probing…</span>}
+                {status === 'checking' && <span className="text-[#e5a92b] whitespace-nowrap">{tr('servers.probing')}</span>}
+                {(status === 'connecting' || status === 'idle') && <span className="text-[#e5a92b] whitespace-nowrap">{status === 'connecting' ? tr('servers.connectingEllipsis') : tr('servers.idleLower')}</span>}
             </div>
             {/* Hidden for test compatibility */}
             {kind === 'devtunnel' && 'tunnelId' in server && (
-                <span className="sr-only">Tunnel: {(server as { tunnelId?: string }).tunnelId}</span>
+                <span className="sr-only">{tr('servers.tunnelTunnelId', { tunnelId: (server as { tunnelId?: string }).tunnelId })}</span>
             )}
 
             <div className={`server-row-actions items-center gap-0.5 ${selected ? 'is-selected' : ''}`}>
-                <QuickAction title="Open dashboard" onClick={e => { e.stopPropagation(); onOpen(); }}>
+                <QuickAction title={tr('servers.openDashboard2')} onClick={e => { e.stopPropagation(); onOpen(); }}>
                     <Svg d={ICON.external} size={13} />
                 </QuickAction>
                 {supportsReconnect(kind) && onReconnect && (
                     <QuickAction
-                        title={reconnecting ? 'Reconnecting…' : 'Reconnect'}
+                        title={reconnecting ? tr('servers.reconnecting') : tr('servers.reconnect')}
                         onClick={e => { e.stopPropagation(); onReconnect(); }}
                     >
                         <Svg d={ICON.reconnect} size={13} />
@@ -415,27 +418,25 @@ function ServerRow({
                 {!isLocal && onRestart && (
                     <QuickAction
                         testId="server-row-restart"
-                        title={
-                            restarting ? 'Restarting…'
-                                : status !== 'online' ? 'Restart is available only when the server is online'
-                                : 'Restart remote server'
-                        }
+                        title={restarting ? tr('servers.restarting')
+                                : status !== 'online' ? tr('servers.restartIsAvailableOnlyWhenThe')
+                                : tr('servers.restartRemoteServer')}
                         disabled={status !== 'online' || restarting}
                         onClick={e => { e.stopPropagation(); onRestart(); }}
                     >
                         <Svg d={ICON.restart} size={13} />
                     </QuickAction>
                 )}
-                <QuickAction title="Copy URL" onClick={e => { e.stopPropagation(); onCopy(); }}>
+                <QuickAction title={tr('servers.copyUrl')} onClick={e => { e.stopPropagation(); onCopy(); }}>
                     <Svg d={ICON.copy} size={13} />
                 </QuickAction>
                 {!isLocal && onEdit && (
-                    <QuickAction title="Edit" onClick={e => { e.stopPropagation(); onEdit(); }}>
+                    <QuickAction title={tr('common.edit')} onClick={e => { e.stopPropagation(); onEdit(); }}>
                         <Svg d={ICON.edit} size={13} />
                     </QuickAction>
                 )}
                 {!isLocal && onRemove && (
-                    <QuickAction title="Remove" danger onClick={e => { e.stopPropagation(); onRemove(); }}>
+                    <QuickAction title={tr('common.remove')} danger onClick={e => { e.stopPropagation(); onRemove(); }}>
                         <Svg d={ICON.remove} size={13} />
                     </QuickAction>
                 )}
@@ -454,8 +455,8 @@ const SANDBOX_STATE_LABEL: Record<SandboxCapacityState, string> = {
     [SandboxCapacityState.UNSPECIFIED]: 'ok',
     [SandboxCapacityState.OK]: 'ok',
     [SandboxCapacityState.FULL]: 'full',
-    [SandboxCapacityState.LOW_DISK]: 'low disk',
-    [SandboxCapacityState.OFF]: 'hosting off',
+    [SandboxCapacityState.LOW_DISK]: tr('servers.lowDisk'),
+    [SandboxCapacityState.OFF]: tr('servers.hostingOff'),
 };
 
 /** `github.com/owner/repo` → `owner/repo`; other hosts keep their full path. */
@@ -489,41 +490,41 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
             className="servers-sandbox bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden"
         >
             <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Sandboxes</h3>
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">{tr('servers.sandboxes')}</h3>
                 {status && (
                     <span className="text-[11px] font-mono font-semibold" style={{ color: stateColor }} data-testid="server-detail-sandboxes-state">
-                        {status.state === SandboxCapacityState.OK && isSandboxFull(status) ? 'full' : SANDBOX_STATE_LABEL[status.state]}
+                        {status.state === SandboxCapacityState.OK && isSandboxFull(status) ? tr('servers.full') : SANDBOX_STATE_LABEL[status.state]}
                     </span>
                 )}
             </header>
-            {!usage && <div className="p-3.5 text-xs text-[#999] dark:text-[#6e6e6e]">Loading…</div>}
+            {!usage && <div className="p-3.5 text-xs text-[#999] dark:text-[#6e6e6e]">{tr('common.loading')}</div>}
             {usage?.state === 'error' && (
                 <div className="p-3.5 text-xs text-[#999] dark:text-[#6e6e6e]" data-testid="server-detail-sandboxes-error">
-                    Sandbox usage is unavailable on this server.
+                    {tr('servers.sandboxUsageIsUnavailableOnThis')}
                 </div>
             )}
             {status && (
                 <>
                     <div className="servers-sandbox-stats p-3.5 grid grid-cols-2 gap-2.5">
                         <StatTile
-                            label="In use"
+                            label={tr('servers.inUse')}
                             value={`${status.active}/${status.max}`}
                             tone={isSandboxFull(status) ? SANDBOX_FULL_COLOR : undefined}
                         />
-                        <StatTile label="Preparing" value={status.preparing} />
-                        <StatTile label="Parked" value={status.parked} />
+                        <StatTile label={tr('servers.preparing')} value={status.preparing} />
+                        <StatTile label={tr('servers.parked')} value={status.parked} />
                         <StatTile
-                            label="Disk free"
+                            label={tr('servers.diskFree')}
                             value={!status.freeBytes ? '—' : `${(Number(status.freeBytes) / GB).toFixed(1)} GB`}
                             tone={status.freeBytes > 0n && status.freeBytes < status.minFreeBytes ? SANDBOX_REFUSED_COLOR : undefined}
                         />
                     </div>
                     <div className="px-3.5 pb-3.5">
                         <div className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] mb-1.5">
-                            Per repo (limit {status.maxPerRepo} each by default)
+                            {tr('servers.perRepoLimitMaxPerRepoEachBy', { maxPerRepo: status.maxPerRepo })}
                         </div>
                         {repos.length === 0 ? (
-                            <div className="text-xs text-[#999] dark:text-[#6e6e6e]">No sandboxes yet.</div>
+                            <div className="text-xs text-[#999] dark:text-[#6e6e6e]">{tr('servers.noSandboxesYet')}</div>
                         ) : (
                             <div className="flex flex-col gap-2" data-testid="server-detail-sandbox-repos">
                                 {repos.map(r => (
@@ -570,23 +571,23 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
     const rows: [string, string][] = [];
 
     if (kind === 'local') {
-        rows.push(['Hostname', serverName ?? '—']);
+        rows.push([tr('servers.hostname'), serverName ?? '—']);
     } else if (kind === 'url') {
         const url = 'url' in server ? (server as { url: string }).url : effectiveUrl ?? '—';
-        rows.push(['URL', url]);
-        rows.push(['Hostname', serverName ?? '—']);
+        rows.push([tr('servers.url2'), url]);
+        rows.push([tr('servers.hostname'), serverName ?? '—']);
     } else if (kind === 'ssh') {
         const host = 'host' in server ? (server as { host?: string }).host ?? '—' : '—';
-        rows.push(['SSH host', host]);
+        rows.push([tr('servers.sshHost'), host]);
         const port = localPort ?? ('localPort' in server ? (server as { localPort?: number }).localPort : undefined);
-        rows.push(['Local port', port ? `localhost:${port}` : '—']);
-        if (effectiveUrl) { rows.push(['Endpoint', effectiveUrl]); }
+        rows.push([tr('servers.localPort2'), port ? tr('servers.localhostPort', { port }) : '—']);
+        if (effectiveUrl) { rows.push([tr('servers.endpoint'), effectiveUrl]); }
     } else {
-        if (publicUrl) { rows.push(['Public URL', publicUrl]); }
-        rows.push(['Local port', localPort ? `localhost:${localPort}` : '—']);
-        if (effectiveUrl) { rows.push(['Endpoint', effectiveUrl]); }
+        if (publicUrl) { rows.push([tr('servers.publicUrl'), publicUrl]); }
+        rows.push([tr('servers.localPort2'), localPort ? tr('servers.localhostLocalPort', { localPort }) : '—']);
+        if (effectiveUrl) { rows.push([tr('servers.endpoint'), effectiveUrl]); }
     }
-    if (health.version) { rows.push(['Version', `CoC v${health.version}`]); }
+    if (health.version) { rows.push([tr('servers.version'), tr('servers.coCVVersion', { version: health.version })]); }
 
     return (
         <>
@@ -600,7 +601,7 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
                     <button
                         type="button"
                         onClick={() => { try { void navigator.clipboard?.writeText(v); } catch { /* best-effort */ } }}
-                        title="Copy"
+                        title={tr('common.copy')}
                         className="w-5 h-5 flex items-center justify-center rounded text-[#999] dark:text-[#6e6e6e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.06] transition-colors"
                     >
                         <Svg d={ICON.copy} size={11} />
@@ -633,7 +634,7 @@ function DetailPanel({
     return (
         <div className="server-detail overflow-y-auto bg-white dark:bg-[#1e1e1e] h-full">
             <div className="servers-detail-content p-6 max-w-3xl">
-                {onBack && <button type="button" onClick={onBack} className="mb-4 text-xs font-medium text-[#5b4bdb] dark:text-[#8577f5]">← Back to servers</button>}
+                {onBack && <button type="button" onClick={onBack} className="mb-4 text-xs font-medium text-[#5b4bdb] dark:text-[#8577f5]">{tr('servers.backToServers')}</button>}
                 <div data-testid="server-detail-head" className="flex items-start justify-between gap-4 pb-5 border-b border-[#ebebeb] dark:border-[#333334] mb-5 flex-wrap">
                     <div className="min-w-0 flex-[1_1_240px]">
                         <div className="flex items-center gap-2.5 mb-1.5 min-w-0">
@@ -654,7 +655,7 @@ function DetailPanel({
                             {status === 'online' && uptime !== undefined && (
                                 <>
                                     <span className="text-[#999] dark:text-[#6e6e6e]">·</span>
-                                    <span>up {formatUptime(uptime)}</span>
+                                    <span>{tr('servers.upUptime2', { uptime: formatUptime(uptime) })}</span>
                                 </>
                             )}
                         </div>
@@ -665,16 +666,16 @@ function DetailPanel({
                                 href={endpoint}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
+                                className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
                             >
                                 <Svg d={ICON.external} size={12} />
-                                Open dashboard
+                                {tr('servers.openDashboard2')}
                             </a>
                         )}
                         {supportsReconnect(kind) && onReconnect && (
                             <ActionBtn onClick={onReconnect} disabled={reconnecting}>
                                 <Svg d={ICON.reconnect} size={12} />
-                                {reconnecting ? 'Reconnecting…' : 'Reconnect'}
+                                {reconnecting ? tr('servers.reconnecting') : tr('servers.reconnect')}
                             </ActionBtn>
                         )}
                         {!isLocal && onRestart && (
@@ -683,23 +684,23 @@ function DetailPanel({
                                 disabled={status !== 'online' || restarting}
                             >
                                 <Svg d={ICON.restart} size={12} />
-                                {restarting ? 'Restarting…' : 'Restart'}
+                                {restarting ? tr('servers.restarting') : tr('servers.restart')}
                             </ActionBtn>
                         )}
                         <ActionBtn onClick={onCopy}>
                             <Svg d={ICON.copy} size={12} />
-                            Copy URL
+                            {tr('servers.copyUrl')}
                         </ActionBtn>
                         {!isLocal && onEdit && (
                             <ActionBtn onClick={onEdit}>
                                 <Svg d={ICON.edit} size={12} />
-                                Edit
+                                {tr('common.edit')}
                             </ActionBtn>
                         )}
                         {!isLocal && onRemove && (
                             <ActionBtn danger onClick={onRemove}>
                                 <Svg d={ICON.remove} size={12} />
-                                Remove
+                                {tr('common.remove')}
                             </ActionBtn>
                         )}
                     </div>
@@ -710,15 +711,15 @@ function DetailPanel({
                     <div className="flex items-start gap-3 px-4 py-3 rounded-md border border-[#f14c4c]/30 bg-[#f14c4c]/[0.08] text-[#f14c4c] dark:text-[#f48771] text-xs mb-4">
                         <Svg d={ICON.cross} size={14} />
                         <div className="flex-1">
-                            <div className="font-semibold">Server unreachable</div>
+                            <div className="font-semibold">{tr('servers.serverUnreachable')}</div>
                             <div className="text-[#848484] dark:text-[#9d9d9d] mt-0.5">
-                                {error || 'Health probe failed.'}
-                                {lastChecked ? ` Last checked ${timeAgo(lastChecked)}.` : ''}
+                                {error || tr('servers.healthProbeFailed')}
+                                {lastChecked ? ` ${tr('servers.lastCheckedLastChecked3', { lastChecked: timeAgo(lastChecked) })}` : ''}
                             </div>
                         </div>
                         {onReconnect && (
                             <ActionBtn onClick={onReconnect}>
-                                <Svg d={ICON.reconnect} size={12} /> Retry
+                                <Svg d={ICON.reconnect} size={12} />{' '}{tr('common.retry')}
                             </ActionBtn>
                         )}
                     </div>
@@ -727,9 +728,9 @@ function DetailPanel({
                     <div className="flex items-center gap-3 px-4 py-3 rounded-md border border-[#e5a92b]/30 bg-[#e5a92b]/[0.08] text-[#e5a92b] text-xs mb-4">
                         <span className="inline-block w-3 h-3 rounded-full border-[1.5px] border-current border-t-transparent animate-spin flex-shrink-0" />
                         <div>
-                            <div className="font-semibold">Probing host</div>
+                            <div className="font-semibold">{tr('servers.probingHost')}</div>
                             <div className="text-[#848484] dark:text-[#9d9d9d] mt-0.5">
-                                Establishing connection to verify reachability.
+                                {tr('servers.establishingConnectionToVerifyReachability')}
                             </div>
                         </div>
                     </div>
@@ -739,7 +740,7 @@ function DetailPanel({
                 <div className="servers-detail-grid grid grid-cols-1 gap-4">
                     <section className="bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
                         <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
-                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Stats</h3>
+                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">{tr('servers.stats')}</h3>
                             <span
                                 className="text-[11px] font-mono font-semibold"
                                 style={{
@@ -752,16 +753,16 @@ function DetailPanel({
                             </span>
                         </header>
                         <div className="servers-stat-grid p-3.5 grid grid-cols-2 gap-2.5">
-                            <StatTile label="Tasks running" value={status === 'online' ? health.taskCounts?.running ?? '—' : '—'} />
-                            <StatTile label="Uptime" value={status === 'online' && uptime !== undefined ? formatUptime(uptime) : '—'} />
-                            <StatTile label="Version" value={version ? `v${version}` : '—'} />
-                            <StatTile label="Kind" value={kind} />
+                            <StatTile label={tr('servers.tasksRunning')} value={status === 'online' ? health.taskCounts?.running ?? '—' : '—'} />
+                            <StatTile label={tr('servers.uptime')} value={status === 'online' && uptime !== undefined ? formatUptime(uptime) : '—'} />
+                            <StatTile label={tr('servers.version')} value={version ? `v${version}` : '—'} />
+                            <StatTile label={tr('servers.kind')} value={kind} />
                         </div>
                     </section>
 
                     <section className="bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
                         <header className="px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
-                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Connection</h3>
+                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">{tr('servers.connection')}</h3>
                         </header>
                         <div className="divide-y divide-[#ebebeb] dark:divide-[#333334]">
                             <ConnectionRows health={health} />
@@ -819,7 +820,7 @@ export function ServersView() {
     const editServer = editServerId ? servers.find(s => s.id === editServerId) : undefined;
 
     const [localHealth, setLocalHealth] = useState<ServerCardHealth>(() => ({
-        server: { id: 'local', label: 'This Server', url: '' },
+        server: { id: 'local', label: tr('servers.thisServer'), url: '' },
         status: 'checking',
         serverName: adminServer.isRemote ? adminServer.label : getHostname(),
     }));
@@ -860,7 +861,7 @@ export function ServersView() {
                 if (cancelled) { return false; }
                 setLocalHealth(prev => ({
                     ...prev, status: 'offline', lastChecked: Date.now(),
-                    error: e instanceof Error ? e.message : 'Unknown error',
+                    error: e instanceof Error ? e.message : tr('common.unknownError'),
                 }));
                 return false;
             }
@@ -1021,11 +1022,11 @@ export function ServersView() {
             // Optimistic transient that outlives the request, plus an immediate
             // re-poll so the offline→online cycle surfaces without the 30s wait.
             beginRestarting(id);
-            refetchHealth();
+            refetchHealth(id);
         } catch (e) {
             // Restart never fired: clear any transient and surface the error inline.
             clearRestarting(id);
-            setRestartError(e instanceof Error ? e.message : 'Restart request failed');
+            setRestartError(e instanceof Error ? e.message : tr('servers.restartRequestFailed'));
         } finally {
             setRestartPending(false);
         }
@@ -1057,7 +1058,7 @@ export function ServersView() {
     const isRestarting = (id: string) => restartingIds.has(id) || (restartPending && restartConfirmId === id);
 
     const handleEdit = async (fields: RemoteServerInput) => {
-        if (!editServer) { throw new Error('Remote server is no longer available'); }
+        if (!editServer) { throw new Error(tr('servers.remoteServerIsNoLongerAvailable')); }
         await updateRemoteServer(editServer.id, inputToPatch(fields), ...ownerArg);
         setServers(await listRemoteServers(...ownerArg));
     };
@@ -1107,7 +1108,7 @@ export function ServersView() {
         />
     ) : (
         <div className="h-full flex items-center justify-center text-xs text-[#999] dark:text-[#6e6e6e]">
-            Select a server to inspect.
+            {tr('servers.selectAServerToInspect')}
         </div>
     );
 
@@ -1169,7 +1170,7 @@ export function ServersView() {
                                     onRestart={h.isLocal ? undefined : requestRestart}
                                     restarting={isRestarting(h.server.id)}
                                 />
-                                {narrow && <button type="button" className="mt-1 text-xs text-[#5b4bdb] dark:text-[#8577f5]" onClick={() => { setSelectedId(h.server.id); setShowNarrowDetail(true); }}>View {h.server.label} details</button>}
+                                {narrow && <button type="button" className="mt-1 text-xs text-[#5b4bdb] dark:text-[#8577f5]" onClick={() => { setSelectedId(h.server.id); setShowNarrowDetail(true); }}>{tr('servers.viewLabelDetails', { label: h.server.label })}</button>}
                             </div>
                         ))}
                     </div>
@@ -1181,7 +1182,7 @@ export function ServersView() {
                         <div className="border-r border-[#e0e0e0] dark:border-[#3c3c3c] overflow-y-auto bg-white dark:bg-[#1e1e1e]">
                             {filtered.length === 0 && (
                                 <div className="p-6 text-center text-xs text-[#999] dark:text-[#6e6e6e]">
-                                    No servers match the current filter.
+                                    {tr('servers.noServersMatchTheCurrentFilter')}
                                 </div>
                             )}
                             {filtered.map(h => <ServerRow key={h.server.id} {...rowProps(h)} />)}
@@ -1217,7 +1218,7 @@ export function ServersView() {
             <Dialog
                 open={!!restartConfirmId}
                 onClose={cancelRestart}
-                title="Restart server"
+                title={tr('servers.restartServer')}
                 id="restart-confirm-dialog"
                 footer={
                     <>
@@ -1227,7 +1228,7 @@ export function ServersView() {
                             onClick={cancelRestart}
                             disabled={restartPending}
                         >
-                            Cancel
+                            {tr('common.cancel')}
                         </Button>
                         <Button
                             variant="danger"
@@ -1235,22 +1236,15 @@ export function ServersView() {
                             onClick={() => { void confirmRestart(); }}
                             loading={restartPending}
                         >
-                            Restart server
+                            {tr('servers.restartServer')}
                         </Button>
                     </>
                 }
             >
                 <div className="flex flex-col gap-3" data-testid="restart-confirm-body">
-                    <p>
-                        Restart{' '}
-                        <strong>{restartTarget?.server.label ?? 'this server'}</strong>?
-                    </p>
+                    <p><Tr k="servers.restartLabel" vars={{ label: restartTarget?.server.label ?? tr('servers.thisServer2') }} tags={{ b: <strong /> }} /></p>
                     <p className="text-[#848484] dark:text-[#9d9d9d]">
-                        This restarts the remote server process. Any tasks or processes
-                        currently running on it will be interrupted. The server only comes
-                        back if it runs under a process manager (pm2, systemd, or a wrapper
-                        that relaunches it) — otherwise it stays offline until you start it
-                        again manually.
+                        {tr('servers.thisRestartsTheRemoteServerProcess')}
                     </p>
                     {restartError && (
                         <div

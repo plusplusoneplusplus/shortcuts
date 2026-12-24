@@ -4,6 +4,7 @@ import type React from 'react';
 import { cn } from '../../ui/cn';
 import { formatDuration } from '../../utils/format';
 import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 export interface RalphWorkflowNodeProps {
     iteration: number;
@@ -35,7 +36,7 @@ const NARROW_CLAMP = '[@container_(max-width:359px)]:line-clamp-2 [@container_(m
 const SIGNAL_LABEL: Record<string, string> = {
     RALPH_NEXT: 'NEXT',
     RALPH_COMPLETE: 'COMPLETE',
-    NONE: 'no signal',
+    NONE: tr('chat.noSignal'),
 };
 
 interface ParsedBody {
@@ -113,7 +114,7 @@ export function RalphWorkflowNode({
             />
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-zinc-700 dark:text-zinc-200">
-                    <span>Iter {iteration}</span>
+                    <span>{tr('chat.iterIteration', { iteration })}</span>
                     {signal && (
                         <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                             {SIGNAL_LABEL[signal] ?? signal}
@@ -130,22 +131,22 @@ export function RalphWorkflowNode({
                 )}
                 {parsed.files && (
                     <p className={cn('mt-1 truncate text-xs text-zinc-600 dark:text-zinc-300', NARROW_CLAMP)}>
-                        <span className="font-semibold">Files:</span> {parsed.files}
+                        <span className="font-semibold">{tr('chat.files')}</span> {parsed.files}
                     </p>
                 )}
                 {parsed.decisions && (
                     <p className={cn('mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300', NARROW_CLAMP)}>
-                        <span className="font-semibold">Decisions:</span> {parsed.decisions}
+                        <span className="font-semibold">{tr('chat.decisions')}</span> {parsed.decisions}
                     </p>
                 )}
                 {parsed.remaining && (
                     <p className={cn('mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300', NARROW_CLAMP)}>
-                        <span className="font-semibold">Remaining:</span> {parsed.remaining}
+                        <span className="font-semibold">{tr('chat.remaining')}</span> {parsed.remaining}
                     </p>
                 )}
                 {!parsed.files && !parsed.decisions && !parsed.remaining && !parsed.raw && (
                     <p className="mt-1 text-xs italic text-zinc-400 dark:text-zinc-500">
-                        {status === 'running' ? 'Iteration in progress…' : 'No progress notes yet'}
+                        {status === 'running' ? tr('chat.iterationInProgress') : tr('chat.noProgressNotesYet')}
                     </p>
                 )}
             </div>

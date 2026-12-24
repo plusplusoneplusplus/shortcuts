@@ -27,7 +27,8 @@
  */
 
 import * as crypto from 'crypto';
-import type { Tool, ToolInvocation, ToolResultObject } from '../types';
+import { cocToolCallResult } from '@plusplusoneplusplus/coc-native';
+import type { Tool, ToolInvocation } from '../types';
 
 // ============================================================================
 // Public types
@@ -106,7 +107,7 @@ export interface CocToolCallOptions {
  */
 export class CocToolRuntime {
     private readonly toolsByName = new Map<string, Tool<any>>();
-    private readonly context: CocToolRuntimeContext;
+    readonly context: CocToolRuntimeContext;
     /** Aborted on dispose, so calls still running when the turn ends are cancelled. */
     private readonly disposeAbort = new AbortController();
     private disposed = false;
@@ -119,6 +120,29 @@ export class CocToolRuntime {
             // would resolve a duplicate tool registration.
             this.toolsByName.set(tool.name, tool);
         }
+    }
+
+    /** The tool itself. */
+    public tool(name: string): Tool<any> | undefined {
+        return this.toolsByName.get(name);
+    }
+
+    /** `listener` runs once, when the runtime is disposed. */
+    public onDispose(listener: () => void): void {
+        this.disposeAbort.signal.addEventListener('abort', listener, { once: true });
+    }
+
+    /** The envelope of one call. */
+    public invocation(name: string, args: unknown, options: CocToolCallOptions = {}): ToolInvocation {
+        return {
+            sessionId: this.context.sessionId ?? '',
+            toolCallId: options.toolCallId ?? crypto.randomUUID(),
+            toolName: name,
+            arguments: args,
+            signal: options.signal
+                ? AbortSignal.any([options.signal, this.disposeAbort.signal])
+                : this.disposeAbort.signal,
+        };
     }
 
     /** Number of tools exposed by this runtime. */
@@ -179,16 +203,7 @@ export class CocToolRuntime {
             throw new Error(`Tool "${name}" has no handler and cannot be executed`);
         }
 
-        const invocation: ToolInvocation = {
-            sessionId: this.context.sessionId ?? '',
-            toolCallId: options.toolCallId ?? crypto.randomUUID(),
-            toolName: name,
-            arguments: args,
-            signal: options.signal
-                ? AbortSignal.any([options.signal, this.disposeAbort.signal])
-                : this.disposeAbort.signal,
-        };
-
+        const invocation = this.invocation(name, args, options);
         invocation.signal?.throwIfAborted();
         return handler(args as never, invocation);
     }
@@ -258,52 +273,21 @@ export function resolveInputSchema(tool: Pick<Tool<any>, 'parameters'>): Record<
  *   JSON-stringified text block.
  */
 export function normalizeToolResult(value: unknown): RuntimeToolResult {
-    if (value === null || value === undefined) {
-        return { content: [{ type: 'text', text: '' }], isError: false };
-    }
-
-    if (typeof value === 'string') {
-        return { content: [{ type: 'text', text: value }], isError: false };
-    }
-
-    if (isToolResultObject(value)) {
-        const isError = isErrorResultType(value.resultType) || typeof value.error === 'string';
-        const text = value.textResultForLlm ?? value.error ?? '';
-        const content: RuntimeToolResult['content'] = [{ type: 'text', text }];
-        if (value.binaryResultsForLlm !== undefined) {
-            if (!Array.isArray(value.binaryResultsForLlm)) return errorResult('Invalid binary tool results');
-            for (const binary of value.binaryResultsForLlm) {
-                if (!binary || binary.type !== 'image') return errorResult('Unsupported binary tool result type');
-                if (typeof binary.data !== 'string' || !binary.data
-                    || !/^[A-Za-z0-9+/]+={0,2}$/.test(binary.data)
-                    || typeof binary.mimeType !== 'string' || !binary.mimeType.startsWith('image/')) {
-                    return errorResult('Invalid binary tool image');
-                }
-                content.push({ type: 'image', data: binary.data, mimeType: binary.mimeType });
-            }
+    if (value !== null && typeof value === 'object') {
+        try {
+            const result = cocToolCallResult(value);
+            if (result) return result as RuntimeToolResult;
+        } catch {
+            // Not JSON (a cycle, a BigInt): shown as text below.
         }
-        return { content, isError };
     }
-
-    return { content: [{ type: 'text', text: safeStringify(value) }], isError: false };
+    const text = value === null || value === undefined ? '' : typeof value === 'string' ? value : safeStringify(value);
+    return { content: [{ type: 'text', text }], isError: false };
 }
 
 /** Build a failure result carrying a single error message. */
 export function errorResult(message: string): RuntimeToolResult {
     return { content: [{ type: 'text', text: message }], isError: true };
-}
-
-function isToolResultObject(value: unknown): value is ToolResultObject {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        typeof (value as ToolResultObject).textResultForLlm === 'string' &&
-        typeof (value as ToolResultObject).resultType === 'string'
-    );
-}
-
-function isErrorResultType(resultType: string): boolean {
-    return resultType === 'failure' || resultType === 'rejected' || resultType === 'denied' || resultType === 'timeout';
 }
 
 function safeStringify(value: unknown): string {

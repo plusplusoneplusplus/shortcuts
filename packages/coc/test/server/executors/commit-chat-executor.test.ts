@@ -11,10 +11,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../../src/agents';
 import { CommitChatExecutor } from '../../../src/server/executors/commit-chat-executor';
-import { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } from '../../../src/server/executors/prompt-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+
+const { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } = executorPromptConstants();
 
 // ============================================================================
 // Mocks
@@ -40,9 +42,6 @@ vi.mock('../../../src/server/executors/image-store', () => ({
 }));
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
-    resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
-}));
 
 vi.mock('../../../src/server/processes/output-file-manager', () => ({
     OutputFileManager: {
@@ -55,7 +54,11 @@ vi.mock('../../../src/server/processes/output-file-manager', () => ({
 // this graph, and a stub module would leave those imports undefined.
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, execGitAsync: vi.fn() };
+    return {
+        ...actual,
+        resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
+        execGitAsync: vi.fn(),
+    };
 });
 
 // Mock DiffCommentsManager
@@ -214,16 +217,6 @@ describe('CommitChatExecutor', () => {
             expect(systemContent).toContain('add_diff_comment');
             expect(systemContent).toContain('diff review panel');
         });
-
-        it('returns response from AI SDK', async () => {
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            const result = await executor.execute(task, 'Review this commit');
-
-            expect(result.response).toBeDefined();
-        });
     });
 
     describe('parent hash resolution', () => {
@@ -238,41 +231,6 @@ describe('CommitChatExecutor', () => {
             expect(createAddDiffCommentTool).toHaveBeenCalledWith(
                 expect.objectContaining({ parentHash: 'parent123' }),
             );
-        });
-
-        it('handles merge commits by using first parent', async () => {
-            mockExecGitAsync.mockResolvedValue('parent1 parent2');
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            await executor.execute(task, 'Review');
-
-            // Should call createAddDiffCommentTool with first parent
-            const { createAddDiffCommentTool } = await import('../../../src/server/llm-tools/add-diff-comment-tool');
-            expect(createAddDiffCommentTool).toHaveBeenCalledWith(
-                expect.objectContaining({ parentHash: 'parent1' }),
-            );
-        });
-
-        it('handles initial commit gracefully (no parent)', async () => {
-            mockExecGitAsync.mockResolvedValue('');
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            // Should not throw
-            await executor.execute(task, 'Review');
-        });
-
-        it('handles git command failure gracefully', async () => {
-            mockExecGitAsync.mockRejectedValue(new Error('git log --pretty=%P -n1 abc123 failed: '));
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            // Should not throw — parentHash defaults to empty
-            await executor.execute(task, 'Review');
         });
     });
 

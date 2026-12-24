@@ -5,9 +5,9 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
+import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr, runBatchReads } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { createDeviceMethods } from '../../src/server/rpc/device-service';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, installTailnetGate, type PairingPort, type TunnelPhonePort } from '../../src/server/phone-gate';
@@ -145,7 +145,10 @@ describe('Dev Tunnel phone port', () => {
             mintTunnelAccess: async () => ({ url: `http://127.0.0.1:${await phonePort.ensure()}`, token: 'port-token', expiresAt: new Date('2026-12-17T00:00:00Z') }),
         });
         dispose = created.dispose;
-        const handleRpc = createRpcHandler(router => router.service(ServerService, created.methods));
+        const handleRpc = createRpcHandler(router => router.service(ServerService, {
+            ...created.methods,
+            batchReads: (req, ctx) => runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader }),
+        }));
         main = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(200); res.end('dashboard'); } });
         await new Promise<void>(resolve => main.listen(0, '127.0.0.1', resolve));
         mainUrl = `http://127.0.0.1:${(main.address() as AddressInfo).port}`;
@@ -194,9 +197,58 @@ describe('Dev Tunnel phone port', () => {
         expect((await fetch(`${url}/`, { headers: header })).status).toBe(401);
     });
 
+    it('refuses device admin to phones inside other calls and through other servers', async () => {
+        const payload = decodePairingQr((await client(mainUrl).createPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        const url = payload.connection.case === 'tunnel' ? payload.connection.value.url : '';
+        const registered = await client(url).createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone' });
+        const listDevices = async (caller: ReturnType<typeof client>) => {
+            const results = [];
+            for await (const result of caller.batchReads({ reads: [{ method: 'coc.v1.ServerService/ListDevices', requestJson: '{}' }] })) {results.push(result);}
+            return results;
+        };
+        const phone = client(url, { 'X-Coc-Device': `${registered.device!.id} ${registered.deviceSecret}` });
+        expect(await listDevices(phone)).toMatchObject([{ responseJson: '', errorCode: 'permission_denied' }]);
+        expect(JSON.parse((await listDevices(client(mainUrl)))[0].responseJson).devices).toHaveLength(1);
+
+        // Another CoC server relaying for a phone names it with X-Coc-Phone.
+        const relayed = client(mainUrl, { 'X-Coc-Phone': '1' });
+        expect(await listDevices(relayed)).toMatchObject([{ responseJson: '', errorCode: 'permission_denied' }]);
+        const denied = { code: Code.PermissionDenied };
+        await expect(relayed.listDevices({})).rejects.toMatchObject(denied);
+        await expect(relayed.createPairing({ mode: PairingMode.DEV_TUNNEL })).rejects.toMatchObject(denied);
+        await expect(relayed.deletePairing({ pairingId: 'x' })).rejects.toMatchObject(denied);
+        await expect(relayed.deleteDevice({ id: registered.device!.id })).rejects.toMatchObject(denied);
+        expect((await client(mainUrl).listDevices({})).devices).toHaveLength(1);
+    });
+
     it('keeps its port across restarts', async () => {
         const first = await phonePort.ensure();
         await phonePort.close();
         expect(await phonePort.ensure()).toBe(first);
+    });
+
+    it.each([
+        ['the next port', (port: number, mainPort: number) => port === mainPort + 1],
+        ['every nearby port', (port: number) => port !== 0],
+    ])('listens elsewhere when Windows has reserved %s', async (_what, reserved) => {
+        const mainPort = (main.address() as AddressInfo).port;
+        const listen = http.Server.prototype.listen;
+        const tried: number[] = [];
+        const spy = vi.spyOn(http.Server.prototype, 'listen').mockImplementation(function (this: http.Server, ...args: unknown[]) {
+            const port = args[0] as number;
+            tried.push(port);
+            if (!reserved(port, mainPort)) {return listen.apply(this, args as never);}
+            process.nextTick(() => this.emit('error', Object.assign(new Error(`listen EACCES: permission denied 127.0.0.1:${port}`), { code: 'EACCES' })));
+            return this;
+        });
+        try {
+            const port = await phonePort.ensure();
+            expect(tried[0]).toBe(mainPort + 1);
+            expect(tried.length).toBeGreaterThan(1);
+            expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(401);
+            expect(JSON.parse(fs.readFileSync(path.join(dataDir, 'tunnel-phone.json'), 'utf8'))).toEqual({ port });
+        } finally {
+            spy.mockRestore();
+        }
     });
 });

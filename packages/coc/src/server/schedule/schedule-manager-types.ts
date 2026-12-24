@@ -4,7 +4,7 @@
  * them without depending on the manager itself.
  */
 
-import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoEvent, RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import type {
     NativeRepoScheduleOverrideStore, NativeRepoScheduleOverrides, NativeScheduleRunStore,
 } from '@plusplusoneplusplus/coc-native';
@@ -52,6 +52,19 @@ export interface ScheduleEntry {
     chatPolicy?: Exclude<ScheduleChatPolicy, 'new-per-run'>;
     /** 'user' = stored in schedules.json; 'repo' = loaded from .github/schedules/ */
     source?: 'user' | 'repo';
+}
+
+/** What started a run, and any text the caller sent with it. */
+export interface ScheduleFire {
+    trigger: ScheduleRunTrigger;
+    /** Untrusted run-specific text (API body, Run now text, repo event JSON). */
+    text?: string;
+    /** One line for run history; defaults to the first line of `text`. */
+    summary?: string;
+    /** The repo event that fired the run; its identifying fields are named in the prompt. */
+    event?: RepoEvent;
+    /** Called once the run this fire started has finished, or the fire was dropped. */
+    onSettled?: () => void;
 }
 
 export interface ScheduleRunRecord {

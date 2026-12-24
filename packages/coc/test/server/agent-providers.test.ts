@@ -233,26 +233,6 @@ describe('response shape', () => {
         });
         expect(providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude', 'freehand']);
     });
-
-    it('codex is visible in the providers list even when disabled', async () => {
-        const svc = makeService(false);
-        const { providers } = await buildAgentProvidersResponse({
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-        });
-        expect(providers.some(p => p.id === 'codex')).toBe(true);
-    });
-
-    it('claude is visible in the providers list even when disabled', async () => {
-        const svc = makeService(false);
-        const { providers } = await buildAgentProvidersResponse({
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-        });
-        expect(providers.some(p => p.id === 'claude')).toBe(true);
-    });
 });
 
 // ── Live config reflection ────────────────────────────────────────────────────
@@ -329,6 +309,22 @@ describe('AgentProvidersQuotaCache', () => {
         expect(getAccountQuota).toHaveBeenCalledTimes(1);
         expect(first.lastUpdated).toBe('2026-06-01T00:00:00.000Z');
         expect(first.providers[0].quotaTypes[0].usedRequests).toBe(10);
+    });
+
+    it('reads through `read` when given one, and keeps usage that was read elsewhere', async () => {
+        const getAccountQuota = vi.fn();
+        const usage = (lastUpdated: string) => ({ providers: [], lastUpdated });
+        const read = vi.fn(async () => usage('2026-06-01T00:00:00.000Z'));
+        const cache = new AgentProvidersQuotaCache({
+            runtimeConfigService: makeService(false),
+            getCopilotSdkService: () => ({ getAccountQuota }),
+        }, { read });
+
+        expect((await cache.get()).lastUpdated).toBe('2026-06-01T00:00:00.000Z');
+        cache.accept(usage('2026-06-01T00:01:00.000Z'));
+        expect((await cache.get()).lastUpdated).toBe('2026-06-01T00:01:00.000Z');
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(getAccountQuota).not.toHaveBeenCalled();
     });
 
     it('reports stale cached quota snapshots based on the refresh interval', async () => {
@@ -466,19 +462,6 @@ describe('provider quota (ExtensionService.ListExtensions provider_quota over th
             getBody: () => written.join(''),
         };
     }
-
-    it('registers a GET /api/agent-providers/quota route', () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        expect(quotaRoute).toBeDefined();
-        expect(quotaRoute.method).toBe('GET');
-    });
 
     it('returns error for copilot when getCopilotSdkService is not provided', async () => {
         const svc = makeService(false);

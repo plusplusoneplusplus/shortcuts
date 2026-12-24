@@ -29,7 +29,7 @@
 
 ## Life of a chat turn
 
-1. An RPC, tool, schedule or connector admits a task to the workspace's queue. `MultiRepoQueueRouter` keeps a queue per workspace, so one paused or busy repo never blocks another.
+1. An RPC, tool, schedule or connector admits a task to the workspace's queue. `MultiRepoQueueRouter` keeps a queue per workspace, so one paused or busy repo never blocks another. Chat creation saves the conversation before answering; messages sent before dispatch wait behind its first turn.
 2. The executor builds the turn: tools, system message, model and effort, working directory. First turns and follow-ups share this path.
 3. The [agent provider](sdk-wrapper.md) runs it in a fresh or resumed session. Output streams to the store and to subscribed clients.
 4. The turn settles: usage, title, notifications, pending follow-ups, and any report to a parent chat.
@@ -50,12 +50,12 @@ Startup restores queues in a stopped state and starts them only after all servic
 - Sandboxes come from the sandbox manager (`sandboxes/sandbox-manager.ts`, its decisions in Rust) through `sandboxes/sandbox-service.ts`. Work that is not on a remote is never deleted: idle sandboxes holding work are parked with their branches kept.
 - On Windows, `sandboxes.wslEnabled` puts new sandboxes in a WSL distribution (`sandboxes/sandbox-wsl.ts`). The server keeps `\\wsl$` paths; Git, setup and deletes run in the distribution, and so do the agents of those sandboxes, see [agent providers](sdk-wrapper.md).
 - A project can run its threads on another registered CoC server that hosts sandboxes (`sandboxes.hostEnabled`); see [remote servers](remote-servers.md).
-- Remote delegation is sender-only: the origin makes every network request and the destination never calls back. Requests are idempotent, and an uncertain write is never resent.
+- Servers send each other work and results as events on the peer channel (`peers/peer-channel.ts`). An event is kept across restarts for 24 hours and its handler is safe to run twice; a server too old for one gives an error that says to update it.
 - Saved environments hold setup commands and variables. Secret values stay on their server; reads return names only.
 
 ## Messaging
 
-`messaging/` connects Microsoft Teams and WhatsApp to chats. The native SDK owns the connections; CoC owns binding a group or thread to a workspace, commands, question relay and answer delivery.
+`messaging/` connects Microsoft Teams and WhatsApp to chats. The native SDK owns the connections; CoC owns binding a group or thread to a workspace, commands, question relay and answer delivery. The Messages view (`MessagingService`) also reads and writes the person's own Teams chats and one account each of Slack and Telegram, which run in Node: `chat-networks.ts` holds what differs between the networks, `account-chats-runtime.ts` runs an account and `rpc/messaging-accounts.ts` answers for it. Their conversation and team ids start with `slack/` or `telegram/`. No agent gets these chats: Telegram's terms forbid it.
 
 - Sends are account-pinned and receipted. An uncertain send is never retried, and never falls back to another backend or account.
 - Admission rechecks workspace ownership and authorization before anything runs.

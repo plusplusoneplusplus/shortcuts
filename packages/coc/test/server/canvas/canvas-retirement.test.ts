@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
-import { removeManagedPath } from '../../../src/server/canvas-extensions/generated-packages';
+import { removeManagedPath } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 
 vi.mock('node:fs', async importOriginal => {
@@ -62,14 +62,14 @@ describe('unsupported artifact retirement', () => {
         const canvas = store.createCanvas({ workspaceId: 'ws', type: 'kusto', title: 'retire', content: '{}' });
         const directory = path.join(root, 'repos', 'ws', 'canvases', canvas.id);
         fs.writeFileSync(path.join(directory, 'canvas.json'), JSON.stringify({ ...canvas, type: 'extension' }));
-        const remove = vi.mocked(fs.rmSync).getMockImplementation()!;
-        const spy = vi.mocked(fs.rmSync).mockImplementation((target, options) => {
-            if (target === directory) throw Object.assign(new Error('locked canvas'), { code: 'EPERM' });
-            return remove(target, options);
-        });
+        // A link on the way makes the removal refuse; the record stays and is retried.
+        const real = path.join(root, 'elsewhere');
+        fs.renameSync(directory, real);
+        fs.symlinkSync(real, directory, process.platform === 'win32' ? 'junction' : 'dir');
         store.listCanvases('ws');
-        expect(fs.existsSync(directory)).toBe(true);
-        spy.mockRestore();
+        expect(fs.existsSync(path.join(real, 'canvas.json'))).toBe(true);
+        fs.rmSync(directory);
+        fs.renameSync(real, directory);
         store.listCanvases('ws');
         expect(fs.existsSync(directory)).toBe(false);
     });

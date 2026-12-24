@@ -7,17 +7,22 @@
 //! store operations can use the bounded read pool without sharing a rusqlite
 //! connection across threads.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::ReentrantMutex;
 use rusqlite::{Connection, OpenFlags, Row as SqliteRow, Statement as SqliteStatement, ToSql};
 
+/// A wait for another process's write that is worth a line in the log.
+const SLOW_LOCK: Duration = Duration::from_millis(100);
+
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often a held lock is asked for again.
+const LOCK_RETRY: Duration = Duration::from_millis(1);
 /// libuv runs at most four async reads at once; the extra connections keep
 /// one free for the main thread's synchronous reads (see [`Statement::get`]).
 const DEFAULT_READ_POOL_SIZE: usize = 6;
@@ -80,8 +85,12 @@ pub enum Error {
     Sqlite(rusqlite::Error),
     Closed,
     UnsupportedVersion(i64),
+    /// The database's schema version when the process that upgrades it has not.
+    NotUpgraded(i64),
     /// The database predates [`crate::store::schema::MIN_SUPPORTED_SCHEMA_VERSION`].
     SchemaTooOld(i64),
+    /// An upgrade changed how many rows this table has; it was rolled back.
+    RowsChanged(&'static str),
     /// A caller passed a column or value the typed store does not accept.
     InvalidArgument(String),
 }
@@ -104,15 +113,24 @@ impl std::fmt::Display for Error {
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported process database user_version: {version}")
             }
+            Self::NotUpgraded(version) => write!(
+                formatter,
+                "the chat database has schema v{version}, not v{}; coc-server upgrades it, so start CoC through coc-server",
+                crate::store::schema::SCHEMA_VERSION
+            ),
             Self::SchemaTooOld(version) => write!(
                 formatter,
                 "process database schema v{version} is older than the oldest supported schema"
             ),
+            Self::RowsChanged(table) => {
+                write!(formatter, "the upgrade changed the number of rows in {table}")
+            }
             Self::InvalidArgument(message) => formatter.write_str(message),
         }
     }
 }
 
+mod backup;
 pub mod process_reads;
 pub mod process_search;
 pub mod process_writes;
@@ -222,6 +240,9 @@ impl ReadPool {
 }
 
 struct DatabaseInner {
+    readonly: bool,
+    /// Another process writes the file too.
+    shared: AtomicBool,
     writer: ReentrantMutex<RefCell<Option<Connection>>>,
     readers: Option<ReadPool>,
     next_savepoint: AtomicU64,
@@ -289,12 +310,54 @@ impl Database {
             (path != Path::new(":memory:")).then(|| ReadPool::new(path.to_path_buf(), readonly));
         Ok(Self {
             inner: Arc::new(DatabaseInner {
+                readonly,
+                shared: AtomicBool::new(false),
                 writer: ReentrantMutex::new(RefCell::new(Some(writer))),
                 readers,
                 next_savepoint: AtomicU64::new(0),
                 checkpointer: Mutex::new(None),
             }),
         })
+    }
+
+    /// Say that another process writes this file too, so nothing read from it
+    /// may be kept without asking [`Self::outside_version`].
+    pub fn share(&self) {
+        self.inner.shared.store(true, Ordering::SeqCst);
+    }
+
+    /// A number that changes when another process has written the file; always
+    /// 0 when none does. `None` while another thread is writing: ask again
+    /// rather than wait for it.
+    pub fn outside_version(&self) -> Result<Option<i64>> {
+        if !self.inner.shared.load(Ordering::SeqCst) {
+            return Ok(Some(0));
+        }
+        let Some(guard) = self.inner.writer.try_lock() else { return Ok(None) };
+        let slot = guard.borrow();
+        let connection = slot.as_ref().ok_or(Error::Closed)?;
+        Ok(Some(connection.query_row("PRAGMA data_version", [], |row| row.get(0))?))
+    }
+
+    /// Whether a process has the database at `path` open, this one included.
+    /// Asks for the file alone, which fails while any connection is open.
+    pub fn in_use(path: impl AsRef<Path>) -> Result<bool> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let connection = Connection::open_with_flags(path, flags)?;
+        connection.busy_timeout(Duration::ZERO)?;
+        connection.query_row("PRAGMA locking_mode = EXCLUSIVE", [], |_| Ok(()))?;
+        match connection.execute_batch("BEGIN EXCLUSIVE; COMMIT") {
+            Ok(()) => Ok(false),
+            Err(error)
+                if matches!(
+                    error.sqlite_error_code(),
+                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+                ) =>
+            {
+                Ok(true)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub fn exec(&self, sql: &str) -> Result<()> {
@@ -314,7 +377,13 @@ impl Database {
         Statement { database: self.clone(), sql: sql.into() }
     }
 
-    /// Run a fully synchronous callback inside a transaction.
+    /// Run a fully synchronous callback inside a transaction that may write.
+    ///
+    /// It takes SQLite's write lock at its start (`BEGIN IMMEDIATE`), waiting
+    /// for another process that holds it. A plain `BEGIN` takes the lock at
+    /// the first write, and fails at once, without waiting, when another
+    /// process has written since the transaction's first read. So a change
+    /// that depends on what it read belongs in here, read included.
     ///
     /// The re-entrant lock is intentional: statements invoked by the callback
     /// acquire the same writer on the same thread. Other threads remain blocked
@@ -336,7 +405,7 @@ impl Database {
         }
         match self.inner.writer.try_lock() {
             // Re-entrant: the transaction takes the guard this thread holds.
-            Some(_guard) => self.transaction(callback),
+            Some(_guard) => self.run_transaction("BEGIN", callback)?,
             None => callback(),
         }
     }
@@ -349,10 +418,31 @@ impl Database {
         &self,
         callback: impl FnOnce() -> std::result::Result<T, E>,
     ) -> Result<std::result::Result<T, E>> {
+        // A read-only connection cannot take the write lock.
+        self.run_transaction(
+            if self.inner.readonly { "BEGIN" } else { "BEGIN IMMEDIATE" },
+            callback,
+        )
+    }
+
+    fn run_transaction<T, E>(
+        &self,
+        begin: &str,
+        callback: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> Result<std::result::Result<T, E>> {
         let _guard = self.inner.writer.lock();
         let savepoint = self.with_writer(|connection| {
             if connection.is_autocommit() {
-                connection.execute_batch("BEGIN")?;
+                let asked = Instant::now();
+                let begun = connection.execute_batch(begin);
+                let waited = asked.elapsed();
+                if waited >= SLOW_LOCK {
+                    eprintln!(
+                        "Waited {} ms for another process to finish writing the database",
+                        waited.as_millis()
+                    );
+                }
+                begun?;
                 Ok(None)
             } else {
                 let name = format!(
@@ -576,9 +666,26 @@ fn is_plain_read(sql: &str) -> bool {
 }
 
 fn open_connection(path: &Path, flags: OpenFlags) -> Result<Connection> {
-    let connection = Connection::open_with_flags(path, flags)?;
-    connection.busy_timeout(BUSY_TIMEOUT)?;
+    let mut connection = Connection::open_with_flags(path, flags)?;
+    connection.busy_handler(Some(wait_for_lock))?;
     Ok(connection)
+}
+
+/// SQLite's busy handler: asks for a held lock again every [`LOCK_RETRY`] for
+/// [`BUSY_TIMEOUT`]. The one SQLite has asks every 100 ms, so a process that
+/// writes in a row, each time taking the lock again moments after it let go,
+/// kept another process out until that one's write failed.
+fn wait_for_lock(asked: i32) -> bool {
+    thread_local!(static SINCE: Cell<Option<Instant>> = const { Cell::new(None) });
+    let now = Instant::now();
+    if asked == 0 {
+        SINCE.set(Some(now));
+    }
+    if SINCE.get().is_some_and(|since| now - since >= BUSY_TIMEOUT) {
+        return false;
+    }
+    std::thread::sleep(LOCK_RETRY);
+    true
 }
 
 fn bind(statement: &mut SqliteStatement<'_>, parameters: &Parameters) -> Result<()> {

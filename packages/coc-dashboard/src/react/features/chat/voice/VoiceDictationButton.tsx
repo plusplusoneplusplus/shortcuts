@@ -10,6 +10,7 @@ import { cn } from '../../../ui';
 import { useVoiceDictation } from './useVoiceDictation';
 import { VoiceWaveform } from './VoiceWaveform';
 import type { DictationControl } from './useDictationDraft';
+import { tr } from '../../../../i18n';
 
 export interface VoiceDictationButtonProps {
     /** A finished phrase; replaces the live preview. */
@@ -64,9 +65,9 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
     const recording = state === 'recording';
     const transcribing = state === 'transcribing';
     const downloading = transcribing && downloadPercent !== null;
-    const label = recording ? 'Stop dictation'
-        : downloading ? `Downloading speech model ${downloadPercent}%…`
-        : transcribing ? 'Transcribing…' : 'Dictate';
+    const label = recording ? tr('chat.stopDictation')
+        : downloading ? tr('chat.downloadingSpeechModelDownloadPercent', { downloadPercent })
+        : transcribing ? tr('chat.transcribing') : tr('chat.dictate');
     return (
         <>
         {active && <VoiceWaveform subscribe={subscribeLevels} frozen={!recording} testIdPrefix={testIdPrefix} />}
@@ -85,7 +86,7 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
             data-state={state}
             aria-label={label}
             aria-pressed={recording}
-            title={error ?? `${label} (transcribed on this machine)`}
+            title={error ?? tr('chat.labelTranscribedOnThisMachine', { label })}
         >
             {transcribing ? (
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="animate-spin">

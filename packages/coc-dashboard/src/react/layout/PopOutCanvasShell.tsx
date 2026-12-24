@@ -14,6 +14,7 @@ import { CanvasPanel } from '../features/canvas/CanvasPanel';
 import { useServerChanges } from '../hooks/useServerChanges';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { getHostname } from '../utils/config';
+import { tr } from '../../i18n';
 
 export interface PopOutCanvasParams {
     wsId: string;
@@ -51,12 +52,12 @@ function PopOutCanvasContent({ params }: { params: PopOutCanvasParams }) {
     useEffect(() => {
         const hostname = getHostname();
         const brand = hostname ? `CoC @ ${hostname}` : 'CoC';
-        document.title = `Canvas — ${brand}`;
+        document.title = tr('layout.canvasBrand', { brand });
     }, []);
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
-            <div className="h-screen bg-[#fafafa] dark:bg-[#1e1e1e]" data-testid="popout-canvas-shell">
+            <div className="h-dvh bg-[#fafafa] dark:bg-[#1e1e1e]" data-testid="popout-canvas-shell">
                 <CanvasPanel
                     workspaceId={params.wsId}
                     canvasId={params.canvasId}
@@ -74,8 +75,8 @@ export function PopOutCanvasShell() {
 
     if (!params) {
         return (
-            <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                Invalid canvas pop-out URL.
+            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+                {tr('layout.invalidCanvasPopOutUrl')}
             </div>
         );
     }

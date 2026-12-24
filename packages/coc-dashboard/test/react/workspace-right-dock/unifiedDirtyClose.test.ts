@@ -8,7 +8,6 @@
 import { describe, expect, it } from 'vitest';
 import {
     DIRTY_CLOSE_KINDS,
-    DIRTY_CLOSE_SAVE_FAILED,
     dirtyCloseLabel,
     needsDirtyCloseConfirm,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedDirtyClose';
@@ -79,11 +78,5 @@ describe('dirtyCloseLabel', () => {
     it('names the Git page by its label, never its internal resource id', () => {
         expect(dirtyCloseLabel({ resourceId: 'coc-git', label: 'Git', browserUrl: 'coc://git/working-changes' })).toBe('Git');
         expect(dirtyCloseLabel({ resourceId: 'coc-git', label: 'Git', repoLabel: 'api', browserUrl: 'coc://git' })).toBe('api: Git');
-    });
-});
-
-describe('DIRTY_CLOSE_SAVE_FAILED', () => {
-    it('says the tab is still open', () => {
-        expect(DIRTY_CLOSE_SAVE_FAILED).toContain('still open');
     });
 });

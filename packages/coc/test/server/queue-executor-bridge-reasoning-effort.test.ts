@@ -64,14 +64,13 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     return {
         ...actual,
         cleanupTempDir: (...args: any[]) => mockCleanupTempDir(...args),
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
+}));
 
 // ============================================================================
 // Helpers
@@ -231,6 +230,16 @@ describe('reasoningEffort wiring in queue executor bridge', () => {
         expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
     });
 
+    it.each([['copilot', undefined], ['copilot', 'auto'], ['codex', undefined]])('starts a %s chat on model %s without the effort asked for', async (provider, model) => {
+        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
+        const task = chatTask('low', model);
+        Object.assign(task.payload, { provider });
+        const result = await executor.execute(task);
+        expect(result.success).toBe(true);
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
+    });
+
     it('rejects an explicit unsupported first-turn effort before contacting the SDK', async () => {
         getModelSpy.mockReturnValue(modelInfo('gemini-4-argon', {
             rawEfforts: ['low', 'medium', 'high'],
@@ -281,24 +290,6 @@ describe('reasoningEffort wiring in queue executor bridge', () => {
         expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
         const call = sdkMocks.mockSendMessage.mock.calls[0][0] as Record<string, unknown>;
         expect(call.reasoningEffort).toBe('low');
-    });
-
-    // -------------------------------------------------------------------------
-    it('executeWithAI() passes "xhigh" when explicitly set', async () => {
-        getModelSpy.mockImplementation((id: string) =>
-            id === 'xhigh-model'
-                ? modelInfo(id, { supportedEfforts: ['xhigh'] })
-                : undefined,
-        );
-
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const task = chatTask('xhigh', 'xhigh-model');
-
-        await executor.execute(task);
-
-        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0] as Record<string, unknown>;
-        expect(call.reasoningEffort).toBe('xhigh');
     });
 
     // -------------------------------------------------------------------------

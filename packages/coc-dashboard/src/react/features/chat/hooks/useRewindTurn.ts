@@ -4,6 +4,7 @@ import { chatRpc } from '../../../api/chatRpc';
 import { rewindImagesToAttachments } from '../utils/rewindImages';
 import type { ChatAttachment } from '../../../types/attachments';
 import { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability, type RewindCapability } from './rewindCapability';
+import { tr } from '../../../../i18n';
 
 // Re-exported so the rewind UI surface (hook + capability rules) has one import site.
 export { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability };
@@ -65,7 +66,7 @@ export function useRewindTurn({ client, processId, restoreComposer, refreshConve
             await refreshConversation(processId);
             setTargetIndex(null);
         } catch (err) {
-            onError(getSpaCocClientErrorMessage(err, 'Failed to rewind conversation.'));
+            onError(getSpaCocClientErrorMessage(err, tr('chat.failedToRewindConversation')));
             setTargetIndex(null);
         } finally {
             inFlightRef.current = false;

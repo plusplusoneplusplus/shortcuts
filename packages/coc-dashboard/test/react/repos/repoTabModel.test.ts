@@ -5,7 +5,6 @@ import { describe, it, expect } from 'vitest';
 import {
     getRepoQueueStatusInfo,
     getRepoQueueAccessibleLabel,
-    getRepoDisplayName,
     flattenGroups,
     buildRepoQueueStatusMap,
     computeRepoOverflowState,
@@ -37,12 +36,6 @@ describe('getRepoQueueAccessibleLabel', () => {
     it('appends the status label for active states', () => {
         expect(getRepoQueueAccessibleLabel('Alpha', 'running')).toBe('Alpha, running jobs');
         expect(getRepoQueueAccessibleLabel('Alpha', 'paused')).toBe('Alpha, queue paused');
-    });
-});
-
-describe('getRepoDisplayName', () => {
-    it('returns the bare name', () => {
-        expect(getRepoDisplayName({ name: 'repo' })).toBe('repo');
     });
 });
 

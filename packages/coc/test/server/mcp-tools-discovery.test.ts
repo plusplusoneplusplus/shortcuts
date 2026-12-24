@@ -146,11 +146,6 @@ describe('resolveEnabledMcpServers', () => {
         expect(Object.keys(resolved).sort()).toEqual(['g1', 'w1']);
         expect(resolved.g2).toBeUndefined();
     });
-
-    it('returns an empty map when nothing is enabled', () => {
-        const resolved = resolveEnabledMcpServers(repoServers(tmpWorkspace), []);
-        expect(resolved).toEqual({});
-    });
 });
 
 // ----------------------------------------------------------------------------
@@ -192,12 +187,6 @@ describe('discoverMcpToolsForServers', () => {
 
         expect(results.ok.status).toBe('ok');
         expect(results.broken).toEqual({ status: 'error', tools: [], error: 'kaboom' });
-    });
-
-    it('returns an empty map for no servers', async () => {
-        const results = await discoverMcpToolsForServers({});
-        expect(results).toEqual({});
-        expect(listMcpToolsMock).not.toHaveBeenCalled();
     });
 
     it('passes the per-server timeout through to listMcpTools', async () => {

@@ -17,8 +17,8 @@ import {
     reconcileProjectChats,
 } from '../../src/server/workspaces/project-chat-ownership';
 import { CanvasStore } from '../../src/server/canvas/canvas-store';
-import { ChatPadStore } from '../../src/server/pad/pad-store';
-import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-manager';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
+import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../../src/server/paths';
 
 describe('project chat ownership', () => {

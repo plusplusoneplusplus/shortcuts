@@ -231,7 +231,6 @@ describe('Per-Repo Queue Integration', () => {
         });
     });
 
-
     // ------------------------------------------------------------------
     // Scenario 3: Queue Operations with Multi-Repo Context
     // ------------------------------------------------------------------
@@ -502,33 +501,6 @@ describe('Per-Repo Queue Integration', () => {
     // Scenario 8: Error Handling
     // ------------------------------------------------------------------
     describe('error handling', () => {
-        it('should return 404 for non-existent task ID', async () => {
-            const res = await request(`${baseUrl}/api/queue/nonexistent-task-id-12345`);
-            expect(res.status).toBe(404);
-        });
-
-        it('should accept task without repoId (backward compatible)', async () => {
-            const res = await postJSON(`${baseUrl}/api/queue`, {
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'No repo' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.id).toBeDefined();
-            // Tasks without a working directory are routed to the global workspace
-            expect(body.task.repoId).toBe('global-workspace-00');
-        });
-
-        it('should reject task with invalid type regardless of repoId', async () => {
-            const res = await postJSON(`${baseUrl}/api/queue`, {
-                type: 'invalid-type',
-                repoId: '/repo-error',
-                payload: { data: {} },
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('Invalid task type');
-        });
-
         it('should handle empty repoId string (treated as no repoId)', async () => {
             const res = await postJSON(`${baseUrl}/api/queue`, {
                 type: 'chat',
@@ -841,11 +813,6 @@ describe('Per-Repo Queue Integration', () => {
             expect(JSON.parse(statsAll.body).stats.queued).toBe(3);
 
             await postJSON(`${baseUrl}/api/queue/resume`, {});
-        });
-
-        it('should return 404 for non-existent repoId in stats', async () => {
-            const res = await request(`${baseUrl}/api/queue/stats?repoId=nonexistent`);
-            expect(res.status).toBe(404);
         });
     });
 

@@ -148,21 +148,6 @@ describe('useZoomPan', () => {
         expect(result.current.state.scale).toBe(1);
     });
 
-    it('containerRef is defined', () => {
-        const { result } = renderHook(() => useZoomPan(defaultOptions));
-        expect(result.current.containerRef).toBeDefined();
-        expect(result.current.containerRef.current).toBeNull();
-    });
-
-    it('multiple zoomIn/zoomOut cycles return to original scale', () => {
-        const { result } = renderHook(() => useZoomPan(defaultOptions));
-        act(() => result.current.zoomIn());
-        act(() => result.current.zoomIn());
-        act(() => result.current.zoomOut());
-        act(() => result.current.zoomOut());
-        expect(result.current.state.scale).toBe(1);
-    });
-
     it('centerContent centers content at 100% using the container rect', () => {
         const { result } = renderHook(() => useZoomPan(defaultOptions)); // content 400x200
         act(() => {

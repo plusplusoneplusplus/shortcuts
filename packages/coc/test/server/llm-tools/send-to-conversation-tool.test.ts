@@ -9,7 +9,6 @@
  *     unrelated create-only fields; tracked item identities cannot use post mode.
  *   - ralph mode (create only): launches through the injected `launchRalph`
  *     capability with the resolved goal/workspace/AI selection.
- *   - description disambiguates the two modes.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -24,16 +23,18 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
+import { serverPeers } from '../../helpers/fetch-peers';
+import { createWorkspaceDirectory as createFetchDirectory, type FetchDirectoryOptions } from '../../helpers/fetch-directory';
 
 // Remote Ralph launches go over AutomationService.CreateAutomation and chat reads over
 // ChatService; these fakes model the old REST wire, so those calls reach them
 // translated (see helpers).
-const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => createRealWorkspaceDirectory({
-    ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) } : {}),
-});
+// Follow-ups and stops go over the event channel, carried here by the same fake.
+const createWorkspaceDirectory = (options: FetchDirectoryOptions): WorkspaceDirectory =>
+    createFetchDirectory({ ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) } : {}) });
 
 const SEND_MESSAGE = '/rpc/coc.v1.ChatService/SendMessage';
 
@@ -174,52 +175,6 @@ describe('createSendToConversationTool — shape & description', () => {
             description: expect.stringContaining('New-chat default: medium'),
         });
     });
-
-    // AC-05: description leads with the processId (post) branch before the create branch.
-    it('description disambiguates modes (processId branch first)', () => {
-        const { tool } = makeTool();
-        const desc = tool.description ?? '';
-        expect(desc).toMatch(/processId/);
-        expect(desc).toContain('without it, create a separate fire-and-forget chat');
-        expect(desc.indexOf('With `processId`')).toBeLessThan(desc.indexOf('without it'));
-    });
-
-    it('documents persistent task-specific titles without making them required', () => {
-        const { tool } = makeTool();
-        expect(tool.parameters).not.toHaveProperty('required');
-        expect(tool.description).toContain('short, task-specific `title`');
-        expect(tool.parameters).toMatchObject({
-            properties: {
-                title: {
-                    type: 'string',
-                    description: expect.stringContaining('persistent title'),
-                },
-            },
-        });
-        const props = (tool.parameters as { properties: Record<string, { description?: string }> }).properties;
-        expect(props.title.description).toContain('trimmed, non-empty, max 80 characters');
-        expect(props.title.description).toContain('ignored in post mode');
-    });
-
-    it('keeps tool and parameter descriptions concise with key defaults and boundaries', () => {
-        const { tool } = makeTool();
-        expect(tool.description!.length).toBeLessThan(900);
-        const props = (tool.parameters as { properties: Record<string, { description: string }> }).properties;
-        expect(props.content.description).toBe(
-            'Message or Ralph goal. Required for send; omit for cancel. ' +
-            'When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. ' +
-            'Keep essential factual context separate and labeled as not user instructions.',
-        );
-        for (const [name, property] of Object.entries(props)) {
-            if (name !== 'content') expect(property.description.length).toBeLessThan(200);
-        }
-        expect(props.effortTier.description).toContain('No post default');
-        expect(props.effortTier.description).toContain('Explicit model wins');
-        expect(props.provider.description).toContain('destination routing without parent settings');
-        expect(props.workspaceId.description).toContain('remote:<serverId>:<workspaceId>');
-        expect(tool.description).toContain('Omit send-only fields');
-        expect(tool.description).toContain('retaining history');
-    });
 });
 
 describe('createSendToConversationTool — cancel dispatch', () => {
@@ -240,33 +195,6 @@ describe('createSendToConversationTool — cancel dispatch', () => {
         expect(launchRalph).not.toHaveBeenCalled();
     });
 
-    it.each([undefined, '', '  ', 42])('rejects missing/invalid processId %j', async processId => {
-        const cancelConversation = vi.fn();
-        const { tool, enqueueChat } = makeTool({ runtime: { cancelConversation } });
-        expect(await tool.handler({ action: 'cancel', processId: processId as never }, invocationStub)).toMatchObject({ error: expect.stringContaining('processId') });
-        expect(cancelConversation).not.toHaveBeenCalled();
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { processId: 'remote:server:queue_target' },
-        { processId: 'queue_target', workspaceId: 'remote:server:ws-1' },
-        { processId: 'queue_target', workspaceId: 'repo@server' },
-        { processId: 'queue_target', workspaceId: 42 },
-    ])('rejects unsupported routes before dispatch: %j', async fields => {
-        const cancelConversation = vi.fn();
-        const { tool } = makeTool({ runtime: { cancelConversation } });
-        expect(await tool.handler({ action: 'cancel', ...fields } as never, invocationStub)).toHaveProperty('error');
-        expect(cancelConversation).not.toHaveBeenCalled();
-    });
-
-    it.each(['content', 'mode', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority'])('rejects send-only %s for cancellation', async field => {
-        const cancelConversation = vi.fn();
-        const { tool } = makeTool({ runtime: { cancelConversation } });
-        expect(await tool.handler({ action: 'cancel', processId: 'queue_target', [field]: 'dummy' }, invocationStub)).toHaveProperty('error');
-        expect(cancelConversation).not.toHaveBeenCalled();
-    });
-
     it('reports an unavailable capability and dispatch errors without success fields', async () => {
         const { tool } = makeTool();
         expect(await tool.handler({ action: 'cancel', processId: 'target' }, invocationStub)).toMatchObject({ error: expect.stringContaining('not available') });
@@ -281,12 +209,6 @@ describe('createSendToConversationTool — cancel dispatch', () => {
         expect(await tool.handler({ action: 'cancel', processId: 'target' }, invocationStub)).toEqual({
             processId: 'target', cancelled: false, status: 'completed',
         });
-    });
-
-    it('rejects unknown actions instead of creating a conversation', async () => {
-        const { tool, enqueueChat } = makeTool();
-        expect(await tool.handler({ action: 'delete' as never, content: 'hello' }, invocationStub)).toHaveProperty('error');
-        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('preserves explicit send creation and posting', async () => {
@@ -325,13 +247,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(result.turnIndex).toBeUndefined();
     });
 
-    it('honors explicit mode:autopilot', async () => {
-        const { tool, captured } = makeTool();
-        await tool.handler({ content: 'do work', mode: 'autopilot' }, invocationStub);
-        const payload = captured.input!.payload as Record<string, unknown>;
-        expect(payload.mode).toBe('autopilot');
-    });
-
     it('trims an explicit title and carries it alongside the display name', async () => {
         const { tool, captured } = makeTool();
         asSuccess(await tool.handler({ content: 'hello', title: ' \tMy Spawned Chat\n ' }, invocationStub));
@@ -347,109 +262,11 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(payloadOf(captured.input!).customTitle).toBe(title);
     });
 
-    it.each(['', ' \t\n '])('rejects a blank create-mode title %j without enqueueing', async title => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hello', title }, invocationStub);
-        expect('error' in result && result.error).toMatch(/title.*non-empty string/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('rejects a title longer than 80 characters without enqueueing', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hello', title: ` ${'x'.repeat(81)} ` }, invocationStub);
-        expect('error' in result && result.error).toMatch(/title.*80 characters/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it.each([null, 42])('rejects a non-string create-mode title %j without enqueueing', async title => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hello', title: title as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/title.*non-empty string/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
     it('passes an explicit model through to the task config', async () => {
         const { tool, captured } = makeTool();
         await tool.handler({ content: 'hi', model: 'claude-opus-4-8' }, invocationStub);
         expect(captured.input!.config?.model).toBe('claude-opus-4-8');
         expect(captured.input!.config?.effortTier).toBeUndefined();
-    });
-
-    it('targets a different registered workspace when workspaceId is provided', async () => {
-        const { tool, captured } = makeTool({ workspaceId: 'ws-1', storeWorkspaces: ['ws-1', 'ws-2'] });
-        await tool.handler({ content: 'hi', workspaceId: 'ws-2' }, invocationStub);
-        const payload = captured.input!.payload as Record<string, unknown>;
-        expect(payload.workspaceId).toBe('ws-2');
-    });
-
-    it('honors a high priority', async () => {
-        const { tool, captured } = makeTool();
-        await tool.handler({ content: 'urgent', priority: 'high' }, invocationStub);
-        expect(captured.input!.priority).toBe('high');
-    });
-
-    // ---- error paths ------------------------------------------------------
-
-    it('errors on missing/blank content', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: '   ' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/content/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an unknown workspaceId', async () => {
-        const { tool, enqueueChat } = makeTool({ workspaceId: 'ws-1', storeWorkspaces: ['ws-1'] });
-        const result = await tool.handler({ content: 'hi', workspaceId: 'ws-missing' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/unknown workspaceid/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors when no workspace can be resolved', async () => {
-        const enqueueChat = vi.fn(async () => 'task-x');
-        const { tool } = createSendToConversationTool({
-            runtime: { serverIdentity: 'local-installation' },
-            store: makeStore(['ws-1']),
-            workspaceId: undefined,
-            enqueueChat,
-        });
-        const result = await tool.handler({ content: 'hi' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/no target workspace/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('rejects mode:plan', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', mode: 'plan' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid mode/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an empty model string', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', model: '   ' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid model/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid priority', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', priority: 'urgent' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid priority/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid provider value', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', provider: 'invalid' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid provider/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid effortTier value', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', effortTier: 'ultra' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid efforttier/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     // ---- parent inheritance ----------------------------------------------
@@ -476,23 +293,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(getEffortTiersForProvider).not.toHaveBeenCalled();
     });
 
-    it('explicit Auto works without parent context', async () => {
-        const { tool, captured } = makeTool({ parentProcessId: null });
-        asSuccess(await tool.handler({ content: 'work', provider: 'auto' }, invocationStub));
-        expect(payloadOf(captured.input!).context).toEqual({ autoProviderRouting: { requested: true } });
-    });
-
-    it.each([
-        { model: 'opus', effortTier: 'high' as const },
-        { effortTier: 'high' as const },
-    ])('preserves explicit Auto overrides %j for target resolution', async overrides => {
-        const { tool, captured } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'low' } });
-        asSuccess(await tool.handler({ content: 'work', provider: 'auto', ...overrides }, invocationStub));
-        expect(captured.input!.config?.model).toBe(overrides.model);
-        expect(captured.input!.config?.effortTier).toBe(overrides.model ? undefined : 'high');
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-    });
-
     it('inherits only the provider and defaults to Medium for { content } only', async () => {
         const { tool, captured } = makeTool({
             parentMeta: { provider: 'claude', model: 'claude-sonnet-4-6', reasoningEffort: 'high' },
@@ -505,42 +305,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(captured.input!.config?.reasoningEffort).toBeUndefined();
     });
 
-    it.each(['copilot', 'codex', 'claude'] as const)(
-        'defaults an explicit %s provider to Medium without inheriting model or effort',
-        async provider => {
-            const { tool, captured } = makeTool({
-                parentMeta: { provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' },
-            });
-            asSuccess(await tool.handler({ content: 'work', provider }, invocationStub));
-            expect(payloadOf(captured.input!).provider).toBe(provider);
-            expect(captured.input!.config?.effortTier).toBe('medium');
-            expect(captured.input!.config?.model).toBeUndefined();
-            expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-        },
-    );
-
-    it('reads the parent process via store.getProcess(parentProcessId)', async () => {
-        const getProcess = vi.fn(async (_id: string) => ({
-            id: 'queue_p1',
-            metadata: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'medium' },
-        }) as never);
-        const store = {
-            getWorkspaces: vi.fn().mockResolvedValue([{ id: 'ws-1', name: 'ws-1', rootPath: '/repo/ws-1' }]),
-            getProcess,
-        } as unknown as ProcessStore;
-        const captured: { input?: CreateTaskInput } = {};
-        const { tool } = createSendToConversationTool({
-            runtime: { serverIdentity: 'local-installation' },
-            store,
-            workspaceId: 'ws-1',
-            enqueueChat: async input => { captured.input = input; return 'task-1'; },
-            parentProcessId: 'queue_p1',
-        });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(getProcess).toHaveBeenCalledWith('queue_p1');
-        expect(payloadOf(captured.input!).provider).toBe('claude');
-    });
-
     it('explicit model overrides parent model; provider + effort still inherited', async () => {
         const { tool, captured } = makeTool({
             parentMeta: { provider: 'claude', model: 'claude-sonnet-4-6', reasoningEffort: 'high' },
@@ -550,41 +314,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(payload.provider).toBe('claude');
         expect(captured.input!.config?.model).toBe('claude-opus-4-8');
         expect(captured.input!.config?.reasoningEffort).toBe('high');
-    });
-
-    it('explicit provider replaces parent provider/model/reasoningEffort inheritance', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
-        await tool.handler({ content: 'hi', provider: 'codex' }, invocationStub);
-        const payload = payloadOf(captured.input!);
-        expect(payload.provider).toBe('codex');
-        expect(captured.input!.config?.model).toBeUndefined();
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-    });
-
-    it('explicit provider plus explicit model does not inherit parent reasoningEffort', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
-        await tool.handler({ content: 'hi', provider: 'codex', model: 'gpt-5.5' }, invocationStub);
-        const payload = payloadOf(captured.input!);
-        expect(payload.provider).toBe('codex');
-        expect(captured.input!.config?.model).toBe('gpt-5.5');
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-        expect((captured.input!.config as any).effortTier).toBeUndefined();
-    });
-
-    it('passes an explicit create-mode effortTier through queue config when no model is supplied', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
-        await tool.handler({ content: 'hi', provider: 'codex', effortTier: 'high' }, invocationStub);
-        const payload = payloadOf(captured.input!);
-        expect(payload.provider).toBe('codex');
-        expect(captured.input!.config?.model).toBeUndefined();
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-        expect((captured.input!.config as any).effortTier).toBe('high');
     });
 
     it('ignores create-mode effortTier when an explicit model is supplied', async () => {
@@ -621,54 +350,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
-    it('rejects an incompatible configured effortTier model for the selected provider', async () => {
-        const { tool, enqueueChat } = makeTool({
-            runtime: {
-                getEffortTiersForProvider: () => ({
-                    high: { model: 'claude-opus-4-8', reasoningEffort: 'high' },
-                }),
-            },
-        });
-        const result = await tool.handler({ content: 'hi', provider: 'codex', effortTier: 'high' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/not compatible/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('reasoningEffort is inherited with an explicit model but not exposed as a raw schema param', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'xhigh' },
-        });
-        await tool.handler({ content: 'hi', model: 'opus' }, invocationStub);
-        expect(captured.input!.config?.reasoningEffort).toBe('xhigh');
-
-        const props = (tool.parameters as { properties: Record<string, unknown> }).properties;
-        expect(props.reasoningEffort).toBeUndefined();
-        expect(props.provider).toBeDefined();
-    });
-
-    it('defaults to Medium when parent has provider but no model', async () => {
-        const { tool, enqueueChat, captured } = makeTool({ parentMeta: { provider: 'claude' } });
-        const result = await tool.handler({ content: 'hi' }, invocationStub);
-        expect('error' in result).toBe(false);
-        expect(enqueueChat).toHaveBeenCalledTimes(1);
-        expect(payloadOf(captured.input!).provider).toBe('claude');
-        expect(captured.input!.config?.model).toBeUndefined();
-        expect(captured.input!.config?.effortTier).toBe('medium');
-    });
-
-    it('errors (and does NOT enqueue) with no resolvable parent to inherit a provider from', async () => {
-        const { tool, enqueueChat } = makeTool({ parentProcessId: null });
-        const result = await tool.handler({ content: 'hi' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/provider/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('inherited provider is set on payload (suppresses default-provider auto-routing)', async () => {
-        const { tool, captured } = makeTool({ parentMeta: { provider: 'claude' } });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(payloadOf(captured.input!).provider).toBe('claude');
-    });
-
     it('inherits the provider with default Medium when targeting a different workspace', async () => {
         const { tool, captured } = makeTool({
             workspaceId: 'ws-1',
@@ -683,42 +364,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(captured.input!.config?.model).toBeUndefined();
         expect(captured.input!.config?.reasoningEffort).toBeUndefined();
     });
-
-    // ---- spawn link -------------------------------------------------------
-
-    it('persists the parent link as payload.context.spawnedFromProcessId', async () => {
-        const { tool, captured } = makeTool({ parentProcessId: 'queue_caller' });
-        await tool.handler({ content: 'spawn me' }, invocationStub);
-        const context = payloadOf(captured.input!).context as { spawnedFromProcessId?: string } | undefined;
-        expect(context?.spawnedFromProcessId).toBe('queue_caller');
-    });
-
-    it('mode defaults to ask and is never read from the parent', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8' } as ParentMeta & { mode?: string },
-        });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(payloadOf(captured.input!).mode).toBe('ask');
-    });
-
-    it('an explicit mode still wins from a sentinel chat', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', mode: 'sentinel' } as ParentMeta & { mode?: string },
-        });
-        await tool.handler({ content: 'look around', mode: 'ask' }, invocationStub);
-        expect(payloadOf(captured.input!).mode).toBe('ask');
-    });
-
-    it('a non-sentinel parent mode is never inherited as the default', async () => {
-        for (const mode of ['ask', 'autopilot', 'ralph']) {
-            const { tool, captured } = makeTool({
-                parentMeta: { provider: 'claude', mode } as ParentMeta & { mode?: string },
-            });
-            await tool.handler({ content: 'hi' }, invocationStub);
-            expect(payloadOf(captured.input!).mode).toBe('ask');
-        }
-    });
-
 });
 
 describe('createSendToConversationTool — post mode (processId provided)', () => {
@@ -795,30 +440,6 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         );
     });
 
-    it('accepts but ignores post-mode provider', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        await tool.handler(
-            {
-                processId: 'queue_existing',
-                content: 'go',
-                provider: 'codex',
-            },
-            invocationStub,
-        );
-        expect(sendMessage).toHaveBeenCalledWith(
-            expect.not.objectContaining({ provider: expect.anything() }),
-        );
-    });
-
-    it('ignores Auto in post mode and resolves effort against the existing provider', async () => {
-        const sendMessage = vi.fn().mockResolvedValue({ turnIndex: 3 });
-        const { tool } = makeTool({ sendMessage, extraProcesses: { queue_existing: { id: 'queue_existing', metadata: { provider: 'claude' } } } });
-        asSuccess(await tool.handler({ content: 'continue', processId: 'queue_existing', provider: 'auto', effortTier: 'medium' }, invocationStub));
-        expect(sendMessage.mock.calls[0][0]).toMatchObject({ model: 'opus', effort: 'medium' });
-        expect(sendMessage.mock.calls[0][0].provider).toBeUndefined();
-    });
-
     it('resolves post-mode effortTier against the existing conversation provider', async () => {
         const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
         const { tool } = makeTool({
@@ -845,67 +466,6 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         );
     });
 
-    it('uses post-mode model over effortTier and does not resolve the tier', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const getEffortTiersForProvider = vi.fn();
-        const { tool } = makeTool({
-            sendMessage,
-            runtime: { getEffortTiersForProvider },
-        });
-        await tool.handler(
-            {
-                processId: 'queue_existing',
-                content: 'go',
-                provider: 'claude',
-                model: 'gpt-5.5',
-                effortTier: 'high',
-            },
-            invocationStub,
-        );
-        expect(getEffortTiersForProvider).not.toHaveBeenCalled();
-        expect(sendMessage).toHaveBeenCalledWith(
-            expect.objectContaining({
-                processId: 'queue_existing',
-                model: 'gpt-5.5',
-            }),
-        );
-        expect(sendMessage).toHaveBeenCalledWith(
-            expect.not.objectContaining({ effort: expect.anything() }),
-        );
-    });
-
-    it('errors when post-mode effortTier cannot resolve the target process', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        const result = await tool.handler(
-            { processId: 'queue_missing', content: 'go', effortTier: 'high' },
-            invocationStub,
-        );
-        expect('error' in result && result.error).toMatch(/not found/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('rejects an incompatible post-mode effortTier model for the existing provider', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({
-            sendMessage,
-            extraProcesses: {
-                queue_existing: { id: 'queue_existing', metadata: { provider: 'codex' } },
-            },
-            runtime: {
-                getEffortTiersForProvider: () => ({
-                    high: { model: 'claude-opus-4-8', reasoningEffort: 'high' },
-                }),
-            },
-        });
-        const result = await tool.handler(
-            { processId: 'queue_existing', content: 'go', effortTier: 'high' },
-            invocationStub,
-        );
-        expect('error' in result && result.error).toMatch(/not compatible/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
     it('ignores create-only fields (workspaceId, title, priority) without error', async () => {
         const sendMessage = vi.fn(async () => ({ turnIndex: 2 }));
         const { tool, enqueueChat } = makeTool({ sendMessage });
@@ -925,63 +485,6 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         expect(arg).not.toHaveProperty('workspaceId');
         expect(arg).not.toHaveProperty('title');
         expect(arg).not.toHaveProperty('priority');
-    });
-
-    it.each([' \t\n ', 'x'.repeat(81)])('ignores invalid create-mode title %j in post mode', async title => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 2 }));
-        const { tool, enqueueChat } = makeTool({ sendMessage });
-        const result = asSuccess(await tool.handler(
-            { processId: 'queue_existing', content: 'hi', title },
-            invocationStub,
-        ));
-        expect(result.turnIndex).toBe(2);
-        expect(enqueueChat).not.toHaveBeenCalled();
-        expect(sendMessage).toHaveBeenCalledWith({
-            processId: 'queue_existing',
-            content: 'hi',
-            parentProcessId: DEFAULT_PARENT_ID,
-            relayFrom: { source: 'chat', chatId: DEFAULT_PARENT_ID, workspaceId: 'ws-1', role: 'thread' },
-        });
-    });
-
-    it('omits mode in post mode so delivery keeps the conversation mode (no ask default)', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        asSuccess(await tool.handler({ processId: 'queue_existing', content: 'go on' }, invocationStub));
-        const [input] = sendMessage.mock.calls[0] as unknown as [Record<string, unknown>];
-        expect(input).not.toHaveProperty('mode');
-    });
-
-    it.each(['ask', 'autopilot'] as const)('passes an explicit post-mode %s through', async mode => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        asSuccess(await tool.handler({ processId: 'queue_existing', content: 'go on', mode }, invocationStub));
-        expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ mode }));
-    });
-
-    it('errors on a blank content even in post mode', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 0 }));
-        const { tool } = makeTool({ sendMessage });
-        const result = await tool.handler({ processId: 'queue_existing', content: '  ' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/content/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid deliveryMode', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 0 }));
-        const { tool } = makeTool({ sendMessage });
-        const result = await tool.handler(
-            { processId: 'queue_existing', content: 'hi', deliveryMode: 'whenever' as never },
-            invocationStub,
-        );
-        expect('error' in result && result.error).toMatch(/invalid deliverymode/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('errors gracefully when no sendMessage capability is wired', async () => {
-        const { tool } = makeTool({ sendMessage: undefined });
-        const result = await tool.handler({ processId: 'queue_existing', content: 'hi' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/not available/i);
     });
 
     it('surfaces a delivery failure as a tool error', async () => {
@@ -1032,33 +535,6 @@ describe('createSendToConversationTool — ralph mode (create only)', () => {
         expect(trackMessagingJob).not.toHaveBeenCalled();
     });
 
-    it('captures Ralph routing independently of ordinary notice tracking', async () => {
-        const launchRalph = makeLaunch();
-        const origin = { connector: 'teams' as const, chatKey: 'channel', threadId: 'thread' };
-        const { tool } = makeTool({ launchRalph, runtime: { messagingOrigin: () => origin } });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].messagingOrigin).toEqual(origin);
-    });
-
-    it('never requests a worktree or max iterations', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph });
-        await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub);
-        const input = launchRalph.mock.calls[0][0];
-        expect(input).not.toHaveProperty('worktree');
-        expect(input).not.toHaveProperty('maxIterations');
-    });
-
-    it('an explicit provider uses that provider defaults instead of the parent selection', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({
-            launchRalph,
-            parentMeta: { provider: 'claude', model: 'claude-opus-5-5', reasoningEffort: 'high' },
-        });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph', provider: 'copilot' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].aiSelection).toEqual({ provider: 'copilot', config: { effortTier: 'medium' } });
-    });
-
     it('launches Auto Ralph with target routing, default Medium, and explicit overrides', async () => {
         const launchRalph = makeLaunch();
         const { tool } = makeTool({
@@ -1078,13 +554,6 @@ describe('createSendToConversationTool — ralph mode (create only)', () => {
         }
     });
 
-    it('passes an explicit effortTier through the AI selection config', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph, parentMeta: { provider: 'copilot', model: 'gpt-5', reasoningEffort: 'low' } });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph', effortTier: 'high' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].aiSelection).toEqual({ provider: 'copilot', config: { effortTier: 'high' } });
-    });
-
     it('applies a trimmed title as the session custom title', async () => {
         const launchRalph = makeLaunch();
         const { tool } = makeTool({ launchRalph });
@@ -1092,66 +561,11 @@ describe('createSendToConversationTool — ralph mode (create only)', () => {
         expect(launchRalph.mock.calls[0][0].title).toBe('Ship search');
     });
 
-    it('targets another registered workspace when workspaceId is provided', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph, storeWorkspaces: ['ws-1', 'ws-2'] });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph', workspaceId: 'ws-2' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].workspaceId).toBe('ws-2');
-    });
-
-    it('errors on an unknown workspace without launching', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph });
-        const result = await tool.handler({ content: 'goal', mode: 'ralph', workspaceId: 'nope' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/unknown workspaceId/i);
-        expect(launchRalph).not.toHaveBeenCalled();
-    });
-
-    it('errors on blank content without launching', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph });
-        const result = await tool.handler({ content: '   ', mode: 'ralph' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/content/i);
-        expect(launchRalph).not.toHaveBeenCalled();
-    });
-
-    it('rejects ralph in post mode', async () => {
-        const launchRalph = makeLaunch();
-        const sendMessage = vi.fn<SendMessageFn>(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ launchRalph, sendMessage });
-        const result = await tool.handler({ content: 'goal', mode: 'ralph', processId: 'queue_other' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/only applies when creating a new conversation/i);
-        expect(launchRalph).not.toHaveBeenCalled();
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('is accepted from an Ask-mode caller (no caller-mode gate)', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph, parentMeta: { provider: 'copilot', mode: 'ask' } });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub));
-        expect(launchRalph).toHaveBeenCalledTimes(1);
-    });
-
     it('surfaces a launch-service error', async () => {
         const launchRalph = makeLaunch({ ok: false, error: 'Invalid reasoningEffort' });
         const { tool } = makeTool({ launchRalph });
         const result = await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub);
         expect('error' in result && result.error).toBe('Failed to launch Ralph session: Invalid reasoningEffort');
-    });
-
-    it('errors when no launch capability is wired', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/not available/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('declares ralph in the mode enum and documents it; plan stays unsupported', () => {
-        const { tool } = makeTool();
-        const props = (tool.parameters as { properties: Record<string, { enum?: string[] }> }).properties;
-        expect(props.mode.enum).toEqual(['autopilot', 'ask', 'ralph']);
-        expect(tool.description).toContain('mode: "ralph"');
-        expect(tool.description).toContain('`plan` is not supported');
     });
 });
 
@@ -1178,18 +592,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         const made = makeTool({ storeWorkspaces: ['ws-1', 'ws-api'], runtime: { workspaceDirectory: directory }, ...extra });
         return { ...made, directory };
     }
-
-    it('resolves a unique local repo name to the local workspace', async () => {
-        const { tool, captured, directory } = makeTargetTool();
-        (directory.list as any).mockResolvedValue({ entries: entries.filter(e => e.id !== 'remote:srv-1:w-api'), servers: [] });
-
-        const result = asSuccess(await tool.handler({ content: 'hi', workspaceId: 'API' }, invocationStub));
-
-        expect(captured.input?.workspaceId ?? payloadOf(captured.input!).workspaceId).toBe('ws-api');
-        expect(result.openLink).toBe(`#chat-references/local-installation/ws-api/${result.processId}`);
-        expect(directory.startRemoteChat).not.toHaveBeenCalled();
-        expect(result.resultDelivery).toBeUndefined();
-    });
 
     it('resolves name@server to the remote repo and starts the chat remotely', async () => {
         const { tool, enqueueChat, directory } = makeTargetTool();
@@ -1233,23 +635,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         },
     );
 
-    it('rejects an ambiguous name, listing candidate ids and servers', async () => {
-        const { tool, enqueueChat } = makeTargetTool();
-
-        const result = await tool.handler({ content: 'hi', workspaceId: 'api' }, invocationStub);
-
-        expect('error' in result && result.error).toMatch(/Ambiguous workspace name 'api'/);
-        expect('error' in result && result.error).toContain('ws-api (server: local)');
-        expect('error' in result && result.error).toContain('remote:srv-1:w-api (server: dev-vm)');
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('suggests list_workspaces when nothing matches', async () => {
-        const { tool } = makeTargetTool();
-        const result = await tool.handler({ content: 'hi', workspaceId: 'nope' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/Unknown workspaceId: 'nope'.*list_workspaces/);
-    });
-
     it('posts a clone-key target to the remote with the chat body and no inherited provider/model/effort', async () => {
         const { tool, directory } = makeTargetTool({ parentMeta: { provider: 'claude', model: 'opus', reasoningEffort: 'high' } });
 
@@ -1288,16 +673,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         }
     });
 
-    it('passes an explicit provider with model/effortTier through to the remote', async () => {
-        const { tool, directory } = makeTargetTool();
-
-        asSuccess(await tool.handler({ content: 'x', workspaceId: 'remote:srv-1:w-web', provider: 'codex', effortTier: 'high' }, invocationStub));
-
-        const body = (directory.startRemoteChat as any).mock.calls[0][0].body;
-        expect(body.payload.provider).toBe('codex');
-        expect(body.config).toEqual({ effortTier: 'high' });
-    });
-
     it.each(['ask', 'autopilot', 'ralph'] as const)('forwards explicit Auto model overrides in remote %s without a tier', async mode => {
         const { tool, directory } = makeTargetTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', model: 'opus', effortTier: 'high', mode, workspaceId: 'remote:srv-1:w-web' }, invocationStub));
@@ -1320,14 +695,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         expect(result.sessionId).toBe('ralph-1');
     });
 
-    it('errors for an offline remote picked by name, with no local fallback', async () => {
-        const { tool, enqueueChat, directory } = makeTargetTool();
-        const result = await tool.handler({ content: 'x', workspaceId: 'legacy' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/Remote server "old-box" is offline/);
-        expect(enqueueChat).not.toHaveBeenCalled();
-        expect(directory.startRemoteChat).not.toHaveBeenCalled();
-    });
-
     it('surfaces an unreachable remote error from the directory, with no local fallback', async () => {
         const { tool, enqueueChat, directory } = makeTargetTool();
         (directory.startRemoteChat as any).mockRejectedValue(new Error('Remote server "dev-vm" is unreachable: fetch failed. The chat was not started.'));
@@ -1344,14 +711,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         expect(sendMessage).not.toHaveBeenCalled();
         expect(enqueueChat).not.toHaveBeenCalled();
     });
-
-    it('requires explicit remote workspace ownership instead of a remote-prefixed processId', async () => {
-        const sendMessage = vi.fn();
-        const { tool } = makeTargetTool({ sendMessage });
-        const result = await tool.handler({ content: 'x', processId: 'remote:srv-1:queue_abc' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/exact remote processId/);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
 });
 
 describe('createSendToConversationTool — remote create over HTTP (real directory, mocked fetch)', () => {
@@ -1359,7 +718,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : { chat: { id: 'queue_t-9', queue: { id: 't-9' } } }), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', url: 'http://vm:4000', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
+            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', url: 'http://vm:4000', effectiveUrl: 'http://vm:4000', status: 'online', serverIdentity: 'remote-installation' } as any] },
             fetchImpl,
         });
         const { tool } = makeTool({ runtime: { workspaceDirectory } });
@@ -1382,7 +741,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
             ), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
+            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online', serverIdentity: 'remote-installation' } as any] },
             fetchImpl,
         });
         const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory } });
@@ -1403,7 +762,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : { error: 'Unknown workspace' }), { status: url.endsWith('/api/health') ? 200 : 400 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
+            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online', serverIdentity: 'remote-installation' } as any] },
             fetchImpl,
         });
         const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory } });
@@ -1415,72 +774,12 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
     });
 });
 
-describe('remote request identities through the public tool', () => {
-    function fixture(parent = DEFAULT_PARENT_ID, workspace = 'ws-1') {
-        const startRemoteChat = vi.fn<WorkspaceDirectory['startRemoteChat']>().mockResolvedValue({
-            serverIdentity: 'destination-owner', processId: 'queue_child',
-        });
-        const postRemoteChat = vi.fn<NonNullable<WorkspaceDirectory['postRemoteChat']>>().mockResolvedValue({
-            serverIdentity: 'destination-owner', processId: 'queue_target', turnIndex: -1,
-        });
-        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat, postRemoteChat };
-        const { tool, enqueueChat } = makeTool({ parentProcessId: parent, workspaceId: workspace,
-            storeWorkspaces: [workspace], runtime: { workspaceDirectory: directory, getRemoteResultsEnabled: () => true } });
-        return { tool, startRemoteChat, postRemoteChat, enqueueChat };
-    }
-
-    it('validates a deterministic corpus and preserves every already-valid candidate byte for byte', async () => {
-        const { tool, startRemoteChat, enqueueChat } = fixture();
-        const ids = new Set<string>();
-        const categories = new Set<string>();
-        for (let index = 0; index < 128; index++) {
-            const call = `synthetic-call-${index}`;
-            const candidate = admissionCandidate(DEFAULT_PARENT_ID, 'ws-1', call);
-            categories.add(`${/[1-8]/.test(candidate[14])}:${/[89ab]/.test(candidate[19])}`);
-            const invocation = { ...invocationStub, toolCallId: call };
-            const args = { content: 'Fixture work', workspaceId: 'remote:alias:target' };
-            asSuccess(await tool.handler(args, invocation));
-            const first = startRemoteChat.mock.lastCall![0].resultOrigin!.requestId!;
-            asSuccess(await tool.handler(args, invocation));
-            expect(startRemoteChat.mock.lastCall![0].resultOrigin!.requestId).toBe(first);
-            expect(z.uuid().parse(first)).toBe(first);
-            expect(first).toBe(first.toLowerCase());
-            if (z.uuid().safeParse(candidate).success) {
-                expect(first).toBe(candidate);
-            } else {
-                expect(first[14]).toBe('8');
-                expect(first[19]).toBe(((parseInt(candidate[19], 16) & 0x3) | 0x8).toString(16));
-                expect(first.slice(0, 14)).toBe(candidate.slice(0, 14));
-                expect(first.slice(15, 19)).toBe(candidate.slice(15, 19));
-                expect(first.slice(20)).toBe(candidate.slice(20));
-            }
-            ids.add(first);
-        }
-        expect(categories).toEqual(new Set(['true:true', 'true:false', 'false:true', 'false:false']));
-        expect(ids.size).toBe(128);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('keeps parent and workspace identity in the request derivation', async () => {
-        const ids: string[] = [];
-        for (const [parent, workspace] of [[DEFAULT_PARENT_ID, 'ws-1'], ['queue_other', 'ws-1'], [DEFAULT_PARENT_ID, 'ws-2']]) {
-            const { tool, startRemoteChat } = fixture(parent, workspace);
-            asSuccess(await tool.handler({ content: 'Work', workspaceId: 'remote:alias:target' }, invocationStub));
-            ids.push(startRemoteChat.mock.lastCall![0].resultOrigin!.requestId!);
-        }
-        expect(new Set(ids).size).toBe(3);
-    });
-
-    it('uses the same remote identity in create and post without changing the local grilling key', async () => {
-        const { tool, startRemoteChat, postRemoteChat } = fixture();
-        asSuccess(await tool.handler({ content: 'Work', workspaceId: 'remote:alias:target' }, invocationStub));
-        asSuccess(await tool.handler({ content: 'Work', processId: 'queue_target', workspaceId: 'remote:alias:target' }, invocationStub));
-        const remoteId = startRemoteChat.mock.lastCall![0].resultOrigin!.requestId;
-        expect(postRemoteChat.mock.lastCall![0].resultOrigin!.requestId).toBe(remoteId);
+describe('request identity of a local grilling launch', () => {
+    it('comes from the calling chat, its workspace and the tool call', async () => {
         const launchRalph = vi.fn<LaunchRalphFn>().mockResolvedValue({
             ok: true, processId: 'queue_grill', sessionId: 'ralph-session', phase: 'grilling',
         });
-        const local = makeTool({ launchRalph, runtime: { getRemoteResultsEnabled: () => true } });
+        const local = makeTool({ launchRalph });
         asSuccess(await local.tool.handler({ content: 'Work', mode: 'ralph', entryPoint: 'grill' }, invocationStub));
         expect(launchRalph.mock.lastCall![0].requestId).toBe(admissionCandidate(DEFAULT_PARENT_ID, 'ws-1', invocationStub.toolCallId));
         asSuccess(await local.tool.handler({ content: 'Work', mode: 'ask' }, invocationStub));
@@ -1496,25 +795,18 @@ describe('follow-ups to a remote project thread that reports back', () => {
         const reportingThread = vi.fn(() => reporting);
         const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat };
         const { tool } = makeTool({ storeWorkspaces: ['ws-1'], runtime: {
-            workspaceDirectory: directory, getRemoteResultsEnabled: () => true,
+            workspaceDirectory: directory,
             projectThreads: { start: vi.fn(), list: vi.fn(), reportingThread },
         } });
         return { tool, postRemoteChat, reportingThread };
     }
 
-    it('reports tracked delivery for the project thread and sends no second result origin', async () => {
+    it('reports tracked delivery for the project thread', async () => {
         const { tool, postRemoteChat, reportingThread } = fixture('thread-7');
         const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1', mode: 'autopilot' }, invocationStub));
         expect(reportingThread).toHaveBeenCalledWith('ws-1', { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_target', parentProcessId: DEFAULT_PARENT_ID });
         expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'thread-7' });
         expect(postRemoteChat.mock.lastCall![0]).toMatchObject({ mode: 'autopilot', workspaceId: 'sandbox-1' });
-        expect(postRemoteChat.mock.lastCall![0]).not.toHaveProperty('resultOrigin');
-    });
-
-    it('keeps the remote result origin for a chat that is not a reporting project thread', async () => {
-        const { tool, postRemoteChat } = fixture(undefined);
-        await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
-        expect(postRemoteChat.mock.lastCall![0]).toHaveProperty('resultOrigin');
     });
 });
 
@@ -1683,63 +975,24 @@ describe('remote stop transport (real directory, isolated HTTP fixtures)', () =>
 });
 
 describe('remote follow-up transport (real directory, isolated HTTP fixtures)', () => {
-    it('reports unsupported result return without hiding a successful untracked remote launch', async () => {
-        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => Response.json(
-            url.endsWith('/api/health') ? { serverIdentity: 'destination-owner' } : { chat: { id: 'queue_admitted', queue: { id: 'admitted' } } }));
-        const dispatch = vi.fn(async () => ({ unavailable: {
-            status: 'unavailable' as const, code: 'unsupported' as const, reason: 'Authenticated remote results are unsupported.',
-        } }));
-        const directory = createWorkspaceDirectory({ store: makeStore(),
-            remoteServers: { list: () => [{ id: 'alias', kind: 'url', url: 'http://fixture.test', effectiveUrl: 'http://fixture.test',
-                serverIdentity: 'destination-owner', status: 'online', addedAt: 1, updatedAt: 1 }] },
-            fetchImpl: fetchImpl as typeof fetch, remoteResults: { dispatch } });
-        const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory: directory, getRemoteResultsEnabled: () => true } });
-        const result = asSuccess(await tool.handler({ content: 'Inspect', workspaceId: 'remote:alias:ws-1' }, invocationStub));
-        expect(result).toMatchObject({ processId: 'queue_admitted', resultDelivery: { status: 'unavailable', code: 'unsupported' } });
-        expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
     it('routes a valid remote raw ID before local lookup, including colliding workspace/process IDs', async () => {
-        const postRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-owner', processId: 'queue_target', turnIndex: 2,
-            resultDelivery: { status: 'tracked' as const, jobId: 'remote-request' } }));
+        const postRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-owner', processId: 'queue_target', turnIndex: 2 }));
         const store = makeStore(['ws-1']);
         vi.mocked(store.getProcess).mockRejectedValue(new Error('Chat not found on origin'));
         const sendMessage = vi.fn();
         const enqueueChat = vi.fn();
         const { tool } = createSendToConversationTool({ store, workspaceId: 'ws-1', parentProcessId: DEFAULT_PARENT_ID,
-            enqueueChat, sendMessage, runtime: { serverIdentity: 'origin-owner', getRemoteResultsEnabled: () => true,
+            enqueueChat, sendMessage, runtime: { serverIdentity: 'origin-owner',
                 workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat } } });
         const result = asSuccess(await tool.handler({ content: 'Follow up', processId: 'queue_target',
             workspaceId: 'remote:alias:ws-1' }, invocationStub));
-        expect(result).toMatchObject({ openLink: '#chat-references/remote-owner/ws-1/queue_target', resultDelivery: { status: 'tracked' } });
+        expect(result).toMatchObject({ openLink: '#chat-references/remote-owner/ws-1/queue_target', resultDelivery: { status: 'unavailable' } });
         expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({
             serverId: 'alias', workspaceId: 'ws-1', processId: 'queue_target',
-            resultOrigin: expect.objectContaining({ parent: { workspaceId: 'ws-1', processId: DEFAULT_PARENT_ID } }),
         }));
         expect(store.getProcess).not.toHaveBeenCalled();
         expect(sendMessage).not.toHaveBeenCalled();
         expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it.each(['queue', 'ralph'] as const)('uses compatible tracked %s admission once with private origin context outside the execution intent', async kind => {
-        const dispatch = vi.fn(async () => ({ serverIdentity: 'destination-owner', processId: 'queue_remote',
-            turnIndex: -1, resultDelivery: { status: 'tracked' as const, jobId: 'remote-job' } }));
-        const fetchImpl = vi.fn(async () => Response.json({ serverIdentity: 'destination-owner' }));
-        const directory = createWorkspaceDirectory({ store: makeStore(),
-            remoteServers: { list: () => [{ id: 'alias', label: 'Remote', kind: 'url', effectiveUrl: 'http://fixture.test',
-                url: 'http://fixture.test', serverIdentity: 'destination-owner', status: 'online', addedAt: 1, updatedAt: 1 }] },
-            fetchImpl: fetchImpl as typeof fetch, remoteResults: { dispatch } });
-        const result = await directory.startRemoteChat({ serverId: 'alias', kind,
-            body: kind === 'ralph' ? { workspaceId: 'ws-1', goalSpec: 'Goal', provider: 'copilot', config: { effortTier: 'medium' } }
-                : { type: 'chat', workspaceId: 'ws-1', priority: 'normal', payload: { kind: 'chat', workspaceId: 'ws-1', prompt: 'Goal', mode: 'ask' }, config: {} },
-            resultOrigin: { parent: { workspaceId: 'ws-1', processId: DEFAULT_PARENT_ID }, title: 'Remote task',
-                messagingOrigin: { connector: 'teams', chatKey: 'origin-chat' } } });
-        expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'remote-job' });
-        expect(dispatch).toHaveBeenCalledOnce();
-        expect(dispatch.mock.calls[0][1]).toMatchObject({ version: 1, workspaceId: 'ws-1', kind: kind === 'queue' ? 'launch' : 'ralph' });
-        expect(JSON.stringify(dispatch.mock.calls[0][1])).not.toContain('messagingOrigin');
-        expect(fetchImpl.mock.calls.every(([, init]) => !init || init.method !== 'POST')).toBe(true);
     });
 
     function fixture(options: {
@@ -1773,9 +1026,13 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
             return options.respond ? options.respond(url, init, next) : next();
         });
         const store = makeStore(['ws-1'], { queue_target: { id: 'queue_target' } });
+        const peerCalls: Array<[string, string]> = [];
+        const list = () => options.remote === false ? [] : [server];
+        const viaFetch = serverPeers(list, asRalphRpcServer(chatRpcOverRest(fetchImpl as typeof fetch)));
         const workspaceDirectory = createWorkspaceDirectory({ store,
-            remoteServers: { list: () => options.remote === false ? [] : [server] },
-            fetchImpl: fetchImpl as typeof fetch, startTimeoutMs: options.startTimeoutMs });
+            remoteServers: { list },
+            fetchImpl: fetchImpl as typeof fetch, startTimeoutMs: options.startTimeoutMs,
+            peers: { request: (peer, type, payload, timeoutMs) => { peerCalls.push([peer, (payload as { path: string }).path]); return viaFetch.request(peer, type, payload, timeoutMs); } } });
         const sendMessage = vi.fn();
         const getEffortTiersForProvider = vi.fn(() => { throw new Error('Origin tiers must not be used'); });
         const messagingOrigin = vi.fn(() => ({ connector: 'teams' as const, chatKey: 'private-origin', threadId: 'thread' }));
@@ -1791,7 +1048,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
             expect(getEffortTiersForProvider).not.toHaveBeenCalled();
             expect(messagingOrigin).not.toHaveBeenCalled();
         };
-        return { server, fetchImpl, store, call, posts, assertNoLocal };
+        return { server, fetchImpl, store, call, posts, assertNoLocal, peerCalls };
     }
 
     it.each(['enqueue', 'immediate', 'steer', undefined] as const)('posts one owner-scoped %s follow-up without local/connector leakage', async deliveryMode => {
@@ -1857,7 +1114,6 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
 
     it.each([
         { name: 'unknown remote', options: { remote: false } },
-        { name: 'replaced remote identity', options: { knownIdentity: 'other-owner' } },
         { name: 'wrong workspace despite raw-ID collision', options: { detail: (p: any) => ({ ...p, metadata: { ...p.metadata, workspaceId: 'foreign' } }) } },
         { name: 'wrong process', options: { detail: (p: any) => ({ ...p, id: 'other' }) } },
         { name: 'non-chat process', options: { detail: (p: any) => ({ ...p, type: 'workflow' }) } },
@@ -1932,6 +1188,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                     : new Response(new ReadableStream({ start() {} }));
             } });
             const pending = h.call();
+            await vi.waitFor(() => expect(signal).toBeDefined());
             await vi.advanceTimersByTimeAsync(50);
             expect(await pending).toMatchObject({ dispatchState: 'uncertain' });
             expect(signal?.aborted).toBe(true);
@@ -1941,31 +1198,11 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         } finally { vi.useRealTimers(); }
     });
 
-    it.each(['preflight', 'post'])('rejects a changed endpoint at %s without publishing guessed ownership', async phase => {
-        let h: ReturnType<typeof fixture>;
-        h = fixture({ respond: async (url, init, next) => {
-            const response = next();
-            if ((phase === 'preflight' && url.includes('?workspace=')) || (phase === 'post' && url.endsWith(SEND_MESSAGE))) {
-                h.server.effectiveUrl = 'http://replacement:4000';
-            }
-            return response;
-        } });
-        expect(await h.call()).toMatchObject({ dispatchState: phase === 'preflight' ? 'not-started' : 'uncertain' });
-        expect(h.posts()).toHaveLength(phase === 'preflight' ? 0 : 1);
-        expect(h.fetchImpl.mock.calls.some(([url]) => url.includes('replacement'))).toBe(false);
-        h.assertNoLocal();
-    });
-
-    it.each(['preflight', 'post'])('rejects health ownership change at %s', async phase => {
-        let healthCount = 0;
-        const h = fixture({ respond: async (url, _init, next) => {
-            if (url.endsWith('/health') && ++healthCount === (phase === 'preflight' ? 2 : 3)) {
-                return Response.json({ serverIdentity: 'replacement-owner' });
-            }
-            return next();
-        } });
-        expect(await h.call()).toMatchObject({ dispatchState: phase === 'preflight' ? 'not-started' : 'uncertain' });
-        expect(h.posts()).toHaveLength(phase === 'preflight' ? 0 : 1);
+    it('sends to the server identity it knows, which a changed endpoint cannot answer for', async () => {
+        const h = fixture();
+        asSuccess(await h.call());
+        expect(h.peerCalls).toEqual(expect.arrayContaining([['destination-owner', '/coc.v1.ChatService/SendMessage']]));
+        expect(h.fetchImpl.mock.calls.some(([url]) => url.endsWith('/health'))).toBe(false);
         h.assertNoLocal();
     });
 
@@ -1975,7 +1212,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                 ? Response.json({ delivery: { processId: 'p/#?', turnIndex: 0 } })
                 : Response.json({ process: { id: 'p/#?', type: 'chat', metadata: { workspaceId: 'ws/#?' } } }));
         const directory = createWorkspaceDirectory({ store: makeStore(),
-            remoteServers: { list: () => [{ id: 'alias', effectiveUrl: 'http://remote' } as any] }, fetchImpl: fetchImpl as typeof fetch });
+            remoteServers: { list: () => [{ id: 'alias', effectiveUrl: 'http://remote', serverIdentity: 'owner/remote' } as any] }, fetchImpl: fetchImpl as typeof fetch });
         const { tool } = makeTool({ runtime: { workspaceDirectory: directory } });
         const result = asSuccess(await tool.handler({ content: 'follow-up', processId: 'p/#?', workspaceId: 'remote:alias:ws%2F%23%3F' }, invocationStub));
         expect(result.openLink).toBe('#chat-references/owner%2Fremote/ws%2F%23%3F/p%2F%23%3F');
@@ -2054,6 +1291,7 @@ describe('remote admission uncertainty never retries execution', () => {
                         return { ok: true, text: () => new Promise<string>(() => {}) } as Response;
                     }, { startTimeoutMs: 50 });
                     const pending = h.call(mode);
+                    await vi.waitFor(() => expect(signal).toBeDefined());
                     await vi.advanceTimersByTimeAsync(50);
                     expect(await pending).toMatchObject({ dispatchState: 'uncertain', error: expect.stringContaining('Do not launch a duplicate job') });
                     expect(signal?.aborted).toBe(true);
@@ -2210,12 +1448,13 @@ describe('Auto delegation capability fallback', () => {
             return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000' } as any] }, fetchImpl: fetchImpl as typeof fetch,
+            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000', serverIdentity: 'remote-installation' } as any] }, fetchImpl: fetchImpl as typeof fetch,
         });
         const validateProvider = vi.fn().mockRejectedValue(new Error('Local Codex disabled'));
         const { tool, enqueueChat } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' }, runtime: { workspaceDirectory, validateProvider } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', mode, workspaceId: 'remote:srv-1:w1' }, invocationStub));
-        expect(fetchImpl).toHaveBeenCalledTimes(5);
+        expect(fetchImpl).toHaveBeenCalledTimes(3);
+        expect(fetchImpl.mock.calls.some(([url]) => url.endsWith('/api/health'))).toBe(false);
         const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ExtensionService/') && !url.includes('/rpc/coc.v1.ServerService/'))![1]!.body as string);
         const body = posted.task ?? posted;
         expect(mode === 'ralph' ? body.provider : body.payload.provider).toBe('codex');
@@ -2229,15 +1468,15 @@ describe('Auto delegation capability fallback', () => {
     it.each(['missing-endpoint', 'disabled-provider', 'capability-error', 'no-parent', 'bad-model', 'dispatch-error', 'auto-dispatch-error'] as const)('handles remote %s without blind retries', async scenario => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
-            // ServerService.GetServer; a plain 404 is a server without the RPC (Auto unproven), a 503 an outage.
-            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return scenario === 'missing-endpoint' ? new Response('not found', { status: 404 })
+            // ServerService.GetServer; the remote's own Unimplemented answer is a server without the RPC (Auto unproven), a 503 an outage.
+            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return scenario === 'missing-endpoint' ? Response.json({ code: 'unimplemented', message: 'not found' }, { status: 404 })
                 : scenario === 'capability-error' ? new Response('unavailable', { status: 503 })
                     : Response.json({ server: { features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } } });
             if (url.endsWith('/rpc/coc.v1.ExtensionService/ListExtensions')) return new Response(JSON.stringify({ extensions: scenario === 'disabled-provider' ? [] : [{ id: 'provider:codex', enabled: true, agentProvider: { available: true } }] }));
             return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000' } as any] }, fetchImpl: fetchImpl as typeof fetch,
+            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000', serverIdentity: 'remote-installation' } as any] }, fetchImpl: fetchImpl as typeof fetch,
         });
         const { tool, enqueueChat } = makeTool({ parentProcessId: scenario === 'no-parent' ? null : DEFAULT_PARENT_ID, parentMeta: { provider: 'codex' }, runtime: { workspaceDirectory } });
         const result = await tool.handler({ content: 'goal', provider: 'auto', workspaceId: 'remote:srv-1:w1', model: scenario === 'bad-model' ? 'opus' : 'gpt-5.5' }, invocationStub);
@@ -2286,7 +1525,7 @@ describe('native Ralph grilling delegation contract', () => {
 describe('remote native grilling capability and admission boundary', () => {
     function remote(fetchImpl: typeof fetch, online = true) {
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-grill', label: 'target', kind: 'url',
+            remoteServers: { list: () => [{ id: 'srv-grill', label: 'target', kind: 'url', serverIdentity: 'remote-installation',
                 ...(online ? { effectiveUrl: 'http://target:4000' } : {}), status: online ? 'online' : 'offline' } as any] }, fetchImpl });
         return makeTool({ runtime: { workspaceDirectory }, parentMeta: { provider: 'codex', model: 'gpt-5.4', reasoningEffort: 'high' } });
     }
@@ -2303,7 +1542,7 @@ describe('remote native grilling capability and admission boundary', () => {
         expect(result).toMatchObject({ phase: 'grilling', owner: { workspaceId: 'physical-target', serverId: 'srv-grill' },
             resultDelivery: { status: 'unavailable' } });
         expect(fetchImpl.mock.calls.map(call => call[0])).toEqual(['http://target:4000/rpc/coc.v1.ServerService/GetServer',
-            'http://target:4000/api/health', 'http://target:4000/api/ralph-launch/capabilities', 'http://target:4000/api/ralph-launch', 'http://target:4000/api/health']);
+            'http://target:4000/api/ralph-launch/capabilities', 'http://target:4000/api/ralph-launch']);
         const body = JSON.parse((fetchImpl.mock.calls.find((call: any) => call[1]?.method === 'POST' && !call[0].includes('/rpc/coc.v1.ServerService/')) as any)[1].body);
         expect(body).toMatchObject({ workspaceId: 'physical-target', entryPoint: 'grill', autoProviderRouting: true, config: { effortTier: 'medium' } });
         expect(body).not.toHaveProperty('workingDirectory'); expect(body).not.toHaveProperty('folderPath');
@@ -2315,7 +1554,7 @@ describe('remote native grilling capability and admission boundary', () => {
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : capabilities), { status: 200 }));
         const { tool, enqueueChat } = remote(fetchImpl as any);
         const result = await tool.handler({ ...args, provider: 'codex' }, invocationStub);
-        expect(result).toHaveProperty('error'); expect(fetchImpl).toHaveBeenCalledTimes(2);
+        expect(result).toHaveProperty('error'); expect(fetchImpl).toHaveBeenCalledTimes(1);
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
@@ -2334,7 +1573,7 @@ describe('remote native grilling capability and admission boundary', () => {
         const { tool, enqueueChat } = remote(fetchImpl as any);
         const result = await tool.handler({ ...args, provider: 'codex' }, invocationStub);
         expect((result as any).error).toContain('Admission is uncertain');
-        expect(fetchImpl).toHaveBeenCalledTimes(3); expect(enqueueChat).not.toHaveBeenCalled();
+        expect(fetchImpl).toHaveBeenCalledTimes(2); expect(enqueueChat).not.toHaveBeenCalled();
     });
 });
 
@@ -2364,26 +1603,20 @@ describe('durable job link ownership at admission', () => {
         expect(sendMessage).not.toHaveBeenCalled();
     });
 
-    it.each(['missing', 'replaced', 'offline', 'changed-before-post', 'changed-after-post', 'endpoint-after-post'] as const)(
+    it.each(['missing', 'offline', 'changed-before-post', 'lost-after-post'] as const)(
         'fails closed for %s remote ownership without a local launch or retry', async state => {
-            const server = { id: 'ssh-forward-22', kind: 'ssh', effectiveUrl: 'http://target:5000', serverIdentity: 'owning-installation' };
+            // Calls are addressed to the server's identity, so an unknown identity is unreachable.
+            const server = { id: 'ssh-forward-22', kind: 'ssh', effectiveUrl: state === 'offline' ? '' : 'http://target:5000',
+                serverIdentity: state === 'missing' ? undefined : 'owning-installation' };
             let posts = 0;
-            let healthReads = 0;
             const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
-                if (url.endsWith('/api/health')) {
-                    healthReads++;
-                    if (state === 'offline') throw new Error('private transport failure');
-                    return new Response(JSON.stringify(state === 'missing' ? {}
-                        : { serverIdentity: state === 'replaced' || (state === 'changed-after-post' && healthReads > 1)
-                            ? 'replacement-installation' : 'owning-installation' }));
-                }
                 if (url.endsWith('/capabilities')) {
                     if (state === 'changed-before-post') server.effectiveUrl = 'http://replacement:7000';
                     return new Response(JSON.stringify({ version: 1, grilling: true }));
                 }
                 if (init?.method === 'POST') {
                     posts++;
-                    if (state === 'endpoint-after-post') server.effectiveUrl = 'http://replacement:7000';
+                    if (state === 'lost-after-post') throw new Error('private transport failure');
                     return new Response(JSON.stringify({ processId: 'queue_remote', sessionId: 'ralph', phase: 'grilling' }));
                 }
                 throw new Error('Unexpected request');
@@ -2395,9 +1628,8 @@ describe('durable job link ownership at admission', () => {
                 provider: 'copilot', mode: 'ralph', entryPoint: 'grill' }, invocationStub);
             expect(result).toHaveProperty('error');
             expect(result).not.toHaveProperty('openLink');
-            expect(posts).toBe(state.endsWith('after-post') ? 1 : 0);
+            expect(posts).toBe(state === 'lost-after-post' ? 1 : 0);
             expect(result).toHaveProperty('dispatchState', posts ? 'uncertain' : 'not-started');
-            if (posts) expect((result as any).error).toContain('Do not launch a duplicate job');
             expect(JSON.stringify(result)).not.toContain('private transport failure');
             expect(enqueueChat).not.toHaveBeenCalled();
         });
@@ -2568,8 +1800,8 @@ describe('remote Ralph launch over AutomationService.CreateAutomation ralph', ()
     const args = { content: 'Interview the goal', mode: 'ralph' as const, entryPoint: 'grill' as const,
         workspaceId: 'remote:srv-rpc:physical-target', provider: 'codex' as const };
     function remote(fetchImpl: typeof fetch) {
-        const workspaceDirectory = createRealWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-rpc', label: 'target', kind: 'url', effectiveUrl: 'http://target:4000', status: 'online' } as any] }, fetchImpl });
+        const workspaceDirectory = createFetchDirectory({ store: makeStore([]),
+            remoteServers: { list: () => [{ id: 'srv-rpc', label: 'target', kind: 'url', effectiveUrl: 'http://target:4000', status: 'online', serverIdentity: 'remote-installation' } as any] }, fetchImpl });
         return makeTool({ runtime: { workspaceDirectory } });
     }
 

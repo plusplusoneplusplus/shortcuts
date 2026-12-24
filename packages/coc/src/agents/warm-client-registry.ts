@@ -319,6 +319,11 @@ export class WarmClientRegistry {
         return this.scopes.has(key);
     }
 
+    /** Keys currently starting, active, or parked. */
+    keys(): string[] {
+        return this.scopes.keys();
+    }
+
     /** Whether a parked, ready-to-reuse handle exists for the key. */
     isWarm(key: string): boolean {
         return this.scopes.isWarm(key);

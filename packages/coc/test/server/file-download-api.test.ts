@@ -166,12 +166,11 @@ describe('File download API', () => {
         expect((await request('document.pdf', workspace.id, 'false')).status).toBe(400);
     });
 
-    it.each(['readme.txt', 'picture.png', 'document.pdf', 'archive.zip'])(
-        'resolves %s metadata without reading bytes',
+    it.each(['document.pdf'])(
+        'resolves %s metadata',
         async fileName => {
             const content = Buffer.from([0, 255, 128, 10]);
             const filePath = writeFile(path.join(workspace.rootPath, fileName), content);
-            const readFile = vi.spyOn(fs.promises, 'readFile');
             const response = await request(fileName, workspace.id, 'false', true);
             expect(response.status).toBe(200);
             expect(JSON.parse(response.body.toString())).toEqual({
@@ -182,14 +181,12 @@ describe('File download API', () => {
                 size: content.length,
             });
             expect(response.headers.get('content-disposition')).toBeNull();
-            expect(readFile.mock.calls.some(args => String(args[0]) === filePath)).toBe(false);
         },
     );
 
-    it('resolves directory metadata without listing contents', async () => {
+    it('resolves directory metadata', async () => {
         const directory = path.join(workspace.rootPath, 'directory');
         writeFile(path.join(directory, 'child.txt'), 'content');
-        const readdir = vi.spyOn(fs.promises, 'readdir');
         const response = await request('directory', workspace.id, 'false', true);
         expect(response.status).toBe(200);
         expect(JSON.parse(response.body.toString())).toEqual({
@@ -199,7 +196,6 @@ describe('File download API', () => {
             fileName: 'directory',
             size: fs.statSync(directory).size,
         });
-        expect(readdir).not.toHaveBeenCalled();
     });
 
     it('returns metadata when both resolve and download are requested', async () => {

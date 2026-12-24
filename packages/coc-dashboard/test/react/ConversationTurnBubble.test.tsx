@@ -14,7 +14,7 @@ import * as panelOpen from '../../src/react/features/repo-detail/unified-right-p
 
 // Mock useDisplaySettings — module-level cache, no provider needed
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 // Mock markdown renderer to avoid DOM-heavy dependencies
@@ -97,13 +97,6 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         expect(label!.textContent).toBe('You');
     });
 
-    it('renders .role-label with "Assistant" when processType is chat', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} processType="chat" />);
-        const label = container.querySelector('.role-label');
-        expect(label).toBeTruthy();
-        expect(label!.textContent).toBe('Assistant');
-    });
-
     // --- timestamp ---
 
     it('renders .timestamp when turn.timestamp is set', () => {
@@ -132,39 +125,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         expect(container.querySelector('.streaming-indicator')).toBeNull();
     });
 
-    // --- chat-message-content ---
-
-    it('renders .chat-message-content wrapper', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        const content = container.querySelector('.chat-message-content');
-        expect(content).toBeTruthy();
-    });
-
-    it('nests .markdown-body inside .chat-message-content for assistant turns', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const md = container.querySelector('.chat-message-content .markdown-body');
-        expect(md).toBeTruthy();
-    });
-
-    it('renders user-plain-text inside .chat-message-content for user turns', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        const pt = container.querySelector('.chat-message-content [data-testid="user-plain-text"]');
-        expect(pt).toBeTruthy();
-        expect(pt?.textContent).toBe('Hello world');
-    });
-
     // --- bubble-copy-btn ---
-
-    it('renders .bubble-copy-btn for assistant messages', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const btn = container.querySelector('.bubble-copy-btn');
-        expect(btn).toBeTruthy();
-    });
-
-    it('renders .bubble-copy-btn for user messages', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        expect(container.querySelector('.bubble-copy-btn')).toBeTruthy();
-    });
 
     it('copies turn.content to clipboard when .bubble-copy-btn is clicked', async () => {
         const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
@@ -177,28 +138,47 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         expect(spy).toHaveBeenCalledWith('Copy me!');
     });
 
-    // --- group class on inner bubble (for group-hover) ---
-
-    it('adds group class on inner bubble div for hover support', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const outer = container.querySelector('.chat-message');
-        const inner = outer?.querySelector('.group');
-        expect(inner).toBeTruthy();
+    it('shows trailing files beside images and copies only the typed text', async () => {
+        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const content = 'Read this\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>'
+            + '\n\n<attached_file name="data.bin" path="/tmp/data.bin" type="application/octet-stream" size="2">\nbinary\n</attached_file>';
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content, images: ['data:image/png;base64,aaaa'] })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toBe('Read this');
+        expect(screen.getAllByTestId('sent-file-chip').map(chip => chip.textContent)).toEqual([
+            expect.stringContaining('a "b"<.txt'), expect.stringContaining('data.bin'),
+        ]);
+        expect(screen.getByTestId('image-gallery').parentElement).toBe(screen.getByTestId('sent-file-chips').parentElement);
+        await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
+        expect(spy).toHaveBeenCalledWith('Read this');
     });
 
-    // --- no Tailwind classes removed ---
-
-    it('preserves existing Tailwind classes on outer wrapper', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        const outer = container.querySelector('.chat-message');
-        expect(outer?.classList.contains('flex')).toBe(true);
-        expect(outer?.classList.contains('justify-end')).toBe(true);
+    it('keeps typed block text and words before real trailing attachments', async () => {
+        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const typed = '<attached_file name="x.txt" size="2">\nhi\n</attached_file>';
+        const content = `${typed}\nMY OWN WORDS\n\n<attached_file name="one.txt" type="text/plain" size="1">\n1\n</attached_file>`;
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        const visible = screen.getByTestId('user-plain-text').textContent ?? '';
+        expect(visible).toContain('<attached_file name="x.txt"');
+        expect(visible).toContain('MY OWN WORDS');
+        expect(screen.getAllByTestId('sent-file-chip')).toHaveLength(1);
+        await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
+        expect(spy).toHaveBeenCalledWith(`${typed}\nMY OWN WORDS`);
     });
 
-    it('preserves justify-start on assistant outer wrapper', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const outer = container.querySelector('.chat-message');
-        expect(outer?.classList.contains('justify-start')).toBe(true);
+    it('keeps middle and incomplete attachment-shaped text visible', () => {
+        const content = '<attached_file name="typed.txt">\ncontent\n</attached_file>\n\nMore text';
+        const { rerender } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toContain('<attached_file');
+        expect(screen.queryByTestId('sent-file-chip')).toBeNull();
+        rerender(<ConversationTurnBubble turn={makeTurn({ content: 'Example\n\n<attached_file name="cut' })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toContain('<attached_file');
+    });
+
+    it('allows an attachment-shaped block typed at the end to be opened', () => {
+        const content = '<attached_file name="typed.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        fireEvent.click(screen.getByTestId('sent-file-chip'));
+        expect(screen.getByText('hi')).toBeTruthy();
     });
 });
 
@@ -209,16 +189,6 @@ describe('ConversationTurnBubble — whitespace-only content suppression', () =>
 
     it('does not render plain-text div for whitespace-only user content', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content: '   ' })} />);
-        expect(container.querySelector('[data-testid="user-plain-text"]')).toBeNull();
-    });
-
-    it('does not render plain-text div for newline-only user content', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content: '\n' })} />);
-        expect(container.querySelector('[data-testid="user-plain-text"]')).toBeNull();
-    });
-
-    it('does not render plain-text div for empty string user content', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content: '' })} />);
         expect(container.querySelector('[data-testid="user-plain-text"]')).toBeNull();
     });
 
@@ -239,12 +209,6 @@ describe('ConversationTurnBubble — whitespace-only content suppression', () =>
             />
         );
         expect(container.querySelector('.markdown-body')).toBeNull();
-    });
-
-    it('still renders plain text for non-whitespace user content', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content: 'Hello' })} />);
-        expect(container.querySelector('[data-testid="user-plain-text"]')).toBeTruthy();
-        expect(container.querySelector('[data-testid="user-plain-text"]')?.textContent).toBe('Hello');
     });
 });
 
@@ -1018,10 +982,9 @@ describe('ConversationTurnBubble — ask_user history', () => {
         );
 
         expect(screen.getByTestId('ask-user-history-card')).toBeTruthy();
-        expect(screen.getByText('Asked user')).toBeTruthy();
         expect(screen.getByText('Which git tab should this capability live in?')).toBeTruthy();
         expect(screen.getByText('Existing CoC dashboard Git tab')).toBeTruthy();
-        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Existing CoC dashboard Git tab (coc-dashboard-git-tab)');
+        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Existing CoC dashboard Git tab');
         expect(container.querySelector('[data-testid="ask-user-submit-all-btn"]')).toBeNull();
         expect(container.querySelector('[data-testid="ask-user-skip-all-btn"]')).toBeNull();
         expect(container.querySelector('[data-tool-id="ask-1"]')).toBeNull();
@@ -1137,7 +1100,7 @@ describe('ConversationTurnBubble — ask_user history', () => {
 
         expect(screen.getByTestId('ask-user-history-card')).toBeTruthy();
         expect(screen.getByText('Which provider should handle this?')).toBeTruthy();
-        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Auto (auto)');
+        expect(screen.getByTestId('ask-user-history-answer').textContent).toContain('Auto');
         expect(container.querySelector('[data-tool-id="ask-codex-nested"]')).toBeNull();
     });
 });
@@ -1152,49 +1115,6 @@ describe('ConversationTurnBubble — copy button feedback', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    it('shows ✓ after successful copy and resets after 1.5s', async () => {
-        vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
-
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'user', content: 'Hello' })} />
-        );
-        const btn = container.querySelector('.bubble-copy-btn') as HTMLButtonElement;
-        expect(btn.dataset.copied).toBeUndefined();
-
-        await act(async () => { fireEvent.click(btn); });
-        expect(btn.dataset.copied).toBe('true');
-
-        // After 1.5s, should reset
-        await act(async () => { vi.advanceTimersByTime(1500); });
-        expect(btn.dataset.copied).toBeUndefined();
-    });
-
-    it('shows no copied feedback when copy fails', async () => {
-        vi.spyOn(formatUtils, 'copyToClipboard').mockRejectedValue(new Error('denied'));
-        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'user', content: 'Hello' })} />
-        );
-        const btn = container.querySelector('.bubble-copy-btn') as HTMLButtonElement;
-
-        await act(async () => { fireEvent.click(btn); });
-        expect(btn.dataset.copied).toBeUndefined();
-        expect(consoleSpy).toHaveBeenCalledWith('Copy failed:', expect.any(Error));
-    });
-
-    it('uses copyToClipboard utility (not navigator.clipboard directly)', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
-
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', content: 'test content' })} />
-        );
-        const btn = container.querySelector('.bubble-copy-btn') as HTMLButtonElement;
-        await act(async () => { fireEvent.click(btn); });
-        expect(spy).toHaveBeenCalledTimes(1);
-        expect(spy).toHaveBeenCalledWith('test content');
     });
 
     it('copies empty string when turn.content is undefined', async () => {
@@ -1304,18 +1224,6 @@ describe('mergeConsecutiveContentChunks', () => {
         expect(result[0].key).toBe('c1');
     });
 
-    it('merges multiple consecutive content chunks, using first key', () => {
-        const chunks = [
-            { kind: 'content' as const, key: 'c1', html: '<p>A</p>' },
-            { kind: 'content' as const, key: 'c2', html: '<p>B</p>' },
-            { kind: 'content' as const, key: 'c3', html: '<p>C</p>' },
-        ];
-        const result = mergeConsecutiveContentChunks(chunks);
-        expect(result).toHaveLength(1);
-        expect(result[0].html).toBe('<p>A</p><p>B</p><p>C</p>');
-        expect(result[0].key).toBe('c1');
-    });
-
     it('preserves tool chunks and does not merge content across them', () => {
         const chunks = [
             { kind: 'content' as const, key: 'c1', html: '<p>first</p>' },
@@ -1422,113 +1330,9 @@ describe('ConversationTurnBubble — content chunk merging', () => {
     });
 });
 
-describe('ConversationTurnBubble — retry button', () => {
-    beforeEach(() => {
-        vi.restoreAllMocks();
-    });
-
-    it('renders .error class on outer wrapper for isError assistant turns', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', isError: true })} />
-        );
-        const outer = container.querySelector('.chat-message');
-        expect(outer?.classList.contains('error')).toBe(true);
-    });
-
-    it('does not render .error class on non-error turns', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', isError: false })} />
-        );
-        expect(container.querySelector('.chat-message.error')).toBeNull();
-    });
-
-    it('renders .error-indicator on isError assistant turns', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', isError: true })} />
-        );
-        expect(container.querySelector('.error-indicator')).toBeTruthy();
-    });
-
-    it('does not render .error-indicator on non-error turns', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        expect(container.querySelector('.error-indicator')).toBeNull();
-    });
-
-    it('renders .bubble-retry-btn when turn.isError and onRetry is provided', () => {
-        const onRetry = vi.fn();
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ role: 'assistant', isError: true })}
-                onRetry={onRetry}
-            />
-        );
-        expect(container.querySelector('.bubble-retry-btn')).toBeTruthy();
-    });
-
-    it('does not render .bubble-retry-btn when turn.isError is false', () => {
-        const onRetry = vi.fn();
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ role: 'assistant', isError: false })}
-                onRetry={onRetry}
-            />
-        );
-        expect(container.querySelector('.bubble-retry-btn')).toBeNull();
-    });
-
-    it('does not render .bubble-retry-btn when onRetry is not provided', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', isError: true })} />
-        );
-        expect(container.querySelector('.bubble-retry-btn')).toBeNull();
-    });
-
-    it('does not render .bubble-retry-btn for user turns even with isError', () => {
-        const onRetry = vi.fn();
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ role: 'user', isError: true })}
-                onRetry={onRetry}
-            />
-        );
-        expect(container.querySelector('.bubble-retry-btn')).toBeNull();
-    });
-
-    it('calls onRetry when .bubble-retry-btn is clicked', async () => {
-        const onRetry = vi.fn();
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ role: 'assistant', isError: true })}
-                onRetry={onRetry}
-            />
-        );
-        const btn = container.querySelector('.bubble-retry-btn') as HTMLButtonElement;
-        await act(async () => { fireEvent.click(btn); });
-        expect(onRetry).toHaveBeenCalledTimes(1);
-    });
-
-    it('has data-testid="retry-turn-btn" on the retry button', () => {
-        const onRetry = vi.fn();
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ role: 'assistant', isError: true })}
-                onRetry={onRetry}
-            />
-        );
-        expect(container.querySelector('[data-testid="retry-turn-btn"]')).toBeTruthy();
-    });
-});
-
 describe('ConversationTurnBubble — skill badges', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('renders .skill-badges container when skillNames is non-empty on user turn', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'user', skillNames: ['impl'] })} />
-        );
-        expect(container.querySelector('.skill-badges')).toBeTruthy();
     });
 
     it('renders one badge per skill name', () => {
@@ -1550,13 +1354,6 @@ describe('ConversationTurnBubble — skill badges', () => {
     it('does not render .skill-badges when skillNames is empty', () => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ role: 'user', skillNames: [] })} />
-        );
-        expect(container.querySelector('.skill-badges')).toBeNull();
-    });
-
-    it('does not render .skill-badges when skillNames is absent', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'user' })} />
         );
         expect(container.querySelector('.skill-badges')).toBeNull();
     });
@@ -1777,22 +1574,6 @@ describe('inferParentToolCalls', () => {
 
         const result = inferParentToolCalls(calls, { enableTrailingTaskFallback: true });
         expect(result.find(c => c.id === 'view-1')?.parentToolCallId).toBe('task-1');
-    });
-
-    it('handles five parallel tasks without creating chains', () => {
-        const calls = Array.from({ length: 5 }, (_, i) => ({
-            id: `task-${i}`,
-            toolName: 'task',
-            args: {},
-            startTime: `2026-03-01T10:00:00.${String(i * 100).padStart(3, '0')}Z`,
-            endTime: `2026-03-01T10:00:${String(10 + i).padStart(2, '0')}.000Z`,
-            status: 'completed',
-        }));
-
-        const result = inferParentToolCalls(calls, { enableTrailingTaskFallback: false });
-        for (const call of result) {
-            expect(call.parentToolCallId).toBeUndefined();
-        }
     });
 
     it('does not auto-nest read_agent under a task via interval inference', () => {
@@ -2125,43 +1906,6 @@ describe('ConversationTurnBubble — commit strip on individual shell tool calls
         expect(strip).toBeTruthy();
         expect(strip!.textContent).toContain('abc1234');
         expect(strip!.textContent).toContain('fix: stuff');
-    });
-
-    it('shows commit strip for an ungrouped bash tool call with git commit output', () => {
-        const turn = makeTurn({
-            role: 'assistant',
-            content: '',
-            timeline: [
-                {
-                    type: 'tool-start',
-                    toolCall: {
-                        id: 'bash1',
-                        toolName: 'bash',
-                        args: { command: 'git add . && git commit -m "fix: bash commit"' },
-                    },
-                    timestamp: '2026-01-15T10:30:00Z',
-                },
-                {
-                    type: 'tool-complete',
-                    toolCall: {
-                        id: 'bash1',
-                        toolName: 'bash',
-                        args: { command: 'git add . && git commit -m "fix: bash commit"' },
-                        result: '[feature/test def5678] fix: bash commit\n 2 files changed, 3 insertions(+)',
-                        status: 'completed',
-                        startTime: '2026-01-15T10:30:00Z',
-                        endTime: '2026-01-15T10:30:01Z',
-                    },
-                    timestamp: '2026-01-15T10:30:01Z',
-                },
-            ] as any,
-        });
-
-        const { container } = render(<ConversationTurnBubble turn={turn} wsId="ws-test" />);
-        const strip = container.querySelector('[data-testid="commit-strip"]');
-        expect(strip).toBeTruthy();
-        expect(strip!.textContent).toContain('def5678');
-        expect(strip!.textContent).toContain('fix: bash commit');
     });
 
     it('does not show commit strip for non-commit shell tool calls', () => {

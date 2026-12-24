@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from './cn';
 import { usePortalContainer } from './usePortalContainer';
+import { tr } from '../../i18n';
 
 type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
@@ -185,7 +186,7 @@ export function FloatingDialog({
     const hasMaxWOverride = className ? /\bmax-w-\[/.test(className) : false;
 
     const panelStyle: React.CSSProperties = isMaximized
-        ? { top: 0, left: 0, width: '100vw', height: '100vh', maxWidth: 'none', minWidth: 'unset', maxHeight: 'none', minHeight: 'unset', transform: 'none' }
+        ? { top: 0, left: 0, width: '100vw', height: '100%', maxWidth: 'none', minWidth: 'unset', maxHeight: 'none', minHeight: 'unset', transform: 'none' }
         : {
             ...(pos
                 ? { left: pos.left, top: pos.top, transform: 'none' }
@@ -288,8 +289,8 @@ export function FloatingDialog({
                             className="ml-auto text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1"
                             onClick={onMinimize}
                             onMouseDown={e => e.stopPropagation()}
-                            aria-label="Minimize"
-                            title="Minimize"
+                            aria-label={tr('ui.minimize')}
+                            title={tr('ui.minimize')}
                         >
                             −
                         </button>
@@ -304,8 +305,8 @@ export function FloatingDialog({
                         )}
                         onClick={closeDisabled ? undefined : onClose}
                         onMouseDown={e => e.stopPropagation()}
-                        aria-label="Close"
-                        title="Close"
+                        aria-label={tr('common.close')}
+                        title={tr('common.close')}
                         disabled={closeDisabled}
                     >
                         ×

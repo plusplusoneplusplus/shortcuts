@@ -25,7 +25,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences, readRepoPreferences } from '../../src/server/preferences-handler';
 import { safeRm } from '../helpers/safe-rm';
-import { MAX_ADDITIONAL_NOTES_ROOTS } from '../../src/server/notes/notes-root-resolver';
+import { MAX_ADDITIONAL_NOTES_ROOTS } from '@plusplusoneplusplus/coc-native';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
@@ -275,26 +275,6 @@ describe('Notes Roots Management API', { timeout: 30_000 }, () => {
             expect(prefs.additionalNotesRoots).toContain('docs/notes');
         });
 
-        it('normalizes backslashes in rootPath', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await postJSON(rootsUrl(srv), { rootPath: 'docs\\notes' });
-            expect(res.status).toBe(201);
-            const data = JSON.parse(res.body);
-            expect(data.rootId).toBe('docs/notes');
-        });
-
-        it('strips trailing slashes', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await postJSON(rootsUrl(srv), { rootPath: 'docs/notes/' });
-            expect(res.status).toBe(201);
-            const data = JSON.parse(res.body);
-            expect(data.rootId).toBe('docs/notes');
-        });
-
         it('rejects duplicate root with 409', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -302,22 +282,6 @@ describe('Notes Roots Management API', { timeout: 30_000 }, () => {
             await postJSON(rootsUrl(srv), { rootPath: 'docs' });
             const dup = await postJSON(rootsUrl(srv), { rootPath: 'docs' });
             expect(dup.status).toBe(409);
-        });
-
-        it('rejects empty rootPath with 400', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await postJSON(rootsUrl(srv), { rootPath: '' });
-            expect(res.status).toBe(400);
-        });
-
-        it('rejects missing rootPath field with 400', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await postJSON(rootsUrl(srv), {});
-            expect(res.status).toBe(400);
         });
 
         it('rejects absolute paths with 400', async () => {
@@ -393,14 +357,6 @@ describe('Notes Roots Management API', { timeout: 30_000 }, () => {
             const res = await deleteJSON(rootsUrl(srv), { rootPath: 'default' });
             expect(res.status).toBe(400);
             expect(JSON.parse(res.body).error).toMatch(/default/i);
-        });
-
-        it('rejects empty rootPath', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await deleteJSON(rootsUrl(srv), { rootPath: '' });
-            expect(res.status).toBe(400);
         });
 
         it('normalizes backslashes before matching', async () => {

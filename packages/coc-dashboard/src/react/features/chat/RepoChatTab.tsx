@@ -58,6 +58,7 @@ import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { listRepoChatHistory } from './repoChatRows';
 import { releaseRepoGate, setQueuePaused, setQueueTaskDelay, skipQueueTaskDelay } from '../../queue/queueControls';
+import { tr } from '../../../i18n';
 
 export interface RepoChatTabProps {
     workspaceId: string;
@@ -366,7 +367,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const fetchQueueAndHistory = useCallback(async (refresh = false, reportErrors = false) => {
         if (unresolvedRemote) {
             setLoading(false);
-            if (reportErrors) throw new Error('The owning server is unavailable.');
+            if (reportErrors) throw new Error(tr('chat.theOwningServerIsUnavailable'));
             return;
         }
         const generation = ++fetchGenerationRef.current;
@@ -875,7 +876,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             ]);
             if (ownerRef.current !== owner) return;
             const errors = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
-            if (errors.length) toast?.addToast(`Could not refresh sidebar: ${errors.map(result => result.reason?.message ?? String(result.reason)).join('; ')}`, 'error');
+            if (errors.length) toast?.addToast(tr('chat.couldNotRefreshSidebarValue', { value: errors.map(result => result.reason?.message ?? String(result.reason)).join('; ') }), 'error');
         } finally {
             refreshFlightRef.current = false;
             setIsRefreshing(false);
@@ -929,7 +930,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 ? { ...item, pinnedAt: previousChatStamps.get(item.id) }
                 : item)));
             setGroupPins(previousPins);
-            toast?.addToast('Could not save the pinned order', 'error');
+            toast?.addToast(tr('chat.couldNotSaveThePinnedOrder'), 'error');
         }
     }, [history, groupPins, workspaceId, toast]);
 
@@ -1142,7 +1143,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         return (
             <ChatPreferencesProvider key={cacheKey} workspaceId={workspaceId} archiveScopeKey={unresolvedRemote ? undefined : cacheKey}>
                 <ChatPrefsSync history={history} workspaceId={workspaceId} />
-                <div className="p-4 text-sm text-[#848484]">Loading queue...</div>
+                <div className="p-4 text-sm text-[#848484]">{tr('chat.loadingQueue')}</div>
             </ChatPreferencesProvider>
         );
     }
@@ -1236,6 +1237,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
             onNotFound={handleChatNotFound}
+            onStartNewChat={handleNewChat}
             onChatDeleted={handleChatDeleted}
         />
     );
@@ -1313,7 +1315,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             ref={detailContainerRef}
                             tabIndex={-1}
                             role="region"
-                            aria-label="Chat detail"
+                            aria-label={tr('chat.chatDetail')}
                             data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
@@ -1349,6 +1351,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                                      searchHighlightQuery={searchQuery}
                                      targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
                                      onNotFound={handleChatNotFound}
+                                     onStartNewChat={handleNewChat}
                                   />
                             )}
                         </div>
@@ -1357,7 +1360,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             ref={listContainerRef}
                             tabIndex={-1}
                             role="region"
-                            aria-label="Chat list"
+                            aria-label={tr('chat.chatList')}
                             data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
@@ -1391,8 +1394,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         type="button"
                         className="w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                         onClick={handleNewChat}
-                        aria-label="Start a new conversation"
-                        title="Start a new conversation"
+                        aria-label={tr('chat.startANewConversation')}
+                        title={tr('chat.startANewConversation')}
                         data-testid="activity-list-collapsed-new-chat"
                     >
                         <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
@@ -1403,8 +1406,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         type="button"
                         className="mt-1 w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                         onClick={() => toggleListCollapsed(false)}
-                        aria-label="Show chat list"
-                        title="Show chat list"
+                        aria-label={tr('chat.showChatList')}
+                        title={tr('chat.showChatList')}
                         data-testid="activity-list-expand"
                     >
                         »
@@ -1413,7 +1416,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         className="mt-2 text-[10px] tracking-wide text-[#848484] select-none"
                         style={{ writingMode: 'vertical-rl' }}
                     >
-                        Chats
+                        {tr('chat.chats')}
                     </span>
                 </div>
                 {/* Floating peek — the full list overlaid on the conversation: no backdrop, no focus trap, reuses
@@ -1445,7 +1448,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     ref={listContainerRef}
                     tabIndex={-1}
                     role="region"
-                    aria-label="Chat list"
+                    aria-label={tr('chat.chatList')}
                     data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                     className={cn(
                         'flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col overflow-hidden outline-none',
@@ -1469,15 +1472,15 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         data-testid="activity-resize-handle"
                         role="separator"
                         aria-orientation="vertical"
-                        aria-label="Resize activity panel"
+                        aria-label={tr('chat.resizeActivityPanel')}
                         tabIndex={0}
                     />
                     <button
                         type="button"
                         className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-[#848484] bg-[#fafafa] dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity"
                         onClick={() => toggleListCollapsed(true)}
-                        aria-label="Hide chat list"
-                        title="Hide chat list"
+                        aria-label={tr('chat.hideChatList')}
+                        title={tr('chat.hideChatList')}
                         data-testid="activity-list-collapse"
                     >
                         «
@@ -1491,7 +1494,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 ref={detailContainerRef}
                 tabIndex={-1}
                 role="region"
-                aria-label="Chat detail"
+                aria-label={tr('chat.chatDetail')}
                 data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                 className={cn(
                     'flex-1 min-w-0 overflow-hidden flex flex-col outline-none',

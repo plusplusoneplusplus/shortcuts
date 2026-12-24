@@ -232,6 +232,25 @@ describe('FollowUpInputArea — minimal toolbar width', () => {
         expect(selectors.onChatStyleChange).toHaveBeenCalledWith('direct');
     });
 
+    it('moves focus into "More composer actions", steps with the arrow keys and returns focus on Escape', () => {
+        render(<FollowUpInputArea {...makeFollowUpProps(selectors)} />);
+        const button = screen.getByTestId('chat-toolbar-overflow-btn');
+        button.focus();
+        fireEvent.click(button);
+        const items = within(screen.getByTestId('chat-toolbar-overflow-menu')).getAllByRole('menuitem');
+        const first = document.activeElement as HTMLElement;
+        expect(screen.getByTestId('chat-toolbar-overflow-menu').contains(first)).toBe(true);
+        fireEvent.keyDown(document, { key: 'ArrowDown' });
+        expect(document.activeElement).not.toBe(first);
+        expect(screen.getByTestId('chat-toolbar-overflow-menu').contains(document.activeElement)).toBe(true);
+        fireEvent.keyDown(document, { key: 'End' });
+        expect(document.activeElement).toBe(screen.getByTestId('chat-toolbar-overflow-attach'));
+        expect(items.length).toBeGreaterThan(1);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('chat-toolbar-overflow-menu')).toBeNull();
+        expect(document.activeElement).toBe(button);
+    });
+
     it('keeps effort and style inline at 500px', () => {
         toolbarWidthMock.value = 500;
         render(<FollowUpInputArea {...makeFollowUpProps({ isActiveGeneration: true, onStop: vi.fn(), ...selectors })} />);
@@ -605,42 +624,3 @@ describe('NewChatArea — stacked input card layout', () => {
 });
 
 // ── Source code validation ─────────────────────────────────────────────────
-
-describe('Stacked input bar — source validation', () => {
-    it('FollowUpInputArea.tsx contains the chat-input-stack stacked container', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const src = fs.readFileSync(
-            path.resolve(__dirname, '../../../src/react/features/chat/FollowUpInputArea.tsx'),
-            'utf-8',
-        );
-        expect(src).toContain('chat-input-stack');
-        expect(src).toContain('ModePillSelector');
-    });
-
-    it('NewChatArea.tsx uses the ModePillSelector and a vertical input card', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const src = fs.readFileSync(
-            path.resolve(__dirname, '../../../src/react/features/chat/NewChatArea.tsx'),
-            'utf-8',
-        );
-        expect(src).toContain('ModePillSelector');
-        expect(src).toContain('flex-col');
-    });
-
-    it('neither component uses the obsolete sm:flex-row stacked-mobile layout', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const followUp = fs.readFileSync(
-            path.resolve(__dirname, '../../../src/react/features/chat/FollowUpInputArea.tsx'),
-            'utf-8',
-        );
-        const newChat = fs.readFileSync(
-            path.resolve(__dirname, '../../../src/react/features/chat/NewChatArea.tsx'),
-            'utf-8',
-        );
-        expect(followUp).not.toContain('flex flex-col sm:flex-row');
-        expect(newChat).not.toContain('flex flex-col sm:flex-row');
-    });
-});

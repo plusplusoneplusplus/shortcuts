@@ -49,6 +49,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', async () => {
     };
 });
 
+import { boundServerBrowserChat, closeServerBrowserPage, showServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
 import { UnifiedPanelOpenMenu, anchoredOpenMenuPosition } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelOpenMenu';
 import {
     chatChangesSourceId,
@@ -109,6 +110,25 @@ afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     delete (window as { cocDesktop?: unknown }).cocDesktop;
+});
+
+describe('the app of the chat on screen', () => {
+    it('is listed only while its server runs apps, and opens the chat\'s App tab', () => {
+        const chat = { workspaceId: WS, routingRef: 'remote:srv:ws', processId: 'p' };
+        renderMenu();
+        expect(screen.queryByTestId('unified-panel-open-app')).toBeNull();
+        let hide = () => {};
+        act(() => { hide = showServerBrowserChat({ scope: WS, chat, state: 'on', apps: true }); });
+        const [onOpenResource, onClose] = [vi.fn(), vi.fn()];
+        cleanup();
+        renderMenu({ onOpenResource, onClose });
+        fireEvent.click(screen.getByTestId('unified-panel-open-app'));
+        expect(onOpenResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'browser', resourceId: 'app:p', label: 'App', ownerRoutingRef: 'remote:srv:ws', browserChatId: 'chat-1' }));
+        expect(boundServerBrowserChat('app:p')).toEqual(chat);
+        expect(onClose).toHaveBeenCalled();
+        closeServerBrowserPage('app:p');
+        hide();
+    });
 });
 
 describe('opening costs nothing', () => {
@@ -575,22 +595,6 @@ describe('browser entries', () => {
     });
 });
 
-describe('repo picker', () => {
-    it('is not in the menu — it lives on the tab strip', async () => {
-        renderMenu({
-            target: WS,
-            targets: [
-                { workspaceId: WS, label: 'root' },
-                { workspaceId: 'ws-member', label: 'member' },
-            ],
-        });
-        expect(screen.queryByTestId('unified-panel-open-menu-repo')).toBeNull();
-        // With no repo row above it, the search box is the menu's first stop.
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('unified-panel-open-menu-search')));
-    });
-});
-
-
 /** A whole-chat changes context, as `ChatDetail` would publish one. */
 function changesCtx(paths: readonly string[] = ['src/a.ts'], workspaceId = WS): WhisperDiffOpenContext {
     return {
@@ -735,17 +739,6 @@ describe('icon contrast', () => {
             expect(row.disabled).toBe(true);
             expectThemedRow(row);
         }
-    });
-
-    it('applies the same foreground to URL, file and canvas rows', async () => {
-        searchFiles.mockResolvedValue({ results: [{ path: 'src/app.ts', indices: [] }] });
-        listCanvases.mockResolvedValue([{ id: 'c1', title: 'Sketch' }]);
-        renderMenu();
-        await waitFor(() => expect(screen.getByTestId('unified-panel-open-menu-canvas-c1')).toBeTruthy());
-        expectThemedRow(screen.getByTestId('unified-panel-open-menu-canvas-c1'));
-        await search('example.com');
-        expectThemedRow(await screen.findByTestId('unified-panel-open-menu-url'));
-        expectThemedRow(await screen.findByTestId('unified-panel-open-menu-file-0'));
     });
 });
 

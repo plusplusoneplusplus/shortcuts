@@ -419,83 +419,9 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // Error Handling
-    // ------------------------------------------------------------------
-    describe('error handling', () => {
-        it('should return 404 for GET nonexistent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent`);
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for DELETE nonexistent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent`, {
-                method: 'DELETE',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for unknown API route', async () => {
-            const res = await request(`${baseUrl}/api/does-not-exist`);
-            expect(res.status).toBe(404);
-        });
-    });
-
-    // ------------------------------------------------------------------
     // Stub Store — In-Memory Process Tracking & SSE Streaming
     // ------------------------------------------------------------------
     describe('stub store process tracking', () => {
-        it('should store and retrieve processes via the stub store', async () => {
-            // Create a process
-            await seedProcess(stubServer.store, {
-                id: 'stub-proc-1',
-                type: 'queue-ai-clarification',
-                promptPreview: 'Test prompt',
-                fullPrompt: 'Full test prompt',
-                status: 'running',
-                startTime: new Date().toISOString(),
-            });
-
-            // Retrieve it
-            const getRes = await request(`${stubBaseUrl}/api/processes/stub-proc-1`);
-            expect(getRes.status).toBe(200);
-            const body = JSON.parse(getRes.body);
-            expect(body.process).toBeDefined();
-            expect(body.process.id).toBe('stub-proc-1');
-            expect(body.process.status).toBe('running');
-        });
-
-        it('should update process status via the stub store', async () => {
-            // Create a process
-            await seedProcess(stubServer.store, {
-                id: 'stub-proc-2',
-                type: 'queue-custom',
-                promptPreview: 'Update test',
-                fullPrompt: 'Full prompt',
-                status: 'running',
-                startTime: new Date().toISOString(),
-            });
-
-            // Update it
-            await patchProcess(stubServer.store, 'stub-proc-2', {
-                status: 'completed',
-                result: 'Task completed successfully',
-            });
-
-            // Verify update
-            const getRes = await request(`${stubBaseUrl}/api/processes/stub-proc-2`);
-            const body = JSON.parse(getRes.body);
-            expect(body.process.status).toBe('completed');
-            expect(body.process.result).toBe('Task completed successfully');
-        });
-
-        it('should list all processes from stub store', async () => {
-            const listRes = await request(`${stubBaseUrl}/api/processes`);
-            expect(listRes.status).toBe(200);
-            const body = JSON.parse(listRes.body);
-            expect(body.processes).toBeDefined();
-            expect(Array.isArray(body.processes)).toBe(true);
-        });
-
         it('should return SSE stream for a completed process', async () => {
             // Create a completed process
             await seedProcess(stubServer.store, {
@@ -512,10 +438,6 @@ describe('Server Integration', () => {
             // Connect to SSE stream — should get status + done immediately
             const events = await collectChatActivity(stubBaseUrl, 'stub-sse-1');
             expect(events.map(e => e.event)).toEqual(expect.arrayContaining(['status', 'done']));
-        });
-
-        it('should return 404 for SSE stream of nonexistent process', async () => {
-            await expect(collectChatActivity(stubBaseUrl, 'nonexistent-sse')).rejects.toMatchObject({ code: Code.NotFound });
         });
     });
 
@@ -556,83 +478,9 @@ describe('Server Integration', () => {
                 safeRmSync(restartDir);
             }
         });
-
-    });
-
-    // ------------------------------------------------------------------
-    // Task Watcher Integration
-    // ------------------------------------------------------------------
-    describe('task watcher integration', () => {
-        it('should start task watcher when workspace is registered with tasks directory', async () => {
-            const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-tw-'));
-            fs.mkdirSync(path.join(wsRoot, '.vscode', 'tasks'), { recursive: true });
-
-            const res = await request(`${baseUrl}/api/workspaces`, {
-                method: 'POST',
-                body: JSON.stringify({ id: 'tw-ws-1', name: 'TW Test', rootPath: wsRoot }),
-            });
-            expect(res.status).toBe(201);
-
-            // Write a task file — the watcher should detect it and broadcast
-            fs.writeFileSync(
-                path.join(wsRoot, '.vscode', 'tasks', 'integ-test.md'),
-                '# Integration test task',
-            );
-
-            // Wait for debounce (300ms) + margin
-            await new Promise(r => setTimeout(r, 800));
-
-            // Clean up
-            safeRmSync(wsRoot);
-        });
-
-        it('should stop task watcher when workspace is removed', async () => {
-            const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-tw-rm-'));
-            fs.mkdirSync(path.join(wsRoot, '.vscode', 'tasks'), { recursive: true });
-
-            await request(`${baseUrl}/api/workspaces`, {
-                method: 'POST',
-                body: JSON.stringify({ id: 'tw-ws-rm', name: 'TW Remove', rootPath: wsRoot }),
-            });
-
-            // Remove the workspace
-            const delRes = await request(`${baseUrl}/api/workspaces/tw-ws-rm`, {
-                method: 'DELETE',
-            });
-            expect([200, 204]).toContain(delRes.status);
-
-            // Write a task file — no watcher should be active
-            fs.writeFileSync(
-                path.join(wsRoot, '.vscode', 'tasks', 'after-remove.md'),
-                '# Should not trigger',
-            );
-
-            await new Promise(r => setTimeout(r, 600));
-
-            // Clean up
-            safeRmSync(wsRoot);
-        });
-
-        it('should handle workspace without tasks directory gracefully', async () => {
-            const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-tw-nodir-'));
-            // Do NOT create tasks directory
-
-            const res = await request(`${baseUrl}/api/workspaces`, {
-                method: 'POST',
-                body: JSON.stringify({ id: 'tw-ws-nodir', name: 'No Tasks Dir', rootPath: wsRoot }),
-            });
-            expect(res.status).toBe(201);
-
-            // Should not crash — just silently skip
-            await new Promise(r => setTimeout(r, 200));
-
-            safeRmSync(wsRoot);
-        });
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
-
-

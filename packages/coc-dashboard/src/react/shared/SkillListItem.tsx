@@ -3,6 +3,7 @@
 import type { SkillInfo } from './SkillDetailPanel';
 import { SkillDetailPanel } from './SkillDetailPanel';
 import { SkillVersionBadge } from './SkillMetadata';
+import { tr } from '../../i18n';
 
 export interface SkillListItemProps {
     skill: SkillInfo;
@@ -61,7 +62,7 @@ export function SkillListItem({
                             <span
                                 className="text-[10px] bg-[#f3f3f3] dark:bg-[#333] text-[#848484] px-1.5 py-0.5 rounded-full"
                                 data-testid={`${testIdPrefix}-source-badge-${skill.name}`}
-                                title={`From linked repo: ${sourceRepoName}`}
+                                title={tr('shared.fromLinkedRepoSourceRepoName', { sourceRepoName })}
                             >
                                 {sourceRepoName}
                             </span>
@@ -73,17 +74,18 @@ export function SkillListItem({
                     )}
                     {skill.readError && (
                         <div className="text-xs text-red-600 dark:text-red-400 mt-1" role="status">
-                            Unavailable: files can&apos;t be read ({skill.readError}){skill.folderPath && ` — ${skill.folderPath}`}
+                            {tr('shared.unavailableFilesCantBeReadReadError', { readError: skill.readError })}{skill.folderPath && ` — ${skill.folderPath}`}
                         </div>
                     )}
                 </div>
                 <div className="flex-shrink-0 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                    <label className="relative inline-flex items-center cursor-pointer" title={isEnabled ? 'Enabled' : 'Disabled'}>
+                    <label className="relative inline-flex items-center cursor-pointer" title={isEnabled ? tr('common.enabled') : tr('common.disabled')}>
                         <input
                             type="checkbox"
                             className="sr-only peer"
                             checked={isEnabled}
                             disabled={toggleDisabled}
+                            aria-label={skill.name}
                             onChange={(e) => onToggle(e.target.checked)}
                             data-testid={`${testIdPrefix}-toggle-${skill.name}`}
                         />
@@ -91,21 +93,21 @@ export function SkillListItem({
                     </label>
                     {!hideDelete && (deleteConfirm ? (
                         <span className="flex items-center gap-1 text-xs">
-                            <span className="text-[#616161] dark:text-[#999]">Delete?</span>
+                            <span className="text-[#616161] dark:text-[#999]">{tr('shared.delete')}</span>
                             <button
                                 className="text-red-600 dark:text-red-400 hover:underline"
                                 onClick={() => onDelete()}
                                 data-testid={`${testIdPrefix}-delete-confirm-${skill.name}`}
-                            >Yes</button>
+                            >{tr('common.yes')}</button>
                             <button
                                 className="text-[#616161] dark:text-[#999] hover:underline"
                                 onClick={() => onSetDeleteConfirm(false)}
-                            >No</button>
+                            >{tr('common.no')}</button>
                         </span>
                     ) : (
                         <button
                             className="opacity-0 group-hover:opacity-100 text-[#616161] dark:text-[#999] hover:text-red-600 dark:hover:text-red-400 transition-opacity text-base leading-none"
-                            title={`Delete ${skill.name}`}
+                            title={tr('shared.deleteName', { name: skill.name })}
                             onClick={() => onSetDeleteConfirm(true)}
                             data-testid={`${testIdPrefix}-delete-btn-${skill.name}`}
                         >

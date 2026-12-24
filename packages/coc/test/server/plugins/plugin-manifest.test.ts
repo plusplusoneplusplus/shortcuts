@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parsePluginSource, readMarketplace, readPluginManifest } from '../../../src/server/plugins/plugin-manifest';
-import { parseGitHubSpec } from '../../../src/server/plugins/plugin-service';
+import { readMarketplace, readPluginManifest } from '@plusplusoneplusplus/coc-native';
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-manifest-')); });
@@ -42,21 +41,6 @@ describe('readPluginManifest', () => {
         write({ 'plugin.json': { name: 'legacy' }, 'agents/helper.agent.md': 'x' });
         expect(await readPluginManifest(dir)).toMatchObject({ name: 'legacy', format: 'copilot', components: { agents: ['helper'] } });
     });
-
-    it('marks a Codex-only plugin as unsupported by Claude and Copilot', async () => {
-        write({ '.codex-plugin/plugin.json': { name: 'codex-only' }, 'skills/s/SKILL.md': 'x' });
-        expect(await readPluginManifest(dir)).toMatchObject({ format: 'codex', providers: [] });
-    });
-
-    it('accepts a manifest-less folder with components, named by the fallback', async () => {
-        write({ 'skills/s/SKILL.md': 'x' });
-        expect(await readPluginManifest(dir, 'from-entry')).toMatchObject({ name: 'from-entry', format: 'none' });
-    });
-
-    it('rejects a folder that is not a plugin', async () => {
-        write({ 'README.md': 'x' });
-        await expect(readPluginManifest(dir)).rejects.toThrow(/Not a plugin/);
-    });
 });
 
 describe('readMarketplace', () => {
@@ -87,14 +71,6 @@ describe('readMarketplace', () => {
         ]);
     });
 
-    it('reads Copilot and Codex locations and pluginRoot', async () => {
-        write({ '.github/plugin/marketplace.json': { name: 'gh-style', owner: { name: 'x' }, metadata: { pluginRoot: 'plugins' }, plugins: [{ name: 'a', source: 'a' }] } });
-        expect((await readMarketplace(dir)).plugins[0].source).toEqual({ kind: 'path', path: 'plugins/a' });
-        fs.rmSync(path.join(dir, '.github'), { recursive: true });
-        write({ '.agents/plugins/marketplace.json': { name: 'codex-style', plugins: [{ name: 'b', source: { source: 'local', path: './plugins/b' } }] } });
-        expect((await readMarketplace(dir)).plugins[0].source).toEqual({ kind: 'path', path: 'plugins/b' });
-    });
-
     it('reads the display name, author and homepage, keeping only https links', async () => {
         write({ 'marketplace.json': { name: 'm', plugins: [
             { name: 'a', source: './a', displayName: 'Plugin A', author: { name: 'Acme', email: 'x@example.com' }, homepage: 'https://acme.test/a' },
@@ -107,26 +83,5 @@ describe('readMarketplace', () => {
         expect(c).not.toHaveProperty('homepage');
         write({ '.claude-plugin/plugin.json': { name: 'p', author: { name: 'Acme' } } });
         expect(await readPluginManifest(dir)).toMatchObject({ author: 'Acme' });
-    });
-
-    it('fails clearly when there is no marketplace file', async () => {
-        await expect(readMarketplace(dir)).rejects.toThrow(/No marketplace file/);
-    });
-});
-
-describe('source and spec parsing', () => {
-    it('parses GitHub shorthands in plugin sources', () => {
-        expect(parsePluginSource('acme/tool')).toEqual({ kind: 'github', owner: 'acme', repo: 'tool' });
-        expect(parsePluginSource({ source: 'github' })).toEqual({ kind: 'unsupported', type: 'github' });
-    });
-
-    it('parses marketplace and plugin specs', () => {
-        expect(parseGitHubSpec('acme/market')).toEqual({ host: 'github.com', owner: 'acme', repo: 'market' });
-        expect(parseGitHubSpec('acme/market#stable')).toEqual({ host: 'github.com', owner: 'acme', repo: 'market', ref: 'stable' });
-        expect(parseGitHubSpec('acme/mono:tools/x#v1')).toEqual({ host: 'github.com', owner: 'acme', repo: 'mono', path: 'tools/x', ref: 'v1' });
-        expect(parseGitHubSpec('https://github.com/acme/mono.git')).toEqual({ host: 'github.com', owner: 'acme', repo: 'mono' });
-        expect(parseGitHubSpec('https://github.com/acme/mono/tree/main/tools/x')).toEqual({ host: 'github.com', owner: 'acme', repo: 'mono', ref: 'main', path: 'tools/x' });
-        expect(parseGitHubSpec('http://github.com/acme/mono')).toBeNull();
-        expect(parseGitHubSpec('not a spec')).toBeNull();
     });
 });

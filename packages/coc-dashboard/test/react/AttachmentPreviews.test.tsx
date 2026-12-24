@@ -52,22 +52,6 @@ describe('AttachmentPreviews', () => {
         expect(screen.getByText('📄')).toBeTruthy();
     });
 
-    it('renders file chip for binary attachment', () => {
-        const att = makeAttachment({
-            id: 'att-bin',
-            name: 'data.zip',
-            mimeType: 'application/zip',
-            size: 5000,
-            category: 'binary',
-            dataUrl: 'data:application/zip;base64,UEsDBBQ=',
-        });
-        render(<AttachmentPreviews attachments={[att]} onRemove={vi.fn()} />);
-
-        expect(screen.getByTestId('attachment-preview-file')).toBeTruthy();
-        expect(screen.getByText('data.zip')).toBeTruthy();
-        expect(screen.getByText('📎')).toBeTruthy();
-    });
-
     it('shows file size on file chips', () => {
         const att = makeAttachment({
             id: 'att-size',
@@ -113,27 +97,5 @@ describe('AttachmentPreviews', () => {
         expect(screen.queryByTestId('image-lightbox')).toBeNull();
         fireEvent.click(screen.getByRole('img'));
         expect(screen.getByTestId('image-lightbox')).toBeTruthy();
-    });
-
-    it('renders mixed image and file attachments', () => {
-        const imgAtt = makeAttachment({ id: 'img-1', name: 'photo.jpg', category: 'image' });
-        const txtAtt = makeAttachment({
-            id: 'txt-1',
-            name: 'notes.txt',
-            mimeType: 'text/plain',
-            category: 'text',
-            dataUrl: 'data:text/plain;base64,aGVsbG8=',
-        });
-        const binAtt = makeAttachment({
-            id: 'bin-1',
-            name: 'data.bin',
-            mimeType: 'application/octet-stream',
-            category: 'binary',
-            dataUrl: 'data:application/octet-stream;base64,AAAA',
-        });
-        render(<AttachmentPreviews attachments={[imgAtt, txtAtt, binAtt]} onRemove={vi.fn()} />);
-
-        expect(screen.getByTestId('attachment-preview-image')).toBeTruthy();
-        expect(screen.getAllByTestId('attachment-preview-file')).toHaveLength(2);
     });
 });

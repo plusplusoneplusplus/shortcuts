@@ -210,6 +210,9 @@ message Chat {
   // update_checklist or the provider's own todo list). Unset when it has none,
   // and once a reply starts after a finished one. Set on GetChat and WatchChat.
   Checklist checklist = 41;
+  // The questions answered on this chat's cards, oldest first, so a card shown
+  // in another chat can keep its answer. Set on GetChat.
+  repeated Question answered_questions = 42;
 }
 
 // A shell command running outside the chat's finished turn.
@@ -693,6 +696,18 @@ message Question {
   // Set when the question asks to add a repo or folder to the project. The
   // first option allows it, the second does not.
   ProjectAccess project_access = 8;
+  // What picking each option means, in the order of options; an empty string
+  // for an option without a description.
+  repeated string option_descriptions = 9;
+  // Indexes into options of the ones picked, once answered.
+  repeated int32 chosen = 10;
+  // What was typed instead of an option, or besides the ones picked.
+  string typed = 13;
+  // Answered without a choice (skipped, or more context asked for); answer
+  // says which.
+  bool skipped = 11;
+  // The set of questions this was asked in (ThreadResult.ask_batch_id).
+  string batch_id = 12;
 }
 
 // What an approval card asks to add to a project.
@@ -956,8 +971,8 @@ message CreateChatRequest {
   // Starts an Ask chat in project_id (a workspace id) that summarizes these
   // chats (1-20); text, when set, is the user's extra instructions.
   repeated string summarize_chat_ids = 21;
-  // With summarize_chat_ids: the new chat inherits the commit chat lens.
-  bool lens_chat = 22;
+  reserved 22;
+  reserved "lens_chat";
   // Enqueue this task as the chat: the queue task body (type, payload,
   // config, priority, display_name, repo_id, folder_path, client_token...,
   // in camelCase as the queue stores it). The server validates it like any
@@ -1259,8 +1274,7 @@ message WatchChatRequest {
 //   permission-request, suggestions, token-usage, message-queued, message-steering,
 //   pending-message-added, ask-user, ask-user-cleared, hook-step, background-tasks,
 //   compaction, goal-check, mcp-oauth-required, mcp-oauth-completed,
-//   canvas-updated, pad-updated, warm_status {status}, workflow-phase,
-//   workflow-progress, item-process, heartbeat {},
+//   canvas-updated, pad-updated, warm_status {status}, heartbeat {},
 //   status {status, result?, error?, duration?}, done {processId}
 // Turns inside are the REST JSON shape (the shape turnFromProto returns).
 message ChatActivity {

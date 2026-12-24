@@ -2,8 +2,7 @@
  * Codex thread items as CoC tool calls, and image-bearing tool results, run
  * natively (`rust/core/src/codex/items.rs`, `rust/core/src/tool_result.rs`).
  * coc's agent Codex service keeps the per-turn bookkeeping (started and
- * completed sets, the tool-call map, todo snapshots) and the file-change diff
- * enrichment, which reads the working tree.
+ * completed sets, the tool-call map, todo snapshots).
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';

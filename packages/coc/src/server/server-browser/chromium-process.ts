@@ -4,12 +4,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
+import { chromiumExitMessage } from '@plusplusoneplusplus/coc-native';
 
 /** The first start on a busy Windows machine can take over 30 seconds. */
 const START_TIMEOUT_MS = 60_000;
 const COMMAND_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 2000;
-const APPARMOR_HELP = 'https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md';
+/** How long what a dead Chromium printed may still arrive. Helper processes can hold its output open for much longer. */
+const LAST_OUTPUT_MS = 1000;
 
 export type CdpMessageListener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
@@ -62,11 +64,14 @@ export class ChromiumProcess {
         });
         // Writing to a dying process reports through `exit`; an unhandled stream error would take the server down.
         for (const stream of child.stdio) stream?.on('error', () => {});
-        child.once('error', error => this.exit(new Error(`Could not start Chromium: ${error.message}`)));
-        child.once('close', (code, signal) => this.exit(new Error(this.sandboxBlocked
-            ? `The system on this server blocks the sandbox of ${options.executable}, so the browser cannot start. Ubuntu 23.10 and later do this to browsers without an AppArmor profile. `
-                + `Install Google Chrome, which has one, or add a profile for this browser: ${APPARMOR_HELP}`
-            : `Chromium stopped (${signal ?? `exit code ${code}`})${this.stderr.trim() ? `: ${this.stderr.trim()}` : ''}`)));
+        child.once('error', error => { this.exit(new Error(`Could not start Chromium: ${error.message}`)); this.clean(); });
+        const ended = (code: number | null, signal: NodeJS.Signals | null) => this.exit(new Error(chromiumExitMessage(
+            { executable: options.executable, sandboxBlocked: this.sandboxBlocked, stderr: this.stderr, code, signal })));
+        child.once('close', ended);
+        child.once('exit', (code, signal) => {
+            setTimeout(ended, LAST_OUTPUT_MS, code, signal).unref();
+            this.clean();
+        });
     }
 
     static async start(options: ChromiumProcessOptions): Promise<ChromiumProcess> {
@@ -105,13 +110,18 @@ export class ChromiumProcess {
         });
     }
 
-    /** Resolves once Chromium is gone and its profile is deleted. */
+    /**
+     * Ends Chromium. For its user it is gone at once, since a killed Chromium can take half a minute
+     * to disappear on a busy Windows machine. Resolves when it has, and its profile is deleted.
+     */
     stop(): Promise<void> {
         this.child.kill('SIGKILL');
+        this.exit(new Error('The browser was stopped'));
         return this.cleaned;
     }
 
     private receive(text: string): void {
+        if (this.exited) return;
         const message = JSON.parse(text) as { id?: number; result?: Record<string, unknown>; error?: { message?: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
         if (message.id === undefined) {
             if (message.method) this.options.onEvent(message.method, message.params ?? {}, message.sessionId);
@@ -130,8 +140,12 @@ export class ChromiumProcess {
         this.exited = error;
         for (const call of this.pending.values()) { clearTimeout(call.timer); call.reject(error); }
         this.pending.clear();
-        // Helper processes can still be writing the profile for a moment after the main process is gone.
-        fs.rm(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => this.finishCleanup());
+        for (const stream of this.child.stdio) stream?.destroy();
         this.options.onExit(error);
+    }
+
+    private clean(): void {
+        // Helper processes can still be writing the profile for a while after the main process is gone.
+        fs.rm(this.profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }, () => this.finishCleanup());
     }
 }

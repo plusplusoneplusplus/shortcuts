@@ -13,13 +13,12 @@ export interface PopOutChatPresentationState {
     chatOpen: boolean;
     presentation: ReviewChatPresentation;
     isPinned: boolean;
-    lensEnabled: boolean;
     isDesktop: boolean;
 }
 
 /** True when the pinned, framed variant of the side panel should be used. */
 export function usesFramedSidePanel(chat: PopOutChatPresentationState): boolean {
-    return chat.lensEnabled && chat.isPinned && chat.isDesktop;
+    return chat.isPinned && chat.isDesktop;
 }
 
 export interface PopOutReviewChatSidePanelProps {
@@ -28,7 +27,7 @@ export interface PopOutReviewChatSidePanelProps {
     containerTestId: string;
     /** Rendered when the chat is pinned back from the lens. */
     framed: ReactNode;
-    /** Rendered for the legacy right-column placement. */
+    /** Rendered when the window is too narrow for the lens. */
     plain: ReactNode;
 }
 

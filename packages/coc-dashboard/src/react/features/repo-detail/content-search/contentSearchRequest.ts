@@ -38,6 +38,7 @@ import {
     type ContentSearchOverlayStatus,
     type ContentSearchResultState,
 } from './contentSearchStateStore';
+import { tr } from '../../../../i18n';
 
 export type { ContentSearchControls } from './contentSearchControls';
 export {
@@ -66,22 +67,22 @@ export type { ContentSearchOverlayFailure } from './ContentSearchOverlay';
 export function describeContentSearchResults(results: ContentSearchResultState): string {
     switch (results.status) {
         case 'idle':
-            return 'Type a query and press Enter to search tracked files.';
+            return tr('repoDetail.typeAQueryAndPressEnter');
         case 'loading':
-            return 'Searching\u2026';
+            return tr('repoDetail.searching');
         case 'empty':
-            return appendFailureNote('No results.', results.failures);
+            return appendFailureNote(tr('repoDetail.noResults'), results.failures);
         case 'error':
         case 'unavailable':
-            return results.error ?? 'Search failed';
+            return results.error ?? tr('repoDetail.searchFailed');
         case 'success': {
             const files = new Set(
                 results.matches.map(match => JSON.stringify([match.routingRef ?? null, match.workspaceId, match.path])),
             ).size;
             const matches = results.matches.length;
-            const summary = `${matches} ${matches === 1 ? 'result' : 'results'}`
-                + ` in ${files} ${files === 1 ? 'file' : 'files'}`;
-            const capped = results.truncated ? `${summary} (showing the first results)` : summary;
+            const summary = tr('repoDetail.countResults2', { count: matches })
+                + tr('repoDetail.inCountFiles', { count: files });
+            const capped = results.truncated ? tr('repoDetail.summaryShowingTheFirstResults', { summary }) : summary;
             return appendFailureNote(capped, results.failures);
         }
     }
@@ -91,7 +92,7 @@ export function describeContentSearchResults(results: ContentSearchResultState):
 function appendFailureNote(summary: string, failures: readonly ContentSearchOverlayFailure[]): string {
     if (failures.length === 0) return summary;
     const names = failures.map(failure => failure.repoLabel || failure.workspaceId);
-    return `${summary} \u2014 could not search ${names.join(', ')}.`;
+    return tr('repoDetail.summaryCouldNotSearchNames', { summary, names: names.join(', ') });
 }
 
 /** True for the rejection an aborted (superseded or unmounted) request produces. */
@@ -112,7 +113,7 @@ export function classifyOverlaySearchError(
     if (status === 409) {
         return {
             status: 'unavailable',
-            error: message || 'This workspace is not a Git repository.',
+            error: message || tr('repoDetail.thisWorkspaceIsNotAGit'),
             errorKind: 'unavailable',
         };
     }
@@ -121,7 +122,7 @@ export function classifyOverlaySearchError(
         !isGlobError && status === 400 && (regexMode || /regular expression/i.test(message));
     return {
         status: 'error',
-        error: message || 'Search failed',
+        error: message || tr('repoDetail.searchFailed'),
         errorKind: isGlobError ? 'glob' : isRegexError ? 'regex' : 'request',
     };
 }
@@ -203,7 +204,7 @@ export function toGroupResultState(
         return {
             ...EMPTY_CONTENT_SEARCH_RESULTS,
             status: 'unavailable',
-            error: 'No repository in this project can be searched.',
+            error: tr('repoDetail.noRepositoryInThisProjectCan'),
             errorKind: 'unavailable',
             failures,
             query,
@@ -213,7 +214,7 @@ export function toGroupResultState(
         return {
             ...EMPTY_CONTENT_SEARCH_RESULTS,
             status: 'error',
-            error: 'Could not search any repository in this project.',
+            error: tr('repoDetail.couldNotSearchAnyRepositoryIn'),
             errorKind: 'request',
             failures,
             query,

@@ -14,6 +14,7 @@
  *
  *   effort  = lowest level the model takes, when the caller fixes it (`lowestEffort`, project orchestrators)
  *           > explicit per-turn effort
+ *           > the chat's own (`chatEffort`, follow-ups that keep its provider and model)
  *           > provider-scoped persisted default (models.providers[p].reasoningEfforts)
  *           > global persisted default — Copilot legacy only (models.reasoningEfforts)
  *           > SDK default (model catalog default, then FALLBACK_REASONING_EFFORT_ORDER)
@@ -23,12 +24,20 @@
  *
  * The two paths differ only in their warning text and in how they react to a
  * model that does not support the requested effort. Both are injected, so this
- * module changes no observable behavior on either path.
+ * module changes no observable behavior on either path. The effort precedence
+ * and the tier run natively (coc-native `executor-policies`); this module keeps
+ * the model resolution, the config read and the injected reactions.
  */
 
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { resolveModelForProvider } from '../../agents';
-import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
+import {
+    persistedReasoningEffort,
+    reasoningSelectionError,
+    resolveTurnReasoning,
+    turnReasoningReadsPersistedEffort,
+    type resolveReasoningSelection,
+} from '@plusplusoneplusplus/coc-native';
 import { getCopilotContextTierForModel } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';
@@ -68,6 +77,8 @@ export interface ChatTurnModelInput {
 export interface ChatTurnPolicyInput extends ChatTurnModelInput {
     /** Explicit per-turn effort override; wins over any persisted preference. */
     requestedEffort: RequestedReasoningEffort;
+    /** The chat's own effort, for a message that names none. Never fails the turn. */
+    chatEffort?: string;
     /**
      * Run at the lowest effort the resolved model takes, ignoring any per-turn
      * or persisted pick (project orchestrators). A model with no known levels
@@ -160,12 +171,7 @@ export function resolvePersistedReasoningEffort(
     modelId: string | undefined,
 ): string | undefined {
     if (!modelId) return undefined;
-    const cfg = loadConfigFile();
-    const providerSettings = cfg?.models?.providers?.[provider];
-    const effortMap: Record<string, string> = providerSettings
-        ? (providerSettings.reasoningEfforts ?? {})
-        : (provider === 'copilot' ? (cfg?.models?.reasoningEfforts ?? {}) : {});
-    return effortMap[modelId];
+    return persistedReasoningEffort(provider, modelId, loadConfigFile()?.models);
 }
 
 // ============================================================================
@@ -174,60 +180,47 @@ export function resolvePersistedReasoningEffort(
 
 /**
  * Resolve the full per-turn model policy (model + reasoning effort + Copilot
- * context tier) shared by first turns and follow-ups.
+ * context tier) shared by first turns and follow-ups. The effort precedence
+ * and the context tier are decided natively (`resolveTurnReasoning`); the
+ * config is read only when that decision needs the saved preference.
  */
 export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise<ChatTurnPolicy> {
     const { model: modelId, fromDefault } = resolveChatTurnModelSource(input);
 
     const modelMetadata = await input.getModelMetadata(modelId);
 
-    let selection: ReturnType<typeof resolveReasoningSelection> | undefined;
-    if (input.lowestEffort) {
-        const supported = getSupportedReasoningEfforts(modelMetadata) ?? [];
-        const lowest = KNOWN_REASONING_EFFORTS.find(effort => supported.includes(effort));
-        selection = resolveReasoningSelection({ modelId, requestedEffort: lowest, model: modelMetadata });
-    }
+    const reasoningInput = { modelId, requestedEffort: input.requestedEffort, chatEffort: input.chatEffort, lowestEffort: input.lowestEffort };
+    const outcome = resolveTurnReasoning({
+        provider: input.provider,
+        model: modelMetadata,
+        ...reasoningInput,
+        ...(turnReasoningReadsPersistedEffort(reasoningInput) ? { models: loadConfigFile()?.models } : {}),
+    });
 
-    if (!selection) {
-        let requestedEffort: RequestedReasoningEffort = input.requestedEffort;
-        let persistedEffort = false;
-        if (!requestedEffort) {
-            const persisted = resolvePersistedReasoningEffort(input.provider, modelId);
-            if (persisted) {
-                requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
-                persistedEffort = true;
-            }
-        }
-        try {
-            selection = resolveReasoningSelection({ modelId, requestedEffort, model: modelMetadata });
-        } catch (err) {
-            if (persistedEffort) {
-                // A saved preference the model can't take (it changed, or the
-                // account lost the model's metadata) never fails the turn: run
-                // at the model's own default instead.
-                getLogger().warn(
-                    LogCategory.AI,
-                    `[ChatTurnPolicy] Ignoring saved ${input.provider} effort "${requestedEffort}" for ${modelId ?? 'the default model'}: ${err instanceof Error ? err.message : String(err)}`,
-                );
-                selection = resolveReasoningSelection({ modelId, requestedEffort: undefined, model: modelMetadata });
-            } else {
-                if (!input.onReasoningSelectionError) throw err;
-                selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
-            }
-        }
+    let selection: ReturnType<typeof resolveReasoningSelection>;
+    if ('error' in outcome) {
+        const err = reasoningSelectionError(outcome.error);
+        if (!outcome.recoverable || !input.onReasoningSelectionError) throw err;
+        selection = input.onReasoningSelectionError(err, {
+            modelId,
+            requestedEffort: outcome.requestedEffort as RequestedReasoningEffort,
+            modelMetadata,
+        });
+    } else {
+        // A saved preference the model can't take (it changed, or the account
+        // lost the model's metadata) never fails the turn: it runs at the
+        // model's own default instead.
+        if (outcome.warning) getLogger().warn(LogCategory.AI, outcome.warning);
+        selection = { modelId: outcome.modelId, reasoningEffort: outcome.reasoningEffort };
     }
-
-    // Copilot long-context tier: requested only when the selected Copilot
-    // model's catalog metadata advertises one. Never sent for other providers.
-    const contextTier = input.provider === 'copilot'
-        ? getCopilotContextTierForModel(modelMetadata)
-        : undefined;
 
     return {
         resolvedModel: modelId,
         modelId: selection.modelId,
         reasoningEffort: selection.reasoningEffort,
-        contextTier,
+        // Copilot long-context tier: requested only when the selected Copilot
+        // model's catalog metadata advertises one. Never sent for other providers.
+        contextTier: outcome.contextTier,
         modelMetadata,
         modelIsDefault: fromDefault && selection.modelId === modelId,
     };

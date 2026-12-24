@@ -1,11 +1,12 @@
 import { ChromiumProcess } from './chromium-process';
-import { findChromium } from './chromium-executable';
-import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
+import { findChromium, sharedSignIn } from '@plusplusoneplusplus/coc-native';
 import type { BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
 import { PagePolicy, ServerBrowserTab } from './server-browser-tab';
 
 export const MAX_TABS_PER_CHAT = 10;
 const IDLE_STOP_MS = 15 * 60_000;
+/** The longest that stopping waits for the cleanup, which can take over half a minute on a busy Windows machine. */
+const CLEANUP_WAIT_MS = 5000;
 
 interface Chat {
     key: string;
@@ -19,15 +20,6 @@ export interface ServerBrowserOptions {
     executable?: () => string;
     args?: readonly string[];
     idleStopMs?: number;
-}
-
-/** Without a `domain`, Chromium keeps a cookie to the exact host, as `__Host-` cookies require. */
-function cookieParam({ name, value, domain, path, secure, httpOnly, sameSite, expires }: BrowserStreamCookie) {
-    return {
-        name, value, path, secure, httpOnly, sameSite, expires,
-        url: `https://${domain.replace(/^\./, '')}${path}`,
-        ...(domain.startsWith('.') ? { domain } : {}),
-    };
 }
 
 /**
@@ -44,7 +36,8 @@ export class ServerBrowser {
     private idle?: ReturnType<typeof setTimeout>;
     /** Work in progress, during which the browser is never idle. */
     private uses = 0;
-    private stopping?: Promise<void>;
+    /** Settles once the browser being stopped is out of use; its cleanup goes on after that. */
+    private stopping?: Promise<{ cleaned: Promise<void> } | undefined>;
 
     constructor(private readonly options: ServerBrowserOptions = {}) {}
 
@@ -89,19 +82,16 @@ export class ServerBrowser {
 
     /** Opens `url` in the window `chatKey` with these cookies of its site, and lets that window's tabs visit the site. */
     async openSignedIn(chatKey: string, url: string, cookies: readonly BrowserStreamCookie[]): Promise<void> {
-        const site = URL.canParse(url) && url.startsWith('https:') ? browserApprovalSite(url) : null;
-        if (!site) throw new Error('Only an https site can share its sign-in');
-        const own = cookies.filter(({ domain }) => browserApprovalSite(`https://${domain.replace(/^\./, '')}/`) === site);
-        if (!own.length) throw new Error(`There is no sign-in for ${site} to share`);
+        const { site, cookies: own } = sharedSignIn(url, cookies);
         await this.use(() => this.signIn(chatKey, url, site, own));
     }
 
-    private async signIn(chatKey: string, url: string, site: string, own: readonly BrowserStreamCookie[]): Promise<void> {
+    private async signIn(chatKey: string, url: string, site: string, own: ReadonlyArray<Record<string, unknown>>): Promise<void> {
         await this.stopping;
         const process = await (this.process ?? this.start());
         const chat = await this.chat(process, chatKey);
         // One at a time, since one cookie that Chromium refuses fails its whole batch.
-        const stored = await Promise.allSettled(own.map(cookie => process.send('Storage.setCookies', { cookies: [cookieParam(cookie)], browserContextId: chat.context })));
+        const stored = await Promise.allSettled(own.map(cookie => process.send('Storage.setCookies', { cookies: [cookie], browserContextId: chat.context })));
         // Chromium's own errors could quote a cookie.
         if (!stored.some(({ status }) => status === 'fulfilled')) throw new Error(`The browser did not accept the sign-in for ${site}`);
         chat.policy.sites.add(site);
@@ -123,12 +113,18 @@ export class ServerBrowser {
         this.notify(chatKey);
     }
 
-    /** Ends Chromium. Whoever needs a browser meanwhile waits, then gets a new one. */
-    stop(): Promise<void> {
+    /** Ends Chromium, and gives it a moment to clean up. Whoever needs a browser meanwhile gets a new one. */
+    async stop(): Promise<void> {
         clearTimeout(this.idle);
-        return this.stopping ??= (async () => {
-            try { await (await this.process?.catch(() => undefined))?.stop(); } finally { this.stopping = undefined; }
-        })();
+        const stopped = await (this.stopping ??= (async () => {
+            const process = await this.process?.catch(() => undefined);
+            this.stopping = undefined;
+            return process && { cleaned: process.stop() };
+        })());
+        if (!stopped) return;
+        let timer: ReturnType<typeof setTimeout>;
+        await Promise.race([stopped.cleaned, new Promise(resolve => { timer = setTimeout(resolve, CLEANUP_WAIT_MS); })]);
+        clearTimeout(timer!);
     }
 
     /** Runs `work` with the idle countdown held until it ends, however long it takes. */

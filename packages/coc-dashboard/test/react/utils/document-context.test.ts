@@ -49,13 +49,6 @@ describe('extractDocumentContext', () => {
         expect(ctx.allHeadings).toEqual([]);
     });
 
-    it('returns empty context for undefined comment', () => {
-        const ctx = extractDocumentContext(SAMPLE_DOC, undefined);
-        expect(ctx.surroundingLines).toBe('');
-        expect(ctx.nearestHeading).toBeNull();
-        expect(ctx.allHeadings).toEqual([]);
-    });
-
     it('returns all headings in order', () => {
         const comment = makeComment({ startLine: 10, endLine: 10 });
         const ctx = extractDocumentContext(SAMPLE_DOC, comment);

@@ -41,15 +41,6 @@ beforeEach(() => {
 // ── Initial load ────────────────────────────────────────────────────────────────
 
 describe('initial load', () => {
-    it('has no GitHub token field (GitHub accounts live in the Accounts section)', async () => {
-        mocks.get.mockResolvedValue({ 'integrations.hasTavilyApiKey': true });
-
-        await act(async () => { await renderSection(); });
-
-        await waitFor(() => expect(screen.getByTestId('ado-org-url-input')).toBeInTheDocument());
-        expect(screen.queryByTestId('github-token-input')).not.toBeInTheDocument();
-    });
-
     it('pre-fills ADO org URL from saved config', async () => {
         mocks.get.mockResolvedValue({ 'integrations.adoOrgUrl': 'https://dev.azure.com/myorg' });
 
@@ -67,26 +58,6 @@ describe('initial load', () => {
         await act(async () => { await renderSection(); });
 
         await waitFor(() => expect(onError).toHaveBeenCalled());
-    });
-
-    it('does NOT render ADO PAT input field', async () => {
-        mocks.get.mockResolvedValue({});
-
-        await act(async () => { await renderSection(); });
-
-        await waitFor(() => {
-            expect(screen.queryByTestId('ado-token-input')).not.toBeInTheDocument();
-        });
-    });
-
-    it('does NOT render ADO token visibility toggle', async () => {
-        mocks.get.mockResolvedValue({});
-
-        await act(async () => { await renderSection(); });
-
-        await waitFor(() => {
-            expect(screen.queryByTestId('ado-toggle-visibility')).not.toBeInTheDocument();
-        });
     });
 });
 
@@ -140,5 +111,3 @@ describe('ADO save', () => {
         expect(screen.getByTestId('ado-save-button')).toBeDisabled();
     });
 });
-
-

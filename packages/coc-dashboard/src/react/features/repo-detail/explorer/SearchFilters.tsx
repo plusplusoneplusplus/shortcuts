@@ -11,6 +11,7 @@
 
 import { cn } from '../../../ui/cn';
 import type { ContentSearchFilters } from './types';
+import { tr } from '../../../../i18n';
 
 export interface SearchFiltersToggleProps {
     expanded: boolean;
@@ -32,8 +33,8 @@ export function SearchFiltersToggle({
         <button
             type="button"
             onClick={onToggleExpanded}
-            title={expanded ? 'Hide search details' : 'Toggle search details'}
-            aria-label="Toggle search details"
+            title={expanded ? tr('repoDetail.hideSearchDetails') : tr('repoDetail.toggleSearchDetails')}
+            aria-label={tr('repoDetail.toggleSearchDetails')}
             aria-expanded={expanded}
             className={cn(
                 'relative px-1.5 leading-none text-sm bg-transparent border-none cursor-pointer',
@@ -80,21 +81,21 @@ export function SearchFilters({
                 <div className="px-2 pb-2 flex flex-col gap-1.5" data-testid={`${testIdPrefix}-filters-fields`}>
                     <div>
                         <label className={LABEL_CLASS} htmlFor={`${testIdPrefix}-include`}>
-                            files to include
+                            {tr('repoDetail.filesToInclude2')}
                         </label>
                         <input
                             id={`${testIdPrefix}-include`}
                             type="text"
                             value={filters.include}
                             onChange={e => onChange({ ...filters, include: e.target.value })}
-                            placeholder="e.g. *.ts, src/**"
+                            placeholder={tr('repoDetail.eGTsSrc')}
                             className={FIELD_CLASS}
                             data-testid={`${testIdPrefix}-include`}
                         />
                     </div>
                     <div>
                         <label className={LABEL_CLASS} htmlFor={`${testIdPrefix}-exclude`}>
-                            files to exclude
+                            {tr('repoDetail.filesToExclude2')}
                         </label>
                         <div className="relative flex items-center">
                             <input
@@ -102,15 +103,15 @@ export function SearchFilters({
                                 type="text"
                                 value={filters.exclude}
                                 onChange={e => onChange({ ...filters, exclude: e.target.value })}
-                                placeholder="e.g. **/dist/**"
+                                placeholder={tr('repoDetail.eGDist')}
                                 className={cn(FIELD_CLASS, 'pr-7')}
                                 data-testid={`${testIdPrefix}-exclude`}
                             />
                             <button
                                 type="button"
                                 onClick={() => onChange({ ...filters, useIgnoreFiles: !filters.useIgnoreFiles })}
-                                title="Use Exclude Settings and Ignore Files"
-                                aria-label="Use Exclude Settings and Ignore Files"
+                                title={tr('repoDetail.useExcludeSettingsAndIgnoreFiles')}
+                                aria-label={tr('repoDetail.useExcludeSettingsAndIgnoreFiles')}
                                 aria-pressed={filters.useIgnoreFiles}
                                 className={cn(
                                     'absolute right-1 px-1 py-0.5 rounded text-[11px] leading-none border cursor-pointer transition-colors',

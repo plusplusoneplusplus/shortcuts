@@ -11,16 +11,17 @@
 
 import { APIError } from '../errors';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type AIProcess, type ProcessOwnerProjection } from '@plusplusoneplusplus/forge';
-import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
-import { TeamsMessagingManager } from './teams-messaging-manager';
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignIns } from '../mcp-oauth/pending-sign-ins';
+import { FrontTeamsConnection } from './front-teams-connection';
+import { TeamsMessagingManager, type TeamsConnection } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
-import { parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-native';
-import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
+import { parseMessagingCommand, type MessagingChatMode, cleanupTempDir } from '@plusplusoneplusplus/coc-native';
+import { ImageDownloadError, TeamsChannelBindingError, type TeamsAttempt, type TeamsChannelIdentity } from '@plusplusoneplusplus/coc-native';
 import type { MessagingCompactor, MessagingQuotaSource } from './messaging-commands';
 import type { MessagingRemoteDirectory } from './remote-browse';
 import { TeamsOAuthFlow } from './teams-oauth-flow';
 import { TEAMS_MESSAGING_AUTH, getTeamsOAuthCredential } from './teams-native-auth';
-import type { TeamsAttempt } from './teams-attempt-store';
 import { TeamsAnswerRelay, TeamsBindingReleaseError, teamsQuestionChatKey, type TeamsAnswerRelayDeps } from './teams-answer-relay';
 import type { AskUserQuestionRelayHub } from './ask-user-relay';
 import { DEFAULT_CONFIG } from '../../config';
@@ -31,11 +32,10 @@ import { createBotControlMetadata, validateBotControlMetadata } from './bot-cont
 import { admitBotControlledFollowUp } from './bot-control-admission';
 import type { MessagingJobNotices } from './job-notices';
 import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
-import { cleanupTempDir } from '../core/image-utils';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { normalizeChatMode } from '../tasks/task-types';
-import { TeamsChannelBindingError, TeamsChannelBindings, type TeamsChannelIdentity } from './teams-channel-binding';
+import { TeamsChannelBindings } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
 
 function attemptSummary(attempt: TeamsAttempt) {
@@ -61,6 +61,8 @@ export interface TeamsMessagingOptions {
     projectOrchestrator?: ProjectOrchestratorLookup;
     dataDir: string;
     getObservabilityEnabled?: () => boolean;
+    /** `coc-server` answers the channel's messages (messaging/front-messaging.ts), so nothing here reads them. */
+    answeredByFront?: boolean;
     /** ProcessStore for querying workspaces and processes. */
     store?: ProcessStore;
     /** Enqueue a new chat task. Returns the task ID. */
@@ -82,9 +84,9 @@ export interface TeamsMessagingOptions {
     /** Local + remote repo directory for read-only `list remotes` / `list topics <ref>`. */
     remotes?: MessagingRemoteDirectory;
     /** Existing manager, shared with the server lifecycle. */
-    manager?: TeamsMessagingManager;
+    manager?: TeamsConnection;
     oauthAvailable?: boolean;
-    oauthManager?: McpOauthManager;
+    oauthManager?: PendingSignIns;
     /** Relays ask_user questions into relay-bound threads; replies there answer them. */
     questionRelay?: Pick<AskUserQuestionRelayHub, 'register' | 'tryAnswer'>;
     /** Completion notices for handed-off jobs; posted as job-bound thread roots. */
@@ -94,12 +96,14 @@ export interface TeamsMessagingOptions {
 
 /** The Teams connection as MessagingService reads and edits it; failures are {@link APIError}s. */
 export interface TeamsMessagingOps {
-    getStatus(): Record<string, unknown>;
+    getStatus(): Promise<Record<string, unknown>>;
+    /** What of the status this server knows, wherever the connection is. */
+    getFeatures(): Record<string, boolean>;
     getChannelBinding(): Promise<{ binding: { workspaceId: string; processId: string; title: string } | null; unavailable: boolean }>;
     setChannelBinding(body: { workspaceId?: unknown; processId?: unknown; expectedBinding?: unknown }): Promise<{ workspaceId: string; processId: string }>;
     listBindableChats(query: { workspaceId: string; offset: number }): Promise<{ chats: Array<{ id: string; title: string }>; nextOffset: number | null }>;
-    listAttempts(query?: { offset?: number; limit?: number }): { attempts: unknown[]; total: number; nextOffset: number | null };
-    getAttempt(id: string): { attempt: unknown };
+    listAttempts(query?: { offset?: number; limit?: number }): Promise<{ attempts: unknown[]; total: number; nextOffset: number | null }>;
+    getAttempt(id: string): Promise<{ attempt: unknown }>;
     /** Present only when the Teams OAuth flow is configured. */
     startSignIn?(): Promise<unknown>;
     updateConfig(body: Record<string, unknown>): Promise<unknown>;
@@ -107,12 +111,12 @@ export interface TeamsMessagingOps {
 }
 
 export interface TeamsMessaging {
-    manager: TeamsMessagingManager;
+    manager: TeamsConnection;
     ops: TeamsMessagingOps;
 }
 
 export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessaging {
-    const manager = opts.manager ?? new TeamsMessagingManager(opts.dataDir, {
+    const manager = opts.manager ?? new (storeOwner('teams_connection') === 'server' ? FrontTeamsConnection : TeamsMessagingManager)(opts.dataDir, {
         getObservabilityEnabled: opts.getObservabilityEnabled,
         getDatabase: opts.store && (() => opts.store!.getDatabase()),
     });
@@ -138,12 +142,12 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
     const getAnswerRelayEnabled = opts.getAnswerRelayEnabled ?? (() => DEFAULT_CONFIG.features.teamsAiAnswerRelay);
     const oauthFlow = opts.oauthManager
         ? new TeamsOAuthFlow(opts.oauthManager, serverUrl => serverUrl === TEAMS_MESSAGING_AUTH
-            ? manager.getMessagingCredential() : getTeamsOAuthCredential(opts.dataDir, serverUrl))
+            ? manager.getMessagingSignIn() : getTeamsOAuthCredential(opts.dataDir, serverUrl))
         : null;
     if (oauthFlow) manager.setOAuthFlow(oauthFlow);
 
     // Wire the command router if store + queue deps are provided
-    if (opts.store && opts.enqueueChat && opts.executeFollowUp) {
+    if (!opts.answeredByFront && opts.store && opts.enqueueChat && opts.executeFollowUp) {
         const initialControl = () => opts.getBotManagedConversationsEnabled?.() === true
             ? createBotControlMetadata('teams') : undefined;
         const enqueueOrdinaryChat = async (workspaceId: string, message: string, mode?: MessagingChatMode): Promise<string> => {
@@ -462,8 +466,8 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
     const historyEnabled = () => {
         if (opts.getObservabilityEnabled?.() !== true) throw new APIError(404, 'Teams connection history is unavailable');
     };
-    const readHistory = () => {
-        const history = manager.getAttemptHistory();
+    const readHistory = async () => {
+        const history = await manager.getAttemptHistory();
         if (!history) throw new APIError(503, 'Teams connection history is unavailable');
         return history;
     };
@@ -476,13 +480,17 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
         throw new APIError(err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
     };
 
+    const getFeatures = () => ({
+        oauthAvailable: opts.oauthAvailable ?? false,
+        teamsOAuthAvailable: !!oauthFlow,
+        teamsBridgeObservabilityEnabled: opts.getObservabilityEnabled?.() === true,
+    });
+
     const ops: TeamsMessagingOps = {
-        getStatus() {
-            return {
-                ...manager.getStatus(), oauthAvailable: opts.oauthAvailable ?? false,
-                teamsOAuthAvailable: !!oauthFlow,
-                teamsBridgeObservabilityEnabled: opts.getObservabilityEnabled?.() === true,
-            };
+        getFeatures,
+
+        async getStatus() {
+            return { ...await manager.readStatus(), ...getFeatures() };
         },
 
         async getChannelBinding() {
@@ -585,13 +593,13 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
             }
         },
 
-        listAttempts({ offset = 0, limit = 20 } = {}) {
+        async listAttempts({ offset = 0, limit = 20 } = {}) {
             historyEnabled();
             if (!isPageNumber(offset, Number.MAX_SAFE_INTEGER) || !isPageNumber(limit, 100) || limit === 0) {
                 throw new APIError(400, 'Invalid Teams history pagination');
             }
             try {
-                const attempts = readHistory();
+                const attempts = await readHistory();
                 const page = attempts.slice(offset, offset + limit);
                 return {
                     attempts: page.map(attemptSummary),
@@ -603,13 +611,13 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
             }
         },
 
-        getAttempt(id) {
+        async getAttempt(id) {
             historyEnabled();
             if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
                 throw new APIError(400, 'Invalid Teams attempt ID');
             }
             try {
-                const attempt = readHistory().find(item => item.id === id);
+                const attempt = (await readHistory()).find(item => item.id === id);
                 if (!attempt) throw new APIError(404, 'Teams attempt not found');
                 return {
                     attempt: {

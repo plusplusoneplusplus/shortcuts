@@ -15,6 +15,7 @@ import {
 import { cn } from '../ui/cn';
 import type { RepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 export interface RepoGroupGitMemberPickerProps {
     members: readonly Repo[];
@@ -46,7 +47,7 @@ function optionId(listboxId: string, memberId: string): string {
 }
 
 export function repoGroupMemberStaleReason(member: Repo): string {
-    return member.missingReason === 'workspace-removed' ? 'Workspace removed' : 'Folder not found';
+    return member.missingReason === 'workspace-removed' ? tr('repos.workspaceRemoved') : tr('repos.folderNotFound');
 }
 
 export function repoGroupMemberLabel(member: Repo): string {
@@ -89,8 +90,8 @@ export function RepoGroupMemberGitStatus({ memberId, gitInfo, inheritColor = fal
             {info.dirty && (
                 <span
                     className={inheritColor ? 'h-1.5 w-1.5 rounded-full bg-current' : 'h-1.5 w-1.5 rounded-full bg-[#b86400] dark:bg-[#d19a66]'}
-                    title="Uncommitted changes"
-                    aria-label="Uncommitted changes"
+                    title={tr('repos.uncommittedChanges')}
+                    aria-label={tr('repos.uncommittedChanges')}
                 />
             )}
             {(info.ahead ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#16825d] dark:text-[#4ec9b0]'}>↑{info.ahead}</span>}
@@ -243,7 +244,7 @@ export function RepoGroupGitMemberPicker({
         setCursor(current => (current + step + filteredSelectable.length) % filteredSelectable.length);
     };
 
-    const selectedLabel = selected ? repoGroupMemberLabel(selected) : 'No usable repositories';
+    const selectedLabel = selected ? repoGroupMemberLabel(selected) : tr('repos.noUsableRepositories');
     const activeOptionId = open && filteredSelectable[cursor]
         ? optionId(listboxId, filteredSelectable[cursor].id)
         : undefined;
@@ -265,8 +266,8 @@ export function RepoGroupGitMemberPicker({
                 aria-expanded={open}
                 aria-controls={open ? listboxId : undefined}
                 aria-activedescendant={members.length < 5 ? activeOptionId : undefined}
-                aria-label={triggerLabel !== undefined ? `All repositories (current: ${selectedLabel})` : `Member repository: ${selectedLabel}`}
-                title={triggerLabel !== undefined ? 'All repositories' : selected?.rootPath || selectedLabel}
+                aria-label={triggerLabel !== undefined ? tr('repos.allRepositoriesCurrentSelectedLabel', { selectedLabel }) : tr('repos.memberRepositorySelectedLabel', { selectedLabel })}
+                title={triggerLabel !== undefined ? tr('repos.allRepositories') : selected?.rootPath || selectedLabel}
                 onClick={() => open ? close() : openPicker()}
                 data-testid="repo-group-git-member-trigger"
                 className={cn(
@@ -293,7 +294,7 @@ export function RepoGroupGitMemberPicker({
                     ref={pickerRef}
                     id={listboxId}
                     role="listbox"
-                    aria-label="Member repository"
+                    aria-label={tr('repos.memberRepository')}
                     data-testid="repo-group-git-member-list"
                     className={cn(
                         'fixed z-[10000] flex flex-col overflow-hidden rounded-lg border text-xs shadow-xl',
@@ -308,8 +309,8 @@ export function RepoGroupGitMemberPicker({
                     }}
                 >
                     <div className="flex items-center justify-between px-2.5 pb-1 pt-2">
-                        <span className="font-semibold">Switch repository</span>
-                        <span className="text-[10px] text-[#848484] dark:text-[#999]">{selectable.length} available</span>
+                        <span className="font-semibold">{tr('repos.switchRepository')}</span>
+                        <span className="text-[10px] text-[#848484] dark:text-[#999]">{tr('repos.countAvailable', { count: selectable.length })}</span>
                     </div>
                     {members.length >= 5 && (
                         <label className="mx-2 mb-1.5 flex h-7 items-center gap-1.5 rounded border border-[#d0d0d0] bg-[#f7f7f7] px-2 focus-within:border-[#5b4bdb] focus-within:ring-1 focus-within:ring-[#5b4bdb]/30 dark:border-[#454545] dark:bg-[#1f1f1f]">
@@ -320,8 +321,8 @@ export function RepoGroupGitMemberPicker({
                                 ref={searchRef}
                                 value={query}
                                 onChange={event => setQuery(event.target.value)}
-                                placeholder="Search repositories…"
-                                aria-label="Search repositories"
+                                placeholder={tr('repos.searchRepositories')}
+                                aria-label={tr('repos.searchRepositories2')}
                                 role="combobox"
                                 aria-expanded="true"
                                 aria-controls={listboxId}
@@ -332,7 +333,7 @@ export function RepoGroupGitMemberPicker({
                             {query && (
                                 <button
                                     type="button"
-                                    aria-label="Clear repository search"
+                                    aria-label={tr('repos.clearRepositorySearch')}
                                     onClick={() => setQuery('')}
                                     className="text-sm leading-none text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white"
                                 >×</button>
@@ -342,7 +343,7 @@ export function RepoGroupGitMemberPicker({
                     <div className="min-h-0 flex-1 overflow-y-auto p-1">
                         {filtered.length === 0 ? (
                             <div className="px-3 py-6 text-center text-[11px] text-[#848484] dark:text-[#999]" data-testid="repo-group-git-member-empty-search">
-                                No repositories match “{query}”.
+                                {tr('repos.noRepositoriesMatchQuery', { query })}
                             </div>
                         ) : filtered.map(member => {
                             const memberId = member.id;
@@ -378,7 +379,7 @@ export function RepoGroupGitMemberPicker({
                                             <span className="truncate font-medium">{repoGroupMemberLabel(member)}</span>
                                             {member.missing && (
                                                 <span className="shrink-0 rounded-full bg-[#b86400]/10 px-1.5 py-0.5 text-[9px] text-[#9a5200] dark:text-[#d19a66]">
-                                                    Unavailable
+                                                    {tr('repos.unavailable2')}
                                                 </span>
                                             )}
                                         </span>
@@ -393,7 +394,7 @@ export function RepoGroupGitMemberPicker({
                                                             <span className="truncate">{info.branch}</span>
                                                         </span>
                                                     )}
-                                                    {info?.isGitRepo === false && <span className="shrink-0">Not a Git repo</span>}
+                                                    {info?.isGitRepo === false && <span className="shrink-0">{tr('repos.notAGitRepo')}</span>}
                                                     {member.rootPath && <span className="truncate">{member.rootPath}</span>}
                                                 </>
                                             )}
@@ -405,7 +406,7 @@ export function RepoGroupGitMemberPicker({
                         })}
                     </div>
                     <div className="flex items-center gap-3 border-t border-[#e0e0e0] bg-[#f7f7f7] px-2.5 py-1 text-[9px] text-[#848484] dark:border-[#3c3c3c] dark:bg-[#2a2a2b] dark:text-[#999]">
-                        <span>↑↓ navigate</span><span>↵ select</span><span>Esc close</span>
+                        <span>{tr('repos.navigate')}</span><span>{tr('repos.select')}</span><span>{tr('repos.escClose')}</span>
                     </div>
                 </div>,
                 document.body,

@@ -209,6 +209,34 @@ describe('dashboard asset routes', () => {
         expect(html).toContain(dashboardAssetUrl('css'));
         expect(res.body.length).toBeLessThan(20_000);
     });
+
+    it('lets only CoC show the dashboard in a frame, also when the page is served from cache', async () => {
+        const handler = createRequestHandler({
+            routes: [],
+            spaHtml: '<html></html>',
+            spaETag: '"page"',
+            store: { getProcessCount: async () => 0 } as never,
+        });
+        const cached = http.createServer(handler);
+        await new Promise<void>(resolve => cached.listen(0, '127.0.0.1', () => resolve()));
+        try {
+            const url = `http://127.0.0.1:${(cached.address() as { port: number }).port}`;
+            for (const [headers, status] of [[{}, 200], [{ 'if-none-match': '"page"' }, 304]] as const) {
+                const res = await get(url + '/', headers);
+                expect(res.status).toBe(status);
+                expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'");
+                expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+            }
+        } finally {
+            await new Promise<void>(resolve => cached.close(() => resolve()));
+        }
+    });
+
+    it('leaves other files frameable, since previews may frame them from another port', async () => {
+        const res = await get(baseUrl + '/logo.png');
+        expect(res.headers['x-frame-options']).toBeUndefined();
+        expect(res.headers['content-security-policy']).toBeUndefined();
+    });
 });
 
 describe('sendAsset', () => {

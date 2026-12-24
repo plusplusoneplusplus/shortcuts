@@ -8,6 +8,7 @@ import Ajv from 'ajv';
 import { CopilotClient, RuntimeConnection, approveAll } from '@github/copilot-sdk';
 import { createProcessEventBus, type ConversationTurn, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
+import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../../src/server/canvas-extensions/extension-host';
 import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
 
 /*
@@ -280,18 +281,49 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
     });
 });
 
+/** A client extension that keeps every session event and calls session.* methods for the test. */
+const SCHEMA_PROBE = `
+import { joinSession, createCanvas } from '@github/copilot-sdk/extension';
+const events = [];
+const session = await joinSession({ canvases: [createCanvas({
+    id: 'schema', displayName: 'Schema', description: 'Returns what the host sent.', open: () => ({ title: 'Schema' }),
+    actions: [
+        { name: 'events', handler: () => events },
+        { name: 'rpc', handler: ctx => session.connection.sendRequest(ctx.input.method, { sessionId: session.sessionId }) },
+    ],
+})] });
+session.on(event => events.push(event));
+`;
+
+async function startSchemaProbe(overrides: Partial<CanvasExtensionHostOptions>) {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-schema-probe-')));
+    const extensionPath = path.join(root, 'extension.mjs');
+    fs.writeFileSync(extensionPath, SCHEMA_PROBE);
+    const host = await CanvasExtensionHost.start({
+        config: { canvasExtensions: { enabled: true } }, workspaceId: 'ws', processId: 'conversation',
+        extension: { extensionKey: 'ws:schema', name: 'schema', ownerWorkspaceId: 'ws', extensionPath, cwd: root, contentHash: 'schema' },
+        dataDir: path.join(root, 'data'), log: () => {}, timeoutMs: 20_000,
+        send: async () => ({ messageId: '', turnIndex: -1, content: '' }), ephemeralQuery: async () => ({ answer: '' }),
+        ...overrides,
+    });
+    return {
+        call: (actionName: string, input?: unknown) => host.invoke({ canvasId: 'schema', instanceId: 'i1', actionName, input }),
+        stop: async () => { await host.dispose(); fs.rmSync(root, { recursive: true, force: true }); },
+    };
+}
+
 describe('CoC session events match the Copilot SDK schema', () => {
     it('validates every event CoC emits for a tool turn, a failed turn and a cancelled turn', async () => {
         const schema = readSdkSchema('session-events.schema.json');
         const validate = new Ajv({ allErrors: true, unknownFormats: 'ignore' }).compile(schema);
-        const { SessionEventBridge } = await import('../../../src/server/canvas-extensions/session-events');
         const bus = createProcessEventBus();
-        const events: Array<{ type: string }> = [];
+        let events: Array<{ type: string }> = [];
         const turns: ConversationTurn[] = [];
-        const bridge = new SessionEventBridge({
+        const probe = await startSchemaProbe({ events: {
             subscribe: listener => bus.onProcessOutput('p', listener),
             read: async () => ({ status: 'completed', model: 'm', turns }),
-        }, event => events.push(event));
+        } });
+        let ended = 0;
         for (const status of ['completed', 'failed', 'cancelled'] as const) {
             bus.emitProcessEvent('p', { type: 'message-queued', turnIndex: 0, deliveryMode: 'enqueue', delivered: 'queued', queuePosition: 0 });
             bus.emitProcessEvent('p', { type: 'chunk', content: 'a' });
@@ -300,10 +332,13 @@ describe('CoC session events match the Copilot SDK schema', () => {
             bus.emitProcessEvent('p', { type: 'chunk', content: 'b' });
             bus.emitProcessEvent('p', { type: 'token-usage', tokenUsage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 2, turnCount: 1 } });
             bus.emitProcessComplete('p', status, '1ms');
-            await vi.waitFor(() => expect(events.at(-1)?.type).toBe('session.idle'));
-            await new Promise(resolve => setTimeout(resolve, 0));
+            ended += 1;
+            await vi.waitFor(async () => {
+                events = await probe.call('events') as typeof events;
+                expect(events.filter(event => event.type === 'session.idle')).toHaveLength(ended);
+            }, { timeout: 10_000 });
         }
-        bridge.dispose();
+        await probe.stop();
         for (const event of events) expect(validate(event), `${event.type}: ${JSON.stringify(validate.errors?.slice(0, 2))}`).toBe(true);
         expect(new Set(events.map(event => event.type))).toEqual(new Set([
             'user.message', 'assistant.turn_start', 'assistant.message_delta', 'assistant.message', 'tool.execution_start',
@@ -338,9 +373,16 @@ function sdkRoot(): string {
     return sdk;
 }
 
+/** The read-only session methods CoC answers from the conversation. */
+const SESSION_RPC_METHODS = [
+    'session.model.getCurrent', 'session.model.list', 'session.metadata.snapshot', 'session.metadata.isProcessing',
+    'session.usage.getMetrics', 'session.canvas.list', 'session.canvas.listOpen', 'session.extensions.list',
+    'session.mcp.listConfigured', 'session.skills.list', 'session.agent.list', 'session.agent.getCurrent',
+    'session.mode.get', 'session.name.get', 'session.plan.read', 'session.workspaces.getWorkspace',
+];
+
 describe('CoC session.rpc results match the Copilot SDK API schema', () => {
     it('validates every method CoC answers, with populated and empty conversations', async () => {
-        const { SESSION_RPC_METHODS } = await import('../../../src/server/canvas-extensions/session-rpc');
         const api = readSdkSchema('api.schema.json') as { definitions: object; session: object };
         const results = new Map<string, object>();
         const collect = (node: unknown) => {
@@ -357,10 +399,9 @@ describe('CoC session.rpc results match the Copilot SDK API schema', () => {
                 tokenUsage: { inputTokens: 4, outputTokens: 2, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 6, turnCount: 1 } },
         ] as ConversationTurn[];
         const contexts = [{
-            sessionId: 'conversation', workingDirectory: path.resolve('repo'), workspacePath: () => path.resolve('state'),
-            read: async () => ({ status: 'running' as const, model: 'model-a', mode: 'autopilot', title: 'Fix it', userNamed: true,
+            events: { subscribe: () => () => {}, read: async () => ({ status: 'running' as const, model: 'model-a', mode: 'autopilot', title: 'Fix it', userNamed: true,
                 startTime: new Date(0), modifiedTime: new Date(1000), turns,
-                usage: { inputTokens: 4, outputTokens: 2, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 6, turnCount: 1 } }),
+                usage: { inputTokens: 4, outputTokens: 2, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 6, turnCount: 1 } }) },
             listCanvases: async () => ({
                 canvases: [{ extensionId: 'ws:probe', extensionName: 'probe', canvasId: 'probe', displayName: 'Probe',
                     description: 'Probe canvas.', actions: [{ name: 'go', description: 'Go.', inputSchema: { type: 'object' } }] }],
@@ -373,16 +414,17 @@ describe('CoC session.rpc results match the Copilot SDK API schema', () => {
                 { name: 'bad', status: 'failed' as const, source: 'user' as const, error: 'Tool discovery failed' },
             ] }),
         }, {
-            sessionId: 'conversation', workingDirectory: path.resolve('repo'), workspacePath: () => undefined,
-            read: async () => undefined,
+            events: { subscribe: () => () => {}, read: async () => undefined },
         }];
         for (const context of contexts) {
-            for (const [method, handler] of Object.entries(SESSION_RPC_METHODS)) {
+            const probe = await startSchemaProbe(context);
+            for (const method of SESSION_RPC_METHODS) {
                 expect(results.has(method), method).toBe(true);
                 const validate = ajv.compile({ definitions: api.definitions, ...results.get(method) });
-                const result = await handler(context);
+                const result = await probe.call('rpc', { method });
                 expect(validate(result), `${method}: ${JSON.stringify(validate.errors?.slice(0, 3))}`).toBe(true);
             }
+            await probe.stop();
         }
     });
 });

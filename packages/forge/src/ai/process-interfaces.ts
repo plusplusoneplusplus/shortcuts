@@ -19,8 +19,6 @@ import type {
 // Re-export legacy types so consumers of process-interfaces.ts get them too.
 export type { CodeReviewProcessMetadata, DiscoveryProcessMetadata, CodeReviewGroupMetadata };
 
-export type AIToolType = 'copilot-cli' | 'clipboard';
-
 export type AIProcessStatus = 'queued' | 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
 
 /**
@@ -125,37 +123,6 @@ export interface GenericProcessMetadata {
 export interface GenericGroupMetadata extends GenericProcessMetadata {
     /** Child process IDs in this group */
     childProcessIds: string[];
-}
-
-export interface TypedProcessOptions {
-    /** The process type identifier */
-    type: AIProcessType;
-    /** ID prefix for generated process IDs (e.g., 'review' -> 'review-1-timestamp') */
-    idPrefix?: string;
-    /** Feature-specific metadata */
-    metadata?: GenericProcessMetadata;
-    /** Parent process ID for grouped processes */
-    parentProcessId?: string;
-    /** Initial status for the process (default: 'running'). Use 'queued' for queue systems. */
-    initialStatus?: 'queued' | 'running';
-}
-
-export interface ProcessGroupOptions {
-    /** The group type identifier */
-    type: AIProcessType;
-    /** ID prefix for generated group IDs */
-    idPrefix?: string;
-    /** Feature-specific metadata (will have childProcessIds added) */
-    metadata?: Omit<GenericGroupMetadata, 'childProcessIds'>;
-}
-
-export interface CompleteGroupOptions {
-    /** Summary result text */
-    result: string;
-    /** Structured result as JSON string */
-    structuredResult: string;
-    /** Feature-specific execution statistics */
-    executionStats?: Record<string, unknown>;
 }
 
 /**
@@ -621,6 +588,8 @@ export interface PendingMessage {
     relayFrom?: ChatRelaySource;
     /** Message content */
     content: string;
+    /** What the agent gets instead of `content` when no turn ran before this message: `content` with the text of its files. Only coc-server sets it. */
+    prompt?: string;
     /** Content with skill directives prepended (for the conversation bubble when drained) */
     displayContent?: string;
     /** Validated image data URIs */
@@ -996,20 +965,7 @@ export interface SerializedAIProcess {
     lastEventAt?: string;
 }
 
-/**
- * Extended AIProcess with session resume fields (internal use)
- * These fields are tracked in-memory and persisted for session resume functionality.
- */
-export interface TrackedProcessFields {
-    /** SDK session ID for resuming sessions */
-    sdkSessionId?: string;
-    /** Backend type used for this process */
-    backend?: AIBackendType;
-    /** Working directory used for the original session */
-    workingDirectory?: string;
-}
-
-export type ProcessEventType = 'process-added' | 'process-updated' | 'process-removed' | 'processes-cleared';
+export type ProcessEventType = 'process-added' | 'process-updated' | 'process-removed' | 'processes-removed' | 'processes-cleared';
 
 export interface ProcessEvent {
     type: ProcessEventType;
@@ -1019,13 +975,9 @@ export interface ProcessEvent {
      * store when a listener needs them.
      */
     process?: AIProcess;
+    /** IDs deleted in one bulk write. */
+    processIds?: string[];
+    /** The turn this change added, when it added one (a run's last turn and its end are one change). */
+    turn?: ConversationTurn;
 }
 
-export interface ProcessCounts {
-    queued: number;
-    running: number;
-    cancelling: number;
-    completed: number;
-    failed: number;
-    cancelled: number;
-}

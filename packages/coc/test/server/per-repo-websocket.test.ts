@@ -1,9 +1,9 @@
 /**
- * Verifies that published queue-updated events are scoped per repo (carrying
- * repoId), and that a secondary global event (no repoId) is also emitted.
+ * Verifies that published queue-updated events name the repo whose queue
+ * changed, and only that one.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -74,21 +74,6 @@ function connectWS(_port: number): Promise<{ ws: { close(): void }; messages: an
     return Promise.resolve({ ws: { close: stop }, messages });
 }
 
-/** Wait for `messages` array to reach `count` entries, or timeout. */
-function waitForMessages(messages: any[], count: number, timeoutMs = 5000): Promise<void> {
-    return new Promise((resolve, reject) => {
-        if (messages.length >= count) { resolve(); return; }
-        const timer = setTimeout(() => reject(new Error(`Timeout: only ${messages.length}/${count} messages`)), timeoutMs);
-        const interval = setInterval(() => {
-            if (messages.length >= count) {
-                clearInterval(interval);
-                clearTimeout(timer);
-                resolve();
-            }
-        }, 50);
-    });
-}
-
 // ============================================================================
 // Test Suite
 // ============================================================================
@@ -123,7 +108,6 @@ describe('Per-Repo WebSocket Events', () => {
         // Register workspace so bridge maps repoId correctly
         await postJSON(`${baseUrl}/api/workspaces`, { id: expectedRepoId, name: expectedRepoId, rootPath: repoA });
 
-        // Connect WS first (before pause, to capture all events)
         const parsed = new URL(baseUrl);
         const { ws, messages } = await connectWS(Number(parsed.port));
 
@@ -135,23 +119,8 @@ describe('Per-Repo WebSocket Events', () => {
         const res = await postJSON(`${baseUrl}/api/queue`, makeTask(repoA, 'WS Test A'));
         expect(res.status).toBe(201);
 
-        // Wait for queue-updated messages (pause events + enqueue events)
-        // pause events + enqueue events
-        await waitForMessages(messages, 4, 5000);
-
-        const queueMessages = messages.filter((m: any) => m.type === 'queue-updated');
-
-        // Per-repo message with non-empty queued: has repoId matching repoA
-        const perRepoMsg = queueMessages.find(
-            (m: any) => m.queue?.repoId === expectedRepoId && m.queue?.queued?.length > 0
-        );
-        expect(perRepoMsg).toBeDefined();
-        expect(perRepoMsg.queue.queued.length).toBeGreaterThanOrEqual(1);
-
-        // Global message: no repoId
-        const globalMsg = queueMessages.find((m: any) => !m.queue?.repoId);
-        expect(globalMsg).toBeDefined();
-        expect(globalMsg.queue.stats).toBeDefined();
+        const signal = { type: 'queue-updated', repoId: expectedRepoId };
+        await vi.waitFor(() => expect(messages).toContainEqual(signal), 5000);
 
         ws.close();
 
@@ -176,98 +145,10 @@ describe('Per-Repo WebSocket Events', () => {
         // Enqueue task for repoA only
         await postJSON(`${baseUrl}/api/queue`, makeTask(repoA, 'WS Test A2'));
 
-        // Wait for queue-updated messages
-        await waitForMessages(messages, 2, 5000);
-
-        const queueMessages = messages.filter((m: any) => m.type === 'queue-updated');
-
-        // No message should have repoB's repoId
-        const repoBMsg = queueMessages.find((m: any) => m.queue?.repoId === repoBId);
-        expect(repoBMsg).toBeUndefined();
+        await vi.waitFor(() => expect(messages).toContainEqual({ type: 'queue-updated', repoId: 'ws-repo-a2' }), 5000);
+        expect(messages).not.toContainEqual({ type: 'queue-updated', repoId: repoBId });
 
         ws.close();
         await postJSON(`${baseUrl}/api/queue/resume`, {});
-    });
-
-    it('should emit global queue-updated (no repoId) with aggregate stats', async () => {
-        const repoA = path.resolve('/tmp/test-repo-ws-a3');
-        const repoB = path.resolve('/tmp/test-repo-ws-b3');
-
-        await postJSON(`${baseUrl}/api/queue/pause`, {});
-
-        const parsed = new URL(baseUrl);
-        const { ws, messages } = await connectWS(Number(parsed.port));
-
-        // Enqueue tasks for two different repos
-        await postJSON(`${baseUrl}/api/queue`, makeTask(repoA, 'Agg Test A'));
-        await waitForMessages(messages, 2, 5000);
-
-        await postJSON(`${baseUrl}/api/queue`, makeTask(repoB, 'Agg Test B'));
-        // 2 from first enqueue + 2 from second enqueue = 4
-        await waitForMessages(messages, 4, 5000);
-
-        // Get the last global message (no repoId) — it should have aggregate stats
-        const globalMessages = messages.filter((m: any) => m.type === 'queue-updated' && !m.queue?.repoId);
-        const lastGlobal = globalMessages[globalMessages.length - 1];
-        expect(lastGlobal).toBeDefined();
-        expect(lastGlobal.queue.stats.queued).toBeGreaterThanOrEqual(2);
-
-        ws.close();
-        await postJSON(`${baseUrl}/api/queue/resume`, {});
-    });
-
-    it('per-repo and global queue-updated both broadcast on each queue change', async () => {
-        const repo = path.resolve('/tmp/test-repo-ws-dual');
-
-        await postJSON(`${baseUrl}/api/queue/pause`, {});
-
-        const parsed = new URL(baseUrl);
-        const { ws, messages } = await connectWS(Number(parsed.port));
-
-        await postJSON(`${baseUrl}/api/queue`, makeTask(repo, 'Dual Test'));
-        await waitForMessages(messages, 2, 5000);
-
-        const queueMessages = messages.filter((m: any) => m.type === 'queue-updated');
-
-        // Should have at least one per-repo (with repoId) and one global (without repoId)
-        const withRepoId = queueMessages.filter((m: any) => m.queue?.repoId);
-        const withoutRepoId = queueMessages.filter((m: any) => !m.queue?.repoId);
-
-        expect(withRepoId.length).toBeGreaterThanOrEqual(1);
-        expect(withoutRepoId.length).toBeGreaterThanOrEqual(1);
-
-        ws.close();
-        await postJSON(`${baseUrl}/api/queue/resume`, {});
-    });
-
-    it('global queue-updated WS message reflects isPaused when queue is paused', async () => {
-        const repo = path.resolve('/tmp/test-repo-ws-pause-check');
-
-        const parsed = new URL(baseUrl);
-        const { ws, messages } = await connectWS(Number(parsed.port));
-
-        // Pause globally, then enqueue a task (triggers WS broadcast)
-        await postJSON(`${baseUrl}/api/queue/pause`, {});
-        await postJSON(`${baseUrl}/api/queue`, makeTask(repo, 'Pause Check'));
-
-        // Wait for enqueue WS events (per-repo + global)
-        await waitForMessages(messages, 4, 5000);
-
-        // The last global (no repoId) queue-updated should reflect isPaused=true
-        const globalPaused = messages.filter((m: any) => m.type === 'queue-updated' && !m.queue?.repoId);
-        const lastPaused = globalPaused[globalPaused.length - 1];
-        expect(lastPaused).toBeDefined();
-        expect(lastPaused.queue.stats.isPaused).toBe(true);
-
-        // Resume globally — next WS broadcast should have isPaused=false
-        await postJSON(`${baseUrl}/api/queue/resume`, {});
-        await new Promise(r => setTimeout(r, 500));
-
-        const globalResumed = messages.filter((m: any) => m.type === 'queue-updated' && !m.queue?.repoId);
-        const lastResumed = globalResumed[globalResumed.length - 1];
-        expect(lastResumed).toBeDefined();
-        expect(lastResumed.queue.stats.isPaused).toBe(false);
-
-        ws.close();
     });
 });

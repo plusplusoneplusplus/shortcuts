@@ -2,7 +2,7 @@
 
 import { listProviderModels, providerTargetFor } from '../../api/providerModels';
 import { useState, useEffect, useRef } from 'react';
-import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
+import { type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
@@ -13,6 +13,7 @@ import type { ConcreteChatProvider } from '../../utils/providerSelection';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
 import { describeClockNote, describeScheduleClock } from './scheduleClock';
 import { useServerTimeZone } from './useServerTimeZone';
+import { useCronCheck } from './useCronCheck';
 import { ScheduleInstructionsRefinePanel } from './ScheduleInstructionsRefinePanel';
 import {
     PROMPT_SCHEDULE_PRESETS,
@@ -22,9 +23,11 @@ import {
     describePromptSchedule,
 } from './schedulePresets';
 import type { PromptSchedulePreset } from './schedulePresets';
-import { normalizePromptScheduleMode } from './scheduleTypes';
+import { describeEventTrigger, normalizePromptScheduleMode } from './scheduleTypes';
 import type { PromptScheduleMode, Schedule } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export interface ScheduleFormValues {
     name?: string;
@@ -137,6 +140,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     const [optionsOpen, setOptionsOpen] = useState(hasNonDefaultOptions(initialValues, workspaceId));
 
     const [error, setError] = useState('');
+    const cronCheck = useCronCheck(cloneClient, customCron, preset === 'custom' && customTimingMode === 'cron');
     const [submitting, setSubmitting] = useState(false);
     const [refineOpen, setRefineOpen] = useState(false);
     // Where a newly-created schedule is stored (create mode + `storePicker`
@@ -228,19 +232,27 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     const showDayPicker = preset === 'weekly';
 
     const scheduleSummary = preset === 'custom'
-        ? 'Custom schedule.'
+        ? tr('schedules.customSchedule')
         : `${describeScheduleClock(describePromptSchedule(preset, hour, minute, dayOfWeek).replace(/\.$/, ''), { serverZone })}.`;
 
-    const modeSummary = isScript ? '' : `Mode: ${chatMode === 'ask' ? 'Ask' : 'Autopilot'}.`;
+    const modeSummary = isScript ? '' : chatMode === 'ask' ? tr('schedules.modeAsk') : tr('schedules.modeAutopilot');
+
+    // Create stays off until the server says the expression is right (unchecked or failed lookups block too).
+    // A saved expression left as it is stays savable: the server only checks one that changed.
+    const cronUnchanged = formMode === 'edit' && !!initialValues?.cron && customCron.trim() === initialValues.cron.trim();
+    const cronBlocked = preset === 'custom' && customTimingMode === 'cron' && !cronUnchanged && (!customCron.trim() || cronCheck.state !== 'ok');
 
     const validate = (): string | null => {
-        if (!name.trim()) return 'Give your routine a name.';
-        if (!instructions.trim()) return isScript ? 'Enter the command to run.' : 'Write the prompt instructions.';
+        if (!name.trim()) return tr('schedules.giveYourRoutineAName');
+        if (!instructions.trim()) return isScript ? tr('schedules.enterTheCommandToRun') : tr('schedules.writeThePromptInstructions');
         if (preset === 'custom') {
             const cronExpr = customTimingMode === 'interval'
                 ? `${customIntervalValue} * * * *`  // simplified check
                 : customCron;
-            if (cronExpr.trim().split(/\s+/).length !== 5) return 'Enter a valid 5-field cron expression.';
+            if (customTimingMode === 'cron') {
+                if (!cronExpr.trim()) return tr('schedules.enterAValid5FieldCron');
+                if (cronCheck.error) return cronCheck.error;
+            }
         }
         return null;
     };
@@ -322,7 +334,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                 onCreated(createdId ? { id: createdId, source: createdSource } : undefined);
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : `Failed to ${formMode === 'edit' ? 'update' : 'create'} schedule`);
+            setError(err instanceof Error ? err.message : formMode === 'edit' ? tr('schedules.failedToUpdateSchedule') : tr('schedules.failedToCreateSchedule'));
         } finally {
             setSubmitting(false);
         }
@@ -334,7 +346,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {!baseUrl && (
                 <div className="flex items-start gap-2 px-3 py-2 rounded bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300" data-testid="local-notice">
                     <span className="flex-shrink-0 mt-0.5">🕐</span>
-                    <span>Local schedules only run while this CoC server is awake.</span>
+                    <span>{tr('schedules.localSchedulesOnlyRunWhileThis')}</span>
                 </div>
             )}
 
@@ -342,18 +354,16 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {storePicker && formMode === 'create' && (
                 <div className="flex flex-col gap-1" data-testid="prompt-store-picker">
                     <SegmentedControl
-                        label="Store in"
+                        label={tr('schedules.storeIn')}
                         value={store}
                         onChange={setStore}
                         options={[
-                            { value: 'user', label: 'My', testId: 'prompt-store-my' },
-                            { value: 'repo', label: 'Repo', testId: 'prompt-store-repo' },
+                            { value: 'user', label: tr('schedules.my'), testId: 'prompt-store-my' },
+                            { value: 'repo', label: tr('schedules.repo'), testId: 'prompt-store-repo' },
                         ] as const}
                     />
                     {store === 'repo' && (
-                        <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="prompt-store-repo-hint">
-                            Saved to <code className="font-mono">.github/schedules/</code> — commit to share with your team.
-                        </span>
+                        <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="prompt-store-repo-hint"><Tr k="schedules.savedToGithubSchedulesCommitTo" tags={{ code: <code className="font-mono" /> }} /></span>
                     )}
                 </div>
             )}
@@ -361,15 +371,15 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                    {formMode === 'edit' ? 'Edit Routine' : 'New Routine'}
+                    {formMode === 'edit' ? tr('schedules.editRoutine') : tr('schedules.newRoutine')}
                 </div>
                 <SegmentedControl
-                    label="Runs"
+                    label={tr('schedules.runs')}
                     value={kind}
                     onChange={setKind}
                     options={[
-                        { value: 'prompt', label: 'Prompt', testId: 'schedule-kind-prompt' },
-                        { value: 'script', label: 'Script', testId: 'schedule-kind-script' },
+                        { value: 'prompt', label: tr('schedules.prompt'), testId: 'schedule-kind-prompt' },
+                        { value: 'script', label: tr('schedules.script'), testId: 'schedule-kind-script' },
                     ] as const}
                 />
             </div>
@@ -377,7 +387,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {/* Starter templates (create only) */}
             {formMode === 'create' && !isScript && (
                 <div className="flex flex-col gap-1.5" data-testid="automation-templates">
-                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Start from a template</span>
+                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('schedules.startFromATemplate')}</span>
                     <div className="flex flex-wrap gap-1.5">
                         {AUTOMATION_TEMPLATES.map(t => (
                             <button
@@ -396,15 +406,15 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                     </div>
                     {events.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#616161] dark:text-[#999]" data-testid="template-events">
-                            <span>Runs on:</span>
+                            <span>{tr('schedules.runsOn')}</span>
                             {events.map((e, i) => (
                                 <span key={i} className="px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7]">
-                                    {describeRepoEventTrigger(e)}
+                                    {describeEventTrigger(e)}
                                 </span>
                             ))}
-                            {chatPolicy === 'one-per-item' && <span data-testid="template-chat-policy">· one chat per PR or issue</span>}
+                            {chatPolicy === 'one-per-item' && <span data-testid="template-chat-policy">{tr('schedules.oneChatPerPrOrIssue')}</span>}
                             <button type="button" className="text-[#5b4bdb] hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
-                                Remove
+                                {tr('common.remove')}
                             </button>
                         </div>
                     )}
@@ -412,7 +422,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             )}
 
             <label className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Name</span>
+                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('common.name')}</span>
                 <input
                     className="text-xs px-2.5 py-2 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
                     placeholder="daily-code-review"
@@ -425,22 +435,22 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {/* Instructions */}
             <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{isScript ? 'Command' : 'Instructions'}</span>
+                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{isScript ? tr('schedules.command') : tr('schedules.instructions')}</span>
                     {!isScript && <button
                         type="button"
                         className="text-[10px] text-[#5b4bdb] hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
                         onClick={() => setRefineOpen(o => !o)}
                         disabled={!instructions.trim()}
                         aria-expanded={refineOpen}
-                        title={instructions.trim() ? 'Ask AI to refine these instructions' : 'Write some instructions first'}
+                        title={instructions.trim() ? tr('schedules.askAiToRefineTheseInstructions') : tr('schedules.writeSomeInstructionsFirst')}
                         data-testid="prompt-refine-btn"
                     >
-                        Refine with AI ✨
+                        {tr('schedules.refineWithAi')}
                     </button>}
                 </div>
                 <textarea
                     className="text-xs px-2.5 py-2 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] resize-y min-h-[96px]"
-                    placeholder={isScript ? 'npm run nightly' : 'Review open PRs and summarize any issues...'}
+                    placeholder={isScript ? tr('schedules.npmRunNightly') : tr('schedules.reviewOpenPRsAndSummarizeAny')}
                     value={instructions}
                     onChange={e => setInstructions(e.target.value)}
                     data-testid="prompt-instructions-input"
@@ -449,7 +459,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                 {/* Inline execution options below the editor (prompts only) */}
                 {!isScript && <div className="flex items-center gap-3 mt-1 flex-wrap">
                     <SegmentedControl
-                        label="Mode"
+                        label={tr('schedules.mode')}
                         options={[
                             { value: 'ask' as const, label: 'Ask', testId: 'prompt-mode-ask' },
                             { value: 'autopilot' as const, label: 'Autopilot', testId: 'prompt-mode-autopilot' },
@@ -458,26 +468,26 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                         onChange={setChatMode}
                     />
                     <label className="flex items-center gap-1 text-xs">
-                        <span className="text-[#616161] dark:text-[#999]">Provider</span>
+                        <span className="text-[#616161] dark:text-[#999]">{tr('schedules.provider')}</span>
                         <select
                             className="px-1.5 py-0.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] text-[10px]"
                             value={provider}
                             onChange={e => handleProviderChange(e.target.value as ConcreteChatProvider | '')}
                             data-testid="prompt-provider-select"
                         >
-                            <option value="">Default</option>
+                            <option value="">{tr('common.default')}</option>
                             {SCHEDULE_PROVIDERS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
                         </select>
                     </label>
                     <label className="flex items-center gap-1 text-xs">
-                        <span className="text-[#616161] dark:text-[#999]">Model</span>
+                        <span className="text-[#616161] dark:text-[#999]">{tr('common.model')}</span>
                         <select
                             className="px-1.5 py-0.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] text-[10px]"
                             value={model}
                             onChange={e => setModel(e.target.value)}
                             data-testid="prompt-model-select"
                         >
-                            <option value="">Default</option>
+                            <option value="">{tr('common.default')}</option>
                             {models.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
                     </label>
@@ -495,7 +505,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             </div>
 
             <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Schedule</span>
+                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('schedules.schedule')}</span>
                 <div className="flex flex-wrap gap-1.5" data-testid="prompt-schedule-chips">
                     {PROMPT_SCHEDULE_PRESETS.map(p => (
                         <button
@@ -517,7 +527,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
                 {showTimePicker && (
                     <div className="flex items-center gap-2 text-xs" data-testid="prompt-time-picker">
-                        <span className="text-[#616161] dark:text-[#999]">At</span>
+                        <span className="text-[#616161] dark:text-[#999]">{tr('schedules.at')}</span>
                         <select
                             className="px-1.5 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
                             value={hour}
@@ -545,7 +555,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
                 {preset === 'hourly' && (
                     <div className="flex items-center gap-2 text-xs" data-testid="prompt-minute-picker">
-                        <span className="text-[#616161] dark:text-[#999]">At minute</span>
+                        <span className="text-[#616161] dark:text-[#999]">{tr('schedules.atMinute')}</span>
                         <select
                             className="px-1.5 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
                             value={minute}
@@ -594,6 +604,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                             cron={customCron}
                             onCronChange={setCustomCron}
                             serverZone={serverZone}
+                            check={cronCheck}
                         />
                     </div>
                 )}
@@ -613,31 +624,31 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                     data-testid="prompt-options-toggle"
                 >
                     <span>{optionsOpen ? '▾' : '▸'}</span>
-                    <span>Additional options</span>
+                    <span>{tr('schedules.additionalOptions')}</span>
                 </button>
 
                 {optionsOpen && (
                     <div className="flex flex-col gap-2 pl-3 border-l-2 border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="prompt-options-panel">
                         <label className="flex flex-col gap-1">
-                            <span className="text-[10px] text-[#616161] dark:text-[#999]">{isScript ? 'Working directory' : 'Output folder'}</span>
+                            <span className="text-[10px] text-[#616161] dark:text-[#999]">{isScript ? tr('schedules.workingDirectory') : tr('schedules.outputFolder')}</span>
                             <input
                                 className="text-xs px-2 py-1.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
-                                placeholder={isScript ? 'Repository root' : defaultOutputFolder(workspaceId)}
+                                placeholder={isScript ? tr('schedules.repositoryRoot') : defaultOutputFolder(workspaceId)}
                                 value={isScript ? workingDirectory : outputFolder}
                                 onChange={e => (isScript ? setWorkingDirectory : setOutputFolder)(e.target.value)}
                                 data-testid={isScript ? 'schedule-working-directory' : 'prompt-output-folder'}
                             />
                         </label>
                         <label className="flex items-center gap-2 text-xs">
-                            <span className="text-[#616161] dark:text-[#999]">On failure</span>
+                            <span className="text-[#616161] dark:text-[#999]">{tr('schedules.onFailure2')}</span>
                             <select
                                 className="flex-1 px-2 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
                                 value={onFailure}
                                 onChange={e => setOnFailure(e.target.value)}
                                 data-testid="prompt-on-failure"
                             >
-                                <option value="notify">Notify</option>
-                                <option value="stop">Stop</option>
+                                <option value="notify">{tr('schedules.notify')}</option>
+                                <option value="stop">{tr('schedules.stop')}</option>
                             </select>
                         </label>
                     </div>
@@ -648,15 +659,15 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
             {/* Actions */}
             <div className="flex justify-end gap-1.5">
-                <Button variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
+                <Button variant="secondary" size="sm" onClick={onCancel}>{tr('common.cancel')}</Button>
                 <Button
                     variant="primary"
                     size="sm"
                     type="submit"
-                    disabled={submitting || (!name.trim() || !instructions.trim())}
+                    disabled={submitting || (!name.trim() || !instructions.trim()) || cronBlocked}
                     data-testid="prompt-submit-btn"
                 >
-                    {submitting ? (formMode === 'edit' ? 'Saving...' : 'Creating...') : (formMode === 'edit' ? 'Save' : 'Create')}
+                    {submitting ? (formMode === 'edit' ? tr('common.savingDots') : tr('schedules.creating')) : (formMode === 'edit' ? tr('common.save') : tr('common.create'))}
                 </Button>
             </div>
         </form>

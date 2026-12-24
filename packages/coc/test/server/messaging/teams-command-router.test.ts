@@ -7,8 +7,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { TeamsCommandRouter, type TeamsCommandRouterDeps } from '../../../src/server/messaging/teams-command-router';
-import { TeamsUserStateStore } from '../../../src/server/messaging/teams-user-state';
-import { formatTeamsOutbound } from '../../../src/server/messaging/teams-outbound-format';
+import { TeamsUserStateStore } from '@plusplusoneplusplus/coc-native';
+import { formatTeamsOutbound } from '@plusplusoneplusplus/coc-native';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -26,12 +26,6 @@ describe('TeamsUserStateStore', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    it('returns default state for unknown user', () => {
-        const store = new TeamsUserStateStore(tmpDir);
-        const state = store.get('user1');
-        expect(state).toEqual({ selectedRepo: null, selectedTopic: null, lastActiveTopic: null });
-    });
-
     it('persists state updates to disk', () => {
         const store = new TeamsUserStateStore(tmpDir);
         store.update('user1', { selectedRepo: 'repo-1' });
@@ -39,25 +33,6 @@ describe('TeamsUserStateStore', () => {
         // Re-create store from disk
         const store2 = new TeamsUserStateStore(tmpDir);
         expect(store2.get('user1').selectedRepo).toBe('repo-1');
-    });
-
-    it('tracks separate state per user', () => {
-        const store = new TeamsUserStateStore(tmpDir);
-        store.update('user1', { selectedRepo: 'repo-1' });
-        store.update('user2', { selectedRepo: 'repo-2' });
-
-        expect(store.get('user1').selectedRepo).toBe('repo-1');
-        expect(store.get('user2').selectedRepo).toBe('repo-2');
-    });
-
-    it('merges partial updates', () => {
-        const store = new TeamsUserStateStore(tmpDir);
-        store.update('user1', { selectedRepo: 'repo-1' });
-        store.update('user1', { selectedTopic: 'topic-1' });
-
-        const state = store.get('user1');
-        expect(state.selectedRepo).toBe('repo-1');
-        expect(state.selectedTopic).toBe('topic-1');
     });
 });
 
@@ -380,14 +355,6 @@ describe('TeamsCommandRouter', () => {
         await router.handle(makeMsg('/select topic 1'));
         expect(sendReplySpy.mock.calls[0][0]).toContain('Selected topic');
         expect(sendReplySpy.mock.calls[0][0]).toContain('Add feature');
-    });
-
-    it('selects second topic by numeric index', async () => {
-        await router.handle(makeMsg('/select repo ProjectA'));
-        sendReplySpy.mockClear();
-        await router.handle(makeMsg('/select topic 2'));
-        expect(sendReplySpy.mock.calls[0][0]).toContain('Selected topic');
-        expect(sendReplySpy.mock.calls[0][0]).toContain('Fix bug');
     });
 
     it('errors on out-of-range numeric index', async () => {

@@ -7,6 +7,7 @@
 
 import { getTaskGroupIdForType } from './task-group-grouping';
 import { getRalphSessionId } from './ralph-session-grouping';
+import { tr } from '../../../i18n';
 
 export interface TaskGroupDescriptor {
     /** Registry group type ('ralph', 'dream', ...). */
@@ -45,7 +46,7 @@ export const TASK_GROUP_DESCRIPTORS: Record<string, TaskGroupDescriptor> = {
         type: 'dream',
         entryKind: 'dream-run',
         pinType: 'dream',
-        label: 'Dream',
+        label: tr('chat.dream'),
         badge: 'DR',
         accent: 'violet',
         // Linkage-only: dream internals keep their current (ungrouped) chat-list presentation.

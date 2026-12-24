@@ -54,7 +54,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
     rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: vi.fn().mockReturnValue({ absolutePath: '/tasks-root' }),
 }));
 
@@ -302,7 +303,7 @@ describe('mode-invariant tool block', () => {
     it('initial turns send identical system messages for ask and autopilot', async () => {
         // The system message is serialized immediately after the tool block, so
         // a mode-dependent byte here costs the same prefix cache. Autopilot has
-        // no mode input by design — see `chat-turn-system-message.ts`.
+        // no mode input by design — see `buildChatTurnSystemMessage` in coc-native.
         const askStore = createMockProcessStore();
         await new ChatExecutor(askStore, makeOptions()).execute(makeChatTask('ask', 'task-sys-ask'), 'Hello');
         const askSystem = (sdkMocks.mockSendMessage.mock.calls[0][0] as any).systemMessage;

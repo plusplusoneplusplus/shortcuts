@@ -6,21 +6,36 @@
 
 import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { buildCommentAskAIPrompt, isValidDiffCommentKey } from '@plusplusoneplusplus/coc-native';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
-import { DiffCommentsManager, isValidStorageKey, isValidContext } from './diff-comments-manager';
-import { buildDiffEnrichedPrompt, buildDiffAIPrompt, DEFAULT_AI_COMMANDS } from './diff-comments-ai';
-import { buildDiffResolvePrompt, diffCommentResolveItem, enqueueCommentResolution } from '../../comments/comment-resolution';
-import type { CommentKindHandler } from '../../comments/comment-ops';
+import type { CommentChange, CommentKindHandler } from '../../comments/comment-ops';
+import { startCommentResolution } from '../../comments/resolve-chat';
+import { DiffCommentsManager } from './diff-comments-manager';
 
-// Re-export types and classes so existing importers don't break
-export type { DiffCommentReply } from './diff-comments-manager';
+// Re-exported so existing importers don't break
 export { DiffCommentsManager, hashDiffContext } from './diff-comments-manager';
 
 /** Comma-separated query list, or undefined when absent or empty. */
 function listParam(query: URLSearchParams, name: string): string[] | undefined {
     const values = (query.get(name) ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return values.length > 0 ? values : undefined;
+}
+
+/** Tell the open pages about a changed diff comment. */
+export function broadcastDiffCommentChange(
+    wsServer: Pick<ProcessWebSocketServer, 'broadcastProcessEvent'> | undefined,
+    workspaceId: string,
+    storageKey: string,
+    change: CommentChange<DiffComment>,
+): void {
+    wsServer?.broadcastProcessEvent({
+        type: 'diff-comment-updated',
+        action: change.action,
+        workspaceId,
+        storageKey,
+        ...(change.action === 'deleted' ? { commentId: change.commentId } : { comment: change.comment }),
+    });
 }
 
 /**
@@ -42,95 +57,27 @@ export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: Proce
 
     return {
         kind: 'diff',
-        isValidKey: isValidStorageKey,
+        isValidKey: isValidDiffCommentKey,
         read: t => manager.getComments(t.wsId, t.key),
-        write: (t, comments) => manager.writeComments(t.wsId, t.key, comments),
+        mutate: async (t, id, mutation) => manager.store.mutate(t.wsId, t.key, id, mutation),
 
-        async listAll(wsId, query) {
-            const oldRef = query.get('oldRef');
-            const newRef = query.get('newRef');
-            return (await manager.listAllComments(wsId)).filter(c =>
-                (!oldRef || !newRef || c.context.oldRef === oldRef) && (!newRef || c.context.newRef === newRef));
-        },
+        listAll: (wsId, query) => manager.listAllComments(wsId, query.get('oldRef') ?? undefined, query.get('newRef') ?? undefined),
 
         keyOf: c => manager.hashContext(c.context),
 
-        async create(wsId, _key, _query, body) {
-            if (!isValidContext(body.context)) return { error: 'Missing or invalid required field: context' };
-            // A file-level comment covers the whole file: no selection, no selected text.
-            const fileLevel = body.scope === 'file';
-            if (body.scope !== undefined && !fileLevel) return { error: 'Invalid field: scope' };
-            if (fileLevel && body.selection != null) return { error: 'File-level comments have no selection' };
-            if (!fileLevel && body.selection == null) return { error: 'Missing required field: selection' };
-            if (!fileLevel && body.selectedText == null) return { error: 'Missing required field: selectedText' };
-            if (body.comment == null) return { error: 'Missing required field: comment' };
-            const comment = await manager.addComment(wsId, body.context, {
-                context: body.context,
-                ...(fileLevel ? { scope: 'file' as const, selectedText: '' } : { selection: body.selection, selectedText: body.selectedText }),
-                comment: body.comment,
-                status: body.status || 'open',
-                author: body.author,
-                tags: body.tags,
-                replies: body.replies,
-                aiResponse: body.aiResponse,
-            });
-            return { comment, key: manager.hashContext(body.context) };
-        },
+        create: async (wsId, _key, _query, body) => manager.store.create(wsId, undefined, body),
 
-        askAIPrompt(comment, body) {
-            const command = body.commandId ? DEFAULT_AI_COMMANDS.find(c => c.id === body.commandId) : undefined;
-            if (command) return buildDiffEnrichedPrompt(command, comment, body.customQuestion);
-            return buildDiffAIPrompt(comment, body.customQuestion || body.question);
-        },
+        askAIPrompt: (comment, body) => buildCommentAskAIPrompt('diff', comment, body),
 
         /**
          * Modes: one comment (`commentId`, any status), one file (`filePath`),
          * or the whole `oldRef..newRef` range; the last two take open comments.
          */
         async resolve(wsId, _key, _query, body) {
-            const { oldRef, newRef, filePath, commentId, userContext } = body;
-            if (!oldRef || !newRef) return { error: 'Missing required fields: oldRef, newRef' };
-
-            const all = await manager.listAllComments(wsId);
-            const targets = commentId
-                ? all.filter(c => c.id === commentId)
-                : all.filter(c => c.status === 'open'
-                    && c.context.oldRef === oldRef && c.context.newRef === newRef
-                    && (!filePath || c.context.filePath === filePath));
-            if (targets.length === 0) return { error: 'No open comments found' };
-
-            const files = new Map<string, { storageKey: string; filePath: string; comments: DiffComment[] }>();
-            for (const comment of targets) {
-                const storageKey = manager.hashContext(comment.context);
-                const file = files.get(storageKey) ?? { storageKey, filePath: comment.context.filePath, comments: [] };
-                file.comments.push(comment);
-                files.set(storageKey, file);
-            }
-            const prompt = buildDiffResolvePrompt({
-                files: [...files.values()].map(f => ({ filePath: f.filePath, items: f.comments.filter(c => c.status === 'open').map(diffCommentResolveItem) })),
-                oldRef, newRef, userContext,
-            });
-            if (!prompt) return { error: 'No open comments found' };
-
-            const bindingFiles = [...files.values()].map(f => ({ storageKey: f.storageKey, commentIds: f.comments.map(c => c.id), filePath: f.filePath }));
-            let taskId: string | undefined;
-            try {
-                taskId = enqueueCommentResolution(bridge, {
-                    workspaceId: wsId,
-                    rootPath: await resolveWorkspaceRootPath(wsId) || process.cwd(),
-                    prompt,
-                    mode: 'autopilot',
-                    files: bindingFiles.map(f => f.filePath),
-                    binding: { resolveDiffCommentsMulti: { files: bindingFiles, wsId, oldRef, newRef } },
-                    skills: Array.isArray(body.skills) ? body.skills : undefined,
-                    displayName: bindingFiles.length === 1
-                        ? `Resolve diff comments: ${bindingFiles[0].filePath}`
-                        : `Resolve diff comments: ${bindingFiles.length} files (${oldRef}..${newRef})`,
-                });
-            } catch {
-                taskId = undefined;
-            }
-            return taskId ? { taskId, totalCount: targets.length } : { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
+            const prepared = manager.store.prepareResolve(wsId, undefined, body);
+            if ('error' in prepared) return prepared;
+            const started = startCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath: await resolveWorkspaceRootPath(wsId) });
+            return 'error' in started ? started : { ...started, totalCount: prepared.total };
         },
 
         counts: (wsId, query) => manager.getCommentCounts(wsId, {
@@ -141,14 +88,6 @@ export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: Proce
 
         totals: (wsId, query) => manager.getCommentTotals(wsId, listParam(query, 'commits') ?? [], { statuses: listParam(query, 'status') }),
 
-        onChange({ wsId, key: storageKey }, change) {
-            getWsServer?.()?.broadcastProcessEvent({
-                type: 'diff-comment-updated',
-                action: change.action,
-                workspaceId: wsId,
-                storageKey,
-                ...(change.action === 'deleted' ? { commentId: change.commentId } : { comment: change.comment }),
-            });
-        },
+        onChange: ({ wsId, key }, change) => broadcastDiffCommentChange(getWsServer?.(), wsId, key, change),
     };
 }

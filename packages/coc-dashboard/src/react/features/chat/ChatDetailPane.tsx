@@ -12,6 +12,7 @@ import { NewChatArea } from './NewChatArea';
 import { usePopOut } from '../../contexts/PopOutContext';
 import { useFloatingChats } from '../../contexts/FloatingChatsContext';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { tr } from '../../../i18n';
 
 export interface ChatDetailPaneProps {
     selectedTaskId: string | null;
@@ -32,11 +33,12 @@ export interface ChatDetailPaneProps {
     targetTurnIndex?: number;
     /** Forwarded to ChatDetail: the selected chat does not exist. */
     onNotFound?: (taskId: string) => void;
+    onStartNewChat?: () => void;
     /** Forwarded to ChatDetail: leave the chat after the header's Delete removed it. */
     onChatDeleted?: (taskId: string) => void;
 }
 
-export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSelectionId, readOnly, hideModeSelector, searchHighlightQuery, targetTurnIndex, onNotFound, onChatDeleted }: ChatDetailPaneProps) {
+export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSelectionId, readOnly, hideModeSelector, searchHighlightQuery, targetTurnIndex, onNotFound, onStartNewChat, onChatDeleted }: ChatDetailPaneProps) {
     const { poppedOutTasks, markRestored } = usePopOut();
     const { floatingChats, unfloatChat } = useFloatingChats();
     const owner = useWorkspaceOwner(workspaceId);
@@ -48,7 +50,7 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
                 <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="activity-tasks-empty">
                     <div className="text-center space-y-2">
                         <div className="text-2xl opacity-40">☑</div>
-                        <div>Select a task to view its execution details</div>
+                        <div>{tr('chat.selectATaskToViewIts')}</div>
                     </div>
                 </div>
             );
@@ -61,13 +63,13 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
             <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="activity-popped-out-placeholder">
                 <div className="text-center space-y-3">
                     <div className="text-2xl">↗</div>
-                    <div>Chat is open in a separate window</div>
+                    <div>{tr('chat.chatIsOpenInASeparate')}</div>
                     <button
                         className="text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] underline"
                         onClick={() => markRestored(stateKey!)}
                         data-testid="activity-chat-restore-btn"
                     >
-                        Restore inline
+                        {tr('chat.restoreInline')}
                     </button>
                 </div>
             </div>
@@ -79,18 +81,18 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
             <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="activity-floating-placeholder">
                 <div className="text-center space-y-3">
                     <div className="text-2xl">💬</div>
-                    <div>Chat is floating</div>
+                    <div>{tr('chat.chatIsFloating')}</div>
                     <button
                         className="text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] underline"
                         onClick={() => unfloatChat(stateKey!)}
                         data-testid="activity-chat-restore-inline-btn"
                     >
-                        Restore inline
+                        {tr('chat.restoreInline')}
                     </button>
                 </div>
             </div>
         );
     }
 
-    return <ChatDetail key={selectedTaskId} taskId={selectedTaskId} onBack={onBack} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} readOnly={readOnly} hideModeSelector={hideModeSelector} searchHighlightQuery={searchHighlightQuery} targetTurnIndex={targetTurnIndex} onNotFound={onNotFound} onChatDeleted={onChatDeleted} />;
+    return <ChatDetail key={selectedTaskId} taskId={selectedTaskId} onBack={onBack} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} readOnly={readOnly} hideModeSelector={hideModeSelector} searchHighlightQuery={searchHighlightQuery} targetTurnIndex={targetTurnIndex} onNotFound={onNotFound} unavailableAction={onStartNewChat ? { kind: 'new', onClick: onStartNewChat } : undefined} onChatDeleted={onChatDeleted} />;
 }

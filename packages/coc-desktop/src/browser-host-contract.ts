@@ -108,8 +108,8 @@ export interface BrowserHostedView {
     /** Trusted native popup chrome only; never injected into the page. */
     setControlActivity?(turnId: string | null): void | Promise<void>;
     /**
-     * Engines that cannot hold a request in flight (WebView2) cancel gated main-frame navigations
-     * natively while a control turn drives the view, ask `navigationGate`, then re-issue on Allow.
+     * While a control turn drives the view, native engines hold each main-frame navigation until
+     * `navigationGate` answers.
      */
     setNavigationGate?(enabled: boolean): void | Promise<void>;
     /** Web content only; file previews deliberately omit this capability. */

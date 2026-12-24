@@ -19,9 +19,24 @@ interface Slot {
     source?: Attempt;
     synced?: boolean;
 }
-interface Attempt { abort: AbortController; slots: Slot[]; seamless: Set<Slot>; ready: Set<Slot> }
+interface Attempt {
+    abort: AbortController;
+    slots: Slot[];
+    seamless: Set<Slot>;
+    ready: Set<Slot>;
+    synced: Set<Slot>;
+    syncedAt?: number;
+    startedAt: number;
+    lastResponseAt?: number;
+}
 const servers = new Set<PageWatch>();
 export const HIDDEN_WATCH_GRACE_MS = 30_000;
+export const WATCH_FIRST_RESPONSE_TIMEOUT_MS = 90_000;
+/** EventService.Watch heartbeats arrive every 15 s, with 10 s allowed for a missed one. */
+export const WATCH_RESPONSE_TIMEOUT_MS = 25_000;
+const WATCH_FRESH_MS = 20_000;
+const WATCH_HEALTHY_MS = 60_000;
+const MAX_TIMEOUT_EXPONENT = 3;
 /**
  * How long a replaced stream stays open for its `changes` subscription. The server holds back a topic's signal for up
  * to a second after sending one (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may still be on
@@ -50,18 +65,27 @@ let suspended = false;
 let listening = false;
 let nextId = 0;
 
-function visibilityChanged(): void {
+function onlineChanged(): void {
+    for (const server of servers) server.checkConnection();
+}
+
+function visibilityChanged(initial = false): void {
     clearTimeout(hiddenTimer);
     if (document.visibilityState === 'hidden') {
         hiddenTimer = setTimeout(() => {
             suspended = true;
             for (const server of servers) server.suspend();
         }, HIDDEN_WATCH_GRACE_MS);
-    } else if (suspended) {
+    } else {
+        const wasSuspended = suspended;
         suspended = false;
-        for (const server of servers) server.schedule();
+        if (!initial) for (const server of servers) {
+            server.checkConnection();
+            if (wasSuspended) server.schedule();
+        }
     }
 }
+const handleVisibilityChange = () => visibilityChanged();
 
 class PageWatch {
     readonly slots = new Map<string, Slot>();
@@ -71,6 +95,7 @@ class PageWatch {
     private scheduled = false;
     private retryMs = 3_000;
     private failures = 0;
+    private timeouts = 0;
     /** The registry says the server is down: no attempts until it is back or the user retries. */
     private held = false;
     private forced = false;
@@ -86,6 +111,20 @@ class PageWatch {
             this.forced = forced;
             this.schedule();
         }
+    }
+
+    checkConnection(): void {
+        if (this.held) return;
+        const attempt = this.current ?? this.pending;
+        if (this.retry === undefined && attempt) {
+            const last = attempt.lastResponseAt;
+            const limit = last === undefined ? this.timeoutMs(WATCH_FIRST_RESPONSE_TIMEOUT_MS) : WATCH_FRESH_MS;
+            if (Date.now() - (last ?? attempt.startedAt) <= limit) return;
+        }
+        this.retryMs = 3_000;
+        this.failures = 0;
+        this.stop(new Error('Checking Watch connection'));
+        this.schedule();
     }
 
     suspend(): void {
@@ -108,6 +147,7 @@ class PageWatch {
 
     stop(error: unknown): void {
         clearTimeout(this.retry);
+        this.retry = undefined;
         const connected = !!this.current;
         if (this.pending) {
             for (const slot of this.pending.slots) if (slot.source === this.pending) {
@@ -142,6 +182,7 @@ class PageWatch {
                 this.pending.abort.abort();
             }
             clearTimeout(this.retry);
+            this.retry = undefined;
             const forced = this.forced;
             this.forced = false;
             if (!forced && !this.current && !this.held && remoteServerStateForApiBase(this.target.apiBase) === 'down') this.held = true;
@@ -153,18 +194,37 @@ class PageWatch {
     private async connect(slots: Slot[]): Promise<void> {
         const attempt: Attempt = { abort: new AbortController(), slots,
             seamless: new Set(slots.filter(slot => slot.source && !slot.source.abort.signal.aborted)),
-            ready: new Set() };
+            ready: new Set(), synced: new Set(), startedAt: Date.now() };
         this.pending = attempt;
         const { abort } = attempt;
         const ids = new Map(slots.map(slot => [slot.id, slot]));
         try {
-            for await (const response of watchEvents(this.target, {
+            const responses = watchEvents(this.target, {
                 subscriptions: slots.map(slot => ({ id: slot.id, target: slot.target })),
-            }, abort.signal)) {
+            }, abort.signal)[Symbol.asyncIterator]();
+            while (true) {
+                const limit = attempt.lastResponseAt === undefined ? WATCH_FIRST_RESPONSE_TIMEOUT_MS : WATCH_RESPONSE_TIMEOUT_MS;
+                const next = await nextWatchResponse(responses, this.timeoutMs(limit));
+                if (next.done) break;
+                const response = next.value;
                 if (abort.signal.aborted) return;
+                attempt.lastResponseAt = Date.now();
                 this.retryMs = 3_000;
                 this.failures = 0;
                 const slot = ids.get(response.subscriptionId);
+                if (slot && subscriptionSynced(slot, response.event)) attempt.synced.add(slot);
+                if (response.event.case === 'heartbeat') {
+                    for (const current of slots) {
+                        if (current.target.case === 'notifications' || current.target.case === 'messages') {
+                            attempt.synced.add(current);
+                        }
+                    }
+                }
+                if ((this.current === attempt || this.pending === attempt)
+                    && slots.every(current => ![...this.slots.values()].includes(current) || attempt.synced.has(current))) {
+                    attempt.syncedAt ??= attempt.lastResponseAt;
+                    if (attempt.lastResponseAt - attempt.syncedAt >= WATCH_HEALTHY_MS) this.timeouts = 0;
+                }
                 for (const current of slot ? [slot] : response.event.case === 'heartbeat' ? slots : []) {
                     if (![...this.slots.values()].includes(current) || (suspended && current.target.case !== 'notifications')) continue;
                     if (!attempt.ready.has(current)) {
@@ -188,7 +248,7 @@ class PageWatch {
                     if (event.case === 'synced') {
                         if (attempt.seamless.has(current) && current.synced && current.target.case === 'changes') {
                             // The old stream stays open long enough to deliver its held-back
-                            // signals, so nothing needs re-reading.
+                            // signals (see CHANGES_HANDOFF_DRAIN_MS).
                             continue;
                         }
                         if (attempt.seamless.has(current) && current.synced) {
@@ -223,6 +283,7 @@ class PageWatch {
             if (!abort.signal.aborted) throw new Error('Watch response ended');
         } catch (error) {
             if (abort.signal.aborted) return;
+            if (error instanceof WatchTimeoutError) this.timeouts = Math.min(this.timeouts + 1, MAX_TIMEOUT_EXPONENT);
             if (this.pending === attempt) this.pending = undefined;
             if (this.current === attempt) this.current = undefined;
             for (const slot of slots) if (slot.source === attempt || !slot.source) {
@@ -237,7 +298,10 @@ class PageWatch {
                     this.held = true;
                 } else {
                     this.failures++;
-                    this.retry = setTimeout(() => this.schedule(), this.retryMs);
+                    this.retry = setTimeout(() => {
+                        this.retry = undefined;
+                        this.schedule();
+                    }, this.retryMs);
                     this.retryMs = nextWatchRetryMs(this.retryMs, this.failures);
                 }
             }
@@ -245,6 +309,19 @@ class PageWatch {
             abort.abort();
         }
     }
+
+    private timeoutMs(base: number): number {
+        // A heartbeat can precede a large snapshot, so it must not reset the longer limit after a timeout.
+        return base * 2 ** this.timeouts;
+    }
+}
+
+function subscriptionSynced(slot: Slot, event: Event): boolean {
+    if (event.case === 'ended' || event.case === 'synced') return true;
+    if (slot.target.case !== 'chat') return false;
+    if (!slot.target.value.activity) return event.case === 'chat';
+    const initial = slot.target.value.warmOnly ? 'warm_status' : 'conversation-snapshot';
+    return event.case === 'activity' && event.value.kind === initial;
 }
 
 /** Page-local list and chat lanes per exact server/fetch scope. Handoffs briefly overlap. */
@@ -264,9 +341,10 @@ export async function* watchPageEvents(
         listenToRegistry();
     }
     if (!listening && typeof document !== 'undefined') {
-        document.addEventListener('visibilitychange', visibilityChanged);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        if (typeof window !== 'undefined') window.addEventListener('online', onlineChanged);
         listening = true;
-        visibilityChanged();
+        visibilityChanged(true);
     }
     const message = create(SubscriptionSchema, { target: subscription });
     // Chat snapshots are emitted only at subscription start, so a late reader
@@ -303,7 +381,8 @@ export async function* watchPageEvents(
             servers.delete(server);
         }
         if (!servers.size && listening) {
-            document.removeEventListener('visibilitychange', visibilityChanged);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            if (typeof window !== 'undefined') window.removeEventListener('online', onlineChanged);
             clearTimeout(hiddenTimer);
             suspended = false;
             listening = false;
@@ -318,4 +397,25 @@ export async function* watchPageEvents(
             while (!signal.aborted && reader.queue.length) yield { event: reader.queue.shift()! };
         }
     } finally { dispose(); }
+}
+
+class WatchTimeoutError extends Error {
+    constructor() { super('Watch response timed out'); }
+}
+
+async function nextWatchResponse(iterator: AsyncIterator<WatchResponse>, timeoutMs: number): Promise<IteratorResult<WatchResponse>> {
+    const next = iterator.next();
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return next;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+            reject(new WatchTimeoutError());
+        }, timeoutMs);
+    });
+    try {
+        return await Promise.race([next, timeout]);
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
 }

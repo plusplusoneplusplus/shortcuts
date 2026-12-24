@@ -17,6 +17,8 @@ import {
     type McpServerSources,
 } from './mcp-server-list-model';
 import { useMcpServerInspectorController } from './useMcpServerInspectorController';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export type {
     McpServerSource,
@@ -109,13 +111,13 @@ function ToggleSwitch({ checked, disabled, onChange, testId }: {
 
 function memberSourceMeta(member: NonNullable<McpServerSources['members']>[number]): { meta: string; problem: boolean } {
     if (member.stale) {
-        return { meta: member.staleReason === 'path-missing' ? 'Unavailable · repo path missing' : 'Unavailable · repo removed', problem: true };
+        return { meta: member.staleReason === 'path-missing' ? tr('skills.unavailableRepoPathMissing') : tr('skills.unavailableRepoRemoved'), problem: true };
     }
-    if (!member.success) return { meta: `Not loaded · ${member.error ?? 'config could not be read'}`, problem: true };
-    if (!member.fileExists) return { meta: 'No MCP config', problem: false };
-    const count = `${member.servers.length} server${member.servers.length !== 1 ? 's' : ''}`;
+    if (!member.success) return { meta: tr('skills.notLoadedError', { error: member.error ?? tr('skills.configCouldNotBeRead') }), problem: true };
+    if (!member.fileExists) return { meta: tr('skills.noMcpConfig'), problem: false };
+    const count = tr('skills.countServers', { count: member.servers.length });
     const disabled = member.disabledByMember.length
-        ? ` · ${member.disabledByMember.length} disabled in repo settings`
+        ? ` · ${tr('skills.countDisabledInRepoSettings', { count: member.disabledByMember.length })}`
         : '';
     return { meta: `${count}${disabled}`, problem: false };
 }
@@ -127,9 +129,9 @@ function SourcePathsCard({ sources, groupMode }: { sources?: McpServerSources; g
             const ws = sources.workspace;
             items.push({
                 key: 'workspace',
-                label: groupMode ? 'Project config' : 'Repo config',
+                label: groupMode ? tr('skills.projectConfig') : tr('skills.repoConfig'),
                 file: ws.configPath || '.vscode/mcp.json',
-                meta: `${ws.servers.length} server${ws.servers.length !== 1 ? 's' : ''}${groupMode ? '' : ' · checked in'}`,
+                meta: `${tr('skills.countServers', { count: ws.servers.length })}${groupMode ? '' : ` · ${tr('skills.checkedIn')}`}`,
             });
         }
         for (const member of groupMode ? sources?.members ?? [] : []) {
@@ -146,9 +148,9 @@ function SourcePathsCard({ sources, groupMode }: { sources?: McpServerSources; g
             const gl = sources.global;
             items.push({
                 key: 'global',
-                label: 'User overrides',
+                label: tr('skills.userOverrides'),
                 file: gl.configPath || '~/.copilot/mcp-config.json',
-                meta: `${gl.servers.length} server${gl.servers.length !== 1 ? 's' : ''} · local only · not committed`,
+                meta: tr('skills.countServersLocalOnlyNotCommitted', { count: gl.servers.length }),
             });
         }
         return items;
@@ -159,14 +161,14 @@ function SourcePathsCard({ sources, groupMode }: { sources?: McpServerSources; g
     return (
         <div className="mcp-paths">
             <div className="mcp-paths-header">
-                <span>Configuration sources</span>
-                <span className="mcp-hint">{paths.length} file{paths.length !== 1 ? 's' : ''}</span>
+                <span>{tr('skills.configurationSources')}</span>
+                <span className="mcp-hint">{tr('skills.countFiles', { count: paths.length })}</span>
             </div>
             {groupMode && sources?.membersError && (
                 <div className="mcp-path-row" role="alert" data-testid="mcp-members-error">
                     <div className="mcp-path-body">
                         <div className="mcp-path-meta" style={{ color: 'var(--mcp-danger, #cf222e)' }}>
-                            Member repos could not be read; their servers are not included.
+                            {tr('skills.memberReposCouldNotBeRead')}
                         </div>
                     </div>
                 </div>
@@ -178,7 +180,7 @@ function SourcePathsCard({ sources, groupMode }: { sources?: McpServerSources; g
                         <div className="mcp-path-file">{p.file}</div>
                         <div className="mcp-path-meta" style={p.problem ? { color: 'var(--mcp-danger, #cf222e)' } : undefined}>{p.meta}</div>
                     </div>
-                    <button className="mcp-path-open" type="button">Open file →</button>
+                    <button className="mcp-path-open" type="button">{tr('skills.openFile')}</button>
                 </div>
             ))}
         </div>
@@ -191,35 +193,35 @@ function InspectorOverviewPane({ server, detail, groupMode }: { server: McpServe
     return (
         <div className="mcp-overview-grid">
             <dl className="mcp-kv">
-                <dt>Server name</dt><dd><code>{server.name}</code></dd>
-                <dt>Description</dt><dd>{detail === 'loading' ? <span className="mcp-small">Loading…</span> : (description || '—')}</dd>
-                <dt>Transport</dt><dd>{server.type}</dd>
-                <dt>Command</dt><dd><code>{command}</code></dd>
-                <dt>Source</dt><dd data-testid="mcp-overview-source">{describeServerSource(server, groupMode)}</dd>
+                <dt>{tr('skills.serverName')}</dt><dd><code>{server.name}</code></dd>
+                <dt>{tr('skills.description')}</dt><dd>{detail === 'loading' ? <span className="mcp-small">{tr('common.loading')}</span> : (description || '—')}</dd>
+                <dt>{tr('skills.transport')}</dt><dd>{server.type}</dd>
+                <dt>{tr('skills.command')}</dt><dd><code>{command}</code></dd>
+                <dt>{tr('skills.source')}</dt><dd data-testid="mcp-overview-source">{describeServerSource(server, groupMode)}</dd>
             </dl>
             <div className="mcp-health">
-                <h4>Health</h4>
+                <h4>{tr('skills.health')}</h4>
                 <div className="mcp-health-row">
-                    <span className="mcp-label">Status</span>
+                    <span className="mcp-label">{tr('skills.status')}</span>
                     <span className="mcp-val">—</span>
                 </div>
                 <div className="mcp-health-row">
-                    <span className="mcp-label">Uptime</span>
+                    <span className="mcp-label">{tr('skills.uptime')}</span>
                     <span className="mcp-val">—</span>
                 </div>
                 <div className="mcp-health-row">
-                    <span className="mcp-label">Avg. handshake</span>
+                    <span className="mcp-label">{tr('skills.avgHandshake')}</span>
                     <span className="mcp-val">—</span>
                 </div>
                 <div className="mcp-health-row">
-                    <span className="mcp-label">Tool calls (24h)</span>
+                    <span className="mcp-label">{tr('skills.toolCalls24h')}</span>
                     <span className="mcp-val">—</span>
                 </div>
                 <div className="mcp-health-row">
-                    <span className="mcp-label">Errors (24h)</span>
+                    <span className="mcp-label">{tr('skills.errors24h')}</span>
                     <span className="mcp-val">—</span>
                 </div>
-                <div className="mcp-small">Health metrics coming soon</div>
+                <div className="mcp-small">{tr('skills.healthMetricsComingSoon')}</div>
             </div>
         </div>
     );
@@ -244,7 +246,7 @@ function ToolSchema({ schema }: { schema: unknown }) {
                 aria-expanded={open}
             >
                 <span className={`mcp-tool-schema-chev${open ? ' open' : ''}`}><ChevronIcon /></span>
-                {open ? 'Hide input schema' : 'Show input schema'}
+                {open ? tr('skills.hideInputSchema') : tr('skills.showInputSchema')}
             </button>
             {open && <pre className="mcp-source-pre mcp-tool-schema-pre">{json}</pre>}
         </div>
@@ -302,7 +304,7 @@ function InspectorToolsPane({
     if (!enabled) {
         return (
             <div className="mcp-empty-state" style={{ padding: '32px 0' }} data-testid="mcp-tools-disabled">
-                Enable this server to discover its tools.
+                {tr('skills.enableThisServerToDiscoverIts')}
             </div>
         );
     }
@@ -311,23 +313,23 @@ function InspectorToolsPane({
     if (loading) {
         return (
             <div className="mcp-empty-state" style={{ padding: '32px 0' }} data-testid="mcp-tools-loading">
-                Discovering tools…
+                {tr('skills.discoveringTools')}
             </div>
         );
     }
 
     const errorMsg = result?.status === 'error'
-        ? (result.error || 'Connection failed')
-        : (!result && discoveryState === 'error' ? (discoveryError || 'Discovery failed') : undefined);
+        ? (result.error || tr('skills.connectionFailed'))
+        : (!result && discoveryState === 'error' ? (discoveryError || tr('skills.discoveryFailed')) : undefined);
     if (errorMsg) {
         return (
             <div className="mcp-tools-pane" data-testid="mcp-tools-error">
                 <div className="mcp-empty-state" style={{ color: 'var(--mcp-danger)', padding: '20px 0' }}>
-                    Couldn’t connect: {errorMsg}
+                    {tr('skills.couldntConnectErrorMsg', { errorMsg })}
                 </div>
                 <div style={{ textAlign: 'center' }}>
                     <button className="mcp-btn sm" type="button" onClick={onRefresh}>
-                        <RefreshIcon14 /> Retry
+                        <RefreshIcon14 />{' '}{tr('common.retry')}
                     </button>
                 </div>
             </div>
@@ -349,13 +351,13 @@ function InspectorToolsPane({
                     <input
                         className="mcp-input"
                         type="text"
-                        placeholder="Filter tools"
+                        placeholder={tr('skills.filterTools')}
                         value={query}
                         onChange={e => setQuery(e.target.value)}
                         data-testid="mcp-tools-search"
                     />
                 </div>
-                <span className="mcp-small" data-testid="mcp-tools-enabled-count">{enabledCount}/{tools.length} enabled</span>
+                <span className="mcp-small" data-testid="mcp-tools-enabled-count">{tr('skills.enabledCountCountEnabled', { enabledCount, count: tools.length })}</span>
                 <div className="mcp-spacer" />
                 <button
                     className="mcp-btn sm"
@@ -364,7 +366,7 @@ function InspectorToolsPane({
                     onClick={onEnableAll}
                     data-testid="mcp-tools-enable-all"
                 >
-                    Enable all
+                    {tr('skills.enableAll')}
                 </button>
                 <button
                     className="mcp-btn sm"
@@ -373,19 +375,19 @@ function InspectorToolsPane({
                     onClick={onDisableAll}
                     data-testid="mcp-tools-disable-all"
                 >
-                    Disable all
+                    {tr('skills.disableAll')}
                 </button>
-                <button className="mcp-btn sm" type="button" onClick={onRefresh} title="Re-discover tools" aria-label="Re-discover tools">
+                <button className="mcp-btn sm" type="button" onClick={onRefresh} title={tr('skills.reDiscoverTools')} aria-label={tr('skills.reDiscoverTools')}>
                     <RefreshIcon14 />
                 </button>
             </div>
             {tools.length === 0 ? (
                 <div className="mcp-empty-state" style={{ padding: '24px 0' }} data-testid="mcp-tools-empty">
-                    This server exposes no tools.
+                    {tr('skills.thisServerExposesNoTools')}
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="mcp-empty-state" style={{ padding: '24px 0' }}>
-                    No tools matching “{query}”.
+                    {tr('skills.noToolsMatchingQuery', { query })}
                 </div>
             ) : (
                 <div className="mcp-tool-list" data-testid="mcp-tool-list">
@@ -453,7 +455,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
             const args = argsText.split('\n').map(s => s.trim()).filter(Boolean);
             await updateServer(server.name, { args });
         } catch (e) {
-            setArgsError(getSpaCocClientErrorMessage(e, 'Failed to save args'));
+            setArgsError(getSpaCocClientErrorMessage(e, tr('skills.failedToSaveArgs')));
         } finally {
             setArgsSaving(false);
         }
@@ -498,7 +500,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
             setNewEnvKey('');
             setNewEnvValue('');
         } catch (e) {
-            setEnvError(getSpaCocClientErrorMessage(e, 'Failed to add env var'));
+            setEnvError(getSpaCocClientErrorMessage(e, tr('skills.failedToAddEnvVar')));
         } finally {
             setEnvSaving(false);
         }
@@ -519,14 +521,14 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
     return (
         <div>
             <div className="mcp-config-section">
-                <h4>Environment variables</h4>
-                <p className="mcp-help">Values are stored in the config file. Use secrets/env references for sensitive values.</p>
+                <h4>{tr('skills.environmentVariables')}</h4>
+                <p className="mcp-help">{tr('skills.valuesAreStoredInTheConfig')}</p>
                 {detail === 'loading' ? (
-                    <div className="mcp-small">Loading…</div>
+                    <div className="mcp-small">{tr('common.loading')}</div>
                 ) : (
                     <>
                         <table className="mcp-env-table">
-                            <thead><tr><th style={{ width: '40%' }}>Key</th><th>Value</th></tr></thead>
+                            <thead><tr><th style={{ width: '40%' }}>{tr('skills.key')}</th><th>{tr('skills.value')}</th></tr></thead>
                             <tbody>
                                 {(loaded?.mcp?.envKeys ?? []).map(key => (
                                     <tr key={key}>
@@ -540,7 +542,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                             <input
                                 className="mcp-input"
                                 style={{ fontFamily: 'var(--mcp-font-mono)', width: 160 }}
-                                placeholder="KEY"
+                                placeholder={tr('skills.key2')}
                                 value={newEnvKey}
                                 onChange={e => setNewEnvKey(e.target.value)}
                             />
@@ -548,7 +550,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 className="mcp-input"
                                 style={{ fontFamily: 'var(--mcp-font-mono)', width: 180 }}
                                 type="password"
-                                placeholder="value"
+                                placeholder={tr('skills.value2')}
                                 value={newEnvValue}
                                 onChange={e => setNewEnvValue(e.target.value)}
                             />
@@ -558,7 +560,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={!newEnvKey.trim() || envSaving}
                                 onClick={handleAddEnvVar}
                             >
-                                <PlusIcon size={12} /> Add
+                                <PlusIcon size={12} />{' '}{tr('common.add')}
                             </button>
                         </div>
                         {envError && <div className="mcp-small" style={{ color: 'var(--mcp-danger)', marginTop: 4 }}>{envError}</div>}
@@ -567,17 +569,17 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
             </div>
 
             <div className="mcp-config-section">
-                <h4>Command arguments</h4>
-                <p className="mcp-help">Arguments passed to the server process. One per line.</p>
+                <h4>{tr('skills.commandArguments')}</h4>
+                <p className="mcp-help">{tr('skills.argumentsPassedToTheServerProcess')}</p>
                 {detail === 'loading' ? (
-                    <div className="mcp-small">Loading…</div>
+                    <div className="mcp-small">{tr('common.loading')}</div>
                 ) : (
                     <>
                         <textarea
                             className="mcp-input"
                             value={argsText}
                             onChange={e => setArgsText(e.target.value)}
-                            placeholder="One argument per line"
+                            placeholder={tr('skills.oneArgumentPerLine')}
                         />
                         <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
                             <button
@@ -586,7 +588,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={argsSaving}
                                 onClick={handleSaveArgs}
                             >
-                                {argsSaving ? 'Saving…' : 'Save args'}
+                                {argsSaving ? tr('common.saving') : tr('skills.saveArgs')}
                             </button>
                             {argsError && <span className="mcp-small" style={{ color: 'var(--mcp-danger)' }}>{argsError}</span>}
                         </div>
@@ -595,10 +597,10 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
             </div>
 
             <div className="mcp-config-section">
-                <h4>Allowed tools</h4>
-                <p className="mcp-help">Restrict which tools agents may call from this server.</p>
+                <h4>{tr('skills.allowedTools')}</h4>
+                <p className="mcp-help">{tr('skills.restrictWhichToolsAgentsMayCall')}</p>
                 {detail === 'loading' ? (
-                    <div className="mcp-small">Loading…</div>
+                    <div className="mcp-small">{tr('common.loading')}</div>
                 ) : (
                     <div className="mcp-radio-group">
                         <label>
@@ -609,7 +611,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={scopeSaving}
                                 onChange={() => handleSaveToolScope('all')}
                             />
-                            {' '}<span><strong>All tools</strong></span>
+                            {' '}<span><strong>{tr('skills.allTools')}</strong></span>
                         </label>
                         <label>
                             <input
@@ -619,7 +621,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={scopeSaving}
                                 onChange={() => handleSaveToolScope('readonly')}
                             />
-                            {' '}<span><strong>Read-only</strong> <span className="mcp-sub">— hide tools tagged <code>write</code></span></span>
+                            {' '}<span><strong>{tr('skills.readOnly')}</strong> <span className="mcp-sub"><Tr k="skills.hideToolsTaggedWrite" tags={{ code: <code /> }} /></span></span>
                         </label>
                         <label>
                             <input
@@ -629,17 +631,17 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={scopeSaving}
                                 onChange={() => handleSaveToolScope('allowlist')}
                             />
-                            {' '}<span><strong>Allow-list</strong> <span className="mcp-sub">— specify tools individually</span></span>
+                            {' '}<span><strong>{tr('skills.allowList')}</strong> <span className="mcp-sub">{tr('skills.specifyToolsIndividually')}</span></span>
                         </label>
                     </div>
                 )}
             </div>
 
             <div className="mcp-config-section">
-                <h4>Scope</h4>
-                <p className="mcp-help">Where this configuration applies.</p>
+                <h4>{tr('skills.scope')}</h4>
+                <p className="mcp-help">{tr('skills.whereThisConfigurationApplies')}</p>
                 {detail === 'loading' ? (
-                    <div className="mcp-small">Loading…</div>
+                    <div className="mcp-small">{tr('common.loading')}</div>
                 ) : (
                     <div className="mcp-radio-group">
                         <label>
@@ -650,7 +652,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={migrateSaving}
                                 onChange={() => handleMigrate('workspace')}
                             />
-                            {' '}<span><strong>Workspace</strong> <span className="mcp-sub">— shared via config file</span></span>
+                            {' '}<span><strong>{tr('skills.workspace2')}</strong> <span className="mcp-sub">{tr('skills.sharedViaConfigFile')}</span></span>
                         </label>
                         <label>
                             <input
@@ -660,7 +662,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                                 disabled={migrateSaving}
                                 onChange={() => handleMigrate('global')}
                             />
-                            {' '}<span><strong>User</strong> <span className="mcp-sub">— only on this machine</span></span>
+                            {' '}<span><strong>{tr('skills.user')}</strong> <span className="mcp-sub">{tr('skills.onlyOnThisMachine')}</span></span>
                         </label>
                     </div>
                 )}
@@ -669,20 +671,20 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
             <hr className="mcp-rule" />
 
             <div className="mcp-danger-zone">
-                <h4>Remove server</h4>
-                <p>Removing <code>{server.name}</code> will delete its entry from the configuration file.</p>
+                <h4>{tr('skills.removeServer')}</h4>
+                <p><Tr k="skills.removingNameWillDeleteItsEntry" vars={{ name: server.name }} tags={{ code: <code /> }} /></p>
                 {deleteConfirm ? (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <span className="mcp-small">Are you sure?</span>
+                        <span className="mcp-small">{tr('skills.areYouSure')}</span>
                         <button
                             className="mcp-btn danger-outline"
                             type="button"
                             disabled={deleteSaving}
                             onClick={handleDelete}
                         >
-                            {deleteSaving ? 'Removing…' : 'Yes, remove'}
+                            {deleteSaving ? tr('skills.removing') : tr('skills.yesRemove')}
                         </button>
-                        <button className="mcp-btn" type="button" onClick={() => setDeleteConfirm(false)}>Cancel</button>
+                        <button className="mcp-btn" type="button" onClick={() => setDeleteConfirm(false)}>{tr('common.cancel')}</button>
                     </div>
                 ) : (
                     <button
@@ -690,7 +692,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                         type="button"
                         onClick={() => setDeleteConfirm(true)}
                     >
-                        Remove this server
+                        {tr('skills.removeThisServer')}
                     </button>
                 )}
             </div>
@@ -700,7 +702,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
 
 function InspectorSourcePane({ server, detail }: { server: McpServerEntry; detail: Extension | null | 'loading' }) {
     if (detail === 'loading') {
-        return <div className="mcp-small" style={{ marginTop: 8 }}>Loading…</div>;
+        return <div className="mcp-small" style={{ marginTop: 8 }}>{tr('common.loading')}</div>;
     }
     const json = detail
         ? JSON.stringify({ [server.name]: detail.mcp?.rawJson ?? {} }, null, 2)
@@ -713,7 +715,7 @@ function InspectorSourcePane({ server, detail }: { server: McpServerEntry; detai
         }, null, 2);
     return (
         <div>
-            <p className="mcp-small" style={{ marginTop: 0 }}>This is the raw JSON as stored in the config file.</p>
+            <p className="mcp-small" style={{ marginTop: 0 }}>{tr('skills.thisIsTheRawJsonAs')}</p>
             <pre className="mcp-source-pre">{json}</pre>
         </div>
     );
@@ -722,7 +724,7 @@ function InspectorSourcePane({ server, detail }: { server: McpServerEntry; detai
 function InspectorActivityPane() {
     return (
         <div className="mcp-empty-state" style={{ padding: '32px 0' }}>
-            Activity logging coming soon
+            {tr('skills.activityLoggingComingSoon')}
         </div>
     );
 }
@@ -751,13 +753,13 @@ function ServerInspector({ server, activeTab, onTabChange, detail, workspaceId, 
     groupMode?: boolean;
 }) {
     const tabs: { id: InspectorTab; label: string }[] = [
-        { id: 'overview', label: 'Overview' },
-        { id: 'tools', label: 'Tools' },
+        { id: 'overview', label: tr('skills.overview') },
+        { id: 'tools', label: tr('skills.tools') },
         // The Configuration tab is nothing but writes into the server definition
         // (env, args, tool scope, scope migration, delete), so a group never gets it.
-        ...(groupMode ? [] : [{ id: 'configuration' as InspectorTab, label: 'Configuration' }]),
-        { id: 'source', label: 'Source' },
-        { id: 'activity', label: 'Activity' },
+        ...(groupMode ? [] : [{ id: 'configuration' as InspectorTab, label: tr('skills.configuration') }]),
+        { id: 'source', label: tr('skills.source') },
+        { id: 'activity', label: tr('skills.activity') },
     ];
     // The inspector tab is remembered across rows, so a group could land on a tab
     // it no longer offers; fall back to Overview rather than rendering nothing.
@@ -853,7 +855,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
             setName(''); setDesc(''); setCommand('npx'); setArgsText(''); setUrl('');
             setEnvRows([{ key: '', value: '' }]); setToolScope('all'); setScope('workspace');
         } catch (e) {
-            setError(getSpaCocClientErrorMessage(e, 'Failed to add server'));
+            setError(getSpaCocClientErrorMessage(e, tr('skills.failedToAddServer')));
         } finally {
             setSaving(false);
         }
@@ -863,13 +865,13 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
         <div className="mcp-add-card" id="add">
             <div className="mcp-add-head">
                 <PlusIcon size={16} />
-                <h3>Connect a new MCP server</h3>
-                <span className="mcp-small">Pick a transport, point it at a command or URL, and add the secrets it needs.</span>
+                <h3>{tr('skills.connectANewMcpServer')}</h3>
+                <span className="mcp-small">{tr('skills.pickATransportPointItAt')}</span>
             </div>
             <div className="mcp-add-body">
                 <div className="mcp-field">
-                    <label>Transport</label>
-                    <span className="mcp-field-hint">How the agent talks to this server.</span>
+                    <label>{tr('skills.transport')}</label>
+                    <span className="mcp-field-hint">{tr('skills.howTheAgentTalksToThis')}</span>
                     <div className="mcp-seg">
                         {(['stdio', 'http', 'sse'] as const).map(t => (
                             <button
@@ -878,7 +880,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                 type="button"
                                 onClick={() => setTransport(t)}
                             >
-                                {t === 'stdio' ? 'stdio (local process)' : t}
+                                {t === 'stdio' ? tr('skills.stdioLocalProcess') : t}
                             </button>
                         ))}
                     </div>
@@ -886,23 +888,23 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
 
                 <div className="mcp-field-grid">
                     <div className="mcp-field">
-                        <label htmlFor="srv-name">Server name</label>
-                        <span className="mcp-field-hint">Lowercase, no spaces. Used as the key in the config.</span>
+                        <label htmlFor="srv-name">{tr('skills.serverName')}</label>
+                        <span className="mcp-field-hint">{tr('skills.lowercaseNoSpacesUsedAsThe')}</span>
                         <input
                             id="srv-name"
                             className="mcp-input full"
-                            placeholder="e.g. github, postgres, internal-docs"
+                            placeholder={tr('skills.eGGithubPostgresInternalDocs')}
                             value={name}
                             onChange={e => setName(e.target.value)}
                         />
                     </div>
                     <div className="mcp-field">
-                        <label htmlFor="srv-desc">Description <span className="mcp-small" style={{ fontWeight: 400 }}>(optional)</span></label>
-                        <span className="mcp-field-hint">Shown in this list and in the agent picker.</span>
+                        <label htmlFor="srv-desc"><Tr k="skills.descriptionOptional" tags={{ span: <span className="mcp-small" style={{ fontWeight: 400 }} /> }} /></label>
+                        <span className="mcp-field-hint">{tr('skills.shownInThisListAndIn')}</span>
                         <input
                             id="srv-desc"
                             className="mcp-input full"
-                            placeholder="e.g. Read access to the internal API docs site"
+                            placeholder={tr('skills.eGReadAccessToThe')}
                             value={desc}
                             onChange={e => setDesc(e.target.value)}
                         />
@@ -912,19 +914,19 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                 {transport === 'stdio' ? (
                     <>
                         <div className="mcp-field">
-                            <label htmlFor="srv-cmd">Command</label>
-                            <span className="mcp-field-hint">The executable to run.</span>
+                            <label htmlFor="srv-cmd">{tr('skills.command')}</label>
+                            <span className="mcp-field-hint">{tr('skills.theExecutableToRun')}</span>
                             <input
                                 id="srv-cmd"
                                 className="mcp-input full"
-                                placeholder="npx"
+                                placeholder={tr('skills.npx')}
                                 value={command}
                                 onChange={e => setCommand(e.target.value)}
                             />
                         </div>
                         <div className="mcp-field">
-                            <label htmlFor="srv-args">Arguments</label>
-                            <span className="mcp-field-hint">One per line.</span>
+                            <label htmlFor="srv-args">{tr('skills.arguments')}</label>
+                            <span className="mcp-field-hint">{tr('skills.onePerLine')}</span>
                             <textarea
                                 id="srv-args"
                                 className="mcp-input"
@@ -936,8 +938,8 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                     </>
                 ) : (
                     <div className="mcp-field">
-                        <label htmlFor="srv-url">URL</label>
-                        <span className="mcp-field-hint">The endpoint URL for the MCP server.</span>
+                        <label htmlFor="srv-url">{tr('skills.url')}</label>
+                        <span className="mcp-field-hint">{tr('skills.theEndpointUrlForTheMcp')}</span>
                         <input
                             id="srv-url"
                             className="mcp-input full"
@@ -949,10 +951,10 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                 )}
 
                 <div className="mcp-field">
-                    <label>Environment variables</label>
-                    <span className="mcp-field-hint">Passed to the server process.</span>
+                    <label>{tr('skills.environmentVariables')}</label>
+                    <span className="mcp-field-hint">{tr('skills.passedToTheServerProcess')}</span>
                     <table className="mcp-env-table">
-                        <thead><tr><th style={{ width: '40%' }}>Key</th><th>Value</th><th style={{ width: 60 }} /></tr></thead>
+                        <thead><tr><th style={{ width: '40%' }}>{tr('skills.key')}</th><th>{tr('skills.value')}</th><th style={{ width: 60 }} /></tr></thead>
                         <tbody>
                             {envRows.map((row, i) => (
                                 <tr key={i}>
@@ -970,7 +972,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                             className="mcp-input"
                                             style={{ width: '100%', fontFamily: 'var(--mcp-font-mono)' }}
                                             type="password"
-                                            placeholder="paste secret"
+                                            placeholder={tr('skills.pasteSecret')}
                                             value={row.value}
                                             onChange={e => handleEnvChange(i, 'value', e.target.value)}
                                         />
@@ -978,7 +980,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                     <td>
                                         <button
                                             className="mcp-icon-btn"
-                                            title="Remove"
+                                            title={tr('common.remove')}
                                             type="button"
                                             onClick={() => handleRemoveEnvRow(i)}
                                         >×</button>
@@ -988,14 +990,14 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                         </tbody>
                     </table>
                     <button className="mcp-btn sm" style={{ marginTop: 10 }} type="button" onClick={handleAddEnvRow}>
-                        <PlusIcon size={12} /> Add variable
+                        <PlusIcon size={12} />{' '}{tr('skills.addVariable')}
                     </button>
                 </div>
 
                 <div className="mcp-field-grid">
                     <div className="mcp-field">
-                        <label>Allowed tools</label>
-                        <span className="mcp-field-hint">Restrict which tools this server can offer.</span>
+                        <label>{tr('skills.allowedTools')}</label>
+                        <span className="mcp-field-hint">{tr('skills.restrictWhichToolsThisServerCan')}</span>
                         <div className="mcp-radio-group">
                             <label>
                                 <input
@@ -1004,7 +1006,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                     checked={toolScope === 'all'}
                                     onChange={() => setToolScope('all')}
                                 />
-                                {' '}<span><strong>All tools</strong></span>
+                                {' '}<span><strong>{tr('skills.allTools')}</strong></span>
                             </label>
                             <label>
                                 <input
@@ -1013,13 +1015,13 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                     checked={toolScope === 'readonly'}
                                     onChange={() => setToolScope('readonly')}
                                 />
-                                {' '}<span><strong>Read-only</strong></span>
+                                {' '}<span><strong>{tr('skills.readOnly')}</strong></span>
                             </label>
                         </div>
                     </div>
                     <div className="mcp-field">
-                        <label>Where should this be saved?</label>
-                        <span className="mcp-field-hint">Workspace config is checked in and shared with collaborators.</span>
+                        <label>{tr('skills.whereShouldThisBeSaved')}</label>
+                        <span className="mcp-field-hint">{tr('skills.workspaceConfigIsCheckedInAnd')}</span>
                         <div className="mcp-radio-group">
                             <label>
                                 <input
@@ -1028,7 +1030,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                     checked={scope === 'workspace'}
                                     onChange={() => setScope('workspace')}
                                 />
-                                {' '}<span><strong>Workspace</strong> <span className="mcp-sub">— writes to the repo config file</span></span>
+                                {' '}<span><strong>{tr('skills.workspace2')}</strong> <span className="mcp-sub">{tr('skills.writesToTheRepoConfigFile')}</span></span>
                             </label>
                             <label>
                                 <input
@@ -1037,7 +1039,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                                     checked={scope === 'global'}
                                     onChange={() => setScope('global')}
                                 />
-                                {' '}<span><strong>Just me</strong> <span className="mcp-sub">— writes to the user override file</span></span>
+                                {' '}<span><strong>{tr('skills.justMe')}</strong> <span className="mcp-sub">{tr('skills.writesToTheUserOverrideFile')}</span></span>
                             </label>
                         </div>
                     </div>
@@ -1051,7 +1053,7 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
                     disabled={!name.trim() || saving || !workspaceId}
                     onClick={handleAdd}
                 >
-                    {saving ? 'Adding…' : 'Add server'}
+                    {saving ? tr('skills.adding') : tr('skills.addServer')}
                 </button>
             </div>
         </div>
@@ -1081,13 +1083,13 @@ function AuthenticateButton({
 }) {
     const label = (() => {
         if (!flow) {
-            return reauthenticate ? 'Re-authenticate' : 'Authenticate';
+            return reauthenticate ? tr('skills.reAuthenticate') : tr('skills.authenticate');
         }
         switch (flow.phase) {
-            case 'starting': return 'Starting…';
-            case 'authorizing': return 'Authorizing…';
-            case 'completed': return 'Authorized';
-            case 'failed': return 'Try again';
+            case 'starting': return tr('skills.starting');
+            case 'authorizing': return tr('skills.authorizing');
+            case 'completed': return tr('skills.authorized');
+            case 'failed': return tr('skills.tryAgain');
         }
     })();
     const disabled = !!flow && (flow.phase === 'starting' || flow.phase === 'authorizing' || flow.phase === 'completed');
@@ -1095,7 +1097,7 @@ function AuthenticateButton({
     const error = flow?.phase === 'failed' ? flow.error : undefined;
 
     return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 10 }}>
+        <span className="mcp-auth">
             <button
                 type="button"
                 className={className}
@@ -1124,7 +1126,7 @@ function AuthenticateButton({
                     rel="noopener noreferrer"
                     style={{ fontSize: 11, color: 'var(--mcp-accent, #5b4bdb)' }}
                 >
-                    Open again ↗
+                    {tr('skills.openAgain')}
                 </a>
             )}
             {error && (
@@ -1197,9 +1199,9 @@ export function McpServersPanel({
         return (
             <div className="mcp-servers-redesign">
                 <div className="mcp-page-header">
-                    <h2 className="mcp-page-title">MCP servers</h2>
+                    <h2 className="mcp-page-title">{tr('skills.mcpServers')}</h2>
                 </div>
-                <div className="mcp-empty-state">Loading…</div>
+                <div className="mcp-empty-state">{tr('common.loading')}</div>
             </div>
         );
     }
@@ -1208,7 +1210,7 @@ export function McpServersPanel({
         return (
             <div className="mcp-servers-redesign">
                 <div className="mcp-page-header">
-                    <h2 className="mcp-page-title">MCP servers</h2>
+                    <h2 className="mcp-page-title">{tr('skills.mcpServers')}</h2>
                 </div>
                 <div className="mcp-empty-state" style={{ color: 'var(--mcp-danger)' }}>{error}</div>
             </div>
@@ -1218,7 +1220,7 @@ export function McpServersPanel({
     return (
         <div className="mcp-servers-redesign" data-testid="mcp-servers-panel">
             <div className="mcp-page-header">
-                <h2 className="mcp-page-title">MCP servers</h2>
+                <h2 className="mcp-page-title">{tr('skills.mcpServers')}</h2>
             </div>
 
             {/* Configuration sources */}
@@ -1227,10 +1229,10 @@ export function McpServersPanel({
             <div className="mcp-toolbar">
                 <div className="mcp-seg" role="tablist">
                     {([
-                        ['all', `All ${counts.all}`],
-                        ['active', `Active ${counts.active}`],
-                        ['auth', `Needs auth ${counts.auth}`],
-                        ['disabled', `Disabled ${counts.disabled}`],
+                        ['all', tr('skills.allCount', { count: counts.all })],
+                        ['active', tr('skills.activeCount', { count: counts.active })],
+                        ['auth', tr('skills.needsAuthAuth', { auth: counts.auth })],
+                        ['disabled', tr('skills.disabledCount', { count: counts.disabled })],
                     ] as [FilterTab, string][]).map(([tab, label]) => (
                         <button
                             key={tab}
@@ -1248,7 +1250,7 @@ export function McpServersPanel({
                     <input
                         className="mcp-input"
                         type="text"
-                        placeholder="Find a server"
+                        placeholder={tr('skills.findAServer')}
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
                     />
@@ -1261,12 +1263,12 @@ export function McpServersPanel({
                         disabled={loading}
                         type="button"
                     >
-                        <RefreshIcon14 /> Refresh status
+                        <RefreshIcon14 />{' '}{tr('skills.refreshStatus')}
                     </button>
                 )}
                 {!groupMode && (
                     <a className="mcp-btn primary" href="#add">
-                        <PlusIcon /> New server
+                        <PlusIcon />{' '}{tr('skills.newServer')}
                     </a>
                 )}
             </div>
@@ -1274,7 +1276,7 @@ export function McpServersPanel({
             <div className="mcp-server-list" data-testid="mcp-server-list">
                 {rows.length === 0 ? (
                     <div className="mcp-empty-state">
-                        {searchQuery ? `No servers matching "${searchQuery}"` : 'No MCP servers configured.'}
+                        {searchQuery ? tr('skills.noServersMatchingSearchQuery', { searchQuery }) : tr('skills.noMcpServersConfigured')}
                     </div>
                 ) : (
                     rows.map(row => {
@@ -1291,7 +1293,7 @@ export function McpServersPanel({
                                         className="mcp-chev"
                                         onClick={() => controller.toggleExpand(server.name)}
                                         type="button"
-                                        aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${server.name}`}
+                                        aria-label={`${isExpanded ? tr('common.collapse') : tr('common.expand')} ${server.name}`}
                                     >
                                         <ChevronIcon />
                                     </button>
@@ -1354,10 +1356,7 @@ export function McpServersPanel({
             {/* Add server card — a group has no repo to hold a server definition. */}
             {groupMode ? (
                 <div className="mcp-empty-state" data-testid="mcp-group-readonly-hint" style={{ padding: '16px 0' }}>
-                    A project has no repository checkout, so servers can&apos;t be added or edited here.
-                    The list combines global config, the project&apos;s own config and each member repo&apos;s
-                    MCP config; edit a member&apos;s servers in that repo&apos;s settings. This page controls
-                    which ones the project&apos;s chats use.
+                    {tr('skills.aProjectHasNoRepositoryCheckout2')}
                 </div>
             ) : (
                 <AddServerCard
@@ -1368,7 +1367,7 @@ export function McpServersPanel({
 
             <div className="mcp-footer">
                 <p className="mcp-small">
-                    Learn more about <button className="mcp-link" type="button">the Model Context Protocol</button> or browse the <button className="mcp-link" type="button">MCP server registry</button>.
+                    {tr('skills.learnMoreAbout')}{' '}<button className="mcp-link" type="button">{tr('skills.theModelContextProtocol')}</button>{' '}{tr('skills.orBrowseThe')}{' '}<button className="mcp-link" type="button">{tr('skills.mcpServerRegistry')}</button>.
                 </p>
             </div>
         </div>

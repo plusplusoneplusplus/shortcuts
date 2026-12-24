@@ -1,17 +1,17 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { Ic3ChatClient, TeamsOperationError, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import {
-    MessageStore, type StoreAccount, type TeamsIc3Cursor, type TeamsIc3LiveEvent, type TeamsIc3NotifyPolicy,
+    assertNodeMayOpenStore, Ic3ChatClient, isSameTeamsUser, MessageStore, readTeamsChatSettings, saveTeamsChatSettings, storeConversationId, TeamsOperationError,
+    type Ic3DirectMessageOptions, type StoreAccount, type TeamsChatSettings, type TeamsIc3Cursor, type TeamsIc3LiveEvent,
+    type TeamsIc3NotifyPolicy,
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { TeamsMessagingManager } from './teams-messaging-manager';
+import type { TeamsConnection } from './teams-messaging-manager';
 import { createCache, type CacheHandle } from '../cache';
 
 /** The slice of {@link Ic3ChatClient} the runtime uses; tests inject a fake. */
 export type TeamsChatClient = Pick<Ic3ChatClient,
-    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing'
+    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing' | 'downloadImage'
     | 'markRead' | 'watch' | 'unwatch' | 'isWatching' | 'setNotifyPolicy' | 'setChatMuted' | 'chatViewed' | 'dispose'
     | 'attachStore' | 'syncStore' | 'backfill'>;
 
@@ -23,17 +23,8 @@ export type TeamsChatsState = 'not-configured' | 'signed-out' | 'ready';
 /** What a messages subscription receives: live Teams events plus status changes. */
 export type TeamsChatsEvent = TeamsIc3LiveEvent | { kind: 'status'; state: TeamsChatsState };
 
-export interface TeamsChatsSettings {
-    /** Group chat alerts: `all`, `mentionsAndReplies` (default) or `off`. */
-    groups: 'all' | 'mentionsAndReplies' | 'off';
-    doNotDisturb: boolean;
-    muted: string[];
-    /** The account whose chats the local store last held, so they show before Teams answers. */
-    storeAccount?: StoreAccount;
-}
-
 export interface TeamsChatsRuntimeOptions {
-    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'>;
+    teams: Pick<TeamsConnection, 'getIc3Region' | 'onIc3RegionChange'> & Partial<Pick<TeamsConnection, 'adoptIc3Region'>>;
     dataDir: string;
     createClient?: (options: Ic3DirectMessageOptions) => TeamsChatClient;
     /** First retry delay after a live watch stops on its own; doubles up to a minute. */
@@ -47,6 +38,12 @@ export interface TeamsChatsRuntimeOptions {
 }
 
 const MAX_RETRY_MS = 60_000;
+/** Regions tried, in order, when none is set. */
+const REGIONS = ['amer', 'emea', 'apac'] as const;
+/** A failed region search runs again on a status read after this long. */
+const DETECT_RETRY_MS = 60_000;
+/** Each region gets this long to list chats. */
+const DETECT_TIMEOUT_MS = 20_000;
 /** A sync asked for by a read runs at most this often; live changes and reconciles don't wait. */
 const READ_SYNC_INTERVAL_MS = 60_000;
 /** While someone watches, the store also syncs this often. */
@@ -65,7 +62,7 @@ export class TeamsChatsRuntime {
     /** Opaque page tokens for native cursors: 30 minutes, at most 500. */
     private readonly cursors: CacheHandle<TeamsIc3Cursor> = createCache({ namespace: 'teams-chats:cursors', ttlMs: 30 * 60_000, maxSize: 500 });
     private readonly subscribers = new Set<(event: TeamsChatsEvent) => void>();
-    private settings: TeamsChatsSettings;
+    private settings: TeamsChatSettings;
     private retryTimer?: ReturnType<typeof setTimeout>;
     private retryDelay: number;
     private generation = 0;
@@ -78,22 +75,29 @@ export class TeamsChatsRuntime {
     private syncing?: Promise<void>;
     private syncAgain = false;
     private lastSyncAt = 0;
+    private detecting?: Promise<void>;
+    private detectedAt = 0;
 
     constructor(private readonly options: TeamsChatsRuntimeOptions) {
+        assertNodeMayOpenStore('teams_chats');
         this.retryDelay = options.retryDelayMs ?? 5_000;
         this.enabled = options.enabled ?? true;
-        this.settings = this.loadSettings();
+        this.settings = readTeamsChatSettings(this.settingsPath());
         this.configure();
         this.unsubscribeRegion = options.teams.onIc3RegionChange(() => this.configure());
     }
 
-    get status(): { state: TeamsChatsState; account?: { userId: string; displayName?: string }; error?: string; settings: TeamsChatsSettings } {
+    get status(): { state: TeamsChatsState; account?: { userId: string; displayName?: string }; error?: string; settings: TeamsChatSettings } {
         return { state: this.state, account: this.account, error: this.lastError, settings: { ...this.settings, muted: [...this.settings.muted] } };
     }
 
     /** Signs in when needed, so `status` reports the account or the failure. */
     async refreshStatus(signal?: AbortSignal): Promise<void> {
-        if (!this.client) {return;}
+        if (!this.client) {
+            if (this.enabled && !this.detecting && Date.now() - this.detectedAt >= DETECT_RETRY_MS) {this.detectRegion();}
+            await this.detecting;
+            return;
+        }
         await this.call(async client => {
             const account = await client.account(signal);
             this.account = { userId: account.userId, displayName: account.displayName };
@@ -155,7 +159,7 @@ export class TeamsChatsRuntime {
         if (!this.client) {return undefined;}
         const store = this.openStore();
         const account = this.settings.storeAccount;
-        if (!store || !account || (this.account && !sameUser(account, this.account.userId))) {return undefined;}
+        if (!store || !account || (this.account && !isSameTeamsUser(account.userId, this.account.userId))) {return undefined;}
         try {
             return await work(store, account);
         } catch (error) {
@@ -225,7 +229,7 @@ export class TeamsChatsRuntime {
         if (this.client?.isWatching) {this.client.setChatMuted(chatId, muted);}
     }
 
-    setPolicy(policy: Pick<TeamsChatsSettings, 'groups' | 'doNotDisturb'>): void {
+    setPolicy(policy: Pick<TeamsChatSettings, 'groups' | 'doNotDisturb'>): void {
         this.settings = { ...this.settings, ...policy };
         this.saveSettings();
         if (this.client?.isWatching) {this.client.setNotifyPolicy(this.nativePolicy());}
@@ -295,6 +299,44 @@ export class TeamsChatsRuntime {
         }
         this.setState(region ? 'ready' : 'not-configured', true);
         if (this.client && this.subscribers.size > 0) {this.startWatch();}
+    }
+
+    /**
+     * With no region set, finds the user's: the first region whose chat list
+     * loads with the existing Teams sign-in is saved, so nothing needs
+     * filling in. Stops at a missing sign-in; a status read tries again later.
+     * Runs only when someone asks for Messages' status, never at server
+     * start, so a server that doesn't use Teams never reaches it.
+     */
+    private detectRegion(): void {
+        const adopt = this.options.teams.adoptIc3Region?.bind(this.options.teams);
+        if (!adopt || this.detecting || this.disposed) {return;}
+        const generation = this.generation;
+        this.detecting = (async () => {
+            this.lastError = 'Finding your Teams region…';
+            this.emit({ kind: 'status', state: this.state });
+            let signedOut = false;
+            for (const region of REGIONS) {
+                if (generation !== this.generation || this.disposed) {return;}
+                const client = (this.options.createClient ?? (options => new Ic3ChatClient(options)))({ region });
+                try {
+                    await client.listChats(undefined, AbortSignal.timeout(DETECT_TIMEOUT_MS));
+                    if (generation !== this.generation || this.disposed) {return;}
+                    getLogger().info(LogCategory.AI, `[Teams chats] found the Teams region: ${region}`);
+                    await adopt(region);
+                    return;
+                } catch (error) {
+                    if (error instanceof TeamsOperationError && error.code === 'authentication') { signedOut = true; break; }
+                } finally {
+                    client.dispose();
+                }
+            }
+            if (generation !== this.generation || this.disposed) {return;}
+            this.lastError = signedOut
+                ? 'Sign in to Teams with the Azure CLI (az login) on the server, then reopen Messages.'
+                : 'Could not find your Teams region. Set the Teams IC3 region in Admin > Teams to see your chats.';
+            this.emit({ kind: 'status', state: this.state });
+        })().finally(() => { this.detecting = undefined; this.detectedAt = Date.now(); });
     }
 
     private startWatch(): void {
@@ -397,51 +439,7 @@ export class TeamsChatsRuntime {
         return path.join(this.options.dataDir, 'messaging', 'teams-chats.json');
     }
 
-    private loadSettings(): TeamsChatsSettings {
-        const fallback: TeamsChatsSettings = { groups: 'mentionsAndReplies', doNotDisturb: false, muted: [] };
-        try {
-            const raw = JSON.parse(fs.readFileSync(this.settingsPath(), 'utf8')) as Partial<TeamsChatsSettings>;
-            return {
-                groups: raw.groups === 'all' || raw.groups === 'off' ? raw.groups : 'mentionsAndReplies',
-                doNotDisturb: raw.doNotDisturb === true,
-                muted: Array.isArray(raw.muted) ? raw.muted.filter((id): id is string => typeof id === 'string') : [],
-                storeAccount: raw.storeAccount && typeof raw.storeAccount.provider === 'string' && typeof raw.storeAccount.userId === 'string'
-                    ? { provider: raw.storeAccount.provider, userId: raw.storeAccount.userId } : undefined,
-            };
-        } catch {
-            return fallback;
-        }
-    }
-
     private saveSettings(): void {
-        const file = this.settingsPath();
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        const tmp = `${file}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(this.settings, null, 2));
-        fs.renameSync(tmp, file);
+        saveTeamsChatSettings(this.settingsPath(), this.settings);
     }
-}
-
-/** The store's id for an IC3 chat id: `chat/` plus the id with every non-alphanumeric byte percent-encoded. */
-export function storeConversationId(chatId: string): string {
-    return `chat/${Array.from(new TextEncoder().encode(chatId), byte => {
-        const c = String.fromCharCode(byte);
-        return /[A-Za-z0-9]/.test(c) ? c : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
-    }).join('')}`;
-}
-
-/** The IC3 chat id for a store conversation id; `undefined` for channels, threads or malformed ids. */
-export function chatIdFromStore(conversationId: string): string | undefined {
-    if (!conversationId.startsWith('chat/')) {return undefined;}
-    try {
-        const id = decodeURIComponent(conversationId.slice('chat/'.length));
-        return id || undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/** True when a store account and a Teams user id name the same user (store ids may carry an `8:orgid:` prefix). */
-function sameUser(account: StoreAccount, userId: string): boolean {
-    return account.userId === userId || account.userId.endsWith(`:${userId}`) || userId.endsWith(`:${account.userId}`);
 }

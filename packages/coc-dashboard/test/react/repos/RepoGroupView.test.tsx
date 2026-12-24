@@ -131,12 +131,6 @@ describe('RepoGroupView', () => {
         expect(screen.queryByTestId('stub-group-settings')).toBeNull();
     });
 
-    it('no longer renders the inline Member repos strip on the Workspace', () => {
-        render(<RepoGroupView workspaceId={GROUP_ID} />);
-        expect(screen.queryByTestId('repo-group-members-toggle')).toBeNull();
-        expect(screen.queryByTestId('repo-group-members-panel')).toBeNull();
-    });
-
     it('selects the right owner when a local and two remote groups share the id', () => {
         mockRemoteGroupWorkspaces = ['box-a', 'box-b'].map(serverId => ({
             id: GROUP_ID, name: 'Frontend',

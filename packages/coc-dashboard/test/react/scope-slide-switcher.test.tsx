@@ -154,12 +154,12 @@ describe('ScopeSlideSwitcher — interactions', () => {
 
         expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_ACTIVE_TAB', tab: 'repos' });
         expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_SELECTED_REPO', id: MY_WORK_WORKSPACE_ID });
-        expect(location.hash).toBe('#repos/' + MY_WORK_WORKSPACE_ID + '/notes');
+        expect(location.hash).toBe('#repos/' + MY_WORK_WORKSPACE_ID + '/today');
     });
 
 
     it('restores the saved note path when returning to My Work', () => {
-        mockAppState = { ...mockAppState, notePathState: { [MY_WORK_WORKSPACE_ID]: 'Plans/today.md' } };
+        mockAppState = { ...mockAppState, repoTabState: { [MY_WORK_WORKSPACE_ID]: 'notes' }, notePathState: { [MY_WORK_WORKSPACE_ID]: 'Plans/today.md' } };
         render(<ScopeSlideSwitcher repo={mockRepos[0]} repos={mockRepos} />);
 
         fireEvent.click(segment('work')!);

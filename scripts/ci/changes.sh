@@ -72,7 +72,7 @@ if [ "${1:-}" = pull_request ]; then
     elif [ "$coc_test_windows" = false ]; then
         monaco_kit=linux
     fi
-    if ! grep -qE '^packages/coc/src/(server/sandboxes/|agents/(wsl/|claude-cli/|copilot-cli/|[a-z]+-sdk-service\.ts$))|^packages/coc/test/(agents/wsl/|server/sandboxes/sandbox-wsl)|^packages/coc-native/rust/(base/src/|core/src/(forge_git/|sandbox_))|^package-lock\.json$|^\.github/workflows/ci\.yml$' <<<"$code"; then
+    if ! grep -qE '^packages/coc/src/(server/sandboxes/|agents/(wsl/|claude-cli/|copilot-cli/|[a-z]+-sdk-service\.ts$))|^packages/coc/test/(agents/wsl/|server/sandboxes/sandbox-wsl)|^packages/coc-native/rust/(base/src/|core/src/(forge_git/|sandbox_|agent_rules/wsl)|server/src/wsl_agent)|^package-lock\.json$|^\.github/workflows/ci\.yml$' <<<"$code"; then
         wsl=false
     fi
 fi
@@ -101,10 +101,13 @@ skippable=()
 [ "$deps_changed" = true ] || skippable+=('"dependency-security"')
 [ "$rust_changed" = true ] || skippable+=('"native-rust-checks"')
 [ "$wsl" = true ] || skippable+=('"wsl-sandbox-test"')
+# The macOS addon and its consumers are separate jobs (so Linux and Windows
+# never wait on the macOS queue); they skip when macOS is off.
+[ "$macos" = true ] || skippable+=('"coc-native-macos"' '"forge-test-macos"' '"coc-desktop-test-macos"')
+[ "$coc_test_macos" = true ] || skippable+=('"coc-test-macos"')
 echo "skippable=[$(IFS=,; echo "${skippable[*]}")]"
-# Whether coc-native builds a macOS or Windows leg (coc-native-linux always runs).
-if [ "$macos" = true ] || [ "$windows" = true ]; then
-    echo "native_others=true"
-else
-    echo "native_others=false"
-fi
+# Which addon legs build: coc-native (Windows) and coc-native-macos.
+# coc-native-linux always runs.
+echo "macos=$macos"
+echo "windows=$windows"
+echo "coc_test_macos=$coc_test_macos"

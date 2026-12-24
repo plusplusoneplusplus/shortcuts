@@ -18,6 +18,7 @@
  * in `rust/napi/src/process_store.rs`.
  */
 
+import { internalChannel } from './internal-channel';
 import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
@@ -28,6 +29,7 @@ import {
     normalizeValue,
     withSqliteError,
 } from './sqlite';
+import { storeOwner } from './store-owner';
 
 export type NativeProcessRecord = Bindings.NativeProcessRecord;
 export type NativeProcessHistoryPage = Bindings.NativeProcessHistoryPage;
@@ -126,7 +128,8 @@ function reviveTurn(turn: NativeDomainObject): NativeDomainObject {
     return turn;
 }
 
-function reviveProcess(process: NativeDomainObject): NativeDomainObject {
+/** A process read as JSON, its dates (all present ones valid) as `Date` objects. */
+export function reviveProcess(process: NativeDomainObject): NativeDomainObject {
     process.startTime = new Date(process.startTime);
     if ('endTime' in process) process.endTime = new Date(process.endTime);
     if ('lastEventAt' in process) process.lastEventAt = new Date(process.lastEventAt);
@@ -142,6 +145,22 @@ function turnsFromJson(json: string): NativeDomainObject[] {
     const turns = JSON.parse(json) as NativeDomainObject[];
     for (const turn of turns) reviveTurn(turn);
     return turns;
+}
+
+/** A turn as `insertDomainTurn` sends it: `JSON.stringify` of its stored fields. */
+export function domainTurnJson(turn: object): string {
+    return JSON.stringify(pick(turn, TURN_FIELDS));
+}
+
+/** A process update as `updateDomainProcess` sends it: the JSON text and its keys. */
+export function domainProcessUpdate(updates: object): { json: string; keys: string[] } {
+    const fields = pick(updates, PROCESS_FIELDS);
+    return { json: JSON.stringify(fields), keys: Object.keys(fields) };
+}
+
+/** Turns read as JSON, their dates as `Date` objects. */
+export function reviveDomainTurns(json: string): NativeDomainObject[] {
+    return turnsFromJson(json);
 }
 
 async function nativeAsync<T>(operation: () => Promise<T>): Promise<T> {
@@ -163,6 +182,7 @@ export interface NativePromptAutocompleteRows {
 export interface NativeProcessStoreAddon {
     NativeProcessStoreHandle: typeof Bindings.NativeProcessStoreHandle;
     initializeProcessDatabase: typeof Bindings.initializeProcessDatabase;
+    processDatabaseInUse: typeof Bindings.processDatabaseInUse;
     processSchemaInfo: typeof Bindings.processSchemaInfo;
 }
 
@@ -171,7 +191,7 @@ function isProcessStoreAddon(addon: unknown): addon is NativeProcessStoreAddon {
     return (
         typeof candidate?.NativeProcessStoreHandle === 'function' &&
         // The last capability added; a binary without it predates the full store.
-        typeof candidate.NativeProcessStoreHandle.prototype?.promptAutocompleteContextJson === 'function' &&
+        typeof candidate.NativeProcessStoreHandle.prototype?.truncateConversationJson === 'function' &&
         typeof candidate.initializeProcessDatabase === 'function' &&
         typeof candidate.processSchemaInfo === 'function'
     );
@@ -221,7 +241,9 @@ export class NativeSchemaTooOldError extends Error {
  * current `user_version`. Idempotent. A database older than
  * `processSchemaInfo().minSupportedVersion` (or unversioned but holding
  * `processes`) is refused with {@link NativeSchemaTooOldError} before
- * anything is written.
+ * anything is written. When `coc-server` owns the database, this only joins it:
+ * it checks the version and never migrates or checkpoints (call
+ * {@link prepareProcessDatabase} first).
  */
 export function initializeProcessDatabase(database: NativeDatabase): void {
     const handle = nativeDatabaseHandle(database);
@@ -232,6 +254,27 @@ export function initializeProcessDatabase(database: NativeDatabase): void {
         if (match) throw new NativeSchemaTooOldError(Number(match[1]), (error as Error).message.slice(match[0].length));
         throw error;
     }
+}
+
+/** Whether `coc-server` owns the process database, so this process only joins it. */
+export function processDatabaseIsJoined(): boolean {
+    return storeOwner('sqlite') === 'server';
+}
+
+/** An upgrade of a large database takes minutes. */
+const PREPARE_TIMEOUT_MS = 15 * 60_000;
+
+/**
+ * Before opening `<dataDir>/processes.db`: have `coc-server` open and upgrade
+ * it, when it is the owner. Does nothing when Node is.
+ */
+export async function prepareProcessDatabase(dataDir: string): Promise<void> {
+    if (processDatabaseIsJoined()) await internalChannel().call('sqlite', 'open', { dataDir }, PREPARE_TIMEOUT_MS);
+}
+
+/** Whether any process, this one included, has the process database at `dbPath` open. */
+export function processDatabaseInUse(dbPath: string): boolean {
+    return withSqliteError(() => loadNativeProcessStore().processDatabaseInUse(dbPath));
 }
 
 /** The schema version the native initializer stamps and the oldest it upgrades. */
@@ -336,8 +379,14 @@ export class NativeProcessStore {
         return withSqliteError(() => this.handle.getProcessIds(filter));
     }
 
+    /** Delete some of the matching processes, in one short write. Call it until it returns 0. */
     public clearProcesses(filter?: NativeProcessFilter): number {
         return withSqliteError(() => this.handle.clearProcesses(filter));
+    }
+
+    /** Delete a batch and return the removed process ids. */
+    public clearProcessesWithIds(filter?: NativeProcessFilter): string[] {
+        return withSqliteError(() => this.handle.clearProcessesWithIds(filter));
     }
 
     public deleteProcess(id: string): number {
@@ -364,10 +413,6 @@ export class NativeProcessStore {
 
     public setProcessesArchived(ids: string[], archived: boolean): number {
         return withSqliteError(() => this.handle.setProcessesArchived(ids, archived));
-    }
-
-    public getPinnedProcessRows(workspaceId: string): NativeSqliteRow[] {
-        return withSqliteError(() => this.handle.getPinnedProcessRows(workspaceId) as NativeSqliteRow[]);
     }
 
     public setTurnDeleted(processId: string, turnIndex: number, deletedAt: string | null): number {
@@ -445,11 +490,6 @@ export class NativeProcessStore {
     /** Stamp `last_event_at`; `preview` also replaces `last_message_preview`. */
     public touchProcess(processId: string, lastEventAt: string, preview?: string): number {
         return withSqliteError(() => this.handle.touchProcess(processId, lastEventAt, preview));
-    }
-
-    /** Assign `last_event_at` and `last_message_preview`, `null` included. */
-    public setLastActivity(processId: string, lastEventAt: string | null, preview: string | null): number {
-        return withSqliteError(() => this.handle.setLastActivity(processId, lastEventAt, preview));
     }
 
     /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
@@ -589,9 +629,57 @@ export class NativeProcessStore {
         return turnsFromJson(withSqliteError(() => this.handle.getPinnedTurnsJson(processId)));
     }
 
-    /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
-    public truncateDomainTurns(processId: string, fromTurnIndex: number): NativeDomainObject[] {
-        return turnsFromJson(withSqliteError(() => this.handle.truncateTurnsJson(processId, fromTurnIndex)));
+    /** Rewind: drop the turns at or after `fromTurnIndex` and restamp the process; `undefined` when missing. */
+    public truncateConversation(processId: string, fromTurnIndex: number): { removed: NativeDomainObject[]; allTurns: NativeDomainObject[] } | undefined {
+        const json = withSqliteError(() => this.handle.truncateConversationJson(processId, fromTurnIndex));
+        if (json === null) return undefined;
+        const result = JSON.parse(json) as { removed: NativeDomainObject[]; allTurns: NativeDomainObject[] };
+        result.removed.forEach(reviveTurn);
+        result.allTurns.forEach(reviveTurn);
+        return result;
+    }
+
+    /** Buffer a message; the process's pending messages, `undefined` when it is missing. */
+    public appendPendingMessage(processId: string, message: object): NativeDomainObject[] | undefined {
+        const json = withSqliteError(() => this.handle.appendPendingMessageJson(processId, JSON.stringify(message)));
+        return json === null ? undefined : JSON.parse(json);
+    }
+
+    /** Drop a buffered message by id; the process's pending messages, `undefined` when it is missing. */
+    public removePendingMessage(processId: string, messageId: string): NativeDomainObject[] | undefined {
+        const json = withSqliteError(() => this.handle.removePendingMessageJson(processId, messageId));
+        return json === null ? undefined : JSON.parse(json);
+    }
+
+    /**
+     * The chat list, reply previews included, read on a native worker.
+     * `lastOutput` maps streaming chats to when they last produced output (ISO).
+     */
+    public async getProcessSummaries(filter: NativeProcessFilter, lastOutput: Record<string, string>): Promise<{ entries: NativeDomainObject[]; total: number }> {
+        return JSON.parse(await nativeAsync(() => this.handle.getProcessSummariesJson(filter, lastOutput)));
+    }
+
+    /** Recently active chats as list entries, read on a native worker. */
+    public async listRecentProcesses(filter: Bindings.NativeRecentProcessFilter): Promise<NativeDomainObject[]> {
+        return JSON.parse(await nativeAsync(() => this.handle.listRecentProcessesJson(filter)));
+    }
+
+    /** A workspace's pinned chats as list entries. */
+    public getPinnedProcesses(workspaceId: string): NativeDomainObject[] {
+        return JSON.parse(withSqliteError(() => this.handle.getPinnedProcessesJson(workspaceId)));
+    }
+
+    /**
+     * A workspace's chats as a JSON array of `[id, type, status, archived, pinnedAt, startTime, endTime,
+     * lastEventAt, hasDreamStep, hasOpenMarks]`; every status when `statuses` is empty.
+     */
+    public processHeadsJson(workspaceId: string, statuses: string[]): string {
+        return withSqliteError(() => this.handle.processHeadsJson(workspaceId, statuses));
+    }
+
+    /** The index after the process's last turn. */
+    public nextTurnIndex(processId: string): number {
+        return withSqliteError(() => this.handle.nextTurnIndex(processId));
     }
 
     /** A process's turns on a read connection. */
@@ -623,12 +711,13 @@ export class NativeProcessStore {
 
     /**
      * Apply a partial process update. Metadata fields merge into the stored
-     * envelope; a bare `sdkSessionId` also moves the active binding. False
-     * when there was nothing to write.
+     * envelope; a bare `sdkSessionId` also moves the active binding. With
+     * `madeFrom`, the metadata that new `metadata` was made from, only what
+     * differs between the two is written. False when there was nothing to write.
      */
-    public updateDomainProcess(id: string, updates: object): boolean {
+    public updateDomainProcess(id: string, updates: object, madeFrom?: object): boolean {
         const fields = pick(updates, PROCESS_FIELDS);
-        return withSqliteError(() => this.handle.updateProcessJson(id, JSON.stringify(fields), Object.keys(fields)));
+        return withSqliteError(() => this.handle.updateProcessJson(id, JSON.stringify(fields), Object.keys(fields), madeFrom && JSON.stringify(madeFrom)));
     }
 
     public getDomainWorkspaces(): NativeDomainObject[] {

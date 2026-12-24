@@ -6,25 +6,26 @@
  * There are no REST routes for these; the RPC service is the only surface.
  */
 
-import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
 import { RepoTreeService } from './tree-service';
 import {
-    ReviewProgressStore,
-    validateReviewProgressInput,
-} from './review-progress-store';
-import {
     RecentOpenedPullRequestStore,
+    ReviewProgressStore,
     validateRecentOpenedPullRequestInput,
-} from './recent-opened-pr-store';
+    validateReviewProgressInput,
+} from '@plusplusoneplusplus/coc-native';
+import {
+    isMissingCommitError, prChecksLifetime, prChecksSnapshot, prDetailLifetime, prListPage, prMergeRefusal, prProviderErrorStatus, prViewerIsAuthor,
+    type OriginPullRequestChecksSnapshot,
+} from '@plusplusoneplusplus/coc-native';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-native';
-import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, internalChannel, ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import { createCache } from '../cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 import { loadComparisonPatch } from '@plusplusoneplusplus/coc-native';
-import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-native';
 import type {
@@ -34,9 +35,9 @@ import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAuto
 import {
     resolvePullRequestStorageScope,
     type PullRequestStorageScope,
-    type PullRequestStorageScopeInput,
 } from './pr-origin-scope';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
+import { pullRequestScope } from './front-registration';
 import type { RepoInfo } from './types';
 import { loadPullRequestPatch } from './pr-patch';
 import { createPrChatBindings } from './pr-chat-bindings';
@@ -49,17 +50,6 @@ import {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-/** Detect whether an error is an authentication/authorization failure. */
-function isAuthError(err: unknown): boolean {
-    if (err instanceof AuthError) {
-        return ['LoginRequired', 'InteractionRequired', 'AccountMismatch', 'TokenExpired', 'RefreshDisabled', 'AccessDenied']
-            .includes(err.code);
-    }
-    if (!(err instanceof Error)) return false;
-    const msg = err.message.toLowerCase();
-    return msg.includes('401') || msg.includes('403') || msg.includes('unauthorized') || msg.includes('forbidden');
-}
 
 /** Detect the no-ado-credentials sentinel from the provider factory. */
 function isNoAdoCredentials(svc: unknown): svc is AdoNoCredentialsSentinel {
@@ -267,7 +257,10 @@ export interface WarmPullRequestWorkspaceCacheOptions {
     service?: RepoTreeService;
 }
 
+/** Reads the repo's list of open pull requests again, in whichever process answers PullRequestService for it. */
 export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWorkspaceCacheOptions): Promise<void> {
+    const front = internalChannel();
+    if (front.configured && await front.call<boolean>('pull_requests', 'refresh-list', { repoId: options.repoId })) {return;}
     const svc = options.service ?? new RepoTreeService(options.dataDir);
     const repo = await svc.resolveRepo(options.repoId);
     const prStorageScope = await resolvePrStorageScopeForRoute(svc, options.store, options.repoId, options.workspaceId, repo);
@@ -283,24 +276,6 @@ export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWork
  * needs no HTTP request context. Throws `PullRequestRouteError` on scope/auth
  * failures; the caller decides how to react (the monitor keeps polling).
  */
-export interface OriginPullRequestChecksSnapshot {
-    prStatus: ProviderPullRequestStatus;
-    prNumber: number | string;
-    /** The PR's web page, when the provider reports it. */
-    prUrl?: string;
-    autoMerge?: ProviderPullRequestAutoMerge;
-    /** PR head (source) branch name, when the provider reports it. */
-    headRef?: string;
-    /** PR head (source branch tip) commit SHA, when the provider reports it. */
-    headSha?: string;
-    baseSha?: string;
-    baseRef?: string;
-    prKey?: string;
-    mergeability?: ProviderPullRequest['mergeability'];
-    checksHeadSha?: string;
-    checks: ProviderPullRequestCheck[];
-}
-
 export interface FetchOriginPullRequestChecksHeadlessOptions {
     dataDir: string;
     workspaceId: string;
@@ -317,33 +292,48 @@ export interface FetchOriginPullRequestChecksHeadlessOptions {
     service?: RepoTreeService;
 }
 
-export async function fetchOriginPullRequestChecksHeadless(
-    options: FetchOriginPullRequestChecksHeadlessOptions,
-): Promise<OriginPullRequestChecksSnapshot> {
-    let repoId: string;
-    let prSvc: IPullRequestsService;
+export type HeadlessPullRequestRepoOptions = Omit<FetchOriginPullRequestChecksHeadlessOptions, 'prId'>;
+
+async function headlessPullRequestRepo(options: HeadlessPullRequestRepoOptions): Promise<{ repoId: string; repo: RepoInfo }> {
     if (options.repo) {
         const repoOrigin = resolveCanonicalOriginId({ remoteUrl: options.repo.remoteUrl, workspaceId: options.repo.id });
         if (repoOrigin !== options.originId) {
             throw new PullRequestRouteError(400, `Repo ${options.repo.name} resolves to origin ${repoOrigin}, not ${options.originId}`);
         }
-        repoId = options.repo.id;
-        prSvc = await createPullRequestsServiceForRepo(options.dataDir, options.repo);
-    } else {
-        const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
-        const scope = await resolveOriginPrRepoScopeForWorkspace(
-            options.workspaceId,
-            options.repoId,
-            options.originId,
-            svc,
-            options.store,
-        );
-        if (!scope.ok) {
-            throw new PullRequestRouteError(scope.status, scope.message);
-        }
-        repoId = scope.value.repoId;
-        prSvc = await resolvePullRequestsService(options.dataDir, svc, repoId);
+        return { repoId: options.repo.id, repo: options.repo };
     }
+    const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
+    const scope = await resolveOriginPrRepoScopeForWorkspace(
+        options.workspaceId,
+        options.repoId,
+        options.originId,
+        svc,
+        options.store,
+    );
+    if (!scope.ok) {
+        throw new PullRequestRouteError(scope.status, scope.message);
+    }
+    return scope.value;
+}
+
+/** The repo a headless checks read is about, as coc-server needs it to read the pull request itself. */
+export async function headlessPullRequestScope(options: HeadlessPullRequestRepoOptions) {
+    const { repoId, repo } = await headlessPullRequestRepo(options);
+    return { repoId, scope: await pullRequestScope(options.dataDir, options.repo ? undefined : options.store, { ...repo, id: repoId }) };
+}
+
+export async function fetchOriginPullRequestChecksHeadless(
+    options: FetchOriginPullRequestChecksHeadlessOptions,
+): Promise<OriginPullRequestChecksSnapshot> {
+    const { repoId, repo } = await headlessPullRequestRepo(options);
+    const front = internalChannel();
+    if (front.configured) {
+        const scope = await pullRequestScope(options.dataDir, options.repo ? undefined : options.store, { ...repo, id: repoId });
+        const snapshot = await front.call<OriginPullRequestChecksSnapshot | null>('pull_requests', 'checks', { repoId, scope, number: options.prId });
+        // null: coc-server leaves pull requests to this server.
+        if (snapshot) {return snapshot;}
+    }
+    const prSvc = await createPullRequestsServiceForRepo(options.dataDir, repo);
     const pr = await prSvc.getPullRequest(repoId, options.prId, { freshRefs: true });
     const checks = pr.status !== 'merged' && pr.status !== 'closed' && pr.headSha && typeof prSvc.getChecks === 'function'
         ? await prSvc.getChecks(repoId, options.prId, pr.headSha)
@@ -352,25 +342,7 @@ export async function fetchOriginPullRequestChecksHeadless(
     // with a new provider merge preview.
     const current = pr.status === 'merged' || pr.status === 'closed'
         ? pr : await prSvc.getPullRequest(repoId, options.prId, { freshRefs: true });
-    const stable = current.headSha === pr.headSha && current.baseSha === pr.baseSha;
-    const identity = parsePullRequestUrl(current.url);
-    const headRef = typeof current.sourceBranch === 'string' && current.sourceBranch.trim() ? current.sourceBranch.trim() : undefined;
-    const headSha = typeof current.headSha === 'string' && current.headSha.trim() ? current.headSha.trim() : undefined;
-    return {
-        prStatus: current.status,
-        prNumber: current.number,
-        ...(typeof current.url === 'string' && current.url ? { prUrl: current.url } : {}),
-        ...(current.autoMerge !== undefined ? { autoMerge: current.autoMerge } : {}),
-        ...(headRef !== undefined ? { headRef } : {}),
-        ...(headSha !== undefined ? { headSha } : {}),
-        baseSha: current.baseSha,
-        baseRef: current.targetBranch,
-        ...(identity ? { prKey: JSON.stringify([identity.provider, identity.host,
-            identity.repoPath.toLowerCase(), identity.number]) } : {}),
-        mergeability: stable ? current.mergeability : { state: 'unknown' },
-        ...(stable && headSha ? { checksHeadSha: headSha } : {}),
-        checks: stable ? checks : [],
-    };
+    return prChecksSnapshot(pr, current, checks);
 }
 
 /** Overrides how long list reads wait for diff stats (undefined restores the default). Tests only. */
@@ -456,37 +428,8 @@ async function fillPullRequestDiffStats(
 // PR detail cache (in-memory; 45 s for open/draft, 10 min for merged/closed)
 // ============================================================================
 
+/** Default lifetime of a detail entry; the pull request's status picks the actual one. */
 const PR_DETAIL_TTL_MS = 10 * 60 * 1000;
-/**
- * Lifetime of what is still moving on an open or draft pull request. It stays
- * under the dashboard row's 60 s timer: an entry stored just after the timer
- * fired must be expired by the next one.
- */
-const PR_OPEN_TTL_MS = 45 * 1000;
-/** Finished checks with a failure: a rerun starts without a new commit. */
-const PR_FAILED_CHECKS_TTL_MS = 3 * 60 * 1000;
-
-/** Detail of an open or draft PR is re-read every poll; a settled one keeps its long lifetime. */
-function prDetailLifetime(pr: { status?: string } | undefined): { ttlMs: number; serveStale?: boolean } {
-    return prSettled(pr) ? { ttlMs: PR_DETAIL_TTL_MS } : { ttlMs: PR_OPEN_TTL_MS, serveStale: false };
-}
-
-/**
- * How long checks of an open or draft PR stay current: a minute-ish while any
- * is unfinished (or none are listed), 3 minutes with a failure, else as long as
- * the head commit stays the same.
- */
-function openChecksLifetime(checks: ReadonlyArray<{ status?: string }>): { ttlMs: number; serveStale?: boolean } {
-    if (checks.length === 0 || checks.some(c => c.status === 'pending' || c.status === 'running' || c.status === 'unknown')) {
-        return { ttlMs: PR_OPEN_TTL_MS, serveStale: false };
-    }
-    return { ttlMs: checks.some(c => c.status === 'failure') ? PR_FAILED_CHECKS_TTL_MS : PR_CHECKS_TTL_MS };
-}
-
-/** Merged and closed pull requests rarely change; any other state is still moving. */
-function prSettled(pr: { status?: string } | undefined): boolean {
-    return pr?.status === 'merged' || pr?.status === 'closed';
-}
 
 interface PrDetailCacheEntry {
     data: any;
@@ -513,7 +456,7 @@ async function getCachedPullRequestDetail(
         key: makePrDetailCacheKey(cacheScopeId, prId),
         label: 'pr-detail-cache',
         ttlMs: PR_DETAIL_TTL_MS,
-        lifetime: prDetailLifetime,
+        lifetime: pr => prDetailLifetime(pr?.status),
         force,
         load: () => getPullRequest(repoId, prId),
     });
@@ -612,7 +555,11 @@ export async function readPullRequestRawDiff(
         return fetchDiff();
     }
     const key = `${cacheScopeId}|${prId}|${baseSha}..${headSha}`;
-    if (force) prRawDiffCache.delete(key);
+    if (force) {
+        const diff = await fetchDiff();
+        prRawDiffCache.set(key, diff);
+        return diff;
+    }
     return prRawDiffCache.getOrCompute(key, fetchDiff);
 }
 
@@ -641,16 +588,6 @@ function rethrowIfAddonUnavailable(err: unknown): void {
     if (err instanceof NativeAddonLoadError) {
         throw err;
     }
-}
-
-function isMissingCommitError(err: unknown): boolean {
-    const message = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-    return message.includes('bad object')
-        || message.includes('unknown revision')
-        || message.includes('ambiguous argument')
-        || message.includes('invalid object')
-        || message.includes('needed a single revision')
-        || message.includes('not a valid object name');
 }
 
 /**
@@ -728,7 +665,7 @@ async function resolvePullRequestDetailForFullContext(
         signal.throwIfAborted();
         const pr = await getPullRequest(repoId, prId);
         signal.throwIfAborted();
-        const life = prDetailLifetime(pr);
+        const life = prDetailLifetime(pr?.status);
         prDetailCache.set(makePrDetailCacheKey(cacheScopeId, prId), {
             data: pr,
             expiresAt: Date.now() + life.ttlMs,
@@ -756,6 +693,8 @@ export interface PullRequestActions {
     threads(repoId: string, prId: string): Promise<{ threads: unknown[] }>;
     reviewers(repoId: string, prId: string, force?: boolean): Promise<{ reviewers: unknown[] }>;
     commits(repoId: string, prId: string): Promise<{ commits: unknown[] }>;
+    /** The pull requests that contain a commit, newest first; 501 where the provider can't look them up. */
+    forCommit(repoId: string, sha: string): Promise<{ pullRequests: unknown[] }>;
     checks(repoId: string, prId: string, force?: boolean): Promise<{ checks: unknown[] }>;
     setAutoMerge(repoId: string, prId: string, enabled: boolean, mergeMethod?: string): Promise<void>;
     /** One page of the repo's pull requests, newest created first, from a 60-minute cache. */
@@ -853,8 +792,6 @@ export function createPullRequestActions(
     ): Promise<{ pullRequests: any[]; total: number; fetchedAt: number }> {
         const status = query.status || 'open';
         const providerScope: 'mine' | 'all' = query.scope === 'all' ? 'all' : 'mine';
-        const top = Math.min(query.top ?? 25, 100);
-        const skip = query.skip ?? 0;
         const force = query.force === true;
         const cacheScopeId = options.storageScope.storageOriginId;
         const cacheKey = makePrCacheKey(cacheScopeId, status, providerScope);
@@ -862,7 +799,6 @@ export function createPullRequestActions(
         let entry: PrCacheEntry;
 
         const cached = !force ? prListCache.get(cacheKey) : undefined;
-        if (force) prListCache.delete(cacheKey);
 
         if (cached && cached.expiresAt > Date.now()) {
             entry = cached;
@@ -872,20 +808,7 @@ export function createPullRequestActions(
 
         // Fixed order: newest-created first, applied before paging so infinite-scroll
         // page boundaries stay stable.
-        const pool = sortPullRequestsByCreatedDesc(entry.data);
-        let page = pool.slice(skip, skip + top);
-
-        if (query.author) {
-            const authorFilter = query.author.toLowerCase();
-            page = page.filter((pr: any) =>
-                pr.author?.displayName?.toLowerCase().includes(authorFilter) ||
-                pr.author?.id?.toLowerCase().includes(authorFilter),
-            );
-        }
-        if (query.search) {
-            const searchFilter = query.search.toLowerCase();
-            page = page.filter((pr: any) => pr.title.toLowerCase().includes(searchFilter));
-        }
+        const page = prListPage(sortPullRequestsByCreatedDesc(entry.data), query);
 
         return { pullRequests: page, total: page.length, fetchedAt: entry.fetchedAt };
     }
@@ -903,8 +826,6 @@ export function createPullRequestActions(
         const cacheKey = makePrDetailCacheKey(options.cacheScopeId, options.prId);
 
         if (force) {
-            prDetailCache.delete(cacheKey);
-            clearPrSubCacheEntries(options.cacheScopeId, options.prId);
             console.debug(`[pr-detail-cache] bypass key=${cacheKey}`);
         }
 
@@ -920,6 +841,7 @@ export function createPullRequestActions(
             },
             force,
         );
+        if (force) clearPrSubCacheEntries(options.cacheScopeId, options.prId);
         return pr;
     }
 
@@ -947,7 +869,6 @@ export function createPullRequestActions(
     async function loadPullRequestReviewers(options: PrReadOptions): Promise<{ reviewers: unknown[] }> {
         const cacheKey = makePrSubCacheKey(options.cacheScopeId, options.prId);
         if (options.force) {
-            prReviewersCache.delete(cacheKey);
             console.debug(`[pr-reviewers-cache] bypass key=${cacheKey}`);
         }
         return await readThroughPrCache({
@@ -988,7 +909,6 @@ export function createPullRequestActions(
         if (options.force) {
             // Smart-poll / manual refresh asks for fresh check statuses, bypassing
             // the 10-min cache (AC-05 force-refresh).
-            prChecksCache.delete(cacheKey);
             console.debug(`[pr-checks-cache] bypass key=${cacheKey}`);
         }
         // The pull request decides the lifetime and which head commit the
@@ -1000,13 +920,13 @@ export function createPullRequestActions(
             options.prId,
             async (repoId, prId) => (await serviceForRepo(options.repo)).getPullRequest(repoId, prId),
         ).catch(() => undefined);
-        const settled = prSettled(detail);
+        const settled = detail?.status === 'merged' || detail?.status === 'closed';
         return await readThroughPrCache({
             cache: prChecksCache,
             key: cacheKey,
             label: 'pr-checks-cache',
             ttlMs: PR_CHECKS_TTL_MS,
-            lifetime: result => (settled ? { ttlMs: PR_CHECKS_TTL_MS } : openChecksLifetime((result as { checks: Array<{ status?: string }> }).checks)),
+            lifetime: result => prChecksLifetime(detail?.status, (result as { checks: Array<{ status?: string }> }).checks),
             ...(!settled && detail?.headSha ? { tag: detail.headSha } : {}),
             force: options.force,
             load: async () => {
@@ -1186,7 +1106,8 @@ export function createPullRequestActions(
         try {
             return await run();
         } catch (err) {
-            if (!(err instanceof PullRequestRouteError) && isAuthError(err)) {
+            if (err instanceof GitHubRateLimitError) throw err;
+            if (!(err instanceof PullRequestRouteError) && prProviderErrorStatus(err, 'read')) {
                 throw new PullRequestRouteError(401, err instanceof Error ? err.message : String(err));
             }
             throw err;
@@ -1222,15 +1143,9 @@ export function createPullRequestActions(
             if (!pending) {throw new PullRequestRouteError(501, `${what} is not supported for this repository`);}
             return await pending;
         } catch (err) {
-            if (err instanceof PullRequestRouteError) {throw err;}
-            const message = err instanceof Error ? err.message : String(err);
-            if (err instanceof PullRequestPreconditionError) {throw new PullRequestRouteError(409, message);}
-            const status = (err as { status?: unknown; statusCode?: unknown }).status ?? (err as { statusCode?: unknown }).statusCode
-                ?? ((err as { cause?: { statusCode?: unknown } }).cause)?.statusCode;
-            if (status === 404) {throw new PullRequestRouteError(404, message);}
-            if (status === 400 || status === 422) {throw new PullRequestRouteError(400, message);}
-            if (status === 409) {throw new PullRequestRouteError(409, message);}
-            if (isAuthError(err)) {throw new PullRequestRouteError(401, message);}
+            if (err instanceof PullRequestRouteError || err instanceof GitHubRateLimitError) {throw err;}
+            const status = prProviderErrorStatus(err, 'write');
+            if (status) {throw new PullRequestRouteError(status, err instanceof Error ? err.message : String(err));}
             throw err;
         } finally {
             if (drop !== 'none') {prThreadsCache.delete(makePrSubCacheKey(o.cacheScopeId, prId));}
@@ -1325,6 +1240,15 @@ export function createPullRequestActions(
             }, 'threads'),
         setReviewerRequired: (repoId, prId, reviewerId, required) => providerWrite(repoId, prId, 'Changing reviewers',
             prSvc => prSvc.setReviewerRequired?.(repoId, prId, reviewerId, required), 'all'),
+        async forCommit(repoId, sha) {
+            if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
+            if (!/^[0-9a-f]{7,64}$/i.test(sha)) {throw new PullRequestRouteError(400, 'sha must be a commit hash');}
+            const prSvc = await resolvePullRequestsService(dataDir, svc, repoId);
+            if (typeof prSvc.listPullRequestsForCommit !== 'function') {
+                throw new PullRequestRouteError(501, 'Finding pull requests by commit is not supported for this repository');
+            }
+            return { pullRequests: await providerRead(() => prSvc.listPullRequestsForCommit!(repoId, sha)) };
+        },
         async checkLog(repoId, prId, checkId, tailLines) {
             const o = await readOptions(repoId, positiveNumber(prId));
             const prSvc = await serviceForRepo(o.repo);
@@ -1342,21 +1266,13 @@ export function createPullRequestActions(
             const { viewer, o } = await viewerFor(repoId, prId);
             if (!viewer) {return undefined;}
             const pr = await providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo }));
-            const author = pr.author;
-            if (!author) {return undefined;}
-            if (viewer.login && author.login) {return viewer.login.toLowerCase() === author.login.toLowerCase();}
-            if (viewer.id && author.id) {return viewer.id.toLowerCase() === String(author.id).toLowerCase();}
-            return undefined;
+            return prViewerIsAuthor(viewer, pr.author);
         },
         async merge(repoId, prId, input) {
             const o = await readOptions(repoId, positiveNumber(prId), true);
             const pr = await providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo, force: true }));
-            if (pr.status === 'draft' || pr.isDraft) {throw new PullRequestRouteError(409, `Pull request ${prId} is a draft`);}
-            if (pr.status !== 'open') {throw new PullRequestRouteError(409, `Pull request ${prId} is ${pr.status}, not open`);}
-            if (pr.mergeability?.state === 'conflicting') {throw new PullRequestRouteError(409, `Pull request ${prId} has merge conflicts`);}
-            if (input.expectedHeadSha && pr.headSha && input.expectedHeadSha !== pr.headSha) {
-                throw new PullRequestRouteError(409, `Pull request ${prId} head moved to ${pr.headSha}`);
-            }
+            const refusal = prMergeRefusal(prId, pr, input.expectedHeadSha);
+            if (refusal) {throw new PullRequestRouteError(409, refusal);}
             const result = await providerWrite(repoId, prId, 'Merging', prSvc => prSvc.mergePullRequest?.(repoId, prId, input), 'all');
             clearPrListCache();
             return result;

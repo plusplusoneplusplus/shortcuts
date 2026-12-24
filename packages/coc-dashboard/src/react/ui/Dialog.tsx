@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from './cn';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { usePortalContainer } from './usePortalContainer';
+import { tr } from '../../i18n';
 
 export interface DialogProps {
     open: boolean;
@@ -24,8 +25,8 @@ export interface DialogProps {
     /** When true (desktop only), the panel uses tighter padding/gap so more of the dialog height goes to the body. */
     dense?: boolean;
     /**
-     * When true (desktop only), the panel drops its 1px border and all inner padding/gap so the child fills the
-     * rounded panel edge-to-edge, like a native settings window. Rounded corners + `overflow-hidden` still clip the
+     * When true, the panel drops its 1px border and all inner padding/gap so the child fills the (on desktop
+     * rounded) panel edge-to-edge, like a native settings window. Rounded corners + `overflow-hidden` still clip the
      * content.
      */
     borderless?: boolean;
@@ -106,7 +107,8 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, hidden]);
 
-    useEffect(() => {
+    // Before paint, so Escape works as soon as the dialog can be seen.
+    useLayoutEffect(() => {
         if (!open || hidden) return;
         const handler = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && isTopDialog()) onClose();
@@ -129,7 +131,7 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
     );
     const desktopSpacing = borderless ? undefined : (dense ? 'p-3 gap-2' : 'p-6 gap-4');
     const panelClass = isMobile
-        ? 'w-full h-full flex flex-col p-4 overflow-hidden'
+        ? cn('relative w-full h-full flex flex-col overflow-hidden', !borderless && 'p-4')
         : cn(
             desktopBase,
             hasMaxWOverride ? undefined : 'max-w-lg',
@@ -170,8 +172,8 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                                 data-testid="dialog-minimize-btn"
                                 className="ml-auto text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1"
                                 onClick={onMinimize}
-                                aria-label="Minimize"
-                                title="Minimize"
+                                aria-label={tr('ui.minimize')}
+                                title={tr('ui.minimize')}
                             >
                                 −
                             </button>
@@ -181,12 +183,12 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                             className={cn(
                                 !onMinimize && !title && 'ml-auto',
                                 !onMinimize && title && 'ml-auto',
-                                'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1',
+                                'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1 max-md:h-9 max-md:w-9 max-md:flex-none',
                                 closeDisabled && 'pointer-events-none opacity-40'
                             )}
                             onClick={closeDisabled ? undefined : onClose}
-                            aria-label="Close"
-                            title="Close"
+                            aria-label={tr('common.close')}
+                            title={tr('common.close')}
                             disabled={closeDisabled}
                         >
                             ×

@@ -9,7 +9,6 @@
  * Must NOT create new processes — it appends to an existing one.
  */
 
-import { isMessagingJobOrigin } from '../messaging/job-notices';
 import * as os from 'os';
 import * as path from 'path';
 import type {
@@ -17,11 +16,13 @@ import type {
     Attachment,
     SDKInvocationResult,
     SystemMessageConfig,
+    ToolEvent,
 } from '../../agents';
 import type { AutoFolderContext, DeliveryMode, ModelInfo, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type {
     AIProcess,
     ConversationTurn,
+    ProcessOutputEvent,
     ProcessStore,
     QueuedTask,
     TurnSource,
@@ -29,7 +30,8 @@ import type {
 import type { PermissionHandler } from '../../agents';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
-import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, recordChatStyle } from './chat-style-prompt';
+import { buildChatStyleBlock, recordedChatStyle, recordChatStyle } from './chat-style-prompt';
+import { shouldInjectChatStyle } from '@plusplusoneplusplus/coc-native';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
@@ -41,19 +43,18 @@ import {
 import { getModelContextWindow, resolveModelForProvider } from '../../agents';
 import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
-import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
+import { buildConversationHandoff, conversationHandoffOmittedHistory } from '@plusplusoneplusplus/coc-native';
 import { isOrchestratorMetadata } from '../processes/relay-sender';
-import { resolveContinuationMode } from './continuation-mode';
+import { resolveContinuationMode } from '@plusplusoneplusplus/coc-native';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
-import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import {
     buildChatModeDirective,
+    buildChatTurnSystemMessage,
     buildFollowUpChatModeDisplayBlock,
-    loadChatModeInstructions,
-    persistChatModeContextOnUserTurn,
     prependChatModeDirective,
     shouldInjectChatModeDirective,
-} from './chat-mode-directive';
+} from '@plusplusoneplusplus/coc-native';
+import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport } from './chat-image-policy';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
@@ -66,14 +67,14 @@ import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-exe
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { ChatBaseExecutor } from './chat-base-executor';
 import { assertSandboxFolderExists, executionSandbox, sandboxExecutionPath, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
+import { serverTurns, type ServerTurnEnd, type ServerTurnStart } from './server-turns';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
-import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
-import { resolveReplyText } from './reply-text';
+import { isTerminalProcessStatus, resolveReplyText, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { ensureOrchestratorAutoCompact, nativeCompactionOptions, readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, rememberClaudeContextWindow, turnEnvironmentVariables } from '../processes/auto-compact';
 import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
@@ -200,10 +201,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
     }
 
     /**
-     * Keep `metadata.reasoningEffort` on the effort this turn actually runs with,
-     * the same way `metadata.model` tracks the latest model. The follow-up
-     * composer restores its effort from it when the chat is reopened, so without
-     * this it fell back to the first turn's effort. Re-reads the process so
+     * Keep `metadata.reasoningEffort` on the effort last chosen for the chat
+     * (none when it runs at a default), the same way `metadata.model` tracks the
+     * latest model. Messages that name no effort run at it, and the follow-up
+     * composer restores its effort from it when the chat is reopened. Re-reads the process so
      * concurrent metadata writes are preserved.
      */
     private async persistTurnReasoningEffort(processId: string, effort: string | undefined): Promise<void> {
@@ -214,7 +215,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         const metadata: Record<string, unknown> = { type: current.metadata?.type ?? 'chat', ...(current.metadata ?? {}) };
         if (effort) metadata.reasoningEffort = effort;
         else delete metadata.reasoningEffort;
-        await this.store.updateProcess(processId, { metadata: metadata as typeof current.metadata });
+        await this.store.updateProcess(processId, { metadata: metadata as typeof current.metadata }, current.metadata);
     }
 
     protected async buildModeOptions(
@@ -264,6 +265,252 @@ export class FollowUpExecutor extends ChatBaseExecutor {
          * positional list.
          */
         options?: FollowUpTurnOptions,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
+    ): Promise<void> {
+        try {
+            await this.runFollowUp(
+                processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model,
+                turnSource, reasoningEffort, strictResumeSessionId, options, preparedSandbox,
+            );
+        } catch (error) {
+            await this.settleEarlyFailure(processId, error);
+            throw error;
+        }
+    }
+
+    /**
+     * Failures before the turn's own try block (disabled provider, missing
+     * sign-in, bad model, skill config) leave the chat marked running by the
+     * upstream accept step. Settle it as failed and show the error. A process
+     * the turn already settled as failed/cancelled is left alone.
+     */
+    private async settleEarlyFailure(processId: string, error: unknown): Promise<void> {
+        try {
+            const current = await this.store.getProcess(processId);
+            if (!current || current.status === 'failed' || current.status === 'cancelled') { return; }
+            const failedAt = new Date();
+            if (current.status === 'cancelling') {
+                await this.store.updateProcess(processId, { status: 'cancelled', endTime: failedAt });
+                this.store.emitProcessComplete(processId, 'cancelled', '0ms');
+                return;
+            }
+            const errorMsg = error instanceof Error ? error.message : String(error);
+            await this.store.appendConversationTurn(
+                processId,
+                (turnIndex) => ({
+                    role: 'assistant' as const,
+                    content: `Error: ${errorMsg}`,
+                    timestamp: failedAt,
+                    turnIndex,
+                    timeline: [],
+                }),
+                { additionalUpdates: { status: 'failed', endTime: failedAt, error: errorMsg } },
+            );
+            this.store.emitProcessComplete(processId, 'failed', '0ms');
+        } catch (settleError) {
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] Failed to settle early failure for ${processId}: ${settleError instanceof Error ? settleError.message : String(settleError)}`,
+            );
+        }
+    }
+
+    /**
+     * The mode and model a follow-up runs with, kept on the chat when it changes
+     * them. `process` is not touched: it stays the chat as the turn found it.
+     */
+    private async recordTurnChoices(
+        process: AIProcess,
+        { mode, model, provider }: { mode?: ChatMode | string; model?: string; provider: ChatProvider },
+    ) {
+        const previousMode = normalizeChatModeOrDefault(process.metadata?.mode);
+        let currentMode: ChatMode;
+        if (mode) {
+            currentMode = normalizeChatModeOrDefault(mode);
+        } else {
+            // Fail-loud: every enqueue site should resolve mode via
+            // resolveFollowUpMode() before reaching the executor. Falling
+            // through here means an enqueuer forgot to populate payload.mode.
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] mode not provided for process ${process.id}; defaulting to 'ask'. ` +
+                `This indicates a bug in the enqueue site — every follow-up enqueuer must resolve mode via resolveFollowUpMode().`,
+            );
+            currentMode = 'ask';
+        }
+
+        const processModel = typeof process.metadata?.model === 'string' ? process.metadata.model : undefined;
+        const providerModel = resolveModelForProvider(provider, model ?? processModel);
+        if (providerModel.coerced) {
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] Dropping model '${providerModel.requestedModel}' for process ${process.id} because provider '${provider}' does not support it; using provider default.`,
+            );
+        }
+
+        const metadataUpdates: Record<string, unknown> = {};
+        if (mode && mode !== previousMode) {
+            metadataUpdates.previousMode = previousMode;
+            metadataUpdates.mode = currentMode;
+        }
+        if ((model || processModel) && providerModel.model !== process.metadata?.model) {
+            metadataUpdates.model = providerModel.model;
+        }
+        if (Object.keys(metadataUpdates).length > 0) {
+            await this.store.updateProcess(process.id, {
+                metadata: {
+                    type: process.metadata?.type ?? 'chat',
+                    ...(process.metadata ?? {}),
+                    ...metadataUpdates,
+                },
+            }, process.metadata);
+        }
+        return { previousMode, currentMode, processModel, providerModel };
+    }
+
+    /** Store the message of a turn that a timer, trigger or other chat started. Returns its index. */
+    private async appendAutomationTurn(
+        process: AIProcess,
+        { message, mode, previousMode, turnSource, attribution }: {
+            message: string; mode: ChatMode; previousMode: ChatMode; turnSource: TurnSource;
+            attribution: ReturnType<typeof turnProviderAttribution>;
+        },
+    ): Promise<number | undefined> {
+        const appended = await this.store.appendConversationTurn(
+            process.id,
+            (idx) => ({
+                role: 'user' as const,
+                // Same disclosure the POST /message route applies to an
+                // interactive follow-up: the stored turn shows the mode
+                // directive this turn was sent with — and, on the turns
+                // that send nothing, shows nothing.
+                content: prependChatModeDirective(
+                    message,
+                    buildFollowUpChatModeDisplayBlock({ mode, previousMode, process }),
+                ),
+                timestamp: new Date(),
+                turnIndex: idx,
+                timeline: [],
+                turnSource,
+                ...attribution,
+            }),
+            { additionalUpdates: { status: 'running' } },
+        );
+        return appended?.turn.turnIndex;
+    }
+
+    /**
+     * {@link executeFollowUp} for a turn that runs in coc-server, which prepares
+     * it from the task and writes it. A failure stored there is not thrown, as
+     * there.
+     */
+    async followUpOnServer(
+        task: QueuedTask,
+        { processId, provider, message, mode, model, turnSource, userTurnPersisted }: {
+            processId: string; provider: ChatProvider; message: string; mode?: ChatMode | string; model?: string;
+            turnSource?: TurnSource; userTurnPersisted?: boolean;
+        },
+    ): Promise<void> {
+        try {
+            const process = await this.store.getProcess(processId);
+            if (!process) throw new Error(`Process not found: ${processId}`);
+            const { currentMode, previousMode } = await this.recordTurnChoices(process, { mode, model, provider });
+            if (turnSource && !userTurnPersisted) {
+                await this.appendAutomationTurn(process, {
+                    message, mode: currentMode, previousMode, turnSource, attribution: turnProviderAttribution(provider, undefined),
+                });
+            }
+            await this.runServerTurn(task, { processId, provider, message, metadata: process.metadata });
+        } catch (error) {
+            await this.settleEarlyFailure(processId, error);
+            throw error;
+        }
+    }
+
+    /**
+     * Have coc-server run a turn, and do here what goes on around it: Stop and
+     * steering reach it through the running turn's entry, and what only this
+     * process keeps (status line, background tasks, tool inventory, sign-in
+     * cards, question cards) follows its events. Throws when it failed without
+     * having stored that.
+     */
+    async runServerTurn(
+        task: QueuedTask,
+        { message, ...start }: Omit<ServerTurnStart, 'signIns'> & { message: string },
+    ): Promise<ServerTurnEnd> {
+        const { processId, provider } = start;
+        const turns = serverTurns();
+        const turnAbort = this.registerTurnAbortController(processId, provider, turns);
+        const stop = () => {
+            turns.stop(processId).catch((error: unknown) => {
+                getLogger().warn(LogCategory.AI, `[ServerTurn] Failed to stop ${processId}: ${error instanceof Error ? error.message : String(error)}`);
+            });
+        };
+        turnAbort.signal.addEventListener('abort', stop, { once: true });
+        this.resetSessionStreamingState(processId);
+        let inventory: Awaited<ReturnType<FollowUpExecutor['beginToolInventoryCapture']>>;
+        let unfollow: (() => void) | undefined;
+        try {
+            const workspaceId = (await getProcessInfo(this.store, processId))?.metadata?.workspaceId as string | undefined;
+            inventory = await this.beginToolInventoryCapture(processId, provider, turnAbort.signal, workspaceId);
+            const onBackgroundTasks = this.buildBackgroundTaskHandler(processId);
+            const onSignIn = buildMcpOAuthHandler({
+                store: this.store, processId, workspaceId, originalMessage: message,
+                manager: this.runtime.getMcpOauthManager?.(), logLabel: FOLLOW_UP_LOG_LABEL,
+            });
+            // From here the store's events of this chat are the ones coc-server publishes.
+            await turnWrites().begin(processId, true);
+            unfollow = this.store.onProcessOutput(processId, event => this.noteServerTurnOutput(processId, event));
+            const end = await turns.run(task, { ...start, signIns: !!onSignIn }, event => {
+                switch (event.kind) {
+                    case 'prepared':
+                        this.persistSystemPromptAsync(processId, task.type, event.systemPrompt);
+                        if (start.metadata && event.chatEffort !== undefined) {void this.persistTurnReasoningEffort(processId, event.chatEffort ?? undefined).catch(() => undefined);}
+                        break;
+                    case 'backgroundTasks': onBackgroundTasks(event.value); break;
+                    case 'tools': inventory?.onToolInventory(event.value); break;
+                    case 'signIn': onSignIn?.(event.value); break;
+                }
+            });
+            const status = (await getProcessInfo(this.store, processId))?.status;
+            if (end.outcome === 'failed' && !isTerminalProcessStatus(status)) {
+                throw new Error(end.message ?? 'coc-server could not run this turn');
+            }
+            return end;
+        } finally {
+            unfollow?.();
+            turnAbort.signal.removeEventListener('abort', stop);
+            inventory?.dispose();
+            // The task's owner removes what its message had attached.
+            await this.finalizeChatTurn(processId, {
+                controller: turnAbort, logLabel: FOLLOW_UP_LOG_LABEL,
+                // As a first turn's executor and a later one name the output's folder.
+                workspaceId: start.metadata ? undefined : (task.payload as { workspaceId?: string }).workspaceId,
+            });
+        }
+    }
+
+    /** Keep the status line and the saved output of a turn that runs in coc-server. */
+    private noteServerTurnOutput(processId: string, event: ProcessOutputEvent): void {
+        if (event.type === 'chunk') this.sessions.getStreaming(processId).outputBuffer += event.content ?? '';
+        else if (event.type === 'tool-start' || event.type === 'tool-complete' || event.type === 'tool-failed') {
+            this.noteLiveStatus(processId, event as ToolEvent);
+        }
+    }
+
+    private async runFollowUp(
+        processId: string,
+        message: string,
+        attachments: Attachment[] | undefined,
+        mode: ChatMode | string | undefined,
+        deliveryMode: string | undefined,
+        images: string[] | undefined,
+        selectedSkillNames: string[] | undefined,
+        model: string | undefined,
+        turnSource: TurnSource | undefined,
+        reasoningEffort: ReasoningEffort | undefined,
+        strictResumeSessionId: string | undefined,
+        options: FollowUpTurnOptions | undefined,
         preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
     ): Promise<void> {
         const logger = getLogger();
@@ -343,48 +590,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
 
         const workingDirectory = process.workingDirectory || this.defaultWorkingDirectory;
 
-        const previousMode = normalizeChatModeOrDefault(process.metadata?.mode);
-        let currentMode: ChatMode;
-        if (mode) {
-            currentMode = normalizeChatModeOrDefault(mode);
-        } else {
-            // Fail-loud: every enqueue site should resolve mode via
-            // resolveFollowUpMode() before reaching the executor. Falling
-            // through here means an enqueuer forgot to populate payload.mode.
-            logger.warn(
-                LogCategory.AI,
-                `[FollowUp] mode not provided for process ${processId}; defaulting to 'ask'. ` +
-                `This indicates a bug in the enqueue site — every follow-up enqueuer must resolve mode via resolveFollowUpMode().`,
-            );
-            currentMode = 'ask';
-        }
-
-        const processModel = typeof process.metadata?.model === 'string' ? process.metadata.model : undefined;
-        const providerModel = resolveModelForProvider(sessionProvider, model ?? processModel);
-        if (providerModel.coerced) {
-            logger.warn(
-                LogCategory.AI,
-                `[FollowUp] Dropping model '${providerModel.requestedModel}' for process ${processId} because provider '${sessionProvider}' does not support it; using provider default.`,
-            );
-        }
-
-        const metadataUpdates: Record<string, unknown> = {};
-        if (mode && mode !== previousMode) {
-            metadataUpdates.previousMode = previousMode;
-            metadataUpdates.mode = currentMode;
-        }
-        if ((model || processModel) && providerModel.model !== process.metadata?.model) {
-            metadataUpdates.model = providerModel.model;
-        }
-        if (Object.keys(metadataUpdates).length > 0) {
-            await this.store.updateProcess(processId, {
-                metadata: {
-                    type: process.metadata?.type ?? 'chat',
-                    ...(process.metadata ?? {}),
-                    ...metadataUpdates,
-                },
-            });
-        }
+        const { previousMode, currentMode, processModel, providerModel } =
+            await this.recordTurnChoices(process, { mode, model, provider: sessionProvider });
 
         let planSaveContext: AutoFolderContext | undefined;
         const wsId = (process.metadata?.workspaceId as string) ?? (workingDirectory ? await this.resolveWorkspaceIdForPathFn(workingDirectory) : undefined);
@@ -477,85 +684,21 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // Admission, pending-message drain and receipt replay persist user
             // turns upstream. Automation without a persisted turn creates it here.
             if (turnSource && !options?.userTurnPersisted) {
-                const userTurn = await this.store.appendConversationTurn(
-                    processId,
-                    (idx) => ({
-                        role: 'user' as const,
-                        // Same disclosure the POST /message route applies to an
-                        // interactive follow-up: the stored turn shows the mode
-                        // directive this turn was sent with — and, on the turns
-                        // that send nothing, shows nothing.
-                        content: prependChatModeDirective(
-                            message,
-                            buildFollowUpChatModeDisplayBlock({
-                                mode: currentMode,
-                                previousMode,
-                                process,
-                            }),
-                        ),
-                        timestamp: new Date(),
-                        turnIndex: idx,
-                        timeline: [],
-                        turnSource,
-                        ...turnProviderAttribution(sessionProvider, turnSegmentId),
-                    }),
-                    { additionalUpdates: { status: 'running' } },
-                );
-                if (userTurn) runningAssistantTurnIndex = userTurn.turn.turnIndex + 1;
+                const turnIndex = await this.appendAutomationTurn(process, {
+                    message, mode: currentMode, previousMode, turnSource,
+                    attribution: turnProviderAttribution(sessionProvider, turnSegmentId),
+                });
+                if (turnIndex !== undefined) runningAssistantTurnIndex = turnIndex + 1;
             }
 
-            const cronDeps = this.buildCronToolDeps(processId);
-            chatCtx = await buildChatTurnContext({
-                sessionCarriesHistory: canResumeSession,
-                dataDir: this.dataDir,
-                store: this.store,
-                workspaceId: wsId,
-                processId,
-                query: message,
-                followUpSuggestions: this.followUpSuggestions,
-                enqueueChat: this.runtime.getEnqueueChat?.(),
-                launchRalph: this.runtime.getLaunchRalph?.(),
-                sendMessage: this.runtime.getSendMessage?.(),
-                sendToConversationRuntime: this.sendToConversationRuntimeFor(processId, options?.relayRequestId, wsId),
-                scheduleWakeup: cronDeps.scheduleWakeup,
-                cronTools: cronDeps.cronTools,
-                systemOne: this.buildSystemOneDeps(processId, wsId, workingDirectory),
-                kustoRuntime: this.runtime.getKustoRuntime?.(),
-                canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
-                ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
-                browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-                browserInputAllowed: options?.browserDemo ? false : undefined,
-                browserState: this.runtime.getBrowserToolState?.(),
-                browserSignal: turnAbort.signal,
-                // Write-capable modes only: an ask-mode follow-up never opens PRs.
-                createPullRequest: currentMode === 'autopilot' || currentMode === 'ralph'
-                    ? this.buildCreatePullRequestDeps(processId, wsId, workingDirectory)
-                    : undefined,
-                // Registered regardless of `currentMode` so toggling the mode
-                // pill mid-chat leaves the tool block byte-identical and the
-                // resumed session keeps its prefix cache. A machine-triggered
-                // turn (cron / wakeup / trigger) can ask its phone origin when
-                // handed off; other unattended turns short-circuit at call time.
-                onLlmToolApprovalDecision: (record) => this.recordLlmToolApproval(processId, record),
-                includeToolScripting: sessionProvider !== 'codex',
-                onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-                workingDirectory,
-                askUser: this.buildAskUserWiring(processId, {
-                    computeTurnIndex: () => runningAssistantTurnIndex,
-                    isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
-                    questionRelayRequestId: () => interactiveTurn ? options?.relayRequestId : undefined,
+            chatCtx = await this.buildTurnTools(processId, {
+                ...this.laterTurnTools(process, currentMode, () => runningAssistantTurnIndex, {
+                    turnSource, relayRequestId: options?.relayRequestId, browserDemo: options?.browserDemo,
                 }),
+                workspaceId: wsId, workingDirectory, query: message, provider: sessionProvider,
+                sessionCarriesHistory: canResumeSession, signal: turnAbort.signal,
             });
             const filteredTools = chatCtx.tools;
-            this.setAskUserHandles(processId, {
-                askApproval: chatCtx.askUser!.askApproval,
-                answerQuestion: chatCtx.askUser!.answerQuestion,
-                skipQuestion: chatCtx.askUser!.skipQuestion,
-                answerQuestions: chatCtx.askUser!.answerQuestions,
-                cancelAll: chatCtx.askUser!.cancelAll,
-                hasPending: chatCtx.askUser!.hasPending,
-                offersAskUser: this.askUserSurvivedFiltering(filteredTools),
-            });
 
             // Build the system message AFTER the tool bundle so the
             // tool-guidance prose and required runtime rules are supplied on
@@ -670,6 +813,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // override from the EffortPillSelector; when the resolved model does
             // not support it, drop the effort and continue rather than failing
             // the turn.
+            const chatEffort = continuation.providerChanged || (model && model !== processModel)
+                ? undefined
+                : process.metadata?.reasoningEffort as string | undefined;
             const policy = await resolveChatTurnPolicy({
                 provider: sessionProvider,
                 requestedModel: providerModel.model,
@@ -683,6 +829,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     );
                 },
                 requestedEffort: reasoningEffort,
+                chatEffort,
                 // Project orchestrators run at a fixed, lowest effort.
                 lowestEffort: chatCtx.orchestrator,
                 getModelMetadata: (modelId) =>
@@ -698,7 +845,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     logger,
                 }),
             });
-            await this.persistTurnReasoningEffort(processId, policy.reasoningEffort).catch((err: unknown) => {
+            // A default isn't recorded, and the chat's own stays while the model's levels aren't known.
+            const chosen = chatCtx.orchestrator || policy.reasoningEffort === (reasoningEffort ?? chatEffort);
+            const unknown = !reasoningEffort && chatEffort && !policy.modelMetadata;
+            if (!unknown) await this.persistTurnReasoningEffort(processId, chosen ? policy.reasoningEffort : undefined).catch((err: unknown) => {
                 logger.debug(LogCategory.AI, `[FollowUp] Failed to record reasoning effort for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             });
 
@@ -721,17 +871,19 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = chatPlugins;
             // Copilot and Claude compact in the background themselves; the
-            // chat's auto-compact threshold becomes their native trigger.
-            // A project chat without its own setting starts compacting at the
-            // orchestrator default, so its context does not grow without bound.
-            const compactionProcess = chatCtx.orchestrator
-                ? await ensureOrchestratorAutoCompact(this.store, processId, readOrchestratorAutoCompactTokens(this.dataDir)) ?? process
-                : process;
-            const nativeCompaction = nativeCompactionOptions(sessionProvider, compactionProcess, readNativeCompactionSettings(this.dataDir));
-            const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
-            const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
-                ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
-                : undefined;
+            // chat's auto-compact threshold becomes their native trigger,
+            // computed exactly as the first turn computed it.
+            const nativeCompaction = await resolveTurnNativeCompaction({
+                store: this.store,
+                dataDir: this.dataDir,
+                processId,
+                provider: sessionProvider,
+                orchestrator: !!chatCtx.orchestrator,
+                process,
+                modelId: policy.modelId,
+                modelMetadata: policy.modelMetadata,
+            });
+            const environmentVariables = turnEnvironmentVariables(await this.resolveChatEnvironmentVariables(wsId), nativeCompaction);
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the
@@ -761,6 +913,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     idleTimeoutMs: this.defaultIdleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
+                    processId,
                     pinWarm: chatCtx.orchestrator,
                     systemMessage: historySystemMessage,
                     tools: filteredTools,
@@ -872,6 +1025,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             if (!result.success) {
                 throw new Error(result.error || 'Follow-up execution failed');
             }
+            // The window Claude reported for this turn's model, so the next
+            // chat's first turn starts with the same environment.
+            if (sessionProvider === 'claude') rememberClaudeContextWindow(this.dataDir, policy.modelId, result.tokenUsage?.tokenLimit);
             if (continuation.strictResume && (strictResumeMismatch || (result.sessionId !== undefined && result.sessionId !== strictResumeSessionId))) {
                 throw new Error('Provider did not resume the stopped SDK session.');
             }

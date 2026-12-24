@@ -61,6 +61,7 @@ export interface ExplorerBlobResponse {
   content: string;
   encoding: 'utf-8' | 'base64';
   mimeType: string;
+  revision?: string;
 }
 
 export interface ExplorerDeleteResponse {

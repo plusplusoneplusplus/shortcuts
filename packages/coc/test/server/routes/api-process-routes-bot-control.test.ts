@@ -247,9 +247,8 @@ describe('process REST bot control boundary', () => {
         });
         const list = async () => (await (await request('/api/processes/summaries?workspace=ws-first')).json()).summaries;
         expect((await list())[0]).not.toHaveProperty('botControl');
-        await store.updateProcess('managed', { metadata: {
-            ...original.metadata!, botControl: createBotControlMetadata('teams'),
-        } });
+        const claimed = { ...original.metadata!, botControl: createBotControlMetadata('teams') };
+        await store.updateProcess('managed', { metadata: claimed }, original.metadata);
         store.pinProcess('managed', '2026-02-01T00:00:00Z');
         expect((await list())[0].botControl.source).toBe('teams');
         await store.appendConversationTurn('managed', turnIndex => ({
@@ -258,7 +257,7 @@ describe('process REST bot control boundary', () => {
         const fork = await store.forkProcess('managed', 'fork', 0);
         expect((await list()).find((entry: { id: string }) => entry.id === fork.id)).not.toHaveProperty('botControl');
         expect((await list()).find((entry: { id: string }) => entry.id === 'managed').botControl.source).toBe('teams');
-        await store.updateProcess('managed', { metadata: original.metadata });
+        await store.updateProcess('managed', { metadata: original.metadata }, claimed);
         store.close();
         store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
         baseUrl = await serve(() => enabled);
@@ -273,13 +272,13 @@ describe('process REST bot control boundary', () => {
             BEGIN SELECT RAISE(ABORT, 'rejected control write'); END`);
         await expect(store.updateProcess('managed', { metadata: {
             ...original.metadata!, botControl: createBotControlMetadata('whatsapp'),
-        } })).rejects.toThrow('rejected control write');
+        } }, original.metadata)).rejects.toThrow('rejected control write');
         for (const route of ['/api/processes/summaries', '/api/workspaces/ws-first/pinned']) {
             const body = await (await request(route)).json();
             expect((body.summaries ?? body.entries)[0].botControl.source).toBe('teams');
         }
         store.getDatabase().exec('DROP TRIGGER reject_control_write');
-        await store.updateProcess('managed', { metadata: { type: 'chat', workspaceId: 'ws-first' } });
+        await store.updateProcess('managed', { metadata: { type: 'chat', workspaceId: 'ws-first' } }, original.metadata);
         expect((await (await request('/api/processes/summaries')).json()).summaries[0]).not.toHaveProperty('botControl');
     });
 
@@ -413,7 +412,7 @@ describe('process REST bot control boundary', () => {
             const current = await store.getProcess('managed');
             await store.updateProcess('managed', {
                 metadata: { ...current!.metadata!, botControl: createBotControlMetadata('teams') },
-            });
+            }, current!.metadata);
         });
         await ready;
         const observed = new Promise<void>(resolve => {

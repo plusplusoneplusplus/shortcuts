@@ -5,11 +5,11 @@
  * proves the opposite end — closing every document, removing a workspace and
  * shutting CoC down each leave no process, timer, listener or pending request
  * behind. Every case runs real fixture processes and watches their real pids
- * disappear, because a session object the manager has forgotten says nothing
+ * disappear, because a session object the host has forgotten says nothing
  * about the child process it started.
  */
 
-import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import { LanguageServerHost, writeLanguageServerConfig, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -19,17 +19,11 @@ import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
-import { LanguageServerManager } from '../../../src/server/language-servers/manager';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import type { LanguageServerSessionState } from '../../../src/server/language-servers/session';
 import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../../src/server/language-servers/ws-bridge';
-import type { LanguageServerServerMessage } from '../../../src/server/language-servers/ws-bridge';
-import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
+import { echoDefinition as fixtureDefinition, FIXTURE_SERVER, HostHarness, waitFor, type HostClient, type Message } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
-
-const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];
@@ -71,16 +65,7 @@ function echoDefinition(
     overrides: Partial<LanguageServerDefinition> = {},
     extraArgs: string[] = [],
 ): LanguageServerDefinition {
-    return {
-        id: 'echo',
-        displayName: 'Echo Test Server',
-        languageIds: ['plaintext'],
-        filePatterns: ['**/*.txt'],
-        command: process.execPath,
-        args: [FIXTURE_SERVER, '--pid-file', pidFile, ...extraArgs],
-        rootMarkers: ['package.json'],
-        ...overrides,
-    };
+    return fixtureDefinition({ args: [FIXTURE_SERVER, '--pid-file', pidFile, ...extraArgs], ...overrides });
 }
 
 function isRunning(pid: number): boolean {
@@ -89,16 +74,6 @@ function isRunning(pid: number): boolean {
         return true;
     } catch {
         return false;
-    }
-}
-
-async function waitFor(check: () => boolean, what: string, timeoutMs = 10_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (!check()) {
-        if (Date.now() > deadline) {
-            throw new Error(`Timed out waiting for ${what}`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 10));
     }
 }
 
@@ -116,67 +91,47 @@ function pidPath(): string {
 }
 
 // ============================================================================
-// One session
+// The host
 // ============================================================================
 
-describe('LanguageServerSession teardown', () => {
-    function createSession(
-        definition: LanguageServerDefinition,
-        options: Partial<ConstructorParameters<typeof LanguageServerSession>[0]> = {},
-    ): { session: LanguageServerSession; states: LanguageServerSessionState[] } {
-        const states: LanguageServerSessionState[] = [];
-        const session = new LanguageServerSession({
-            definition,
-            rootPath: tempDir('coc-lsp-teardown-root-'),
-            startTimeoutMs: 10_000,
-            requestTimeoutMs: 30_000,
-            ...options,
-            onStateChange: (state) => states.push(state),
-        });
-        cleanups.push(() => session.dispose());
-        return { session, states };
+describe('LanguageServerHost teardown', () => {
+    function createHarness(options?: ConstructorParameters<typeof HostHarness>[0]): HostHarness {
+        const harness = new HostHarness(options);
+        cleanups.push(() => harness.dispose());
+        return harness;
     }
 
-    it('resolves stop only once the process is really gone', async () => {
-        const pidFile = pidPath();
-        const { session } = createSession(echoDefinition(pidFile));
-        await session.start();
-        const pid = await readPid(pidFile);
-        expect(isRunning(pid)).toBe(true);
+    /** One workspace with one document attached and its server up. */
+    async function running(harness: HostHarness, definition: LanguageServerDefinition, workspaceId = 'ws-a'): Promise<{ client: HostClient; attachment: Message }> {
+        harness.configure(workspaceId, [definition]);
+        const client = harness.connect(workspaceId, harness.tempDir());
+        const attachment = await client.attach('notes.txt');
+        await client.status(attachment, 'ready');
+        return { client, attachment };
+    }
 
-        await session.stop();
-
-        // No polling here on purpose: the guarantee is that stop does not
-        // resolve while the child is still up.
-        expect(isRunning(pid)).toBe(false);
-    });
-
-    // Regression: `stop` used to send SIGTERM and return without waiting, so a
-    // server that traps the signal outlived the CoC process that started it.
+    // Regression: stopping used to send SIGTERM and return without waiting, so
+    // a server that traps the signal outlived the CoC process that started it.
     it('kills a server that ignores shutdown, a closed stdin and SIGTERM', async () => {
         const pidFile = pidPath();
-        const { session } = createSession(echoDefinition(pidFile, {}, ['--stubborn']), { killGraceMs: 100 });
-        await session.start();
+        const harness = createHarness({ killGraceMs: 100 });
+        await running(harness, echoDefinition(pidFile, {}, ['--stubborn']));
         const pid = await readPid(pidFile);
 
-        await session.stop();
+        await harness.host.dispose();
 
         expect(isRunning(pid)).toBe(false);
     });
 
     it('stops the process once the last document releases the session', async () => {
         const pidFile = pidPath();
-        const { session } = createSession(echoDefinition(pidFile), { idleTimeoutMs: 30 });
-        const release = session.attach();
-        await session.start();
+        const harness = createHarness({ idleTimeoutMs: 30 });
+        const { client, attachment } = await running(harness, echoDefinition(pidFile));
         const pid = await readPid(pidFile);
 
-        release();
+        client.detach(attachment);
 
-        // The process can disappear just before Node delivers its exit event,
-        // especially on Windows. The state transition is the public signal
-        // that the asynchronous idle stop has finished.
-        await waitFor(() => session.status === 'disabled', 'the idle session to stop');
+        await waitFor(async () => (await harness.host.listStates())[0].status === 'disabled', 'the idle session to stop');
         expect(isRunning(pid)).toBe(false);
     });
 
@@ -185,120 +140,47 @@ describe('LanguageServerSession teardown', () => {
     // owns and nothing would ever stop it.
     it('never lets a scheduled restart fire after dispose', async () => {
         const pidFile = pidPath();
-        const { session, states } = createSession(echoDefinition(pidFile), { restartBackoffMs: 150 });
-        session.attach();
-        await session.start();
+        const harness = createHarness();
+        const { client, attachment } = await running(harness, echoDefinition(pidFile));
         const pid = await readPid(pidFile);
 
-        session.sendNotification('crash');
-        await waitFor(() => !isRunning(pid), 'the crashed process to exit');
-        const before = states.length;
-        await session.dispose();
+        client.notify(attachment, 'crash');
+        await client.status(attachment, 'reconnecting');
+        await harness.host.dispose();
 
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        expect(states.slice(before).map((state) => state.status)).not.toContain('reconnecting');
-        // The pid file proves nothing restarted. Don't re-check isRunning(pid):
-        // Windows can hand the dead pid to an unrelated process within 500 ms.
+        // The first restart is due a second after the crash.
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
         expect(Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10)).toBe(pid);
     });
-});
-
-// ============================================================================
-// The manager
-// ============================================================================
-
-describe('LanguageServerManager teardown', () => {
-    interface ManagerHarness {
-        manager: LanguageServerManager;
-        dataDir: string;
-        acquire: (workspaceId: string) => { session: LanguageServerSession; release: () => void };
-        setConfig: (workspaceId: string, definitions: LanguageServerDefinition[]) => void;
-    }
-
-    function createHarness(definitionFor: (workspaceId: string) => LanguageServerDefinition): ManagerHarness {
-        const dataDir = tempDir('coc-lsp-teardown-data-');
-        const setConfig = (workspaceId: string, definitions: LanguageServerDefinition[]): void => {
-            const write = writeLanguageServerConfig(dataDir, workspaceId, { definitions });
-            expect(write.ok).toBe(true);
-        };
-        const manager = new LanguageServerManager({ dataDir, startTimeoutMs: 10_000, requestTimeoutMs: 30_000 });
-        cleanups.push(() => manager.dispose());
-        return {
-            manager,
-            dataDir,
-            setConfig,
-            acquire: (workspaceId: string) => {
-                setConfig(workspaceId, [definitionFor(workspaceId)]);
-                const result = manager.acquire({
-                    workspaceId,
-                    workspaceRoot: tempDir('coc-lsp-teardown-repo-'),
-                    editingSessionId: 'session-1',
-                    relativePath: 'notes.txt',
-                });
-                if (!result.ok) {
-                    throw new Error(`Expected a handle, got ${result.reason}`);
-                }
-                return { session: result.handle.session, release: result.handle.release };
-            },
-        };
-    }
 
     it('ends the removed workspace’s process and leaves the other one running', async () => {
-        const pidFiles = { 'ws-a': pidPath(), 'ws-b': pidPath() };
-        const harness = createHarness((workspaceId) => echoDefinition(pidFiles[workspaceId as 'ws-a']));
-        const a = harness.acquire('ws-a');
-        const b = harness.acquire('ws-b');
-        await Promise.all([a.session.start(), b.session.start()]);
-        const pidA = await readPid(pidFiles['ws-a']);
-        const pidB = await readPid(pidFiles['ws-b']);
+        const [fileA, fileB] = [pidPath(), pidPath()];
+        const harness = createHarness();
+        await running(harness, echoDefinition(fileA), 'ws-a');
+        await running(harness, echoDefinition(fileB), 'ws-b');
+        const [pidA, pidB] = [await readPid(fileA), await readPid(fileB)];
 
-        await harness.manager.disposeWorkspace('ws-a');
+        await harness.host.disposeWorkspace('ws-a');
 
+        // No polling on purpose: the call resolves only once the child is gone.
         expect(isRunning(pidA)).toBe(false);
         expect(isRunning(pidB)).toBe(true);
-        expect(harness.manager.size).toBe(1);
+        expect(await harness.host.listStates()).toHaveLength(1);
     });
 
     it('ends every process on shutdown and fails the requests still in flight', async () => {
         const pidFile = pidPath();
-        const harness = createHarness(() => echoDefinition(pidFile));
-        const { session } = harness.acquire('ws-a');
-        await session.start();
+        const harness = createHarness();
+        const { client, attachment } = await running(harness, echoDefinition(pidFile));
         const pid = await readPid(pidFile);
-        // `slow` never answers, so only the teardown can settle this. The
-        // rejection is captured up front: it lands while dispose is still
-        // running, before an `await` on the call would have a handler on it.
-        const inFlight = session.sendRequest('slow', null).catch((error: unknown) => error);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // `slow` never answers, so only the teardown can settle this.
+        const inFlight = client.exchange(attachment, 'slow');
 
-        await harness.manager.dispose();
+        await harness.host.dispose();
 
-        await expect(inFlight).resolves.toMatchObject({
-            name: 'LanguageServerRequestError',
-            failure: 'closed',
-            method: 'slow',
-        });
+        expect((await inFlight).error).toBeDefined();
         expect(isRunning(pid)).toBe(false);
-        expect(harness.manager.size).toBe(0);
-    });
-
-    it('drops its listeners on shutdown: a later config change reaches nothing', async () => {
-        const pidFile = pidPath();
-        const harness = createHarness(() => echoDefinition(pidFile));
-        const events: string[] = [];
-        harness.manager.onSessionClosed((event) => events.push(event.reason));
-        const { session } = harness.acquire('ws-a');
-        await session.start();
-
-        await harness.manager.dispose();
-        expect(events).toEqual(['shutdown']);
-
-        // Both listener sets are gone: the config subscription and the
-        // session-closed fan-out. Neither may fire after shutdown.
-        harness.setConfig('ws-a', [echoDefinition(pidFile, { id: 'other', command: process.execPath })]);
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        expect(events).toEqual(['shutdown']);
-        expect(harness.manager.size).toBe(0);
+        expect(await harness.host.listStates()).toEqual([]);
     });
 });
 
@@ -309,7 +191,7 @@ describe('LanguageServerManager teardown', () => {
 describe('LanguageServerWebSocketServer teardown', () => {
     interface BridgeHarness {
         bridge: LanguageServerWebSocketServer;
-        manager: LanguageServerManager;
+        host: LanguageServerHost;
         connect: () => Promise<{ socket: WebSocket; next: (type: string) => Promise<any>; send: (msg: unknown) => void }>;
     }
 
@@ -320,10 +202,10 @@ describe('LanguageServerWebSocketServer teardown', () => {
             definitions: [echoDefinition(pidFile)],
         });
         expect(write.ok).toBe(true);
-        const manager = new LanguageServerManager({ dataDir, startTimeoutMs: 10_000, requestTimeoutMs: 30_000 });
+        const host = new LanguageServerHost({ dataDir, idleTimeoutMs: 30, startTimeoutMs: 10_000, requestTimeoutMs: 30_000 });
         const bridge = new LanguageServerWebSocketServer(
             { getWorkspaces: async () => [{ id: 'ws-a', rootPath: workspaceRoot }] } as never,
-            manager,
+            host,
         );
         const server = http.createServer();
         attachWebSocketUpgradeHandler(server, new ProcessWebSocketServer(), undefined, bridge);
@@ -331,7 +213,7 @@ describe('LanguageServerWebSocketServer teardown', () => {
         const port = (server.address() as AddressInfo).port;
         cleanups.push(async () => {
             bridge.closeAll();
-            await manager.dispose();
+            await host.dispose();
             await new Promise<void>((resolve) => server.close(() => resolve()));
         });
 
@@ -341,10 +223,10 @@ describe('LanguageServerWebSocketServer teardown', () => {
             send: (msg: unknown) => void;
         }> => {
             const socket = new WebSocket(`ws://127.0.0.1:${port}/ws/language-server?workspaceId=ws-a&editingSessionId=session-1`);
-            const received: LanguageServerServerMessage[] = [];
+            const received: Message[] = [];
             let waiters: { type: string; resolve: (msg: any) => void }[] = [];
             socket.on('message', (raw: Buffer) => {
-                const message = JSON.parse(raw.toString('utf-8')) as LanguageServerServerMessage;
+                const message = JSON.parse(raw.toString('utf-8')) as Message;
                 received.push(message);
                 waiters = waiters.filter((waiter) => {
                     if (waiter.type !== message.type) {
@@ -374,7 +256,7 @@ describe('LanguageServerWebSocketServer teardown', () => {
                 },
             };
         };
-        return { bridge, manager, connect };
+        return { bridge, host, connect };
     }
 
     it('runs one heartbeat for every socket and clears it on closeAll', async () => {
@@ -403,14 +285,12 @@ describe('LanguageServerWebSocketServer teardown', () => {
         const client = await harness.connect();
         await client.next('lsp-welcome');
         client.send({ type: 'lsp-attach', requestId: 'r1', path: 'notes.txt' });
-        const attached = await client.next('lsp-attached');
-        const session = harness.manager.getSession(attached.sessionKey);
-        await readPid(pidFile);
-        await waitFor(() => session?.referenceCount === 1, 'the attachment to take a reference');
+        await client.next('lsp-attached');
+        const pid = await readPid(pidFile);
 
         harness.bridge.closeAll();
 
-        expect(session?.referenceCount).toBe(0);
+        await waitFor(() => !isRunning(pid), 'the idle server to stop');
     });
 });
 

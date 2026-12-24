@@ -14,7 +14,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 // Controllable toolCompactness
 let mockToolCompactness: 0 | 1 | 2 | 3 = 0;
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: mockToolCompactness }),
+    useDisplaySettings: () => ({ toolCompactness: mockToolCompactness }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -122,17 +122,6 @@ describe('ConversationTurnBubble — compact tool grouping', () => {
         expect(groupView).toBeTruthy();
         expect(groupView?.getAttribute('data-category')).toBe('read');
         expect(groupView?.getAttribute('data-tool-count')).toBe('3');
-    });
-
-    it('renders ToolCallGroupView for 2+ consecutive leaf tool calls when toolCompactness === 2', () => {
-        mockToolCompactness = 2;
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ timeline: makeLeafReadTimeline(['t1', 't2']) })}
-            />
-        );
-        const groupView = container.querySelector('[data-testid="tool-call-group-view"]');
-        expect(groupView).toBeTruthy();
     });
 
     it('passes isStreaming=true when turn.streaming is true', () => {

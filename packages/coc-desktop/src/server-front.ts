@@ -18,16 +18,31 @@
  * Electron-free, like server-controller.ts.
  */
 
-/** `0` starts the server directly even when coc-server is bundled. */
+/** `0` starts the server directly, without coc-server. */
 export const RUST_FRONT_ENV = 'COC_DESKTOP_RUST_FRONT';
+
+/** What to do when coc-server cannot start: the end of every such error. */
+export const FRONT_STOP_HINT = 'Reinstall CoC, or set COC_DESKTOP_RUST_FRONT=0 and remove every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch to run without it.';
 
 /**
  * The coc-server binary to start the server through, or undefined to fork it
- * directly: when {@link RUST_FRONT_ENV} is `0`, or no binary is bundled.
+ * directly when {@link RUST_FRONT_ENV} is `0`. There is no fallback to a
+ * direct fork: a missing binary throws, and so does a server-owned store or
+ * service without coc-server.
  */
 export function rustFrontBinary(env: NodeJS.ProcessEnv, find: () => string | undefined): string | undefined {
-    if (env[RUST_FRONT_ENV] === '0') { return undefined; }
-    return find();
+    if (env[RUST_FRONT_ENV] === '0') {
+        const owned = Object.keys(env)
+            .filter(name => /^COC_(STORE|SERVICE)_OWNER_/i.test(name) && env[name]?.trim().toLowerCase() === 'server')
+            .sort();
+        if (owned.length > 0) {
+            throw new Error(`coc-server can't start: ${owned.join(', ')} need coc-server, but COC_DESKTOP_RUST_FRONT is 0. ${FRONT_STOP_HINT}`);
+        }
+        return undefined;
+    }
+    const binary = find();
+    if (!binary) { throw new Error(`coc-server can't start: it is not in this app. ${FRONT_STOP_HINT}`); }
+    return binary;
 }
 
 /** coc-server's arguments to serve `entry`, run by `node`, on host:port. */
@@ -40,6 +55,63 @@ export function frontArgs(options: { host: string; port: number; node: string; e
         '--ready-timeout', String(Math.max(1, Math.ceil(options.readyTimeoutMs / 1000))),
         '--forward-stdin',
     ];
+}
+
+/** coc-server's own start limit does not count the time it moves a chat database. */
+export const DATABASE_MOVE_LIMIT_MS = 15 * 60_000;
+
+const MOVING_LINE = '[coc-server] moving the chat database: ';
+const REASON_LINE = "[coc-server] CoC can't start: ";
+
+/** The end of coc-server's reason when the old server can still open the chats (`chat_database/taking_over.rs`). */
+const OLD_SERVER_HINT = ' To open CoC with the old server, start it with COC_STORE_OWNER_SQLITE=node.';
+
+/** coc-server could not take over the chat database; the old server can still open it. */
+export class ChatDatabaseError extends Error {
+    override readonly name = 'ChatDatabaseError';
+}
+
+/** The error for the reason coc-server stopped with. */
+export function frontStopError(reason: string): Error {
+    return reason.endsWith(OLD_SERVER_HINT) ? new ChatDatabaseError(reason.slice(0, -OLD_SERVER_HINT.length)) : new Error(reason);
+}
+
+/**
+ * What to add to `env` to run everything on the old (Node) server: a part that
+ * coc-server owns may need the chat database there too, so all of them go back.
+ */
+export function oldServerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    const owners = Object.keys(env).filter(name => /^COC_(STORE|SERVICE|TURN)_OWNER_/i.test(name));
+    return Object.fromEntries([...owners, 'COC_STORE_OWNER_SQLITE'].map(name => [name, 'node']));
+}
+
+/**
+ * Read what coc-server says about its start: `onMoving` once when it moves the
+ * chat database, which can take minutes. The function it answers gives the
+ * reason it stopped for, once its output has ended; undefined when it gave none.
+ */
+export function readFrontStart(output: NodeJS.ReadableStream | null | undefined, onMoving?: () => void): () => Promise<string | undefined> {
+    if (!output) { return () => Promise.resolve(undefined); }
+    let buffered = '';
+    let moving = false;
+    let reason: string | undefined;
+    output.on('data', (chunk: string | Buffer) => {
+        const lines = (buffered + chunk.toString()).split(/\r?\n/);
+        buffered = lines.pop() ?? '';
+        for (const line of lines) {
+            if (line.startsWith(REASON_LINE)) { reason = line.slice(REASON_LINE.length); }
+            if (!moving && line.startsWith(MOVING_LINE)) {
+                moving = true;
+                onMoving?.();
+            }
+        }
+    });
+    const ended = new Promise<void>(resolve => output.once('end', resolve));
+    return async () => {
+        // A program it started may hold the output open.
+        await Promise.race([ended, new Promise(resolve => setTimeout(resolve, 500).unref())]);
+        return reason;
+    };
 }
 
 /** How long the server behind the front may take to close once its stdin ends. */
@@ -99,4 +171,5 @@ export function readControlLines(
     input.on('end', end);
     input.on('error', end);
 }
+
 

@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 
 /// libuv's code and description for an OS error.
-fn uv_code(error: &io::Error) -> Option<(&'static str, &'static str)> {
+pub fn uv_code(error: &io::Error) -> Option<(&'static str, &'static str)> {
     #[cfg(unix)]
     if let Some(raw) = error.raw_os_error() {
         let found = match raw {
@@ -24,6 +24,8 @@ fn uv_code(error: &io::Error) -> Option<(&'static str, &'static str)> {
             libc::EROFS => ("EROFS", "read-only file system"),
             libc::EBUSY => ("EBUSY", "resource busy or locked"),
             libc::EIO => ("EIO", "i/o error"),
+            libc::EINVAL => ("EINVAL", "invalid argument"),
+            libc::EXDEV => ("EXDEV", "cross-device link not permitted"),
             libc::ENAMETOOLONG => ("ENAMETOOLONG", "name too long"),
             _ => return None,
         };
@@ -131,12 +133,25 @@ pub fn ensure_directory(dir: &str) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| node_error(&e, "mkdir", Some(dir), None))
 }
 
+/// Windows removes a folder's symlink or junction as a folder, not as a file.
+#[cfg(windows)]
+fn is_directory_link(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::FileTypeExt;
+    meta.file_type().is_symlink_dir()
+}
+
+#[cfg(not(windows))]
+fn is_directory_link(_: &fs::Metadata) -> bool {
+    false
+}
+
 /// `fs.rmSync(path, { recursive: true, force: true })`.
 pub fn remove_all(path: &str) -> Result<(), String> {
     let result = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
         Err(e) => Err(e),
         Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(meta) if is_directory_link(&meta) => fs::remove_dir(path),
         Ok(_) => fs::remove_file(path),
     };
     result.map_err(|e| node_error(&e, "rm", Some(path), None))

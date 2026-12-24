@@ -11,14 +11,14 @@ import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getRalphContext } from '@plusplusoneplusplus/coc-native';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { parseRalphAiSelection } from './ralph-route-utils';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';
 import { createRalphLaunchWorktree, attachWorktreeToRalphSession } from '../ralph/ralph-worktree-launch';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { RalphGrillingStore, isValidRalphGoal } from '../ralph/grilling-state';
+import { RalphGrillingStore, isValidRalphGoal } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
 

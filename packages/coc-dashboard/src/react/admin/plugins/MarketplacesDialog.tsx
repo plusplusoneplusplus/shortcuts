@@ -6,6 +6,7 @@ import { formatRelativeTime } from '../../utils/format';
 import type { MarketplaceView, PluginsApi, PluginsState } from './pluginsApi';
 import { suggestedMarketplaces } from './pluginsModel';
 import { FIELD, LINE, MUTED, Switch, type Run } from './PluginParts';
+import { tr } from '../../../i18n';
 
 export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsApi; state: PluginsState; run: Run; onClose: () => void }) {
     const [source, setSource] = useState('');
@@ -20,19 +21,19 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
     };
 
     return (
-        <Dialog open onClose={onClose} title="Marketplaces" trapFocus className="max-w-[620px]">
+        <Dialog open onClose={onClose} title={tr('admin.marketplaces')} trapFocus className="max-w-[620px]">
             <div className="flex flex-col gap-4" data-testid="plugins-marketplaces">
                 <form className="flex gap-2" data-testid="plugins-add-marketplace" onSubmit={async e => {
                     e.preventDefault();
                     const value = source.trim();
-                    if (value && await act('add', () => api.addMarketplace(value), `Added ${value}`)) setSource('');
+                    if (value && await act('add', () => api.addMarketplace(value), tr('admin.addedName', { name: value }))) setSource('');
                 }}>
                     <input data-dialog-initial-focus className={cn(FIELD, 'min-w-0 flex-1')} value={source} onChange={e => setSource(e.target.value)}
-                        placeholder="owner/repo, GitHub URL or folder" aria-label="Marketplace source" data-testid="plugins-marketplace-input" />
-                    <Button type="submit" loading={busy === 'add'} disabled={busy !== null || !source.trim()} data-testid="plugins-marketplace-add">Add</Button>
+                        placeholder={tr('admin.ownerRepoGitHubUrlOrFolder')} aria-label={tr('admin.marketplaceSource')} data-testid="plugins-marketplace-input" />
+                    <Button type="submit" loading={busy === 'add'} disabled={busy !== null || !source.trim()} data-testid="plugins-marketplace-add">{tr('common.add')}</Button>
                 </form>
                 {marketplaces.length === 0
-                    ? <p className={cn('m-0 text-[13px]', MUTED)} data-testid="plugins-marketplaces-empty">No marketplaces yet.</p>
+                    ? <p className={cn('m-0 text-[13px]', MUTED)} data-testid="plugins-marketplaces-empty">{tr('admin.noMarketplacesYet')}</p>
                     : (
                         <ul className={cn('m-0 list-none divide-y divide-[#e0e0e0] rounded-lg border p-0 dark:divide-[#3c3c3c]', LINE)}>
                             {marketplaces.map(m => (
@@ -44,32 +45,32 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
                                     {removing === m.name ? (
                                         <span className="flex gap-2">
                                             <Button variant="danger" size="sm" data-testid="marketplace-remove-confirm"
-                                                onClick={() => { setRemoving(null); void act(m.name, () => api.removeMarketplace(m.name, true), `Removed ${m.name}`); }}>Remove with its plugins</Button>
-                                            <Button variant="secondary" size="sm" onClick={() => setRemoving(null)}>Keep</Button>
+                                                onClick={() => { setRemoving(null); void act(m.name, () => api.removeMarketplace(m.name, true), tr('admin.removedName', { name: m.name })); }}>{tr('admin.removeWithItsPlugins')}</Button>
+                                            <Button variant="secondary" size="sm" onClick={() => setRemoving(null)}>{tr('admin.keep')}</Button>
                                         </span>
                                     ) : (
                                         <span className="flex items-center gap-2 text-xs">
-                                            <span className={MUTED}>Auto-update</span>
-                                            <Switch checked={m.autoUpdate ?? settings.autoUpdate} label={`Update plugins from ${m.name} automatically`} data-testid="marketplace-auto-update"
-                                                onChange={on => { void run(() => api.setMarketplaceAutoUpdate(m.name, on), `Plugins from ${m.name} ${on ? 'update automatically' : 'update only when you ask'}`); }} />
-                                            <Button variant="secondary" size="sm" disabled={busy !== null} aria-label={`Refresh ${m.name}`} data-testid="marketplace-refresh"
-                                                onClick={() => { void act(m.name, () => api.refreshMarketplace(m.name), `Refreshed ${m.name}`); }}>Refresh</Button>
-                                            <Button variant="ghost" size="sm" disabled={busy !== null} aria-label={`Remove ${m.name}`} data-testid="marketplace-remove" onClick={() => setRemoving(m.name)}>Remove</Button>
+                                            <span className={MUTED}>{tr('admin.autoUpdate')}</span>
+                                            <Switch checked={m.autoUpdate ?? settings.autoUpdate} label={tr('admin.updatePluginsFromNameAutomatically', { name: m.name })} data-testid="marketplace-auto-update"
+                                                onChange={on => { void run(() => api.setMarketplaceAutoUpdate(m.name, on), on ? tr('admin.pluginsFromNameUpdateAutomatically', { name: m.name }) : tr('admin.pluginsFromNameUpdateOnlyWhen', { name: m.name })); }} />
+                                            <Button variant="secondary" size="sm" disabled={busy !== null} aria-label={tr('admin.refreshName', { name: m.name })} data-testid="marketplace-refresh"
+                                                onClick={() => { void act(m.name, () => api.refreshMarketplace(m.name), tr('admin.refreshedName', { name: m.name })); }}>{tr('common.refresh')}</Button>
+                                            <Button variant="ghost" size="sm" disabled={busy !== null} aria-label={tr('admin.removeName', { name: m.name })} data-testid="marketplace-remove" onClick={() => setRemoving(m.name)}>{tr('common.remove')}</Button>
                                         </span>
                                     )}
-                                    {busy === m.name && <span className={cn('text-xs', MUTED)} role="status">Working…</span>}
+                                    {busy === m.name && <span className={cn('text-xs', MUTED)} role="status">{tr('admin.working')}</span>}
                                 </li>
                             ))}
                         </ul>
                     )}
                 <SuggestedMarketplaces api={api} marketplaces={marketplaces} run={run} heading />
                 <label className="flex items-center justify-between gap-3 text-[13px]">
-                    <span>Update plugins automatically in new marketplaces</span>
-                    <Switch checked={settings.autoUpdate} label="Update plugins automatically" data-testid="plugins-auto-update"
-                        onChange={on => { void run(() => api.setAutoUpdate(on), on ? 'Plugins will update automatically' : 'Plugins update only when you ask'); }} />
+                    <span>{tr('admin.updatePluginsAutomaticallyInNewMarketplaces')}</span>
+                    <Switch checked={settings.autoUpdate} label={tr('admin.updatePluginsAutomatically')} data-testid="plugins-auto-update"
+                        onChange={on => { void run(() => api.setAutoUpdate(on), on ? tr('admin.pluginsWillUpdateAutomatically') : tr('admin.pluginsUpdateOnlyWhenYouAsk')); }} />
                 </label>
                 <p className={cn('m-0 text-xs', MUTED)}>
-                    Automatic updates skip versions that add hooks, MCP servers, language servers or programs; those wait for you. Private repos use the GitHub account connected for them in Settings.
+                    {tr('admin.automaticUpdatesSkipVersionsThatAdd')}
                 </p>
             </div>
         </Dialog>
@@ -78,8 +79,8 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
 
 function marketplaceFacts(m: MarketplaceView): string {
     return [
-        m.source, `${m.plugins} plugin${m.plugins === 1 ? '' : 's'}`,
-        m.fetchedAt ? `refreshed ${formatRelativeTime(m.fetchedAt)}` : '', m.fetchedWith ? `read with ${m.fetchedWith}` : '',
+        m.source, tr('admin.countPlugins2', { count: m.plugins }),
+        m.fetchedAt ? tr('admin.refreshedTime', { time: formatRelativeTime(m.fetchedAt) }) : '', m.fetchedWith ? tr('admin.readWith', { account: m.fetchedWith }) : '',
     ].filter(Boolean).join(' · ');
 }
 
@@ -90,7 +91,7 @@ export function SuggestedMarketplaces({ api, marketplaces, run, heading }: { api
     if (suggestions.length === 0) return null;
     return (
         <div data-testid="plugins-suggested-marketplaces">
-            {heading && <h3 className="m-0 mb-1.5 text-[13px] font-semibold">Suggested</h3>}
+            {heading && <h3 className="m-0 mb-1.5 text-[13px] font-semibold">{tr('admin.suggested')}</h3>}
             <ul className={cn('m-0 list-none divide-y divide-[#e0e0e0] rounded-lg border p-0 dark:divide-[#3c3c3c]', LINE)}>
                 {suggestions.map(s => (
                     <li key={s.source} className="flex items-center gap-3 px-3 py-2.5" data-testid={`suggested-marketplace-${s.source}`}>
@@ -98,12 +99,12 @@ export function SuggestedMarketplaces({ api, marketplaces, run, heading }: { api
                             <span className="block text-sm font-semibold">{s.label}</span>
                             <span className={cn('block text-xs', MUTED)}>{s.description} {s.source}</span>
                         </span>
-                        <Button variant="secondary" size="sm" loading={adding === s.source} disabled={adding !== null} aria-label={`Add ${s.label}`} data-testid="suggested-marketplace-add"
+                        <Button variant="secondary" size="sm" loading={adding === s.source} disabled={adding !== null} aria-label={tr('admin.addLabel', { label: s.label })} data-testid="suggested-marketplace-add"
                             onClick={async () => {
                                 setAdding(s.source);
-                                await run(() => api.addMarketplace(s.source), `Added ${s.label}`);
+                                await run(() => api.addMarketplace(s.source), tr('admin.addedName', { name: s.label }));
                                 setAdding(null);
-                            }}>Add</Button>
+                            }}>{tr('common.add')}</Button>
                     </li>
                 ))}
             </ul>

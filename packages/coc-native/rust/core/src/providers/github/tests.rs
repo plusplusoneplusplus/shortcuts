@@ -14,35 +14,35 @@ use crate::providers::service::{PullRequestsService, WorkItemsService};
 use crate::providers::types::*;
 use crate::providers::CancellationToken;
 
-struct Req {
+pub(crate) struct Req {
     method: String,
     path: String,
     body: String,
 }
 
 impl Req {
-    fn route(&self) -> String {
+    pub(crate) fn route(&self) -> String {
         format!("{} {}", self.method, self.path.split('?').next().unwrap().replace("%2F", "/"))
     }
 
-    fn body_json(&self) -> Value {
+    pub(crate) fn body_json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)
     }
 }
 
-type Reply = (u16, &'static str, String);
-type Log = Arc<Mutex<Vec<Req>>>;
+pub(crate) type Reply = (u16, &'static str, String);
+pub(crate) type Log = Arc<Mutex<Vec<Req>>>;
 
-fn ok(body: Value) -> Reply {
+pub(crate) fn ok(body: Value) -> Reply {
     (200, "application/json; charset=utf-8", body.to_string())
 }
 
-fn status(code: u16, message: &str) -> Reply {
+pub(crate) fn status(code: u16, message: &str) -> Reply {
     (code, "application/json; charset=utf-8", json!({ "message": message }).to_string())
 }
 
 /// A one-request-per-connection HTTP/1.1 server answering through `handler`.
-fn serve(handler: impl Fn(&Req) -> Reply + Send + Sync + 'static) -> (String, Log) {
+pub(crate) fn serve(handler: impl Fn(&Req) -> Reply + Send + Sync + 'static) -> (String, Log) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let log: Log = Arc::new(Mutex::new(Vec::new()));
@@ -295,12 +295,19 @@ async fn get_create_update_pull_request() {
         )
         .await
         .unwrap();
+    let retarget =
+        UpdatePullRequestInput { target_branch: Some("feat/below".into()), ..Default::default() };
+    service.update_pull_request("o/r", &Id::Num(7), &retarget).await.unwrap();
     let log = log.lock().unwrap();
     assert_eq!(log[0].route(), "GET /repos/o/r/pulls/7");
     assert_eq!(log[1].body, r#"{"title":"T","head":"feat","base":"main","draft":true}"#);
     assert_eq!(
         (log[2].route().as_str(), log[2].body.as_str()),
         ("PATCH /repos/o/r/pulls/7", r#"{"title":"New"}"#)
+    );
+    assert_eq!(
+        (log[3].route().as_str(), log[3].body.as_str()),
+        ("PATCH /repos/o/r/pulls/7", r#"{"base":"feat/below"}"#)
     );
 }
 
@@ -392,6 +399,27 @@ async fn diff_and_commits() {
     assert_eq!(c.committed_at.as_deref(), Some("1970-01-01T00:00:00.000Z"));
     assert_eq!(c.authored_at, "2024-01-01T00:00:00.000Z");
     assert!(log.lock().unwrap()[0].body.is_empty());
+}
+
+#[tokio::test]
+async fn pull_requests_for_commit_newest_first() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "GET /repos/o/r/commits/abc/pulls" => {
+            let mut older = pr_json();
+            older["number"] = json!(3);
+            older["created_at"] = json!("2023-01-01T00:00:00Z");
+            ok(json!([older, pr_json()]))
+        }
+        _ => status(404, "Not Found"),
+    });
+    let service = prs(&base);
+    assert!(service.capabilities().list_pull_requests_for_commit);
+    let list = service.list_pull_requests_for_commit("o/r", "abc").await.unwrap();
+    assert_eq!(list.iter().map(|p| p.number).collect::<Vec<_>>(), vec![7, 3]);
+    assert!(log.lock().unwrap()[0].path.contains("per_page=100"));
+
+    let (base, _) = serve(|_| status(422, "No commit found for SHA: nope"));
+    assert!(prs(&base).list_pull_requests_for_commit("o/r", "nope").await.is_err());
 }
 
 fn checks_server(runs: Option<Value>, statuses: Option<Value>) -> (String, Log) {

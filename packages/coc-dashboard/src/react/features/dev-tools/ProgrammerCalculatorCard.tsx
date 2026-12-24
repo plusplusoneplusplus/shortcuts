@@ -20,15 +20,16 @@ import {
     type CalcBase,
     type CalcWidth,
 } from './logic/calculator';
+import { tr } from '../../../i18n';
 
 const INITIAL_EXPRESSION = '0xFF << 4';
 const INITIAL_WIDTH: CalcWidth = 64;
 
 const READOUTS: readonly { base: CalcBase; label: string }[] = [
-    { base: 'dec', label: 'DEC' },
-    { base: 'hex', label: 'HEX' },
-    { base: 'oct', label: 'OCT' },
-    { base: 'bin', label: 'BIN' },
+    { base: 'dec', label: tr('devTools.dec') },
+    { base: 'hex', label: tr('devTools.hex') },
+    { base: 'oct', label: tr('devTools.oct') },
+    { base: 'bin', label: tr('devTools.bin') },
 ];
 
 export function ProgrammerCalculatorCard() {
@@ -81,23 +82,23 @@ export function ProgrammerCalculatorCard() {
                     value={expression}
                     onChange={e => apply(e.target.value, width, signed)}
                     spellCheck={false}
-                    placeholder="e.g. (0xFF << 4) | 0b1010"
-                    aria-label="Expression"
+                    placeholder={tr('devTools.eG0xFF40b1010')}
+                    aria-label={tr('devTools.expression')}
                     data-testid="calc-expression"
                     className={`${inputClass} flex-1 min-w-[200px] font-mono`}
                 />
                 <label className="flex items-center gap-1 text-[11px] text-[#656d76] dark:text-[#999]">
-                    Width
+                    {tr('devTools.width')}
                     <select
                         value={width}
                         onChange={e => apply(expression, Number(e.target.value) as CalcWidth, signed)}
-                        aria-label="Width"
+                        aria-label={tr('devTools.width')}
                         data-testid="calc-width"
                         className={inputClass}
                     >
                         {CALC_WIDTHS.map(w => (
                             <option key={w} value={w}>
-                                {w}-bit
+                                {tr('devTools.countBit', { count: w })}
                             </option>
                         ))}
                     </select>
@@ -107,10 +108,10 @@ export function ProgrammerCalculatorCard() {
                         type="checkbox"
                         checked={signed}
                         onChange={e => apply(expression, width, e.target.checked)}
-                        aria-label="Signed"
+                        aria-label={tr('devTools.signed')}
                         data-testid="calc-signed"
                     />
-                    Signed
+                    {tr('devTools.signed')}
                 </label>
             </div>
 
@@ -140,7 +141,7 @@ export function ProgrammerCalculatorCard() {
                             </code>
                             <CopyButton
                                 text={text}
-                                label={`Copy ${label} value`}
+                                label={tr('devTools.copyLabelValue', { label })}
                                 testId={`calc-copy-${base}`}
                             />
                         </div>
@@ -153,7 +154,7 @@ export function ProgrammerCalculatorCard() {
                     className="text-[11px] text-[#656d76] dark:text-[#999]"
                     data-testid="calc-truncation-note"
                 >
-                    bit views truncated from {formatReal(real)}
+                    {tr('devTools.bitViewsTruncatedFromReal', { real: formatReal(real) })}
                 </p>
             )}
 
@@ -172,7 +173,7 @@ export function ProgrammerCalculatorCard() {
                                             key={index}
                                             type="button"
                                             onClick={() => onToggleBit(index)}
-                                            aria-label={`Bit ${index}`}
+                                            aria-label={tr('devTools.bitIndex', { index })}
                                             aria-pressed={on}
                                             data-testid={`calc-bit-${index}`}
                                             className={`w-5 h-5 rounded-sm text-[11px] font-mono border ${

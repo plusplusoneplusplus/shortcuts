@@ -11,11 +11,14 @@
  *   initialize            -> capabilities, plus the received initializationOptions
  *   echo                  -> returns the params unchanged
  *   textDocument/definition -> one location per absolute path in `params.paths`
+ *                            (a `jdt:` URI is kept as it is)
+ *   java/classFileContents -> text naming the class; none for a `Gone` one
  *   locate                -> same, under a non-definition method
  *   getInit               -> the received initialize params plus process.cwd()
  *   getDocument           -> returns the open text for one document URI
  *   getOpenDocuments      -> open document URIs, in the order they were opened
  *   workspace/symbol      -> always an empty list; only the priming it triggers matters
+ *   getFileChanges        -> every watched file change so far
  *   slow                  -> never replies, for timeout and cancellation tests
  *   indexing              -> reports work progress around a delayed reply
  *   fail                  -> replies with a JSON-RPC error
@@ -30,6 +33,7 @@
  *   shutdown              -> null
  * Notifications:
  *   textDocument/didOpen  -> publishes one diagnostic naming the document
+ *   workspace/didChangeWatchedFiles -> kept for `getFileChanges`
  *   $/cancelRequest       -> replies to the cancelled `slow` request with -32800
  *   exit                  -> terminates the process
  *   crash                 -> dies with a non-zero code, for restart tests
@@ -71,6 +75,7 @@ let lastInitializeParams = null;
 const cancellable = new Map();
 const clientReplies = new Map();
 const openDocuments = new Map();
+const fileChanges = [];
 
 function send(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -117,6 +122,15 @@ function handle(message) {
         case 'initialized':
         case 'workspace/didChangeConfiguration':
             return;
+        case 'workspace/didChangeWatchedFiles':
+            fileChanges.push(...params.changes);
+            return;
+        case 'java/classFileContents':
+            send({ jsonrpc: '2.0', id, result: params.uri.includes('Gone') ? '' : `// ${params.uri}` });
+            return;
+        case 'getFileChanges':
+            send({ jsonrpc: '2.0', id, result: fileChanges });
+            return;
         case 'getInit':
             // Lets a test inspect exactly what the client sent in `initialize`,
             // plus the working directory the process was spawned in.
@@ -151,7 +165,7 @@ function handle(message) {
                 jsonrpc: '2.0',
                 id,
                 result: (params?.paths ?? []).map((filePath) => ({
-                    uri: pathToFileURL(filePath).href,
+                    uri: filePath.startsWith('jdt:') ? filePath : pathToFileURL(filePath).href,
                     range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
                 })),
             });

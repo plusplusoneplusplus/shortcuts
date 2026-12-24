@@ -1,6 +1,7 @@
 /** Breadcrumbs — clickable path breadcrumb bar for spatial orientation in the explorer. */
 
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 export interface BreadcrumbsProps {
     /** Path segments from repo root to current directory, e.g. ["src", "server", "spa"] */
@@ -16,7 +17,7 @@ export function Breadcrumbs({ segments, onNavigate, repoName, className }: Bread
 
     return (
         <nav
-            aria-label="Breadcrumb"
+            aria-label={tr('repoDetail.breadcrumb')}
             className={cn('overflow-x-auto px-3 py-1', className)}
             data-testid="explorer-breadcrumbs"
         >
@@ -31,7 +32,7 @@ export function Breadcrumbs({ segments, onNavigate, repoName, className }: Bread
                 ) : (
                     <li className="flex items-center gap-1">
                         <button
-                            className="text-[10px] text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline cursor-pointer bg-transparent border-none p-0"
+                            className="tap-target text-[10px] text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline cursor-pointer bg-transparent border-none p-0"
                             onClick={() => onNavigate(-1)}
                             data-testid="breadcrumb-segment-root"
                         >
@@ -55,7 +56,7 @@ export function Breadcrumbs({ segments, onNavigate, repoName, className }: Bread
                                 </span>
                             ) : (
                                 <button
-                                    className="text-[10px] text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline cursor-pointer bg-transparent border-none p-0 truncate"
+                                    className="tap-target text-[10px] text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline cursor-pointer bg-transparent border-none p-0 truncate"
                                     onClick={() => onNavigate(index)}
                                     data-testid={`breadcrumb-segment-${index}`}
                                 >

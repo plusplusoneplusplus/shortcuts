@@ -17,6 +17,12 @@
 //! `queued` or `running` one can hold anything back; see [`QueueHistory`]).
 //! Pinned to the TypeScript it replaced by
 //! `tests/fixtures/queue_order/golden.json`.
+//!
+//! The manager's edits by id (move a task up, down, to the top or to a
+//! position; insert a pause marker at a clamped index; a 1-based position) run
+//! here with the index rules the manager applied over its array, JavaScript
+//! `Math.min`/`Math.max` clamping and `splice`'s truncation included. Pinned
+//! by `tests/fixtures/queue_edits/golden.json`.
 
 use super::history::QueueHistory;
 use crate::queue_scheduler::{admission_insert_index, priority_insert_index, QueueEntry};
@@ -45,6 +51,41 @@ impl ItemKind {
             Self::Marker => entry.marker,
             Self::Any => true,
         }
+    }
+}
+
+/// An edit by id: the edited task's key and whether it moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueueMove {
+    pub key: u32,
+    pub moved: bool,
+}
+
+/// `Math.min`: `NaN` when either is.
+fn js_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.min(b)
+    }
+}
+
+/// `Math.max`: `NaN` when either is.
+fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.max(b)
+    }
+}
+
+/// A clamped (non-negative or `NaN`) position as `splice` reads it:
+/// `Math.trunc(index) || 0`.
+fn splice_index(index: f64) -> usize {
+    if index.is_nan() {
+        0
+    } else {
+        index.trunc() as usize
     }
 }
 
@@ -150,6 +191,66 @@ impl QueueOrder {
         self.entries.insert(to, entry);
         self.slots.insert(to, slot);
         true
+    }
+
+    /// `moveUp`: the first queued task with `id` swaps with the item before
+    /// it (a marker counts). Its key, when it moved.
+    pub fn move_up(&mut self, id: &str) -> Option<u32> {
+        let index = self.find(id, ItemKind::Task).filter(|&index| index > 0)?;
+        self.move_item(index, index - 1);
+        self.key_at(index - 1)
+    }
+
+    /// `moveDown`: the first queued task with `id` swaps with the item after
+    /// it. Its key, when it moved.
+    pub fn move_down(&mut self, id: &str) -> Option<u32> {
+        let len = self.len();
+        let index = self.find(id, ItemKind::Task).filter(|&index| index + 1 < len)?;
+        self.move_item(index, index + 1);
+        self.key_at(index + 1)
+    }
+
+    /// `moveToTop`: the first queued task with `id` goes to the head. Its key
+    /// and, when it moved, the key of the item that headed the queue (the
+    /// manager ranks the task just ahead of that item).
+    pub fn move_to_top(&mut self, id: &str) -> Option<(u32, Option<u32>)> {
+        let index = self.find(id, ItemKind::Task)?;
+        let key = self.key_at(index)?;
+        if index == 0 {
+            return Some((key, None));
+        }
+        let head = self.key_at(0);
+        self.move_item(index, 0);
+        Some((key, head))
+    }
+
+    /// `moveToPosition`: the first queued task with `id` goes to `target`,
+    /// clamped to the queue as `Math.max(0, Math.min(target, length - 1))`.
+    /// It moves unless that equals its index (a fraction or `NaN` never
+    /// does, and moves to the truncated index, `NaN` to the head).
+    pub fn move_to_position(&mut self, id: &str, target: f64) -> Option<QueueMove> {
+        let index = self.find(id, ItemKind::Task)?;
+        let key = self.key_at(index)?;
+        let clamped = js_max(0.0, js_min(target, self.len() as f64 - 1.0));
+        if index as f64 == clamped {
+            return Some(QueueMove { key, moved: false });
+        }
+        self.move_item(index, splice_index(clamped));
+        Some(QueueMove { key, moved: true })
+    }
+
+    /// `insertPauseMarker`: insert at `index` (the caller's `afterIndex + 1`),
+    /// clamped as `Math.max(0, Math.min(index, length))` and truncated
+    /// (`NaN` is the head); the new item's key.
+    pub fn insert_clamped(&mut self, index: f64, entry: QueueEntry, status: Option<String>) -> u32 {
+        let at = js_max(0.0, js_min(index, self.len() as f64));
+        self.insert_at(splice_index(at), entry, status)
+    }
+
+    /// `getPosition`: the 1-based place of the first queued item with `id`
+    /// (task or marker), or -1.
+    pub fn position(&self, id: &str) -> i64 {
+        self.find(id, ItemKind::Any).map_or(-1, |index| index as i64 + 1)
     }
 
     /// Replace the fields and status of the item with `key`, which keeps its
@@ -321,5 +422,40 @@ mod tests {
         order.push(waiting(""), None);
         order.resolve_predecessors();
         assert_eq!(order.entries()[3].predecessor_status, None);
+    }
+
+    #[test]
+    fn edits_by_id_skip_markers_and_clamp_as_javascript_does() {
+        let mut order = QueueOrder::default();
+        let m = order.push(marker("a"), None);
+        let a = order.push(task("a"), None);
+        order.push(task("b"), None);
+        // A marker sharing the id is not the task.
+        assert_eq!(order.position("a"), 1);
+        assert_eq!(order.move_up("a"), Some(a));
+        assert_eq!(ids(&order), ["a", "a", "b"]);
+        assert_eq!(order.move_up("a"), None);
+        assert_eq!(order.move_down("b"), None);
+        assert_eq!(order.move_to_top("a"), Some((a, None)));
+        let b = order.key_at(2).unwrap();
+        assert_eq!(order.move_to_top("b"), Some((b, Some(a))));
+        assert_eq!(order.index_of_key(m), Some(2));
+        assert_eq!(order.move_to_position("missing", 0.0), None);
+        assert_eq!(order.move_to_position("b", f64::NAN), Some(QueueMove { key: b, moved: true }));
+        assert_eq!(order.move_to_position("b", -3.0), Some(QueueMove { key: b, moved: false }));
+        assert_eq!(order.move_to_position("b", 1.5), Some(QueueMove { key: b, moved: true }));
+        assert_eq!(order.index_of_key(b), Some(1));
+        assert_eq!(
+            order.move_to_position("b", f64::INFINITY),
+            Some(QueueMove { key: b, moved: true })
+        );
+        assert_eq!(order.index_of_key(b), Some(2));
+        let n = order.insert_clamped(f64::NAN, marker("n"), None);
+        assert_eq!(order.index_of_key(n), Some(0));
+        let e = order.insert_clamped(9.0, marker("e"), None);
+        assert_eq!(order.index_of_key(e), Some(order.len() - 1));
+        let f = order.insert_clamped(1.9, marker("f"), None);
+        assert_eq!(order.index_of_key(f), Some(1));
+        assert_eq!(order.position("missing"), -1);
     }
 }

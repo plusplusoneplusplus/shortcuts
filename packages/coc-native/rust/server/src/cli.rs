@@ -18,9 +18,34 @@ Options:
       --entry <path>         CoC CLI entry, packages/coc/dist/index.js
                              (env COC_SERVER_ENTRY; default: found next to this binary)
       --ready-timeout <s>    Seconds to wait for the child's /api/health (default 120)
+      --without-node         Start no `coc serve` child: what still needs Node is
+                             refused, and the log says what that is
+                             (env COC_SERVER_WITHOUT_NODE=1)
       --forward-stdin        Copy this process's stdin to the child's, and close
                              the child's when it ends (a parent's control channel)
   -h, --help                 Show this help
+
+Environment:
+  COC_SERVICE_OWNER_<SERVICE>=node|server
+                             Answer that service's methods that have a Rust
+                             handler here instead of in Node (default node),
+                             e.g. COC_SERVICE_OWNER_SETTING_SERVICE=server
+  COC_STORE_OWNER_<STORE>=node|server
+                             Which process opens a store (default node), e.g.
+                             COC_STORE_OWNER_COMMENTS=server; a service moves
+                             after the stores it writes
+  COC_TURN_OWNER_ACP=node|server
+                             Run the Node server's ACP (Freehand) chat turns in
+                             this process (default node: in the Node server)
+  COC_TURN_OWNER_CLAUDE=node|server
+                             Run the Node server's Claude chat turns in this
+                             process (default node: in the Node server)
+  COC_TURN_OWNER_CODEX=node|server
+                             Run the Node server's Codex chat turns in this
+                             process (default node: in the Node server)
+  COC_TURN_OWNER_COPILOT=node|server
+                             Run the Node server's Copilot CLI processes in
+                             this process (default node: in the Node server)
 ";
 
 #[derive(Debug, PartialEq)]
@@ -30,9 +55,31 @@ pub struct Options {
     pub node: OsString,
     pub entry: Option<PathBuf>,
     pub ready_timeout: Duration,
+    /// Start no Node server (see `without_node`).
+    pub without_node: bool,
     /// Copy stdin to the child's stdin (else the child's is empty).
     pub forward_stdin: bool,
     pub extra: Vec<OsString>,
+    /// Made once the server answers; only `coc serve` asks for it.
+    pub ready_file: Option<PathBuf>,
+}
+
+impl Options {
+    /// The defaults; `env` reads the fallbacks.
+    pub fn new(env: impl Fn(&str) -> Option<OsString>) -> Self {
+        let filled = |key: &str| env(key).filter(|value| !value.is_empty());
+        Self {
+            port: 4000,
+            host: "127.0.0.1".into(),
+            node: filled("COC_SERVER_NODE").unwrap_or_else(|| "node".into()),
+            entry: filled("COC_SERVER_ENTRY").map(PathBuf::from),
+            ready_timeout: Duration::from_secs(120),
+            without_node: env("COC_SERVER_WITHOUT_NODE").is_some_and(|value| value == "1"),
+            forward_stdin: false,
+            extra: Vec::new(),
+            ready_file: None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -46,15 +93,7 @@ pub fn parse(
     args: impl IntoIterator<Item = OsString>,
     env: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Parsed, String> {
-    let mut options = Options {
-        port: 4000,
-        host: "127.0.0.1".into(),
-        node: env("COC_SERVER_NODE").filter(|v| !v.is_empty()).unwrap_or_else(|| "node".into()),
-        entry: env("COC_SERVER_ENTRY").filter(|v| !v.is_empty()).map(PathBuf::from),
-        ready_timeout: Duration::from_secs(120),
-        forward_stdin: false,
-        extra: Vec::new(),
-    };
+    let mut options = Options::new(env);
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let text = arg.to_string_lossy().into_owned();
@@ -87,6 +126,7 @@ pub fn parse(
                 options.host = value("--host")?.to_string_lossy().into_owned();
             }
             "--node" => options.node = value("--node")?,
+            "--without-node" => options.without_node = true,
             "--forward-stdin" => options.forward_stdin = true,
             "--entry" => options.entry = Some(value("--entry")?.into()),
             "--ready-timeout" => {
@@ -143,6 +183,7 @@ mod tests {
         assert_eq!(o.node, "node");
         assert_eq!(o.entry, None);
         assert_eq!(o.ready_timeout, Duration::from_secs(120));
+        assert!(!o.without_node);
         assert!(!o.forward_stdin);
         assert!(o.extra.is_empty());
     }

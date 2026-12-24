@@ -21,6 +21,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 import {
+    applyTaskAmendment,
     TaskQueueManager,
     QueuedTask,
 } from '@plusplusoneplusplus/forge';
@@ -52,14 +53,13 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-server')>();
     return {
         ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
+}));
 
 // ============================================================================
 // Helpers
@@ -169,7 +169,7 @@ describe('CLITaskExecutor — Title Generation', () => {
         mockChatAndTitleResponses('AI response text', 'New Title');
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
         const mockQueueManager = {
-            updateTask: vi.fn(),
+            updateTask: vi.fn(), amendTask: applyTaskAmendment,
         } as unknown as TaskQueueManager;
         executor.setQueueManager(mockQueueManager);
 
@@ -200,7 +200,7 @@ describe('CLITaskExecutor — Title Generation', () => {
     it('keeps the custom title as the queue display name when an AI title already exists', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
         const updateTask = vi.fn();
-        executor.setQueueManager({ updateTask } as unknown as TaskQueueManager);
+        executor.setQueueManager({ updateTask, amendTask: applyTaskAmendment } as unknown as TaskQueueManager);
         await store.addProcess({
             id: 'queue_custom-title',
             type: 'chat',
@@ -228,7 +228,7 @@ describe('CLITaskExecutor — Title Generation', () => {
         });
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
         const updateTask = vi.fn();
-        executor.setQueueManager({ updateTask } as unknown as TaskQueueManager);
+        executor.setQueueManager({ updateTask, amendTask: applyTaskAmendment } as unknown as TaskQueueManager);
         const task = makeChatTask('rename-during-title', 'Some prompt');
         task.payload.customTitle = 'Initial helper title';
         expect((await executor.execute(task)).success).toBe(true);
@@ -340,21 +340,6 @@ describe('CLITaskExecutor — Title Generation', () => {
         );
     });
 
-    it('should generate title from user message for ask-mode chat', async () => {
-        mockChatAndTitleResponses('AI response text', 'Fix Auth Bug');
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-
-        const userMessage = 'How do I fix the authentication bug?';
-        const task = makeReadonlyChatTask('title-readonly-1', userMessage);
-        await executor.execute(task);
-
-        await delay(50);
-
-        expect(getTitleCalls()).toHaveLength(1);
-        const promptArg = getTitlePrompt();
-        expect(promptArg).toContain(userMessage);
-    });
-
     it('should title from the user message, not the injected mode directive', async () => {
         // The stored ask-mode turn opens with the ~700-char <coc-chat-mode>
         // block. The title prompt reads only the first 400 characters, so
@@ -383,7 +368,7 @@ describe('CLITaskExecutor — Title Generation', () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
 
         const mockQueueManager = {
-            updateTask: vi.fn(),
+            updateTask: vi.fn(), amendTask: applyTaskAmendment,
         } as unknown as TaskQueueManager;
         executor.setQueueManager(mockQueueManager);
 
@@ -471,7 +456,7 @@ describe('CLITaskExecutor — Title Generation', () => {
         mockChatAndTitleResponses('AI response text', 'AI Generated Title');
 
         const mockQueueManager = {
-            updateTask: vi.fn(),
+            updateTask: vi.fn(), amendTask: applyTaskAmendment,
         } as unknown as TaskQueueManager;
 
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });

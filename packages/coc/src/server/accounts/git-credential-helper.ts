@@ -8,24 +8,29 @@
  *   credential.https://<host>.helper       = !<node> <coc> git-credential --data-dir <dir>
  *   credential.https://<host>.useHttpPath  = true
  *
+ * (with `COC_CLI_OWNER=server`: `!<coc-server> coc -- git-credential ...`)
  * for each host with a connected GitHub account. The environment holds no
  * token: `coc git-credential get` answers Git with the account the resolver
  * picks for that repository when Git asks (repo > project > owner rule > host
  * default), so an `env` in an agent shell shows nothing secret and a changed
  * choice applies to the next command. Per-repo and per-project choices come
  * from `accounts-git-roots.json`, which maps repo folders to their workspace
- * and project and is written by the server. A host with no connected account
+ * and project and is written by the server when accounts, repos or projects change. A host with no connected account
  * keeps the machine's own helpers. Azure DevOps keeps the machine's helpers
- * (Git Credential Manager) for now.
+ * (Git Credential Manager) for now. While `accounts.json` is damaged no host's
+ * account is known, so the helper is set for every host and Git over HTTPS
+ * fails instead of using the machine's credentials.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { credentialRequestRemote, execGitAsync, findCocServerBinary, gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
+import { startedWithRustCli } from '../../cli-owner';
 import { getAccountsService } from './accounts-service';
 import { accountContextForRoot } from './git-credentials';
 import { onAccountsChanged } from './accounts-store';
+import type { ServerChangeFeed } from '../rpc/change-feed';
 
 export const GIT_ROOTS_FILE = 'accounts-git-roots.json';
 
@@ -36,8 +41,25 @@ function norm(p: string): string {
     return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
 }
 
-/** Write the folder -> workspace/project map the helper reads. */
-export async function writeGitRootsMap(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
+/** `norm` of the folder's real path: Git names a folder without the links or Windows short names in it. */
+function realNorm(p: string): string {
+    try {
+        return norm(fs.realpathSync.native(p));
+    } catch {
+        return norm(p);
+    }
+}
+
+let rootsWrite: Promise<unknown> = Promise.resolve();
+
+/** Write the folder -> workspace/project map the helper reads, after any write still running. */
+export function writeGitRootsMap(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
+    const write = rootsWrite.then(() => writeGitRoots(dataDir, store));
+    rootsWrite = write.catch(() => undefined);
+    return write;
+}
+
+async function writeGitRoots(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
     const entries: GitRootEntry[] = [];
     for (const ws of await store.getWorkspaces()) {
         const context = await accountContextForRoot(dataDir, store, ws.rootPath, async () => '');
@@ -58,16 +80,6 @@ function readGitRootsMap(dataDir: string): GitRootEntry[] {
     }
 }
 
-/** Git credential protocol: `key=value` lines. */
-export function parseCredentialRequest(text: string): Record<string, string> {
-    const fields: Record<string, string> = {};
-    for (const line of text.split(/\r?\n/)) {
-        const eq = line.indexOf('=');
-        if (eq > 0) fields[line.slice(0, eq)] = line.slice(eq + 1);
-    }
-    return fields;
-}
-
 export interface HelperDeps {
     /** Top-level folder of the repository Git runs in (tests replace it). */
     topLevel?: (cwd: string) => Promise<string | undefined>;
@@ -84,10 +96,11 @@ export async function credentialForRequest(
     cwd: string,
     deps: HelperDeps = {},
 ): Promise<{ username: string; password: string } | undefined> {
-    if (request.protocol !== 'https' || !request.host) return undefined;
-    const remoteUrl = `https://${request.host}/${(request.path ?? '').replace(/^\/+/, '')}`;
+    const remoteUrl = credentialRequestRemote(request);
+    if (!remoteUrl) return undefined;
     const topLevel = await (deps.topLevel ?? (async dir => (await execGitAsync(['rev-parse', '--show-toplevel'], dir, { timeout: 5_000 })).trim()))(cwd).catch(() => undefined);
-    const entry = topLevel ? readGitRootsMap(dataDir).find(e => norm(e.root) === norm(topLevel)) : undefined;
+    const roots = topLevel ? readGitRootsMap(dataDir) : [];
+    const entry = topLevel ? roots.find(e => norm(e.root) === norm(topLevel)) ?? roots.find(e => realNorm(e.root) === realNorm(topLevel)) : undefined;
     const { account, githubToken } = await getAccountsService(dataDir).credentialsFor({
         remoteUrl,
         ...(entry ? { repoId: entry.repoId, ...(entry.projectId ? { projectId: entry.projectId } : {}) } : {}),
@@ -109,33 +122,6 @@ export async function runGitCredentialHelper(
     return 0;
 }
 
-function quote(value: string): string {
-    return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-/** The `GIT_CONFIG_*` entries for the helper on `hosts`, appended after `base`'s own entries. */
-export function agentGitConfigEnv(
-    hosts: string[],
-    helper: { node: string; cli: string; dataDir: string; electron?: boolean },
-    base: NodeJS.ProcessEnv,
-): Record<string, string> {
-    const env: Record<string, string> = {};
-    let index = Math.max(0, Number.parseInt(base.GIT_CONFIG_COUNT ?? '0', 10) || 0);
-    const set = (key: string, value: string) => {
-        env[`GIT_CONFIG_KEY_${index}`] = key;
-        env[`GIT_CONFIG_VALUE_${index}`] = value;
-        index++;
-    };
-    const command = `!${helper.electron ? 'ELECTRON_RUN_AS_NODE=1 ' : ''}${quote(helper.node)} ${quote(helper.cli)} git-credential --data-dir ${quote(helper.dataDir)}`;
-    for (const host of [...new Set(hosts)].sort()) {
-        set(`credential.https://${host}.helper`, '');
-        set(`credential.https://${host}.helper`, command);
-        set(`credential.https://${host}.useHttpPath`, 'true');
-    }
-    if (index > 0) env.GIT_CONFIG_COUNT = String(index);
-    return env;
-}
-
 /** The built `coc` command line script (`dist/index.js`) next to this module, whatever started the server. */
 export function cocCliPath(): string {
     return path.join(__dirname, '..', '..', 'index.js');
@@ -146,21 +132,30 @@ let applied: string[] = [];
 
 /**
  * Point Git in every process this server starts at the helper, for the hosts
- * that have a connected GitHub account now. Call again after accounts change.
+ * that have a connected GitHub account now, or at every host when that can't be
+ * read (then it throws once done). Call again after accounts change.
  * Does nothing when the built CoC command line script can't be found (tests, dev runs from source).
  */
-export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env): Promise<void> {
+export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env, rustCli = startedWithRustCli()): Promise<void> {
+    const hosts = await getAccountsService(dataDir).list().then(
+        ({ accounts }) => ({ names: accounts.filter(a => a.provider === 'github').map(a => a.host), error: undefined }),
+        (error: unknown) => ({ names: null, error }),
+    );
     if (!baseEnv) baseEnv = { GIT_CONFIG_COUNT: env.GIT_CONFIG_COUNT };
     for (const key of applied) delete env[key];
     if (baseEnv.GIT_CONFIG_COUNT === undefined) delete env.GIT_CONFIG_COUNT; else env.GIT_CONFIG_COUNT = baseEnv.GIT_CONFIG_COUNT;
     applied = [];
-    if (!cli || !fs.existsSync(cli)) return;
-    const hosts = (await getAccountsService(dataDir).list()).accounts.filter(a => a.provider === 'github').map(a => a.host);
-    const next = agentGitConfigEnv(hosts, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv);
-    for (const [key, value] of Object.entries(next)) {
-        env[key] = value;
-        if (key !== 'GIT_CONFIG_COUNT') applied.push(key);
+    if (cli && fs.existsSync(cli)) {
+        // Agents never see the switch, so the command itself says who answers. A missing
+        // binary fails Git with its name; Node doesn't take over.
+        const cocServer = rustCli ? findCocServerBinary(env) ?? 'coc-server' : undefined;
+        const next = gitCredentialHelperEnv(hosts.names, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron), cocServer }, baseEnv.GIT_CONFIG_COUNT);
+        for (const [key, value] of Object.entries(next)) {
+            env[key] = value;
+            if (key !== 'GIT_CONFIG_COUNT') applied.push(key);
+        }
     }
+    if (hosts.error) throw hosts.error;
 }
 
 /**
@@ -172,8 +167,7 @@ export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath
 export async function startAgentGitCredentials(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, onError: (error: unknown) => void = () => undefined): Promise<() => void> {
     const refresh = async () => {
         try {
-            const hasGitHub = (await getAccountsService(dataDir).list()).accounts.some(a => a.provider === 'github');
-            if (hasGitHub) await writeGitRootsMap(dataDir, store);
+            if (await hasGitHubAccount(dataDir)) await writeGitRootsMap(dataDir, store);
             await applyAgentGitCredentials(dataDir);
         } catch (error) {
             onError(error);
@@ -181,6 +175,33 @@ export async function startAgentGitCredentials(dataDir: string, store: Pick<Proc
     };
     await refresh();
     return onAccountsChanged(dataDir, () => { void refresh(); });
+}
+
+/**
+ * Rewrite the roots map whenever repos or projects change, so a repo's or
+ * project's own account applies to agents' Git at once. Changes that come while
+ * one write waits share it. Returns a disposer.
+ */
+export function keepGitRootsCurrent(
+    dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, changes: Pick<ServerChangeFeed, 'listen'>, onError: (error: unknown) => void = () => undefined,
+): () => void {
+    let waiting = false;
+    let stopped = false;
+    const stopListening = changes.listen(topic => {
+        if (topic !== 'repos' || waiting) return;
+        waiting = true;
+        setImmediate(() => {
+            waiting = false;
+            if (stopped) return;
+            hasGitHubAccount(dataDir).then(connected => connected ? writeGitRootsMap(dataDir, store) : undefined).catch(onError);
+        });
+    });
+    return () => { stopped = true; stopListening(); };
+}
+
+/** False also when the accounts can't be read; the helper reports that itself. */
+function hasGitHubAccount(dataDir: string): Promise<boolean> {
+    return getAccountsService(dataDir).list().then(({ accounts }) => accounts.some(a => a.provider === 'github'), () => false);
 }
 
 /** Test hook: forget what {@link applyAgentGitCredentials} saw. */

@@ -3,7 +3,7 @@
  *
  * Settings are declared once in config/config-spec.ts; the leaves that set
  * `runtime` become ADMIN_SETTING_DEFINITIONS, which drives:
- *   - SettingService (SERVER scope) validation + merge (server/admin/admin-config-fields.ts)
+ *   - SettingService (SERVER scope) validation + merge (`rust/core/src/config_file` in coc-native)
  *   - runtime dashboard feature flags + SPA embed   (server/config/runtime-config-handler.ts, server/index.ts)
  *   - the admin Features card UI                    (coc-dashboard/src/react/admin/AdminPanel.tsx)
  *   - the generic contract test suite               (test/config/admin-setting-definitions.test.ts)
@@ -73,7 +73,7 @@ export interface FeatureGroupSpec {
 export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'dashboard', heading: 'My Work', testId: 'feature-group-dashboard' },
     { id: 'uiGeneral', heading: 'Layout', testId: 'feature-group-ui-general' },
-    { id: 'uiChat', heading: 'Chat list & review chat', testId: 'feature-group-ui-chat' },
+    { id: 'uiChat', heading: 'Chat list', testId: 'feature-group-ui-chat' },
     { id: 'devTools', heading: 'Pull requests & terminal', testId: 'feature-group-dev-tools' },
     { id: 'aiModes', heading: 'Agent behavior', testId: 'feature-group-ai-modes' },
     { id: 'review', heading: 'Artifacts & AI tools', testId: 'feature-group-review' },

@@ -13,14 +13,14 @@ import { mkdir } from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { loadNativeNotesFs, toNotesFsError } from '@plusplusoneplusplus/coc-native';
+import {
+    isRootResolveError, loadNativeNotesFs, type NativeNotesTreeNode, NoteChatBindingStore, NoteRequestError, resolveNotesRoot,
+    saveNoteAttachment, toNotesFsError,
+} from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences } from '../preferences-handler';
 import { SYSTEM_FOLDER_NAMES } from './notes-constants';
-import { NoteAttachmentError, saveNoteAttachment } from './notes-image-handler';
-import { NoteChatBindingStore } from './note-chat-binding-store';
-import { isRootResolveError, resolveNotesRoot } from './notes-root-resolver';
+import { noteRootRequest } from './notes-root-request';
 import type { NotesSearchService } from './notes-search-service';
-import { shapeNotesTree, type TreeNode } from './notes-tree';
 
 /**
  * Directories an absolute content path may live under on the default root.
@@ -51,7 +51,7 @@ export class NotesConflictError extends NotesOpError {
 }
 
 export interface NotesTreeResult {
-    tree: TreeNode[];
+    tree: NativeNotesTreeNode[];
     /** Absolute path of the root on this server. */
     notesRoot: string;
     rootId: string;
@@ -127,9 +127,9 @@ export function createNotesFileOps(deps: NotesFileOpsDeps): NotesFileOps {
             if (resolved.isDefault) {
                 await Promise.all(SYSTEM_FOLDER_NAMES.map(name => mkdir(path.join(notesRoot, name), { recursive: true })));
             }
-            const scan = await native(() => loadNativeNotesFs().notesTree(notesRoot, { isDefaultRoot: resolved.isDefault }));
+            const tree = await native(() => loadNativeNotesFs().notesTree(notesRoot, { isDefaultRoot: resolved.isDefault }));
             return {
-                tree: shapeNotesTree(scan, { applyExplicitOrder: true }),
+                tree,
                 notesRoot,
                 rootId: resolved.rootId,
                 systemFolders: resolved.isDefault ? [...SYSTEM_FOLDER_NAMES] : [],
@@ -215,9 +215,9 @@ export function createNotesFileOps(deps: NotesFileOpsDeps): NotesFileOps {
             const ws = (await store.getWorkspaces()).find(w => w.id === workspaceId);
             if (!ws) {throw new NotesOpError('Workspace not found', 404);}
             try {
-                return await saveNoteAttachment(dataDir, ws, root || undefined, fileName, data);
+                return await saveNoteAttachment(noteRootRequest(dataDir, ws, root), fileName, data);
             } catch (err) {
-                if (err instanceof NoteAttachmentError) {throw new NotesOpError(err.message, err.statusCode);}
+                if (err instanceof NoteRequestError) {throw new NotesOpError(err.message, err.statusCode);}
                 throw err;
             }
         },

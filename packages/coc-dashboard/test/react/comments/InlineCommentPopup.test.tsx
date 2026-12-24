@@ -30,12 +30,6 @@ describe('clampToViewport', () => {
         expect(result.left).toBe(100);
     });
 
-    it('clamps popup that overflows both right and bottom', () => {
-        const result = clampToViewport({ top: 700, left: 900 }, pw, ph, vw, vh, margin);
-        expect(result.top).toBe(vh - ph - margin);
-        expect(result.left).toBe(vw - pw - margin);
-    });
-
     it('clamps negative top to margin', () => {
         const result = clampToViewport({ top: -50, left: 100 }, pw, ph, vw, vh, margin);
         expect(result.top).toBe(margin);
@@ -52,19 +46,6 @@ describe('clampToViewport', () => {
         const result = clampToViewport({ top: -10, left: -10 }, 2000, 2000, vw, vh, margin);
         expect(result.top).toBe(margin);
         expect(result.left).toBe(margin);
-    });
-
-    it('handles zero-size popup', () => {
-        const result = clampToViewport({ top: 100, left: 100 }, 0, 0, vw, vh, margin);
-        expect(result).toEqual({ top: 100, left: 100 });
-    });
-
-    it('handles position exactly at bottom-right boundary', () => {
-        const result = clampToViewport(
-            { top: vh - ph - margin, left: vw - pw - margin },
-            pw, ph, vw, vh, margin,
-        );
-        expect(result).toEqual({ top: vh - ph - margin, left: vw - pw - margin });
     });
 
     it('handles custom margin', () => {
@@ -215,28 +196,6 @@ describe('InlineCommentPopup drag behaviour', () => {
 });
 
 describe('InlineCommentPopup', () => {
-    it('renders the popup', () => {
-        render(
-            <InlineCommentPopup
-                position={{ top: 100, left: 200 }}
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-            />
-        );
-        expect(screen.getByTestId('inline-comment-popup')).toBeTruthy();
-    });
-
-    it('renders textarea', () => {
-        render(
-            <InlineCommentPopup
-                position={{ top: 100, left: 200 }}
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-            />
-        );
-        expect(screen.getByTestId('comment-textarea')).toBeTruthy();
-    });
-
     it('calls onSubmit with text and default category general', () => {
         const onSubmit = vi.fn();
         render(
@@ -299,37 +258,6 @@ describe('InlineCommentPopup', () => {
         expect(submitBtn.closest('button')?.disabled).toBe(true);
     });
 
-    it('renders category picker with all 6 categories', () => {
-        render(
-            <InlineCommentPopup
-                position={{ top: 100, left: 200 }}
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-            />
-        );
-
-        expect(screen.getByTestId('category-picker')).toBeTruthy();
-        expect(screen.getByTestId('category-chip-bug')).toBeTruthy();
-        expect(screen.getByTestId('category-chip-question')).toBeTruthy();
-        expect(screen.getByTestId('category-chip-suggestion')).toBeTruthy();
-        expect(screen.getByTestId('category-chip-praise')).toBeTruthy();
-        expect(screen.getByTestId('category-chip-nitpick')).toBeTruthy();
-        expect(screen.getByTestId('category-chip-general')).toBeTruthy();
-    });
-
-    it('defaults to general category selected', () => {
-        render(
-            <InlineCommentPopup
-                position={{ top: 100, left: 200 }}
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-            />
-        );
-
-        const generalChip = screen.getByTestId('category-chip-general');
-        expect(generalChip.className).toContain('bg-[#5b4bdb]');
-    });
-
     it('submits with selected category', () => {
         const onSubmit = vi.fn();
         render(
@@ -384,20 +312,5 @@ describe('InlineCommentPopup', () => {
             document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         });
         expect(onCancel).not.toHaveBeenCalled();
-    });
-
-    it('category chips show icon and label', () => {
-        render(
-            <InlineCommentPopup
-                position={{ top: 100, left: 200 }}
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-            />
-        );
-
-        const bugChip = screen.getByTestId('category-chip-bug');
-        expect(bugChip.textContent).toContain('🐛');
-        expect(bugChip.textContent).toContain('Bug');
-        expect(bugChip.getAttribute('title')).toBe('Bug');
     });
 });

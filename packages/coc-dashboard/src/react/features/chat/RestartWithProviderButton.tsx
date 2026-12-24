@@ -14,6 +14,7 @@ import { isConcreteChatProvider, type ConcreteChatProvider } from '../../utils/p
 import { isQuotaFailure } from '../../utils/quotaFailure';
 import { getProviderLabel } from './ProviderBadge';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../i18n';
 
 export interface RestartOption {
     provider: ConcreteChatProvider;
@@ -72,13 +73,15 @@ export function pickDefaultRestartProvider(
 function formatResetDate(resetDate: string | undefined): string | null {
     if (!resetDate) return null;
     const date = new Date(resetDate);
-    return Number.isNaN(date.getTime()) ? null : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? null : date.toLocaleString(locale);
 }
 
 export interface RestartWithProviderButtonProps {
     currentProvider: ConcreteChatProvider;
     /** Failure message; a quota error pre-selects another provider. */
     error?: string | null;
+    /** The owning server will restart this unavailable Copilot model with Auto. */
+    restartWithAuto?: boolean;
     /** User follow-ups after the first message — they won't be re-sent. */
     laterMessageCount: number;
     /** Owning clone server for remote workspaces. */
@@ -98,6 +101,7 @@ export interface RestartWithProviderButtonProps {
 export function RestartWithProviderButton({
     currentProvider,
     error,
+    restartWithAuto = false,
     laterMessageCount,
     baseUrl,
     quotaTarget,
@@ -114,8 +118,10 @@ export function RestartWithProviderButton({
             .filter(option => !(isSwitch && option.isCurrent)),
         [providers, quotaData, currentProvider, isSwitch],
     );
-    const defaultProvider = pickDefaultRestartProvider(options, currentProvider, error);
-    const verb = (label: string) => (isSwitch ? `Switch to ${label}` : `Restart on ${label}`);
+    const defaultProvider = restartWithAuto && !isSwitch
+        ? currentProvider
+        : pickDefaultRestartProvider(options, currentProvider, error);
+    const verb = (label: string) => (isSwitch ? tr('chat.switchToLabel', { label }) : tr('chat.restartOnLabel', { label }));
     // Switching needs another provider to go to.
     if (isSwitch && !options.some(option => !option.disabled)) return null;
     const [menuOpen, setMenuOpen] = useState(false);
@@ -129,6 +135,10 @@ export function RestartWithProviderButton({
         setConfirmTarget(provider);
     };
     const targetLabel = confirmTarget ? getProviderLabel(confirmTarget) : '';
+    const restartLabel = (provider: ConcreteChatProvider) =>
+        restartWithAuto && !isSwitch && provider === currentProvider
+            ? tr('chat.restartWithAuto')
+            : verb(getProviderLabel(provider));
     const segment = 'px-2.5 py-1 text-[12px] font-medium leading-none text-white bg-[#4a3bcc] hover:bg-[#6a5ce0] disabled:opacity-50 disabled:cursor-not-allowed';
 
     return (
@@ -140,7 +150,7 @@ export function RestartWithProviderButton({
                 onClick={() => choose(defaultProvider)}
                 data-testid="restart-with-provider-primary"
             >
-                {busy ? (isSwitch ? 'Switching…' : 'Restarting…') : `${verb(getProviderLabel(defaultProvider))}${isSwitch ? ' and resend' : ''}`}
+                {busy ? (isSwitch ? tr('chat.switching') : tr('chat.restarting')) : isSwitch ? tr('chat.switchToProviderAndResend', { provider: getProviderLabel(defaultProvider) }) : restartLabel(defaultProvider)}
             </button>
             <button
                 type="button"
@@ -148,7 +158,7 @@ export function RestartWithProviderButton({
                 disabled={busy}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                aria-label={isSwitch ? 'Switch to another provider' : 'Restart with another provider'}
+                aria-label={isSwitch ? tr('chat.switchToAnotherProvider') : tr('chat.restartWithAnotherProvider')}
                 onClick={() => setMenuOpen(open => !open)}
                 data-testid="restart-with-provider-toggle"
             >
@@ -161,11 +171,10 @@ export function RestartWithProviderButton({
                     data-testid="restart-with-provider-menu"
                 >
                     {options.map(option => {
-                        const label = getProviderLabel(option.provider);
                         const reset = option.disabled ? formatResetDate(option.resetDate) : null;
                         const quotaText = option.disabled
-                            ? `No quota left${reset ? ` · resets ${reset}` : ''}`
-                            : option.remainingPercent !== null ? `${option.remainingPercent}% left` : null;
+                            ? tr('chat.noQuotaLeftValue', { value: reset ? ` ${tr('chat.resetsReset', { reset })}` : '' })
+                            : option.remainingPercent !== null ? tr('chat.remainingPercentLeft', { remainingPercent: option.remainingPercent }) : null;
                         return (
                             <button
                                 key={option.provider}
@@ -177,8 +186,8 @@ export function RestartWithProviderButton({
                                 data-testid={`restart-with-provider-option-${option.provider}`}
                             >
                                 <div>
-                                    {verb(label)}{option.isCurrent ? ' (same)' : ''}
-                                    {option.provider === defaultProvider && <span className="ml-1 text-[#848484]">· suggested</span>}
+                                    {restartLabel(option.provider)}{option.isCurrent ? ` ${tr('chat.same')}` : ''}
+                                    {option.provider === defaultProvider && <span className="ml-1 text-[#848484]">{tr('chat.suggested')}</span>}
                                 </div>
                                 {quotaText && <div className="text-[11px] text-[#848484]">{quotaText}</div>}
                             </button>
@@ -190,10 +199,10 @@ export function RestartWithProviderButton({
                 id="restart-with-provider-confirm"
                 open={confirmTarget !== null}
                 onClose={() => setConfirmTarget(null)}
-                title={`${verb(targetLabel)}?`}
+                title={`${confirmTarget ? restartLabel(confirmTarget) : ''}?`}
                 footer={
                     <>
-                        <Button variant="secondary" data-testid="restart-with-provider-cancel" onClick={() => setConfirmTarget(null)}>Cancel</Button>
+                        <Button variant="secondary" data-testid="restart-with-provider-cancel" onClick={() => setConfirmTarget(null)}>{tr('common.cancel')}</Button>
                         <Button
                             variant="primary"
                             data-testid="restart-with-provider-confirm"
@@ -203,24 +212,21 @@ export function RestartWithProviderButton({
                                 if (target) onRestart(target);
                             }}
                         >
-                            {verb(targetLabel)}
+                            {confirmTarget ? restartLabel(confirmTarget) : ''}
                         </Button>
                     </>
                 }
             >
                 {isSwitch ? (
                     <p data-testid="restart-with-provider-switch-body">
-                        Continue this conversation on {targetLabel}? It gets the summary and messages since the last
-                        compaction, then picks up where the last turn stopped. The conversation stays on {targetLabel} until
-                        you switch again.
+                        {tr('chat.continueThisConversationOnTargetLabelIt', { targetLabel })}
                     </p>
                 ) : <p>
-                    Start this job over on {targetLabel} in a new chat? Only your original message is re-sent.
-                    Files changed by the previous run are not reverted.
+                    {tr('chat.startThisJobOverOnTargetLabel', { targetLabel })}
                 </p>}
                 {!isSwitch && laterMessageCount > 0 && (
                     <p className="mt-2" data-testid="restart-with-provider-later-messages">
-                        {laterMessageCount === 1 ? '1 later message won’t be re-sent.' : `${laterMessageCount} later messages won’t be re-sent.`}
+                        {laterMessageCount === 1 ? tr('chat.n1LaterMessageWontBeRe') : tr('chat.laterMessageCountLaterMessagesWontBeRe', { laterMessageCount })}
                     </p>
                 )}
             </Dialog>

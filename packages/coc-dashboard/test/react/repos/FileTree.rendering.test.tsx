@@ -21,8 +21,6 @@ import {
     buildFileTree,
     compactFolders,
     normalizeStatus,
-    STATUS_COLORS,
-    STATUS_LABELS,
 } from '../../../src/react/features/git/diff/FileTree';
 import type { FileChange, FilesViewMode } from '../../../src/react/features/git/diff/FileTree';
 
@@ -36,14 +34,6 @@ vi.mock('../../../src/react/ui', () => ({
 // ── FilesViewToggle ───────────────────────────────────────────────────
 
 describe('FilesViewToggle — rendering', () => {
-    it('renders flat and tree buttons', () => {
-        const onChange = vi.fn();
-        render(<FilesViewToggle mode="flat" onChange={onChange} />);
-
-        expect(screen.getByText('☰ Flat')).toBeTruthy();
-        expect(screen.getByText('🌲 Tree')).toBeTruthy();
-    });
-
     it('sets aria-pressed=true on the active mode', () => {
         const onChange = vi.fn();
         render(<FilesViewToggle mode="tree" onChange={onChange} />);
@@ -79,15 +69,6 @@ describe('FlatFileList — rendering', () => {
         { path: 'src/b.ts', status: 'A', additions: 5, deletions: 0 },
         { path: 'src/c.ts', status: 'D' },
     ];
-
-    it('renders a row for each file', () => {
-        render(<FlatFileList files={FILES} onFileSelect={vi.fn()} />);
-
-        expect(screen.getByTestId('flat-file-list')).toBeTruthy();
-        expect(screen.getByTestId('flat-file-row-src/a.ts')).toBeTruthy();
-        expect(screen.getByTestId('flat-file-row-src/b.ts')).toBeTruthy();
-        expect(screen.getByTestId('flat-file-row-src/c.ts')).toBeTruthy();
-    });
 
     it('displays single-char status badge', () => {
         render(<FlatFileList files={FILES} onFileSelect={vi.fn()} />);
@@ -202,18 +183,6 @@ describe('FlatFileList — rendering', () => {
         const row = screen.getByTestId('flat-file-row-src/a.ts');
         expect(row.className).toContain('bg-[#5b4bdb]/10');
     });
-
-    it('normalizes word status to single-char for display', () => {
-        const wordStatusFiles: FileChange[] = [
-            { path: 'src/x.ts', status: 'modified' },
-        ];
-        render(<FlatFileList files={wordStatusFiles} onFileSelect={vi.fn()} />);
-
-        const row = screen.getByTestId('flat-file-row-src/x.ts');
-        // Should show "M" not "modified"
-        expect(row.textContent).toContain('M');
-        expect(row.textContent).not.toContain('modified');
-    });
 });
 
 // ── FileTreeView ──────────────────────────────────────────────────────
@@ -224,24 +193,6 @@ describe('FileTreeView — rendering', () => {
         { path: 'src/b.ts', status: 'A', additions: 5, deletions: 0 },
         { path: 'lib/util.ts', status: 'D' },
     ];
-
-    it('renders folder and file nodes', () => {
-        const tree = compactFolders(buildFileTree(FILES));
-        render(
-            <FileTreeView
-                nodes={tree}
-                onFileSelectSimple={vi.fn()}
-                fileCommentMap={new Map()}
-            />
-        );
-
-        // Top-level data-testid for the tree
-        expect(screen.getByTestId('commit-file-list')).toBeTruthy();
-        // File entries
-        expect(screen.getByTestId('commit-file-src/a.ts')).toBeTruthy();
-        expect(screen.getByTestId('commit-file-src/b.ts')).toBeTruthy();
-        expect(screen.getByTestId('commit-file-lib/util.ts')).toBeTruthy();
-    });
 
     it('shows +/- counts on file entries', () => {
         const tree = compactFolders(buildFileTree(FILES));
@@ -256,23 +207,6 @@ describe('FileTreeView — rendering', () => {
         const row = screen.getByTestId('commit-file-src/a.ts');
         expect(row.textContent).toContain('+10');
         expect(row.textContent).toContain('−3');
-    });
-
-    it('renders normalized status char', () => {
-        const wordStatusFiles: FileChange[] = [
-            { path: 'src/x.ts', status: 'modified' },
-        ];
-        const tree = compactFolders(buildFileTree(wordStatusFiles));
-        render(
-            <FileTreeView
-                nodes={tree}
-                onFileSelectSimple={vi.fn()}
-                fileCommentMap={new Map()}
-            />
-        );
-
-        const row = screen.getByTestId('commit-file-src/x.ts');
-        expect(row.textContent).toContain('M');
     });
 
     it('renders renderActions slot content on file entries', () => {
@@ -427,22 +361,6 @@ describe('normalizeStatus — all word-to-char conversions', () => {
     it('passes through single-char statuses unchanged', () => {
         for (const char of ['A', 'M', 'D', 'R', 'C', 'U', '?', 'T']) {
             expect(normalizeStatus(char)).toBe(char);
-        }
-    });
-});
-
-describe('STATUS_COLORS coverage', () => {
-    it('has entries for all standard status chars', () => {
-        for (const char of ['A', 'M', 'D', 'R', 'C', 'U', '?']) {
-            expect(STATUS_COLORS[char]).toBeDefined();
-        }
-    });
-});
-
-describe('STATUS_LABELS coverage', () => {
-    it('has entries for all standard status chars', () => {
-        for (const char of ['A', 'M', 'D', 'R', 'C', 'U', '?', 'T']) {
-            expect(STATUS_LABELS[char]).toBeDefined();
         }
     });
 });

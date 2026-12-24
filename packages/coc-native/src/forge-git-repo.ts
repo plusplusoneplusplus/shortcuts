@@ -17,6 +17,8 @@ import * as path from 'path';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { gitNetworkEnv, logGitService } from './branch-service';
+import { internalChannel } from './internal-channel';
+import { storeOwner } from './store-owner';
 
 const FUNCTIONS = [
     'forgeGitExec',
@@ -26,7 +28,6 @@ const FUNCTIONS = [
     'forgeGitHistory',
     'forgeGitExecutionPath',
     'forgeGitWorktreeAddArgs',
-    'forgeGitWorktreeRemoveArgs',
     'forgeGitSubmoduleUpdateArgs',
     'forgeGitPullRequest',
     'ForgeGitCancellation',
@@ -218,21 +219,6 @@ export async function addWorktree(
     await run(args, repoRoot, { timeout: WORKTREE_TIMEOUT });
 }
 
-/**
- * `git worktree remove`. Without `force` git refuses a worktree with
- * uncommitted changes, and that refusal is thrown to the caller.
- */
-export async function removeWorktree(
-    repoRoot: string,
-    worktreePath: string,
-    options: { force?: boolean } = {},
-    run: WorktreeGitRunner = execGitAsync,
-): Promise<void> {
-    const native = loadNativeForgeGitRepo();
-    const target = native.forgeGitExecutionPath(repoRoot, worktreePath);
-    await run(native.forgeGitWorktreeRemoveArgs(target, !!options.force), repoRoot, { timeout: WORKTREE_TIMEOUT });
-}
-
 /** What {@link updateSubmodules} did: skipped (no `.gitmodules`), ran, or ran and failed. */
 export interface UpdateSubmodulesResult {
     ran: boolean;
@@ -391,15 +377,20 @@ export interface GitOpsStoreOptions {
     maxJobsPerWorkspace?: number;
 }
 
+/** Runs one operation of the store on its JSON input; resolves with the answer's JSON text. */
+type GitOpsStoreCall = (op: string, inputJson: string) => Promise<string>;
+
 /**
  * Git operation jobs per workspace in `<dataDir>/repos/<id>/git-ops.json`
  * (at most `maxJobsPerWorkspace`, running jobs always kept). Writes of one
  * store are serialized and atomic; a missing or unreadable file is no jobs.
+ * When `coc-server` owns `git_ops` (`store-owner.ts`), every operation goes to
+ * it over the internal channel.
  */
 export class GitOpsStore {
     private readonly dataDir: string;
     private readonly maxJobs: number;
-    private store?: Bindings.ForgeGitOpsStore;
+    private open?: GitOpsStoreCall;
 
     constructor(options?: GitOpsStoreOptions) {
         this.dataDir = options?.dataDir ?? process.env.COC_DATA_DIR ?? path.join(os.homedir(), '.coc');
@@ -407,48 +398,52 @@ export class GitOpsStore {
     }
 
     /**
-     * The native store, opened on first use. Construction stays free of the
-     * addon so wiring a server never fails on it; the first read or write
-     * rejects with the load error instead. One instance per store keeps its
-     * writes serialized.
+     * Opened on first use. Construction stays free of the addon so wiring a
+     * server never fails on it; the first read or write rejects with the load
+     * error instead. One instance per store keeps its writes serialized.
      */
-    private get native(): Bindings.ForgeGitOpsStore {
-        this.store ??= new (loadNativeForgeGitRepo().ForgeGitOpsStore)(this.dataDir, this.maxJobs);
-        return this.store;
-    }
-
-    private static unwrap<T>(text: string): T {
-        const envelope = JSON.parse(text) as { result: T; warnings: string[] };
+    private async call<T>(op: string, input: object): Promise<T> {
+        this.open ??= this.connect();
+        const envelope = JSON.parse(await this.open(op, JSON.stringify(input))) as { result: T; warnings: string[] };
         for (const line of envelope.warnings) logGitService('GitOpsStore', line, undefined, 'warn');
         return envelope.result;
     }
 
+    private connect(): GitOpsStoreCall {
+        const { dataDir, maxJobs } = this;
+        if (storeOwner('git_ops') === 'server') {
+            // The input travels as text, so a job's keys keep their order.
+            return (op, input) => internalChannel().call('git_ops', op, { dataDir, maxJobs, input });
+        }
+        const store = new (loadNativeForgeGitRepo().ForgeGitOpsStore)(dataDir, maxJobs);
+        return (op, input) => store.call(op, input);
+    }
+
     async create(job: GitOpJob): Promise<GitOpJob> {
-        GitOpsStore.unwrap(await this.native.create(JSON.stringify(job)));
+        await this.call('create', { job });
         return job;
     }
 
     async update(workspaceId: string, jobId: string, patch: Partial<Pick<GitOpJob, 'status' | 'finishedAt' | 'output' | 'error'>>): Promise<GitOpJob | undefined> {
         // A key set to `undefined` removes it, as `JSON.stringify` did after the spread.
         const unset = Object.entries(patch).filter(([, value]) => value === undefined).map(([key]) => key);
-        const updated = GitOpsStore.unwrap<GitOpJob | null>(await this.native.update(workspaceId, jobId, JSON.stringify(patch), unset));
-        return updated ?? undefined;
+        return await this.call<GitOpJob | null>('update', { workspaceId, jobId, set: patch, unset }) ?? undefined;
     }
 
     async getById(workspaceId: string, jobId: string): Promise<GitOpJob | undefined> {
-        return GitOpsStore.unwrap<GitOpJob | null>(await this.native.getById(workspaceId, jobId)) ?? undefined;
+        return await this.call<GitOpJob | null>('get_by_id', { workspaceId, jobId }) ?? undefined;
     }
 
     async getLatest(workspaceId: string, op?: GitOpType): Promise<GitOpJob | undefined> {
-        return GitOpsStore.unwrap<GitOpJob | null>(await this.native.getLatest(workspaceId, op || undefined)) ?? undefined;
+        return await this.call<GitOpJob | null>('get_latest', { workspaceId, op: op || undefined }) ?? undefined;
     }
 
     async getRunning(workspaceId: string, op?: GitOpType): Promise<GitOpJob[]> {
-        return GitOpsStore.unwrap<GitOpJob[]>(await this.native.getRunning(workspaceId, op || undefined));
+        return this.call('get_running', { workspaceId, op: op || undefined });
     }
 
     /** Mark jobs a restart left `running` as `interrupted`; resolves with how many. */
     async markStaleRunningJobs(): Promise<number> {
-        return GitOpsStore.unwrap<number>(await this.native.markStaleRunningJobs(new Date().toISOString()));
+        return this.call('mark_stale_running_jobs', { now: new Date().toISOString() });
     }
 }

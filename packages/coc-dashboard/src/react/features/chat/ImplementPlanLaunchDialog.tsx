@@ -36,6 +36,8 @@ import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { enqueueTask } from '../../queue/queueRpc';
 import { serverFiles } from '../repo-detail/explorer/repoFiles';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
@@ -294,7 +296,7 @@ export function ImplementPlanLaunchDialog({
                 if (!cancelled) setPreviewContent(content);
             } catch (err) {
                 if (!cancelled) {
-                    setPreviewError(getSpaCocClientErrorMessage(err, 'Could not read the plan'));
+                    setPreviewError(getSpaCocClientErrorMessage(err, tr('chat.couldNotReadThePlan')));
                 }
             } finally {
                 if (!cancelled) setPreviewLoading(false);
@@ -330,7 +332,7 @@ export function ImplementPlanLaunchDialog({
             return blob.content;
         } catch (err) {
             throw new Error(
-                `Could not read the plan file on the source server: ${getSpaCocClientErrorMessage(err, 'read failed')}`,
+                tr('chat.couldNotReadThePlanFile', { err: getSpaCocClientErrorMessage(err, tr('chat.readFailed')) }),
             );
         }
     }
@@ -341,7 +343,7 @@ export function ImplementPlanLaunchDialog({
             return canvas.content;
         } catch (err) {
             throw new Error(
-                `Could not read the plan canvas on the source server: ${recordErrorMessage(err, 'read failed')}`,
+                tr('chat.couldNotReadThePlanCanvas', { err: recordErrorMessage(err, 'read failed') }),
             );
         }
     }
@@ -402,7 +404,7 @@ export function ImplementPlanLaunchDialog({
                 ...(config ? { config } : {}),
             });
             const rawId = (result as any).task?.id ?? (result as any).id;
-            if (!rawId) throw new Error('No task id returned from enqueue');
+            if (!rawId) throw new Error(tr('chat.noTaskIdReturnedFromEnqueue'));
             const processId = isQueueProcessId(rawId) ? rawId : toQueueProcessId(rawId);
             const returnedChainId = (result as any).task?.config?.prGate?.chainId;
             const prGateChainId = submitPrAndAutoMerge && typeof returnedChainId === 'string' && returnedChainId
@@ -445,7 +447,7 @@ export function ImplementPlanLaunchDialog({
             onImplemented(processId);
             onClose();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Failed to start implementation'));
+            setError(getSpaCocClientErrorMessage(err, tr('chat.failedToStartImplementation')));
         } finally {
             setSubmitting(false);
         }
@@ -461,27 +463,25 @@ export function ImplementPlanLaunchDialog({
             {/* Header */}
             <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                    🚀 Implement this plan
+                    {tr('chat.implementThisPlan2')}
                 </h3>
                 <button
                     type="button"
                     onClick={onClose}
                     disabled={submitting}
                     className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-50"
-                    aria-label="Close"
+                    aria-label={tr('common.close')}
                 >
                     ✕
                 </button>
             </div>
-            <p className="text-xs text-[#848484]">
-                Review the settings below, then click <strong>Implement</strong> to enqueue the run.
-            </p>
+            <p className="text-xs text-[#848484]"><Tr k="chat.reviewTheSettingsBelowThenClick" tags={{ b: <strong /> }} /></p>
 
             {/* Plan-file selector (multi-file only) */}
             {showFileSelector && (
                 <div>
                     <label htmlFor="implement-launch-file-select" className="block text-xs text-[#848484] mb-1">
-                        Plan file:
+                        {tr('chat.planFile')}
                     </label>
                     <select
                         id="implement-launch-file-select"
@@ -503,7 +503,7 @@ export function ImplementPlanLaunchDialog({
                 {showTargetSelector && (
                     <div className="flex-1 min-w-0">
                         <label htmlFor="implement-launch-target-select" className="block text-xs text-[#848484] mb-1">
-                            Run in:
+                            {tr('chat.runIn')}
                         </label>
                         <select
                             id="implement-launch-target-select"
@@ -516,21 +516,21 @@ export function ImplementPlanLaunchDialog({
                             {targets.map(t => {
                                 const isCurrent = t.workspaceId === workspaceId;
                                 const label = t.isRemote
-                                    ? `${t.label} · ${t.serverLabel ?? 'remote'}`
-                                    : `${t.label}${isCurrent ? ' (current)' : ''}`;
+                                    ? `${t.label} · ${t.serverLabel ?? tr('chat.remoteLower')}`
+                                    : isCurrent ? tr('chat.nameCurrent', { name: t.label }) : t.label;
                                 return <option key={t.workspaceId} value={t.workspaceId}>{label}</option>;
                             })}
                         </select>
                     </div>
                 )}
                 <div className="flex-1 min-w-0">
-                    <div className="block text-xs text-[#848484] mb-1">Agent:</div>
+                    <div className="block text-xs text-[#848484] mb-1">{tr('chat.agent')}</div>
                     {remoteAiError ? (
                         <p
                             className="text-xs text-[#848484]"
                             data-testid="implement-launch-remote-ai-unavailable"
                         >
-                            Cannot reach target server — AI settings unavailable
+                            {tr('chat.cannotReachTargetServerAiSettings')}
                         </p>
                     ) : (
                         <ModalJobAiControls
@@ -551,11 +551,11 @@ export function ImplementPlanLaunchDialog({
                             className="mt-0.5"
                         />
                         <span>
-                            <span className="block">Submit PR and auto-merge</span>
+                            <span className="block">{tr('chat.submitPrAndAutoMerge')}</span>
                             <span className="block mt-0.5 text-[11px] text-[#848484]">
                                 {selectedTargetIsRepoGroup
-                                    ? 'Not supported for projects.'
-                                    : "Holds this repo's queue until the PR merges."}
+                                    ? tr('chat.notSupportedForProjects')
+                                    : tr('chat.holdsThisReposQueueUntilThe')}
                             </span>
                         </span>
                     </label>
@@ -565,7 +565,7 @@ export function ImplementPlanLaunchDialog({
             {/* Plan preview — compact provenance + read-only content. */}
             <div>
                 <div className="flex items-center justify-between mb-1">
-                    <div className="text-xs text-[#848484]">Plan to implement:</div>
+                    <div className="text-xs text-[#848484]">{tr('chat.planToImplement')}</div>
                     <div
                         className="min-w-0 max-w-[65%] truncate text-[11px] font-mono text-[#848484] text-right"
                         title={planSummaryLabel}
@@ -579,7 +579,7 @@ export function ImplementPlanLaunchDialog({
                         className="text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#1a1a1a] px-2 py-2 text-[#848484]"
                         data-testid="implement-launch-preview-loading"
                     >
-                        Loading plan…
+                        {tr('chat.loadingPlan')}
                     </div>
                 ) : previewError ? (
                     <p
@@ -619,7 +619,7 @@ export function ImplementPlanLaunchDialog({
                             : 'bg-blue-600 hover:bg-blue-700')
                     }
                 >
-                    {submitting ? '⏳ Starting…' : '🚀 Implement'}
+                    {submitting ? tr('chat.starting') : tr('chat.implement2')}
                 </button>
                 <button
                     type="button"
@@ -627,7 +627,7 @@ export function ImplementPlanLaunchDialog({
                     disabled={submitting}
                     className="text-sm text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50"
                 >
-                    Cancel
+                    {tr('common.cancel')}
                 </button>
             </div>
         </div>

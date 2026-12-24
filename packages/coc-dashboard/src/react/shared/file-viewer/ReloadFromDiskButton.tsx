@@ -6,6 +6,7 @@
  */
 
 import { cn } from '../../ui/cn';
+import { tr } from '../../../i18n';
 
 export interface ReloadFromDiskButtonProps {
     onReload: () => void;
@@ -14,7 +15,7 @@ export interface ReloadFromDiskButtonProps {
     className?: string;
 }
 
-export const RELOAD_FROM_DISK_LABEL = 'Reload from disk';
+export const RELOAD_FROM_DISK_LABEL = tr('shared.reloadFromDisk');
 
 export function ReloadFromDiskButton({ onReload, busy = false, className }: ReloadFromDiskButtonProps) {
     return (
@@ -27,7 +28,7 @@ export function ReloadFromDiskButton({ onReload, busy = false, className }: Relo
             onClick={onReload}
             data-testid="file-reload-from-disk"
             className={cn(
-                'flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent p-0',
+                'tap-target flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent p-0',
                 'text-[#616161] hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
                 'focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white',
                 'dark:focus-visible:ring-[#8577f5] disabled:cursor-default disabled:opacity-50',

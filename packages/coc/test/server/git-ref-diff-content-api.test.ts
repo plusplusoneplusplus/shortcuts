@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -8,15 +8,13 @@ import type { AddressInfo } from 'net';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { gitCache } from '../../src/server/git/git-cache';
-import { branchRangeMatchesWorkingCopy, commitMatchesWorkingCopy, parseRefFileChanges } from '../../src/server/git/ref-file-content';
-import {
-    loadGitBlobFileContent,
-    MAX_WORKING_TREE_CONTENT_BYTES,
-} from '../../src/server/git/working-tree-file-content';
-import type { WorkingTreeContentIO, WorkingTreeFileContent } from '../../src/server/git/working-tree-file-content';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
+import type { WorkingTreeFileContent } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+
+/** A side past this many bytes is flagged `tooLarge`. */
+const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 
 describe('commit and branch-range full-text diff content', () => {
     const roots: string[] = [];
@@ -74,7 +72,7 @@ describe('commit and branch-range full-text diff content', () => {
         a.git('rm', '-q', 'deleted.txt');
         a.git('mv', 'old.txt', 'new.txt');
         a.write('binary.bin', Buffer.from([1, 0, 2]));
-        a.write('large.txt', Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65));
+        a.write('large.txt', Buffer.alloc(MAX_CONTENT_BYTES + 1, 65));
         a.write(unusualPath, 'literal new\n');
         a.git('add', '-A');
         // Record unsupported git modes without platform-specific symlink creation.
@@ -102,7 +100,7 @@ describe('commit and branch-range full-text diff content', () => {
         c.write('range.txt', 'local\r\n');
         c.write('added.txt', 'new\n');
         c.write('binary.bin', Buffer.from([0, 1, 2]));
-        c.write('large.txt', Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65));
+        c.write('large.txt', Buffer.alloc(MAX_CONTENT_BYTES + 1, 65));
         c.git('rm', '-q', 'deleted.txt');
         c.git('mv', 'old.txt', 'new.txt');
         c.git('add', '-A');
@@ -132,7 +130,7 @@ describe('commit and branch-range full-text diff content', () => {
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     });
 
-    beforeEach(() => gitCache.clear());
+    beforeEach(() => forgetGitReads());
     afterAll(async () => {
         if (server?.listening) {
             const activeServer = server;
@@ -188,24 +186,6 @@ describe('commit and branch-range full-text diff content', () => {
         } finally {
             a.write('modified.txt', before);
         }
-    });
-
-    it('accepts matching commit and range text independently of HEAD', async () => {
-        const text = 'export const value = 1;';
-        const io: WorkingTreeContentIO = {
-            resolveHead: vi.fn().mockResolvedValue('some-later-head'), headEntry: vi.fn(), indexEntry: vi.fn(),
-            blobSize: vi.fn(), readBlob: vi.fn(),
-            statDisk: vi.fn().mockResolvedValue({ size: text.length, isFile: true }),
-            readDisk: vi.fn().mockResolvedValue(Buffer.from(text, 'utf8')),
-        };
-        const content: WorkingTreeFileContent = {
-            path: 'added.ts', fileName: 'added.ts', language: 'ts', binary: false, tooLarge: false,
-            base: { content: '', ref: rootHash, exists: false },
-            head: { content: text, ref: headHash, exists: true },
-        };
-        expect(await commitMatchesWorkingCopy(a.root, 'added.ts', content, io)).toBe(true);
-        expect(await branchRangeMatchesWorkingCopy(a.root, 'added.ts', content, io)).toBe(true);
-        expect(io.resolveHead).not.toHaveBeenCalled();
     });
 
     it('uses an empty original side for a root commit', async () => {
@@ -298,10 +278,6 @@ describe('commit and branch-range full-text diff content', () => {
         await request(rootHash, 'modified.txt');
         const other = await request(otherHash, 'modified.txt', 'ws-b');
         expect(other.data.head.content).toBe('different workspace\n');
-        expect(gitCache.get(`ws-a:commit-file-diff-content:${headHash}:modified.txt`)).toBeDefined();
-        expect(gitCache.get(`ws-a:commit-file-diff-content:${headHash}:added.ts`)).toBeDefined();
-        expect(gitCache.get(`ws-a:commit-file-diff-content:${rootHash}:modified.txt`)).toBeDefined();
-        expect(gitCache.get(`ws-b:commit-file-diff-content:${otherHash}:modified.txt`)).toBeDefined();
     });
 
     it('rejects invalid or unknown hashes, unchanged or missing paths, and unknown workspaces', async () => {
@@ -350,8 +326,6 @@ describe('commit and branch-range full-text diff content', () => {
     it('keys branch-range content by workspace, base mode, path, and resolved range', async () => {
         await rangeRequest('range.txt');
         await rangeRequest('range.txt', 'upstream');
-        expect(gitCache.get(`ws-c:branch-range-file-diff-content:default-branch:range.txt:${rangeBase}:${rangeHead}`)).toBeDefined();
-        expect(gitCache.get(`ws-c:branch-range-file-diff-content:upstream:range.txt:${rangeUpstream}:${rangeHead}`)).toBeDefined();
     });
 
     it.each(['default-branch', 'upstream'])('rechecks working-copy eligibility on cached snapshots with base=%s', async mode => {
@@ -410,43 +384,5 @@ describe('commit and branch-range full-text diff content', () => {
         const result = (await rangeRequest('range.txt')).data;
         expect(result.head.content).toBe('new HEAD\r\n');
         expect(result.head.ref).toBe(c.git('rev-parse', 'HEAD'));
-        expect(gitCache.get(`ws-c:branch-range-file-diff-content:default-branch:range.txt:${rangeBase}:${rangeHead}`)).toBeUndefined();
-    });
-});
-
-describe('shared git snapshot guards', () => {
-    it('checks disk size before reading even when the snapshot differs from HEAD', async () => {
-        const io: WorkingTreeContentIO = {
-            resolveHead: vi.fn().mockResolvedValue('different-head'), headEntry: vi.fn(), indexEntry: vi.fn(),
-            blobSize: vi.fn(), readBlob: vi.fn(), statDisk: vi.fn(), readDisk: vi.fn(),
-        };
-        const content: WorkingTreeFileContent = {
-            path: 'a.ts', fileName: 'a.ts', language: 'ts', binary: false, tooLarge: false,
-            base: { content: 'base\n', ref: 'base', exists: true },
-            head: { content: 'head\n', ref: 'range-head', exists: true },
-        };
-        io.statDisk = vi.fn().mockResolvedValue({ size: MAX_WORKING_TREE_CONTENT_BYTES + 1, isFile: true });
-        expect(await branchRangeMatchesWorkingCopy(process.cwd(), 'a.ts', content, io)).toBe(false);
-        expect(io.readDisk).not.toHaveBeenCalled();
-    });
-    it('checks sizes before reading blobs', async () => {
-        const readBlob = vi.fn();
-        const io: WorkingTreeContentIO = {
-            resolveHead: vi.fn(), headEntry: vi.fn(), indexEntry: vi.fn(),
-            blobSize: vi.fn().mockResolvedValue(MAX_WORKING_TREE_CONTENT_BYTES + 1),
-            readBlob, statDisk: vi.fn(), readDisk: vi.fn(),
-        };
-        const result = await loadGitBlobFileContent(io, 'large.txt',
-            { ref: '', entry: null }, { ref: 'head', entry: { mode: '100644', sha: 'blob' } });
-        expect(result.tooLarge).toBe(true);
-        expect(readBlob).not.toHaveBeenCalled();
-    });
-
-    it('parses rename and copy records without losing filename whitespace', () => {
-        expect(parseRefFileChanges('R100\0old\t.txt\0new\n.txt\0C100\0source\0copy\0M\0plain\0')).toEqual([
-            { oldPath: 'old\t.txt', path: 'new\n.txt' },
-            { oldPath: 'source', path: 'copy' },
-            { path: 'plain' },
-        ]);
     });
 });

@@ -1,29 +1,46 @@
 //! The reverse proxy: every request and WebSocket upgrade on the public port
-//! goes to the Node server on its loopback port, bodies streamed both ways.
+//! goes to the Node server on its loopback port, bodies streamed both ways,
+//! except the calls this front answers itself (`services`).
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use auth::pairing::gate::Door;
 use bytes::Bytes;
-use http_body_util::{combinators::BoxBody, BodyExt, Full};
-use hyper::body::Incoming;
+use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limited};
+use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use crate::phone_ports::Gate;
+use crate::rpc::Upstream;
+use crate::services::{Caller, Route};
+use crate::{batch, calls, services, streams, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
 pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
+/// Request body sent upstream: the client's streamed body, or one buffered
+/// for a local Connect call that went to Node after all.
+type UpstreamBody = BoxBody<Bytes, hyper::Error>;
+
+/// How long a body answered locally may take to arrive.
+const LOCAL_BODY_TIMEOUT: Duration = Duration::from_secs(30);
+/// The bytes a second that a long body may take at most.
+const SLOWEST_BODY: u64 = 64 * 1024;
 
 /// Where the upstream is in its start-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Readiness {
     Starting,
-    Ready,
+    /// Serving on this address.
+    Ready(SocketAddr),
     Failed,
 }
 
@@ -50,75 +67,294 @@ const HOP_BY_HOP: [&str; 8] = [
 /// per-launch secret it was started with (`COC_FRONT_SECRET`).
 pub const FRONT_HEADER: &str = "x-coc-front";
 
-/// Where to proxy, and the secret that marks requests as the front's.
-#[derive(Clone, Debug)]
-pub struct Upstream {
-    pub addr: SocketAddr,
-    pub secret: HeaderValue,
-}
-
 struct Shared {
-    upstream: SocketAddr,
     secret: HeaderValue,
-    client: Client<HttpConnector, Incoming>,
+    client: Client<HttpConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
+    local: Arc<OnceLock<services::Registry>>,
+    /// `None` while Node has the phones' ports.
+    gate: Option<Gate>,
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
-/// to `upstream` once `ready` says so.
-pub async fn serve(listener: TcpListener, upstream: Upstream, ready: watch::Receiver<Readiness>) {
-    let mut connector = HttpConnector::new();
-    connector.set_nodelay(true);
-    let client =
-        Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
-    let shared =
-        Arc::new(Shared { upstream: upstream.addr, secret: upstream.secret, client, ready });
-    loop {
-        let (stream, peer) = match listener.accept().await {
-            Ok(accepted) => accepted,
-            Err(error) => {
-                // EMFILE and friends: back off instead of spinning.
-                eprintln!("[coc-server] accept failed: {error}");
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                continue;
-            }
-        };
-        let _ = stream.set_nodelay(true);
-        let shared = Arc::clone(&shared);
-        tokio::spawn(async move {
-            let service = hyper::service::service_fn(move |req| {
-                let shared = Arc::clone(&shared);
-                async move { Ok::<_, Infallible>(handle(&shared, req, peer).await) }
+/// to the upstream `ready` names, marked with `secret` as the front's.
+pub async fn serve(listener: TcpListener, secret: HeaderValue, ready: watch::Receiver<Readiness>) {
+    serve_with(listener, secret, ready, Arc::default()).await
+}
+
+/// [`serve`], answering the Connect methods in `local` here ([`Front::new`]).
+pub async fn serve_with(
+    listener: TcpListener,
+    secret: HeaderValue,
+    ready: watch::Receiver<Readiness>,
+    local: Arc<OnceLock<services::Registry>>,
+) {
+    let front = Front::new(secret, ready, local, None);
+    front.serve(listener, None, CancellationToken::new(), Duration::ZERO).await
+}
+
+/// What answers requests, whichever port they come through.
+#[derive(Clone)]
+pub struct Front(Arc<Shared>);
+
+impl Front {
+    /// Answers the Connect methods in `local` here (see `services`) and passes
+    /// the rest on. `local` is set before `ready` names the upstream. `gate`
+    /// checks the phones, unless Node has their ports.
+    pub fn new(
+        secret: HeaderValue,
+        ready: watch::Receiver<Readiness>,
+        local: Arc<OnceLock<services::Registry>>,
+        gate: Option<Gate>,
+    ) -> Self {
+        let mut connector = HttpConnector::new();
+        connector.set_nodelay(true);
+        let client =
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+        Self(Arc::new(Shared { secret, client, ready, local, gate }))
+    }
+
+    /// Accept connections on `listener` until `closed`, or until the task is
+    /// dropped. Connections then have `grace` to finish the request they are
+    /// at. `door` is the phones' port that this is; `None` for the public one.
+    pub async fn serve(
+        self,
+        listener: TcpListener,
+        door: Option<Door>,
+        closed: CancellationToken,
+        grace: Duration,
+    ) {
+        loop {
+            let accepted = tokio::select! {
+                biased;
+                () = closed.cancelled() => return,
+                accepted = listener.accept() => accepted,
+            };
+            let (stream, peer) = match accepted {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    // EMFILE and friends: back off instead of spinning.
+                    eprintln!("[coc-server] accept failed: {error}");
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    continue;
+                }
+            };
+            let _ = stream.set_nodelay(true);
+            let shared = Arc::clone(&self.0);
+            let closed = closed.clone();
+            tokio::spawn(async move {
+                let service = hyper::service::service_fn(move |req| {
+                    let shared = Arc::clone(&shared);
+                    async move { Ok::<_, Infallible>(handle(&shared, req, peer, door).await) }
+                });
+                let connection = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service)
+                    .with_upgrades();
+                tokio::pin!(connection);
+                tokio::select! {
+                    _ = connection.as_mut() => return,
+                    () = closed.cancelled() => {}
+                }
+                connection.as_mut().graceful_shutdown();
+                let _ = tokio::time::timeout(grace, connection).await;
             });
-            let _ = hyper::server::conn::http1::Builder::new()
-                .serve_connection(TokioIo::new(stream), service)
-                .with_upgrades()
-                .await;
-        });
+        }
     }
 }
 
-async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<ProxyBody> {
-    match wait_ready(shared.ready.clone()).await {
-        Readiness::Ready => {}
+async fn handle(
+    shared: &Arc<Shared>,
+    req: Request<Incoming>,
+    peer: SocketAddr,
+    door: Option<Door>,
+) -> Response<ProxyBody> {
+    let upstream = match wait_ready(shared.ready.clone()).await {
+        Readiness::Ready(upstream) => upstream,
         Readiness::Starting => {
+            drain_refused(req).await;
             let mut res =
                 local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server is still starting");
             res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
             return res;
         }
         Readiness::Failed => {
-            return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start")
+            drain_refused(req).await;
+            return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start");
+        }
+    };
+    let upgrades = is_upgrade(req.headers());
+    if let Some(gate) = &shared.gate {
+        if let Some(refusal) = gate.refusal(door, peer, req.uri(), req.headers(), upgrades) {
+            drain_refused(req).await;
+            return refusal;
         }
     }
-    if is_upgrade(req.headers()) {
-        return upgrade(shared, req, peer).await;
+    let caller = Caller { peer, gated: shared.gate.is_some() };
+    if upgrades {
+        let local = shared.local.get();
+        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), caller).cloned());
+        if let Some(accept) = here {
+            return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
+        }
+        if let Some(local) =
+            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller))
+        {
+            let node = Upstream { addr: upstream, secret: shared.secret.clone() };
+            return websocket::accept(local.clone(), node, req);
+        }
+        return upgrade(shared, upstream, req, peer).await;
     }
-    let (mut parts, body) = req.into_parts();
+    let preflight = shared
+        .local
+        .get()
+        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), caller));
+    if let Some(answer) = preflight {
+        drain_refused(req).await;
+        return answer;
+    }
+    let here = shared
+        .local
+        .get()
+        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), caller));
+    if let Some(handler) = here {
+        let (parts, body) = req.into_parts();
+        let body = match read_local(body).await {
+            Ok(body) => body,
+            Err(refusal) => return refusal,
+        };
+        let path = parts.uri.path().to_owned();
+        let query = parts.uri.query().map(str::to_owned);
+        let call = services::HttpCall { path, query, headers: parts.headers.clone(), body };
+        let mut res = handler(call).await;
+        services::add_http_cors(res.headers_mut(), &parts.headers);
+        return res;
+    }
+    let here = shared
+        .local
+        .get()
+        .and_then(|local| local.route(req.method(), req.uri(), req.headers(), caller));
+    if let Some(route) = here {
+        let (handler, codec) = match route {
+            Route::Call(handler, codec) => (handler, codec),
+            Route::Refused(status) => return refuse_call(status, req).await,
+        };
+        let (parts, body) = req.into_parts();
+        let bytes = match read_local(body).await {
+            Ok(bytes) => bytes,
+            Err(refusal) => return refusal,
+        };
+        let answer = match calls::unary_message(&parts.headers, bytes.clone()).await {
+            Ok(message) => handler(codec, message).await,
+            Err(refusal) => services::Answer::Error(refusal),
+        };
+        return match answer {
+            services::Answer::Decline => forward(shared, upstream, parts, full(bytes), peer).await,
+            answer => services::respond(answer, codec, &parts.headers).await,
+        };
+    }
+    let stream = shared
+        .local
+        .get()
+        .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), caller));
+    if let Some(route) = stream {
+        let (handler, codec) = match route {
+            Route::Call(handler, codec) => (handler, codec),
+            Route::Refused(status) => return refuse_call(status, req).await,
+        };
+        let (parts, body) = req.into_parts();
+        let bytes = match read_local(body).await {
+            Ok(bytes) => bytes,
+            Err(refusal) => return refusal,
+        };
+        let items = match calls::stream_message(&parts.headers, &bytes).await {
+            Ok(message) => handler(codec, message),
+            Err(refusal) => streams::refused(&refusal),
+        };
+        return streams::respond(items, codec, &parts.headers);
+    }
+    let may_split = shared.local.get().and_then(|local| {
+        Some((local, local.may_split(req.method(), req.uri(), req.headers(), caller)?))
+    });
+    let (parts, body) = req.into_parts();
+    let Some((local, codec)) = may_split else {
+        return forward(shared, upstream, parts, body.boxed(), peer).await;
+    };
+    let bytes = match read_local(body).await {
+        Ok(bytes) => bytes,
+        Err(refusal) => return refusal,
+    };
+    let split = match calls::stream_message(&parts.headers, &bytes).await {
+        Ok(message) => batch::split(local, &parts.headers, codec, message),
+        Err(refusal) => Err(refusal),
+    };
+    let split = match split {
+        Ok(Some(split)) => split,
+        Ok(None) => return forward(shared, upstream, parts, full(bytes), peer).await,
+        Err(refusal) => return streams::respond(streams::refused(&refusal), codec, &parts.headers),
+    };
+    let shared = Arc::clone(shared);
+    batch::run(split, parts, move |parts, body| {
+        let shared = Arc::clone(&shared);
+        async move { forward(&shared, upstream, parts, full(body), peer).await }
+    })
+}
+
+/// Answer a request that is no call of the method it names.
+async fn refuse_call(status: StatusCode, req: Request<Incoming>) -> Response<ProxyBody> {
+    let headers = req.headers().clone();
+    drain_refused(req).await;
+    services::refuse(status, &headers)
+}
+
+/// The body of a call that may be answered here, or the answer when it is too
+/// large or did not arrive whole. One that declares a long body (a recording)
+/// gets more time.
+async fn read_local(body: Incoming) -> Result<Bytes, Response<ProxyBody>> {
+    let limit = services::MAX_BODY;
+    let length = body.size_hint().upper().unwrap_or(limit).min(limit);
+    let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / SLOWEST_BODY);
+    match tokio::time::timeout(timeout, Limited::new(body, limit as usize).collect()).await {
+        Ok(Ok(collected)) => Ok(collected.to_bytes()),
+        Ok(Err(error)) if error.is::<LengthLimitError>() => {
+            Err(local_error(StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large"))
+        }
+        _ => Err(local_error(StatusCode::BAD_REQUEST, "the request body did not arrive")),
+    }
+}
+
+fn full(bytes: Bytes) -> UpstreamBody {
+    Full::new(bytes).map_err(|never: Infallible| match never {}).boxed()
+}
+
+/// Read and drop the body of a request answered here without Node, up to
+/// 64 KiB. Closing a socket with unread bytes in it resets the connection on
+/// macOS, and the client then loses the answer.
+async fn drain_refused(req: Request<Incoming>) {
+    const LIMIT: usize = 64 * 1024;
+    let declared = req
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    if declared.is_some_and(|length| length > LIMIT as u64) {
+        return;
+    }
+    let body = Limited::new(req.into_body(), LIMIT).collect();
+    let _ = tokio::time::timeout(Duration::from_secs(2), body).await;
+}
+
+/// Send one request on to the Node server and pass its answer back.
+async fn forward(
+    shared: &Shared,
+    upstream: SocketAddr,
+    mut parts: hyper::http::request::Parts,
+    body: UpstreamBody,
+    peer: SocketAddr,
+) -> Response<ProxyBody> {
     let original_host = parts.headers.get(header::HOST).cloned();
     strip_hop_by_hop(&mut parts.headers);
     add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
-    parts.uri = match upstream_uri(shared.upstream, &parts.uri) {
+    parts.uri = match upstream_uri(upstream, &parts.uri) {
         Ok(uri) => uri,
         Err(_) => return local_error(StatusCode::BAD_REQUEST, "invalid request target"),
     };
@@ -140,6 +376,7 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
 /// copied into each other until either side closes.
 async fn upgrade(
     shared: &Shared,
+    upstream: SocketAddr,
     mut req: Request<Incoming>,
     peer: SocketAddr,
 ) -> Response<ProxyBody> {
@@ -156,7 +393,7 @@ async fn upgrade(
     };
     let request = Request::from_parts(parts, http_body_util::Empty::<Bytes>::new());
 
-    let stream = match TcpStream::connect(shared.upstream).await {
+    let stream = match TcpStream::connect(upstream).await {
         Ok(stream) => stream,
         Err(error) => {
             eprintln!("[coc-server] upstream connect failed: {error}");
@@ -216,7 +453,8 @@ fn is_upgrade(headers: &HeaderMap) -> bool {
 }
 
 /// Drop hop-by-hop headers, including any the `Connection` header names.
-/// `Upgrade` is one too; the upgrade path puts it back.
+/// `Upgrade` is one too; the upgrade path puts it back. What marks a phone's
+/// request stays: Node allows more to a request without it.
 pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
     let named: Vec<HeaderName> = headers
         .get_all(header::CONNECTION)
@@ -224,6 +462,7 @@ pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
         .filter_map(|token| HeaderName::from_bytes(token.trim().as_bytes()).ok())
+        .filter(|name| !services::PHONE_HEADERS.contains(&name.as_str()))
         .collect();
     for name in named {
         headers.remove(name);
@@ -289,8 +528,12 @@ fn upstream_uri(upstream: SocketAddr, uri: &hyper::Uri) -> Result<hyper::Uri, hy
         .build()
 }
 
-fn empty() -> ProxyBody {
+pub fn empty() -> ProxyBody {
     Full::new(Bytes::new()).map_err(|never: Infallible| match never {}).boxed()
+}
+
+pub fn text(body: &'static str) -> ProxyBody {
+    full(Bytes::from_static(body.as_bytes()))
 }
 
 fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {

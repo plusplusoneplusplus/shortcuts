@@ -23,6 +23,7 @@ import {
     CONTEXT_POPOVER_CLASS, CONTEXT_TRIGGER_CLASS, ContextAutoCompactBadge, ContextThresholdMarker, ContextUsageBreakdown,
     formatTokenCount, useContextUsagePopover, type ContextAutoCompact,
 } from './ContextUsagePopover';
+import { tr } from '../../i18n';
 
 export interface ContextWindowIndicatorProps {
     /** Total context window size in tokens */
@@ -79,13 +80,13 @@ export function ContextWindowIndicator({
         : 0;
     const otherPct  = hasBreakdown ? Math.max(0, pct - knownPct) : 0;
 
-    const ariaLabel = `Context window: ${formatTokenCount(used)} / ${limit ? `${formatTokenCount(limit)} tokens (${pct.toFixed(1)}%)` : 'limit unknown'}${autoCompact ? ` · ${autoCompact.label}` : ''}`;
+    const ariaLabel = tr('ui.contextWindowUsedValueValue2', { used: formatTokenCount(used), value: limit ? tr('ui.limitTokensPct', { limit: formatTokenCount(limit), pct: pct.toFixed(1) }) : tr('ui.limitUnknown'), value2: autoCompact ? ` · ${autoCompact.label}` : '' });
 
     const breakdownRows = hasBreakdown ? [
-        { label: 'System prompt',    tokens: systemTokens!,          dotClass: 'bg-purple-500 dark:bg-purple-400' },
-        { label: 'Tool definitions', tokens: toolDefinitionsTokens!, dotClass: 'bg-blue-500 dark:bg-blue-400' },
-        { label: 'Conversation',     tokens: conversationTokens!,    dotClass: 'bg-green-500 dark:bg-green-400' },
-        { label: 'Other',            tokens: otherTokens,            dotClass: 'bg-gray-400 dark:bg-gray-500' },
+        { label: tr('ui.systemPrompt'),    tokens: systemTokens!,          dotClass: 'bg-purple-500 dark:bg-purple-400' },
+        { label: tr('ui.toolDefinitions'), tokens: toolDefinitionsTokens!, dotClass: 'bg-blue-500 dark:bg-blue-400' },
+        { label: tr('ui.conversation'),     tokens: conversationTokens!,    dotClass: 'bg-green-500 dark:bg-green-400' },
+        { label: tr('ui.other'),            tokens: otherTokens,            dotClass: 'bg-gray-400 dark:bg-gray-500' },
     ] : [];
 
     return (
@@ -97,7 +98,7 @@ export function ContextWindowIndicator({
         >
             <button {...popover.triggerProps} aria-label={ariaLabel} className={cn(CONTEXT_TRIGGER_CLASS, 'flex-1 gap-2 min-w-0')}>
             {modelName && <span className="shrink-0 whitespace-nowrap">{modelName}</span>}
-            <span className="shrink-0 whitespace-nowrap">ctx</span>
+            <span className="shrink-0 whitespace-nowrap">{tr('ui.ctx')}</span>
 
             {/* Progress bar — segmented when breakdown available, single colour otherwise */}
             <div className="relative flex-1 h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden min-w-[60px]">
@@ -154,7 +155,7 @@ export function ContextWindowIndicator({
                     className={cn(CONTEXT_POPOVER_CLASS, autoCompact && 'w-[260px] max-w-[calc(100vw-1rem)]')}
                     data-testid="ctx-breakdown-popover"
                     role={autoCompact ? 'dialog' : undefined}
-                    aria-label={autoCompact ? 'Context usage' : undefined}
+                    aria-label={autoCompact ? tr('ui.contextUsage') : undefined}
                     {...popover.popoverProps}
                 >
                     <ContextUsageBreakdown used={used} limit={limit} pct={limit ? pct : undefined} rows={breakdownRows}

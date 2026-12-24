@@ -160,9 +160,11 @@ describe('canvas extension discovery', () => {
         expect((await discover()).map(e => e.name)).toEqual(['a-first', 'z-last']);
     });
 
-    it('surfaces read failures rather than reporting an empty catalog', async () => {
-        const error = Object.assign(new Error('denied'), { code: 'EACCES' });
-        vi.spyOn(fs.promises, 'readdir').mockRejectedValueOnce(error);
-        await expect(discover()).rejects.toBe(error);
+    it.skipIf(process.platform === 'win32')('surfaces read failures rather than reporting an empty catalog', async () => {
+        // Only a missing file means "no extension"; a symlink loop is a real read failure.
+        const folder = path.join(repoA, '.github', 'extensions', 'looping');
+        fs.mkdirSync(folder, { recursive: true });
+        fs.symlinkSync(path.join(folder, 'extension.mjs'), path.join(folder, 'extension.mjs'));
+        await expect(discover()).rejects.toMatchObject({ code: 'ELOOP' });
     });
 });

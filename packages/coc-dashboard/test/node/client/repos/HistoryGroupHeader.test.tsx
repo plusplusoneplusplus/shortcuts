@@ -108,17 +108,6 @@ describe('computeAggregateMode', () => {
         expect(computeAggregateMode(children)).toBe('mixed');
     });
 
-    it('returns "mixed" only after the first divergence is detected', () => {
-        // Three identical, then a divergent → still mixed.
-        const children = [
-            makeChild({ id: 'a', type: 'chat', mode: 'plan' }),
-            makeChild({ id: 'b', type: 'chat', mode: 'plan' }),
-            makeChild({ id: 'c', type: 'chat', mode: 'plan' }),
-            makeChild({ id: 'd', type: 'chat', mode: 'autopilot' }),
-        ];
-        expect(computeAggregateMode(children)).toBe('mixed');
-    });
-
     it('treats a single child group as that child\'s mode', () => {
         // Sanity: degenerate one-child group still returns the child's mode.
         const children = [makeChild({ id: 'a', type: 'chat', mode: 'plan' })];
@@ -147,16 +136,10 @@ describe('HistoryGroupHeader render', () => {
                 isSelected={props.isSelected}
                 isUnseen={props.isUnseen}
                 onClick={props.onClick}
-                isDense={props.isDense}
             />,
         );
         return { ...result, onToggle, onContextMenu };
     }
-
-    it('renders with data-testid="history-group-header"', () => {
-        renderHeader();
-        expect(screen.getByTestId('history-group-header')).toBeTruthy();
-    });
 
     it('exposes data-plan-file, data-aggregate-mode, data-aggregate-status, data-expanded', () => {
         renderHeader({
@@ -350,19 +333,5 @@ describe('HistoryGroupHeader render', () => {
     it('omits data-selected when isSelected is false', () => {
         renderHeader({ isSelected: false });
         expect(screen.getByTestId('history-group-header').hasAttribute('data-selected')).toBe(false);
-    });
-
-    // Layout contract — row grid matches activity-compact reference ───
-    it('uses the chat-row grid layout (10px dot, 20px mode, 1fr title, auto right)', () => {
-        renderHeader();
-        const header = screen.getByTestId('history-group-header');
-        expect(header.className).toContain('grid-cols-[10px_20px_minmax(0,1fr)_auto]');
-    });
-
-    it('uses border-b and h-[26px] to match the compact-row visual rhythm', () => {
-        renderHeader();
-        const header = screen.getByTestId('history-group-header');
-        expect(header.className).toContain('h-[26px]');
-        expect(header.className).toContain('border-b');
     });
 });

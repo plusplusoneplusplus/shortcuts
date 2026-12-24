@@ -24,8 +24,8 @@ import {
     replaceProviderModelEfforts,
     setProviderEnabledModels,
     type AgentProvidersRouteContext,
-    type EffortTiersMap,
 } from '../../../src/server/agent-providers/agent-providers-routes';
+import type { EffortTiersMap } from '@plusplusoneplusplus/coc-native';
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400,
@@ -115,7 +115,7 @@ export function registerAgentProviderTestRoutes(routes: Route[], ctx: AgentProvi
         if (!Array.isArray(body.enabledModels) || !body.enabledModels.every(x => typeof x === 'string')) {
             throw new ConnectError('enabledModels must be an array of strings', Code.InvalidArgument);
         }
-        return { provider, enabledModels: setProviderEnabledModels(ctx, provider, body.enabledModels as string[]) };
+        return { provider, enabledModels: await setProviderEnabledModels(ctx, provider, body.enabledModels as string[]) };
     });
     route('GET', /^\/api\/agent-providers\/([^/]+)\/models\/reasoning-efforts$/, async provider => ({ provider, reasoningEfforts: getProviderModelEfforts(ctx, provider) }));
     route('PUT', /^\/api\/agent-providers\/([^/]+)\/models\/reasoning-efforts$/, async (provider, body) => {
@@ -123,7 +123,7 @@ export function registerAgentProviderTestRoutes(routes: Route[], ctx: AgentProvi
         const modelId = typeof body.modelId === 'string' ? body.modelId : '';
         if (!modelId) {throw new ConnectError('modelId is required', Code.InvalidArgument);}
         const next = { ...getProviderModelEfforts(ctx, provider), [modelId]: body.effort };
-        return { provider, reasoningEfforts: replaceProviderModelEfforts(ctx, provider, next) };
+        return { provider, reasoningEfforts: await replaceProviderModelEfforts(ctx, provider, next) };
     });
     route('GET', /^\/api\/agent-providers\/([^/]+)\/effort-tiers$/, async provider => ({ provider, ...getProviderEffortTiers(ctx, provider) }));
     route('PUT', /^\/api\/agent-providers\/([^/]+)\/effort-tiers$/, async (provider, body) => {

@@ -2,6 +2,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
+import { GitHubRateLimitError } from '@plusplusoneplusplus/coc-native';
 import {
     AutoMergeState, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestService, PullRequestState, ReviewEvent, ReviewThreadKind, ReviewVote,
     createCocClient, createCocTransport,
@@ -36,7 +37,7 @@ describe('Connect RPC: PullRequestService', () => {
             submitReview: answer('submitReview'), createReviewThread: answer('createReviewThread'), replyToThread: answer('replyToThread'),
             setThreadResolved: answer('setThreadResolved'), setThreadStatus: answer('setThreadStatus'),
             setReviewerRequired: answer('setReviewerRequired'), checkLog: answer('checkLog'), merge: answer('merge'),
-            viewerIsAuthor: answer('viewerIsAuthor'),
+            viewerIsAuthor: answer('viewerIsAuthor'), forCommit: answer('forCommit'),
         } as PullRequestActions;
         const handleRpc = createRpcHandler(router => registerPullRequestService(router, { actions }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
@@ -92,6 +93,21 @@ describe('Connect RPC: PullRequestService', () => {
         expect(pullRequest?.autoMerge).toMatchObject({ state: AutoMergeState.BLOCKED, mergeMethod: 'squash', blockedReason: 'failing-checks' });
         await expect(client().getPullRequest({ repoId: 'ws1', number: 0 })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().getPullRequest({ repoId: 'ws1', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    it('reports GitHub rate limits on detail, checks and diff as resource exhausted', async () => {
+        const limited = new GitHubRateLimitError(Date.parse('2030-01-01T00:00:00Z'));
+        const fail = async () => { throw limited; };
+        actions.get = fail;
+        actions.checks = fail;
+        actions.diff = fail;
+        for (const call of [
+            () => client().getPullRequest({ repoId: 'ws1', number: 3 }),
+            () => client().listPullRequestChecks({ repoId: 'ws1', number: 3 }),
+            () => client().getPullRequestDiff({ repoId: 'ws1', number: 3 }),
+        ]) {
+            await expect(call()).rejects.toMatchObject({ code: Code.ResourceExhausted, rawMessage: limited.message });
+        }
     });
 
     it('lists commits, checks with their combined state, reviewers, and review threads', async () => {
@@ -228,6 +244,18 @@ describe('Connect RPC: PullRequestService', () => {
         await client().getCheckLog({ repoId: 'ws1', number: 3, checkId: 'check-9', tailLines: 99_999 });
         expect(actionCalls).toEqual([['checkLog', 'ws1', '3', 'check-9', 200], ['checkLog', 'ws1', '3', 'check-9', 5000]]);
         await expect(client().getCheckLog({ repoId: 'ws1', number: 3, checkId: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('lists the pull requests that contain a commit, and says so when it cannot look', async () => {
+        answers.forCommit = { pullRequests: [pr(9, { status: 'merged' }), pr(4)] };
+        const found = await client().listCommitPullRequests({ repoId: 'ws1', sha: 'abc1234' });
+        expect(found.pullRequests.map(p => [p.number, p.state, p.repoId])).toEqual([[9, PullRequestState.MERGED, 'ws1'], [4, PullRequestState.OPEN, 'ws1']]);
+        expect(actionCalls).toEqual([['forCommit', 'ws1', 'abc1234']]);
+        await expect(client().listCommitPullRequests({ repoId: 'ws1', sha: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        actions.forCommit = async () => { throw new PullRequestRouteError(501, 'Finding pull requests by commit is not supported for this repository'); };
+        await expect(client().listCommitPullRequests({ repoId: 'ws1', sha: 'abc1234' })).rejects.toMatchObject({ code: Code.Unimplemented });
+        actions.forCommit = async () => { throw new PullRequestRouteError(502, 'GitHub is down'); };
+        await expect(client().listCommitPullRequests({ repoId: 'ws1', sha: 'abc1234' })).rejects.toMatchObject({ code: Code.Unavailable });
     });
 
     it('merges, answering FailedPrecondition when the provider refuses', async () => {

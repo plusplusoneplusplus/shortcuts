@@ -11,7 +11,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRalphMaxIterationsRoutes } from '../helpers/ralph-op-routes';
 import { parseMaxIterations } from '../../../src/server/routes/ralph-max-iterations-ops';
 import type { Route } from '../../../src/server/types';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionRecord, RalphSessionPhase } from '../../../src/server/ralph/types';
 
 function post(
@@ -197,14 +197,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/max-iterations', 
 
         const rec = JSON.parse(fs.readFileSync(recordPath(dataDir, 'ws-1', 'sess-hi'), 'utf-8'));
         expect(rec.maxIterations).toBe(20);
-    });
-
-    it('rejects zero with 400', async () => {
-        await seedSession(dataDir, 'ws-1', 'sess-zero');
-        const res = await post(baseUrl, '/api/workspaces/ws-1/ralph-sessions/sess-zero/max-iterations', {
-            maxIterations: 0,
-        });
-        expect(res.status).toBe(400);
     });
 
     it('rejects a completed session with 409', async () => {

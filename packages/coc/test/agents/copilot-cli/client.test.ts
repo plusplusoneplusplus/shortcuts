@@ -50,12 +50,25 @@ const fake = vi.hoisted(() => {
         methods(): string[] { return this.requests.map(r => r.method); }
         last(method: string): any { return [...this.requests].reverse().find(r => r.method === method)?.params; }
     }
-    return { FakeConnection };
+    /** What `COC_TURN_OWNER_COPILOT` says, and who asked. */
+    const owner = { value: 'node' as 'node' | 'server', asked: [] as string[] };
+    /** A connection "in coc-server": the same fake, marked. */
+    const RemoteConnection = {
+        open: async (launch: ConstructorParameters<typeof FakeConnection>[0]) => Object.assign(new FakeConnection(launch), { remote: true }),
+    };
+    return { FakeConnection, RemoteConnection, owner };
 });
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({ CopilotCliConnection: fake.FakeConnection }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    CopilotCliConnection: fake.FakeConnection,
+    RemoteCopilotCliConnection: fake.RemoteConnection,
+    turnOwner: (provider: string) => { fake.owner.asked.push(provider); return fake.owner.value; },
+}));
 
-import { CopilotCliClient, sessionWireParams, toWireMcpServers, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
+import { CopilotCliClient, CopilotCliSession, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
+import * as native from '@plusplusoneplusplus/coc-native';
+import { listRunningCopilotShells } from '../../../src/agents/copilot-background-shells';
 
 const { FakeConnection } = fake;
 type Fake = InstanceType<typeof FakeConnection>;
@@ -74,6 +87,8 @@ function defaultResponder(method: string, params: any): unknown {
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 beforeEach(() => {
+    fake.owner.value = 'node';
+    fake.owner.asked.length = 0;
     FakeConnection.instances.length = 0;
     FakeConnection.responder = defaultResponder;
 });
@@ -85,6 +100,31 @@ async function started(options: Partial<ConstructorParameters<typeof CopilotCliC
 }
 
 describe('launch and handshake', () => {
+    it('lists detached shells through the RPC proxy without calling a list.call RPC', async () => {
+        const { client, conn } = await started();
+        const session = new CopilotCliSession('detached-session', client, {});
+        const shells = [{ id: '0', type: 'shell', description: 'sleep 120', pid: 4242 }];
+        const parse = vi.spyOn(native, 'copilotRunningShells').mockReturnValue(shells);
+        FakeConnection.responder = (method, params) => {
+            if (method === 'session.tasks.list') return {
+                tasks: [{ type: 'shell', id: '0', status: 'running', command: 'sleep 120', pid: 4242 }],
+            };
+            if (method === 'session.tasks.list.call') throw new Error('Unknown method');
+            return defaultResponder(method, params);
+        };
+        try {
+            expect(await listRunningCopilotShells(session)).toEqual(shells);
+            expect(parse).toHaveBeenCalledWith([
+                { type: 'shell', id: '0', status: 'running', command: 'sleep 120', pid: 4242 },
+            ]);
+            expect(conn.methods()).toContain('session.tasks.list');
+            expect(conn.methods()).not.toContain('session.tasks.list.call');
+        } finally {
+            parse.mockRestore();
+            await client.stop();
+        }
+    });
+
     it('spawns once with the launch, a token through the env and connect with Entra + task kinds', async () => {
         const { client, conn } = await started({
             args: ['/cli/index.js'], cwd: tmpdir(), gitHubToken: 'gho_fixture', useLoggedInUser: false, logLevel: 'debug',
@@ -161,41 +201,69 @@ describe('launch and handshake', () => {
     });
 });
 
+describe('turn owner (COC_TURN_OWNER_COPILOT)', () => {
+    it('starts the CLI here by default, as the switch says', async () => {
+        const { conn } = await started();
+        expect(fake.owner.asked).toEqual(['copilot']);
+        expect((conn as Fake & { remote?: boolean }).remote).toBeUndefined();
+    });
+
+    it('starts the CLI in coc-server with the same launch, token included, when the switch is server', async () => {
+        fake.owner.value = 'server';
+        const { client, conn } = await started({ args: ['/cli/index.js'], cwd: tmpdir(), gitHubToken: 'gho_fixture' });
+        expect((conn as Fake & { remote?: boolean }).remote).toBe(true);
+        expect(conn.launch).toEqual({
+            command: '/bin/copilot',
+            args: ['/cli/index.js', '--auth-token-env', 'COPILOT_SDK_AUTH_TOKEN'],
+            cwd: tmpdir(),
+            env: { PATH: '/x', COPILOT_RUNTIME_PROCESS_FILE_LOGGING: '1', COPILOT_SDK_AUTH_TOKEN: 'gho_fixture' },
+        });
+        // Everything above the connection is the same: sessions, events, stop.
+        const session = await client.createSession({});
+        const events: string[] = [];
+        session.on(event => events.push(event.type));
+        conn.event(session.sessionId, 'session.idle');
+        expect(events).toEqual(['session.idle']);
+        await client.stop();
+        expect(conn.methods()).toEqual(['connect', 'session.create', 'session.detach', 'runtime.shutdown']);
+    });
+
+    it('takes an explicit owner over the switch', async () => {
+        fake.owner.value = 'server';
+        const { conn } = await started({ turnOwner: 'node' });
+        expect(fake.owner.asked).toEqual([]);
+        expect((conn as Fake & { remote?: boolean }).remote).toBeUndefined();
+    });
+
+    it('refuses a CLI in WSL with the switch on, starting nothing anywhere', async () => {
+        fake.owner.value = 'server';
+        const wsl = { launch: vi.fn(), stop: vi.fn() };
+        const client = new CopilotCliClient({ command: '/bin/copilot', wsl: wsl as never });
+        await expect(client.start()).rejects.toThrow('Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)');
+        expect(wsl.launch).not.toHaveBeenCalled();
+        expect(FakeConnection.instances).toHaveLength(0);
+    });
+});
+
 describe('session wire params', () => {
-    it('sends the SDK fields, keeps handlers local and maps MCP workingDirectory to cwd', () => {
-        const params = sessionWireParams('s-1', {
+    it('keeps handlers local, says which ones CoC has and sends the config fields the CLI knows', async () => {
+        const { client, conn } = await started();
+        await client.createSession({
             model: 'gpt-x',
             onPermissionRequest: () => ({ kind: 'approve-once' }),
             onMcpAuthRequest: () => ({ kind: 'cancelled' }),
             mcpServers: { local: { command: 'srv', workingDirectory: '/repo' } as object },
-            provider: { type: 'openai' },
             someCallback: () => undefined,
             workingDirectory: '/repo',
         });
+        const params = conn.last('session.create');
         expect(params).toMatchObject({
-            sessionId: 's-1', model: 'gpt-x', requestPermission: true, requestUserInput: false,
-            requestElicitation: false, requestExitPlanMode: false, requestAutoModeSwitch: false, hooks: false,
-            includeSubAgentStreamingEvents: true, envValueMode: 'direct', workingDirectory: '/repo',
-            mcpServers: { local: { command: 'srv', cwd: '/repo' } }, provider: { type: 'openai' },
+            model: 'gpt-x', requestPermission: true, requestUserInput: false, workingDirectory: '/repo',
+            mcpServers: { local: { command: 'srv', cwd: '/repo' } },
         });
-        expect(params).not.toHaveProperty('onPermissionRequest');
-        expect(params).not.toHaveProperty('onMcpAuthRequest');
-        expect(params).not.toHaveProperty('someCallback');
-        expect(JSON.parse(JSON.stringify(params))).not.toHaveProperty('reasoningEffort');
-    });
-
-    it('renames the fields the SDK renames and drops keys the SDK does not send', () => {
-        const params = sessionWireParams('s-1', { configDirectory: '/cfg', enableMcpApps: true, notAnSdkField: 1, gitHubToken: 'gho_fixture' });
-        expect(params).toMatchObject({ configDir: '/cfg', requestMcpApps: true, gitHubToken: 'gho_fixture' });
-        expect(params).not.toHaveProperty('configDirectory');
-        expect(params).not.toHaveProperty('enableMcpApps');
-        expect(params).not.toHaveProperty('notAnSdkField');
-        expect(sessionWireParams('s-1', {})).not.toHaveProperty('requestMcpApps');
-    });
-
-    it('leaves servers without a workingDirectory alone and passes undefined through', () => {
-        expect(toWireMcpServers(undefined)).toBeUndefined();
-        expect(toWireMcpServers({ remote: { type: 'http', url: 'https://x' } })).toEqual({ remote: { type: 'http', url: 'https://x' } });
+        for (const key of ['onPermissionRequest', 'onMcpAuthRequest', 'someCallback', 'reasoningEffort']) expect(params).not.toHaveProperty(key);
+        await client.createSession({ onUserInputRequest: async () => ({ answer: '', wasFreeform: true }) });
+        expect(conn.last('session.create')).toMatchObject({ requestPermission: false, requestUserInput: true });
     });
 });
 
@@ -296,6 +364,15 @@ describe('sessions', () => {
         expect(() => session.on(vi.fn())).toThrow('Session is disconnected');
         await session.disconnect();
         expect(tries).toBe(2);
+    });
+
+    it('detaches once when it is asked to twice at a time', async () => {
+        const { client } = await started();
+        const session = await client.createSession({});
+        let tries = 0;
+        FakeConnection.responder = (method, params) => method === 'session.detach' ? { success: ++tries > 0 } : defaultResponder(method, params);
+        await Promise.all([session.disconnect(), session.disconnect()]);
+        expect(tries).toBe(1);
     });
 
     it('reports a detach that fails twice', async () => {

@@ -3,6 +3,7 @@ import { SettingsCard } from './SettingsCard';
 import { WhatsAppQRCode } from './WhatsAppConnectionUI';
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
 import { startLiveRead } from '../api/liveRead';
+import { locale, tr } from '../../i18n';
 
 type Mode = 'PAIRING_MODE_SSH' | 'PAIRING_MODE_DEV_TUNNEL' | 'PAIRING_MODE_TAILSCALE';
 
@@ -32,7 +33,7 @@ export async function callDeviceRpc<T>(server: Pick<AdminServerAccess, 'fetch' |
     return json as T;
 }
 
-const MODE_LABELS: Record<Mode, string> = { PAIRING_MODE_SSH: 'SSH', PAIRING_MODE_DEV_TUNNEL: 'Dev Tunnel', PAIRING_MODE_TAILSCALE: 'Tailscale' };
+const MODE_LABELS: Record<Mode, string> = { PAIRING_MODE_SSH: 'SSH', PAIRING_MODE_DEV_TUNNEL: tr('admin.devTunnel'), PAIRING_MODE_TAILSCALE: tr('admin.tailscale') };
 
 function minutesLeft(expiresAt: string, now: number): number {
     return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60_000));
@@ -111,41 +112,41 @@ export function PhonePairingCard() {
     };
 
     return (
-        <SettingsCard title="Phones" description="Pair the CoC iOS app with this server by scanning a QR code. SSH needs this machine reachable over SSH; Dev Tunnel uses the tunnel this server shares; Tailscale needs this machine and the phone on the same tailnet."
+        <SettingsCard title={tr('admin.phones')} description={tr('admin.pairTheCoCIOSAppWith')}
             data-testid="phone-pairing-card">
             <div className="ar-teams">
                 {pairing ? (
                     <div data-testid="phone-pairing-qr">
-                        <WhatsAppQRCode value={pairing.qrText} ariaLabel="Phone pairing QR code"
-                            hint={`Open the CoC app → Add server → Scan QR code. Works once, for ${minutesLeft(pairing.expiresAt, now)} more min.`} />
-                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void close()}>Done</button>
+                        <WhatsAppQRCode value={pairing.qrText} ariaLabel={tr('admin.phonePairingQrCode')}
+                            hint={tr('admin.openTheCoCAppAddServer', { expiresAt: minutesLeft(pairing.expiresAt, now) })} />
+                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void close()}>{tr('common.done')}</button>
                     </div>
                 ) : (
                     <div className="ar-teams-overview">
-                        <select aria-label="Connect over" value={mode} onChange={e => setMode(e.target.value as Mode)} data-testid="phone-pairing-mode">
-                            <option value="PAIRING_MODE_SSH">SSH</option>
-                            <option value="PAIRING_MODE_DEV_TUNNEL">Dev Tunnel</option>
-                            <option value="PAIRING_MODE_TAILSCALE">Tailscale</option>
+                        <select className="ar-select" aria-label={tr('admin.connectOver')} value={mode} onChange={e => setMode(e.target.value as Mode)} data-testid="phone-pairing-mode">
+                            <option value="PAIRING_MODE_SSH">{tr('admin.ssh')}</option>
+                            <option value="PAIRING_MODE_DEV_TUNNEL">{tr('admin.devTunnel')}</option>
+                            <option value="PAIRING_MODE_TAILSCALE">{tr('admin.tailscale')}</option>
                         </select>
                         {mode === 'PAIRING_MODE_SSH' && (
-                            <input aria-label="SSH host" placeholder="Public host name or IP" value={host}
+                            <input className="ar-input" aria-label={tr('admin.sshHost')} placeholder={tr('admin.publicHostNameOrIp')} value={host}
                                 onChange={e => setHost(e.target.value)} data-testid="phone-pairing-host" />
                         )}
                         <button type="button" className="ar-btn ar-btn-sm" disabled={busy || (mode === 'PAIRING_MODE_SSH' && !host.trim())}
                             onClick={() => void start()} data-testid="phone-pairing-start">
-                            Pair a phone
+                            {tr('admin.pairAPhone')}
                         </button>
                     </div>
                 )}
                 {error && <p role="alert" className="ar-error">{error}</p>}
                 <ul data-testid="phone-pairing-devices">
-                    {devices?.length === 0 && <li>No phones paired.</li>}
+                    {devices?.length === 0 && <li>{tr('admin.noPhonesPaired')}</li>}
                     {devices?.map(device => (
                         <li key={device.id}>
                             <span>{device.name}</span> · <span>{MODE_LABELS[device.mode] ?? device.mode}</span>
-                            {device.lastSeenAt && <> · <span>last used {new Date(device.lastSeenAt).toLocaleString()}</span></>}
+                            {device.lastSeenAt && <> · <span>{tr('admin.lastUsedValue', { value: new Date(device.lastSeenAt).toLocaleString(locale) })}</span></>}
                             {' '}
-                            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void remove(device)}>Remove</button>
+                            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void remove(device)}>{tr('common.remove')}</button>
                         </li>
                     ))}
                 </ul>

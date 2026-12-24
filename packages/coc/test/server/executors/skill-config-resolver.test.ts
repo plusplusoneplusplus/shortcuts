@@ -18,16 +18,13 @@ vi.mock('os', async (importOriginal) => {
 });
 
 import {
-    expandHomePath,
-    expandSkillFolderCandidates,
-    resolveDefaultOneDriveSkillDirs,
     resolveEffectiveSkillPaths,
     resolveSkillConfig,
 } from '../../../src/server/executors/skill-config-resolver';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
-import { resolveSelectedSkillReferences } from '../../../src/server/executors/prompt-builder';
+import { resolveSelectedSkillReferences } from '@plusplusoneplusplus/coc-native';
 
 describe('resolveSkillConfig', () => {
     let tmpDir: string;
@@ -340,30 +337,6 @@ describe('resolveSkillConfig', () => {
     });
 
     describe('OneDrive skill directories', () => {
-        it('includes OneDrive skill dir when it exists', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const oneDriveSkillsDir = path.join(fakeHome, 'OneDrive', '.github', 'skills');
-            fs.mkdirSync(oneDriveSkillsDir, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined);
-
-            expect(result.skillDirectories).toBeDefined();
-            expect(result.skillDirectories).toContain(oneDriveSkillsDir);
-        });
-
-        it('includes OneDrive - Microsoft skill dir when it exists', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const oneDriveMsSkillsDir = path.join(fakeHome, 'OneDrive - Microsoft', '.github', 'skills');
-            fs.mkdirSync(oneDriveMsSkillsDir, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined);
-
-            expect(result.skillDirectories).toBeDefined();
-            expect(result.skillDirectories).toContain(oneDriveMsSkillsDir);
-        });
-
         it('includes both OneDrive variants when both exist', async () => {
             const fakeHome = path.join(tmpDir, 'home');
             const oneDriveSkillsDir = path.join(fakeHome, 'OneDrive', '.github', 'skills');
@@ -418,20 +391,6 @@ describe('resolveSkillConfig', () => {
     });
 
     describe('macOS CloudStorage OneDrive skill directories', () => {
-        it('includes a macOS CloudStorage OneDrive skill dir when it exists', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const cloudSkillsDir = path.join(
-                fakeHome, 'Library', 'CloudStorage', 'OneDrive-Personal', '.github', 'skills',
-            );
-            fs.mkdirSync(cloudSkillsDir, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined);
-
-            expect(result.skillDirectories).toBeDefined();
-            expect(result.skillDirectories).toContain(cloudSkillsDir);
-        });
-
         it('includes the plain skills convention under macOS CloudStorage', async () => {
             const fakeHome = path.join(tmpDir, 'home');
             const cloudSkillsDir = path.join(
@@ -464,20 +423,6 @@ describe('resolveSkillConfig', () => {
             expect(result.skillDirectories).toContain(bizSkillsDir);
         });
 
-        it('skips a CloudStorage OneDrive root that lacks .github/skills', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            // Root exists but no .github/skills beneath it (AC #7 diagnostics case).
-            const oneDriveRoot = path.join(fakeHome, 'Library', 'CloudStorage', 'OneDrive-Personal');
-            fs.mkdirSync(oneDriveRoot, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined);
-
-            const dirs = result.skillDirectories ?? [];
-            const expectedSkillsDir = path.join(oneDriveRoot, '.github', 'skills');
-            expect(dirs).not.toContain(expectedSkillsDir);
-        });
-
         it('ignores non-OneDrive CloudStorage providers', async () => {
             const fakeHome = path.join(tmpDir, 'home');
             const googleSkillsDir = path.join(
@@ -490,69 +435,6 @@ describe('resolveSkillConfig', () => {
 
             const dirs = result.skillDirectories ?? [];
             expect(dirs).not.toContain(googleSkillsDir);
-        });
-
-        it('CloudStorage OneDrive dirs appear after global and before bundled', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const cloudSkillsDir = path.join(
-                fakeHome, 'Library', 'CloudStorage', 'OneDrive-Personal', '.github', 'skills',
-            );
-            fs.mkdirSync(cloudSkillsDir, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const dataDir = path.join(tmpDir, 'data');
-            const globalSkillsDir = path.join(dataDir, 'skills');
-            fs.mkdirSync(globalSkillsDir, { recursive: true });
-
-            const result = await resolveSkillConfig(store, dataDir, undefined, undefined);
-
-            const bundledDir = getBundledSkillsPath();
-            if (fs.existsSync(bundledDir)) {
-                const dirs = result.skillDirectories!;
-                const globalIdx = dirs.indexOf(globalSkillsDir);
-                const cloudIdx = dirs.indexOf(cloudSkillsDir);
-                const bundledIdx = dirs.indexOf(bundledDir);
-                expect(globalIdx).toBeLessThan(cloudIdx);
-                expect(cloudIdx).toBeLessThan(bundledIdx);
-            }
-        });
-    });
-
-    describe('resolveDefaultOneDriveSkillDirs helper', () => {
-        it('always returns the two Windows-style OneDrive candidates', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            fs.mkdirSync(fakeHome, { recursive: true });
-
-            const dirs = await resolveDefaultOneDriveSkillDirs(fakeHome);
-
-            expect(dirs).toContain(path.join(fakeHome, 'OneDrive', '.github', 'skills'));
-            expect(dirs).toContain(path.join(fakeHome, 'OneDrive', 'skills'));
-            expect(dirs).toContain(path.join(fakeHome, 'OneDrive - Microsoft', '.github', 'skills'));
-            expect(dirs).toContain(path.join(fakeHome, 'OneDrive - Microsoft', 'skills'));
-            expect(dirs.indexOf(path.join(fakeHome, 'OneDrive', '.github', 'skills')))
-                .toBeLessThan(dirs.indexOf(path.join(fakeHome, 'OneDrive', 'skills')));
-        });
-
-        it('appends CloudStorage OneDrive candidates after the Windows-style ones', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const cloudRoot = path.join(fakeHome, 'Library', 'CloudStorage', 'OneDrive-Personal');
-            fs.mkdirSync(cloudRoot, { recursive: true });
-
-            const dirs = await resolveDefaultOneDriveSkillDirs(fakeHome);
-
-            const cloudSkillsDir = path.join(cloudRoot, '.github', 'skills');
-            expect(dirs).toContain(cloudSkillsDir);
-            const windowsIdx = dirs.indexOf(path.join(fakeHome, 'OneDrive - Microsoft', '.github', 'skills'));
-            expect(dirs.indexOf(cloudSkillsDir)).toBeGreaterThan(windowsIdx);
-        });
-
-        it('returns only Windows-style candidates when no CloudStorage dir exists', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            fs.mkdirSync(fakeHome, { recursive: true });
-
-            const dirs = await resolveDefaultOneDriveSkillDirs(fakeHome);
-
-            expect(dirs).toHaveLength(4);
         });
     });
 
@@ -573,45 +455,9 @@ describe('resolveSkillConfig', () => {
             expect(dirs).not.toContain(oneDriveSkillsDir);
             expect(dirs).not.toContain(plainSkillsDir);
         });
-
-        it('detects OneDrive folders when autoDetectDefaultFolders is true', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const oneDriveSkillsDir = path.join(fakeHome, 'OneDrive', '.github', 'skills');
-            fs.mkdirSync(oneDriveSkillsDir, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined, {
-                autoDetectDefaultFolders: true,
-            });
-
-            expect(result.skillDirectories).toContain(oneDriveSkillsDir);
-        });
-
-        it('detects OneDrive folders when options are omitted (default on)', async () => {
-            const fakeHome = path.join(tmpDir, 'home');
-            const oneDriveSkillsDir = path.join(fakeHome, 'OneDrive', '.github', 'skills');
-            fs.mkdirSync(oneDriveSkillsDir, { recursive: true });
-            vi.mocked(os.homedir).mockReturnValue(fakeHome);
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined);
-
-            expect(result.skillDirectories).toContain(oneDriveSkillsDir);
-        });
     });
 
     describe('globalExtraFolders option', () => {
-        it('includes a configured absolute global extra folder when it exists', async () => {
-            const extraDir = path.join(tmpDir, 'shared-skills');
-            fs.mkdirSync(extraDir, { recursive: true });
-
-            const result = await resolveSkillConfig(store, undefined, undefined, undefined, {
-                globalExtraFolders: [extraDir],
-            });
-
-            expect(result.skillDirectories).toBeDefined();
-            expect(result.skillDirectories).toContain(extraDir);
-        });
-
         it('includes existing conventional roots beneath a configured global extra folder', async () => {
             const extraDir = path.join(tmpDir, 'shared-container');
             const githubSkillsDir = path.join(extraDir, '.github', 'skills');
@@ -822,33 +668,6 @@ describe('resolveSkillConfig', () => {
             expect(resultB.disabledSkills ?? []).not.toContain('skill-a');
         });
     });
-
-    describe('expandHomePath helper', () => {
-        it('maps a bare ~ to the home directory', () => {
-            expect(expandHomePath('~', '/home/alice')).toBe('/home/alice');
-        });
-
-        it('joins ~/x beneath the home directory', () => {
-            expect(expandHomePath('~/skills', '/home/alice')).toBe(path.join('/home/alice', 'skills'));
-        });
-
-        it('leaves absolute paths untouched', () => {
-            expect(expandHomePath('/opt/skills', '/home/alice')).toBe('/opt/skills');
-        });
-    });
-
-    describe('expandSkillFolderCandidates helper', () => {
-        it('returns the base, .github/skills, and skills roots in order with platform separators', () => {
-            const pathApi = process.platform === 'win32' ? path.win32 : path.posix;
-            const base = process.platform === 'win32' ? String.raw`C:\shared\skills` : '/shared/skills';
-
-            expect(expandSkillFolderCandidates(base)).toEqual([
-                base,
-                pathApi.join(base, '.github', 'skills'),
-                pathApi.join(base, 'skills'),
-            ]);
-        });
-    });
 });
 
 describe('resolveEffectiveSkillPaths', () => {
@@ -872,275 +691,12 @@ describe('resolveEffectiveSkillPaths', () => {
         fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${name}\nDesc`);
     }
 
-    it('returns global-only entries when no workspace root is supplied', async () => {
-        const dataDir = path.join(tmpDir, 'data');
-        fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
-
-        const entries = await resolveEffectiveSkillPaths({ dataDir, homedir: fakeHome });
-
-        expect(entries.every(e => e.scope === 'global')).toBe(true);
-        expect(entries.some(e => e.source === 'repo')).toBe(false);
-        expect(entries.some(e => e.source === 'repo-extra')).toBe(false);
-        expect(entries.some(e => e.source === 'managed-global')).toBe(true);
-    });
-
     it('marks a missing managed-global directory as missing', async () => {
         const dataDir = path.join(tmpDir, 'data'); // no skills subdir created
         const entries = await resolveEffectiveSkillPaths({ dataDir, homedir: fakeHome });
         const managed = entries.find(e => e.source === 'managed-global')!;
         expect(managed.status).toBe('missing');
         expect(managed.skillCount).toBeUndefined();
-    });
-
-    it('marks an empty managed-global directory as no-skills', async () => {
-        const dataDir = path.join(tmpDir, 'data');
-        fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
-        const entries = await resolveEffectiveSkillPaths({ dataDir, homedir: fakeHome });
-        const managed = entries.find(e => e.source === 'managed-global')!;
-        expect(managed.status).toBe('no-skills');
-        expect(managed.skillCount).toBe(0);
-    });
-
-    it('counts skills in the managed-global directory', async () => {
-        const dataDir = path.join(tmpDir, 'data');
-        const skillsDir = path.join(dataDir, 'skills');
-        fs.mkdirSync(skillsDir, { recursive: true });
-        makeSkill(skillsDir, 'one');
-        makeSkill(skillsDir, 'two');
-        const entries = await resolveEffectiveSkillPaths({ dataDir, homedir: fakeHome });
-        const managed = entries.find(e => e.source === 'managed-global')!;
-        expect(managed.status).toBe('available');
-        expect(managed.skillCount).toBe(2);
-    });
-
-    it('includes a workspace-scoped repo path before managed-global when a workspace root is given', async () => {
-        const dataDir = path.join(tmpDir, 'data');
-        fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
-        const repoRoot = path.join(tmpDir, 'repo');
-        makeSkill(path.join(repoRoot, '.github', 'skills'), 'repo-one');
-
-        const entries = await resolveEffectiveSkillPaths({ dataDir, homedir: fakeHome, workspaceRootPath: repoRoot });
-
-        const repo = entries.find(e => e.source === 'repo')!;
-        expect(repo.scope).toBe('workspace');
-        expect(repo.status).toBe('available');
-        expect(repo.skillCount).toBe(1);
-        const repoIdx = entries.findIndex(e => e.source === 'repo');
-        const managedIdx = entries.findIndex(e => e.source === 'managed-global');
-        expect(repoIdx).toBeLessThan(managedIdx);
-    });
-
-    it('includes per-repo extra folders (workspace scope) after configured global folders', async () => {
-        const dataDir = path.join(tmpDir, 'data');
-        fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
-        const repoRoot = path.join(tmpDir, 'repo');
-        fs.mkdirSync(repoRoot, { recursive: true });
-        const globalExtra = path.join(tmpDir, 'global-extra');
-        fs.mkdirSync(globalExtra, { recursive: true });
-        const repoExtra = path.join(tmpDir, 'repo-extra');
-        fs.mkdirSync(repoExtra, { recursive: true });
-
-        const entries = await resolveEffectiveSkillPaths({
-            dataDir,
-            homedir: fakeHome,
-            workspaceRootPath: repoRoot,
-            extraSkillFolders: [repoExtra],
-            globalExtraFolders: [globalExtra],
-            autoDetectDefaultFolders: false,
-        });
-
-        const configuredIdx = entries.findIndex(e => e.source === 'configured');
-        const repoExtraIdx = entries.findIndex(e => e.source === 'repo-extra');
-        expect(configuredIdx).toBeGreaterThanOrEqual(0);
-        expect(repoExtraIdx).toBeGreaterThan(configuredIdx);
-        expect(entries[repoExtraIdx].scope).toBe('workspace');
-    });
-
-    it('classifies configured global extra folders as available, missing, or skipped', async () => {
-        const existing = path.join(tmpDir, 'existing-extra');
-        makeSkill(existing, 'x');
-        const missing = path.join(tmpDir, 'missing-extra');
-
-        const entries = await resolveEffectiveSkillPaths({
-            homedir: fakeHome,
-            globalExtraFolders: [existing, missing, 'relative/skills'],
-        });
-
-        const configured = entries.filter(e => e.source === 'configured');
-        expect(configured.find(e => e.path === existing)!.status).toBe('available');
-        expect(configured.find(e => e.path === missing)!.status).toBe('missing');
-        const rel = configured.find(e => e.path === 'relative/skills')!;
-        expect(rel.status).toBe('skipped');
-        expect(rel.note).toBeTruthy();
-    });
-
-    it('reports a populated nested root instead of the empty configured container', async () => {
-        const container = path.join(tmpDir, 'configured-container');
-        const nestedRoot = path.join(container, '.github', 'skills');
-        makeSkill(nestedRoot, 'nested');
-
-        const entries = await resolveEffectiveSkillPaths({
-            homedir: fakeHome,
-            globalExtraFolders: [container],
-            autoDetectDefaultFolders: false,
-        });
-
-        const configured = entries.filter(e => e.source === 'configured');
-        expect(configured).toEqual([{
-            source: 'configured',
-            scope: 'global',
-            status: 'available',
-            path: nestedRoot,
-            skillCount: 1,
-            configured: container,
-        }]);
-    });
-
-    it('expands ~ in configured global extra folders', async () => {
-        const extra = path.join(fakeHome, 'team-skills');
-        makeSkill(extra, 'y');
-        const entries = await resolveEffectiveSkillPaths({
-            homedir: fakeHome,
-            globalExtraFolders: ['~/team-skills'],
-        });
-        const configured = entries.find(e => e.source === 'configured')!;
-        expect(configured.path).toBe(extra);
-        expect(configured.status).toBe('available');
-    });
-
-    it('reports populated nested roots for relative per-repo extra folders', async () => {
-        const repoRoot = path.join(tmpDir, 'repo-nested');
-        const container = path.join(repoRoot, 'skill-container');
-        const nestedRoot = path.join(container, 'skills');
-        makeSkill(nestedRoot, 'nested');
-
-        const entries = await resolveEffectiveSkillPaths({
-            homedir: fakeHome,
-            workspaceRootPath: repoRoot,
-            extraSkillFolders: ['skill-container'],
-            autoDetectDefaultFolders: false,
-        });
-
-        const repoExtra = entries.filter(e => e.source === 'repo-extra');
-        expect(repoExtra).toEqual([{
-            source: 'repo-extra',
-            scope: 'workspace',
-            status: 'available',
-            path: nestedRoot,
-            skillCount: 1,
-            configured: 'skill-container',
-        }]);
-    });
-
-    it('skips auto-detected OneDrive folders when auto-detection is disabled', async () => {
-        const oneDrive = path.join(fakeHome, 'OneDrive', '.github', 'skills');
-        fs.mkdirSync(oneDrive, { recursive: true });
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome, autoDetectDefaultFolders: false });
-        expect(entries.some(e => e.source === 'auto-detected')).toBe(false);
-    });
-
-    it('surfaces an existing auto-detected OneDrive folder when detection is enabled', async () => {
-        const oneDrive = path.join(fakeHome, 'OneDrive', '.github', 'skills');
-        makeSkill(oneDrive, 'od-skill');
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome, autoDetectDefaultFolders: true });
-        const detected = entries.find(e => e.source === 'auto-detected');
-        expect(detected).toBeTruthy();
-        expect(detected!.path).toBe(oneDrive);
-        expect(detected!.scope).toBe('global');
-        expect(detected!.status).toBe('available');
-        expect(detected!.skillCount).toBe(1);
-    });
-
-    it('surfaces the plain skills convention under macOS CloudStorage', async () => {
-        const plainSkills = path.join(
-            fakeHome, 'Library', 'CloudStorage', 'OneDrive-Personal', 'skills',
-        );
-        makeSkill(plainSkills, 'google-flights');
-
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome });
-
-        expect(entries).toContainEqual({
-            source: 'auto-detected',
-            scope: 'global',
-            status: 'available',
-            path: plainSkills,
-            skillCount: 1,
-        });
-    });
-
-    it('reports both conventions in priority order when both exist', async () => {
-        const root = path.join(fakeHome, 'OneDrive');
-        const githubSkills = path.join(root, '.github', 'skills');
-        const plainSkills = path.join(root, 'skills');
-        makeSkill(githubSkills, 'github-skill');
-        makeSkill(plainSkills, 'plain-skill');
-
-        const entries = (await resolveEffectiveSkillPaths({ homedir: fakeHome }))
-            .filter(e => e.source === 'auto-detected');
-
-        expect(entries.map(e => e.path)).toEqual([githubSkills, plainSkills]);
-    });
-
-    it('does not surface missing default OneDrive folders (concise diagnostics)', async () => {
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome });
-        expect(entries.some(e => e.source === 'auto-detected')).toBe(false);
-    });
-
-    it('emits one skipped entry only when a OneDrive root lacks both conventions', async () => {
-        const oneDriveRoot = path.join(fakeHome, 'OneDrive');
-        fs.mkdirSync(oneDriveRoot, { recursive: true });
-
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome });
-
-        const autoDetected = entries.filter(e => e.source === 'auto-detected');
-        // Only the existing root is surfaced; the absent 'OneDrive - Microsoft'
-        // root stays silent — so exactly one skipped diagnostic.
-        expect(autoDetected).toHaveLength(1);
-        const skipped = autoDetected[0];
-        expect(skipped.status).toBe('skipped');
-        expect(skipped.path).toBe(path.join(oneDriveRoot, '.github', 'skills'));
-        expect(skipped.scope).toBe('global');
-        expect(skipped.note).toContain('neither .github/skills nor skills');
-        expect(skipped.skillCount).toBeUndefined();
-    });
-
-    it('emits a skipped auto-detected entry for a CloudStorage OneDrive root without .github/skills', async () => {
-        const cloudRoot = path.join(fakeHome, 'Library', 'CloudStorage', 'OneDrive-Personal');
-        fs.mkdirSync(cloudRoot, { recursive: true });
-
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome });
-
-        const skipped = entries.find(e => e.source === 'auto-detected' && e.status === 'skipped');
-        expect(skipped).toBeTruthy();
-        expect(skipped!.path).toBe(path.join(cloudRoot, '.github', 'skills'));
-        expect(skipped!.note).toBeTruthy();
-    });
-
-    it('stays silent for an absent OneDrive root (no auto-detected entry)', async () => {
-        // fakeHome is empty — no OneDrive root exists at all.
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome });
-        expect(entries.some(e => e.source === 'auto-detected')).toBe(false);
-    });
-
-    it('does not emit skipped auto-detected diagnostics when auto-detection is disabled', async () => {
-        const oneDriveRoot = path.join(fakeHome, 'OneDrive');
-        fs.mkdirSync(oneDriveRoot, { recursive: true });
-
-        const entries = await resolveEffectiveSkillPaths({ homedir: fakeHome, autoDetectDefaultFolders: false });
-        expect(entries.some(e => e.source === 'auto-detected')).toBe(false);
-    });
-
-    it('includes the bundled skills directory last as a global source', async () => {
-        const dataDir = path.join(tmpDir, 'data');
-        fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
-        const entries = await resolveEffectiveSkillPaths({ dataDir, homedir: fakeHome });
-        const bundledDir = getBundledSkillsPath();
-        if (fs.existsSync(bundledDir)) {
-            const bundled = entries.find(e => e.source === 'bundled');
-            expect(bundled).toBeTruthy();
-            expect(bundled!.scope).toBe('global');
-            expect(entries[entries.length - 1].source).toBe('bundled');
-        }
     });
 
     it('preserves the full priority order: repo → managed → configured → repo-extra → bundled', async () => {

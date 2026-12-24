@@ -18,7 +18,7 @@ import { REWIND_EARLIER_SEGMENT_TOOLTIP } from '../../src/react/features/chat/ho
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -44,14 +44,6 @@ function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConver
 describe('ConversationTurnBubble — Rewind to here', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('shows "Rewind to here" on a user turn when onRewindTurn is provided', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn()} turnIndex={2} onRewindTurn={vi.fn()} />,
-        );
-        fireEvent.contextMenu(container.querySelector('.chat-message')!);
-        expect(screen.getByText('Rewind to here')).toBeTruthy();
     });
 
     it('does not show "Rewind to here" on an assistant turn', () => {

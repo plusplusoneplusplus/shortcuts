@@ -30,6 +30,7 @@ import { HtmlArtifactView } from '../HtmlArtifactView';
 import { ImageArtifactView } from '../ImageArtifactView';
 import { CopilotExtensionCanvasView, parseExtensionRuntimeReload } from '../CopilotExtensionCanvasView';
 import { monacoLanguageFor, previewMarkdownFor, type CanvasKind, type ViewMode } from '../canvas-panel-model';
+import { tr } from '../../../../i18n';
 
 export interface CanvasBodyRendererProps {
     allowDesktopGuest?: boolean;
@@ -101,7 +102,7 @@ export function CanvasBodyRenderer({
             () => e.preventDefault(),
         );
         if (result) {
-            result.catch(() => notify('Failed to copy image with formatting', 'error'));
+            result.catch(() => notify(tr('canvas.failedToCopyImageWithFormatting'), 'error'));
         }
     }, [notify]);
 
@@ -129,7 +130,7 @@ export function CanvasBodyRenderer({
     }, [onSelectionChange]);
 
     if (loading) {
-        return <div className="text-xs text-[#848484] py-6 text-center">Loading canvas…</div>;
+        return <div className="text-xs text-[#848484] py-6 text-center">{tr('canvas.loadingCanvas')}</div>;
     }
     if (loadError) {
         return <div className="text-xs text-red-500 py-6 text-center" data-testid="canvas-panel-error">{loadError}</div>;
@@ -206,7 +207,7 @@ export function CanvasBodyRenderer({
                 key={`${canvasId}:${viewingRevision}`}
                 source={displayedContent}
                 sourceHtml={previewHtml}
-                title={canvas?.name || 'HTML artifact'}
+                title={canvas?.name || tr('canvas.htmlArtifact')}
             />
         );
     }
@@ -226,7 +227,7 @@ export function CanvasBodyRenderer({
                         html={previewHtml}
                         tableWrapToggle
                     />
-                    : <span className="italic text-[#848484]">Empty canvas.</span>}
+                    : <span className="italic text-[#848484]">{tr('canvas.emptyCanvas')}</span>}
             </div>
         </MarkdownFileLinkScope>
     );

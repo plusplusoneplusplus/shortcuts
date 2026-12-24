@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { getRalphContext } from '@plusplusoneplusplus/coc-native';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { RalphGrillingStore, isValidRalphGoal } from '../ralph/grilling-state';
+import { RalphGrillingStore, isValidRalphGoal } from '@plusplusoneplusplus/coc-native';
 import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 
@@ -45,7 +45,7 @@ export function createRalphGrillingApprovalOps(deps: { dataDir?: string; store: 
                     await grilling.write(state);
                     await deps.store.updateProcess(proc.id, { metadata: { ...proc.metadata!, ralphLaunchedSession: {
                         ...execution, executionProcessId: execution.processId, launchedAt: new Date().toISOString(),
-                    } } });
+                    } } }, proc.metadata);
                     await deps.onExecutionAdmitted?.(workspaceId, proc.id);
                     return ({ admitted: true });
                 }

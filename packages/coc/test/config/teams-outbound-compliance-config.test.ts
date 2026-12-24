@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { CLIConfigSchema } from '../../src/config/schema';
+import { CLIConfigSchema } from '../helpers/config-rules';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 
 const prompt = 'Allow only public information.\nBlock confidential information.';
@@ -42,9 +42,7 @@ describe('Teams outbound compliance configuration', () => {
             features: { teamsOutboundCompliance: true }, teamsOutboundCompliance: { prompt: value },
         });
         expect(parsed.success).toBe(false);
-        if (!parsed.success) expect(parsed.error.issues).toContainEqual(expect.objectContaining({
-            path: ['teamsOutboundCompliance', 'prompt'], message: expect.stringContaining('nonblank'),
-        }));
+        if (!parsed.success) expect(parsed.error.message).toMatch(/teamsOutboundCompliance\.prompt.*nonblank/s);
     });
 
     it('accepts disabled drafts and enabled multiline policy without rewriting it', () => {

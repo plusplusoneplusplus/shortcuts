@@ -13,8 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { deriveDefaultCloneDirectoryName } from '../../src/server/git/git-clone';
+import { execGitAsync, gitCloneArgs } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { gitRpcContext } from './helpers/git-rest-routes';
 
@@ -63,14 +62,6 @@ describe('GitService Run{clone}', () => {
         expect(fs.existsSync(path.join(parentDir, 'origin-repo', '.git'))).toBe(true);
     });
 
-    it('derives the default clone directory from every URL form the dialog accepts', () => {
-        expect(deriveDefaultCloneDirectoryName('https://example.com/org/repo.git')).toBe('repo');
-        expect(deriveDefaultCloneDirectoryName('git@example.com:team/service.git')).toBe('service');
-        expect(deriveDefaultCloneDirectoryName('ssh://git@example.com/team/service')).toBe('service');
-        expect(deriveDefaultCloneDirectoryName('https://example.com/org/repo/')).toBe('repo');
-        expect(deriveDefaultCloneDirectoryName('https://example.com/org/repo.git?ref=main')).toBe('repo');
-    });
-
     it('uses a custom dirName when provided, passing it to git and returning the custom cloned path', async () => {
         const res = await clone({ url: sourceRepo, parentDir, dirName: 'repo-2' });
 
@@ -101,7 +92,7 @@ describe('GitService Run{clone}', () => {
         expect(err).toBeInstanceOf(ConnectError);
         expect(err.code).toBe(Code.Internal);
         // The native runner's wording, which the clone dialog shows verbatim.
-        expect(err.rawMessage).toContain(`git clone ${missing} failed:`);
+        expect(err.rawMessage).toContain(`git clone -- ${missing} failed:`);
         // git's own wording for the same missing source, which is not the same
         // sentence everywhere: `does not exist` on Linux and macOS, `does not
         // appear to be a git repository` on Windows. What this pins is that
@@ -123,5 +114,29 @@ describe('GitService Run{clone}', () => {
         expect(err).toBeInstanceOf(ConnectError);
         expect(err.code).toBe(Code.InvalidArgument);
         expect(err.rawMessage).toBe('url and parent_dir are required');
+    });
+
+    it('refuses a URL that git would read as an option, before running git', async () => {
+        const err = await clone({ url: ' --version', parentDir }).catch(e => e);
+        expect(err).toBeInstanceOf(ConnectError);
+        expect(err.code).toBe(Code.InvalidArgument);
+        expect(err.rawMessage).toBe('The repository URL must not start with "-"');
+        expect(fs.readdirSync(parentDir)).toEqual([]);
+    });
+
+    it('takes a folder name that starts with a dash as a name', async () => {
+        const res = await clone({ url: sourceRepo, parentDir, dirName: '-notes' });
+        expect(res).toEqual({ clonedPath: path.join(parentDir, '-notes') });
+        expect(fs.existsSync(path.join(parentDir, '-notes', 'README.md'))).toBe(true);
+    });
+
+    it.each([
+        'https://github.com/owner/repo.git',
+        'ssh://git@example.com:2222/owner/repo.git',
+        'git@github.com:owner/repo.git',
+        'my-host:repos/repo',
+    ])('passes %s to git unchanged', url => {
+        expect(gitCloneArgs(` ${url} `)).toEqual(['clone', '--', url]);
+        expect(gitCloneArgs(url, 'copy')).toEqual(['clone', '--', url, 'copy']);
     });
 });

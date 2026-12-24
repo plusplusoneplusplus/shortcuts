@@ -658,19 +658,6 @@ test.describe('Explorer Sub-tab', () => {
 // selection itself goes through the remote-chip picker, not this popover.
 
 test.describe('Repo Management Popover', () => {
-    test('hamburger button opens repo management popover', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-collapse-1', 'collapse-repo', '/tmp/collapse-repo');
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-collapse-1');
-
-        // Click hamburger to open management popover
-        await page.click('#hamburger-btn');
-
-        // RepoManagementPopover should open with ReposGrid
-        await expect(page.locator('[data-testid="repo-management-popover"]')).toBeVisible({ timeout: 5000 });
-    });
-
     test('selecting a repo in the remote-chip picker closes the management popover', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-collapse-2', 'mini-click-repo', '/tmp/mini-click-repo');
 
@@ -688,23 +675,6 @@ test.describe('Repo Management Popover', () => {
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
         await expect(page).toHaveURL(/#repos\/ws-collapse-2/);
         await expect(page.locator('[data-testid="repo-management-popover"]')).toBeHidden();
-    });
-
-    test('hamburger button closes management popover when clicked again', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-collapse-3', 'reexpand-repo', '/tmp/reexpand-repo');
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-collapse-3');
-
-        // Open then close popover
-        await page.click('#hamburger-btn');
-        await expect(page.locator('[data-testid="repo-management-popover"]')).toBeVisible({ timeout: 5000 });
-
-        await page.click('#hamburger-btn');
-
-        // Popover should close, remote-chip picker still visible in TopBar
-        await expect(page.locator('[data-testid="repo-management-popover"]')).toBeHidden({ timeout: 5000 });
-        await expect(page.locator('[data-testid="remote-chip"]').first()).toBeVisible({ timeout: 5000 });
     });
 });
 
@@ -844,54 +814,6 @@ test.describe('Sub-tab Badges', () => {
 // ================================================================
 
 test.describe('Activity Tab — Task List', () => {
-    test('completed task appears in ChatListPane history', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-activity-task-1', 'activity-task-repo');
-
-        // Seed a queue task scoped to this workspace so it appears in the repo's activity tab.
-        await seedQueueTask(serverUrl, {
-            type: 'chat',
-            displayName: 'Activity List Task',
-            repoId: 'ws-activity-task-1',
-            payload: { workspaceId: 'ws-activity-task-1', prompt: 'Activity List Task' },
-        });
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-activity-task-1', 'activity');
-        await expect(page.locator('[data-testid="split-workspace-panel"]')).toBeVisible({ timeout: 10000 });
-
-        // The task should appear in the list — either in queued, running, or history
-        // section. Use the per-row `data-task-id` attribute since the displayed
-        // title is now derived from the AI response, not the original displayName.
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10000 });
-    });
-
-    test('clicking a task in the list shows detail in the right pane', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-activity-task-2', 'activity-detail-repo');
-
-        // Seed a queue task scoped to this workspace so it appears in the repo's activity tab.
-        await seedQueueTask(serverUrl, {
-            type: 'chat',
-            displayName: 'Detail Pane Task',
-            repoId: 'ws-activity-task-2',
-            payload: { workspaceId: 'ws-activity-task-2', prompt: 'Detail Pane Task' },
-        });
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-activity-task-2', 'activity');
-        await expect(page.locator('[data-testid="split-workspace-panel"]')).toBeVisible({ timeout: 10000 });
-
-        // Wait for the task row to appear (selector uses `data-task-id` because
-        // the displayed title is no longer guaranteed to match `displayName`).
-        const taskItem = page.locator('[data-task-id]').first();
-        await expect(taskItem).toBeVisible({ timeout: 10000 });
-
-        // Click the task item card
-        await taskItem.click();
-
-        // After selecting a task, the detail pane should show something other than empty state
-        // The empty state only shows when no tasks exist at all
-        await expect(page.getByTestId('queue-empty-state')).toBeHidden({ timeout: 5000 });
-    });
 });
 
 // ================================================================

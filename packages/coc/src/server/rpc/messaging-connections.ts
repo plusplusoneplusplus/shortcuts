@@ -1,9 +1,9 @@
 /**
  * MessagingService connection RPCs: the Teams and WhatsApp messaging
- * connections as the Settings page reads and edits them.
+ * connections and the accounts of other networks, as the Settings page reads and edits them.
  *
  * They call the typed connection operations built beside each manager
- * (`messaging/teams-messaging-handler.ts`, `whatsapp-messaging-handler.ts`)
+ * (`messaging/teams-messaging-handler.ts`, `whatsapp-messaging-handler.ts`, `account-chats-runtime.ts`)
  * and the IC3 own-commands and reactions runtimes' status; an op's
  * {@link APIError} becomes the matching ConnectError.
  */
@@ -11,8 +11,10 @@
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
+    CHAT_NETWORKS, ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
+import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
+import type { FrontAccountChats } from '../messaging/front-account-chats';
 import type { TeamsMessagingOps } from '../messaging/teams-messaging-handler';
 import type { WhatsAppMessagingOps } from '../messaging/whatsapp-messaging-handler';
 import { toConnectError } from './api-error';
@@ -21,7 +23,11 @@ import { toConnectError } from './api-error';
 export interface MessagingConnectionOps {
     teams?: TeamsMessagingOps;
     whatsapp?: WhatsAppMessagingOps;
-    /** IC3 own-commands connectivity status, when that runtime runs. */
+    /** One per network with accounts, such as Slack. */
+    accounts?: Pick<AccountChatsRuntime, 'network' | 'getStatus' | 'updateConfig' | 'reconnect'>[];
+    /** The accounts when `coc-server` has them, instead of `accounts`. */
+    frontAccounts?: Pick<FrontAccountChats, 'isAbout' | 'connections'>;
+    /** IC3 own-commands connectivity status, when that runtime runs; a promise when `coc-server` runs it. */
     teamsIc3OwnCommandsStatus?: () => unknown;
     /** Teams reactions runtime status, when that runtime runs. */
     teamsReactionsStatus?: () => unknown;
@@ -52,15 +58,34 @@ function whatsapp(ops: MessagingConnectionOps): WhatsAppMessagingOps {
     return ops.whatsapp;
 }
 
-function provider(value: MessagingProvider): MessagingProvider.TEAMS | MessagingProvider.WHATSAPP {
-    if (value === MessagingProvider.TEAMS || value === MessagingProvider.WHATSAPP) {return value;}
-    throw new ConnectError('provider is required', Code.InvalidArgument);
+/** What every connection answers. */
+interface Connection {
+    getStatus(): unknown;
+    updateConfig(config: JsonObject): unknown;
+    reconnect(body: { repair?: boolean }): Promise<{ status: unknown }>;
+}
+
+function connection(ops: MessagingConnectionOps, provider: MessagingProvider): Connection {
+    if (provider === MessagingProvider.TEAMS) {return teams(ops);}
+    if (provider === MessagingProvider.WHATSAPP) {return whatsapp(ops);}
+    const account = ops.accounts?.find(a => CHAT_NETWORKS[a.network.id].provider === provider);
+    if (!account) {throw new ConnectError('provider is required', Code.InvalidArgument);}
+    return account;
 }
 
 /** An optional status: absent or failing = unset. */
-function optional(read: (() => unknown) | undefined): JsonObject | undefined {
+async function optional(read: (() => unknown) | undefined): Promise<JsonObject | undefined> {
     if (!read) {return undefined;}
-    try { return struct(read()); } catch { return undefined; }
+    try { return struct(await read()); } catch { return undefined; }
+}
+
+/** The parts of the Teams connection's answer that stay in this server when `coc-server` owns the connection. */
+export async function teamsConnectionParts(ops: MessagingConnectionOps) {
+    return {
+        features: teams(ops).getFeatures(),
+        ownCommands: await optional(ops.teamsIc3OwnCommandsStatus),
+        reactions: await optional(ops.teamsReactionsStatus),
+    };
 }
 
 /** Runs an op, turning its error into a ConnectError. */
@@ -70,39 +95,34 @@ async function connect<T>(run: () => T | Promise<T>): Promise<T> {
 
 /** Connection RPCs over the messaging connection ops. */
 export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}): MessagingConnectionRpcs {
-    const status = (p: MessagingProvider.TEAMS | MessagingProvider.WHATSAPP): unknown =>
-        p === MessagingProvider.TEAMS ? teams(ops).getStatus() : whatsapp(ops).getStatus();
-
     return {
-        getMessagingConnection: req => connect(() => {
-            const p = provider(req.provider);
-            const current = struct(status(p));
-            if (p !== MessagingProvider.TEAMS) {return { status: current };}
+        getMessagingConnection: (req, context) => connect(async () => {
+            if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.getMessagingConnection(req, context);}
+            const current = struct(await connection(ops, req.provider).getStatus());
+            if (req.provider !== MessagingProvider.TEAMS) {return { status: current };}
             return {
                 status: current,
-                ic3OwnCommands: optional(ops.teamsIc3OwnCommandsStatus),
-                reactions: optional(ops.teamsReactionsStatus),
+                ic3OwnCommands: await optional(ops.teamsIc3OwnCommandsStatus),
+                reactions: await optional(ops.teamsReactionsStatus),
             };
         }),
 
-        updateMessagingConnection: req => connect(async () => {
-            const p = provider(req.provider);
+        updateMessagingConnection: (req, context) => connect(async () => {
+            if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.updateMessagingConnection(req, context);}
+            const target = connection(ops, req.provider);
             const config: JsonObject = req.config ?? {};
             let next: unknown;
             if (Object.keys(config).length > 0) {
-                next = p === MessagingProvider.TEAMS ? await teams(ops).updateConfig(config) : await whatsapp(ops).updateConfig(config);
+                next = await target.updateConfig(config);
             }
             if (req.reconnect) {
-                const answer = p === MessagingProvider.TEAMS
-                    ? await teams(ops).reconnect()
-                    : await whatsapp(ops).reconnect(req.repair ? { repair: true } : {});
-                next = answer.status;
+                next = (await target.reconnect(req.repair ? { repair: true } : {})).status;
             }
             if (next === undefined && Object.keys(config).length === 0) {
                 throw new ConnectError('Provide config fields or reconnect', Code.InvalidArgument);
             }
             // WhatsApp's config write answers { ok }, so read the status after it.
-            if (!next || (next as { ok?: unknown }).ok === true) {next = status(p);}
+            if (!next || (next as { ok?: unknown }).ok === true) {next = await target.getStatus();}
             return { status: struct(next) };
         }),
 
@@ -113,15 +133,15 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
             return { signIn: struct(await start()) };
         }),
 
-        listMessagingConnectionAttempts: req => connect(() => {
+        listMessagingConnectionAttempts: req => connect(async () => {
             teamsOnly(req.provider);
-            const page = teams(ops).listAttempts({ offset: Math.max(0, req.offset), limit: req.limit > 0 ? req.limit : 20 });
+            const page = await teams(ops).listAttempts({ offset: Math.max(0, req.offset), limit: req.limit > 0 ? req.limit : 20 });
             return { attempts: page.attempts.map(struct), total: page.total, nextOffset: page.nextOffset ?? -1 };
         }),
 
-        getMessagingConnectionAttempt: req => connect(() => {
+        getMessagingConnectionAttempt: req => connect(async () => {
             teamsOnly(req.provider);
-            return { attempt: struct(teams(ops).getAttempt(req.id).attempt) };
+            return { attempt: struct((await teams(ops).getAttempt(req.id)).attempt) };
         }),
 
         listMessagingGroups: req => connect(async () => {

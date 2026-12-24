@@ -1,29 +1,15 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {
+    readTeamsChannelBinding, saveTeamsChannelBinding, TeamsChannelBindingError, type TeamsChannelChat, type TeamsChannelIdentity,
+} from '@plusplusoneplusplus/coc-native';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { normalizeChatMode } from '../tasks/task-types';
 
 export const TEAMS_CHANNEL_BINDINGS_FILE = 'teams-channel-bindings.json';
 
-export interface TeamsChannelIdentity {
-    accountKey: string;
-    teamId: string;
-    channelId: string;
-}
-
-export interface TeamsChannelBinding extends TeamsChannelIdentity {
-    workspaceId: string;
-    processId: string;
-}
-
-export class TeamsChannelBindingError extends Error {
-    constructor() {
-        super('Teams channel binding is unavailable. Configure an available workspace and chat.');
-        this.name = 'TeamsChannelBindingError';
-    }
-}
+export interface TeamsChannelBinding extends TeamsChannelIdentity, TeamsChannelChat {}
 
 export class TeamsChannelBindings {
     private readonly file: string;
@@ -45,33 +31,9 @@ export class TeamsChannelBindings {
         }
     }
 
-    private read(): TeamsChannelBinding[] {
-        if (!fs.existsSync(this.file)) return [];
-        const raw = fs.readFileSync(this.file, 'utf8');
-        let value: unknown;
-        try {
-            value = JSON.parse(raw);
-        } catch (error) {
-            if (error instanceof SyntaxError) throw new TeamsChannelBindingError();
-            throw error;
-        }
-        if (!Array.isArray(value) || value.some(row => !row || typeof row !== 'object'
-            || ['accountKey', 'teamId', 'channelId', 'workspaceId', 'processId']
-                .some(key => typeof row[key] !== 'string' || !row[key]))) {
-            throw new TeamsChannelBindingError();
-        }
-        return value as TeamsChannelBinding[];
-    }
-
-    private matches(binding: TeamsChannelBinding, identity: TeamsChannelIdentity): boolean {
-        return binding.accountKey === identity.accountKey && binding.teamId === identity.teamId
-            && binding.channelId === identity.channelId;
-    }
-
     lookup(identity: TeamsChannelIdentity): TeamsChannelBinding | null {
-        const rows = this.read().filter(row => this.matches(row, identity));
-        if (rows.length > 1) throw new TeamsChannelBindingError();
-        return rows[0] ?? null;
+        const chat = readTeamsChannelBinding(this.file, identity);
+        return chat && { ...identity, ...chat };
     }
 
     async resolve(identity: TeamsChannelIdentity): Promise<{ binding: TeamsChannelBinding; process: AIProcess } | null> {
@@ -86,9 +48,8 @@ export class TeamsChannelBindings {
         }
         await this.validate(workspaceId, processId);
         if (isCurrent && !isCurrent()) throw new TeamsChannelBindingError();
-        const rows = this.read().filter(row => !this.matches(row, identity));
         const binding = { ...identity, workspaceId, processId };
-        atomicWriteJsonUnique(this.file, [...rows, binding]);
+        saveTeamsChannelBinding(this.file, identity, { workspaceId, processId });
         return binding;
     }
 

@@ -7,6 +7,7 @@ import { cn } from '../../ui/cn';
 import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { CronIcon } from './icons/CronIcon';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../i18n';
 
 export interface CronManagementPanelProps {
     crons: CronEntry[];
@@ -24,27 +25,27 @@ function formatInterval(ms: number): string {
 }
 
 function formatRelativeTime(isoDate: string | null): string {
-    if (!isoDate) return 'never';
+    if (!isoDate) return tr('chat.neverLower');
     const diff = Date.now() - new Date(isoDate).getTime();
-    if (diff < 60_000) return 'just now';
-    if (diff < 3_600_000) return `${Math.round(diff / 60_000)}m ago`;
-    if (diff < 86_400_000) return `${Math.round(diff / 3_600_000)}h ago`;
-    return `${Math.round(diff / 86_400_000)}d ago`;
+    if (diff < 60_000) return tr('chat.justNow');
+    if (diff < 3_600_000) return tr('chat.diffMAgo', { diff: Math.round(diff / 60_000) });
+    if (diff < 86_400_000) return tr('chat.diffHAgo', { diff: Math.round(diff / 3_600_000) });
+    return tr('chat.diffDAgo', { diff: Math.round(diff / 86_400_000) });
 }
 
 function formatFutureTime(isoDate: string | null): string {
     if (!isoDate) return '—';
     const diff = new Date(isoDate).getTime() - Date.now();
-    if (diff <= 0) return 'due now';
-    if (diff < 60_000) return `in ${Math.round(diff / 1000)}s`;
-    if (diff < 3_600_000) return `in ${Math.round(diff / 60_000)}m`;
-    if (diff < 86_400_000) return `in ${Math.round(diff / 3_600_000)}h`;
-    return `in ${Math.round(diff / 86_400_000)}d`;
+    if (diff <= 0) return tr('chat.dueNow');
+    if (diff < 60_000) return tr('chat.inDiffS', { diff: Math.round(diff / 1000) });
+    if (diff < 3_600_000) return tr('chat.inDiffM', { diff: Math.round(diff / 60_000) });
+    if (diff < 86_400_000) return tr('chat.inDiffH', { diff: Math.round(diff / 3_600_000) });
+    return tr('chat.inDiffD', { diff: Math.round(diff / 86_400_000) });
 }
 
 function formatAbsoluteTime(isoDate: string | null): string | undefined {
     if (!isoDate) return undefined;
-    return new Date(isoDate).toLocaleString();
+    return new Date(isoDate).toLocaleString(locale);
 }
 
 const STATUS_STYLES: Record<string, string> = {
@@ -90,16 +91,16 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                             {cron.status}
                         </span>
                         <span className="text-[10px] text-[#848484] font-mono">
-                            every {formatInterval(cron.intervalMs)}
+                            {tr('chat.everyIntervalMs', { intervalMs: formatInterval(cron.intervalMs) })}
                         </span>
                     </div>
                     <div className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc] truncate" title={cron.description || cron.prompt}>
                         {cron.description || cron.prompt.substring(0, 60)}
                     </div>
                     <div className="flex items-center gap-2 mt-0.5 text-[9px] text-[#848484]">
-                        <span>Ticks: {cron.tickCount}</span>
+                        <span>{tr('chat.ticksTickCount', { tickCount: cron.tickCount })}</span>
                         <span>·</span>
-                        <span>Last: {formatRelativeTime(cron.lastTickAt)}</span>
+                        <span>{tr('chat.lastLastTickAt', { lastTickAt: formatRelativeTime(cron.lastTickAt) })}</span>
                         {cron.status === 'active' && cron.nextTickAt && (
                             <>
                                 <span>·</span>
@@ -108,7 +109,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                                     title={formatAbsoluteTime(cron.nextTickAt)}
                                     data-testid={`cron-next-${cron.id}`}
                                 >
-                                    Next: {formatFutureTime(cron.nextTickAt)}
+                                    {tr('chat.nextNextTickAt', { nextTickAt: formatFutureTime(cron.nextTickAt) })}
                                 </span>
                             </>
                         )}
@@ -128,7 +129,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                             className="text-[10px] px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#505050] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors disabled:opacity-50"
                             onClick={() => handleAction(cron.id, () => onPause(cron.id))}
                             disabled={isPending}
-                            title="Pause cron"
+                            title={tr('chat.pauseCron')}
                             data-testid={`cron-pause-${cron.id}`}
                         >
                             ⏸
@@ -139,7 +140,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                             className="text-[10px] px-1.5 py-0.5 rounded border border-[#b7e1cd] dark:border-[#2a5a3a] text-[#15703a] dark:text-[#4ade80] hover:bg-[#e6f4ea] dark:hover:bg-[#1a3a2a] transition-colors disabled:opacity-50"
                             onClick={() => handleAction(cron.id, () => onResume(cron.id))}
                             disabled={isPending}
-                            title="Resume cron"
+                            title={tr('chat.resumeCron')}
                             data-testid={`cron-resume-${cron.id}`}
                         >
                             ▶
@@ -150,7 +151,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                             className="text-[10px] px-1.5 py-0.5 rounded border border-[#f5c2c2] dark:border-[#7a3030] text-[#cf222e] dark:text-[#f87171] hover:bg-[#ffebe9] dark:hover:bg-[#3a1a1a] transition-colors disabled:opacity-50"
                             onClick={() => handleAction(cron.id, () => onCancel(cron.id))}
                             disabled={isPending}
-                            title="Cancel cron"
+                            title={tr('chat.cancelCron')}
                             data-testid={`cron-cancel-${cron.id}`}
                         >
                             ✕
@@ -174,19 +175,19 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
             <div className="px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                 <span className="text-[11px] font-semibold text-[#1e1e1e] dark:text-[#cccccc] inline-flex items-center gap-1">
                     <CronIcon className="w-3.5 h-3.5" />
-                    <span>Crons ({crons.length})</span>
+                    <span>{tr('chat.cronsCount', { count: crons.length })}</span>
                 </span>
             </div>
             {crons.length === 0 ? (
                 <div className="px-3 py-4 text-[11px] text-[#848484] text-center">
-                    No crons for this conversation
+                    {tr('chat.noCronsForThisConversation')}
                 </div>
             ) : (
                 <>
                     {activeCrons.map(renderCron)}
                     {inactiveCrons.length > 0 && activeCrons.length > 0 && (
                         <div className="px-3 py-1 text-[9px] text-[#848484] uppercase tracking-wider font-semibold bg-[#f8f8f8] dark:bg-[#252525]">
-                            Inactive
+                            {tr('chat.inactive')}
                         </div>
                     )}
                     {inactiveCrons.map(renderCron)}

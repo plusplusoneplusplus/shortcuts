@@ -43,6 +43,7 @@ import {
 } from '../features/chat/sessionContextDrop';
 import { recordSkillUsage } from '../api/skillUsage';
 import { enqueueTask } from '../queue/queueRpc';
+import { tr } from '../../i18n';
 
 interface HookEntry {
     id: string;
@@ -475,7 +476,7 @@ export function EnqueueDialog() {
                         floatChat({
                             taskId: createdId,
                             workspaceId: workspaceId || undefined,
-                            title: (effectivePrompt || 'Ask AI').slice(0, 60),
+                            title: (effectivePrompt || tr('tasks.askAi')).slice(0, 60),
                             status: 'running',
                         });
                     }
@@ -621,7 +622,7 @@ export function EnqueueDialog() {
         return {
             id: 'enqueue-task',
             icon: '📋',
-            label: 'Enqueue Task',
+            label: tr('tasks.enqueueTask'),
             preview: pillPreview,
             onRestore: handleRestore,
             onClose: handleClose,
@@ -642,10 +643,10 @@ export function EnqueueDialog() {
             )}
             {hasContextFiles && (
                 <div data-testid="context-files-section">
-                    <label className="block text-xs font-medium text-[#848484] mb-1">Context</label>
+                    <label className="block text-xs font-medium text-[#848484] mb-1">{tr('tasks.context')}</label>
                     {isBulkMode && (
                         <div className="text-xs text-[#616161] dark:text-[#999] mb-1" data-testid="bulk-mode-banner">
-                            {contextFiles.length} file{contextFiles.length !== 1 ? 's' : ''} — one task per file
+                            {tr('tasks.countFilesOneTaskPerFile', { count: contextFiles.length })}
                         </div>
                     )}
                     <div className="flex flex-wrap gap-1.5">
@@ -663,7 +664,7 @@ export function EnqueueDialog() {
                                         type="button"
                                         className="ml-0.5 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
                                         onClick={() => setContextFiles(prev => prev.filter(p => p !== f))}
-                                        aria-label={`Remove ${name}`}
+                                        aria-label={tr('tasks.removeName', { name })}
                                     >✕</button>
                                 </span>
                             );
@@ -673,12 +674,12 @@ export function EnqueueDialog() {
             )}
             {isResolveMode && queueState.dialogResolveContext && (
                 <div className="text-xs text-[#848484]" data-testid="resolve-info">
-                    ℹ️ Resolving {queueState.dialogResolveContext.commentCount} open comment{queueState.dialogResolveContext.commentCount !== 1 ? 's' : ''}
+                    {tr('tasks.resolvingCountOpenComments', { count: queueState.dialogResolveContext.commentCount })}
                 </div>
             )}
             {/* Prompt — always visible */}
             <div>
-                <label className="block text-xs font-medium text-[#848484] mb-1">{isResolveMode ? 'Additional context (optional)' : 'Prompt'}</label>
+                <label className="block text-xs font-medium text-[#848484] mb-1">{isResolveMode ? tr('tasks.additionalContextOptional') : tr('tasks.prompt')}</label>
                 {/* Hidden file input for the attach button */}
                 <input
                     ref={fileInputRef}
@@ -710,7 +711,7 @@ export function EnqueueDialog() {
                 >
                     {isDragOver && (
                         <div className="absolute inset-0 flex items-center justify-center bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10 rounded pointer-events-none z-10" data-testid="drop-zone-overlay">
-                            <span className="text-sm font-medium text-[#5b4bdb]">📎 Drop files here</span>
+                            <span className="text-sm font-medium text-[#5b4bdb]">{tr('tasks.dropFilesHere')}</span>
                         </div>
                     )}
                     <div className="relative">
@@ -726,7 +727,7 @@ export function EnqueueDialog() {
                             onPaste={submitting ? undefined : addFromPaste}
                             onKeyDown={handleKeyDown}
                             disabled={submitting}
-                            placeholder={isResolveMode ? 'Additional context… Type / for skills' : selectedSkills.length > 0 ? `Additional context for ${selectedSkills.join(', ')} (optional)` : 'Enter your prompt… Type / for skills'}
+                            placeholder={isResolveMode ? tr('tasks.additionalContextTypeForSkills') : selectedSkills.length > 0 ? tr('tasks.additionalContextForSelectedSkillsOptional', { selectedSkills: selectedSkills.join(', ') }) : tr('tasks.enterYourPromptTypeForSkills')}
                             className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb] min-h-[6rem]"
                             data-testid="prompt-input"
                         />
@@ -747,13 +748,13 @@ export function EnqueueDialog() {
                         onClick={() => fileInputRef.current?.click()}
                         className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         data-testid="enqueue-attach-btn"
-                        aria-label="Attach image"
-                        title="Attach images or drag & drop"
+                        aria-label={tr('tasks.attachImage')}
+                        title={tr('tasks.attachImagesOrDragDrop')}
                     >
-                        📎 Attach
+                        {tr('tasks.attach')}
                     </button>
                     <span className="text-[11px] text-[#a0a0a0] dark:text-[#666]">
-                        or paste images (Ctrl+V) / drag & drop
+                        {tr('tasks.orPasteImagesCtrlVDrag')}
                     </span>
                 </div>
                 <AttachmentPreviews attachments={attachments} onRemove={removeAttachment} data-testid="enqueue-attachment-previews" />
@@ -773,7 +774,7 @@ export function EnqueueDialog() {
                                 : 'border-transparent text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]'
                         }`}
                     >
-                        {tab === 'templates' ? `Templates${modeFilteredCount > 0 ? ` (${modeFilteredCount})` : ''}` : 'Advanced'}
+                        {tab === 'templates' ? tr('tasks.templatesValue', { value: modeFilteredCount > 0 ? ` (${modeFilteredCount})` : '' }) : tr('tasks.advanced')}
                     </button>);
                 })}
             </div>
@@ -803,7 +804,7 @@ export function EnqueueDialog() {
             )}
             <details data-testid="hooks-section">
                 <summary className="text-xs font-medium text-[#848484] cursor-pointer select-none mb-1">
-                    Hooks (optional)
+                    {tr('tasks.hooksOptional')}
                 </summary>
                 <div className="flex flex-col gap-2 mt-2">
                     {hooks.map(hook => (
@@ -819,8 +820,8 @@ export function EnqueueDialog() {
                                 className="px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
                                 data-testid="hook-timing"
                             >
-                                <option value="before">Before</option>
-                                <option value="after">After</option>
+                                <option value="before">{tr('tasks.before')}</option>
+                                <option value="after">{tr('tasks.after')}</option>
                             </select>
 
                             {/* Type selector */}
@@ -830,8 +831,8 @@ export function EnqueueDialog() {
                                 className="px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
                                 data-testid="hook-type"
                             >
-                                <option value="script">Script</option>
-                                <option value="skill">Skill</option>
+                                <option value="script">{tr('tasks.script')}</option>
+                                <option value="skill">{tr('tasks.skill')}</option>
                             </select>
 
                             {/* Type-specific inputs */}
@@ -840,7 +841,7 @@ export function EnqueueDialog() {
                                     type="text"
                                     value={hook.script}
                                     onChange={e => updateHook(hook.id, { script: e.target.value })}
-                                    placeholder="./scripts/setup.sh"
+                                    placeholder={tr('tasks.scriptsSetupSh')}
                                     className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
                                     data-testid="hook-script-input"
                                 />
@@ -852,7 +853,7 @@ export function EnqueueDialog() {
                                         className="w-full px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
                                         data-testid="hook-skill-select"
                                     >
-                                        <option value="">Select skill…</option>
+                                        <option value="">{tr('tasks.selectSkill')}</option>
                                         {skills.map(s => (
                                             <option key={s.name} value={s.name}>{s.name}</option>
                                         ))}
@@ -861,7 +862,7 @@ export function EnqueueDialog() {
                                         type="text"
                                         value={hook.prompt}
                                         onChange={e => updateHook(hook.id, { prompt: e.target.value })}
-                                        placeholder="Optional instructions…"
+                                        placeholder={tr('tasks.optionalInstructions')}
                                         className="w-full px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
                                         data-testid="hook-skill-prompt"
                                     />
@@ -873,7 +874,7 @@ export function EnqueueDialog() {
                                 type="button"
                                 onClick={() => removeHook(hook.id)}
                                 className="px-1.5 py-1 text-xs text-[#848484] hover:text-[#e51400] transition-colors"
-                                title="Remove hook"
+                                title={tr('tasks.removeHook')}
                                 data-testid="hook-remove"
                             >
                                 ✕
@@ -887,12 +888,12 @@ export function EnqueueDialog() {
                         className="self-start inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-dashed border-[#e0e0e0] dark:border-[#555] text-[#848484] hover:border-[#5b4bdb] hover:text-[#5b4bdb] transition-colors"
                         data-testid="hook-add"
                     >
-                        + Add hook
+                        {tr('tasks.addHook')}
                     </button>
                 </div>
             </details>
             <div className="flex flex-col gap-1">
-                <label className="block text-xs font-medium text-[#848484]">AI</label>
+                <label className="block text-xs font-medium text-[#848484]">{tr('tasks.ai')}</label>
                 <ModalJobAiControls
                     selection={aiSelection}
                     disabled={submitting}
@@ -902,14 +903,14 @@ export function EnqueueDialog() {
             <div className="flex flex-row gap-2">
                 {allWorkspaces.length > 0 && (
                     <div className="flex-1 min-w-0">
-                        <label className="block text-xs font-medium text-[#848484] mb-1">Workspace</label>
+                        <label className="block text-xs font-medium text-[#848484] mb-1">{tr('tasks.workspace')}</label>
                         <select
                             value={workspaceId}
                             onChange={e => setWorkspaceId(e.target.value)}
                             className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
                             data-testid="workspace-select"
                         >
-                            <option value="">None</option>
+                            <option value="">{tr('common.none')}</option>
                             {allWorkspaces.map((ws: any, i: number) => {
                                 // Remote workspaces are labeled with their server (e.g.
                                 // "shortcuts [my-laptop]") and disabled while offline, so
@@ -918,7 +919,7 @@ export function EnqueueDialog() {
                                 const remote = isRemoteWorkspace(ws) ? ws.remote : null;
                                 const offline = remote?.offline === true;
                                 const label = remote
-                                    ? `${base} [${remote.serverLabel}]${offline ? ' (offline)' : ''}`
+                                    ? offline ? tr('tasks.nameOffline', { name: `${base} [${remote.serverLabel}]` }) : `${base} [${remote.serverLabel}]`
                                     : base;
                                 return (
                                     <option key={`${ws.id}::${i}`} value={ws.id} disabled={offline}>{label}</option>
@@ -929,7 +930,7 @@ export function EnqueueDialog() {
                 )}
                 {workspaceId && folders.length > 0 && (
                     <div className="flex-1 min-w-0">
-                        <label className="block text-xs font-medium text-[#848484] mb-1">Folder</label>
+                        <label className="block text-xs font-medium text-[#848484] mb-1">{tr('tasks.folder')}</label>
                         <select
                             value={folderPath}
                             onChange={e => setFolderPath(e.target.value)}
@@ -949,14 +950,14 @@ export function EnqueueDialog() {
     );
 
     const dialogTitle = isResolveMode
-        ? (queueState.dialogResolveContext?.title ?? 'Resolve with AI')
-        : isAskMode ? 'Ask AI (Read-only)' : hasContextFiles ? 'Run Skill' : 'Enqueue AI Task';
-    const submitLabel = isResolveMode ? '▶ Resolve' : isAskMode ? 'Ask' : isBulkMode ? `Enqueue ${contextFiles.length} Tasks` : 'Enqueue';
+        ? (queueState.dialogResolveContext?.title ?? tr('tasks.resolveWithAi'))
+        : isAskMode ? tr('tasks.askAiReadOnly') : hasContextFiles ? tr('tasks.runSkill') : tr('tasks.enqueueAiTask');
+    const submitLabel = isResolveMode ? tr('tasks.resolve2') : isAskMode ? 'Ask' : isBulkMode ? tr('tasks.enqueueCountTasks', { count: contextFiles.length }) : tr('tasks.enqueue');
 
     const footer = (
         <>
             <Button variant="secondary" onClick={() => queueDispatch({ type: 'CLOSE_DIALOG' })}>
-                Cancel
+                {tr('common.cancel')}
             </Button>
             <Button
                 variant="primary"
@@ -969,7 +970,7 @@ export function EnqueueDialog() {
                                 ? selectedTemplateId === null
                                 : selectedSkills.length === 0 && !prompt.trim() && !hasContextFiles && attachedContext.items.length === 0
                 }
-                title="Ctrl+Enter"
+                title={tr('tasks.ctrlEnter')}
             >
                 {submitLabel}
             </Button>

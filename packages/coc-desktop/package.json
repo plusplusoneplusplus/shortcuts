@@ -22,6 +22,7 @@
   "dependencies": {
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc": "^1.2.0"
   },
   "devDependencies": {
@@ -46,6 +47,9 @@
     "asarUnpack": [
       "**/*.node",
       "**/coc-symbols-lsp*",
+      "**/coc/dist/server/spa/client/dist/**",
+      "**/coc/dist/server/core/build-info.js",
+      "**/forge/resources/**",
       "**/coc-native/prebuilt/*/coc-server.*",
       "**/skiff*",
       "**/@esbuild/**",
@@ -79,6 +83,7 @@
       "icon": "../../media/coc-icon.png",
       "darkModeSupport": true,
       "extendInfo": {
+        "NSCameraUsageDescription": "A page open in the CoC browser wants to use the camera.",
         "NSMicrophoneUsageDescription": "CoC uses the microphone for voice dictation in the chat composer. Audio is transcribed on this computer."
       },
       "files": [

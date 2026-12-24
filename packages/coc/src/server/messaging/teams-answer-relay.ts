@@ -1,79 +1,19 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type AIProcess, type ProcessStore, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
-import { getRepoDataPath } from '../paths';
-import { atomicWriteJsonUnique } from '../shared/fs-utils';
+import {
+    escapeTeamsHtml, formatTeamsAnswerChunks, formatTeamsQuestionChunks, TeamsOperationError, TeamsReceiptStore, teamsRequestOutcome,
+    type InboundTeamsMessage, type TeamsAnswerStep, type TeamsChannelMessage, type TeamsReceipt,
+} from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
-import { formatTeamsAnswerChunks } from './teams-answer-format';
 import { TeamsMessageNotSentError } from './teams-messaging-manager';
-import { escapeTeamsHtml, formatTeamsQuestionChunks } from './teams-outbound-format';
 import type { QuestionTransport } from './ask-user-relay';
 import { formatJobNotice, type JobNoticeTransport } from './job-notices';
 import { queuedChatTask } from './local-topics';
 import { onTaskTerminal } from './chat-target';
-import { RELAY_ANSWER_TEXT, findRequestFailureText, findRequestAnswer, findRequestTurn, isTerminalStatus, type RelayTerminalStatus } from './relay-answer';
+import { RELAY_ANSWER_TEXT, findRequestFailureText, findRequestAnswer, findRequestTurn } from './relay-answer';
 import { validateBotControlMetadata } from './bot-control-metadata';
 import { ProcessOperationAdmission } from '../processes/process-operation-admission';
 import { releaseBotControlledConversation } from './bot-control-admission';
-
-type BindingStatus = 'admitting' | 'awaiting' | 'retryable' | 'sending' | 'delivered' | 'ambiguous' | 'failed';
-
-interface AnswerBinding {
-    version: 1;
-    workspaceId: string;
-    teamId: string;
-    channelId: string;
-    messageId: string;
-    rootId: string;
-    taskId: string;
-    processId: string;
-    selectedWorkspaceId?: string;
-    selectedProcessId?: string | null;
-    selectedTaskId?: string;
-    commandIds?: string[];
-    requestId?: string;
-    /** Inbound admission receipt; later flag changes cannot opt this request into answers. */
-    admissionOnly?: true;
-    releaseState?: 'releasing' | 'released';
-    partCount?: number;
-    nextPart?: number;
-    answerHash?: string;
-    attribution?: 'compact';
-    answerContext?: string;
-    sourceContext?: string;
-    continuationNoticeSent?: boolean;
-    acceptedMessageId?: string;
-    sentMessageIds?: string[];
-    lastReplyAt?: string;
-    lastReplyIds?: string[];
-    retryCount?: number;
-    nextAttemptAt?: string;
-    terminalStatus?: RelayTerminalStatus;
-    status: BindingStatus;
-    createdAt: string;
-}
-
-interface ThreadSelection {
-    version: 1;
-    teamId: string;
-    channelId: string;
-    rootId: string;
-    workspaceId: string;
-    processId: string | null;
-    taskId?: string;
-    commandIds?: string[];
-    updatedAt?: string;
-}
-
-interface DiscoveredRoot {
-    teamId: string;
-    channelId: string;
-    rootId: string;
-    commandIds?: string[];
-}
 
 export interface TeamsAnswerRelayDeps {
     dataDir: string;
@@ -101,97 +41,22 @@ export class TeamsBindingReleaseError extends Error {
     }
 }
 
-function bindingName(teamId: string, channelId: string, messageId: string): string {
-    return createHash('sha256').update(JSON.stringify([teamId, channelId, messageId])).digest('hex') + '.json';
-}
-
-function bindingPath(dataDir: string, workspaceId: string, name: string): string {
-    return getRepoDataPath(dataDir, workspaceId, path.join('teams-answer-relay', name));
-}
-
-function answerLabel(binding: AnswerBinding): string {
-    return bindingName(binding.teamId, binding.channelId, binding.messageId).slice(0, 10);
-}
-
-function isRelayAnswer(text: string, label: string): boolean {
-    return new RegExp(`(?:^|>)(?:CoC \u00b7 |AI: )?Request ${label} \u00b7 Part [1-9]\\d*/[1-9]\\d*(?:<|\\s|$)`).test(text);
-}
-
-function readBinding(file: string): AnswerBinding | undefined {
-    if (!fs.existsSync(file)) return undefined;
-    const raw: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid Teams answer binding');
-    const row = raw as Record<string, unknown>;
-    if (row.version !== 1 || !['admitting', 'awaiting', 'retryable', 'sending', 'delivered', 'ambiguous', 'failed'].includes(String(row.status))
-        || ['workspaceId', 'teamId', 'channelId', 'messageId', 'rootId', 'taskId', 'processId', 'createdAt']
-            .some(key => typeof row[key] !== 'string' || !row[key])
-        || !Number.isFinite(Date.parse(row.createdAt as string))
-        || (row.requestId !== undefined && (typeof row.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(row.requestId)))
-        || (row.admissionOnly !== undefined && row.admissionOnly !== true)
-        || (row.releaseState !== undefined && !['releasing', 'released'].includes(String(row.releaseState)))
-        || (row.selectedWorkspaceId !== undefined && (typeof row.selectedWorkspaceId !== 'string' || !row.selectedWorkspaceId))
-        || (row.selectedProcessId !== undefined && row.selectedProcessId !== null
-            && (typeof row.selectedProcessId !== 'string' || !row.selectedProcessId))
-        || (row.selectedTaskId !== undefined && (typeof row.selectedTaskId !== 'string' || !row.selectedTaskId))
-        || (row.commandIds !== undefined && (!Array.isArray(row.commandIds)
-            || row.commandIds.some(id => typeof id !== 'string' || !id)))
-        || (row.answerHash !== undefined && (typeof row.answerHash !== 'string' || !/^[a-f0-9]{64}$/.test(row.answerHash)))
-        || (row.attribution !== undefined && row.attribution !== 'compact')
-        || (row.answerContext !== undefined && (typeof row.answerContext !== 'string' || row.answerContext.length > 140))
-        || (row.sourceContext !== undefined && (typeof row.sourceContext !== 'string' || row.sourceContext.length > 140))
-        || (row.continuationNoticeSent !== undefined && typeof row.continuationNoticeSent !== 'boolean')
-        || (row.acceptedMessageId !== undefined && (typeof row.acceptedMessageId !== 'string'
-            || !/^[A-Za-z0-9:_@.-]{1,256}$/.test(row.acceptedMessageId)))
-        || (row.sentMessageIds !== undefined && (!Array.isArray(row.sentMessageIds)
-            || row.sentMessageIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9:_@.-]{1,256}$/.test(id))))
-        || (row.lastReplyAt !== undefined && (typeof row.lastReplyAt !== 'string'
-            || !Number.isFinite(Date.parse(row.lastReplyAt))))
-        || (row.lastReplyIds !== undefined && (!Array.isArray(row.lastReplyIds)
-            || row.lastReplyIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9:_@.-]{1,256}$/.test(id))))
-        || (row.partCount !== undefined && (!Number.isSafeInteger(row.partCount) || (row.partCount as number) < 1))
-        || (row.nextPart !== undefined && (row.partCount === undefined || !Number.isSafeInteger(row.nextPart)
-            || (row.nextPart as number) < 0 || (row.nextPart as number) > (row.partCount as number)))
-        || (row.retryCount !== undefined && (!Number.isSafeInteger(row.retryCount)
-            || (row.retryCount as number) < 0 || (row.retryCount as number) > 5))
-        || (row.terminalStatus !== undefined && !isTerminalStatus(String(row.terminalStatus)))
-        || (row.nextAttemptAt !== undefined && (typeof row.nextAttemptAt !== 'string' || !Number.isFinite(Date.parse(row.nextAttemptAt))))) {
-        throw new Error('Invalid Teams answer binding');
-    }
-    return row as unknown as AnswerBinding;
-}
-
-/** Workspace-scoped receipts for new Ask chats and their correlated follow-ups. */
+/** Relays answers of new chats and their follow-ups to the Teams threads that asked. */
 export class TeamsAnswerRelay {
-    private readonly bindings = new Map<string, { file: string; value: AnswerBinding }>();
-    private readonly threadSelections = new Map<string, { file: string; value: ThreadSelection }>();
-    private readonly discoveredRoots = new Map<string, DiscoveredRoot>();
+    private readonly receipts: TeamsReceiptStore;
     private readonly admittingThreads = new Map<string, Promise<{ taskId: string; duplicate: boolean }>>();
     private readonly ownerAdmission = new ProcessOperationAdmission();
+    /** Receipts being answered now. */
     private readonly active = new Set<string>();
     private disposed = false;
     private retryTimer: NodeJS.Timeout | undefined;
     private readonly onTerminal = (task: QueuedTask) => {
         try {
-            if (typeof task.payload?.relayRequestId === 'string'
-                && isTerminalStatus(task.status)) {
-                for (const [file, { value }] of this.bindings) {
-                    if (value.requestId !== task.payload.relayRequestId) continue;
-                    if (value.workspaceId !== task.repoId || value.processId !== task.processId) continue;
-                    this.update(file, value.admissionOnly ? 'delivered' : value.status, {
-                        taskId: task.id,
-                        terminalStatus: task.status,
-                    });
-                }
-            } else if (isTerminalStatus(task.status)) {
-                for (const [file, { value }] of this.bindings) {
-                    if (value.requestId || value.taskId !== task.id
-                        || value.workspaceId !== task.repoId
-                        || (task.processId && value.processId !== task.processId)) continue;
-                    this.update(file, value.admissionOnly ? 'delivered' : value.status, {
-                        terminalStatus: task.status,
-                    });
-                }
-            }
+            const requestId = task.payload?.relayRequestId;
+            this.receipts.taskEnded({
+                id: task.id, workspaceId: task.repoId, processId: task.processId, status: task.status,
+                requestId: typeof requestId === 'string' ? requestId : undefined,
+            });
         } catch {
             console.error('[teams-answer-relay] Failed to persist terminal receipt');
         }
@@ -203,80 +68,62 @@ export class TeamsAnswerRelay {
     private readonly unsubscribeTerminal: () => void;
 
     constructor(private readonly deps: TeamsAnswerRelayDeps) {
+        this.receipts = new TeamsReceiptStore(deps.dataDir);
         this.unsubscribeTerminal = onTaskTerminal(deps.queue, this.onTerminal);
     }
 
     hasInbound(msg: InboundTeamsMessage, includeAnswers = true): boolean {
-        const target = this.deps.target();
-        return [...this.bindings.values()].some(({ value }) =>
-            value.teamId === target.teamId && value.channelId === msg.channelId
-            && value.messageId === msg.messageId && (includeAnswers || value.admissionOnly === true || value.releaseState !== undefined));
+        const message = this.message(msg);
+        return !!message && this.receipts.hasMessage(message, !includeAnswers);
     }
 
     threadRoots(teamId: string, channelId: string): string[] {
-        return [...new Set([...this.bindings.values()]
-            .filter(({ value }) => value.teamId === teamId && value.channelId === channelId
-                && !value.releaseState && value.messageId === value.rootId)
-            .map(({ value }) => value.rootId)
-            .concat([...this.threadSelections.values()]
-                .filter(({ value }) => value.teamId === teamId && value.channelId === channelId)
-                .map(({ value }) => value.rootId))
-            .concat([...this.discoveredRoots.values()]
-                .filter(value => value.teamId === teamId && value.channelId === channelId)
-                .map(value => value.rootId)))].sort();
+        return this.receipts.threadRoots(teamId, channelId);
     }
 
     recordDiscoveredRoot(teamId: string, msg: InboundTeamsMessage): void {
         if (!this.deps.isEnabled() || !teamId || !msg.channelId || !msg.messageId) return;
-        const name = bindingName(teamId, msg.channelId, msg.messageId);
-        if (this.discoveredRoots.has(name)) return;
-        const value: DiscoveredRoot = { teamId, channelId: msg.channelId, rootId: msg.messageId };
-        atomicWriteJsonUnique(path.join(this.deps.dataDir, 'teams-thread-discovery', name), value);
-        this.discoveredRoots.set(name, value);
+        this.receipts.foundRoot({ teamId, channelId: msg.channelId, id: msg.messageId });
     }
 
-    private rootEntry(msg: InboundTeamsMessage): [string, { file: string; value: AnswerBinding }] | undefined {
-        const target = this.deps.target();
-        return [...this.bindings.entries()].find(([, { value }]) =>
-            value.teamId === target.teamId && value.channelId === msg.channelId
-            && value.messageId === value.rootId && value.messageId === msg.replyToMessageId);
+    /** The message in the connected team; undefined while no team is connected. */
+    private message(msg: InboundTeamsMessage): TeamsChannelMessage | undefined {
+        const { teamId } = this.deps.target();
+        return teamId ? { teamId, channelId: msg.channelId, id: msg.messageId } : undefined;
+    }
+
+    /** The thread a reply is in; undefined for a top-level message. */
+    private threadOf(msg: InboundTeamsMessage): TeamsChannelMessage | undefined {
+        const { teamId } = this.deps.target();
+        return teamId && msg.replyToMessageId ? { teamId, channelId: msg.channelId, id: msg.replyToMessageId } : undefined;
+    }
+
+    private isTargetChannel(msg: InboundTeamsMessage): boolean {
+        return this.deps.target().channelId === msg.channelId;
     }
 
     getThreadSelection(msg: InboundTeamsMessage): { workspaceId: string } | null {
-        const target = this.deps.target();
-        if (!msg.replyToMessageId || !target.teamId || target.channelId !== msg.channelId) return null;
-        const root = this.rootEntry(msg)?.[1].value;
-        const state = this.threadSelections.get(bindingName(target.teamId, msg.channelId, msg.replyToMessageId))?.value;
-        if (root?.releaseState && (!state || state.processId === root.processId)) return null;
-        return state ? { workspaceId: state.workspaceId }
-            : root ? { workspaceId: root.selectedWorkspaceId ?? root.workspaceId } : null;
+        const root = this.threadOf(msg);
+        const chat = root && this.isTargetChannel(msg) ? this.receipts.thread(root) : undefined;
+        return chat && !chat.released ? { workspaceId: chat.workspaceId } : null;
     }
 
     async resolveThread(msg: InboundTeamsMessage): Promise<{
         process?: AIProcess; taskId?: string; workspaceId: string;
     } | null> {
-        const target = this.deps.target();
-        if (!msg.replyToMessageId || !target.teamId || target.channelId !== msg.channelId) return null;
+        const root = this.threadOf(msg);
+        if (!root || !this.isTargetChannel(msg)) return null;
         const fixed = await this.deps.resolveFixedThread?.(msg);
         if (fixed !== undefined) return fixed;
-        const root = this.rootEntry(msg)?.[1].value;
-        const state = this.threadSelections.get(bindingName(target.teamId, msg.channelId, msg.replyToMessageId))?.value;
-        if (root?.releaseState && (!state || state.processId === root.processId)) {
-            throw new Error('Teams thread binding is unavailable');
-        }
-        if (!root && !state) return null;
-        const workspaceId = state?.workspaceId ?? root?.selectedWorkspaceId ?? root!.workspaceId;
+        const chat = this.receipts.thread(root);
+        if (!chat) return null;
+        if (chat.released) throw new Error('Teams thread binding is unavailable');
+        const { workspaceId, processId, taskId } = chat;
         if (!(await this.deps.store.getWorkspaces()).some(ws => ws.id === workspaceId)) {
             throw new Error('Teams thread workspace is unavailable');
         }
-        if (state?.processId === null || (!state && root?.selectedProcessId === null)) return { workspaceId };
-        const processId = state?.processId ?? root?.selectedProcessId ?? root?.processId;
         if (!processId) return { workspaceId };
-        const receipts = [...this.bindings.values()].map(entry => entry.value)
-            .filter(value => value.workspaceId === workspaceId && value.processId === processId);
-        if (receipts.length && receipts.every(value => value.releaseState !== undefined)) {
-            throw new Error('Teams thread binding is unavailable');
-        }
+        if (chat.chatReleased) throw new Error('Teams thread binding is unavailable');
         const process = await this.deps.store.getProcess(processId, workspaceId);
         if (process) {
             if (process.id !== processId || process.metadata?.workspaceId !== workspaceId
@@ -285,14 +132,13 @@ export class TeamsAnswerRelay {
             }
             return { process, workspaceId };
         }
-        const taskId = state?.taskId ?? (!state ? root?.selectedTaskId ?? root?.taskId : undefined);
         if (!taskId) throw new Error('Teams thread chat is unavailable');
-        const task = this.deps.queue.getTask(taskId!);
+        const task = this.deps.queue.getTask(taskId);
         if (!task || task.repoId !== workspaceId || (task.processId ?? toQueueProcessId(task.id)) !== processId
             || !['queued', 'running'].includes(task.status)) {
             throw new Error('Teams thread chat is unavailable');
         }
-        return { taskId: taskId!, workspaceId };
+        return { taskId, workspaceId };
     }
 
     async selectThreadTarget(msg: InboundTeamsMessage, workspaceId: string, processId: string | null, allowQueued = false): Promise<void> {
@@ -320,21 +166,7 @@ export class TeamsAnswerRelay {
     }
 
     private saveThreadSelection(channelId: string, rootId: string, workspaceId: string, processId: string | null, taskId?: string, commandId?: string): void {
-        const teamId = this.deps.target().teamId!;
-        const name = bindingName(teamId, channelId, rootId);
-        const existing = this.threadSelections.get(name);
-        const file = getRepoDataPath(this.deps.dataDir, workspaceId, path.join('teams-thread-roots', name));
-        const value: ThreadSelection = {
-            version: 1, teamId, channelId, rootId,
-            workspaceId, processId, ...(taskId ? { taskId } : {}),
-            updatedAt: new Date().toISOString(),
-            ...(existing?.value.commandIds || commandId
-                ? { commandIds: [...new Set([...(existing?.value.commandIds ?? []), ...(commandId ? [commandId] : [])])].slice(-500) }
-                : {}),
-        };
-        atomicWriteJsonUnique(file, value);
-        if (existing && existing.file !== file) fs.unlinkSync(existing.file);
-        this.threadSelections.set(name, { file, value });
+        this.receipts.select({ teamId: this.deps.target().teamId!, channelId, id: rootId }, { workspaceId, processId, taskId }, commandId);
     }
 
     async admitThreadNew(
@@ -342,7 +174,7 @@ export class TeamsAnswerRelay {
     ): Promise<{ taskId: string; duplicate: boolean }> {
         const target = this.deps.target();
         if (!target.teamId || !msg.replyToMessageId) throw new Error('Teams thread target is unavailable');
-        const key = bindingName(target.teamId, msg.channelId, msg.replyToMessageId);
+        const key = JSON.stringify([target.teamId, msg.channelId, msg.replyToMessageId]);
         const pending = this.admittingThreads.get(key);
         if (pending) {
             const prior = await pending;
@@ -361,10 +193,9 @@ export class TeamsAnswerRelay {
     private async startThreadChat(
         msg: InboundTeamsMessage, workspaceId: string, enqueue: (taskId: string) => Promise<string>,
     ): Promise<{ taskId: string; duplicate: boolean }> {
-        const prior = [...this.bindings.values()].find(({ value }) =>
-            value.teamId === this.deps.target().teamId && value.channelId === msg.channelId
-            && value.messageId === msg.messageId)?.value;
-        if (prior) return { taskId: prior.taskId, duplicate: true };
+        const message = this.message(msg);
+        const prior = message && this.receipts.taskOf(message);
+        if (prior) return { taskId: prior, duplicate: true };
         const selected = this.getThreadSelection(msg);
         const bound = await this.resolveThread(msg);
         if (!selected || selected.workspaceId !== workspaceId || bound?.process || bound?.taskId) {
@@ -389,178 +220,41 @@ export class TeamsAnswerRelay {
     }
 
     hasCommand(msg: InboundTeamsMessage): boolean {
-        const target = this.deps.target();
-        if (!target.teamId || !msg.replyToMessageId) return false;
-        const root = this.rootEntry(msg)?.[1].value;
-        const state = this.threadSelections.get(bindingName(target.teamId, msg.channelId, msg.replyToMessageId))?.value;
-        const discovery = this.discoveredRoots.get(bindingName(target.teamId, msg.channelId, msg.replyToMessageId));
-        return !!root?.commandIds?.includes(msg.messageId) || !!state?.commandIds?.includes(msg.messageId)
-            || !!discovery?.commandIds?.includes(msg.messageId);
+        const root = this.threadOf(msg);
+        return !!root && this.receipts.hasCommand(root, msg.messageId);
     }
 
     recordCommand(msg: InboundTeamsMessage): void {
-        const target = this.deps.target();
-        if (!target.teamId || !msg.replyToMessageId) throw new Error('Teams thread target is unavailable');
-        const name = bindingName(target.teamId, msg.channelId, msg.replyToMessageId);
-        const state = this.threadSelections.get(name);
-        if (state) {
-            const value = { ...state.value, commandIds: [...new Set([...(state.value.commandIds ?? []), msg.messageId])].slice(-500) };
-            atomicWriteJsonUnique(state.file, value);
-            this.threadSelections.set(name, { file: state.file, value });
-            return;
-        }
-        const root = this.rootEntry(msg);
-        if (root) {
-            this.update(root[0], root[1].value.status, {
-                commandIds: [...new Set([...(root[1].value.commandIds ?? []), msg.messageId])].slice(-500),
-            });
-            return;
-        }
-        const existing = this.discoveredRoots.get(name);
-        const value: DiscoveredRoot = {
-            teamId: target.teamId, channelId: msg.channelId, rootId: msg.replyToMessageId,
-            commandIds: [...new Set([...(existing?.commandIds ?? []), msg.messageId])].slice(-500),
-        };
-        atomicWriteJsonUnique(path.join(this.deps.dataDir, 'teams-thread-discovery', name), value);
-        this.discoveredRoots.set(name, value);
+        const root = this.threadOf(msg);
+        if (!root) throw new Error('Teams thread target is unavailable');
+        this.receipts.recordCommand(root, msg.messageId);
     }
 
     isOwnReply(teamId: string, msg: InboundTeamsMessage): boolean {
-        if (!msg.replyToMessageId) return false;
-        return [...this.bindings.values()].some(({ value }) =>
-            value.teamId === teamId && value.channelId === msg.channelId
-            && value.rootId === msg.replyToMessageId && (
-                value.sentMessageIds?.includes(msg.messageId)
-                || (value.answerHash && isRelayAnswer(msg.text, answerLabel(value)))
-            ));
+        return !!msg.replyToMessageId
+            && this.receipts.isOwnReply({ teamId, channelId: msg.channelId, id: msg.replyToMessageId }, msg.messageId, msg.text);
     }
 
     hasSeenReply(teamId: string, msg: InboundTeamsMessage): boolean {
         if (this.hasInbound(msg)) return true;
-        if (!msg.replyToMessageId || !msg.createdDateTime) return false;
-        const root = [...this.bindings.values()].find(({ value }) =>
-            value.messageId === value.rootId && value.messageId === msg.replyToMessageId
-            && value.teamId === teamId && value.channelId === msg.channelId)?.value;
-        if (!root?.lastReplyAt) return false;
-        const time = Date.parse(msg.createdDateTime);
-        if (!Number.isFinite(time)) return false;
-        return time < Date.parse(root.lastReplyAt)
-            || (time === Date.parse(root.lastReplyAt) && !!root.lastReplyIds?.includes(msg.messageId));
+        const time = Date.parse(msg.createdDateTime ?? '');
+        return !!msg.replyToMessageId && Number.isFinite(time)
+            && this.receipts.hasSeen({ teamId, channelId: msg.channelId, id: msg.replyToMessageId }, msg.messageId, time);
     }
 
     recordSeenReply(teamId: string, msg: InboundTeamsMessage): void {
-        if (!msg.replyToMessageId || !msg.createdDateTime) return;
-        const time = Date.parse(msg.createdDateTime);
-        if (!Number.isFinite(time)) return;
-        for (const [file, { value }] of this.bindings) {
-            if (value.messageId !== value.rootId || value.messageId !== msg.replyToMessageId
-                || value.teamId !== teamId || value.channelId !== msg.channelId) continue;
-            const previous = value.lastReplyAt ? Date.parse(value.lastReplyAt) : -Infinity;
-            if (time < previous || (time === previous && value.lastReplyIds?.includes(msg.messageId))) return;
-            this.update(file, value.status, {
-                lastReplyAt: new Date(time).toISOString(),
-                lastReplyIds: time === previous ? [...(value.lastReplyIds ?? []), msg.messageId] : [msg.messageId],
-            });
-            return;
-        }
+        const time = Date.parse(msg.createdDateTime ?? '');
+        if (!msg.replyToMessageId || !Number.isFinite(time)) return;
+        this.receipts.recordSeen({ teamId, channelId: msg.channelId, id: msg.replyToMessageId }, msg.messageId, time);
     }
 
     recordOutbound(teamId: string, channelId: string, rootId: string, messageId: string): void {
-        if (!/^[A-Za-z0-9:_@.-]{1,256}$/.test(messageId)) return;
-        for (const [file, { value }] of this.bindings) {
-            if (value.messageId !== value.rootId || value.teamId !== teamId || value.channelId !== channelId
-                || value.rootId !== rootId || value.sentMessageIds?.includes(messageId)) continue;
-            this.update(file, value.status, { sentMessageIds: [...(value.sentMessageIds ?? []), messageId] });
-            break;
-        }
+        this.receipts.recordSent({ teamId, channelId, id: rootId }, messageId);
     }
 
     async restore(): Promise<void> {
-        const seen = new Map<string, string>();
-        const discovery = path.join(this.deps.dataDir, 'teams-thread-discovery');
-        if (fs.existsSync(discovery)) {
-            for (const name of fs.readdirSync(discovery).filter(n => /^[a-f0-9]{64}\.json$/.test(n))) {
-                const row: unknown = JSON.parse(fs.readFileSync(path.join(discovery, name), 'utf8'));
-                if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Invalid Teams root');
-                const root = row as Record<string, unknown>;
-                if (typeof root.teamId !== 'string' || typeof root.channelId !== 'string'
-                    || typeof root.rootId !== 'string'
-                    || (root.commandIds !== undefined && (!Array.isArray(root.commandIds)
-                        || root.commandIds.some(id => typeof id !== 'string' || !id)))
-                    || bindingName(root.teamId, root.channelId, root.rootId) !== name) {
-                    throw new Error('Invalid Teams root identity');
-                }
-                this.discoveredRoots.set(name, {
-                    teamId: root.teamId, channelId: root.channelId, rootId: root.rootId,
-                    ...(Array.isArray(root.commandIds) ? { commandIds: root.commandIds } : {}),
-                });
-            }
-        }
-        const workspaces = await this.deps.store.getWorkspaces();
-        const repoFolder = path.join(this.deps.dataDir, 'repos');
-        const scopeIds = new Set(workspaces.map(workspace => workspace.id));
-        if (fs.existsSync(repoFolder)) {
-            for (const entry of fs.readdirSync(repoFolder, { withFileTypes: true })) {
-                if (entry.isDirectory()) scopeIds.add(entry.name);
-            }
-        }
-        for (const workspaceId of scopeIds) {
-            const rootsFolder = getRepoDataPath(this.deps.dataDir, workspaceId, 'teams-thread-roots');
-            if (fs.existsSync(rootsFolder)) {
-                for (const name of fs.readdirSync(rootsFolder).filter(n => /^[a-f0-9]{64}\.json$/.test(n))) {
-                    const file = path.join(rootsFolder, name);
-                    const value: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-                    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Teams thread root');
-                    const state = value as Record<string, unknown>;
-                    if (state.version !== 1 || typeof state.teamId !== 'string' || !state.teamId
-                        || typeof state.channelId !== 'string' || !state.channelId
-                        || typeof state.rootId !== 'string' || !state.rootId
-                        || typeof state.workspaceId !== 'string' || !state.workspaceId
-                        || state.workspaceId !== workspaceId
-                        || (state.processId !== null && (typeof state.processId !== 'string' || !state.processId))
-                        || (state.taskId !== undefined && (typeof state.taskId !== 'string' || !state.taskId))
-                        || (state.updatedAt !== undefined && (typeof state.updatedAt !== 'string'
-                            || !Number.isFinite(Date.parse(state.updatedAt))))
-                        || (state.commandIds !== undefined && (!Array.isArray(state.commandIds)
-                            || state.commandIds.some(id => typeof id !== 'string' || !id)))
-                        || bindingName(state.teamId, state.channelId, state.rootId) !== name) {
-                        throw new Error('Invalid Teams thread root');
-                    }
-                    const prior = this.threadSelections.get(name);
-                    if (prior && (Date.parse(prior.value.updatedAt ?? '') || 0) >= (
-                        Date.parse(typeof state.updatedAt === 'string' ? state.updatedAt : '') || 0)) continue;
-                    this.threadSelections.set(name, {
-                        file,
-                        value: {
-                            version: 1, teamId: state.teamId, channelId: state.channelId,
-                            rootId: state.rootId, workspaceId: state.workspaceId,
-                            processId: state.processId,
-                            ...(state.taskId ? { taskId: state.taskId } : {}),
-                            ...(Array.isArray(state.commandIds) ? { commandIds: state.commandIds } : {}),
-                            ...(state.updatedAt ? { updatedAt: state.updatedAt } : {}),
-                        } as ThreadSelection,
-                    });
-                }
-            }
-        }
-        for (const workspace of workspaces) {
-            const folder = getRepoDataPath(this.deps.dataDir, workspace.id, 'teams-answer-relay');
-            if (!fs.existsSync(folder)) continue;
-            for (const name of fs.readdirSync(folder).filter(n => /^[a-f0-9]{64}\.json$/.test(n))) {
-                const file = path.join(folder, name);
-                const value = readBinding(file);
-                if (value?.workspaceId !== workspace.id
-                    || bindingName(value.teamId, value.channelId, value.messageId) !== name) {
-                    throw new Error('Teams answer binding identity mismatch');
-                }
-                if (seen.has(name)) throw new Error('Conflicting Teams workspace bindings require reconciliation');
-                seen.set(name, file);
-                this.bindings.set(file, { file, value });
-            }
-        }
-        this.compact();
-        for (const [file, { value }] of this.bindings) {
-            if (value.releaseState) continue;
+        this.receipts.load((await this.deps.store.getWorkspaces()).map(workspace => workspace.id));
+        for (const value of this.receipts.unsettled()) {
             if (value.status === 'admitting') {
                 const process = await this.deps.store.getProcess(value.processId, value.workspaceId);
                 const matchingTurn = process?.conversationTurns?.some(turn =>
@@ -576,13 +270,13 @@ export class TeamsAnswerRelay {
                 if (taskMatches || queued || value.terminalStatus
                     || (!value.requestId && process?.metadata?.queueTaskId === value.taskId)
                     || (value.requestId && matchingTurn)) {
-                    this.update(file, 'awaiting');
+                    this.receipts.setStatus(value.file, 'awaiting');
                 } else {
-                    this.update(file, 'ambiguous');
+                    this.receipts.setStatus(value.file, 'ambiguous');
                     console.error('[teams-answer-relay] Admission outcome ambiguous; manual reconciliation required');
                 }
-            } else if (value.status === 'sending') {
-                this.update(file, 'ambiguous');
+            } else {
+                this.receipts.setStatus(value.file, 'ambiguous');
             }
         }
         await this.reconcile();
@@ -616,35 +310,21 @@ export class TeamsAnswerRelay {
         if (!(await this.deps.store.getWorkspaces()).some(ws => ws.id === workspaceId)) {
             throw new Error('Teams workspace is unavailable');
         }
-        const name = bindingName(target.teamId, msg.channelId, msg.messageId);
-        const file = bindingPath(this.deps.dataDir, workspaceId, name);
-        const existing = [...this.bindings.values()]
-            .find(entry => bindingName(entry.value.teamId, entry.value.channelId, entry.value.messageId) === name)?.value
-            ?? readBinding(file);
-        if (existing) {
-            if (existing.teamId !== target.teamId || existing.channelId !== msg.channelId || existing.messageId !== msg.messageId) {
-                throw new Error('Teams answer binding identity mismatch');
-            }
-            return { taskId: existing.taskId, duplicate: true };
-        }
-        this.ensureCapacity(workspaceId);
-        const taskId = reservedTaskId ?? `${Date.now()}-${randomUUID()}`;
-        const value: AnswerBinding = {
-            version: 1, workspaceId, teamId: target.teamId, channelId: msg.channelId,
-            messageId: msg.messageId, rootId: msg.replyToMessageId || msg.messageId,
-            taskId, processId: toQueueProcessId(taskId), status: 'admitting',
-            ...(admission ? { admissionOnly: true as const } : {}),
-            createdAt: new Date().toISOString(),
-        };
-        atomicWriteJsonUnique(file, value);
-        this.bindings.set(file, { file, value });
+        const taskId = reservedTaskId;
+        const processId = toQueueProcessId(taskId);
+        const admitted = this.receipts.admit({
+            workspaceId, teamId: target.teamId, channelId: msg.channelId, messageId: msg.messageId,
+            rootId: msg.replyToMessageId || msg.messageId, taskId, processId,
+            admissionOnly: !!admission, pending: false,
+        });
+        if ('duplicateOf' in admitted) return { taskId: admitted.duplicateOf, duplicate: true };
         try {
             if (await enqueue(taskId) !== taskId) throw new Error('Queue returned a different task ID');
             return { taskId, duplicate: false };
         } catch (error) {
             const task = this.deps.queue.getTask(taskId);
             if (task?.id === taskId && task.repoId === workspaceId
-                && task.processId === value.processId && task.type === 'chat'
+                && task.processId === processId && task.type === 'chat'
                 && task.payload?.kind === 'chat' && task.payload.workspaceId === workspaceId
                 && !task.payload.processId
                 && (!admission || (task.payload.prompt === admission.prompt
@@ -657,7 +337,7 @@ export class TeamsAnswerRelay {
             }
             if (!task) {
                 // Rejected durable admission leaves no executable task; permit the same delivery to retry.
-                this.discardRejected(file, error);
+                this.discardRejected(admitted.file, error);
             } else {
                 console.error('[teams-answer-relay] Admission identity mismatch requires reconciliation');
             }
@@ -666,10 +346,7 @@ export class TeamsAnswerRelay {
     }
 
     async acknowledged(taskId: string): Promise<void> {
-        for (const [file, { value }] of this.bindings) {
-            if (value.taskId !== taskId || value.status !== 'admitting') continue;
-            this.update(file, 'awaiting');
-        }
+        this.receipts.acknowledgeTask(taskId);
         await this.reconcileTask(taskId);
     }
 
@@ -709,35 +386,22 @@ export class TeamsAnswerRelay {
             || !(await this.deps.store.getWorkspaces()).some(ws => ws.id === workspaceId)) {
             throw new Error('Teams follow-up target is unavailable');
         }
-        const name = bindingName(target.teamId, msg.channelId, msg.messageId);
-        const prior = [...this.bindings.values()]
-            .find(entry => bindingName(entry.value.teamId, entry.value.channelId, entry.value.messageId) === name)?.value;
-        if (prior) {
-            if (prior.workspaceId !== workspaceId || prior.processId !== process.id) {
-                throw new Error('Teams follow-up binding identity mismatch');
-            }
-            return { duplicate: true, taskId: prior.taskId };
-        }
-        this.ensureCapacity(workspaceId);
-        const file = bindingPath(this.deps.dataDir, workspaceId, name);
-        const taskId = process.metadata?.queueTaskId;
-        const value: AnswerBinding = {
-            version: 1, workspaceId, teamId: target.teamId, channelId: msg.channelId,
-            messageId: msg.messageId, rootId: msg.replyToMessageId || msg.messageId,
-            taskId: reservedTaskId ?? (typeof taskId === 'string' ? taskId : process.id),
-            processId: process.id, requestId: randomUUID(), status: 'admitting',
-            ...(admissionOnly ? { admissionOnly: true as const } : {}),
-            createdAt: new Date().toISOString(),
-        };
-        atomicWriteJsonUnique(file, value);
-        this.bindings.set(file, { file, value });
+        const queueTaskId = process.metadata?.queueTaskId;
+        const taskId = reservedTaskId ?? (typeof queueTaskId === 'string' ? queueTaskId : process.id);
+        const requestId = randomUUID();
+        const admitted = this.receipts.admit({
+            workspaceId, teamId: target.teamId, channelId: msg.channelId, messageId: msg.messageId,
+            rootId: msg.replyToMessageId || msg.messageId, taskId, processId: process.id, requestId,
+            admissionOnly, pending: false,
+        });
+        if ('duplicateOf' in admitted) return { duplicate: true, taskId: admitted.duplicateOf };
         try {
-            const result = await admit(value.requestId!);
-            if (result.taskId) this.update(file, 'admitting', { taskId: result.taskId });
-            return { duplicate: false, taskId: value.taskId };
+            const result = await admit(requestId);
+            if (result.taskId) this.receipts.setTask(admitted.file, result.taskId);
+            return { duplicate: false, taskId };
         } catch (error) {
             if (reservedTaskId && !this.deps.queue.getTask(reservedTaskId)) {
-                this.discardRejected(file, error);
+                this.discardRejected(admitted.file, error);
             } else {
                 console.error('[teams-answer-relay] Follow-up admission outcome requires reconciliation');
             }
@@ -746,15 +410,14 @@ export class TeamsAnswerRelay {
     }
 
     private pendingTopicOwner(msg: InboundTeamsMessage, selectedTaskId: string, workspaceId?: string):
-        (Pick<AnswerBinding, 'workspaceId' | 'processId' | 'taskId' | 'teamId' | 'channelId' | 'releaseState'> & { originReceipt: boolean }) | undefined {
+        (Pick<TeamsReceipt, 'workspaceId' | 'processId' | 'taskId' | 'teamId' | 'channelId' | 'releaseState'> & { originReceipt: boolean }) | undefined {
         const target = this.deps.target();
-        const bound = [...this.bindings.values()].find(({ value }) =>
-            !value.requestId && (value.taskId === selectedTaskId || value.processId === selectedTaskId)
-            && value.teamId === target.teamId && value.channelId === msg.channelId)?.value;
+        const bound = target.teamId ? this.receipts.starting(target.teamId, msg.channelId, selectedTaskId) : undefined;
         if (bound) return workspaceId && bound.workspaceId !== workspaceId ? undefined : { ...bound, originReceipt: true };
         const taskId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
-        const selected = target.teamId && msg.replyToMessageId
-            ? this.threadSelections.get(bindingName(target.teamId, msg.channelId, msg.replyToMessageId))?.value : undefined;
+        const root = this.threadOf(msg);
+        const chat = root && this.receipts.thread(root);
+        const selected = chat?.selected ? chat : undefined;
         // A foreign queued task needs an explicit owner-qualified selection.
         if (!workspaceId && selected?.processId !== toQueueProcessId(taskId)) return undefined;
         const task = queuedChatTask(this.deps.queue.getTask(taskId), workspaceId ?? selected?.workspaceId);
@@ -822,28 +485,14 @@ export class TeamsAnswerRelay {
             && validateBotControlMetadata({ ...process.metadata.botControl, externalThreadUrl: undefined }).source !== 'teams') {
             throw new Error('Teams topic has competing bot control');
         }
-        const name = bindingName(parent.teamId, msg.channelId, msg.messageId);
-        const prior = [...this.bindings.values()].find(({ value }) =>
-            value.teamId === parent.teamId && value.channelId === msg.channelId && value.messageId === msg.messageId)?.value;
-        if (prior) {
-            if (prior.workspaceId !== parent.workspaceId || prior.processId !== parent.processId || !prior.requestId) {
-                throw new Error('Teams follow-up binding identity mismatch');
-            }
-            return { duplicate: true };
-        }
-        this.ensureCapacity(parent.workspaceId);
-        const file = bindingPath(this.deps.dataDir, parent.workspaceId, name);
         const requestId = randomUUID();
         const taskId = randomUUID();
-        const value: AnswerBinding = {
-            version: 1, workspaceId: parent.workspaceId, teamId: parent.teamId,
-            channelId: parent.channelId, messageId: msg.messageId,
-            rootId: msg.replyToMessageId || msg.messageId, processId: parent.processId,
-            taskId, requestId, status: 'admitting', createdAt: new Date().toISOString(),
-            ...(admissionOnly ? { admissionOnly: true as const } : {}),
-        };
-        atomicWriteJsonUnique(file, value);
-        this.bindings.set(file, { file, value });
+        const receipt = this.receipts.admit({
+            workspaceId: parent.workspaceId, teamId: parent.teamId, channelId: parent.channelId, messageId: msg.messageId,
+            rootId: msg.replyToMessageId || msg.messageId, taskId, processId: parent.processId, requestId,
+            admissionOnly, pending: true,
+        });
+        if ('duplicateOf' in receipt) return { duplicate: true };
         try {
             if (await enqueue(parent.workspaceId, parent.processId, requestId, taskId) !== taskId) {
                 throw new Error('Queue returned a different task ID');
@@ -860,7 +509,7 @@ export class TeamsAnswerRelay {
                 return { duplicate: false };
             }
             if (!admitted) {
-                this.discardRejected(file, error);
+                this.discardRejected(receipt.file, error);
             }
             console.error('[teams-answer-relay] Pending follow-up admission requires reconciliation');
             throw error;
@@ -868,14 +517,8 @@ export class TeamsAnswerRelay {
     }
 
     async acknowledgedMessage(msg: InboundTeamsMessage): Promise<void> {
-        const target = this.deps.target();
-        const taskIds: string[] = [];
-        for (const [file, { value }] of this.bindings) {
-            if (value.messageId !== msg.messageId || value.channelId !== msg.channelId
-                || value.teamId !== target.teamId || value.status !== 'admitting') continue;
-            this.update(file, 'awaiting');
-            taskIds.push(value.taskId);
-        }
+        const message = this.message(msg);
+        const taskIds = message ? this.receipts.acknowledgeMessage(message) : [];
         for (const taskId of taskIds) await this.reconcileTask(taskId);
     }
 
@@ -887,18 +530,13 @@ export class TeamsAnswerRelay {
             if (!(error instanceof TeamsBindingReleaseError)) throw error;
             failure = error;
         }
-        for (const { value } of this.bindings.values()) await this.reconcileTask(value.taskId);
+        await this.deliverDue();
         if (failure) throw failure;
     }
 
     async reconcileReleases(): Promise<void> {
         const failures: TeamsBindingReleaseError['failures'] = [];
-        const attempted = new Set<string>();
-        for (const { value } of this.bindings.values()) {
-            if (value.releaseState !== 'releasing') continue;
-            const key = JSON.stringify([value.workspaceId, value.processId]);
-            if (attempted.has(key)) continue;
-            attempted.add(key);
+        for (const value of this.receipts.unreleased()) {
             try {
                 await this.removeBinding(value.workspaceId, value.teamId, value.channelId, value.messageId);
             } catch (error) {
@@ -910,35 +548,30 @@ export class TeamsAnswerRelay {
 
     /** Explicit owner removal; delivery compaction and selection never invoke release. */
     async removeBinding(workspaceId: string, teamId: string, channelId: string, messageId: string): Promise<void> {
-        const file = bindingPath(this.deps.dataDir, workspaceId, bindingName(teamId, channelId, messageId));
-        const entry = this.bindings.get(file);
-        if (!entry) throw new Error('Teams binding release target is unavailable');
-        const processId = entry.value.processId;
+        const file = this.receipts.fileOf(workspaceId, { teamId, channelId, id: messageId });
+        const processId = file && this.receipts.get(file)?.processId;
+        if (!processId) throw new Error('Teams binding release target is unavailable');
         await this.ownerAdmission.runExclusive(processId, async () => {
-            const binding = this.bindings.get(file)!.value;
-            if (binding.releaseState === 'released') return;
-            const rows = [...this.bindings.values()].map(row => row.value)
-                .filter(row => row.workspaceId === workspaceId && row.processId === processId);
-            if (rows.some(row => row !== binding && row.releaseState === undefined)) {
-                this.update(file, binding.status, { releaseState: 'released' });
+            const release = this.receipts.release(file);
+            if (!release || release.kind === 'done') return;
+            if (release.kind === 'shared') {
+                this.receipts.setRelease(file, 'released');
                 return;
             }
             const replace = this.deps.queue.replaceBotControl;
             if (!replace) throw new Error('Teams binding release lifecycle is unavailable');
-            const origin = rows.find(row => toQueueProcessId(row.taskId) === processId);
             await releaseBotControlledConversation(this.deps.store, {
                 getTask: id => this.deps.queue.getTask(id),
                 replaceBotControl: (id, expected, replacement) => replace.call(this.deps.queue, id, expected, replacement),
-            }, workspaceId, processId, 'teams', origin?.taskId, async () => {
-                this.update(file, binding.status, { releaseState: 'released' });
-            }, () => this.update(file, binding.status, { releaseState: 'releasing' }));
+            }, workspaceId, processId, 'teams', release.origin, async () => {
+                this.receipts.setRelease(file, 'released');
+            }, () => this.receipts.setRelease(file, 'releasing'));
         });
     }
 
     private withOwnerAdmission<T>(workspaceId: string, processId: string, operation: () => Promise<T>): Promise<T> {
         return this.ownerAdmission.runExclusive(processId, async () => {
-            if ([...this.bindings.values()].some(({ value }) => value.workspaceId === workspaceId
-                && value.processId === processId && value.releaseState === 'releasing')) {
+            if (this.receipts.releasing(workspaceId, processId)) {
                 throw new Error('Teams conversation binding release is pending');
             }
             return operation();
@@ -947,8 +580,7 @@ export class TeamsAnswerRelay {
 
     private discardRejected(file: string, admissionError: unknown): void {
         try {
-            fs.unlinkSync(file);
-            this.bindings.delete(file);
+            this.receipts.discard(file);
         } catch (rollbackError) {
             throw Object.assign(new Error('Teams admission receipt rollback failed'), {
                 errors: [admissionError, rollbackError],
@@ -963,239 +595,127 @@ export class TeamsAnswerRelay {
     }
 
     async reconcileTask(taskId: string): Promise<void> {
-        if (this.disposed || !this.deps.isEnabled() || !this.deps.target().connected) return;
-        for (const [file, { value }] of this.bindings) {
-            if (value.releaseState || value.admissionOnly || value.taskId !== taskId || !['awaiting', 'retryable'].includes(value.status)
-                || (value.nextAttemptAt && Date.parse(value.nextAttemptAt) > Date.now()) || this.active.has(file)) continue;
-            this.active.add(file);
+        await this.deliverDue(taskId);
+    }
+
+    private canDeliver(): boolean {
+        return !this.disposed && this.deps.isEnabled() && this.deps.target().connected;
+    }
+
+    private async deliverDue(taskId?: string): Promise<void> {
+        if (!this.canDeliver()) return;
+        for (const receipt of this.receipts.due(taskId)) {
+            if (this.active.has(receipt.file)) continue;
+            this.active.add(receipt.file);
             try {
-                await this.deliver(file, value);
+                await this.deliver(receipt);
             } finally {
-                this.active.delete(file);
+                this.active.delete(receipt.file);
             }
+            if (!this.canDeliver()) return;
         }
     }
 
     private async reconcileProcess(processId: string | undefined, taskId: string): Promise<void> {
-        if (!processId) {
-            await this.reconcileTask(taskId);
-            return;
-        }
-        const ids = new Set([...this.bindings.values()]
-            .filter(({ value }) => value.processId === processId)
-            .map(({ value }) => value.taskId));
-        ids.add(taskId);
+        const ids = new Set([...(processId ? this.receipts.tasksOf(processId) : []), taskId]);
         for (const id of ids) await this.reconcileTask(id);
     }
 
-    private hasThreadSwitched(binding: AnswerBinding): boolean {
-        const root = [...this.bindings.values()].find(({ value }) =>
-            value.messageId === value.rootId && value.teamId === binding.teamId && value.channelId === binding.channelId
-            && value.messageId === binding.rootId)?.value;
-        const selected = this.threadSelections.get(bindingName(binding.teamId, binding.channelId, binding.rootId))?.value;
-        const activeProcessId = selected ? selected.processId
-            : root && root.selectedProcessId !== undefined ? root.selectedProcessId : root?.processId;
-        return !!(root || selected)
-            && ((selected?.workspaceId ?? root?.selectedWorkspaceId ?? root?.workspaceId) !== binding.workspaceId
-                || (activeProcessId !== undefined && activeProcessId !== binding.processId));
+    /** Names the repo and chat an answer came from. */
+    private async sourceLabel(receipt: TeamsReceipt, process: AIProcess | undefined): Promise<string> {
+        const workspace = (await this.deps.store.getWorkspaces()).find(w => w.id === receipt.workspaceId);
+        const chat = process?.title ?? process?.customTitle ?? createHash('sha256').update(receipt.processId).digest('hex').slice(0, 8);
+        return `Repo ${workspace?.name ?? 'unavailable'} · Chat ${chat}`.slice(0, 140);
     }
 
-    private async sourceLabel(binding: AnswerBinding, process: AIProcess | undefined): Promise<string> {
-        const saved = binding.sourceContext ?? binding.answerContext;
-        if (saved) return saved;
-        const workspace = (await this.deps.store.getWorkspaces()).find(w => w.id === binding.workspaceId);
-        return `Repo ${workspace?.name ?? 'unavailable'} · Chat ${process?.title ?? process?.customTitle ?? createHash('sha256').update(binding.processId).digest('hex').slice(0, 8)}`.slice(0, 140);
-    }
-
-    private async deliver(file: string, binding: AnswerBinding): Promise<void> {
-        if (this.bindings.get(file)?.value.releaseState) return;
-        const candidate = this.deps.queue.getTask(binding.taskId);
-        const task = binding.requestId
-            ? (candidate?.payload?.relayRequestId === binding.requestId ? candidate
-                : this.deps.queue.getAll?.().find(queued => queued.payload?.relayRequestId === binding.requestId
-                    && queued.repoId === binding.workspaceId && queued.processId === binding.processId))
-            : candidate;
-        if (binding.requestId && task
-            && (task.repoId !== binding.workspaceId || task.processId !== binding.processId)) return;
-        if (binding.requestId && task?.payload?.relayRequestId === binding.requestId
-            && isTerminalStatus(task.status) && !binding.terminalStatus) {
-            this.update(file, binding.status, {
-                taskId: task.id, terminalStatus: task.status,
-            });
-            binding = this.bindings.get(file)!.value;
+    private async deliver(receipt: TeamsReceipt): Promise<void> {
+        const { file, workspaceId, processId, requestId } = receipt;
+        const candidate = this.deps.queue.getTask(receipt.taskId);
+        const task = !requestId || candidate?.payload?.relayRequestId === requestId ? candidate
+            : this.deps.queue.getAll?.().find(queued => queued.payload?.relayRequestId === requestId
+                && queued.repoId === workspaceId && queued.processId === processId);
+        if (task && (task.repoId !== workspaceId
+            || (requestId ? task.processId !== processId : task.processId && task.processId !== processId))) return;
+        if (requestId && task && !receipt.terminalStatus) {
+            this.receipts.taskEnded({ id: task.id, workspaceId, processId, requestId, status: task.status });
         }
-        const process = await this.deps.store.getProcess(binding.processId, binding.workspaceId);
-        if (process && (process.id !== binding.processId || process.metadata?.workspaceId !== binding.workspaceId)) return;
-        if (!binding.requestId && (
-            (task && (task.repoId !== binding.workspaceId || (task.processId && task.processId !== binding.processId)))
-            || (process && process.metadata?.queueTaskId !== binding.taskId)
-            || (!task && !process && !binding.terminalStatus)
-            || !isTerminalStatus(task?.status ?? binding.terminalStatus ?? process?.status)
-            || (task?.status === 'completed' && !process)
-        )) return;
-        if (binding.requestId && !process) return;
+        const process = await this.deps.store.getProcess(processId, workspaceId);
+        if (process && (process.id !== processId || process.metadata?.workspaceId !== workspaceId
+            || (!requestId && process.metadata?.queueTaskId !== receipt.taskId))) return;
         const turns = process?.conversationTurns ?? [];
-        const userIndex = binding.requestId
-            ? findRequestTurn(turns, binding.requestId)
-            : turns[0]?.role === 'user' ? 0 : -1;
-        if (userIndex < 0 && !['cancelled', 'failed'].includes(task?.status ?? binding.terminalStatus ?? '')) return;
+        const userIndex = requestId ? findRequestTurn(turns, requestId) : turns[0]?.role === 'user' ? 0 : -1;
         const { answer, closed } = findRequestAnswer(turns, userIndex);
-        const persistedTerminal = binding.requestId && !closed
-            && (process?.status === 'failed' || process?.status === 'cancelled')
-            ? process.status : undefined;
-        if (binding.requestId && !binding.terminalStatus && !persistedTerminal
-            && !(answer && process?.status === 'completed')) return;
-        const failureText = findRequestFailureText(turns, userIndex,
-            process?.status === 'failed' ? process.error : undefined);
-        let text: string;
-        if (!binding.requestId && (task?.status ?? binding.terminalStatus ?? process?.status) === 'cancelled') {
-            text = RELAY_ANSWER_TEXT.cancelled;
-        } else if (!binding.requestId && (task?.status ?? binding.terminalStatus ?? process?.status) === 'failed') {
-            text = failureText;
-        } else if (binding.requestId && (binding.terminalStatus ?? persistedTerminal) === 'cancelled') {
-            text = RELAY_ANSWER_TEXT.cancelled;
-        } else if (binding.requestId && (binding.terminalStatus ?? persistedTerminal) === 'failed') {
-            text = failureText;
-        } else if (answer && typeof answer.content === 'string') {
-            text = answer.content.trim() ? answer.content : RELAY_ANSWER_TEXT.empty;
-        } else if (binding.requestId && userIndex < 0) {
-            return;
-        } else if ((task?.status ?? process?.status) === 'cancelled' && (!binding.requestId || process?.status === 'cancelled')) {
-            text = RELAY_ANSWER_TEXT.cancelled;
-        } else if ((task?.status ?? process?.status) === 'failed' && (!binding.requestId || process?.status === 'failed')) {
-            text = failureText;
-        } else {
-            return;
+        const outcome = teamsRequestOutcome({
+            followUp: !!requestId,
+            taskStatus: task?.status,
+            receiptStatus: this.receipts.get(file)?.terminalStatus,
+            chatStatus: process?.status,
+            turnFound: userIndex >= 0,
+            answered: typeof answer?.content === 'string',
+            closed,
+        });
+        if (outcome === 'wait') return;
+        const text = outcome === 'cancelled' ? RELAY_ANSWER_TEXT.cancelled
+            : outcome === 'failed' ? findRequestFailureText(turns, userIndex, process?.status === 'failed' ? process.error : undefined)
+                : answer?.content.trim() ? answer.content : RELAY_ANSWER_TEXT.empty;
+        try {
+            await this.sendAnswer(receipt, process, text);
+        } finally {
+            this.receipts.endAnswer(file);
         }
-        const switched = this.hasThreadSwitched(binding);
-        const label = answerLabel(binding);
-        const plainParts = !binding.answerHash && !switched
-            ? formatTeamsAnswerChunks(text, label) : undefined;
-        const needsContext = switched || !!binding.answerContext || !!binding.sourceContext
-            || (plainParts !== undefined && plainParts.length > 1);
-        let sourceContext = needsContext ? await this.sourceLabel(binding, process) : undefined;
-        const legacyContinuation = !!(binding.answerHash && (binding.nextPart ?? 0) > 0
-            && !binding.sourceContext && !binding.answerContext);
-        const context = binding.answerContext ?? (switched && !legacyContinuation ? sourceContext : undefined);
-        let notice = legacyContinuation && switched && !binding.continuationNoticeSent && sourceContext
-            ? `<p><strong>Request ${label} · Continuation</strong></p><p>${escapeTeamsHtml(sourceContext)}</p>`
-            : undefined;
-        const parts = plainParts && !sourceContext ? plainParts : formatTeamsAnswerChunks(
-            text, label, context, !binding.answerHash || binding.sourceContext ? sourceContext : undefined,
-        );
-        if (binding.answerHash && !binding.attribution && (binding.nextPart ?? 0) > 0) {
-            const savedParts = formatTeamsAnswerChunks(
-                text, label, context, binding.sourceContext ? sourceContext : undefined, 'legacy',
-            );
-            // Equal part counts alone do not prove that a confirmed boundary is unchanged.
-            if (savedParts.length !== parts.length || savedParts.some((part, index) => part !== parts[index])) {
-                this.update(file, 'ambiguous');
-                console.error('[teams-answer-relay] Saved chunk boundaries changed; manual reconciliation required');
+    }
+
+    private async sendAnswer(receipt: TeamsReceipt, process: AIProcess | undefined, text: string): Promise<void> {
+        const { file } = receipt;
+        const reachable = () => {
+            const target = this.deps.target();
+            return this.canDeliver() && target.teamId === receipt.teamId && target.channelId === receipt.channelId;
+        };
+        const next = async (ask: (source?: string) => TeamsAnswerStep): Promise<TeamsAnswerStep> => {
+            if (!reachable()) return { kind: 'done' };
+            const step = ask();
+            if (step.kind !== 'source') return step;
+            const source = await this.sourceLabel(receipt, process);
+            return reachable() ? ask(source) : { kind: 'done' };
+        };
+        let step = await next(source => this.receipts.startAnswer(file, text, source));
+        while (step.kind === 'send') {
+            if (!reachable()) {
+                this.receipts.setStatus(file, 'awaiting');
                 return;
             }
-        }
-        const answerHash = createHash('sha256').update(text).digest('hex');
-        if (binding.answerHash && (binding.answerHash !== answerHash
-            || ((binding.nextPart ?? 0) > 0 && binding.partCount !== parts.length))) {
-            this.update(file, 'ambiguous');
-            console.error('[teams-answer-relay] Saved answer changed during delivery');
-            return;
-        }
-        if (!binding.answerHash || (binding.nextPart ?? 0) === 0
-            && (binding.partCount !== parts.length || binding.answerContext !== context)) {
-            this.update(file, 'awaiting', {
-                answerHash, attribution: 'compact', partCount: parts.length, nextPart: 0,
-                ...(sourceContext ? { sourceContext } : {}),
-                ...(context ? { answerContext: context.slice(0, 140) } : {}),
-            });
-        } else if (!binding.attribution || (binding.sourceContext && context && binding.answerContext !== context)) {
-            this.update(file, 'awaiting', {
-                attribution: 'compact',
-                ...(binding.sourceContext && context ? { answerContext: context } : {}),
-            });
-        }
-        const startPart = binding.nextPart ?? 0;
-        let resumePart = startPart;
-        let noticeSent = !!binding.continuationNoticeSent;
-        let sendingParts = parts;
-        for (let index = notice ? -1 : startPart; index < parts.length; index = index < 0 ? resumePart : index + 1) {
-            const target = this.deps.target();
-            if (!target.connected || target.teamId !== binding.teamId || target.channelId !== binding.channelId
-                || !this.deps.isEnabled() || this.disposed || this.bindings.get(file)?.value.releaseState) return;
-            if (index > 0 && !sourceContext && !noticeSent && this.hasThreadSwitched(binding)) {
-                sourceContext = await this.sourceLabel(binding, process);
-                notice = `<p><strong>Request ${label} · Continuation</strong></p><p>${escapeTeamsHtml(sourceContext)}</p>`;
-                resumePart = index;
-                index = -1;
-            }
-            if (index >= 0 && !context && sourceContext && (!binding.answerHash || !!binding.sourceContext)
-                && sendingParts === parts && this.hasThreadSwitched(binding)) {
-                sendingParts = formatTeamsAnswerChunks(text, label, sourceContext, sourceContext);
-                if (sendingParts.length !== parts.length) {
-                    this.update(file, 'ambiguous');
-                    console.error('[teams-answer-relay] Saved answer changed during delivery');
-                    return;
-                }
-                this.update(file, 'awaiting', { answerContext: sourceContext });
-            }
-            this.update(file, 'sending');
-            let sendStarted = false;
             try {
-                const beforeSend = this.deps.target();
-                if (this.disposed || !this.deps.isEnabled() || this.bindings.get(file)?.value.releaseState || !beforeSend.connected
-                    || beforeSend.teamId !== binding.teamId || beforeSend.channelId !== binding.channelId) {
-                    this.update(file, 'awaiting');
-                    return;
-                }
-                sendStarted = true;
-                const acceptedId = await this.deps.send(index < 0 ? notice! : sendingParts[index], binding.rootId);
-                if (!/^[A-Za-z0-9:_@.-]{1,256}$/.test(acceptedId)) {
-                    this.update(file, 'ambiguous');
+                if (!this.receipts.partSent(file, await this.deps.send(step.text, receipt.rootId))) {
                     console.error('[teams-answer-relay] Send confirmation missing; manual reconciliation required');
                     return;
                 }
-                this.update(file, index === parts.length - 1 ? 'delivered' : 'awaiting',
-                    index < 0 ? { continuationNoticeSent: true, acceptedMessageId: acceptedId }
-                        : { nextPart: index + 1, acceptedMessageId: acceptedId });
-                if (index < 0) noticeSent = true;
-                if (index === parts.length - 1) this.compact();
             } catch (error) {
-                if (!sendStarted) {
-                    this.update(file, 'awaiting');
-                    console.error('[teams-answer-relay] Send was not started');
-                } else if (error instanceof TeamsMessageNotSentError
-                    || (error instanceof TeamsOperationError && error.outcome !== 'unknown')) {
-                    const retryCount = (this.bindings.get(file)?.value.retryCount ?? 0) + 1;
-                    if (retryCount >= 5) {
-                        this.update(file, 'failed', { retryCount });
-                        console.error('[teams-answer-relay] Definite send rejection exceeded retry budget');
-                    } else {
-                        const retryAfterMs = error instanceof TeamsOperationError && Number.isFinite(error.retryAfterMs)
-                            ? Math.max(0, Math.min(2_147_483_647, error.retryAfterMs!)) : 0;
-                        this.update(file, 'retryable', {
-                            retryCount,
-                            nextAttemptAt: new Date(Date.now() + Math.max(retryAfterMs,
-                                Math.min(60_000, 1_000 * 2 ** (retryCount - 1)))).toISOString(),
-                        });
-                        this.scheduleRetry();
-                    }
-                } else {
-                    this.update(file, 'ambiguous');
-                    console.error('[teams-answer-relay] Send outcome ambiguous; manual reconciliation required');
-                }
+                this.sendFailed(file, error);
                 return;
             }
+            step = await next(source => this.receipts.nextPart(file, source));
+        }
+        if (step.kind === 'stopped') console.error(`[teams-answer-relay] ${step.text}`);
+    }
+
+    private sendFailed(file: string, error: unknown): void {
+        const refused = error instanceof TeamsMessageNotSentError
+            || (error instanceof TeamsOperationError && error.outcome !== 'unknown');
+        if (!refused) {
+            this.receipts.setStatus(file, 'ambiguous');
+            console.error('[teams-answer-relay] Send outcome ambiguous; manual reconciliation required');
+        } else if (this.receipts.partRefused(file, error instanceof TeamsOperationError ? error.retryAfterMs : undefined)) {
+            this.scheduleRetry();
+        } else {
+            console.error('[teams-answer-relay] Definite send rejection exceeded retry budget');
         }
     }
 
     private scheduleRetry(): void {
         if (this.retryTimer) clearTimeout(this.retryTimer);
         if (this.disposed || !this.deps.isEnabled()) return;
-        const next = [...this.bindings.values()]
-            .filter(entry => entry.value.status === 'retryable' && entry.value.nextAttemptAt)
-            .map(entry => Date.parse(entry.value.nextAttemptAt!))
-            .reduce((min, time) => Math.min(min, time), Infinity);
-        if (!Number.isFinite(next)) return;
+        const next = this.receipts.nextRetry();
+        if (next === undefined) return;
         this.retryTimer = setTimeout(() => {
             this.retryTimer = undefined;
             void this.reconcile().catch(() => console.error('[teams-answer-relay] Retry reconciliation failed'));
@@ -1203,51 +723,8 @@ export class TeamsAnswerRelay {
         this.retryTimer.unref();
     }
 
-    private update(file: string, status: BindingStatus, patch: Partial<AnswerBinding> = {}): void {
-        const entry = this.bindings.get(file);
-        if (!entry) throw new Error('Teams answer binding missing');
-        const value = { ...entry.value, status, ...patch };
-        atomicWriteJsonUnique(file, value);
-        this.bindings.set(file, { file, value });
-    }
-
-    private ensureCapacity(workspaceId: string): void {
-        if ([...this.bindings.values()].filter(({ value }) =>
-            value.workspaceId === workspaceId && !value.releaseState && value.status !== 'delivered').length >= 5_000) {
-            throw new Error('Teams answer relay capacity reached');
-        }
-    }
-
-    private compact(): void {
-        const retentionCutoff = Date.now() - 30 * 24 * 60 * 60 * 1_000;
-        const delivered = [...this.bindings.values()]
-            .filter(({ value }) => value.status === 'delivered')
-            .sort((a, b) => Date.parse(b.value.createdAt) - Date.parse(a.value.createdAt));
-        const liveOwners = new Set([...this.bindings.values()]
-            .filter(({ value }) => !value.releaseState && (!value.requestId || value.messageId === value.rootId))
-            .map(({ value }) => JSON.stringify([value.workspaceId, value.processId])));
-        const counts = new Map<string, number>();
-        for (const { file, value } of delivered) {
-            const count = (counts.get(value.workspaceId) ?? 0) + 1;
-            counts.set(value.workspaceId, count);
-            if (value.releaseState || !value.requestId || value.messageId === value.rootId
-                || !liveOwners.has(JSON.stringify([value.workspaceId, value.processId]))
-                || (Date.parse(value.createdAt) >= retentionCutoff && count <= 2_000)) continue;
-            try {
-                fs.unlinkSync(file);
-                this.bindings.delete(file);
-            } catch {
-                console.error('[teams-answer-relay] Failed to compact delivered receipt');
-            }
-        }
-    }
-
     /** Posts relayed ask_user questions as replies in the thread of the request that started the turn. */
     questionTransport(): QuestionTransport {
-        const find = (request: { processId: string; requestId: string }) => [...this.bindings.values()]
-            .map(({ value }) => value)
-            .find(value => value.releaseState === undefined && !value.admissionOnly && value.processId === request.processId
-                && (value.requestId ? value.requestId === request.requestId : value.taskId === request.requestId));
         return {
             platform: 'teams',
             locate: request => {
@@ -1257,14 +734,14 @@ export class TeamsAnswerRelay {
                         && teamsQuestionChatKey(target.teamId, target.channelId) === request.origin.chatKey
                         ? { chatKey: request.origin.chatKey, threadId: request.origin.threadId } : undefined;
                 }
-                const binding = find(request);
+                const binding = this.receipts.asking(request.processId, request.requestId);
                 return binding
                     ? { chatKey: teamsQuestionChatKey(binding.teamId, binding.channelId), threadId: binding.rootId }
                     : undefined;
             },
             post: async (target, layout, request) => {
                 const current = this.deps.target();
-                const binding = find(request);
+                const binding = this.receipts.asking(request.processId, request.requestId);
                 if ((!request.origin && (!binding || binding.rootId !== target.threadId
                     || teamsQuestionChatKey(binding.teamId, binding.channelId) !== target.chatKey))
                     || this.disposed || !this.deps.isEnabled() || !current.connected || !current.teamId || !current.channelId

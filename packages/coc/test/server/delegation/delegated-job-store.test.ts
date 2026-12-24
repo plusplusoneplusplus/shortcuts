@@ -2,12 +2,13 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_RESULT_SUMMARY } from '@plusplusoneplusplus/coc-native';
 import {
-    DELEGATED_JOBS_COLLECTION, MAX_RESULT_SUMMARY, DelegatedJobStore,
+    DELEGATED_JOBS_COLLECTION, DelegatedJobStore,
     type DelegatedJobRegistration, type DelegatedJobResult,
 } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { createDelegatedJobsDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
 import { createDocumentsDomain } from '../../../src/server/storage/snapshot/documents-domain';
 import type { StorageSnapshotContext } from '../../../src/server/storage/snapshot/types';

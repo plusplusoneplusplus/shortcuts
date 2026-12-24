@@ -10,27 +10,28 @@
  */
 import type { SettingsNavGroup } from '../features/repo-settings/SettingsShell';
 import type { SettingsSection } from '../types/dashboard';
+import { tr } from '../../i18n';
 
 export const REPO_GROUP_SETTINGS_NAV: SettingsNavGroup[] = [
     {
         id: 'group',
-        label: 'Project',
+        label: tr('repos.project'),
         items: [
             {
                 id: 'members',
-                label: 'Member repos',
-                title: 'Member repos',
-                description: 'Descriptions tell the model what each repo is for. Read-only repos stay searchable and previewable, but provider tools cannot modify them. Codex cannot run projects with read-only members.',
+                label: tr('repos.memberRepos'),
+                title: tr('repos.memberRepos'),
+                description: tr('repos.descriptionsTellTheModelWhatEach'),
             },
         ],
     },
     {
         id: 'agent',
-        label: 'Agent',
+        label: tr('repos.agent'),
         items: [
-            { id: 'mcp',       label: 'MCP Servers',  title: 'MCP Servers',  description: 'Enable or disable Model Context Protocol servers for this project' },
-            { id: 'skills',    label: 'Agent Skills', title: 'Agent Skills', description: 'Skills available to chats in this project' },
-            { id: 'llm-tools', label: 'LLM Tools',    title: 'LLM Tools',    description: 'Toggle individual tools available to the agent' },
+            { id: 'mcp',       label: tr('repos.mcpServers'),  title: tr('repos.mcpServers'),  description: tr('repos.enableOrDisableModelContextProtocol') },
+            { id: 'skills',    label: tr('repos.agentSkills'), title: tr('repos.agentSkills'), description: tr('repos.skillsAvailableToChatsInThis') },
+            { id: 'llm-tools', label: tr('repos.llmTools'),    title: tr('repos.llmTools'),    description: tr('repos.toggleIndividualToolsAvailableToThe') },
         ],
     },
 ];

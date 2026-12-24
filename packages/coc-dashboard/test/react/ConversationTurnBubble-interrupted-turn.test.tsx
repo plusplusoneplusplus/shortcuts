@@ -6,7 +6,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: true }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: true }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -154,22 +154,6 @@ describe('ConversationTurnBubble — interrupted assistant turns', () => {
         const restart = getByTestId('interrupted-turn-restart');
         expect(getByTestId('interrupted-turn-banner').contains(restart)).toBe(true);
         expect(restart.querySelector('[data-testid="restart-action"]')).toBeTruthy();
-    });
-
-    it('aligns the continue and restart controls in one action row', () => {
-        const { getByTestId } = render(
-            <ConversationTurnBubble
-                turn={makeTurn()}
-                onContinueInterrupted={vi.fn()}
-                interruptedAction={<button data-testid="restart-action">Restart</button>}
-            />,
-        );
-
-        const actions = getByTestId('interrupted-turn-actions');
-        expect(actions.classList.contains('flex')).toBe(true);
-        expect(actions.classList.contains('items-center')).toBe(true);
-        expect(actions.contains(getByTestId('interrupted-turn-continue-btn'))).toBe(true);
-        expect(actions.contains(getByTestId('interrupted-turn-restart'))).toBe(true);
     });
 
     it('keeps already emitted tool-call history visible with the interrupted turn', () => {

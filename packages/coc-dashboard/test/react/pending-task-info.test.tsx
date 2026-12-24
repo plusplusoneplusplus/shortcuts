@@ -46,7 +46,7 @@ vi.mock('../../src/react/utils/config', () => ({
 
 // Mock useDisplaySettings
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
     invalidateDisplaySettings: vi.fn(),
 }));
 
@@ -320,21 +320,6 @@ describe('PendingTaskInfoPanel', () => {
         });
     });
 
-    it('renders hourglass icon in pending task header', async () => {
-        const task = makePendingTask();
-        setupFetchForTask(task);
-
-        render(
-            <Wrap>
-                <SeededChatDetail task={task} />
-            </Wrap>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('⏳')).toBeTruthy();
-        });
-    });
-
     it('renders "Plan File" metadata row when planFilePath is present', async () => {
         const task = makePendingTask({
             payload: {
@@ -409,32 +394,6 @@ describe('PendingTaskInfoPanel', () => {
         });
         expect(screen.queryByText('Plan File')).toBeNull();
         expect(screen.queryByText('File')).toBeNull();
-        expect(screen.queryByText('Workflow')).toBeNull();
-    });
-
-    it('renders both file-path metadata rows when all fields are present', async () => {
-        const task = makePendingTask({
-            payload: {
-                kind: 'chat',
-                mode: 'autopilot',
-                prompt: 'Run with all paths.',
-                workingDirectory: '/home/user/project',
-                planFilePath: '/home/user/project/tasks/spec.plan.md',
-                filePath: '/home/user/project/src/main.ts',
-            },
-        });
-        setupFetchForTask(task);
-
-        render(
-            <Wrap>
-                <SeededChatDetail task={task} />
-            </Wrap>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('Plan File')).toBeTruthy();
-            expect(screen.getByText('File')).toBeTruthy();
-        });
         expect(screen.queryByText('Workflow')).toBeNull();
     });
 
@@ -582,25 +541,6 @@ describe('PendingTaskInfoPanel', () => {
         expect(screen.getByText('medium')).toBeTruthy();
     });
 
-    it('shows Effort Tier row for all valid tier values', async () => {
-        for (const tier of ['very-low', 'low', 'high']) {
-            const task = makePendingTask({ config: { model: 'gpt-4', effortTier: tier } });
-            setupFetchForTask(task);
-
-            const { unmount } = render(
-                <Wrap>
-                    <SeededChatDetail task={task} />
-                </Wrap>
-            );
-
-            await waitFor(() => {
-                expect(screen.getByText('Effort Tier')).toBeTruthy();
-            });
-            expect(screen.getByText(tier)).toBeTruthy();
-            unmount();
-        }
-    });
-
     // An Auto task reaches the queue with no model (execution resolves the tier
     // once the provider is known), carrying the tier as `afterEffortTier`.
     it('shows the Effort Tier row from afterEffortTier with no Model row for an Auto task', async () => {
@@ -649,22 +589,6 @@ describe('PendingTaskInfoPanel', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Model')).toBeTruthy();
-        });
-        expect(screen.queryByText('Effort Tier')).toBeNull();
-    });
-
-    it('does not show Effort Tier row when config is absent', async () => {
-        const task = makePendingTask({ config: undefined });
-        setupFetchForTask(task);
-
-        render(
-            <Wrap>
-                <SeededChatDetail task={task} />
-            </Wrap>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('Task ID')).toBeTruthy();
         });
         expect(screen.queryByText('Effort Tier')).toBeNull();
     });

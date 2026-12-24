@@ -1,6 +1,6 @@
 /** Shared utilities for pull request list and detail views. */
 
-import { AttentionGroup } from './pr-attention-groups';
+import { locale, tr } from '../../../i18n';
 
 export type PrStatus = 'open' | 'closed' | 'merged' | 'draft';
 
@@ -147,24 +147,14 @@ export interface StatusBadge {
     className: string;
 }
 
-export interface GroupBadgeStyle {
-    label: string;
-    color: string;
-    emoji: string;
-}
-
 export function prStatusBadge(status: PrStatus | string): StatusBadge {
     switch (status) {
-        case 'open':   return { emoji: '🟢', label: 'Open',   className: 'bg-green-100 text-green-800' };
-        case 'draft':  return { emoji: '🟡', label: 'Draft',  className: 'bg-yellow-100 text-yellow-800' };
-        case 'merged': return { emoji: '🟣', label: 'Merged', className: 'bg-purple-100 text-purple-800' };
-        case 'closed': return { emoji: '🔴', label: 'Closed', className: 'bg-red-100 text-red-800' };
+        case 'open':   return { emoji: '🟢', label: tr('common.open'),   className: 'bg-green-100 text-green-800' };
+        case 'draft':  return { emoji: '🟡', label: tr('pullRequests.draft'),  className: 'bg-yellow-100 text-yellow-800' };
+        case 'merged': return { emoji: '🟣', label: tr('pullRequests.merged'), className: 'bg-purple-100 text-purple-800' };
+        case 'closed': return { emoji: '🔴', label: tr('pullRequests.closed'), className: 'bg-red-100 text-red-800' };
         default:       return { emoji: '⚪', label: String(status), className: 'bg-gray-100 text-gray-800' };
     }
-}
-
-export function prStatusColor(status: PrStatus | string): string {
-    return prStatusBadge(status).className;
 }
 
 export function autoMergeBadge(autoMerge?: PullRequestAutoMerge): StatusBadge | null {
@@ -174,25 +164,25 @@ export function autoMergeBadge(autoMerge?: PullRequestAutoMerge): StatusBadge | 
         case 'blocked':
             return {
                 emoji: '🚫',
-                label: 'Auto-merge blocked',
+                label: tr('pullRequests.autoMergeBlocked'),
                 className: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',
             };
         case 'queued':
             return {
                 emoji: '⏳',
-                label: 'Auto-merge queued',
+                label: tr('pullRequests.autoMergeQueued'),
                 className: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200',
             };
         case 'armed':
             return {
                 emoji: '🔄',
-                label: 'Auto-merge armed',
+                label: tr('pullRequests.autoMergeArmed'),
                 className: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200',
             };
         default:
             return {
                 emoji: '✅',
-                label: 'Auto-merge enabled',
+                label: tr('pullRequests.autoMergeEnabled'),
                 className: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200',
             };
     }
@@ -213,7 +203,7 @@ export function isBlockedReviewerVote(vote?: string | null): boolean {
 }
 
 export function reviewerDisplayName(reviewer: Reviewer): string {
-    return reviewer.identity.displayName?.trim() || reviewer.identity.email?.trim() || 'Unknown';
+    return reviewer.identity.displayName?.trim() || reviewer.identity.email?.trim() || tr('common.unknown');
 }
 
 export function summarizeReviewerApprovals(reviewers: readonly Reviewer[]): ReviewerApprovalSummary {
@@ -247,26 +237,13 @@ export function hasUnresolvedReviewerApproval(reviewers: readonly Reviewer[]): b
     return summary.total > 0 && (summary.waitingCount > 0 || summary.blockedCount > 0);
 }
 
-export function getGroupBadgeStyle(group: AttentionGroup): GroupBadgeStyle {
-    switch (group) {
-        case AttentionGroup.RerunNeeded:
-            return { label: 'Rerun needed', color: 'bg-orange-100 text-orange-800', emoji: '🔁' };
-        case AttentionGroup.ManualUpdateNeeded:
-            return { label: 'Update needed', color: 'bg-yellow-100 text-yellow-800', emoji: '✏️' };
-        case AttentionGroup.ReviewerNudge:
-            return { label: 'Nudge reviewer', color: 'bg-blue-100 text-blue-800', emoji: '💬' };
-        case AttentionGroup.MergeValidation:
-            return { label: 'Validate merge', color: 'bg-purple-100 text-purple-800', emoji: '✅' };
-    }
-}
-
 export function reviewVoteIcon(vote?: string | null): { icon: string; label: string } {
     switch (vote) {
-        case 'approved': return { icon: '✅', label: 'Approved' };
-        case 'approvedWithSuggestions': return { icon: '✅', label: 'Approved with suggestions' };
-        case 'waitingForAuthor': return { icon: '⏳', label: 'Waiting for author' };
-        case 'rejected': return { icon: '❌', label: 'Rejected' };
-        default: return { icon: '⬜', label: 'No vote' };
+        case 'approved': return { icon: '✅', label: tr('pullRequests.approved') };
+        case 'approvedWithSuggestions': return { icon: '✅', label: tr('pullRequests.approvedWithSuggestions') };
+        case 'waitingForAuthor': return { icon: '⏳', label: tr('pullRequests.waitingForAuthor') };
+        case 'rejected': return { icon: '❌', label: tr('pullRequests.rejected') };
+        default: return { icon: '⬜', label: tr('pullRequests.noVote') };
     }
 }
 
@@ -275,7 +252,7 @@ export function formatTimestamp(iso: string | null | undefined): string {
     if (!iso) return '';
     const d = new Date(iso);
     if (isNaN(d.getTime())) return '';
-    return d.toLocaleString(undefined, {
+    return d.toLocaleString(locale, {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

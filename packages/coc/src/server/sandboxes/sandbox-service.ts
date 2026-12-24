@@ -1,4 +1,3 @@
-import { parseAutoCompactSettings } from '../processes/auto-compact';
 /**
  * Repo sandbox host: CoC's layer over `SandboxManager` (`sandbox-manager.ts`,
  * its decisions in coc-native), which makes the worktree sets from repo URLs and owns the
@@ -17,39 +16,46 @@ import { parseAutoCompactSettings } from '../processes/auto-compact';
  * This server's own projects use the same sandboxes (`create(..., { local: true })`,
  * see `remote-project-chats.ts`). Those are marked `local` and work, and are swept,
  * even when hosting for other servers (`sandboxes.hostEnabled`) is off.
+ *
+ * The rules are coc-native's (`rust/core/src/sandboxes/{hosting,chats,worktrees}.rs`):
+ * whether a sandbox's work is done, what closing it would cut short, who holds
+ * the slots, its chats' rows and what its pull requests did since. This file
+ * keeps the stores, the chat queue and the order of the steps around them.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { sandboxClonePath, sandboxParseRepoUrl, sandboxRepoKeyOf, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { computeReplyPreview, NativeCallError, runSandboxOp, runSandboxOpSync, saveSandboxProjectExtensions, SANDBOX_CLOSED_MESSAGE, type NativeHost } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
-    SandboxManager,
     type GitCredentialSource,
     type MachineLoad,
     type SandboxActivity,
     type SandboxCopySource,
+    type SandboxEngine,
     type SandboxGitRunner,
     type SandboxSetupRunner,
 } from './sandbox-manager';
 import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import { readUsageLimitRetryState, usageLimitWaitAt, isPullRequestSettled, SANDBOX_CLOSED_MESSAGE, readPendingRestartResume } from '@plusplusoneplusplus/coc-native';
-import { DocumentCollection } from '../storage/document-collection';
+import { parseAutoCompactSettings } from '../processes/auto-compact';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
-import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
+import { environmentRepoKey, type EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';
 import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
+import type { FrontThreadStarts } from './front-thread-starts';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
-import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
-import { saveSandboxProjectExtensions } from '../workspaces/project-extensions';
+import { openSandboxManager, type SandboxChecks } from './native-sandbox-manager';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
+import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
+import { createSingleFlightScan, hasSandboxFolder, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
 
 export { SandboxError } from './sandbox-manager';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './sandbox-manager';
@@ -57,6 +63,11 @@ export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './
 export interface SandboxServiceOptions {
     dataDir: string;
     store: ProcessStore;
+    /**
+     * Called after every sandbox record save (status, pull requests, removal):
+     * the server that a sandbox is hosted for is told through it.
+     */
+    onRecordSaved?: (record: SandboxInfo) => void;
     /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
     cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
@@ -79,6 +90,12 @@ export interface SandboxServiceOptions {
     machine?: () => MachineLoad;
     /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
     freeBytes?: (dir: string) => Promise<number | undefined>;
+    diskWarningsEnabled?: () => boolean;
+    diskWarningMinFreeBytes?: () => number;
+    diskWarningMaxSandboxBytes?: () => number;
+    hostName?: () => string;
+    /** Days without use after which a sandbox is closed (`sandboxes.idleDays`; 0 = never), for coc-server's checks. */
+    idleDays?: () => number;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     /** Runs before the location is used; a throw says why no sandbox can be made there now. */
@@ -103,8 +120,10 @@ export interface SandboxServiceOptions {
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     /** Title and description for a new PR (default: AI from the branch, see `sandbox-pr-text.ts`). */
     writePrText?: (repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => Promise<SandboxPrText>;
-    /** Queue a sandbox thread's first chat in its ready sandbox; resolves to the process id. Absent: create refuses `firstChat`. */
+    /** Queue a sandbox thread's first chat in its ready sandbox, once however often it is called; resolves to the process id. Absent: create refuses `firstChat`. */
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
+    /** Set when coc-server queues the stored first chats; `startChat` is then not called. */
+    starts?: Pick<FrontThreadStarts, 'firstChat'>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     /** Whether a pull request from `branch` of the repo at `url` was merged (the sandbox's auto-close waits for work on other branches until it is). */
@@ -115,6 +134,8 @@ export interface SandboxServiceOptions {
      * the chat means to come back to its folder.
      */
     hasScheduledWork?: (processIds: string[]) => boolean | Promise<boolean>;
+    /** Whether the sandbox has an open terminal session. */
+    hasOpenTerminal?: (workspaceId: string) => boolean | Promise<boolean>;
     now?: () => string;
     /** Shuts down and deletes the iOS simulators a closed sandbox's thread made (default: `cleanupSandboxSimulators`, macOS only; tests replace it). */
     cleanupSimulators?: (sandboxId: string) => Promise<unknown>;
@@ -141,26 +162,18 @@ const ARTIFACT_LIST_REUSE_MS = 2_000;
 const STOP_CHATS_POLLS = 50;
 const STOP_CHATS_POLL_MS = 200;
 
-/**
- * How long a sandbox with no PR may sit with no chat activity before it is
- * closed to free its slot. Long enough that a chat between turns (or one the
- * user is about to answer) keeps its folder; the branch keeps the work either way.
- */
-export const IDLE_RELEASE_MS = 30 * 60 * 1000;
-
 export const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
-
-/** Repo name for a close-check row; a worktree other than the main checkout adds its branch (or folder). */
-function worktreeLabel(repo: SandboxRepo, extra?: string): string {
-    return extra ? `${repo.name} (${extra})` : repo.name;
-}
 
 export function isSandboxWorkspaceId(workspaceId: string): boolean {
     return workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
 }
 
 export class SandboxService {
-    private readonly manager: SandboxManager;
+    private readonly manager: SandboxEngine;
+    /** What `coc-server` asks while it owns the sandboxes; absent when this process does. */
+    readonly engineHost?: NativeHost;
+    /** Set while coc-server owns the sandboxes and looks at them regularly; this process then doesn't. */
+    readonly checks?: SandboxChecks;
     private readonly activity: SandboxActivity;
     private readonly now: () => string;
     private readonly firstChats: DocumentCollection<FirstChatRecord>;
@@ -172,38 +185,39 @@ export class SandboxService {
     private canvases?: CanvasStore;
     /** Recent artifact listings per workspace, shared by calls close together. */
     private readonly artifactLists = new Map<string, { at: number; read: Promise<CanvasDescriptor[]> }>();
+    private readonly diskMeasurements = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();
+    private readonly scanDiskUsageOnce: () => Promise<void | undefined>;
+    private lowDiskWarning = false;
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
         const records = sandboxRecords(options.store.getDatabase());
+        // Saves outside the service (updateSandboxRecordByWorkspace) are told too.
+        if (options.onRecordSaved) {recordListeners.set(options.store.getDatabase(), options.onRecordSaved);}
         this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
             isBusy: async sandbox => (await store.getAllProcesses({ workspaceId: sandbox.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation'] })).length > 0,
-            lastActivity: async sandbox => {
-                let latest = 0;
-                const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
-                for (const proc of processes) {
-                    if ((RUNNING_STATUSES as readonly string[]).includes(proc.status)) {return Number.POSITIVE_INFINITY;}
-                    for (const time of [proc.startTime, proc.endTime]) {
-                        const t = time ? new Date(time).getTime() : 0;
-                        if (Number.isFinite(t) && t > latest) {latest = t;}
-                    }
-                }
-                return latest;
+            isAutoBusy: async sandbox => {
+                const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] });
+                const commands = new Set(backgroundCommandsTracker.processIds());
+                return await options.hasOpenTerminal?.(sandbox.workspaceId) === true
+                    || processes.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id));
             },
-            isResolved: async sandbox => {
-                const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
-                return processes.length > 0 && processes.every(proc => isResolvedThread(proc) || isSupersededRun(proc));
-            },
+            lastActivity: async sandbox =>
+                runSandboxOpSync<number | null>('chats.lastActivity', { chats: await this.chatFacts(sandbox.workspaceId) }) ?? Number.POSITIVE_INFINITY,
+            isResolved: async sandbox => runSandboxOpSync('chats.allResolved', { chats: await this.chatFacts(sandbox.workspaceId) }),
         };
-        this.manager = new SandboxManager({
+        const { manager, engineHost, checks } = openSandboxManager({
             dataDir: options.dataDir,
             records: {
                 // Listed on every sandbox read and thread listing: kept in memory
                 // between writes, so a read never waits on SQLite.
                 get: id => records.getCached(RECORDS_KEY, id),
-                put: record => records.put(RECORDS_KEY, record.id, record),
+                put: record => {
+                    records.put(RECORDS_KEY, record.id, record);
+                    options.onRecordSaved?.(record);
+                },
                 list: () => records.listCached(RECORDS_KEY),
             },
             activity: this.activity,
@@ -238,6 +252,32 @@ export class SandboxService {
                 void Promise.resolve().then(() => cleanup(sandbox.id)).catch(() => undefined);
             },
         });
+        this.manager = manager;
+        this.checks = checks;
+        // The pull request calls of coc-server's sandboxes: AI, sign-ins and pushing are here.
+        this.engineHost = engineHost && {
+            ...engineHost,
+            pullRequestText: (record: SandboxInfo, repo: SandboxRepo) => this.pullRequestText(record, repo),
+            createPr: (input: CreatePullRequestInput) => this.openPullRequest(input),
+        };
+        this.scanDiskUsageOnce = createSingleFlightScan(async () => {
+            const records = this.manager.list().filter(hasSandboxFolder);
+            const next = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();
+            for (const record of records) {
+                try {
+                    const sizeBytes = await measureAllocatedBytes(record.rootPath);
+                    const measuredAt = this.now();
+                    next.set(record.id, { sizeBytes, measuredAt, lastKnownSizeBytes: sizeBytes, lastKnownAt: measuredAt });
+                } catch (error) {
+                    getServerLogger().warn({ sandboxId: record.id, error: error instanceof Error ? error.message : String(error) }, 'Could not measure sandbox disk usage');
+                    const previous = this.diskMeasurements.get(record.id);
+                    next.set(record.id, { measuredAt: this.now(),
+                        ...(previous?.lastKnownSizeBytes !== undefined ? { lastKnownSizeBytes: previous.lastKnownSizeBytes, lastKnownAt: previous.lastKnownAt } : {}) });
+                }
+            }
+            this.diskMeasurements.clear();
+            for (const [id, measurement] of next) this.diskMeasurements.set(id, measurement);
+        });
     }
 
     /** Folder new sandboxes and shared clones go in. */
@@ -264,7 +304,59 @@ export class SandboxService {
      * `forThisServer` answers for this server's own projects, which hosting off doesn't block.
      */
     async status(options: { forThisServer?: boolean } = {}): Promise<SandboxManagerStatus> {
-        return this.manager.status(options.forThisServer === true || this.options.isEnabled());
+        const status = await this.manager.status(options.forThisServer === true || this.options.isEnabled());
+        return { ...status, diskWarnings: await this.diskWarnings(status.disk.freeBytes) };
+    }
+
+    /** The disk warnings of {@link status}; noting the free space raises or clears the low-disk one. */
+    async diskWarnings(freeBytes: number | undefined): Promise<NonNullable<SandboxManagerStatus['diskWarnings']>> {
+        if (this.checks) {return this.checks.diskWarnings(freeBytes);}
+        const { diskWarnings: enabled, minFreeBytes, maxSandboxBytes, hostName } = this.checkSettings();
+        this.observeDiskSpace(freeBytes, enabled, minFreeBytes);
+        const largestRecords = (enabled ? this.manager.list().filter(hasSandboxFolder) : [])
+            .map(record => ({ record, measurement: this.diskMeasurements.get(record.id) }))
+            .filter((entry): entry is { record: SandboxInfo; measurement: { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes: number; lastKnownAt: string } } => entry.measurement?.lastKnownSizeBytes !== undefined && !!entry.measurement.lastKnownAt)
+            .sort((a, b) => b.measurement.lastKnownSizeBytes - a.measurement.lastKnownSizeBytes)
+            .slice(0, 3);
+        const largest = await Promise.all(largestRecords.map(async ({ record, measurement }) => {
+            const process = (await this.processes(record.workspaceId))[0];
+            return { id: record.id, title: record.title, sizeBytes: measurement.lastKnownSizeBytes, measuredAt: measurement.lastKnownAt,
+                ...(process?.id ? { processId: process.id } : {}) };
+        }));
+        return {
+            enabled, hostName, minFreeBytes, maxSandboxBytes, lowFree: this.lowDiskWarning, largest,
+        };
+    }
+
+    /** Free-space-only poll; does not rescan the shared clone cache or Git sign-ins. */
+    async checkDiskWarnings(): Promise<void> {
+        const { diskWarnings: enabled, minFreeBytes } = this.checkSettings();
+        const freeBytes = await this.manager.diskFreeBytes();
+        this.observeDiskSpace(freeBytes, enabled, minFreeBytes);
+    }
+
+    /** The settings of the regular checks, which coc-server reads too (`Checks` in `sandbox_service.rs`). */
+    private checkSettings() {
+        return {
+            idleDays: this.options.idleDays?.() ?? 0,
+            diskWarnings: this.options.diskWarningsEnabled?.() ?? true,
+            minFreeBytes: this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3,
+            maxSandboxBytes: this.options.diskWarningMaxSandboxBytes?.() ?? 30 * 1024 ** 3,
+            hostName: this.options.hostName?.() ?? '',
+        };
+    }
+
+    private observeDiskSpace(freeBytes: number | undefined, enabled: boolean, minFreeBytes: number): void {
+        const transition = updateLowDiskWarning(this.lowDiskWarning, enabled, freeBytes, minFreeBytes);
+        this.lowDiskWarning = transition.low;
+        if (transition.started) {
+            void this.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Sandbox disk scan failed'));
+        }
+    }
+
+    /** A serialized, best-effort scan of each sandbox's allocated bytes. Failed folders remain unknown. */
+    async scanDiskUsage(): Promise<void> {
+        await this.scanDiskUsageOnce();
     }
 
     /**
@@ -283,7 +375,7 @@ export class SandboxService {
         }
         const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
         if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
-        const origin = sandboxRequest.origin ? sanitizeOrigin(sandboxRequest.origin) : undefined;
+        const origin = sandboxRequest.origin ? requested<SandboxInfo['origin']>('host.origin', { origin: sandboxRequest.origin, maxInstructions: PROJECT_INSTRUCTIONS_MAX_LENGTH }) : undefined;
         if (sandboxRequest.environmentId !== undefined) {
             Object.assign(sandboxRequest, await this.withEnvironmentSetup(sandboxRequest));
         }
@@ -316,10 +408,14 @@ export class SandboxService {
         // A retried request (same requestId) returns the same sandbox and keeps its first chat.
         if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {
             this.firstChats.put(RECORDS_KEY, sandbox.id, { sandboxId: sandbox.id, state: 'pending', request: firstChat });
-            const wait = this.manager.waitForPrepared(sandbox.id).catch(() => undefined)
-                .then(() => this.startFirstChat(sandbox.id))
-                .finally(() => this.firstChatWaits.delete(sandbox.id));
-            this.firstChatWaits.set(sandbox.id, wait);
+            if (this.options.starts) {
+                await this.options.starts.firstChat(sandbox.id);
+            } else {
+                const wait = this.manager.waitForPrepared(sandbox.id).catch(() => undefined)
+                    .then(() => this.startFirstChat(sandbox.id))
+                    .finally(() => this.firstChatWaits.delete(sandbox.id));
+                this.firstChatWaits.set(sandbox.id, wait);
+            }
         }
         return this.withFirstChat(sandbox);
     }
@@ -365,43 +461,45 @@ export class SandboxService {
      * first. Answers whether or not hosting for other servers is on.
      */
     async overview(): Promise<SandboxOverviewRow[]> {
-        const rows = await Promise.all(this.manager.list().filter(record => record.status !== 'removed').map(async record => {
-            const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
-                .catch(() => []);
-            const chats = processes.map(proc => toSandboxChat(proc));
-            const activityAt = [record.updatedAt, ...chats.map(chat => chat.activityAt)]
-                .filter((value): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value)))
-                .reduce((latest, value) => Date.parse(value) > Date.parse(latest) ? value : latest, record.updatedAt);
-            const origin = record.origin;
-            const projectName = record.local && origin?.project ? this.options.projectName?.(origin.project) : undefined;
-            const serverLabel = !record.local && origin?.server ? this.options.serverLabel?.(origin.server) : undefined;
-            const prs = record.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
-            const row: SandboxOverviewRow = {
-                id: record.id,
-                title: record.title,
-                status: record.status,
-                branch: record.branch,
-                repos: record.repos.map(repo => repo.name),
-                ...(record.available?.length ? { availableRepos: record.available.map(repo => repo.name) } : {}),
-                usedBy: {
-                    local: record.local === true,
-                    ...(origin?.server ? { server: origin.server } : {}),
-                    ...(serverLabel ? { serverLabel } : {}),
-                    ...(origin?.project ? { projectId: origin.project } : {}),
-                    ...(projectName ? { projectName } : {}),
-                },
-                chats,
-                ...(prs.length ? { pullRequests: prs } : {}),
-                ...(record.sizeBytes !== undefined ? { sizeBytes: record.sizeBytes } : {}),
-                createdAt: record.createdAt,
-                activityAt,
-                ...(record.parkedAt ? { parkedAt: record.parkedAt } : {}),
-                ...(record.error ? { error: record.error } : {}),
-                ...(record.startup ? { startup: record.startup } : {}),
-            };
-            return row;
-        }));
-        return rows.sort((a, b) => Date.parse(b.activityAt) - Date.parse(a.activityAt));
+        const sandboxes = await Promise.all(this.manager.list().map(async record => ({
+            record,
+            chats: await this.chatFacts(record.workspaceId),
+            projectName: record.local && record.origin?.project ? this.options.projectName?.(record.origin.project) : undefined,
+            serverLabel: !record.local && record.origin?.server ? this.options.serverLabel?.(record.origin.server) ?? record.origin.label : undefined,
+        })));
+        const rows = runSandboxOpSync<SandboxOverviewRow[]>('host.overview', { sandboxes });
+        return rows.map(row => {
+            const measurement = this.diskMeasurements.get(row.id);
+            return { ...row, ...(measurement ? { measuredAt: measurement.measuredAt } : {}),
+                ...(measurement?.sizeBytes !== undefined ? { measuredSizeBytes: measurement.sizeBytes } : {}) };
+        });
+    }
+
+    /**
+     * What only this process knows of the sandboxes, for coc-server,
+     * which reads the rest itself: the labels of the named servers that have one,
+     * each sandbox's last disk measurement, whether hosting is on and when each
+     * streaming chat last wrote.
+     */
+    overviewContext(servers: readonly string[]): {
+        enabled: boolean;
+        lastOutput: Record<string, string>;
+        serverLabels: Record<string, string>;
+        measurements: Record<string, { measuredAt: string; sizeBytes?: number }>;
+        checks: { idleDays: number; diskWarnings: boolean; minFreeBytes: number; maxSandboxBytes: number; hostName: string };
+    } {
+        const labels: Array<[string, string]> = [];
+        for (const server of servers) {
+            const label = this.options.serverLabel?.(server);
+            if (label !== undefined) {labels.push([server, label]);}
+        }
+        const measurements = [...this.diskMeasurements].map(([id, { measuredAt, sizeBytes }]) =>
+            [id, { measuredAt, ...(sizeBytes !== undefined ? { sizeBytes } : {}) }] as const);
+        return {
+            enabled: this.enabled, lastOutput: this.options.store.lastOutputTimes?.() ?? {},
+            serverLabels: Object.fromEntries(labels), measurements: Object.fromEntries(measurements),
+            checks: this.checkSettings(),
+        };
     }
 
     /**
@@ -417,7 +515,7 @@ export class SandboxService {
             if (record.status !== 'removed' && record.status !== 'failed') {throw new SandboxError(409, 'Only a deleted or failed sandbox\'s chats can be purged');}
             if (await this.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
             const removed = record.status === 'removed' ? record : await this.manager.release(id, { force: true });
-            await this.purgeChats(removed);
+            await this.purgeChats(removed.id);
             return removed;
         }
         const removed = await this.manager.release(id, options);
@@ -429,9 +527,11 @@ export class SandboxService {
      * Once nothing links to a removed sandbox's chats any more (its project
      * dropped the thread), delete them: their processes, and the workspace's
      * data folder (`<dataDir>/repos/sandbox-<id>`: outputs, caches). Without
-     * this they would stay on the host for good.
+     * this they would stay on the host for good. Also asked by coc-server.
      */
-    private async purgeChats(record: SandboxInfo): Promise<void> {
+    async purgeChats(id: string): Promise<void> {
+        const record = this.manager.get(id);
+        if (record?.status !== 'removed') {throw new SandboxError(409, 'Only a deleted sandbox\'s chats can be purged');}
         const store = this.options.store;
         const processes = await store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
         // The queue keeps a finished task in its history too, and serves it by id; drop both.
@@ -449,10 +549,16 @@ export class SandboxService {
     async addRepo(id: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
-        const entry = record?.available?.find(r => r.name.toLowerCase() === String(repo ?? '').trim().toLowerCase() || r.url === repo);
-        const copy = record?.local && entry && this.options.copySource ? await this.options.copySource(record, entry.url).catch(() => undefined) : undefined;
+        const copy = await this.copySourceFor(id, repo);
         const result = await this.manager.addRepo(id, repo, copy ? { copy } : {});
         return { ...result, sandbox: await this.withChats(result.sandbox) };
+    }
+
+    /** The ignored files a local sandbox copies in with the available repo (folder name or URL) it adds. */
+    async copySourceFor(id: string, repo: string): Promise<SandboxCopySource | undefined> {
+        const record = this.manager.get(id);
+        const entry = record?.available?.find(r => r.name.toLowerCase() === String(repo ?? '').trim().toLowerCase() || r.url === repo);
+        return record?.local && entry && this.options.copySource ? this.options.copySource(record, entry.url).catch(() => undefined) : undefined;
     }
 
     /** `addRepo` for the sandbox behind a hidden workspace id (`sandbox-<id>`), as a sandbox chat's tool calls it. */
@@ -473,16 +579,11 @@ export class SandboxService {
         if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
         const givenTitle = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : undefined;
         const givenBody = typeof request.body === 'string' ? request.body : undefined;
-        const createPr = this.options.createPr ?? ((input: CreatePullRequestInput) => createPullRequest(input, { dataDir: this.options.dataDir }));
-        const writePrText = this.options.writePrText
-            ?? ((repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => writeSandboxPrText((args, cwd) => this.manager.git(args, cwd), repo, context));
-        let firstRequest: Promise<string | undefined> | undefined;
         // A title the caller gave wins; an open PR keeps its own (createPr only pushes); otherwise AI writes it from the branch.
         const textFor = async (repo: SandboxRepo): Promise<SandboxPrText> => {
             if (givenTitle) {return { title: givenTitle, ...(givenBody ? { body: givenBody } : {}) };}
             if (repo.pullRequest && repo.pullRequest.state !== 'merged' && repo.pullRequest.state !== 'closed') {return { title: record.title };}
-            firstRequest ??= this.firstChatRequest(record.workspaceId);
-            const text = await writePrText(repo, { sandboxTitle: record.title, request: await firstRequest });
+            const text = await this.pullRequestText(record, repo);
             return givenBody ? { ...text, body: givenBody } : text;
         };
 
@@ -490,13 +591,24 @@ export class SandboxService {
         const repos: SandboxRepo[] = [];
         for (const repo of record.repos) {
             if (repo.readOnly) { repos.push(repo); continue; }
-            const { result, pullRequest } = await this.openPullRequest(repo, { text: () => textFor(repo), draft: request.draft === true }, createPr);
+            const { result, pullRequest } = await runSandboxOp<{ result: SandboxPullRequestResult; pullRequest?: SandboxPullRequest }>(
+                'pullRequests.open', { repo, draft: request.draft === true }, { ...this.rulesHost, text: () => textFor(repo), createPr: (input: CreatePullRequestInput) => this.openPullRequest(input) });
             results.push(result);
             repos.push(pullRequest ? { ...repo, pullRequest } : repo);
         }
         const updated: SandboxInfo = { ...record, repos, updatedAt: this.now() };
         this.manager.save(updated);
         return { sandbox: await this.withChats(await this.refreshUnpushed(id) ?? updated), results };
+    }
+
+    /** Title and description for a repo's new pull request. */
+    private async pullRequestText(record: SandboxInfo, repo: SandboxRepo): Promise<SandboxPrText> {
+        const context = { sandboxTitle: record.title, request: await this.firstChatRequest(record.workspaceId) };
+        return this.options.writePrText?.(repo, context) ?? writeSandboxPrText((args, cwd) => this.manager.git(args, cwd), repo, context);
+    }
+
+    private openPullRequest(input: CreatePullRequestInput): Promise<CreatePullRequestResult> {
+        return this.options.createPr?.(input) ?? createPullRequest(input, { dataDir: this.options.dataDir });
     }
 
     /**
@@ -521,7 +633,7 @@ export class SandboxService {
         for (const repo of record.repos) {
             if (repo.readOnly) {continue;}
             const folder = folders.get(repo.name);
-            results.push(await this.applyRepo(repo, record, folder, options.mode === 'merge' ? 'merge' : 'squash'));
+            results.push(await runSandboxOp('worktrees.apply', { record, repo, folder, mode: options.mode }, this.rulesHost));
         }
         return results;
     }
@@ -540,12 +652,12 @@ export class SandboxService {
         return this.manager.settleDeletes();
     }
 
-    async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
+    async park(id: string, options: { stopChats?: boolean; automatic?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
-        if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
-        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        if (record?.status === 'ready' && options.stopChats) {await this.stopChats(id);}
+        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always', automatic: options.automatic });
         const parked = await this.refreshUnpushed(id) ?? released;
         await this.resolveChats(parked);
         return this.withChats(parked);
@@ -560,38 +672,7 @@ export class SandboxService {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
-        const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
-        if (record.status === 'parked') {
-            const branches = [...new Set([record.branch, ...(record.keptBranches ?? [])])];
-            for (const repo of record.repos) {
-                if (repo.readOnly) {continue;}
-                for (const branch of branches) {
-                    const unpushedCommits = await this.unpushedCommits(repo, sandboxClonePath(path.dirname(record.rootPath), repo.url), branch);
-                    if (unpushedCommits > 0) {check.repos.push({ name: worktreeLabel(repo, branch === record.branch ? undefined : branch), uncommitted: false, unpushedCommits });}
-                }
-            }
-            return check;
-        }
-        if (record.status !== 'ready') {return check;}
-        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
-        for (const proc of processes.filter(p => !isSupersededRun(p))) {
-            const title = proc.customTitle || proc.title || proc.promptPreview || undefined;
-            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status)) {
-                check.running.push({ processId: proc.id, ...(title ? { title } : {}), status: proc.status });
-            } else if (Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc)) {
-                check.waiting.push({ processId: proc.id, ...(title ? { title } : {}), questions: proc.pendingAskUser.length });
-            }
-        }
-        for (const repo of record.repos) {
-            if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
-            const worktrees = await this.manager.worktreeWork(record, repo, { lookupMerged: false }).catch(() => []);
-            for (const work of worktrees) {
-                if (work.uncommitted || work.unpushedCommits > 0) {
-                    check.repos.push({ name: worktreeLabel(repo, work.main ? undefined : work.branch ?? path.basename(work.path)), uncommitted: work.uncommitted, unpushedCommits: work.unpushedCommits });
-                }
-            }
-        }
-        return check;
+        return runSandboxOp('host.closeCheck', { record }, this.rulesHost);
     }
 
     /**
@@ -604,26 +685,9 @@ export class SandboxService {
     async refreshUnpushed(id: string): Promise<SandboxInfo | undefined> {
         const record = this.manager.get(id);
         if (!record || (record.status !== 'ready' && record.status !== 'parked')) {return record;}
-        let count = 0;
-        const branches = [...new Set([record.branch, ...(record.keptBranches ?? [])])];
+        let count: number;
         try {
-            for (const repo of record.repos) {
-                if (repo.readOnly || repo.pullRequest?.state === 'merged') {continue;}
-                const cwd = record.status === 'parked' ? sandboxClonePath(path.dirname(record.rootPath), repo.url) : repo.path;
-                const refs: string[] = [];
-                if (record.status === 'parked') {
-                    const existing = new Set((await this.manager.git(['for-each-ref', '--format=%(refname)', 'refs/heads/'], cwd)).trim().split(/\r?\n/));
-                    refs.push(...branches.map(branch => `refs/heads/${branch}`).filter(ref => existing.has(ref)));
-                } else {
-                    for (const work of await this.manager.worktrees(record, repo)) {
-                        refs.push((await this.manager.git(['rev-parse', '--verify', 'HEAD'], work.dir)).trim());
-                    }
-                }
-                if (!refs.length) {continue;}
-                const output = (await this.manager.git(['rev-list', '--count', ...refs, ...(repo.baseSha ? [`^${repo.baseSha}`] : []), '--not', '--remotes', '--'], cwd)).trim();
-                if (!/^\d+$/.test(output)) {throw new Error('Invalid unpushed commit count');}
-                count += Number(output);
-            }
+            count = await runSandboxOp('worktrees.unpushedCount', { record }, this.rulesHost);
         } catch (err) {
             getServerLogger().warn({ err, sandboxId: id }, 'Could not refresh unpushed commit count; keeping saved count');
             return record;
@@ -636,27 +700,22 @@ export class SandboxService {
         return next;
     }
 
-    /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
-    private async unpushedCommits(repo: SandboxRepo, cwd = repo.path, ref = 'HEAD'): Promise<number> {
-        if (!repo.baseSha) {return 0;}
-        try {
-            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..${ref}`, '--not', '--remotes'], cwd)).trim();
-            return Number(count) || 0;
-        } catch {
-            return 0;
-        }
-    }
-
-    /** Stop every chat still running or queued in the sandbox, then wait for them to settle. */
-    private async stopChats(record: SandboxInfo): Promise<void> {
+    /** Stop every chat still running or queued in the sandbox, then wait for them to settle. Also asked by coc-server. */
+    async stopChats(id: string): Promise<void> {
+        const record = this.manager.get(id);
         const cancel = this.options.cancelChat;
-        if (!cancel) {return;}
-        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+        if (!record || !cancel) {return;}
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] });
+        const commands = new Set(backgroundCommandsTracker.processIds());
         for (const proc of processes) {
-            await cancel(proc.id, record.workspaceId).catch(() => undefined);
+            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id)) {
+                await cancel(proc.id, record.workspaceId);
+            }
         }
         // Cancelling hands the turn a stop signal; give it a moment to finish.
-        for (let attempt = 0; attempt < STOP_CHATS_POLLS && await this.activity.isBusy(record); attempt++) {
+        for (let attempt = 0; attempt < STOP_CHATS_POLLS; attempt++) {
+            const running = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+            if (running.length === 0) {break;}
             await new Promise(resolve => setTimeout(resolve, STOP_CHATS_POLL_MS));
         }
     }
@@ -720,13 +779,14 @@ export class SandboxService {
      * is gone leaves the Inbox and Threads lists until it runs again.
      */
     private async resolveChats(record: SandboxInfo): Promise<void> {
-        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+        const processes = await this.processes(record.workspaceId);
         const at = this.now();
+        const ids = new Set(runSandboxOpSync<string[]>('chats.toResolve', { chats: processes.map(chatFact) }));
         for (const proc of processes) {
-            if (proc.status === 'running' || proc.status === 'queued' || isResolvedThread(proc)) {continue;}
+            if (!ids.has(proc.id)) {continue;}
             await this.options.store.updateProcess(proc.id, {
                 metadata: { ...(proc.metadata ?? {}), threadResolution: { resolved: true, at } } as typeof proc.metadata,
-            }).catch(() => undefined);
+            }, proc.metadata).catch(() => undefined);
         }
     }
 
@@ -738,8 +798,10 @@ export class SandboxService {
 
     /** After a restart: fail sandboxes the last run left preparing, prune stale worktrees. */
     async recover(): Promise<void> {
+        // Read first: from here on coc-server may keep new ones, which it starts itself.
+        const pending = this.options.starts ? [] : this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending');
         await this.manager.recover();
-        for (const chat of this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending')) {
+        for (const chat of pending) {
             await this.startFirstChat(chat.sandboxId);
         }
     }
@@ -792,8 +854,7 @@ export class SandboxService {
      * off, only local sandboxes are considered.
      */
     async sweepIdle(idleDays: number): Promise<string[]> {
-        const hosting = this.options.isEnabled();
-        const released = await this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
+        const released = await this.manager.sweepIdle(idleDays, { localOnly: !this.options.isEnabled() });
         for (const id of released) {
             const record = this.manager.get(id);
             getServerLogger().info({ sandboxId: id, title: record?.title, status: record?.status, idleDays }, 'Released sandbox in hourly upkeep');
@@ -815,6 +876,7 @@ export class SandboxService {
      * the ids closed.
      */
     async releaseFinished(): Promise<string[]> {
+        if (this.checks) {return this.checks.releaseFinished();}
         const hosting = this.options.isEnabled();
         const released: string[] = [];
         for (const record of this.manager.list()) {
@@ -822,15 +884,15 @@ export class SandboxService {
             try {
                 const finished = await this.isFinished(record);
                 if (!finished) {continue;}
-                getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closing finished sandbox');
                 if (finished === 'done') {
-                    await this.park(record.id);
+                    await this.park(record.id, { automatic: true });
                 } else {
                     // Idle with no PR: free the slot but leave the thread as it is
                     // (it may still await review); a new message brings the sandbox back.
-                    await this.manager.release(record.id, { park: 'always' });
+                    await this.manager.release(record.id, { park: 'always', automatic: true });
                     await this.refreshUnpushed(record.id);
                 }
+                getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closed finished sandbox');
                 released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next time.
@@ -842,42 +904,12 @@ export class SandboxService {
     /**
      * `done`: every thread resolved, or every PR merged or closed (the
      * threads are resolved on close). `idle`: no PR at all and no chat
-     * activity for {@link IDLE_RELEASE_MS} (the branch keeps any work).
+     * activity for 30 minutes (the branch keeps any work). A store that cannot
+     * list the chats throws, which leaves the sandbox open.
      */
     private async isFinished(record: SandboxInfo): Promise<'done' | 'idle' | false> {
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] });
-        const live = processes.filter(proc => !isSupersededRun(proc));
-        if (live.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status))) {return false;}
-        if (live.some(proc => Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc))) {return false;}
-        if (live.length > 0 && live.every(isResolvedThread)) {return 'done';}
-        const open = live.filter(proc => !isResolvedThread(proc));
-        if (this.options.hasScheduledWork && open.length > 0 && await this.options.hasScheduledWork(open.map(proc => proc.id))) {return false;}
-        const idleFor = async () => {
-            const last = Math.max(Date.parse(record.updatedAt) || 0, await this.activity.lastActivity(record));
-            return Date.parse(this.now()) - last >= IDLE_RELEASE_MS ? 'idle' as const : false;
-        };
-        const writable = record.repos.filter(repo => !repo.readOnly);
-        const prs = writable.flatMap(repo => repo.pullRequest ? [repo.pullRequest] : []);
-        if (prs.length === 0) {
-            if (live.length === 0) {return false;}
-            return idleFor();
-        }
-        if (!prs.every(isPullRequestSettled)) {return false;}
-        // A chat that ran after its PRs settled has moved on to more work (it may
-        // have opened PRs CoC does not know about): only the idle rule applies.
-        const settledAt = Math.max(...prs.map(pr => Date.parse(pr.stateAt ?? '') || 0));
-        if (settledAt > 0 && open.some(proc => (new Date(proc.lastEventAt ?? proc.endTime ?? proc.startTime).getTime() || 0) > settledAt)) {return idleFor();}
-        for (const repo of writable) {
-            if (!fs.existsSync(repo.path)) {continue;}
-            // Work in any worktree (not just the main checkout) that is neither pushed and merged nor
-            // covered by a settled PR may still become a PR. Unreadable counts as work.
-            try {
-                if ((await this.manager.worktreeWork(record, repo)).some(sandboxWorktreeHoldsWork)) {return false;}
-            } catch {
-                return false;
-            }
-        }
-        return 'done';
+        return runSandboxOp('host.finished', { record, chats: processes.map(chatFact) }, this.rulesHost, { nowMs: Date.parse(this.now()) });
     }
 
     /**
@@ -885,37 +917,9 @@ export class SandboxService {
      * slots and what each is doing, so the user can pick one to close.
      */
     private async explainCapacity(error: SandboxError, requested: SandboxRepoRequest[] | undefined): Promise<SandboxError> {
-        // The server-wide cap names every sandbox; a per-repo cap only that repo's.
-        const serverWide = error.message.startsWith('This server already has');
-        const keys = new Set(serverWide ? [] : (requested ?? []).flatMap(repo => {
-            const parsed = repo && typeof repo.url === 'string' ? sandboxParseRepoUrl(repo.url) : undefined;
-            return parsed?.ok ? [sandboxRepoKeyOf(parsed.value)] : [];
-        }));
-        const keyOf = (url: string) => { const parsed = sandboxParseRepoUrl(url); return parsed.ok ? sandboxRepoKeyOf(parsed.value) : ''; };
-        const holders = this.manager.list().filter(record => record.status !== 'parked'
-            && (keys.size === 0 || record.repos.some(repo => keys.has(keyOf(repo.url)))));
-        if (holders.length === 0) {return error;}
-        const now = Date.parse(this.now());
-        const lines = await Promise.all(holders.map(async record => {
-            const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
-            const live = processes.filter(proc => !isSupersededRun(proc));
-            const prs = record.repos.flatMap(repo => repo.pullRequest ? [repo.pullRequest] : []);
-            const prText = prs.map(pr => `PR #${pr.id} ${pr.state ?? 'open'}`).join(', ');
-            let state: string;
-            if (record.status === 'preparing') {
-                state = 'preparing';
-            } else if (live.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status))) {
-                state = 'running';
-            } else if (live.some(proc => Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0)) {
-                state = 'waiting for an answer';
-            } else {
-                const last = Math.max(Date.parse(record.updatedAt) || 0, ...live.map(proc => new Date(proc.lastEventAt ?? proc.endTime ?? proc.startTime).getTime() || 0));
-                state = `idle ${formatAge(now - last)}`;
-            }
-            return `- "${record.title}" (${record.id}): ${state}${prText ? `, ${prText}` : ', no PR'}`;
-        }));
-        return new SandboxError(error.status, `${error.message}. Sandboxes holding a slot:\n${lines.join('\n')}\n`
-            + 'Close one that is done with its thread\'s "Resolve and close sandbox" (or Admin > Sandboxes); its branch is kept.');
+        const message = await runSandboxOp<string>('host.explainCapacity', { message: error.message, requested, records: this.manager.list() },
+            this.rulesHost, { nowMs: Date.parse(this.now()) });
+        return new SandboxError(error.status, message);
     }
 
     /**
@@ -926,97 +930,40 @@ export class SandboxService {
      * next run. Returns how many PRs changed.
      */
     async refreshPullRequestStates(): Promise<number> {
-        const read = this.options.pullRequestState;
-        if (!read) {return 0;}
-        let changed = 0;
+        if (!this.options.pullRequestState) {return 0;}
+        let count = 0;
         for (const record of this.manager.list()) {
-            if (record.status === 'removed' || !record.repos.some(r => r.pullRequest && !isPullRequestSettled(r.pullRequest))) {continue;}
-            let dirty = false;
-            const repos: SandboxRepo[] = [];
-            for (const repo of record.repos) {
-                const pr = repo.pullRequest;
-                if (!pr || isPullRequestSettled(pr)) { repos.push(repo); continue; }
-                let state: SandboxPullRequestState;
-                try { state = await read(pr.url); } catch { repos.push(repo); continue; }
-                if (state === (pr.state ?? 'open')) { repos.push(repo); continue; }
-                repos.push({ ...repo, pullRequest: { ...pr, state, stateAt: this.now() } });
-                dirty = true;
-                changed++;
-            }
+            const changed = await runSandboxOp<unknown[]>('pullRequests.changed', { record }, this.rulesHost);
+            count += changed.length;
             // Re-read just before saving so a concurrent change (a new PR, removal) is not lost.
             const latest = this.manager.get(record.id);
-            if (!dirty || !latest || latest.status === 'removed') {continue;}
-            const merged = latest.repos.map(repo => {
-                const next = repos.find(r => r.name === repo.name)?.pullRequest;
-                return next && repo.pullRequest?.url === next.url ? { ...repo, pullRequest: next } : repo;
-            });
-            this.manager.save({ ...latest, repos: merged });
+            if (!changed.length || !latest || latest.status === 'removed') {continue;}
+            this.manager.save(runSandboxOpSync('pullRequests.recordChanged', { record: latest, changed }));
             // A merged PR ends the count (a squash merge leaves commits on no remote branch).
             await this.refreshUnpushed(record.id);
         }
-        return changed;
+        return count;
     }
 
     // ------------------------------------------------------------------
 
-    private async openPullRequest(
-        repo: SandboxRepo,
-        options: { text: () => Promise<SandboxPrText>; draft: boolean },
-        createPr: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>,
-    ): Promise<{ result: SandboxPullRequestResult; pullRequest?: SandboxPullRequest }> {
-        try {
-            if (await this.manager.isDirty(repo)) {return { result: { name: repo.name, outcome: 'uncommitted' } };}
-            if (!(await this.manager.hasCommits(repo))) {return { result: { name: repo.name, outcome: 'no-changes' } };}
-            const text = await options.text();
-            const pr = await createPr({
-                repoRoot: repo.path,
-                title: text.title,
-                ...(text.body ? { body: text.body } : {}),
-                ...(repo.baseRef ? { base: repo.baseRef } : {}),
-                draft: options.draft,
-            });
-            return {
-                result: { name: repo.name, outcome: pr.existing ? 'existing' : 'created', url: pr.url },
-                pullRequest: { url: pr.url, id: pr.id, state: options.draft ? 'draft' : 'open', stateAt: this.now() },
-            };
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            return { result: { name: repo.name, outcome: 'failed', error: message.slice(0, 2000) } };
-        }
+    /** What the native rules ask this server. */
+    private readonly rulesHost: NativeHost = {
+        git: (args: string[], cwd: string) => this.manager.git(args, cwd),
+        branchMerged: (repo: SandboxRepo, branch: string) => this.manager.worktreeHost.branchMerged(repo, branch),
+        chats: (workspaceId: string) => this.chatFacts(workspaceId),
+        hasScheduledWork: (ids: string[]) => this.options.hasScheduledWork?.(ids) ?? false,
+        pullRequestState: (url: string) => this.options.pullRequestState?.(url),
+        now: () => this.now(),
+    };
+
+    /** A sandbox's chats without their conversations; none when the store cannot list them. */
+    private processes(workspaceId: string): Promise<AIProcess[]> {
+        return this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
     }
 
-    private async applyRepo(
-        repo: SandboxRepo,
-        record: SandboxInfo,
-        folder: { name: string; path: string } | undefined,
-        mode: 'squash' | 'merge',
-    ): Promise<SandboxApplyResult> {
-        const base: SandboxApplyResult = { name: repo.name, outcome: 'failed', ...(folder ? { folder: folder.name } : {}) };
-        try {
-            if (await this.manager.isDirty(repo)) {return { ...base, outcome: 'uncommitted' };}
-            if (!(await this.manager.hasCommits(repo))) {return { ...base, outcome: 'no-changes' };}
-            if (!folder) {return { ...base, outcome: 'no-folder' };}
-            if ((await this.manager.git(['status', '--porcelain'], folder.path)).trim()) {return { ...base, outcome: 'folder-dirty' };}
-            await this.manager.git(['fetch', '--no-tags', repo.path, record.branch], folder.path);
-            const merge = mode === 'squash'
-                ? ['merge', '--squash', 'FETCH_HEAD']
-                : ['merge', '--no-ff', '-m', `Merge ${record.branch}: ${record.title}`, 'FETCH_HEAD'];
-            try {
-                await this.manager.git(merge, folder.path);
-                if (mode === 'squash') {await this.manager.git(['commit', '-m', record.title], folder.path);}
-            } catch (error) {
-                const conflicted = (await this.manager.git(['diff', '--name-only', '--diff-filter=U'], folder.path).catch(() => '')).trim().length > 0;
-                // Undo whatever the merge left (index, working tree, MERGE_HEAD); the folder was clean.
-                await this.manager.git(['reset', '--merge'], folder.path).catch(() => undefined);
-                if (conflicted) {return { ...base, outcome: 'conflict' };}
-                const message = error instanceof Error ? error.message : String(error);
-                return { ...base, error: message.slice(0, 2000) };
-            }
-            return { ...base, outcome: 'applied', commit: (await this.manager.git(['rev-parse', 'HEAD'], folder.path)).trim() };
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            return { ...base, error: message.slice(0, 2000) };
-        }
+    private async chatFacts(workspaceId: string): Promise<object[]> {
+        return (await this.processes(workspaceId)).map(chatFact);
     }
 
     /** Hosting must be on, except for a local sandbox. */
@@ -1036,18 +983,18 @@ export class SandboxService {
         if (chats.length === 0 || !summaries) {return chats;}
         const { entries } = await summaries({ workspaceId }).catch(() => ({ entries: [] }));
         const byId = new Map(entries.map(entry => [entry.id, entry]));
-        return Promise.all(chats.map(async chat => {
+        return withRunningProgress(await Promise.all(chats.map(async chat => {
             const entry = byId.get(chat.processId);
             const preview = FINISHED_STATUSES.has(chat.status)
                 ? await this.finalReplyPreview(chat, workspaceId)
                 : entry?.lastReplyPreview;
-            return withRunningProgress({
+            return {
                 ...chat,
                 ...(preview ? { lastReplyPreview: preview } : {}),
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
                 ...(entry?.lastOutputAt ? { lastOutputAt: entry.lastOutputAt } : {}),
-            });
-        }));
+            };
+        })));
     }
 
     /** The finished chat's final answer preview; none when its latest run ended without one. */
@@ -1093,9 +1040,7 @@ export class SandboxService {
         // A closed or deleted sandbox's chats keep their history (and come back
         // with it), so they are listed too: their rows must not read as running.
         if (record.status === 'preparing' || record.status === 'failed') {return record;}
-        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
-            .catch(() => []);
-        const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
+        const chats = await this.withStatusLines(record.workspaceId, sandboxChats(await this.processes(record.workspaceId)));
         return { ...record, chats: await this.withArtifacts(record.workspaceId, chats) };
     }
 
@@ -1138,108 +1083,53 @@ export class SandboxService {
     }
 }
 
-/** A chat the user resolved (Projects look) and that has not run since. */
-function threadResolutionOf(proc: AIProcess): { resolved?: boolean; at?: string } | undefined {
-    return (proc.metadata as { threadResolution?: { resolved?: boolean; at?: string } } | undefined)?.threadResolution;
-}
-
-function isResolvedThread(proc: AIProcess): boolean {
-    const resolution = threadResolutionOf(proc);
-    if (resolution?.resolved !== true || !resolution.at) {return false;}
-    const last = proc.lastEventAt ?? proc.endTime ?? proc.startTime;
-    return !last || new Date(last).getTime() <= Date.parse(resolution.at);
-}
-
-/** A failed or cancelled run the user restarted: the restarted run carries on, in the same sandbox. */
-function isSupersededRun(proc: AIProcess): boolean {
-    const restartedAs = (proc.metadata as { restartedAs?: { processId?: string } } | undefined)?.restartedAs;
-    return !!restartedAs?.processId && (proc.status === 'failed' || proc.status === 'cancelled');
-}
-
-function formatAge(ms: number): string {
-    const minutes = Math.max(0, Math.round(ms / 60_000));
-    if (minutes < 60) {return `${minutes}m`;}
-    const hours = Math.round(minutes / 60);
-    return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
-}
-
-/**
- * A running chat's `lastEventAt` does not move while it works, so thread lists
- * would show a busy chat as stuck. Its activity follows its last output (tool
- * call or streamed text), rounded down to the minute so listings change at most
- * once a minute, and until it has a reply its preview is the live status line.
- */
-export function withRunningProgress(chat: SandboxChat): SandboxChat {
-    if (chat.status !== 'running') {return chat;}
-    const output = Date.parse(chat.lastOutputAt ?? '');
-    const current = Date.parse(chat.activityAt ?? '');
-    const next = Number.isNaN(output) ? undefined : Math.floor(output / 60_000) * 60_000;
+/** The fields of a stored chat the native rules read; the rest (its prompt above all) can be large. */
+function chatFact(proc: AIProcess): object {
+    const { id, title, customTitle, status, promptPreview, parentProcessId, lastEventAt, startTime, endTime, pendingAskUser } = proc;
+    const { threadResolution, restartedAs, restartResume, usageLimitRetry } = (proc.metadata ?? {}) as Record<string, unknown>;
     return {
-        ...chat,
-        ...(next !== undefined && (Number.isNaN(current) || next > current) ? { activityAt: new Date(next).toISOString() } : {}),
-        ...(!chat.lastReplyPreview && chat.liveStatus ? { lastReplyPreview: chat.liveStatus } : {}),
+        id, title, customTitle, status, promptPreview, parentProcessId, lastEventAt, startTime, endTime,
+        pendingAskUser: Array.isArray(pendingAskUser) ? pendingAskUser.map(({ batchId, detached }) => ({ batchId, detached })) : undefined,
+        decisions: proc.decisions?.map(({ state, kind, question }) => ({ state, kind, question })),
+        metadata: { threadResolution, restartedAs, restartResume, usageLimitRetry },
     };
 }
 
-/** A sandbox chat as listings show it: enough for a thread row and its stage. */
-export function toSandboxChat(proc: AIProcess): SandboxChat {
-    const activity = proc.lastEventAt ?? proc.startTime;
-    // Posted questions and open decision cards wait on the user whether or not a turn runs.
-    const asked = openAskUserCount(proc);
-    const askedBatch = asked > 0 ? openAskUserBatchId(proc) : undefined;
-    const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
-    const note = isResolvedThread(proc) ? undefined : proc.decisions?.find(d => d.state === 'open' && d.kind === 'not-authorized')?.question;
-    const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
-    const retry = readUsageLimitRetryState(proc.metadata as Record<string, unknown> | undefined);
-    const retryAt = usageLimitWaitAt(proc.status, retry);
-    return {
-        processId: proc.id,
-        ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
-        status: proc.status,
-        ...(proc.promptPreview ? { promptPreview: proc.promptPreview } : {}),
-        ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
-        ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
-        ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
-        ...(proc.startTime ? { startedAt: proc.startTime instanceof Date ? proc.startTime.toISOString() : String(proc.startTime) } : {}),
-        ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
-        ...(askedBatch ? { pendingAskUserBatchId: askedBatch } : {}),
-        ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
-        ...(note ? { needsYouNote: note } : {}),
-        ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
-        ...(resume ? { restartResumeAt: resume.firesAt } : {}),
-        ...(retryAt ? { usageLimitRetryAt: retryAt, usageLimitProvider: retry?.provider } : {}),
-    };
+/** Running chats' rows with their live progress, so a busy chat does not look stuck. */
+export function withRunningProgress(rows: SandboxChat[]): SandboxChat[] {
+    return rows.some(row => row.status === 'running') ? runSandboxOpSync('chats.progress', { rows }) : rows;
 }
 
-function sanitizeFirstChat(request: SandboxFirstChatRequest): SandboxFirstChatRequest {
-    const content = typeof request?.content === 'string' ? request.content.trim() : '';
-    if (!content) {throw new SandboxError(400, 'firstChat.content is required');}
-    const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+/** Stored chats as listings show them: enough for a thread row and its stage. */
+export function sandboxChats(processes: AIProcess[]): SandboxChat[] {
+    return runSandboxOpSync('chats.rows', { chats: processes.map(chatFact) });
+}
+
+/** Part of a create request, checked and tidied; a refusal is the caller's mistake. */
+function requested<T>(op: string, args: object): T {
+    try {
+        return runSandboxOpSync<T>(op, args);
+    } catch (error) {
+        throw error instanceof NativeCallError ? new SandboxError(400, error.message) : error;
+    }
+}
+
+function sanitizeFirstChat(value: SandboxFirstChatRequest): SandboxFirstChatRequest {
+    // Uploads can be large, and are kept as they are.
+    const { attachments, ...request } = value ?? {};
     const autoCompact = request.autoCompact === undefined ? undefined : parseAutoCompactSettings(request.autoCompact);
-    if (typeof autoCompact === 'string') throw new SandboxError(400, autoCompact);
-    const fields = { provider: text(request.provider), model: text(request.model), reasoningEffort: text(request.reasoningEffort), effortTier: text(request.effortTier) };
     return {
-        content,
-        mode: request.mode === 'ask' ? 'ask' : 'autopilot',
-        ...(autoCompact ? { autoCompact } : {}),
-        ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
-        ...(Array.isArray(request.attachments) && request.attachments.length > 0 ? { attachments: request.attachments } : {}),
+        ...requested<SandboxFirstChatRequest>('host.firstChat', { request, autoCompact }),
+        ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
     };
-}
-
-function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): SandboxInfo['origin'] {
-    const clean = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 200) : '';
-    const server = clean(origin.server);
-    const project = clean(origin.project);
-    if (!server) {throw new SandboxError(400, 'origin.server is required when origin is given');}
-    const instructions = typeof origin.instructions === 'string' && origin.instructions.trim()
-        ? origin.instructions.slice(0, PROJECT_INSTRUCTIONS_MAX_LENGTH) : '';
-    return { server, ...(project ? { project } : {}), ...(instructions ? { instructions } : {}) };
 }
 
 /** A sandbox's stored record by its hidden workspace id, without its chats. */
 type SandboxDatabase = NonNullable<ReturnType<ProcessStore['getDatabase']>>;
 const recordCollections = new WeakMap<SandboxDatabase, DocumentCollection<SandboxInfo>>();
+
+/** Per database: the service's {@link SandboxServiceOptions.onRecordSaved}. */
+const recordListeners = new WeakMap<SandboxDatabase, (record: SandboxInfo) => void>();
 
 /** One sandbox record collection per database, so lookups share its statements and cache. */
 function sandboxRecords(db: SandboxDatabase): DocumentCollection<SandboxInfo> {
@@ -1260,6 +1150,12 @@ export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType
     } catch {
         return undefined;
     }
+}
+
+/** The sandboxes on this server whose chats can run now. */
+export function readReadySandboxRecords(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }): SandboxInfo[] {
+    const db = store.getDatabase?.();
+    return db ? sandboxRecords(db).list(RECORDS_KEY).filter(record => record.status === 'ready') : [];
 }
 
 function originKey(record: SandboxInfo): string | undefined {
@@ -1289,5 +1185,6 @@ export function updateSandboxRecordByWorkspace(
     const next = update(record);
     if (!next) {return false;}
     records.put(RECORDS_KEY, id, next);
+    recordListeners.get(db)?.(next);
     return true;
 }

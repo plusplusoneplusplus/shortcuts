@@ -1,4 +1,5 @@
 import { isRecord } from '../../../../utils/typeGuards';
+import { tr } from '../../../../../i18n';
 
 export interface ToolLikeForNormalization {
     toolName?: string;
@@ -100,5 +101,5 @@ export function summarizeCodexFileChanges(args: unknown): string {
     const changes = getCodexFileChanges(args);
     if (changes.length === 0) return '';
     if (changes.length === 1) return changes[0].path;
-    return `${changes.length} files`;
+    return tr('chat.countFiles3', { count: changes.length });
 }

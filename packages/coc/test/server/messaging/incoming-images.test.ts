@@ -3,16 +3,19 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessagingError } from '@plusplusoneplusplus/coc-native';
-import { type InboundImage, ImageDownloadError } from '@plusplusoneplusplus/coc-native';
+import { type InboundImage, ImageDownloadError, MAX_MESSAGING_IMAGES } from '@plusplusoneplusplus/coc-native';
 import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';
 import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
-import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
-import * as attachmentUtils from '../../../src/server/core/attachment-utils';
-import { cleanupTempDir } from '../../../src/server/core/image-utils';
+import { cleanupTempDir, MAX_ATTACHMENT_SIZE, processMessageAttachments } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../../../src/server/paths';
 import {
-    prepareIncomingImages, MAX_MESSAGING_IMAGES, MAX_MESSAGING_IMAGE_BATCH_BYTES,
+    prepareIncomingImages, MAX_MESSAGING_IMAGE_BATCH_BYTES,
 } from '../../../src/server/messaging/incoming-images';
+
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return { ...actual, processMessageAttachments: vi.fn(actual.processMessageAttachments) };
+});
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 let dataDir: string;
@@ -268,9 +271,9 @@ describe('incoming-image batch storage boundaries', () => {
     });
 
     it('removes a partial batch when writing a later file fails', async () => {
-        const original = attachmentUtils.processMessageAttachments;
+        const original = vi.mocked(processMessageAttachments).getMockImplementation()!;
         let firstFileWritten = false;
-        vi.spyOn(attachmentUtils, 'processMessageAttachments').mockImplementation((body, dir) => {
+        vi.mocked(processMessageAttachments).mockImplementationOnce((body, dir) => {
             // A directory at the second output path causes a real filesystem error.
             fs.mkdirSync(path.join(dir, 'image-2.png'));
             try { return original(body, dir); }

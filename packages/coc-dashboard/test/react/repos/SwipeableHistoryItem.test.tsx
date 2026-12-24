@@ -71,26 +71,4 @@ describe('SwipeableHistoryItem', () => {
         expect(screen.getByTestId('child')).toBeDefined();
         expect(container.querySelector('[data-testid="swipe-reveal-layer"]')).toBeNull();
     });
-
-    it('uses red background for archive reveal layer', () => {
-        const { container } = render(
-            <SwipeableHistoryItem isMobile={true} onArchive={vi.fn()}>
-                <div>content</div>
-            </SwipeableHistoryItem>,
-        );
-
-        const reveal = container.querySelector('[data-testid="swipe-reveal-layer"]') as HTMLElement;
-        expect(reveal.className).toContain('bg-red-500');
-    });
-
-    it('uses blue background for unarchive reveal layer', () => {
-        const { container } = render(
-            <SwipeableHistoryItem isMobile={true} onUnarchive={vi.fn()} isArchived>
-                <div>content</div>
-            </SwipeableHistoryItem>,
-        );
-
-        const reveal = container.querySelector('[data-testid="swipe-reveal-layer"]') as HTMLElement;
-        expect(reveal.className).toContain('bg-blue-500');
-    });
 });

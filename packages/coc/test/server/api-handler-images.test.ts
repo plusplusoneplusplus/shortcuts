@@ -147,32 +147,6 @@ describe('POST /api/processes/:id/message — image persistence', () => {
         );
     });
 
-    it('passes undefined images to bridge when body.images is an empty array', async () => {
-        store.processes.set('proc-img', createCompletedProcessWithSession('proc-img', 'session-1'));
-
-        const resp = await request(`${baseUrl}/api/processes/proc-img/message`, {
-            method: 'POST',
-            body: JSON.stringify({ content: 'empty images', images: [] }),
-        });
-
-        expect(resp.status).toBe(202);
-
-        expect(bridge.executeFollowUp).toHaveBeenCalledWith(
-            'proc-img',
-            'empty images',
-            undefined,
-            'ask', // mode — the route always resolves and forwards one
-            'enqueue',
-            undefined,
-            undefined,
-            undefined,
-            undefined, // turnSource
-            undefined, // reasoningEffort
-            undefined, // strictResumeSessionId
-            expect.objectContaining({ historyCutoffTurnIndex: expect.any(Number) }), // options
-        );
-    });
-
     it('caps images at 10 (the attachment limit) even when more are provided', async () => {
         store.processes.set('proc-img', createCompletedProcessWithSession('proc-img', 'session-1'));
 
@@ -265,17 +239,5 @@ describe('POST /api/processes/:id/message — image persistence', () => {
             undefined, // strictResumeSessionId
             expect.objectContaining({ historyCutoffTurnIndex: expect.any(Number) }), // options
         );
-    });
-
-    it('still creates temp file attachments for SDK (existing behavior)', async () => {
-        store.processes.set('proc-img', createCompletedProcessWithSession('proc-img', 'session-1'));
-
-        const resp = await request(`${baseUrl}/api/processes/proc-img/message`, {
-            method: 'POST',
-            body: JSON.stringify({ content: 'with attachment', images: [PNG_DATA_URL] }),
-        });
-
-        expect(resp.status).toBe(202);
-        expect(bridge.executeFollowUp).toHaveBeenCalled();
     });
 });

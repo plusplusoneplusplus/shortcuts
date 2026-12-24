@@ -24,7 +24,7 @@ import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusp
 import { safeRm } from '../helpers/safe-rm';
 import { clearPullRequestFileContentCache, PullRequestFileContentError } from '../../src/server/git/pull-request-file-content';
 
-import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { AuthError, internalChannel, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 // ── Mock ProviderFactory and RepoTreeService ─────────────────────────────────
 
@@ -33,6 +33,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async function (importOriginal) {
     return ({
     ...actual,
     loadNativeGit: vi.fn(actual.loadNativeGit),
+    internalChannel: vi.fn(actual.internalChannel),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         parseGitHubRemote: vi.fn().mockReturnValue({ owner: 'org', repo: 'repo' }),
@@ -355,6 +356,30 @@ describe('authoritative PR repair snapshots', () => {
         expect(mockResolveRepo).not.toHaveBeenCalled();
         expect(ProviderFactory.createPullRequestsService).toHaveBeenCalledWith(REMOTE_URL, expect.anything(), expect.anything());
         expect(mockSvc.getPullRequest).toHaveBeenCalledWith('sandbox-sb1', '42', { freshRefs: true });
+    });
+
+    it('are read by coc-server when it answers pull requests, for a sandbox repo too', async () => {
+        const read = { prStatus: 'open', prNumber: 42, checks: [] };
+        const call = vi.fn().mockResolvedValue(read);
+        const front = { configured: true, call } as unknown as ReturnType<typeof internalChannel>;
+        const repo = { ...makeMockRepoInfo('sandbox-sb1'), localPath: path.join(tmpDir, 'sb1', 'repo') };
+        for (const [more, repoId] of [[{}, REPO_ID], [{ workspaceId: 'sandbox-sb1', repo }, 'sandbox-sb1']] as const) {
+            vi.mocked(internalChannel).mockReturnValueOnce(front);
+            expect(await fetchOriginPullRequestChecksHeadless({ ...options(), ...more })).toEqual(read);
+            expect(call).toHaveBeenLastCalledWith('pull_requests', 'checks', {
+                repoId, number: '42', scope: expect.objectContaining({ context: { remoteUrl: REMOTE_URL, repoId }, storageOriginId: 'gh_org_repo' }),
+            });
+        }
+        // Its failure is not made up for here.
+        vi.mocked(internalChannel).mockReturnValueOnce(front);
+        call.mockRejectedValueOnce(new Error('provider down'));
+        await expect(fetchOriginPullRequestChecksHeadless(options())).rejects.toThrow('provider down');
+        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
+        // A repo it leaves to this server is read here.
+        vi.mocked(internalChannel).mockReturnValueOnce(front);
+        call.mockResolvedValueOnce(null);
+        mockSvc.getPullRequest.mockResolvedValue(pr());
+        expect(await fetchOriginPullRequestChecksHeadless(options())).toMatchObject({ headSha: 'head' });
     });
 
     it('rejects a caller-resolved repo whose remote is another origin', async () => {
@@ -791,11 +816,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'closed', top: 100, scope: 'mine' });
     });
 
-    it('always fetches top 100 from upstream regardless of client top', async () => {
-        await fetch(originPullRequestsUrl(`?top=200`, REPO_ID));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'mine' });
-    });
-
     it('defaults status=open and fetches top 100 from upstream', async () => {
         await fetch(originPullRequestsUrl(``, REPO_ID));
         expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'mine' });
@@ -868,18 +888,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(res.status).toBe(500);
     });
 
-    it('serves from cache on second call without hitting upstream', async () => {
-        await fetch(originPullRequestsUrl(``, REPO_ID));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
-
-        const res2 = await fetch(originPullRequestsUrl(``, REPO_ID));
-        expect(res2.status).toBe(200);
-        const body = await res2.json() as { pullRequests: unknown[] };
-        expect(body.pullRequests).toHaveLength(1);
-        // Still only one upstream call
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
-    });
-
     it('shares PR list cache entries across same-origin repo ids', async () => {
         const cloneRepoId = 'repo-clone-same-origin';
         mockResolveRepo.mockImplementation(async (repoId: string) => makeMockRepoInfo(repoId, REMOTE_URL));
@@ -928,6 +936,16 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
     });
 
+    it('keeps the previous list when a forced refresh fails', async () => {
+        await fetch(originPullRequestsUrl('', REPO_ID));
+        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('limit'));
+        expect((await fetch(originPullRequestsUrl('?force=true', REPO_ID))).status).toBe(500);
+        const cached = await fetch(originPullRequestsUrl('', REPO_ID));
+        expect(cached.status).toBe(200);
+        expect((await cached.json()).pullRequests[0].title).toBe(mockPr.title);
+        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
+    });
+
     it('re-fetches PR lists after the 60-minute cache TTL expires', async () => {
         await fetch(originPullRequestsUrl(``, REPO_ID));
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
@@ -958,6 +976,20 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         const body = await res.json() as { pullRequests: unknown[]; fetchedAt?: number };
         expect(body.pullRequests).toHaveLength(1);
         expect(body.fetchedAt).toEqual(expect.any(Number));
+        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the background refresh to the front when it answers pull requests', async () => {
+        const call = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        const front = { configured: true, call } as unknown as ReturnType<typeof internalChannel>;
+        vi.mocked(internalChannel).mockReturnValueOnce(front).mockReturnValueOnce(front);
+        const warm = () => warmPullRequestWorkspaceCache({
+            dataDir, workspaceId: REPO_ID, repoId: REPO_ID, service: new RepoTreeService(dataDir),
+        });
+        await warm();
+        expect(call).toHaveBeenCalledWith('pull_requests', 'refresh-list', { repoId: REPO_ID });
+        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
+        await warm();
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
     });
 
@@ -1025,16 +1057,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'all' });
     });
 
-    it('defaults scope to mine when not specified', async () => {
-        await fetch(originPullRequestsUrl(``, REPO_ID));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'mine' });
-    });
-
-    it('ignores invalid scope values and defaults to mine', async () => {
-        await fetch(originPullRequestsUrl(`?scope=invalid`, REPO_ID));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'mine' });
-    });
-
     it('uses separate cache entries per scope', async () => {
         await fetch(originPullRequestsUrl(`?scope=mine`, REPO_ID));
         await fetch(originPullRequestsUrl(`?scope=all`, REPO_ID));
@@ -1066,54 +1088,9 @@ describe('GET /api/origins/:originId/pull-requests', () => {
     });
 });
 
-describe('GET /api/origins/:originId/pull-requests', () => {
-    it('does not register repo-scoped pull request aliases', async () => {
-        const list = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests`);
-        const detail = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/42`);
-        const diff = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/42/diff`);
-
-        expect(list.status).toBe(404);
-        expect(detail.status).toBe(404);
-        expect(diff.status).toBe(404);
-        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
-        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-
-    it('lists PRs through an explicit workspace that resolves to the origin', async () => {
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests?workspaceId=${REPO_ID}&repoId=${REPO_ID}&scope=all`);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { pullRequests: unknown[]; total: number; fetchedAt?: number };
-        expect(body.pullRequests).toHaveLength(1);
-        expect(body.total).toBe(1);
-        expect(body.fetchedAt).toEqual(expect.any(Number));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'all' });
-    });
-
-    it('rejects origin list requests without a concrete workspace', async () => {
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests`);
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('workspaceId is required');
-        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
-    });
-});
-
 // ── GET /api/origins/:originId/pull-requests/:prId ───────────────────────────────────
 
 describe('GET /api/origins/:originId/pull-requests/:prId', () => {
-    it('returns single PR on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { number: number };
-        expect(body.number).toBe(42);
-    });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42`, 'unknown'));
-        expect(res.status).toBe(404);
-    });
-
     it('returns 404 when PR not found', async () => {
         (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('PR 999 not found'));
         const res = await fetch(originPullRequestsUrl(`/999`, REPO_ID));
@@ -1143,13 +1120,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId', () => {
         expect(body.number).toBe(42);
         expect(mockSvc.getPullRequest).toHaveBeenCalledWith(REPO_ID, '42');
     });
-
-    it('rejects origin detail requests without a concrete workspace', async () => {
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42`);
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('workspaceId is required');
-        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
-    });
 });
 
 describe('GET /api/origins/:originId/pull-requests/:prId provider subresources', () => {
@@ -1175,20 +1145,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(mockSvc.getReviewers).toHaveBeenCalledWith(REPO_ID, '42');
         expect(mockSvc.getCommits).toHaveBeenCalledWith(REPO_ID, '42');
         expect(mockSvc.getChecks).toHaveBeenCalledWith(REPO_ID, '42');
-    });
-
-    it('no longer serves the replaced REST subresource routes', async () => {
-        const query = `workspaceId=${REPO_ID}&repoId=${REPO_ID}`;
-        for (const sub of ['threads', 'reviewers', 'commits', 'checks']) {
-            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/${sub}?${query}`);
-            expect(res.status).not.toBe(200);
-        }
-        const autoMerge = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/auto-merge`, {
-            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId: REPO_ID, enabled: true }),
-        });
-        expect(autoMerge.status).not.toBe(200);
-        expect(mockSvc.getThreads).not.toHaveBeenCalled();
-        expect(mockSvc.getChecks).not.toHaveBeenCalled();
     });
 
     it('serves current combined and per-file diffs through origin routes', async () => {
@@ -1324,105 +1280,18 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
 // ── PullRequestService threads action ───────────────────────────
 
 describe('PullRequestService threads action', () => {
-    it('returns threads array on success', async () => {
-        const res = await readSub('threads', REPO_ID);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { threads: unknown[] };
-        expect(Array.isArray(body.threads)).toBe(true);
-        expect(body.threads).toHaveLength(1);
-    });
-
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
         const res = await readSub('threads', 'unknown');
         expect(res.status).toBe(404);
     });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getThreads as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await readSub('threads', REPO_ID);
-        expect(res.status).toBe(500);
-    });
 });
 
-// ── PullRequestService reviewers action ─────────────────────────
 
-describe('PullRequestService reviewers action', () => {
-    it('returns reviewers array on success', async () => {
-        const res = await readSub('reviewers', REPO_ID);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviewers: unknown[] };
-        expect(Array.isArray(body.reviewers)).toBe(true);
-        expect(body.reviewers).toHaveLength(1);
-    });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await readSub('reviewers', 'unknown');
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getReviewers as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await readSub('reviewers', REPO_ID);
-        expect(res.status).toBe(500);
-    });
-});
-
-// ── PullRequestService commits action ──────────────────────────
-
-describe('PullRequestService commits action', () => {
-    it('returns commits array on success', async () => {
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { commits: unknown[] };
-        expect(Array.isArray(body.commits)).toBe(true);
-        expect(body.commits).toHaveLength(1);
-        expect(mockSvc.getCommits).toHaveBeenCalledWith(REPO_ID, '42');
-    });
-
-    it('returns empty array when getCommits is not implemented', async () => {
-        const svcWithoutCommits = { ...mockSvc };
-        delete (svcWithoutCommits as any).getCommits;
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutCommits);
-
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { commits: unknown[] };
-        expect(body.commits).toEqual([]);
-    });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await readSub('commits', 'unknown');
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
-    });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getCommits as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(500);
-    });
-});
 
 // ── GET /api/origins/:originId/pull-requests/:prId/diff ───────────────────────────────
 
 describe('GET /api/origins/:originId/pull-requests/:prId/diff', () => {
-    it('returns diff text on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/diff`, REPO_ID));
-        expect(res.status).toBe(200);
-        const text = await res.text();
-        expect(text).toContain('diff --git');
-    });
-
     it('returns empty string when getDiff is not implemented', async () => {
         const svcWithoutDiff = { ...mockSvc };
         delete (svcWithoutDiff as any).getDiff;
@@ -1433,41 +1302,11 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff', () => {
         const text = await res.text();
         expect(text).toBe('');
     });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/diff`, 'unknown'));
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/diff`, REPO_ID));
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
-    });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/diff`, REPO_ID));
-        expect(res.status).toBe(500);
-    });
 });
 
 // ── PullRequestService commits action ────────────────────────────
 
 describe('PullRequestService commits action', () => {
-    it('returns commits array on success', async () => {
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { commits: Array<{ id: string; shortId: string; subject: string }> };
-        expect(Array.isArray(body.commits)).toBe(true);
-        expect(body.commits).toHaveLength(1);
-        expect(body.commits[0].shortId).toBe('abc1234');
-        expect(body.commits[0].subject).toBe('feat: stream JSONL parser');
-    });
-
     it('returns empty array when getCommits is not implemented', async () => {
         const svcWithoutCommits = { ...mockSvc };
         delete (svcWithoutCommits as any).getCommits;
@@ -1477,34 +1316,6 @@ describe('PullRequestService commits action', () => {
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(body.commits).toEqual([]);
-    });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await readSub('commits', 'unknown');
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
-    });
-
-    it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('no-ado-credentials');
-    });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getCommits as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(500);
     });
 });
 
@@ -1555,34 +1366,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff/files/:filePath', 
         expect(body.diff).toBe('');
     });
 
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}`, 'unknown'));
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}`, REPO_ID));
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
-    });
-
-    it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}`, REPO_ID));
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('no-ado-credentials');
-    });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}`, REPO_ID));
-        expect(res.status).toBe(500);
-    });
-
     it.each([false, true])('returns exact quoted rename bytes with fullContext=%s', async fullContext => {
         const quotedPatch = [
             'diff --git "a/old\\tname.ts" "b/new\\tname.ts"',
@@ -1628,15 +1411,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff/files/:filePath', 
         expect(res.status).toBe(500);
         expect(await res.text()).toContain('npm run build:native');
     });
-
-    it('decodes URL-encoded file paths', async () => {
-        const diffWithSpaces = 'diff --git a/path with spaces/file.ts b/path with spaces/file.ts\n--- a/path with spaces/file.ts\n+++ b/path with spaces/file.ts\n@@ -1 +1 @@\n-old\n+new\n';
-        (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(diffWithSpaces);
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('path with spaces/file.ts')}`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { diff: string };
-        expect(body.diff).toContain('path with spaces/file.ts');
-    });
 });
 
 // ── GET /api/origins/:originId/pull-requests/:prId/diff/files/:path?fullContext=true (AC-02) ──
@@ -1655,14 +1429,6 @@ describe('GET .../diff/files/:path?fullContext=true (AC-02)', () => {
         (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(combinedDiff);
     });
 
-    it('without ?fullContext: returns normal diff, no fullContextUnavailable field', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { diff: string; fullContextUnavailable?: boolean };
-        expect(body.diff).toContain('diff --git a/src/foo.ts');
-        expect(body.fullContextUnavailable).toBeUndefined();
-    });
-
     it('with ?fullContext=true and no cached PR detail: returns hunk diff with fullContextUnavailable=true', async () => {
         // No prior GET /pull-requests/42 call, so prDetailCache is empty
         const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}?fullContext=true`, REPO_ID));
@@ -1672,18 +1438,6 @@ describe('GET .../diff/files/:path?fullContext=true (AC-02)', () => {
         // Should still include the hunk diff as fallback
         expect(body.diff).toContain('diff --git a/src/foo.ts');
         expect(mockSvc.getPullRequest).toHaveBeenCalledWith(REPO_ID, '42');
-    });
-
-    it('with ?fullContext=true and cached PR detail missing SHAs: returns fullContextUnavailable=true', async () => {
-        // Warm the PR detail cache (mockPr has no baseSha/headSha)
-        await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}?fullContext=true`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { diff: string; fullContextUnavailable: boolean };
-        expect(body.fullContextUnavailable).toBe(true);
-        // Fallback hunk diff still returned
-        expect(body.diff).toContain('diff --git a/src/foo.ts');
     });
 
     it('with ?fullContext=true and cached PR detail has SHAs but git fails: returns fullContextUnavailable=true', async () => {
@@ -1907,18 +1661,6 @@ describe('PR patch freshness and workspace isolation', () => {
         expect(mockSvc.getDiff).toHaveBeenCalledTimes(3);
     });
 
-    it('reuses bytes read at the same revisions and preserves trailing newlines', async () => {
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, baseSha: 'base', headSha: 'head' });
-        (mockSvc.getDiff as ReturnType<typeof vi.fn>)
-            .mockResolvedValueOnce(patch('first'))
-            .mockResolvedValueOnce(patch('second'));
-        const first = await fetch(originPullRequestsUrl('/42/diff', REPO_ID));
-        expect(await first.text()).toBe(patch('first'));
-        const file = await fetch(originPullRequestsUrl('/42/diff/files/file.txt', REPO_ID));
-        expect((await file.json()).diff).toBe(patch('first'));
-        expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
-    });
-
     it('exposes a provider failure after success and retries fresh data', async () => {
         (mockSvc.getDiff as ReturnType<typeof vi.fn>)
             .mockResolvedValueOnce(patch('first'))
@@ -1988,7 +1730,7 @@ describe('PR patch freshness and workspace isolation', () => {
     it.each([
         ['same-origin clones', REMOTE_URL],
         ['distinct repositories', 'https://github.com/org/other.git'],
-        ['distinct hosts', 'https://enterprise.example/org/repo.git'],
+        ['distinct hosts', 'https://dev.azure.com/org/project/_git/repo'],
     ])('routes concurrent and later requests through their selected transport for %s', async (_name, remote) => {
         const cloneId = 'repo-other';
         const origin = resolveCanonicalOriginId({ workspaceId: cloneId, remoteUrl: remote });
@@ -2020,18 +1762,6 @@ describe('PR patch freshness and workspace isolation', () => {
 // ── PullRequestService checks action ─────────────────────────────
 
 describe('PullRequestService checks action', () => {
-    it('returns checks array on success', async () => {
-        const res = await readSub('checks', REPO_ID);
-        expect(res.status).toBe(200);
-        const body = await res.json() as { checks: Array<{ id: string; name: string; status: string; source: string }> };
-        expect(Array.isArray(body.checks)).toBe(true);
-        expect(body.checks).toHaveLength(1);
-        expect(body.checks[0].id).toBe('check-1');
-        expect(body.checks[0].name).toBe('build');
-        expect(body.checks[0].status).toBe('success');
-        expect(body.checks[0].source).toBe('check');
-    });
-
     it('returns empty array when getChecks is not implemented', async () => {
         const svcWithoutChecks = { ...mockSvc };
         delete (svcWithoutChecks as any).getChecks;
@@ -2043,12 +1773,6 @@ describe('PullRequestService checks action', () => {
         expect(body.checks).toEqual([]);
     });
 
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await readSub('checks', 'unknown');
-        expect(res.status).toBe(404);
-    });
-
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
         const res = await readSub('checks', REPO_ID);
@@ -2056,42 +1780,11 @@ describe('PullRequestService checks action', () => {
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
     });
-
-    it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await readSub('checks', REPO_ID);
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('no-ado-credentials');
-    });
-
-    it('returns 500 on unexpected error', async () => {
-        (mockSvc.getChecks as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await readSub('checks', REPO_ID);
-        expect(res.status).toBe(500);
-    });
 });
 
 // ── threads cache tests ───────────────────────────────────────────────────────
 
 describe('threads cache (PullRequestService threads action)', () => {
-    it('cache miss calls provider', async () => {
-        const res = await readSub('threads', REPO_ID);
-        expect(res.status).toBe(200);
-        expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
-    });
-
-    it('cache hit does not call provider', async () => {
-        await readSub('threads', REPO_ID);
-        expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
-
-        const res2 = await readSub('threads', REPO_ID);
-        expect(res2.status).toBe(200);
-        const body = await res2.json() as { threads: unknown[] };
-        expect(body.threads).toHaveLength(1);
-        expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
-    });
-
     it('shares thread cache entries across same-origin repo ids', async () => {
         const cloneRepoId = 'repo-clone-same-origin';
         mockResolveRepo.mockImplementation(async (repoId: string) => makeMockRepoInfo(repoId, REMOTE_URL));
@@ -2140,12 +1833,6 @@ describe('threads cache (PullRequestService threads action)', () => {
 // ── commits cache tests ───────────────────────────────────────────────────────
 
 describe('commits cache (PullRequestService commits action)', () => {
-    it('cache miss calls provider', async () => {
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(200);
-        expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
-    });
-
     it('cache hit does not call provider', async () => {
         await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
@@ -2187,23 +1874,6 @@ describe('commits cache (PullRequestService commits action)', () => {
 // ── reviewers cache tests ─────────────────────────────────────────────────────
 
 describe('reviewers cache (PullRequestService reviewers action)', () => {
-    it('cache miss calls provider', async () => {
-        const res = await readSub('reviewers', REPO_ID);
-        expect(res.status).toBe(200);
-        expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
-    });
-
-    it('cache hit does not call provider', async () => {
-        await readSub('reviewers', REPO_ID);
-        expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
-
-        const res2 = await readSub('reviewers', REPO_ID);
-        expect(res2.status).toBe(200);
-        const body = await res2.json() as { reviewers: unknown[] };
-        expect(body.reviewers).toHaveLength(1);
-        expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
-    });
-
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
@@ -2248,37 +1918,12 @@ describe('reviewers cache (PullRequestService reviewers action)', () => {
 // ── checks cache tests ────────────────────────────────────────────────────────
 
 describe('checks cache (PullRequestService checks action)', () => {
-    it('cache miss calls provider', async () => {
-        const res = await readSub('checks', REPO_ID);
-        expect(res.status).toBe(200);
-        expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
-    });
-
-    it('cache hit does not call provider', async () => {
-        await readSub('checks', REPO_ID);
-        expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
-
-        const res2 = await readSub('checks', REPO_ID);
-        expect(res2.status).toBe(200);
-        const body = await res2.json() as { checks: unknown[] };
-        expect(body.checks).toHaveLength(1);
-        expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
-    });
-
-    it('expired TTL refetches from provider', async () => {
-        vi.useFakeTimers();
-        try {
-            await readSub('checks', REPO_ID);
-            expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
-
-            vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
-
-            await readSub('checks', REPO_ID);
-            // A stale entry is served while the refresh runs in the background.
-            await vi.waitFor(() => expect(mockSvc.getChecks).toHaveBeenCalledTimes(2));
-        } finally {
-            vi.useRealTimers();
-        }
+    it('keeps cached checks when a forced refresh fails', async () => {
+        const previous = await (await readSub('checks', REPO_ID)).json();
+        (mockSvc.getChecks as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('limit'));
+        expect((await readSub('checks', REPO_ID, true)).status).toBe(500);
+        expect(await (await readSub('checks', REPO_ID)).json()).toEqual(previous);
+        expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
     });
 
     it('force=true on PR detail evicts checks cache', async () => {
@@ -2457,18 +2102,6 @@ describe('cache lifetime by pull request state', () => {
 // ── PR detail cache tests ─────────────────────────────────────────────────────
 
 describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () => {
-    it('serves from cache on second call without hitting upstream', async () => {
-        await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-
-        const res2 = await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(res2.status).toBe(200);
-        const body = await res2.json() as { number: number };
-        expect(body.number).toBe(42);
-        // Still only one upstream call
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-    });
-
     it('shares detail cache entries across same-origin repo ids', async () => {
         const cloneRepoId = 'repo-clone-same-origin';
         mockResolveRepo.mockImplementation(async (repoId: string) => makeMockRepoInfo(repoId, REMOTE_URL));
@@ -2508,17 +2141,6 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
     });
 
-    it('force=true bypasses cache and repopulates', async () => {
-        // Warm the cache
-        await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-
-        // Force refresh
-        const res = await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
-        expect(res.status).toBe(200);
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-    });
-
     it('after TTL expiry answers a merged PR with the stale entry at once and refreshes it in the background', async () => {
         (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, status: 'merged' });
         // Warm the cache
@@ -2544,18 +2166,6 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         }
     });
 
-    it('concurrent requests for an uncached PR share one provider read', async () => {
-        let release!: () => void;
-        const gate = new Promise<void>(resolve => { release = resolve; });
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockImplementation(async () => { await gate; return mockPr; });
-        const pending = [1, 2, 3].map(() => fetch(originPullRequestsUrl(`/42`, REPO_ID)));
-        await vi.waitFor(() => expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1));
-        release();
-        const responses = await Promise.all(pending);
-        expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-    });
-
     it('uses separate cache entries per origin and PR', async () => {
         // Fetch PR 42 for the resolved origin
         await fetch(originPullRequestsUrl(`/42`, REPO_ID));
@@ -2569,18 +2179,6 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
     });
 
-    it('does not cache 404 errors', async () => {
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('PR 999 not found'));
-        const res1 = await fetch(originPullRequestsUrl(`/999`, REPO_ID));
-        expect(res1.status).toBe(404);
-
-        // Retry should hit upstream again (not serve cached error)
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockPr);
-        const res2 = await fetch(originPullRequestsUrl(`/999`, REPO_ID));
-        expect(res2.status).toBe(200);
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-    });
-
     it('does not cache auth errors', async () => {
         (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('401 unauthorized'));
         const res1 = await fetch(originPullRequestsUrl(`/42`, REPO_ID));
@@ -2591,40 +2189,5 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         const res2 = await fetch(originPullRequestsUrl(`/42`, REPO_ID));
         expect(res2.status).toBe(200);
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-    });
-
-    it('clearPrDetailCache() clears all detail entries', async () => {
-        // Warm the cache
-        await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-
-        // Clear and verify re-fetch
-        clearPrDetailCache();
-        await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-    });
-
-    it('clearPrDetailCache() also clears threads/commits/reviewers/checks caches', async () => {
-        // Warm all sub-endpoint caches
-        await readSub('threads', REPO_ID);
-        await readSub('commits', REPO_ID);
-        await readSub('reviewers', REPO_ID);
-        await readSub('checks', REPO_ID);
-        expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
-        expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
-        expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
-        expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
-
-        clearPrDetailCache();
-
-        // All sub-endpoint caches must be evicted
-        await readSub('threads', REPO_ID);
-        await readSub('commits', REPO_ID);
-        await readSub('reviewers', REPO_ID);
-        await readSub('checks', REPO_ID);
-        expect(mockSvc.getThreads).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
     });
 });

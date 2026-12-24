@@ -25,7 +25,7 @@
  * owns the tab session, so this component never touches it directly.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '../../../ui/cn';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
@@ -52,6 +52,7 @@ import { chatChangesTabInput, useUnifiedChatChanges } from './unifiedChatChanges
 import { browserOpenInput, type BrowserOpenContext } from './unifiedBrowserTabs';
 import { GIT_ICON, SETTINGS_ICON, TODO_ICON, PULL_REQUESTS_ICON } from './UnifiedPanelTabStrip';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
+import { appViewId, bindServerBrowserPage, shownServerBrowserChat, subscribeShownServerBrowserChats } from './serverBrowser';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { getRepoGit } from '../../../repos/repoGitRead';
@@ -60,6 +61,7 @@ import {
 } from '../../canvas/canvasRecords';
 import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
+import { tr } from '../../../../i18n';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -193,7 +195,7 @@ export function UnifiedPanelOpenMenu({
             if (cancelled) return;
             const route = resolveCloneRoute(owner);
             if (route.kind === 'unresolved-remote') {
-                if (!cancelled) setWebLookup({ key: webKey, urls: null, error: 'The owning remote server is unavailable.' });
+                if (!cancelled) setWebLookup({ key: webKey, urls: null, error: tr('repoDetail.theOwningRemoteServerIsUnavailable') });
                 return;
             }
             const info = await getRepoGit(getCocClientForWorkspace(owner), target);
@@ -201,13 +203,13 @@ export function UnifiedPanelOpenMenu({
             const current = resolveCloneRoute(owner);
             if (current.kind !== route.kind
                 || (current.kind === 'remote' && route.kind === 'remote' && current.baseUrl !== route.baseUrl)) {
-                setWebLookup({ key: webKey, urls: null, error: 'Repository connection changed. Try again.' });
+                setWebLookup({ key: webKey, urls: null, error: tr('repoDetail.repositoryConnectionChangedTryAgain') });
                 return;
             }
             const urls = workResourceWebUrls(info.remoteUrl);
-            setWebLookup({ key: webKey, urls, routeKey: JSON.stringify(route), ...(urls ? {} : { error: 'No supported GitHub or Azure DevOps remote found.' }) });
+            setWebLookup({ key: webKey, urls, routeKey: JSON.stringify(route), ...(urls ? {} : { error: tr('repoDetail.noSupportedGitHubOrAzureDevOps') }) });
         }).catch(() => {
-            if (!cancelled) setWebLookup({ key: webKey, urls: null, error: 'Could not read the repository remote. Try again.' });
+            if (!cancelled) setWebLookup({ key: webKey, urls: null, error: tr('repoDetail.couldNotReadTheRepositoryRemote') });
         });
         return () => { cancelled = true; };
     }, [target, targetRoutingRef, webEligible, webKey, webAttempt]);
@@ -216,6 +218,9 @@ export function UnifiedPanelOpenMenu({
     // has to appear the moment the first edit of a streaming turn completes, with the menu already open.
     const chatChanges = useUnifiedChatChanges(workspaceId, chatId);
 
+    const shownChat = useSyncExternalStore(subscribeShownServerBrowserChats, () => shownServerBrowserChat(workspaceId));
+    const appChat = shownChat?.state === 'on' && shownChat.apps ? shownChat.chat : undefined;
+
     const actions = useMemo(() => openMenuActions({
         targetWorkspaceId: target,
         chatId,
@@ -223,11 +228,12 @@ export function UnifiedPanelOpenMenu({
         settingsAvailable,
         gitAvailable,
         extensionsAvailable: extensions.length > 0,
-        ...(webEligible ? { webUnavailableReason: webResult?.error ?? (webResult ? undefined : 'Loading repository…') } : {}),
+        appAvailable: appChat !== undefined,
+        ...(webEligible ? { webUnavailableReason: webResult?.error ?? (webResult ? undefined : tr('repoDetail.loadingRepository')) } : {}),
         ...(targetUnavailable
-            ? { targetUnavailable, targetUnavailableReason: `${targetOption?.label ?? 'This repository'} is unavailable.` }
+            ? { targetUnavailable, targetUnavailableReason: tr('repoDetail.labelIsUnavailable', { label: targetOption?.label ?? tr('repoDetail.thisRepository') }) }
             : {}),
-    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, targetUnavailable, targetOption?.label, webEligible, webResult]);
+    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, appChat, targetUnavailable, targetOption?.label, webEligible, webResult]);
 
     // Extensions open in a chat, so without one they are not offered at all.
     const items = useMemo(
@@ -367,7 +373,7 @@ export function UnifiedPanelOpenMenu({
         try {
             const created = await createRecord(getCocClientForWorkspace(workspaceId), workspaceId, {
                 format: 'markdown',
-                name: 'Untitled artifact',
+                name: tr('repoDetail.untitledArtifact'),
                 content: '',
                 chatId,
             });
@@ -378,7 +384,7 @@ export function UnifiedPanelOpenMenu({
             }));
             onClose();
         } catch {
-            setCreateError('Could not create the artifact. Try again.');
+            setCreateError(tr('repoDetail.couldNotCreateTheArtifactTry'));
         } finally {
             setCreating(false);
         }
@@ -455,7 +461,7 @@ export function UnifiedPanelOpenMenu({
             }));
             onClose();
         } catch {
-            setExtensionError(`Could not open ${extension.name}. Try again.`);
+            setExtensionError(tr('repoDetail.couldNotOpenNameTryAgain', { name: extension.name }));
         } finally {
             setOpeningExtension(null);
         }
@@ -505,7 +511,7 @@ export function UnifiedPanelOpenMenu({
             if (!url) return;
             const route = resolveCloneRoute(targetRoutingRef === undefined ? target : targetRoutingRef);
             if (JSON.stringify(route) !== webResult?.routeKey) {
-                setWebLookup({ key: webKey, urls: null, error: 'Repository connection changed. Try again.' });
+                setWebLookup({ key: webKey, urls: null, error: tr('repoDetail.repositoryConnectionChangedTryAgain') });
                 return;
             }
             setWebOpenError(null);
@@ -515,7 +521,7 @@ export function UnifiedPanelOpenMenu({
             } else {
                 void openUrlInSystemBrowser(url).then(opened => {
                     if (opened) onClose();
-                    else setWebOpenError('Could not open the provider page. Try again.');
+                    else setWebOpenError(tr('repoDetail.couldNotOpenTheProviderPage'));
                 });
             }
             return;
@@ -535,6 +541,18 @@ export function UnifiedPanelOpenMenu({
         }
         if (item.action.id === 'browser') {
             onOpenResource(browserOpenInput(browserContext));
+            onClose();
+            return;
+        }
+        if (item.action.id === 'app') {
+            if (!appChat) return;
+            const viewId = appViewId(appChat.processId);
+            bindServerBrowserPage(viewId, appChat);
+            onOpenResource({
+                ...browserOpenInput({ ownerWorkspaceId: appChat.workspaceId, ownerRoutingRef: appChat.routingRef, chatId }),
+                resourceId: viewId,
+                label: tr('repoDetail.app'),
+            });
             onClose();
             return;
         }
@@ -562,7 +580,7 @@ export function UnifiedPanelOpenMenu({
         }
         onOpenWorkspaceResource(id);
         onClose();
-    }, [onOpenResource, onOpenWorkspaceResource, onOpenCocAddress, onClose, ownerContext, browserContext, workspaceId, createCanvas, openExtension, openFlyout, chatChanges, chatId, targetOption?.label, webResult, target, targetRoutingRef, webKey]);
+    }, [onOpenResource, onOpenWorkspaceResource, onOpenCocAddress, onClose, ownerContext, browserContext, workspaceId, createCanvas, openExtension, openFlyout, appChat, chatChanges, chatId, targetOption?.label, webResult, target, targetRoutingRef, webKey]);
 
     const flyoutExtensions = chatId === null ? [] : extensions;
 
@@ -618,7 +636,7 @@ export function UnifiedPanelOpenMenu({
                 'rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]',
             )}
             role="dialog"
-            aria-label="Open a resource"
+            aria-label={tr('repoDetail.openAResource')}
             ref={popoverRef}
             onKeyDown={handleKeyDown}
             data-testid="unified-panel-open-menu-popover"
@@ -637,9 +655,9 @@ export function UnifiedPanelOpenMenu({
                     type="text"
                     value={query}
                     onChange={event => setQuery(event.target.value)}
-                    placeholder={targetUnavailable ? 'Repository unavailable' : 'Search files or paste a URL…'}
+                    placeholder={targetUnavailable ? tr('repoDetail.repositoryUnavailable') : tr('repoDetail.searchFilesOrPasteAUrl')}
                     disabled={targetUnavailable}
-                    aria-label="Search files"
+                    aria-label={tr('repoDetail.searchFiles')}
                     className="min-w-0 flex-1 bg-transparent text-xs text-[#1f1f1f] outline-none placeholder-[#999] dark:text-[#cccccc] dark:placeholder-[#777]"
                     data-testid="unified-panel-open-menu-search"
                 />
@@ -692,8 +710,8 @@ export function UnifiedPanelOpenMenu({
                                 data-testid="unified-panel-open-menu-url"
                             >
                                 <span aria-hidden className="opacity-60">{ACTION_ICONS.browser}</span>
-                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">Open {item.url}</span>
-                                <span className="ml-auto flex-shrink-0 text-[10px] text-[#8a8a8a]">Browser</span>
+                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">{tr('repoDetail.openUrl', { url: item.url })}</span>
+                                <span className="ml-auto flex-shrink-0 text-[10px] text-[#8a8a8a]">{tr('repoDetail.browser')}</span>
                             </button>
                         );
                     }
@@ -709,7 +727,7 @@ export function UnifiedPanelOpenMenu({
                                 onClick={() => selectItem(item)}
                                 data-testid="unified-panel-open-menu-coc"
                             >
-                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">Open {text}</span>
+                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">{tr('repoDetail.openText', { text })}</span>
                             </button>
                         );
                     }
@@ -754,7 +772,7 @@ export function UnifiedPanelOpenMenu({
                             >
                                 <span aria-hidden className="opacity-60">{ACTION_ICONS.extensions}</span>
                                 <span className="flex-shrink-0 text-[#1f1f1f] dark:text-[#cccccc]">
-                                    {opening ? `Opening ${item.extension.name}…` : item.extension.name}
+                                    {opening ? tr('repoDetail.openingName', { name: item.extension.name }) : item.extension.name}
                                 </span>
                                 {item.extension.description && (
                                     <span className="ml-auto truncate text-[10px] text-[#8a8a8a]">{item.extension.description}</span>
@@ -786,7 +804,7 @@ export function UnifiedPanelOpenMenu({
                             <span aria-hidden className="opacity-60">{ACTION_ICONS[item.action.id]}</span>
                             {/* The label never gives way: a long reason truncates instead (full text in the tooltip). */}
                             <span className="flex-none whitespace-nowrap text-[#1f1f1f] dark:text-[#cccccc]" data-testid="unified-panel-open-label">
-                                {item.action.id === 'canvas' && creating ? 'Creating artifact…' : item.action.label}
+                                {item.action.id === 'canvas' && creating ? tr('repoDetail.creatingArtifact') : item.action.label}
                             </span>
                             {disabled && item.action.disabledReason && (
                                 <span className="ml-auto min-w-0 truncate text-[10px] text-[#8a8a8a]">{item.action.disabledReason}</span>
@@ -803,25 +821,25 @@ export function UnifiedPanelOpenMenu({
 
                 {loading && files.length === 0 && (
                     <div className="px-2.5 py-2 text-[11px] text-[#8a8a8a]" data-testid="unified-panel-open-menu-loading">
-                        Searching files…
+                        {tr('repoDetail.searchingFiles')}
                     </div>
                 )}
                 {searchError && (
                     <div className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-error">
-                        <span>File search failed.</span>
+                        <span>{tr('repoDetail.fileSearchFailed')}</span>
                         <button
                             type="button"
                             className="underline"
                             onClick={() => runSearch(query)}
                             data-testid="unified-panel-open-menu-retry"
                         >
-                            Retry
+                            {tr('common.retry')}
                         </button>
                     </div>
                 )}
                 {!loading && !searchError && query.trim() !== '' && files.length === 0 && (
                     <div className="px-2.5 py-2 text-[11px] text-[#8a8a8a]" data-testid="unified-panel-open-menu-no-results">
-                        No matching files
+                        {tr('repoDetail.noMatchingFiles')}
                     </div>
                 )}
                 {extensionError && !flyout && (
@@ -845,7 +863,7 @@ export function UnifiedPanelOpenMenu({
                         {webResult?.error && <button type="button" className="underline" onClick={() => {
                             setWebLookup(null);
                             setWebAttempt(value => value + 1);
-                        }}>Retry</button>}
+                        }}>{tr('common.retry')}</button>}
                     </div>
                 )}
             </div>
@@ -854,7 +872,7 @@ export function UnifiedPanelOpenMenu({
                 <div
                     ref={flyoutRef}
                     role="menu"
-                    aria-label="Extensions"
+                    aria-label={tr('repoDetail.extensions')}
                     data-testid="unified-panel-open-menu-extensions-flyout"
                     style={{ left: flyoutPosition?.left ?? 0, top: flyoutPosition?.top ?? 0, width: FLYOUT_WIDTH }}
                     className={cn(
@@ -879,7 +897,7 @@ export function UnifiedPanelOpenMenu({
                                 data-testid={`unified-panel-open-menu-extension-${extension.extensionKey}`}
                             >
                                 <span aria-hidden className="opacity-60">{ACTION_ICONS.extensions}</span>
-                                <span className="flex-shrink-0">{opening ? `Opening ${extension.name}…` : extension.name}</span>
+                                <span className="flex-shrink-0">{opening ? tr('repoDetail.openingName', { name: extension.name }) : extension.name}</span>
                                 {extension.description && (
                                     <span className="ml-auto truncate text-[10px] text-[#8a8a8a]">{extension.description}</span>
                                 )}
@@ -912,6 +930,7 @@ const ACTION_ICONS: Readonly<Record<OpenMenuActionId, ReactNode>> = {
     explorer: '🗂',
     notes: '🗒',
     browser: '🌐',
+    app: '▶',
     canvas: '📄',
     extensions: '🧩',
     changes: '±',

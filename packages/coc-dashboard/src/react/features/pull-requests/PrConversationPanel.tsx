@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { PrTimelineEvent } from './pr-derived-data';
+import { tr } from '../../../i18n';
 
 interface PrConversationPanelProps {
     events: PrTimelineEvent[];
@@ -12,7 +13,7 @@ export function PrConversationPanel({ events }: PrConversationPanelProps) {
 
     return (
         <section data-testid="pr-conversation">
-            <h2 className="m-0 mb-2 text-[15px] font-semibold text-gray-900 dark:text-gray-100">Activity</h2>
+            <h2 className="m-0 mb-2 text-[15px] font-semibold text-gray-900 dark:text-gray-100">{tr('pullRequests.activity')}</h2>
             <div className="grid gap-2" data-testid="pr-timeline">
                 {events.map((event, idx) => (
                     <div
@@ -38,7 +39,7 @@ export function PrConversationPanel({ events }: PrConversationPanelProps) {
             <textarea
                 value={reply}
                 onChange={event => setReply(event.target.value)}
-                placeholder="Write a reply…"
+                placeholder={tr('pullRequests.writeAReply')}
                 className="mt-3 w-full resize-y rounded-lg border-0 bg-gray-100 px-3 py-2 text-[13px] text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/30 dark:bg-gray-800 dark:text-gray-100"
                 style={{ minHeight: 44 }}
                 data-testid="pr-reply-box"

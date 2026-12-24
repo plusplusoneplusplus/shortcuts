@@ -14,9 +14,13 @@
  * its next turn starts on the project's orchestrator model when one is set.
  *
  * Every effect is injected so this module stays free of server wiring.
+ * When coc-server answers ProjectService it does all of this itself
+ * (`rust/server/src/services/project_pause.rs`), except the hold at start, and
+ * asks for the same effects through {@link projectPauseFrontRegistration}.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { FrontRegistration } from '../front-events';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readRepoGroup, setRepoGroupPaused } from './repo-group-workspace';
 
@@ -54,17 +58,61 @@ export interface ProjectPauseOps {
     resetProjectChat(projectId: string): Promise<void>;
     /** Pause again the queues of every paused project (queues start unpaused after a server restart). */
     reapply(projectIds: string[]): Promise<void>;
+    /** The same effects for coc-server. */
+    front?: FrontRegistration;
+}
+
+const messageOf = (err: unknown) => err instanceof Error ? err.message : String(err);
+
+/** The project's own workspace and its sandboxes on this server. */
+async function workspacesOf(deps: Pick<ProjectPauseDeps, 'localThreads'>, projectId: string): Promise<string[]> {
+    const threads = await deps.localThreads?.(projectId).catch(() => []) ?? [];
+    return [...new Set([projectId, ...threads.map(t => t.workspaceId).filter(Boolean)])];
+}
+
+/** What coc-server needs of the turns and queues while they are run here. */
+export function projectPauseFrontRegistration(deps: ProjectPauseDeps): FrontRegistration {
+    const done = (work: Promise<unknown> | undefined) => Promise.resolve(work).then(() => ({ failed: null }), err => ({ failed: messageOf(err) }));
+    return {
+        queries: {
+            /** The project's own workspace and its sandboxes on this server. */
+            'project-workspaces': async ({ projectId }) => typeof projectId === 'string' ? workspacesOf(deps, projectId) : undefined,
+            /** Hold or release the queue of a workspace; `failed` says why it could not be. */
+            'project-queue': async ({ workspaceId, paused }) => {
+                if (typeof workspaceId !== 'string' || typeof paused !== 'boolean') {return undefined;}
+                return done(paused ? deps.pauseQueue(workspaceId) : deps.resumeQueue(workspaceId));
+            },
+            /** Stop a chat's turn, close its warm process, or have it continue with `content`; `failed` as above. */
+            'project-chat': async ({ chatId, action, content }) => {
+                if (typeof chatId !== 'string') {return undefined;}
+                switch (action) {
+                    case 'stop': return done(deps.cancelChat(chatId));
+                    case 'close': return done(deps.closeWarm?.(chatId));
+                    case 'continue': return typeof content === 'string' ? done(deps.sendMessage(chatId, content)) : undefined;
+                    default: return undefined;
+                }
+            },
+        },
+        streams: {
+            /** Keeps every message and turn of a chat waiting while open. One line once it does: whether a turn of it is queued or running. */
+            'chat-hold': ({ chatId }, send) => {
+                if (typeof chatId !== 'string') {return undefined;}
+                let release!: () => void;
+                const released = new Promise<void>(resolve => { release = resolve; });
+                void processOperationAdmission.runExclusive(chatId, async () => {
+                    send({ active: deps.hasActiveTask?.(chatId) === true });
+                    await released;
+                });
+                return release;
+            },
+        },
+    };
 }
 
 const RUNNING = new Set(['running', 'cancelling']);
 
 export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
     const log = deps.log ?? (() => undefined);
-
-    async function workspacesOf(projectId: string): Promise<string[]> {
-        const threads = await deps.localThreads?.(projectId).catch(() => []) ?? [];
-        return [...new Set([projectId, ...threads.map(t => t.workspaceId).filter(Boolean)])];
-    }
 
     async function runningChats(workspaceId: string): Promise<string[]> {
         if (!deps.store.getProcessSummaries) return [];
@@ -79,7 +127,7 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
                 await run(id);
                 done.push(id);
             } catch (err) {
-                log(`[ProjectPause] ${what} ${id} failed: ${err instanceof Error ? err.message : String(err)}`);
+                log(`[ProjectPause] ${what} ${id} failed: ${messageOf(err)}`);
             }
         }
         return done;
@@ -92,13 +140,18 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
     }
 
     return {
+        front: projectPauseFrontRegistration(deps),
+
         async pause(projectId) {
-            requireProject(projectId);
-            const workspaces = await workspacesOf(projectId);
+            const project = requireProject(projectId);
+            const workspaces = await workspacesOf(deps, projectId);
             // Hold new turns first, so nothing starts between the stop and the hold.
             await each(workspaces, 'pause queue', deps.pauseQueue);
             const running = (await Promise.all(workspaces.map(runningChats))).flat();
             const stopped = await each(running, 'stop chat', deps.cancelChat);
+            if (project.orchestratorProcessId) {
+                await each([project.orchestratorProcessId], 'close warm chat', id => deps.closeWarm?.(id) ?? Promise.resolve());
+            }
             await setRepoGroupPaused(deps.dataDir, projectId, { pausedAt: (deps.now?.() ?? new Date()).toISOString(), pausedChats: stopped });
             log(`[ProjectPause] paused ${projectId}: ${workspaces.length} queue(s), ${stopped.length} chat(s) stopped`);
         },
@@ -106,7 +159,7 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
         async resume(projectId) {
             requireProject(projectId);
             const before = await setRepoGroupPaused(deps.dataDir, projectId, null);
-            await each(await workspacesOf(projectId), 'resume queue', deps.resumeQueue);
+            await each(await workspacesOf(deps, projectId), 'resume queue', deps.resumeQueue);
             const sent = await each(before?.pausedChats ?? [], 'continue chat', id => deps.sendMessage(id, PROJECT_RESUME_MESSAGE));
             log(`[ProjectPause] resumed ${projectId}: ${sent.length} chat(s) continued`);
         },
@@ -150,7 +203,7 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
         async reapply(projectIds) {
             for (const projectId of projectIds) {
                 if (!readRepoGroup(deps.dataDir, projectId)?.pausedAt) continue;
-                await each(await workspacesOf(projectId), 'pause queue', deps.pauseQueue);
+                await each(await workspacesOf(deps, projectId), 'pause queue', deps.pauseQueue);
             }
         },
     };

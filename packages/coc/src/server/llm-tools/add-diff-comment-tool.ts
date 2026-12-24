@@ -8,21 +8,12 @@
  * commit, parent) is closed over so the AI only provides per-call values.
  */
 
-import type { DiffCommentContext, DiffCommentSelection } from '@plusplusoneplusplus/coc-shared';
-import type { Tool } from '../../agents';
-import { defineTool } from '../../agents';
+import type { DiffCommentContext } from '@plusplusoneplusplus/coc-shared';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import type { DiffCommentsManager } from '../tasks/comments/diff-comments-manager';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import {
-    getFileDiff,
-    parseUnifiedDiff,
-    mapLinesToDiffIndices,
-    extractTextFromDiffLines,
-} from './diff-line-mapper';
-
-// ============================================================================
-// Types
-// ============================================================================
+import { GIT_MAX_BUFFER } from '../routes/api-shared';
+import { callNativeTool, nativeTool } from './native-tool';
 
 export interface AddDiffCommentArgs {
     filePath: string;
@@ -51,9 +42,24 @@ interface AddedComment {
     category: string;
 }
 
-// ============================================================================
-// Factory
-// ============================================================================
+const DIFF_TIMEOUT_MS = 10_000;
+
+const gitIn = (workingDirectory: string) => ({
+    'git.exec': (args: string[]) => execGitAsync(args, workingDirectory, { timeout: DIFF_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER }),
+});
+
+/**
+ * The unified diff of one file between two refs, or what an initial commit
+ * (whose parent does not resolve) added.
+ *
+ * The returned text has lost its final line ending, because every command that
+ * crosses the native boundary does. That is invisible here: a diff is a
+ * rendering rather than a file's bytes, and its parser skips the empty string a
+ * trailing newline leaves behind.
+ */
+export function getFileDiff(workingDirectory: string, parentHash: string, commitHash: string, filePath: string): Promise<string> {
+    return callNativeTool('diffs.file', { filePath }, { context: () => ({ parentHash, commitHash }), host: gitIn(workingDirectory) });
+}
 
 /**
  * Create a per-invocation `add_diff_comment` tool with pre-bound commit context.
@@ -62,146 +68,21 @@ interface AddedComment {
  * - `tool` — the Tool object to register on the AI session.
  * - `getAddedComments()` — accessor for post-execution summary.
  */
-export function createAddDiffCommentTool(deps: AddDiffCommentDeps) {
+export function createAddDiffCommentTool({ manager, workspaceId, commitHash, parentHash, workingDirectory, getWsServer }: AddDiffCommentDeps) {
     const addedComments: AddedComment[] = [];
-
-    const tool = defineTool<AddDiffCommentArgs>('add_diff_comment', {
-        description:
-            'Leave a review comment anchored to specific lines of the commit diff — to flag bugs, suggest improvements, ask questions, or praise.',
-        parameters: {
-            type: 'object',
-            properties: {
-                filePath: {
-                    type: 'string',
-                    description: 'Repo-relative file path',
-                },
-                lineStart: {
-                    type: 'number',
-                    description: 'Start line number in the source file (1-based)',
-                },
-                lineEnd: {
-                    type: 'number',
-                    description: 'End line number (defaults to lineStart for single-line comments)',
-                },
-                side: {
-                    type: 'string',
-                    enum: ['added', 'removed', 'context'],
-                    description: 'Diff side: "added" = new lines, "removed" = deleted lines, "context" = unchanged lines',
-                },
-                comment: {
-                    type: 'string',
-                    description: 'The review comment text',
-                },
-                selectedText: {
-                    type: 'string',
-                    description: 'The code text being annotated (auto-extracted from diff if omitted)',
-                },
-                category: {
-                    type: 'string',
-                    enum: ['bug', 'question', 'suggestion', 'praise', 'nitpick', 'general'],
-                    description: 'Comment category (defaults to "general")',
-                },
+    const tool = nativeTool<unknown>('add_diff_comment', {
+        served: true,
+        context: () => ({ workspaceId, commitHash, parentHash, workingDirectory }),
+        host: {
+            ...gitIn(workingDirectory),
+            'diffComments.add': async (context: DiffCommentContext, data: Parameters<DiffCommentsManager['addComment']>[2]) => {
+                const comment = await manager.addComment(workspaceId, context, data);
+                const storageKey = manager.hashContext(context);
+                getWsServer?.()?.broadcastProcessEvent({ type: 'diff-comment-updated', action: 'added', workspaceId, storageKey, comment });
+                return comment;
             },
-            required: ['filePath', 'lineStart', 'side', 'comment'],
-        },
-        handler: async (args) => {
-            try {
-                const lineEnd = args.lineEnd ?? args.lineStart;
-                const category = args.category ?? 'general';
-
-                // 1. Get the diff and parse it
-                const diffOutput = await getFileDiff(
-                    deps.workingDirectory,
-                    deps.parentHash,
-                    deps.commitHash,
-                    args.filePath,
-                );
-
-                const parsedLines = parseUnifiedDiff(diffOutput);
-                if (parsedLines.length === 0) {
-                    return { success: false, error: `No diff content found for ${args.filePath} — file may be binary or unchanged` };
-                }
-
-                // 2. Map source lines to diff indices
-                const mapping = mapLinesToDiffIndices(parsedLines, args.side, args.lineStart, lineEnd);
-
-                // 3. Resolve selectedText
-                const selectedText = args.selectedText
-                    || extractTextFromDiffLines(parsedLines, mapping.diffLineStart, mapping.diffLineEnd);
-
-                // 4. Build DiffCommentContext using the same convention as the SPA client
-                const context: DiffCommentContext = {
-                    repositoryId: deps.workspaceId,
-                    filePath: args.filePath,
-                    oldRef: `${deps.commitHash}^`,
-                    newRef: deps.commitHash,
-                };
-
-                // 5. Build selection
-                const selection: DiffCommentSelection = {
-                    diffLineStart: mapping.diffLineStart,
-                    diffLineEnd: mapping.diffLineEnd,
-                    side: args.side,
-                    oldLineStart: mapping.oldLineStart,
-                    oldLineEnd: mapping.oldLineEnd,
-                    newLineStart: mapping.newLineStart,
-                    newLineEnd: mapping.newLineEnd,
-                    startColumn: 0,
-                    endColumn: 0,
-                };
-
-                // 6. Add comment via manager
-                const commentData = {
-                    context,
-                    selection,
-                    selectedText,
-                    comment: args.comment,
-                    status: 'open' as const,
-                    author: 'AI',
-                    tags: [category],
-                };
-
-                const addedComment = await deps.manager.addComment(
-                    deps.workspaceId,
-                    context,
-                    commentData,
-                );
-
-                // 7. Compute storage key and broadcast
-                const storageKey = deps.manager.hashContext(context);
-                deps.getWsServer?.()?.broadcastProcessEvent({
-                    type: 'diff-comment-updated',
-                    action: 'added',
-                    workspaceId: deps.workspaceId,
-                    storageKey,
-                    comment: addedComment,
-                });
-
-                // 8. Track for post-execution summary
-                addedComments.push({
-                    commentId: addedComment.id,
-                    filePath: args.filePath,
-                    lineStart: args.lineStart,
-                    lineEnd,
-                    category,
-                });
-
-                return {
-                    success: true,
-                    commentId: addedComment.id,
-                    filePath: args.filePath,
-                };
-            } catch (err: any) {
-                return {
-                    success: false,
-                    error: err?.message || 'Failed to add diff comment',
-                };
-            }
+            'diffComments.added': (comment: AddedComment) => { addedComments.push(comment); },
         },
     });
-
-    return {
-        tool: tool as Tool<unknown>,
-        getAddedComments: () => [...addedComments],
-    };
+    return { tool, getAddedComments: () => [...addedComments] };
 }

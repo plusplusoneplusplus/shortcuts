@@ -17,6 +17,7 @@ import { useAdminServer } from './adminTarget';
 import { ADMIN_SETTING_DEFINITIONS, readAdminSettingValue } from '@plusplusoneplusplus/coc-shared/coc';
 import { CHAT_STYLE_FOCUS_LINES, CHAT_STYLE_PROMPTS_KEY, EDITABLE_CHAT_STYLES, normalizeChatStylePromptOverrides, type ChatStylePromptOverrides, type EditableChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 const DEFAULT_CHAT_STYLE_KEY = 'features.defaultChatStyle';
 
@@ -118,14 +119,14 @@ export function useAdminChatStyleSettings(options: {
                 [DEFAULT_CHAT_STYLE_KEY]: defaultChatStyle,
                 [CHAT_STYLE_PROMPTS_KEY]: overrides,
             }, adminServer.client);
-            addToast('Settings saved', 'success');
+            addToast(tr('admin.settingsSaved'), 'success');
             // The Features card no longer carries this key, so its runtime flag
             // has to be patched from here to keep the SPA in sync without a reload.
             if (!adminServer.isRemote) applyRuntimeConfigPatch({ defaultChatStyle });
             setSnapshot(defaultChatStyle);
             setPromptSnapshot(prompts);
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setSaving(false);
         }

@@ -48,10 +48,6 @@ describe('ClaudeSDKService — cold-only warm fallback (AC-02)', () => {
         svc.dispose();
     });
 
-    it('exposes no warm-client registry', () => {
-        expect((svc as unknown as { warmRegistry?: unknown }).warmRegistry).toBeUndefined();
-    });
-
     it('ignores keepWarm and spawns a fresh process per turn (no warm reuse, no leak)', async () => {
         const r1 = await svc.sendMessage({ prompt: 'hello', keepWarm: true });
         const r2 = await svc.sendMessage({ prompt: 'again', keepWarm: true });

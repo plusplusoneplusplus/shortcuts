@@ -1,9 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
+import { browserInputCall, isServerBrowserPageAllowed, serverBrowserPageRefusal } from '@plusplusoneplusplus/coc-native';
 import { BrowserAnnotationTab, BrowserControlQueue, createCdpBrowserControl, showBrowserPins, type BrowserAnnotationTabSink, type BrowserAnnotationView, type BrowserCdpEventListener, type BrowserCdpTransport, type BrowserCommandView } from '../../browser-control';
 import type { BrowserAnnotationImage, BrowserAnnotationRect, BrowserPinsCommand, BrowserPinsReport, BrowserStreamInput, BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChromiumProcess } from './chromium-process';
-import { browserInputCall } from './tab-input';
 import { TabScreencast } from './tab-screencast';
 
 /** The page size until somebody watches the page in a panel of another size. */
@@ -11,25 +10,13 @@ const VIEWPORT = { width: 1280, height: 800 };
 /** A blinking caret would repaint, and so send, every focused page twice a second. */
 const STEADY_CARET = "const sheet = new CSSStyleSheet(); sheet.replaceSync(':root { caret-animation: manual }'); document.adoptedStyleSheets.push(sheet);";
 
-export const LOCAL_PAGES_ONLY = 'This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000';
-
-/** An http(s) page on this machine: `localhost`, `*.localhost` or a loopback address, on any port. */
-export function isLocalPage(url: string): boolean {
-    return URL.canParse(url) && /^https?:$/.test(new URL(url).protocol) && browserApprovalSite(url) === null;
-}
-
 /** The pages a window's tabs may show at the top level: this machine's, plus the sites whose sign-in was shared with it. */
 export class PagePolicy {
     readonly sites = new Set<string>();
 
-    allows(url: string): boolean {
-        return isLocalPage(url) || url.startsWith('https:') && this.sites.has(browserApprovalSite(url) ?? '');
-    }
+    allows(url: string): boolean { return isServerBrowserPageAllowed(url, [...this.sites]); }
 
-    refusal(url: string): string {
-        const shared = [...this.sites];
-        return `${shared.length ? `This window opens only ${shared.join(', ')} and pages the CoC server's machine serves` : LOCAL_PAGES_ONLY}. Blocked: ${url}`;
-    }
+    refusal(url: string): string { return serverBrowserPageRefusal(url, [...this.sites]); }
 }
 
 /** Whether back or forward may go there; the tab's own starting page is not somewhere to go back to. */

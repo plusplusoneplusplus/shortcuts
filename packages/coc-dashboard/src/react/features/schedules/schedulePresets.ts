@@ -1,3 +1,5 @@
+import { tr } from '../../../i18n';
+
 export type PromptSchedulePreset = 'manual' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'custom';
 
 export interface PresetOption {
@@ -6,22 +8,22 @@ export interface PresetOption {
 }
 
 export const PROMPT_SCHEDULE_PRESETS: PresetOption[] = [
-    { value: 'manual', label: 'Manual' },
-    { value: 'hourly', label: 'Hourly' },
-    { value: 'daily', label: 'Daily' },
-    { value: 'weekdays', label: 'Weekdays' },
-    { value: 'weekly', label: 'Weekly' },
-    { value: 'custom', label: 'Custom' },
+    { value: 'manual', label: tr('schedules.manual') },
+    { value: 'hourly', label: tr('schedules.hourly') },
+    { value: 'daily', label: tr('schedules.daily') },
+    { value: 'weekdays', label: tr('schedules.weekdays') },
+    { value: 'weekly', label: tr('schedules.weekly') },
+    { value: 'custom', label: tr('schedules.custom') },
 ];
 
 export const WEEKDAY_CHIPS: Array<{ value: string; label: string; short: string }> = [
-    { value: '1', label: 'Monday', short: 'Mon' },
-    { value: '2', label: 'Tuesday', short: 'Tue' },
-    { value: '3', label: 'Wednesday', short: 'Wed' },
-    { value: '4', label: 'Thursday', short: 'Thu' },
-    { value: '5', label: 'Friday', short: 'Fri' },
-    { value: '6', label: 'Saturday', short: 'Sat' },
-    { value: '0', label: 'Sunday', short: 'Sun' },
+    { value: '1', label: tr('schedules.monday'), short: tr('schedules.mon') },
+    { value: '2', label: tr('schedules.tuesday'), short: tr('schedules.tue') },
+    { value: '3', label: tr('schedules.wednesday'), short: tr('schedules.wed') },
+    { value: '4', label: tr('schedules.thursday'), short: tr('schedules.thu') },
+    { value: '5', label: tr('schedules.friday'), short: tr('schedules.fri') },
+    { value: '6', label: tr('schedules.saturday'), short: tr('schedules.sat') },
+    { value: '0', label: tr('schedules.sunday'), short: tr('schedules.sun') },
 ];
 
 /** The cron for a preset; `null` for 'manual', which has no time trigger. */
@@ -38,7 +40,20 @@ export function presetToCron(preset: PromptSchedulePreset, hour: number, minute:
     }
 }
 
-export function inferPresetFromCron(cron: string): { preset: PromptSchedulePreset; hour: number; minute: number; dayOfWeek: string } {
+type InferredPreset = { preset: PromptSchedulePreset; hour: number; minute: number; dayOfWeek: string };
+
+/**
+ * The preset a saved cron reads as. Only one the preset writes back unchanged counts: `0/15 * * * *` would read as
+ * "hourly at :00" and saving would rewrite it, so it opens as Custom with its own text.
+ */
+export function inferPresetFromCron(cron: string): InferredPreset {
+    const inferred = readPresetFromCron(cron);
+    if (inferred.preset === 'custom') return inferred;
+    const written = presetToCron(inferred.preset, inferred.hour, inferred.minute, inferred.dayOfWeek);
+    return written === cron.trim().split(/\s+/).join(' ') ? inferred : { ...inferred, preset: 'custom' };
+}
+
+function readPresetFromCron(cron: string): InferredPreset {
     const parts = cron.trim().split(/\s+/);
     if (parts.length !== 5) {
         return { preset: 'custom', hour: 9, minute: 0, dayOfWeek: '1' };
@@ -69,13 +84,13 @@ export function inferPresetFromCron(cron: string): { preset: PromptSchedulePrese
 
 export function describePromptSchedule(preset: PromptSchedulePreset, hour: number, minute: number, dayOfWeek: string): string {
     const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    const dayName = WEEKDAY_CHIPS.find(d => d.value === dayOfWeek)?.label ?? 'Monday';
+    const dayName = WEEKDAY_CHIPS.find(d => d.value === dayOfWeek)?.label ?? tr('ui.monday');
     switch (preset) {
-        case 'manual': return 'No timer: runs by hand, or from its repo-event or API triggers.';
-        case 'hourly': return `Runs every hour at :${String(minute).padStart(2, '0')}.`;
-        case 'daily': return `Runs daily at ${time}.`;
-        case 'weekdays': return `Runs weekdays at ${time}.`;
-        case 'weekly': return `Runs every ${dayName} at ${time}.`;
-        case 'custom': return 'Custom schedule.';
+        case 'manual': return tr('schedules.noTimerRunsByHandOr');
+        case 'hourly': return tr('schedules.runsEveryHourAtValue', { value: String(minute).padStart(2, '0') });
+        case 'daily': return tr('schedules.runsDailyAtTime', { time });
+        case 'weekdays': return tr('schedules.runsWeekdaysAtTime', { time });
+        case 'weekly': return tr('schedules.runsEveryDayNameAtTime', { dayName, time });
+        case 'custom': return tr('schedules.customSchedule');
     }
 }

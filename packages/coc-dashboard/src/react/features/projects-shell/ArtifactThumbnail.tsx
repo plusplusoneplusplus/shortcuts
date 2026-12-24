@@ -95,7 +95,7 @@ function ThumbnailBody({ kind, content, scale }: Loaded & { scale: number }) {
             style={{ ...page, height: PAGE_WIDTH * 0.75 }} />;
     }
     if (kind === 'markdown') {
-        return <div data-testid="artifact-thumbnail-doc" className="markdown-body pointer-events-none select-none p-6 text-[14px] text-[#1e1e1e]"
+        return <div data-testid="artifact-thumbnail-doc" className="markdown-body md-document pointer-events-none select-none p-6 text-[14px] text-[#1e1e1e] dark:text-[#cccccc]"
             style={page} dangerouslySetInnerHTML={{ __html: markdown }} />;
     }
     if (isSvg(kind, content)) {

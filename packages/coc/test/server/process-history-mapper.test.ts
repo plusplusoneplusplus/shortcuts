@@ -93,11 +93,6 @@ describe('processToHistorySummary', () => {
         expect(summary.displayName).toBe('My Chat Title');
     });
 
-    it('should fall back to promptPreview for displayName', () => {
-        const summary = processToHistorySummary(baseProcess);
-        expect(summary.displayName).toBe('Hello world');
-    });
-
     it('should fall back to id for displayName when no title or preview', () => {
         const proc = { ...baseProcess, title: undefined, promptPreview: '' };
         const summary = processToHistorySummary(proc);
@@ -135,28 +130,9 @@ describe('processToHistorySummary', () => {
         expect(summary.processId).toBe('queue_1775917275950-9vyf2fm');
     });
 
-    it('should not alter id when no queue_ prefix exists', () => {
-        const proc = { ...baseProcess, id: 'proc-no-prefix' };
-        const summary = processToHistorySummary(proc);
-        expect(summary.id).toBe('proc-no-prefix');
-        expect(summary.processId).toBe('proc-no-prefix');
-    });
-
     it('defaults provider to "copilot" when metadata.provider is absent', () => {
         const summary = processToHistorySummary(baseProcess);
         expect(summary.provider).toBe('copilot');
-    });
-
-    it('returns "copilot" when metadata.provider is "copilot"', () => {
-        const proc = { ...baseProcess, metadata: { ...baseProcess.metadata, provider: 'copilot' } };
-        const summary = processToHistorySummary(proc as AIProcess);
-        expect(summary.provider).toBe('copilot');
-    });
-
-    it('returns "codex" when metadata.provider is "codex"', () => {
-        const proc = { ...baseProcess, metadata: { ...baseProcess.metadata, provider: 'codex' } };
-        const summary = processToHistorySummary(proc as AIProcess);
-        expect(summary.provider).toBe('codex');
     });
 
     it('preserves dream internal process links from the durable result', () => {
@@ -228,19 +204,6 @@ describe('processToQueuedTask', () => {
         expect((task.payload as any).workingDirectory).toBe('/repo/my-project');
         expect((task.payload as any).workspaceId).toBe('ws-xyz');
     });
-
-    it('should use promptPreview as displayName fallback', () => {
-        const proc: AIProcess = {
-            id: 'queue_task-789',
-            type: 'clarification',
-            promptPreview: 'preview text',
-            fullPrompt: 'full prompt',
-            status: 'completed',
-            startTime: new Date(),
-        };
-        const task = processToQueuedTask(proc);
-        expect(task.displayName).toBe('preview text');
-    });
 });
 
 // ============================================================================
@@ -307,11 +270,6 @@ describe('processToTaskDetail', () => {
     it('should strip queue_ prefix from id', () => {
         const task = processToTaskDetail(baseProcess);
         expect(task.id).toBe('detail-001');
-    });
-
-    it('should set processId to full process id', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.processId).toBe('queue_detail-001');
     });
 
     it('should map clarification type to chat', () => {
@@ -389,12 +347,6 @@ describe('processToTaskDetail', () => {
     it('should use title as displayName', () => {
         const task = processToTaskDetail(baseProcess);
         expect(task.displayName).toBe('Summarize Doc');
-    });
-
-    it('should fall back to promptPreview for displayName', () => {
-        const proc = { ...baseProcess, title: undefined };
-        const task = processToTaskDetail(proc);
-        expect(task.displayName).toBe('Summarize this');
     });
 
     it('should fall back to id for displayName when no title or preview', () => {

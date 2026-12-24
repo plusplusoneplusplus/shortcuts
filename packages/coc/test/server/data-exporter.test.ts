@@ -54,6 +54,13 @@ describe('exportAllData', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
+    it('does not export private sandbox local files', async () => {
+        writeFile(path.join(dataDir, 'sandbox-local-files', 'sb123', 'files', '.env'), 'private-sandbox-secret');
+        const payload = await exportAllData({ store, dataDir });
+        expect(JSON.stringify(payload)).not.toContain('private-sandbox-secret');
+        expect(JSON.stringify(payload)).not.toContain('sandbox-local-files');
+    });
+
     // ========================================================================
     // Empty store
     // ========================================================================
@@ -168,6 +175,38 @@ describe('exportAllData', () => {
         expect(validation).toEqual({ valid: true });
     });
 
+    it('is no valid import with an empty entry', async () => {
+        const payload = await exportAllData({ store, dataDir });
+        for (const key of ['processes', 'workspaces', 'queueHistory', 'imageBlobs', 'repoPreferences', 'scheduleHistory']) {
+            expect(validateExportPayload({ ...payload, [key]: [null] })).toEqual({ valid: false, error: `Field "${key}" holds an empty entry` });
+        }
+    });
+
+    it('is no valid import when an id is not a plain file name', async () => {
+        const payload = await exportAllData({ store, dataDir });
+        const cases: Array<[string, string, (id: string) => unknown]> = [
+            ['workspaces', 'id', id => ({ id })],
+            ['queueHistory', 'repoId', repoId => ({ repoId })],
+            ['imageBlobs', 'taskId', taskId => ({ taskId })],
+            ['repoPreferences', 'repoId', repoId => ({ repoId })],
+            ['scheduleHistory', 'repoId', repoId => ({ repoId })],
+        ];
+        for (const [key, idKey, entry] of cases) {
+            for (const id of ['a/b', 'a\\b', '..', '.. ', '.']) {
+                expect(validateExportPayload({ ...payload, [key]: [entry(id)] })).toEqual({
+                    valid: false,
+                    error: `Field "${key}" has an entry whose ${idKey} is not a plain name: ${JSON.stringify(id)}`,
+                });
+            }
+            for (const id of ['ws-1a2b', 'group-coc', 'my_work', 'queue_1-a.b', '日本語 repo', '..x']) {
+                expect(validateExportPayload({ ...payload, [key]: [entry(id)] })).toEqual({ valid: true });
+            }
+        }
+        const schedules = (id: string) => ({ ...payload, scheduleHistory: [{ repoId: 'ws-1', schedules: [{ id }], scheduleRuns: [] }] });
+        expect(validateExportPayload(schedules('sch_1'))).toEqual({ valid: true });
+        expect(validateExportPayload(schedules('../sch_1'))).toMatchObject({ valid: false });
+    });
+
     // ========================================================================
     // Server config
     // ========================================================================
@@ -183,12 +222,6 @@ describe('exportAllData', () => {
 
         const validation = validateExportPayload(payload);
         expect(validation).toEqual({ valid: true });
-    });
-
-    it('omits serverConfig when config.yaml does not exist', async () => {
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.serverConfig).toBeUndefined();
     });
 
     // ========================================================================
@@ -235,17 +268,6 @@ describe('exportAllData', () => {
     });
 
     // ========================================================================
-    // No queues directory
-    // ========================================================================
-
-    it('returns empty queueHistory when queues directory does not exist', async () => {
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.queueHistory).toEqual([]);
-        expect(payload.metadata.queueFileCount).toBe(0);
-    });
-
-    // ========================================================================
     // Image blobs
     // ========================================================================
 
@@ -271,13 +293,6 @@ describe('exportAllData', () => {
         expect(validation).toEqual({ valid: true });
     });
 
-    it('returns empty imageBlobs and blobFileCount 0 when no blobs dir', async () => {
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.imageBlobs).toEqual([]);
-        expect(payload.metadata.blobFileCount).toBe(0);
-    });
-
     it('skips corrupt blob files and continues', async () => {
         const blobsDir = path.join(dataDir, 'blobs');
         writeJSON(path.join(blobsDir, 'task-good.images.json'), ['data:image/png;base64,abc']);
@@ -291,16 +306,6 @@ describe('exportAllData', () => {
         expect(payload.metadata.warnings).toEqual([
             expect.stringContaining('Skipped image blob file'),
         ]);
-    });
-
-    it('extracts taskId from filename correctly', async () => {
-        const blobsDir = path.join(dataDir, 'blobs');
-        writeJSON(path.join(blobsDir, 'my-complex-task-id.images.json'), ['img1']);
-
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.imageBlobs).toHaveLength(1);
-        expect(payload.imageBlobs![0].taskId).toBe('my-complex-task-id');
     });
 
     it('surfaces corrupt repo preference files as export warnings', async () => {

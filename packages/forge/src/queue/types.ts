@@ -1,5 +1,5 @@
 import {
-    forgeQueueEnsureProcessId, forgeQueueIsProcessId, forgeQueueIsValidPauseHours,
+    forgeQueueEnsureProcessId, forgeQueueIsProcessId,
     forgeQueueIsValidTaskDelay, forgeQueueToProcessId, forgeQueueToTaskId,
 } from '@plusplusoneplusplus/coc-native';
 import type { BotControlMetadata } from '../ai/process-interfaces';
@@ -14,22 +14,11 @@ import type { BotControlMetadata } from '../ai/process-interfaces';
  */
 export type PauseDurationHours = number;
 
-/** Largest freeze/pause duration we accept, in hours. */
-export const MAX_PAUSE_DURATION_HOURS = 24;
-
-/** True when `value` is a finite number in (0, 24]. */
-export function isValidPauseDurationHours(value: unknown): value is PauseDurationHours {
-    return forgeQueueIsValidPauseHours(value);
-}
-
 /**
  * Cooldown between task starts ("delay between tasks"), in whole minutes.
  * Any integer in [1, 1440]; validated at the API boundary.
  */
 export type TaskDelayMinutes = number;
-
-/** Largest cooldown between tasks we accept, in minutes (24 hours). */
-export const MAX_TASK_DELAY_MINUTES = 1440;
 
 /** True when `value` is an integer number of minutes in [1, 1440]. */
 export function isValidTaskDelayMinutes(value: unknown): value is TaskDelayMinutes {
@@ -152,85 +141,105 @@ export const DEFAULT_TASK_CONFIG: TaskExecutionConfig = {
 // Queued Task
 // ============================================================================
 
+/**
+ * A task in a queue. Read-only outside the queue manager: change one with
+ * `updateTask`, or with `amendTask` while it runs, so the queue always knows
+ * what its tasks hold.
+ */
 export interface QueuedTask {
     /** Unique identifier for the task */
-    id: string;
+    readonly id: string;
     /** Repository identifier (for multi-repo workspaces) */
-    repoId?: string;
+    readonly repoId?: string;
     /** Folder path associated with this task (for folder-scoped queue badges) */
-    folderPath?: string;
+    readonly folderPath?: string;
     /** Type of task */
-    type: string;
+    readonly type: string;
     /** Priority level */
-    priority: TaskPriority;
+    readonly priority: TaskPriority;
     /** Current status */
-    status: QueueStatus;
+    readonly status: QueueStatus;
     /** Timestamp when task was created */
-    createdAt: number;
+    readonly createdAt: number;
     /** Timestamp when execution started */
-    startedAt?: number;
+    readonly startedAt?: number;
     /** Timestamp when execution completed */
-    completedAt?: number;
+    readonly completedAt?: number;
 
     /** Task-specific payload */
-    payload: Record<string, unknown>;
+    readonly payload: Readonly<Record<string, unknown>>;
 
     /** Trusted bridge control for initial process creation; never sourced from a public payload. */
-    botControl?: BotControlMetadata;
+    readonly botControl?: BotControlMetadata;
 
     /** Execution configuration */
-    config: TaskExecutionConfig;
+    readonly config: Readonly<TaskExecutionConfig>;
 
     /** Display name for the task (shown in UI) */
-    displayName?: string;
+    readonly displayName?: string;
 
     /** Links to AIProcess when running */
-    processId?: string;
+    readonly processId?: string;
 
     /** Result of execution (when completed) */
-    result?: unknown;
+    readonly result?: unknown;
 
     /** Error message (when failed) */
-    error?: string;
+    readonly error?: string;
 
     /** Number of retry attempts made */
-    retryCount?: number;
+    readonly retryCount?: number;
 
     /** Concurrency mode: 'shared' tasks run in the shared pool, 'exclusive' tasks in the exclusive pool */
-    concurrencyMode?: 'shared' | 'exclusive';
+    readonly concurrencyMode?: 'shared' | 'exclusive';
 
     /** Whether this task is frozen (skipped by the executor but stays in queue) */
-    frozen?: boolean;
+    readonly frozen?: boolean;
 
     /**
      * Epoch milliseconds when a timed freeze expires. Omitted for an indefinite
      * freeze. Expiry is swept lazily — a frozen task whose `frozenUntil` has
      * passed is cleared in place and keeps its queue position.
      */
-    frozenUntil?: number;
+    readonly frozenUntil?: number;
 
     /** Whether this task has been admitted to run despite autopilot being paused */
-    admitted?: boolean;
+    readonly admitted?: boolean;
 
     /**
      * When set, this task is a continuation of the named Ralph session.
      * The queue manager will admit it ahead of unrelated exclusive tasks in
      * the same workspace so the session chain is not interrupted.
      */
-    continuationOfSessionId?: string;
+    readonly continuationOfSessionId?: string;
 }
 
+type Writable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** A task as the queue manager holds it. */
+export type OwnedTask = Writable<Omit<QueuedTask, 'payload' | 'config'>> & { payload: Record<string, unknown>; config: TaskExecutionConfig };
+
 export type CreateTaskInput = Omit<
-    QueuedTask,
+    OwnedTask,
     'id' | 'createdAt' | 'status' | 'startedAt' | 'completedAt' | 'result' | 'error' | 'retryCount'
 > & { id?: string };
 
 export type TaskUpdate = Partial<
     Pick<
         QueuedTask,
-        'status' | 'startedAt' | 'completedAt' | 'processId' | 'result' | 'error' | 'retryCount' | 'priority' | 'displayName' | 'payload'
+        'status' | 'startedAt' | 'completedAt' | 'processId' | 'result' | 'error' | 'retryCount' | 'priority' | 'displayName' | 'payload' | 'config'
     >
 >;
+
+/** What a run learns about its own task. */
+export interface TaskAmendment {
+    /** The conversation the task runs in. */
+    processId?: string;
+    /** Payload fields to set; `undefined` removes one. */
+    payload?: Record<string, unknown>;
+    /** Config fields to set; `undefined` removes one. */
+    config?: Partial<TaskExecutionConfig>;
+}
 
 // ============================================================================
 // Queue Events
@@ -275,21 +284,6 @@ export interface QueueChangeEvent {
     timestamp: number;
 }
 
-export interface QueueEvents {
-    change: (event: QueueChangeEvent) => void;
-    taskAdded: (task: QueuedTask) => void;
-    taskRemoved: (task: QueuedTask) => void;
-    taskUpdated: (task: QueuedTask, updates: TaskUpdate) => void;
-    taskStarted: (task: QueuedTask) => void;
-    taskCompleted: (task: QueuedTask, result: unknown) => void;
-    taskFailed: (task: QueuedTask, error: Error) => void;
-    taskCancelled: (task: QueuedTask) => void;
-    paused: () => void;
-    resumed: () => void;
-    'drain-started': () => void;
-    'drain-cancelled': () => void;
-}
-
 /**
  * Event types for the queue executor drain lifecycle
  */
@@ -304,13 +298,6 @@ export interface DrainCompleteEvent extends DrainEvent {
 
 export interface DrainTimeoutEvent extends DrainEvent {
     timeoutMs?: number;
-}
-
-export interface QueueExecutorDrainEvents {
-    'drain-start': (event: DrainEvent) => void;
-    'drain-progress': (event: DrainEvent) => void;
-    'drain-complete': (event: DrainCompleteEvent) => void;
-    'drain-timeout': (event: DrainTimeoutEvent) => void;
 }
 
 // ============================================================================
@@ -372,6 +359,19 @@ export interface QueueExecutorOptions {
      *  dependencies (e.g. AI service) time to stabilize after a server restart.
      *  Default: 0 (no delay). */
     initialDelayMs?: number;
+    /** Decides what starts, in place of the executor's own loop. */
+    dispatcher?: QueueDispatcher;
+}
+
+/**
+ * Who runs the queue, when it is not the executor: it starts what it picks with
+ * `QueueExecutor.startItem`, has the work done with `runTask`, and makes the
+ * change that ends the task.
+ */
+export interface QueueDispatcher {
+    /** Tasks may start, `delayMs` from now, up to these many at once. */
+    started(delayMs: number, sharedConcurrency: number, exclusiveConcurrency: number): void;
+    stopped(): void;
 }
 
 // ============================================================================
@@ -408,9 +408,11 @@ export interface TaskQueueManagerOptions {
      * If not provided, all tasks use standard priority insertion.
      */
     isExclusive?: (task: QueuedTask) => boolean;
+    /** The time (epoch ms) the queue goes by; default `Date.now`. */
+    clock?: () => number;
 }
 
-export const DEFAULT_QUEUE_MANAGER_OPTIONS: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive'>> = {
+export const DEFAULT_QUEUE_MANAGER_OPTIONS: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive' | 'clock'>> = {
     maxQueueSize: 0,
     keepHistory: true,
     maxHistorySize: 100,

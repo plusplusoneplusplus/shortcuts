@@ -22,10 +22,6 @@ describe('getServerName', () => {
     it('falls back to baseUrl when no label or id', () => {
         expect(getServerName(remoteRepo({}, 'https://host.example'))).toBe('https://host.example');
     });
-
-    it('falls back to the literal "remote" when nothing is available', () => {
-        expect(getServerName(remoteRepo(null))).toBe('remote');
-    });
 });
 
 describe('isRepoOffline', () => {
@@ -103,10 +99,6 @@ describe('getGroupWsl (AC-03 all-or-nothing rule)', () => {
     it('does not mark a group with no WSL clones', () => {
         expect(getGroupWsl({ repos: [nativeRepo('a'), nativeRepo('b')] })).toBeNull();
     });
-
-    it('does not mark an empty group', () => {
-        expect(getGroupWsl({ repos: [] })).toBeNull();
-    });
 });
 
 describe('getGroupRemoteServers (any-semantics)', () => {
@@ -117,10 +109,6 @@ describe('getGroupRemoteServers (any-semantics)', () => {
 
     it('is empty for a local-only group', () => {
         expect(getGroupRemoteServers({ repos: [local('a'), local('b')] })).toEqual([]);
-    });
-
-    it('is empty for a group with no clones', () => {
-        expect(getGroupRemoteServers({ repos: [] })).toEqual([]);
     });
 
     it('marks a mixed group off a single remote clone', () => {

@@ -3,24 +3,29 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CocToolRuntime, runToolScript, type Tool } from '../../../src/agents';
+import { approvalOf, servedByCocServer, servedToolOf } from '../../../src/agents/types';
 import {
     applyLlmToolApprovalGate,
     formatLlmToolApprovalArgs,
-    LLM_TOOL_APPROVAL_ARGS_CAP,
-    LLM_TOOL_DENIED_MESSAGE,
-    LLM_TOOL_UNATTENDED_DENIED_MESSAGE,
-    KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
     type LlmToolApprovalRecord,
 } from '../../../src/server/executors/llm-tool-approval-gate';
+import { llmToolApprovalConstants } from '@plusplusoneplusplus/coc-native';
+
 import { createRunToolScriptTool } from '../../../src/server/llm-tools/run-tool-script-tool';
 import { DangerousCommandSessionApprovals } from '../../../src/server/executors/dangerous-command-session-approvals';
 import { buildChatToolBundle, type ChatToolBundleOptions } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import {
-    ASK_USER_LLM_TOOL_APPROVAL_OPTIONS,
     createAskUserTool,
     type AskUserSSEPayload,
 } from '../../../src/server/llm-tools/ask-user-tool';
+
+const {
+    LLM_TOOL_APPROVAL_ARGS_CAP,
+    LLM_TOOL_DENIED_MESSAGE,
+    LLM_TOOL_UNATTENDED_DENIED_MESSAGE,
+    KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
+} = llmToolApprovalConstants();
 
 /** Runs one unattended script in the shared engine and returns its JSON result. */
 async function runUnattendedScript(options: { code: string; state: unknown; runtime: CocToolRuntime; allowNestedScripts: boolean }): Promise<unknown> {
@@ -69,6 +74,20 @@ describe('applyLlmToolApprovalGate', () => {
         const tools = [makeTool('ask_user'), makeTool('suggest_follow_ups')];
         const out = gate(tools, { approvalRequired: ['ask_user', 'suggest_follow_ups'] });
         expect(out).toBe(tools);
+    });
+
+    it('settles a call that coc-server runs without running it here', async () => {
+        const inner = servedByCocServer(makeTool('send_message'), { context: () => ({ processId: 'proc-1' }), host: () => ({}) });
+        const askApproval = vi.fn().mockResolvedValueOnce('deny').mockResolvedValueOnce('approve-session');
+        const [gated] = gate([inner], { getAskApproval: () => askApproval });
+        expect(servedToolOf(gated)!.context()).toEqual({ processId: 'proc-1' });
+        const settle = approvalOf(gated)!;
+        expect(await settle({ a: 1 }, invocation)).toMatchObject({ resultType: 'denied', textResultForLlm: LLM_TOOL_DENIED_MESSAGE });
+        expect(await settle({ a: 1 }, invocation)).toBeUndefined();
+        expect(await settle({ a: 1 }, invocation)).toBeUndefined();
+        expect(askApproval).toHaveBeenCalledTimes(2);
+        expect(records.map(r => r.outcome)).toEqual(['deny', 'approve-session', 'approve-session']);
+        expect(inner.handler).not.toHaveBeenCalled();
     });
 
     it('leaves tools that are not listed alone', () => {
@@ -309,7 +328,7 @@ describe('applyLlmToolApprovalGate', () => {
             expect(q.approval).toMatchObject({ kind: 'llm-tool', toolName: 'send_message', label: 'Send Message' });
             expect(q.question).toContain('Allow the Send Message tool to run?');
             expect(q.question).toContain('"content": "hello"');
-            expect(q.options).toEqual(ASK_USER_LLM_TOOL_APPROVAL_OPTIONS);
+            expect(q.options).toEqual(['approve-once', 'approve-session', 'deny'].map(value => expect.objectContaining({ value, label: expect.any(String) })));
             expect(q.defaultValue).toBe('deny');
             askUser.answerQuestion(q.questionId, 'approve-once');
             await expect(pending).resolves.toBe('ran');

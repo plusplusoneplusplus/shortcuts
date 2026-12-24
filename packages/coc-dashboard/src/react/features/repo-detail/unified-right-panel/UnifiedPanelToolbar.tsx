@@ -27,6 +27,7 @@ import type { FileReloadControl } from '../explorer/PreviewPane';
 import { breadcrumbFolderPath } from './unifiedPanelBreadcrumbs';
 import type { UnifiedToolbarBreadcrumbs } from './unifiedPanelBreadcrumbs';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedPanelToolbarProps {
     /** What to show, from `unifiedToolbarBreadcrumbs`. */
@@ -153,13 +154,13 @@ export function UnifiedPanelToolbar({
             {history && (
                 <button
                     type="button"
-                    aria-label="History"
-                    title={history.open ? 'Back to file' : 'History'}
+                    aria-label={tr('repoDetail.history')}
+                    title={history.open ? tr('repoDetail.backToFile') : tr('repoDetail.history')}
                     aria-pressed={history.open}
                     onClick={history.onToggle}
                     data-testid="file-history-toggle"
                     className={cn(
-                        'flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
+                        'tap-target flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
                         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                         history.open
                             ? 'bg-[#e0e0e0] text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
@@ -177,13 +178,13 @@ export function UnifiedPanelToolbar({
             {blame && !history?.open && (
                 <button
                     type="button"
-                    aria-label="Blame"
-                    title={blame.shown ? 'Hide blame' : 'Show blame'}
+                    aria-label={tr('repoDetail.blame')}
+                    title={blame.shown ? tr('repoDetail.hideBlame') : tr('repoDetail.showBlame')}
                     aria-pressed={blame.shown}
                     onClick={blame.onToggle}
                     data-testid="file-blame-toggle"
                     className={cn(
-                        'flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
+                        'tap-target flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
                         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                         blame.shown
                             ? 'bg-[#e0e0e0] text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
@@ -203,7 +204,7 @@ export function UnifiedPanelToolbar({
                 <div
                     className="absolute left-1 top-full z-30 mt-1 flex max-h-72 w-[min(360px,calc(100%-8px))] flex-col overflow-hidden rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
                     role="dialog"
-                    aria-label={`Files in ${directoryPath || 'root'}`}
+                    aria-label={tr('repoDetail.filesInDirectoryPath', { directoryPath: directoryPath || tr('repoDetail.root') })}
                     data-testid="breadcrumb-directory-picker"
                 >
                     <div className="flex items-center gap-1 border-b border-[#e5e5e5] px-2 py-1 text-[10px] text-[#848484] dark:border-[#3c3c3c]">
@@ -212,18 +213,18 @@ export function UnifiedPanelToolbar({
                                 type="button"
                                 className="rounded px-1 hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]"
                                 onClick={browseParent}
-                                aria-label="Parent folder"
+                                aria-label={tr('repoDetail.parentFolder')}
                                 data-testid="breadcrumb-directory-parent"
                             >
                                 ‹
                             </button>
                         )}
-                        <span className="truncate" title={directoryPath || 'root'}>{directoryPath || 'root'}</span>
+                        <span className="truncate" title={directoryPath || tr('repoDetail.root')}>{directoryPath || tr('repoDetail.root')}</span>
                     </div>
                     <div className="min-h-0 overflow-y-auto py-1" data-testid="breadcrumb-directory-entries">
                         {loading && (
                             <div className="flex items-center gap-2 px-2.5 py-2 text-xs text-[#848484]">
-                                <Spinner size="sm" /> Loading…
+                                <Spinner size="sm" />{' '}{tr('common.loading')}
                             </div>
                         )}
                         {error && (
@@ -253,7 +254,7 @@ export function UnifiedPanelToolbar({
                             </button>
                         ))}
                         {!loading && !error && entries.length === 0 && (
-                            <div className="px-2.5 py-2 text-xs text-[#848484]">This folder is empty.</div>
+                            <div className="px-2.5 py-2 text-xs text-[#848484]">{tr('repoDetail.thisFolderIsEmpty')}</div>
                         )}
                     </div>
                 </div>

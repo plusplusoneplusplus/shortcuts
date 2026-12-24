@@ -5,7 +5,7 @@
  * repos tab — the *scope* is — and at 48px they cost more of a short viewport than they earn.
  */
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useRepos } from '../contexts/ReposContext';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
@@ -24,6 +24,7 @@ import {
 } from '../repos/virtualWorkspaceIds';
 import type { DashboardTab } from '../types/dashboard';
 import { NAV_ITEMS } from './navDestinations';
+import { tr } from '../../i18n';
 
 interface ActiveScope {
     /** Emoji marker for a virtual scope; repo groups use the drawn glyph instead. */
@@ -57,7 +58,6 @@ function MobileScopeBarBody() {
     const repoQueueMap = useQueue().state.repoQueueMap;
     const [pickerOpen, setPickerOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
-    const barRef = useRef<HTMLElement>(null);
 
     // The scope the chip names: the current selection, else the workspace the
     // user was last in, so backing out to the list still says where "back" goes.
@@ -67,7 +67,7 @@ function MobileScopeBarBody() {
         if (!scopeId) return null;
         const unseen = unseenCounts[scopeId] ?? 0;
         if (scopeId === MY_WORK_WORKSPACE_ID) {
-            return { icon: '💼', isGroup: false, name: 'My Work', color: '#848484', cloneCount: 1, unseen };
+            return { icon: '💼', isGroup: false, name: tr('layout.myWork'), color: '#848484', cloneCount: 1, unseen };
         }
         if (isRepoGroupWorkspaceId(scopeId)) {
             return {
@@ -99,27 +99,11 @@ function MobileScopeBarBody() {
         location.hash = '#' + tab;
     }, [dispatch]);
 
-    // Shares the `--bottom-nav-height` custom property with BottomNav — only one
-    // of the two is ever mounted, and `App`'s main padding reads this one var.
-    useLayoutEffect(() => {
-        const bar = barRef.current;
-        if (!bar) return;
-        const apply = () => document.documentElement.style.setProperty('--bottom-nav-height', bar.offsetHeight + 'px');
-        const observer = new ResizeObserver(apply);
-        observer.observe(bar);
-        apply();
-        return () => {
-            observer.disconnect();
-            document.documentElement.style.setProperty('--bottom-nav-height', '0px');
-        };
-    }, []);
-
     return (
         <>
             <nav
-                ref={barRef}
-                className="fixed top-10 left-0 right-0 z-[8000] h-10 flex items-center gap-1 px-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
-                aria-label="Scope navigation"
+                className="shrink-0 h-10 flex items-center gap-1 px-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+                aria-label={tr('layout.scopeNavigation')}
                 data-testid="mobile-scope-bar"
             >
                 <button
@@ -127,14 +111,14 @@ function MobileScopeBarBody() {
                     data-scope-id={scopeId ?? ''}
                     aria-haspopup="dialog"
                     aria-expanded={pickerOpen}
-                    aria-label={activeScope ? `Switch workspace (currently ${activeScope.name})` : 'Select workspace'}
+                    aria-label={activeScope ? tr('layout.switchWorkspaceCurrentlyName', { name: activeScope.name }) : tr('layout.selectWorkspace')}
                     onClick={() => setPickerOpen(true)}
                     className="flex-1 min-w-0 inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-[13px] font-semibold text-[#1f2328] dark:text-[#cccccc] text-left"
                 >
                     <span className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: activeScope?.color ?? '#848484' }} aria-hidden />
                     {activeScope?.isGroup && <RepoGroupGlyph />}
                     {activeScope?.icon && <span aria-hidden>{activeScope.icon}</span>}
-                    <span className="truncate">{activeScope?.name ?? 'Select workspace'}</span>
+                    <span className="truncate">{activeScope?.name ?? tr('layout.selectWorkspace')}</span>
                     {activeScope && activeScope.cloneCount > 1 && <CloneCountBadge count={activeScope.cloneCount} />}
                     {activeScope && (activeScope.unseen > 0 || activeScope.partial) &&
                         <UnseenBadge count={activeScope.unseen} partial={activeScope.partial} testId="mobile-scope-unseen-badge" />}
@@ -142,7 +126,7 @@ function MobileScopeBarBody() {
                 </button>
                 <button
                     data-testid="mobile-scope-more-btn"
-                    aria-label="More destinations"
+                    aria-label={tr('layout.moreDestinations')}
                     aria-expanded={moreOpen}
                     onClick={() => setMoreOpen(true)}
                     className="flex-shrink-0 inline-flex items-center justify-center w-9 h-8 rounded-md text-[#616161] dark:text-[#999999]"
@@ -153,7 +137,7 @@ function MobileScopeBarBody() {
 
             <ScopePickerSheet open={pickerOpen} onClose={() => setPickerOpen(false)} repos={repos} />
 
-            <BottomSheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="More" height={50}>
+            <BottomSheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title={tr('common.more')} height={50}>
                 <div data-testid="mobile-scope-more-sheet" className="pb-4">
                     {NAV_ITEMS.map(({ tab, label, icon }) => {
                         const active = state.activeTab === tab;

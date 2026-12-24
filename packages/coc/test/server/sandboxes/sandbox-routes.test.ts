@@ -18,9 +18,9 @@ import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
-import { EnvironmentStore } from '../../../src/server/environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { SANDBOX_CLOSED_MESSAGE, type SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
@@ -118,7 +118,7 @@ describe('repo sandbox host', () => {
     }
 
     it('lists every sandbox with who uses it and its chats, even with hosting off', async () => {
-        const sandbox = await createReady({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }], title: 'Fix login', origin: { server: 'laptop-id', project: 'group-shop' } });
+        const sandbox = await createReady({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }], title: 'Fix login', origin: { server: 'laptop-id', project: 'group-shop', label: 'Laptop' } });
         await store.addProcess({ id: 'queue_1', title: 'Fix it', status: 'running', metadata: { workspaceId: sandbox.workspaceId } } as never);
         enabled = false;
         const res = await request(baseUrl, '/api/sandboxes/overview');
@@ -126,7 +126,8 @@ describe('repo sandbox host', () => {
         const [row] = res.json().sandboxes;
         expect(row).toMatchObject({
             id: sandbox.id, title: 'Fix login', status: 'ready', branch: sandbox.branch, repos: ['app'], availableRepos: ['lib'],
-            usedBy: { local: false, server: 'laptop-id', projectId: 'group-shop' },
+            // No label saved here for that server: the name it gave.
+            usedBy: { local: false, server: 'laptop-id', serverLabel: 'Laptop', projectId: 'group-shop' },
         });
         expect(row.chats).toEqual([expect.objectContaining({ processId: 'queue_1', status: 'running' })]);
         expect(typeof row.activityAt).toBe('string');

@@ -6,6 +6,7 @@
  */
 
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedPanelTreeToggleProps {
     /** Whether the navigator column is open before the narrow-panel width gate. */
@@ -17,7 +18,7 @@ export interface UnifiedPanelTreeToggleProps {
 }
 
 export function UnifiedPanelTreeToggle({ open, onToggle, placement, className }: UnifiedPanelTreeToggleProps) {
-    const label = open ? 'Hide Explorer' : 'Show Explorer';
+    const label = open ? tr('repoDetail.hideExplorer') : tr('repoDetail.showExplorer');
     return (
         <button
             type="button"
@@ -35,7 +36,7 @@ export function UnifiedPanelTreeToggle({ open, onToggle, placement, className }:
                 'dark:focus-visible:ring-[#8577f5]',
                 placement === 'strip'
                     ? 'h-[35px] w-8 border-l border-[#e5e5e5] dark:border-[#333]'
-                    : 'h-5 w-5',
+                    : 'tap-target h-5 w-5',
                 open && 'text-[#5b4bdb] dark:text-[#8577f5]',
                 className,
             )}

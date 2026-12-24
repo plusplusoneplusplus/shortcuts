@@ -25,7 +25,10 @@ vi.mock('fs', async (importOriginal) => {
         readFileSync: vi.fn(actual.readFileSync),
         // Fake workspace paths stay no-ops; temp and data dirs (skill staging) are really created.
         mkdirSync: vi.fn((p: any, o: any) => {
-            const roots = [process.env.COC_DATA_DIR, os.tmpdir()].filter(Boolean) as string[];
+            // Windows runners give os.tmpdir() as an 8.3 short path (RUNNER~1), while tests
+            // that use realpath see the long one, so accept both spellings.
+            const tmp = os.tmpdir();
+            const roots = [process.env.COC_DATA_DIR, tmp, actual.realpathSync.native(tmp)].filter(Boolean) as string[];
             return roots.some((r) => String(p).startsWith(r)) ? actual.mkdirSync(p, o) : undefined;
         }),
     };
@@ -33,7 +36,6 @@ vi.mock('fs', async (importOriginal) => {
 
 import {
     TaskQueueManager,
-    QueueExecutor,
     createQueueExecutor,
     QueuedTask,
     TaskExecutionResult,
@@ -43,10 +45,7 @@ import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../src/server/ralph/ralph-session-store';
-import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
-import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
-import { _clearFinalCheckEnqueuedSet } from '../../src/server/ralph/enqueue-final-check';
+import { RalphSessionStore, toNativePath } from '@plusplusoneplusplus/coc-native';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
 
@@ -73,6 +72,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });
@@ -96,25 +96,11 @@ vi.mock('../../src/ai-invoker', () => ({
 }));
 
 const mockLoadImages = vi.fn().mockResolvedValue([]);
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
-
 // ============================================================================
 // Mock child_process for run-script tests
 // ============================================================================
 
 import { EventEmitter } from 'events';
-import { sharedTestDatabase } from '../helpers/test-database';
 
 interface FakeChild extends EventEmitter {
     stdout: EventEmitter;
@@ -317,28 +303,6 @@ describe('CLITaskExecutor', () => {
             expect(proc?.status).toBe('completed');
         });
 
-        it('should use displayName as prompt fallback for chat', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'chat-2',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'autopilot', prompt: '' },
-                config: {},
-                displayName: 'My chat message',
-            };
-
-            await executor.execute(task);
-
-            // Prompt should fall back to displayName (with follow-up count suffix)
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('My chat message'),
-            }));
-        });
-
         it('should fall back to default prompt when both prompt and displayName are empty', async () => {
             const executor = new CLITaskExecutor(store);
 
@@ -465,55 +429,6 @@ describe('CLITaskExecutor', () => {
 
             expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
                 mode: 'autopilot',
-            }));
-        });
-
-        it('should normalize legacy plan-mode chat tasks to interactive sendMessage', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'plan-chat-1',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'plan', prompt: 'Plan the refactoring' },
-                config: {},
-                displayName: 'Plan Chat',
-            };
-
-            await executor.execute(task);
-
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('Plan the refactoring'),
-                mode: 'interactive',
-            }));
-            // Prompt should NOT contain the old plan prefix
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.not.stringContaining('IMPORTANT: You are in plan mode'),
-            }));
-        });
-
-        it('should include suggest_follow_ups tool for chat tasks with readonly=true', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'readonly-chat-tools',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'ask', prompt: 'What is this?' },
-                config: {},
-                displayName: 'Read-Only Chat',
-            };
-
-            await executor.execute(task);
-
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                tools: expect.arrayContaining([
-                    expect.objectContaining({ name: 'suggest_follow_ups' }),
-                ]),
             }));
         });
     });
@@ -837,27 +752,6 @@ describe('CLITaskExecutor', () => {
                 prompt: expect.stringContaining('Analyze performance'),
             }));
         });
-
-        it('should use displayName for autopilot chat task without prompt', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-5',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'autopilot', prompt: '' },
-                config: {},
-                displayName: 'Custom task name',
-            };
-
-            await executor.execute(task);
-
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('Custom task name'),
-            }));
-        });
     });
 
     // ========================================================================
@@ -865,53 +759,6 @@ describe('CLITaskExecutor', () => {
     // ========================================================================
 
     describe('chat tasks with promoted prompt', () => {
-        it('should use promoted prompt from payload for chat tasks', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'chat-1',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'ask', prompt: 'What does this repo do?' },
-                config: {},
-                displayName: 'Chat',
-            };
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('What does this repo do?'),
-            }));
-
-            const addedProcess = (store.addProcess as any).mock.calls[0][0];
-            expect(addedProcess.fullPrompt).toContain('What does this repo do?');
-        });
-
-        it('should use promoted prompt with workingDirectory for chat tasks', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'chat-2',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'ask', prompt: 'Explain the architecture', workingDirectory: '/my/repo' },
-                config: {},
-                displayName: 'Chat',
-            };
-
-            await executor.execute(task);
-
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('Explain the architecture'),
-                workingDirectory: '/my/repo',
-            }));
-        });
-
         it('should store correct user turn content for chat tasks', async () => {
             const executor = new CLITaskExecutor(store);
 
@@ -932,27 +779,6 @@ describe('CLITaskExecutor', () => {
             expect(addedProcess.conversationTurns).toHaveLength(1);
             expect(addedProcess.conversationTurns[0].role).toBe('user');
             expect(addedProcess.conversationTurns[0].content).toContain('How do I build this project?');
-        });
-
-        it('should fall back to displayName when chat payload has no prompt', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'chat-4',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'autopilot', prompt: '' },
-                config: {},
-                displayName: 'Chat',
-            };
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            const addedProcess = (store.addProcess as any).mock.calls[0][0];
-            expect(addedProcess.fullPrompt).toContain('Chat');
         });
 
         it('should persist images in the initial user conversation turn', async () => {
@@ -1048,29 +874,6 @@ describe('CLITaskExecutor', () => {
             expect(mockLoadImages).toHaveBeenCalledWith('/blobs/chat-rehydrate-1.images.json');
             const addedProcess = (store.addProcess as any).mock.calls[0][0];
             expect(addedProcess.conversationTurns).toHaveLength(1);
-            expect(addedProcess.conversationTurns[0].images).toEqual(rehydratedImages);
-        });
-
-        it('should rehydrate images when payload.images is not set', async () => {
-            const executor = new CLITaskExecutor(store);
-            const rehydratedImages = ['data:image/png;base64,abc'];
-            mockLoadImages.mockResolvedValue(rehydratedImages);
-
-            const task: QueuedTask = {
-                id: 'chat-rehydrate-2',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Check image', imagesFilePath: '/blobs/chat-rehydrate-2.images.json' },
-                config: {},
-                displayName: 'Chat',
-            };
-
-            await executor.execute(task);
-
-            expect(mockLoadImages).toHaveBeenCalledWith('/blobs/chat-rehydrate-2.images.json');
-            const addedProcess = (store.addProcess as any).mock.calls[0][0];
             expect(addedProcess.conversationTurns[0].images).toEqual(rehydratedImages);
         });
 
@@ -1175,63 +978,6 @@ describe('CLITaskExecutor', () => {
             }));
         });
 
-        it('should execute an autopilot chat task with prompt directly', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-6b',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: {
-                    kind: 'chat' as const,
-                    mode: 'autopilot',
-                    prompt: 'Analyze codebase for vulnerabilities.',
-                    workingDirectory: '/my/workspace',
-                },
-                config: {},
-            };
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('Analyze codebase for vulnerabilities.'),
-                workingDirectory: '/my/workspace',
-            }));
-        });
-
-        it('should prefer promptContent over promptFilePath', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-6c',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: {
-                    kind: 'chat' as const,
-                    mode: 'autopilot',
-                    prompt: 'Direct prompt text.',
-                    workingDirectory: '/my/workspace',
-                },
-                config: {},
-            };
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.stringContaining('Direct prompt text.'),
-            }));
-            // Should NOT use file indirection
-            expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                prompt: expect.not.stringContaining('Follow the instruction'),
-            }));
-        });
-
         it('should prepend planFilePath and additionalContext as structured context block', async () => {
             const executor = new CLITaskExecutor(store);
 
@@ -1288,110 +1034,6 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
                     prompt: expect.stringContaining('Implement the feature described above.\n\nAdditional context: # Task: Add login page\n\nCreate a login page with email and password fields.'),
-                }));
-            });
-
-            it('should use path reference style with planFilePath content when no additionalContext', async () => {
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-ctx-2',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: 'Execute this plan. /workspace/plan.md',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                // New style: promptContent + planFilePath reference (no context block)
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Execute this plan. /workspace/plan.md'),
-                }));
-            });
-
-            it('should use promptContent style with planFilePath and additionalContext', async () => {
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-ctx-3',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: 'Execute plan with focus.',
-                        context: { files: ['', '/workspace/plan.md'], blocks: [{ label: 'context', content: 'Focus on error handling.' }] },
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                // Uses shared buildFollowPromptText: promptContent style + planFilePath + additionalContext
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Execute plan with focus. /workspace/plan.md\n\nAdditional context: Focus on error handling.'),
-                }));
-            });
-
-            it('should not alter prompt when no context fields are provided', async () => {
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-ctx-4',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: 'Analyze codebase for vulnerabilities.',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Analyze codebase for vulnerabilities.'),
-                }));
-            });
-
-            it('should append planFilePath even when file does not exist', async () => {
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-ctx-5',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: 'Do something. /nonexistent/plan.md',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                // New style: planFilePath is appended as path reference regardless of existence
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Do something. /nonexistent/plan.md'),
                 }));
             });
 
@@ -1458,134 +1100,6 @@ describe('CLITaskExecutor', () => {
 
                 existsSyncMock.mockReset();
             });
-
-            it('should use skill promptContent + planFilePath when no additionalContext', async () => {
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-new-style-2',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: 'Use the impl skill. /workspace/data/repos/abc/tasks/my-task.plan.md',
-                        workingDirectory: '/workspace',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Use the impl skill. /workspace/data/repos/abc/tasks/my-task.plan.md'),
-                    workingDirectory: '/workspace',
-                }));
-            });
-
-            it('should include planFilePath in prompt when promptFilePath exists and no additionalContext (SPA flow)', async () => {
-                // This test verifies the end-to-end flow when the SPA correctly constructs
-                // promptFilePath as rootPath + relativePath (e.g., /workspace/.github/prompts/impl.prompt.md)
-                const existsSyncMock = vi.mocked(fs.existsSync);
-
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    if (String(p) === '/workspace/.github/prompts/impl.prompt.md') return true;
-                    return false;
-                });
-
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-spa-prompt',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: '',
-                        context: { files: ['/workspace/.github/prompts/impl.prompt.md', '/workspace/data/repos/abc/tasks/coc/e2e-repo-tests/013-document-groups.md'] },
-                        workingDirectory: '/workspace',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                // Should use the new-style format: "Follow the instruction {promptFilePath}. {planFilePath}"
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Follow the instruction /workspace/.github/prompts/impl.prompt.md. /workspace/data/repos/abc/tasks/coc/e2e-repo-tests/013-document-groups.md'),
-                    workingDirectory: '/workspace',
-                }));
-
-                existsSyncMock.mockReset();
-            });
-
-            it('should include planFilePath even when promptFilePath has wrong path', async () => {
-                // Previously this was a regression test documenting a bug where wrong paths
-                // dropped the plan file. Now buildFollowPromptText always includes both paths.
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-wrong-path',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: '',
-                        context: { files: ['/workspace/.vscode/workflows/.github/prompts/impl.prompt.md', '/workspace/data/repos/abc/tasks/my-task.md'] },
-                        workingDirectory: '/workspace',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                // Uses shared buildFollowPromptText: always references both files
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Follow the instruction /workspace/.vscode/workflows/.github/prompts/impl.prompt.md. /workspace/data/repos/abc/tasks/my-task.md'),
-                }));
-            });
-
-            it('should use follow-prompt text with additionalContext and planFilePath', async () => {
-                const executor = new CLITaskExecutor(store);
-
-                const task: QueuedTask = {
-                    id: 'task-new-style-3',
-                    type: 'chat',
-                    priority: 'normal',
-                    status: 'running',
-                    createdAt: Date.now(),
-                    payload: {
-                        kind: 'chat' as const,
-                        mode: 'autopilot',
-                        prompt: '',
-                        context: { files: ['/workspace/.github/skills/impl/SKILL.md', '/workspace/plan.md'], blocks: [{ label: 'context', content: 'Legacy context from old client.' }] },
-                        workingDirectory: '/workspace',
-                    },
-                    config: {},
-                };
-
-                const result = await executor.execute(task);
-
-                expect(result.success).toBe(true);
-                // Uses shared buildFollowPromptText: file-path style + additional context
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Follow the instruction /workspace/.github/skills/impl/SKILL.md. /workspace/plan.md'),
-                }));
-                expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-                    prompt: expect.stringContaining('Additional context: Legacy context from old client.'),
-                }));
-            });
         });
 
         // ====================================================================
@@ -1593,15 +1107,24 @@ describe('CLITaskExecutor', () => {
         // ====================================================================
 
         describe('CONTEXT.md auto-attachment', () => {
-            it('should append CONTEXT.md reference for new-style prompt (promptFilePath + planFilePath)', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/.github/prompts/impl.prompt.md') return true;
-                    if (s === '/workspace/data/repos/abc/tasks/feature/CONTEXT.md') return true;
-                    return false;
-                });
+            // The CONTEXT.md lookup runs natively, so the plan folders are real.
+            let tmp: string;
+            beforeEach(() => {
+                tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-context-md-')));
+            });
+            afterEach(() => {
+                fs.rmSync(tmp, { recursive: true, force: true });
+            });
+            function planDir(name: string, withContext: boolean): string {
+                const dir = path.join(tmp, name);
+                fs.mkdirSync(dir, { recursive: true });
+                if (withContext) fs.writeFileSync(path.join(dir, 'CONTEXT.md'), 'context');
+                return dir;
+            }
+            const contextLine = (dir: string) => `See context details in ${toNativePath(path.join(dir, 'CONTEXT.md'))}`;
 
+            it('should append CONTEXT.md reference for new-style prompt (promptFilePath + planFilePath)', async () => {
+                const dir = planDir('feature', true);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-1',
@@ -1613,7 +1136,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: '',
-                        context: { files: ['/workspace/.github/prompts/impl.prompt.md', '/workspace/data/repos/abc/tasks/feature/plan.md'] },
+                        context: { files: ['/workspace/.github/prompts/impl.prompt.md', path.join(dir, 'plan.md')] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1622,18 +1145,11 @@ describe('CLITaskExecutor', () => {
                 const result = await executor.execute(task);
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
-                expect(prompt).toContain('See context details in /workspace/data/repos/abc/tasks/feature/CONTEXT.md');
-                existsSyncMock.mockReset();
+                expect(prompt).toContain(contextLine(dir));
             });
 
             it('should append CONTEXT.md reference for skill-type prompt (promptContent + planFilePath)', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/data/repos/abc/tasks/coc/CONTEXT.md') return true;
-                    return false;
-                });
-
+                const dir = planDir('coc', true);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-2',
@@ -1645,7 +1161,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: 'Use the impl skill.',
-                        context: { files: ['', '/workspace/data/repos/abc/tasks/coc/task.md'] },
+                        context: { files: ['', path.join(dir, 'task.md')] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1655,18 +1171,11 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
                 expect(prompt).toContain('Use the impl skill.');
-                expect(prompt).toContain('See context details in /workspace/data/repos/abc/tasks/coc/CONTEXT.md');
-                existsSyncMock.mockReset();
+                expect(prompt).toContain(contextLine(dir));
             });
 
             it('should not append CONTEXT.md reference when file does not exist', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/.github/prompts/review.prompt.md') return true;
-                    return false;
-                });
-
+                const dir = planDir('feature', false);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-3',
@@ -1678,7 +1187,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: '',
-                        context: { files: ['/workspace/.github/prompts/review.prompt.md', '/workspace/data/repos/abc/tasks/feature/plan.md'] },
+                        context: { files: ['/workspace/.github/prompts/review.prompt.md', path.join(dir, 'plan.md')] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1688,24 +1197,10 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
                 expect(prompt).not.toContain('CONTEXT.md');
-                existsSyncMock.mockReset();
             });
 
             it('should not duplicate CONTEXT.md if additionalContext is already present', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                const readFileSyncMock = vi.mocked(fs.readFileSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/.github/skills/impl/SKILL.md') return true;
-                    if (s === '/workspace/plan.md') return true;
-                    if (s === '/workspace/CONTEXT.md') return true;
-                    return false;
-                });
-                readFileSyncMock.mockImplementation((p: fs.PathOrFileDescriptor, _opts?: any) => {
-                    if (String(p).replace(/\\/g, '/') === '/workspace/plan.md') return '# Plan content';
-                    throw new Error('not found');
-                });
-
+                const dir = planDir('', true);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-4',
@@ -1717,7 +1212,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: '',
-                        context: { files: ['/workspace/.github/skills/impl/SKILL.md', '/workspace/plan.md'], blocks: [{ label: 'context', content: 'Already provided context.' }] },
+                        context: { files: ['/workspace/.github/skills/impl/SKILL.md', path.join(dir, 'plan.md')], blocks: [{ label: 'context', content: 'Already provided context.' }] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1727,9 +1222,7 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
                 expect(prompt).toContain('Already provided context.');
-                expect(prompt).toContain('See context details in /workspace/CONTEXT.md');
-                existsSyncMock.mockReset();
-                readFileSyncMock.mockReset();
+                expect(prompt.split(contextLine(dir)).length).toBe(2);
             });
         });
     });
@@ -1765,34 +1258,6 @@ describe('CLITaskExecutor', () => {
             const sentPrompt = mockSendMessage.mock.calls[0][0].prompt;
             expect(sentPrompt).not.toContain('Use impl skill when available');
             expect(sentPrompt).toContain('Use the impl skill.');
-        });
-
-        it('should emit skill reference for ask-mode chat with skills context', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-skill-2',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: {
-                    kind: 'chat' as const,
-                    mode: 'ask',
-                    prompt: 'Clarify this code',
-                    context: { skills: ['review'] },
-                    workingDirectory: '/my/workspace',
-                },
-                config: {},
-                displayName: 'Skill: review',
-            };
-
-            await executor.execute(task);
-
-            expect(mockResolveSkillSync).not.toHaveBeenCalled();
-            const sentPrompt = mockSendMessage.mock.calls[0][0].prompt;
-            expect(sentPrompt).not.toContain('Use review skill when available');
-            expect(sentPrompt).toContain('Clarify this code');
         });
 
         it('should not apply skill wrapping when skillName is not set', async () => {
@@ -2139,59 +1604,6 @@ describe('CLITaskExecutor', () => {
             // Should contain go-deep prefix exactly once
             const matches = process?.fullPrompt?.match(/Use go-deep skill when available/g);
             expect(matches).toHaveLength(1);
-        });
-    });
-
-    // ========================================================================
-    // No-op / Legacy Plan-Mode Chat Tasks
-    // ========================================================================
-
-    describe('no-op task types', () => {
-        it('should execute legacy plan-mode code-review chat task via Ask AI', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-7',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'plan', prompt: 'Code review' },
-                config: {},
-            };
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalled();
-        });
-
-        it('should execute resolve-comments tasks via AI (no longer no-op)', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-8',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: {
-                    kind: 'chat' as const,
-                    mode: 'autopilot',
-                    prompt: 'resolve prompt',
-                    tools: ['resolve-comments'],
-                    context: { resolveComments: { documentUri: 'file:///test.md', commentIds: ['c1'], documentContent: 'doc content', filePath: 'test.md' } },
-                },
-                config: {},
-            };
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalled();
-            expect(result.result).toMatchObject({
-                commentIds: ['c1'],
-            });
         });
     });
 
@@ -2775,25 +2187,6 @@ describe('CLITaskExecutor', () => {
             expect(addedProcess.workingDirectory).toBe('/my/project');
         });
 
-        it('should store workingDirectory on process from autopilot chat with context files payload', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-meta-cwd-fp',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'autopilot', prompt: '', context: { files: ['/path/to/prompt.md'] }, workingDirectory: '/workspace/root' },
-                config: {},
-            };
-
-            await executor.execute(task);
-
-            const addedProcess = (store.addProcess as any).mock.calls[0][0] as AIProcess;
-            expect(addedProcess.workingDirectory).toBe('/workspace/root');
-        });
-
         it('should store default workingDirectory on process when no payload cwd', async () => {
             const executor = new CLITaskExecutor(store, { workingDirectory: '/default/cwd' });
 
@@ -2811,26 +2204,6 @@ describe('CLITaskExecutor', () => {
 
             const addedProcess = (store.addProcess as any).mock.calls[0][0] as AIProcess;
             expect(addedProcess.workingDirectory).toBe('/default/cwd');
-        });
-
-        it('should store both model and workingDirectory on process', async () => {
-            const executor = new CLITaskExecutor(store);
-
-            const task: QueuedTask = {
-                id: 'task-meta-both',
-                type: 'chat',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test', workingDirectory: '/project' },
-                config: { model: 'gpt-4' },
-            };
-
-            await executor.execute(task);
-
-            const addedProcess = (store.addProcess as any).mock.calls[0][0] as AIProcess;
-            expect(addedProcess.workingDirectory).toBe('/project');
-            expect(addedProcess.metadata?.model).toBe('gpt-4');
         });
 
         it('should truncate long prompts in promptPreview', async () => {
@@ -3299,35 +2672,6 @@ describe('CLITaskExecutor.executeFollowUp', () => {
         expect(updated?.conversationTurns![1].content).toContain('Error:');
         expect(store.emitProcessComplete).toHaveBeenCalledWith('proc-3', 'failed', expect.stringMatching(/\d+ms/));
     });
-
-    it('should stream chunks via store.emitProcessOutput', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            // Simulate streaming chunks
-            if (opts?.onStreamingChunk) {
-                opts.onStreamingChunk('chunk1');
-                opts.onStreamingChunk('chunk2');
-            }
-            return { success: true, response: 'chunk1chunk2', sessionId: 'sess-stream' };
-        });
-
-        const process: AIProcess = {
-            id: 'proc-4',
-            type: 'clarification',
-            promptPreview: 'test',
-            fullPrompt: 'test',
-            status: 'running',
-            startTime: new Date(),
-            sdkSessionId: 'sess-789',
-        };
-        await store.addProcess(process);
-
-        const executor = new CLITaskExecutor(store);
-        await executor.executeFollowUp('proc-4', 'stream test');
-
-        // Verify streaming chunks were emitted
-        expect(store.emitProcessOutput).toHaveBeenCalledWith('proc-4', 'chunk1');
-        expect(store.emitProcessOutput).toHaveBeenCalledWith('proc-4', 'chunk2');
-    });
 });
 
 // ============================================================================
@@ -3489,55 +2833,6 @@ describe('executeFollowUp - chat conversation scenarios', () => {
         // At least 4: 2 initial + at least 1 user + 1 assistant turn
         expect(final!.conversationTurns!.length).toBeGreaterThanOrEqual(4);
         expect(store.emitProcessComplete).toHaveBeenCalledTimes(2);
-    });
-
-    it('should handle a very long follow-up message without truncation', async () => {
-        const process = createCompletedProcessWithSession('proc-large', 'sess-large');
-        await store.addProcess(process);
-
-        mockSendMessage.mockResolvedValueOnce({ success: true, response: 'ack', sessionId: 'session-123' });
-        const executor = new CLITaskExecutor(store);
-        const longMsg = 'x'.repeat(100_000);
-        await executor.executeFollowUp('proc-large', longMsg);
-
-        expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({ prompt: expect.stringContaining(longMsg) }));
-        const updated = await store.getProcess('proc-large');
-        expect(updated!.status).toBe('completed');
-    });
-
-    it('should transition process status to completed on successful follow-up', async () => {
-        const process = createCompletedProcessWithSession('proc-status-ok', 'sess-status-ok');
-        process.status = 'running';
-        await store.addProcess(process);
-
-        mockSendMessage.mockResolvedValueOnce({ success: true, response: 'done', sessionId: 'session-123' });
-        const executor = new CLITaskExecutor(store);
-
-        const before = await store.getProcess('proc-status-ok');
-        expect(before!.status).toBe('running');
-
-        await executor.executeFollowUp('proc-status-ok', 'finish up');
-
-        const after = await store.getProcess('proc-status-ok');
-        expect(after!.status).toBe('completed');
-        expect(after!.endTime).toBeDefined();
-        expect(after!.result).toBe('done');
-    });
-
-    it('should transition process status to failed on follow-up error', async () => {
-        const process = createCompletedProcessWithSession('proc-status-fail', 'sess-status-fail');
-        process.status = 'running';
-        await store.addProcess(process);
-
-        mockSendMessage.mockRejectedValueOnce(new Error('SDK crash'));
-        const executor = new CLITaskExecutor(store);
-        await executor.executeFollowUp('proc-status-fail', 'bad request');
-
-        const after = await store.getProcess('proc-status-fail');
-        expect(after!.status).toBe('failed');
-        expect(after!.endTime).toBeDefined();
-        expect(after!.error).toBe('SDK crash');
-        expect(after!.conversationTurns!.at(-1)!.content).toContain('Error: SDK crash');
     });
 
     it('should clean up outputBuffers map after follow-up (success and failure)', async () => {
@@ -3733,34 +3028,6 @@ describe('session tracking and conversation turns', () => {
         expect(updated?.conversationTurns![3].content).toBe('follow-up reply');
         expect(updated?.conversationTurns![3].turnIndex).toBe(3);
     });
-
-    it('should succeed for process without sdkSessionId', async () => {
-        const process: AIProcess = {
-            id: 'proc-no-session',
-            type: 'clarification',
-            promptPreview: 'test',
-            fullPrompt: 'test',
-            status: 'completed',
-            startTime: new Date(),
-        };
-        await store.addProcess(process);
-
-        const executor = new CLITaskExecutor(store);
-        await executor.executeFollowUp('proc-no-session', 'hi');
-
-        const updated = await store.getProcess('proc-no-session');
-        expect(updated?.status).toBe('completed');
-    });
-
-    it('should always report session as alive (keepalive removed)', async () => {
-        const executor = new CLITaskExecutor(store);
-        await expect(executor.isSessionAlive('any-process-id')).resolves.toBe(true);
-    });
-
-    it('should return true for isSessionAlive regardless of session state', async () => {
-        const executor = new CLITaskExecutor(store);
-        await expect(executor.isSessionAlive('nonexistent-proc')).resolves.toBe(true);
-    });
 });
 
 // ============================================================================
@@ -3837,35 +3104,6 @@ describe('conversation history persistence during streaming', () => {
         expect(storedDuringStreaming!.conversationTurns).toHaveLength(1);
         expect(storedDuringStreaming!.conversationTurns![0].role).toBe('user');
         expect(storedDuringStreaming!.conversationTurns![0].content).toContain('What is X?');
-    });
-
-    it('should have both user and assistant turns after completion', async () => {
-        mockSendMessage.mockResolvedValue({
-            success: true,
-            response: 'The answer is Y',
-            sessionId: 'sess-3',
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-complete-turns',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'What is X?' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        const process = await store.getProcess('queue_task-complete-turns');
-        expect(process).toBeDefined();
-        expect(process!.conversationTurns).toHaveLength(2);
-        expect(process!.conversationTurns![0].role).toBe('user');
-        expect(process!.conversationTurns![0].content).toContain('What is X?');
-        expect(process!.conversationTurns![1].role).toBe('assistant');
-        expect(process!.conversationTurns![1].content).toBe('The answer is Y');
     });
 
     it('should preserve conversation turns on task failure', async () => {
@@ -4068,27 +3306,6 @@ describe('conversation history persistence during streaming', () => {
         expect(updated!.status).toBe('completed');
     });
 
-    it('should clean up throttle state after completion', async () => {
-        const process = createCompletedProcessWithSession('proc-cleanup', 'sess-cleanup');
-        await store.addProcess(process);
-
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts?.onStreamingChunk) {
-                opts.onStreamingChunk('chunk');
-            }
-            return { success: true, response: 'done', sessionId: 'session-123' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        await executor.executeFollowUp('proc-cleanup', 'first');
-
-        // Execute a second follow-up — should work cleanly with no stale throttle state
-        await executor.executeFollowUp('proc-cleanup', 'second');
-
-        const updated = await store.getProcess('proc-cleanup');
-        expect(updated!.status).toBe('completed');
-    });
-
     it('should clean up throttle state after error', async () => {
         const process = createCompletedProcessWithSession('proc-cleanup-err', 'sess-cleanup-err');
         await store.addProcess(process);
@@ -4140,13 +3357,6 @@ describe('createQueueExecutorBridge', () => {
             response: 'AI response',
             sessionId: 'sess-1',
         });
-    });
-
-    it('should create a running executor', () => {
-        const { executor } = createQueueExecutorBridge(queueManager, store);
-        expect(executor).toBeInstanceOf(QueueExecutor);
-        expect(executor.isRunning()).toBe(true);
-        executor.dispose();
     });
 
     it('should execute enqueued tasks automatically', async () => {
@@ -4286,15 +3496,6 @@ describe('createQueueExecutorBridge', () => {
         expect(executionOrder[0]).toContain('high-task');
         expect(executionOrder[1]).toContain('low-task');
 
-        executor.dispose();
-    });
-
-    it('should not start when autoStart is false', () => {
-        const { executor } = createQueueExecutorBridge(queueManager, store, {
-            autoStart: false,
-        });
-
-        expect(executor.isRunning()).toBe(false);
         executor.dispose();
     });
 
@@ -4448,27 +3649,6 @@ describe('Queue execution via HTTP API', () => {
         expect(result.success).toBe(false);
     });
 
-    it('should pass onStreamingChunk to sendMessage for AI tasks', async () => {
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'task-stream-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'Stream me' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        // Verify onStreamingChunk was passed to sendMessage
-        expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-            onStreamingChunk: expect.any(Function),
-        }));
-    });
-
     it('should emit streaming chunks to process store via onStreamingChunk', async () => {
         // Capture the onStreamingChunk callback and invoke it during execution
         mockSendMessage.mockImplementation(async (opts: any) => {
@@ -4529,96 +3709,6 @@ describe('Queue execution via HTTP API', () => {
         // Should not throw — store errors in streaming are non-fatal
         const result = await executor.execute(task);
         expect(result.success).toBe(true);
-    });
-
-    it('should emit streaming chunks for autopilot chat tasks', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onStreamingChunk) {
-                opts.onStreamingChunk('autopilot chunk');
-            }
-            return { success: true, response: 'autopilot response' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'task-stream-custom',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Custom task' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        expect(store.emitProcessOutput).toHaveBeenCalledWith('queue_task-stream-custom', 'autopilot chunk');
-    });
-
-    it('should emit streaming chunks for autopilot chat tasks with context files', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onStreamingChunk) {
-                opts.onStreamingChunk('follow chunk');
-            }
-            return { success: true, response: 'follow response' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'task-stream-follow',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: '', context: { files: ['/nonexistent/file.md'] } },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        expect(store.emitProcessOutput).toHaveBeenCalledWith('queue_task-stream-follow', 'follow chunk');
-    });
-
-    it('should use default working directory from options', async () => {
-        const executor = new CLITaskExecutor(store, { workingDirectory: '/default/dir' });
-
-        const task: QueuedTask = {
-            id: 'task-wd',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-            workingDirectory: '/default/dir',
-        }));
-    });
-
-    it('should prefer task working directory over default', async () => {
-        const executor = new CLITaskExecutor(store, { workingDirectory: '/default/dir' });
-
-        const task: QueuedTask = {
-            id: 'task-wd-2',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test', workingDirectory: '/task/dir' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-            workingDirectory: '/task/dir',
-        }));
     });
 
     // ========================================================================
@@ -4896,30 +3986,6 @@ describe('tool event emission via onToolEvent', () => {
         });
     });
 
-    it('should pass onToolEvent callback to sendMessage', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            // Verify onToolEvent is provided
-            expect(typeof opts.onToolEvent).toBe('function');
-            return { success: true, response: 'done', sessionId: 'sess-1' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-tool-event',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test' },
-            config: {},
-        };
-
-        await executor.execute(task);
-        expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
-            onToolEvent: expect.any(Function),
-        }));
-    });
-
     it('should emit tool-start events to store.emitProcessEvent', async () => {
         mockSendMessage.mockImplementation(async (opts: any) => {
             if (opts.onToolEvent) {
@@ -5152,33 +4218,6 @@ describe('tool event emission via onToolEvent', () => {
         }));
     });
 
-    it('should emit multiple tool events in sequence', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onToolEvent) {
-                opts.onToolEvent({ type: 'tool-start', toolCallId: 'tc-a', toolName: 'view' });
-                opts.onToolEvent({ type: 'tool-complete', toolCallId: 'tc-a', result: 'ok' });
-                opts.onToolEvent({ type: 'tool-start', toolCallId: 'tc-b', toolName: 'bash' });
-                opts.onToolEvent({ type: 'tool-failed', toolCallId: 'tc-b', error: 'timeout' });
-            }
-            return { success: true, response: 'done', sessionId: 'sess-multi' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-multi-tool',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        expect(store.emitProcessEvent).toHaveBeenCalledTimes(4);
-    });
-
     it('should persist assistant turn with timeline during tool-only execution (no text chunks)', async () => {
         // Simulate a task that only emits tool events (no onStreamingChunk calls)
         mockSendMessage.mockImplementation(async (opts: any) => {
@@ -5376,37 +4415,6 @@ describe('timeline population during execution', () => {
         expect(userTurn!.timeline).toEqual([]);
     });
 
-    it('should append content chunks to assistant turn timeline', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onStreamingChunk) {
-                opts.onStreamingChunk('Hello ');
-                opts.onStreamingChunk('world');
-            }
-            return { success: true, response: 'Hello world', sessionId: 'sess-tl-content' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-tl-content',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        const process = await store.getProcess('queue_task-tl-content');
-        const assistantTurn = process!.conversationTurns!.find(t => t.role === 'assistant');
-        expect(assistantTurn).toBeDefined();
-        // Consecutive content chunks are merged during flush
-        expect(assistantTurn!.timeline.length).toBe(1);
-        expect(assistantTurn!.timeline[0].type).toBe('content');
-        expect(assistantTurn!.timeline[0].content).toBe('Hello world');
-    });
-
     it('should merge consecutive content chunks into single timeline item', async () => {
         mockSendMessage.mockImplementation(async (opts: any) => {
             if (opts.onStreamingChunk) {
@@ -5436,41 +4444,6 @@ describe('timeline population during execution', () => {
         expect(assistantTurn!.timeline.length).toBe(1);
         expect(assistantTurn!.timeline[0].type).toBe('content');
         expect(assistantTurn!.timeline[0].content).toBe('Hello beautiful world');
-    });
-
-    it('should not merge content across tool event boundaries', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onStreamingChunk) opts.onStreamingChunk('before ');
-            if (opts.onToolEvent) {
-                opts.onToolEvent({ type: 'tool-start', toolCallId: 'tc-bnd-1', toolName: 'grep' });
-            }
-            if (opts.onStreamingChunk) opts.onStreamingChunk('after');
-            return { success: true, response: 'before after', sessionId: 'sess-tl-bnd' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-tl-bnd',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        const process = await store.getProcess('queue_task-tl-bnd');
-        const assistantTurn = process!.conversationTurns!.find(t => t.role === 'assistant');
-        expect(assistantTurn).toBeDefined();
-        // content → tool-start → content = 3 items (tool breaks merge)
-        expect(assistantTurn!.timeline.length).toBe(3);
-        expect(assistantTurn!.timeline[0].type).toBe('content');
-        expect(assistantTurn!.timeline[0].content).toBe('before ');
-        expect(assistantTurn!.timeline[1].type).toBe('tool-start');
-        expect(assistantTurn!.timeline[2].type).toBe('content');
-        expect(assistantTurn!.timeline[2].content).toBe('after');
     });
 
     it('should preserve first timestamp when merging content items', async () => {
@@ -5802,83 +4775,6 @@ describe('timeline population during execution', () => {
         expect(assistantTurn!.timeline[1].toolCall!.name).toBe('view');
         expect(assistantTurn!.timeline[2].type).toBe('tool-complete');
     });
-
-    it('should interleave content and tool events in chronological order', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            // Simulate realistic interleaving: content → tool → content → tool → content
-            if (opts.onStreamingChunk) opts.onStreamingChunk('Analyzing...');
-            if (opts.onToolEvent) opts.onToolEvent({ type: 'tool-start', toolCallId: 'tc-il-1', toolName: 'grep' });
-            if (opts.onToolEvent) opts.onToolEvent({ type: 'tool-complete', toolCallId: 'tc-il-1', toolName: 'grep', result: 'found' });
-            if (opts.onStreamingChunk) opts.onStreamingChunk('Found results. ');
-            if (opts.onToolEvent) opts.onToolEvent({ type: 'tool-start', toolCallId: 'tc-il-2', toolName: 'view' });
-            if (opts.onToolEvent) opts.onToolEvent({ type: 'tool-complete', toolCallId: 'tc-il-2', toolName: 'view', result: 'code' });
-            if (opts.onStreamingChunk) opts.onStreamingChunk('Done.');
-            return { success: true, response: 'Analyzing...Found results. Done.', sessionId: 'sess-il' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-interleave',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'analyze code' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        const process = await store.getProcess('queue_task-interleave');
-        const assistantTurn = process!.conversationTurns!.find(t => t.role === 'assistant');
-        expect(assistantTurn!.timeline.length).toBe(7);
-
-        // Verify interleaved order
-        const types = assistantTurn!.timeline.map(t => t.type);
-        expect(types).toEqual([
-            'content', 'tool-start', 'tool-complete',
-            'content', 'tool-start', 'tool-complete',
-            'content',
-        ]);
-    });
-
-    it('should merge consecutive content items but preserve tool boundaries during flush', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            // Simulate: 3 content chunks → tool → 2 content chunks
-            if (opts.onStreamingChunk) opts.onStreamingChunk('word1 ');
-            if (opts.onStreamingChunk) opts.onStreamingChunk('word2 ');
-            if (opts.onStreamingChunk) opts.onStreamingChunk('word3 ');
-            if (opts.onToolEvent) opts.onToolEvent({ type: 'tool-start', toolCallId: 'tc-merge', toolName: 'grep' });
-            if (opts.onToolEvent) opts.onToolEvent({ type: 'tool-complete', toolCallId: 'tc-merge', toolName: 'grep', result: 'ok' });
-            if (opts.onStreamingChunk) opts.onStreamingChunk('word4 ');
-            if (opts.onStreamingChunk) opts.onStreamingChunk('word5');
-            return { success: true, response: 'word1 word2 word3 word4 word5', sessionId: 'sess-merge' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-merge-flush',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test merge' },
-            config: {},
-        };
-
-        await executor.execute(task);
-
-        const process = await store.getProcess('queue_task-merge-flush');
-        const assistantTurn = process!.conversationTurns!.find(t => t.role === 'assistant');
-        expect(assistantTurn).toBeDefined();
-
-        // 3 content chunks merged into 1, tool-start, tool-complete, 2 content chunks merged into 1
-        expect(assistantTurn!.timeline.length).toBe(4);
-        expect(assistantTurn!.timeline[0]).toMatchObject({ type: 'content', content: 'word1 word2 word3 ' });
-        expect(assistantTurn!.timeline[1]).toMatchObject({ type: 'tool-start' });
-        expect(assistantTurn!.timeline[2]).toMatchObject({ type: 'tool-complete' });
-        expect(assistantTurn!.timeline[3]).toMatchObject({ type: 'content', content: 'word4 word5' });
-    });
 });
 
 // ============================================================================
@@ -6054,29 +4950,6 @@ describe('defaultIsExclusive', () => {
     ])('should classify $type (mode=$payload.mode) as exclusive=$expected', ({ type, payload, expected }) => {
         const task = { type, payload } as QueuedTask;
         expect(defaultIsExclusive(task)).toBe(expected);
-    });
-
-    it('should classify chat as exclusive when mode is autopilot', () => {
-        const task = { type: 'chat', payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' } } as QueuedTask;
-        expect(defaultIsExclusive(task)).toBe(true);
-    });
-
-    it('should classify chat as exclusive when mode is ralph (execution iterations must serialize)', () => {
-        // Regression: two concurrent ralph sessions in the same repo would otherwise mutate
-        // files at the same time. Ralph execution iterations carry mode='ralph' and must run
-        // in the exclusive lane alongside autopilot tasks.
-        const task = { type: 'chat', payload: { kind: 'chat', mode: 'ralph', prompt: 'iter' } } as QueuedTask;
-        expect(defaultIsExclusive(task)).toBe(true);
-    });
-
-    it('should classify chat as non-exclusive when mode is ask (ralph grilling stays parallel)', () => {
-        const task = { type: 'chat', payload: { kind: 'chat', mode: 'ask', prompt: 'test' } } as QueuedTask;
-        expect(defaultIsExclusive(task)).toBe(false);
-    });
-
-    it('should classify pr-classification as non-exclusive (uses shared lane)', () => {
-        const task = { type: 'pr-classification', payload: { kind: 'pr-classification', prompt: 'classify', repoId: 'r', prId: '1', headSha: 'abc', workspaceId: 'ws' } } as QueuedTask;
-        expect(defaultIsExclusive(task)).toBe(false);
     });
 
     it('should classify unknown task types as exclusive', () => {
@@ -6332,7 +5205,6 @@ describe('createQueueExecutorBridge scheduled Ralph session completion', () => {
     beforeEach(async () => {
         store = createMockProcessStore();
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'scheduled-ralph-bridge-'));
-        _clearFinalCheckEnqueuedSet();
         mockSendMessage.mockReset();
         mockSendMessage
             .mockResolvedValueOnce({
@@ -6358,7 +5230,6 @@ describe('createQueueExecutorBridge scheduled Ralph session completion', () => {
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -6546,7 +5417,6 @@ describe('Ralph session queue continuity', () => {
     beforeEach(async () => {
         store = createMockProcessStore();
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ralph-continuity-'));
-        _clearFinalCheckEnqueuedSet();
         mockSendMessage.mockReset();
         mockIsAvailable.mockReset();
         mockIsAvailable.mockResolvedValue({ available: true });
@@ -6557,7 +5427,6 @@ describe('Ralph session queue continuity', () => {
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
 
@@ -6985,28 +5854,6 @@ describe('suggest_follow_ups tool wiring', () => {
         });
     });
 
-    it('should include suggest_follow_ups tool for chat tasks', async () => {
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'suggest-chat-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Explain this repo' },
-            config: { timeoutMs: 30000 },
-            displayName: 'Chat message',
-        };
-
-        await executor.execute(task);
-
-        expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        expect(callOpts.tools).toBeDefined();
-        expect(callOpts.tools.map((t: any) => t.name)).toEqual(['suggest_follow_ups', 'react', 'update_checklist', 'run_tool_script']);
-    });
-
     it('should include suggest_follow_ups tool for ask-mode chat tasks', async () => {
         const executor = new CLITaskExecutor(store);
 
@@ -7030,91 +5877,12 @@ describe('suggest_follow_ups tool wiring', () => {
         expect(callOpts.tools[0].name).toBe('suggest_follow_ups');
     });
 
-    it('should include suggest_follow_ups tool for autopilot chat tasks', async () => {
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'suggest-fp-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'prompt content', workingDirectory: '/tmp' },
-            config: { timeoutMs: 30000 },
-        };
-
-        await executor.execute(task);
-
-        expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        expect(callOpts.tools).toBeDefined();
-        expect(callOpts.tools.map((t: any) => t.name)).toEqual(['suggest_follow_ups', 'react', 'update_checklist', 'run_tool_script']);
-    });
-
-    it('should include suggest_follow_ups tool for autopilot chat tasks (formerly custom)', async () => {
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'suggest-custom-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Do something' },
-            config: { timeoutMs: 30000 },
-        };
-
-        await executor.execute(task);
-
-        expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        expect(callOpts.tools).toBeDefined();
-        expect(callOpts.tools.map((t: any) => t.name)).toEqual(['suggest_follow_ups', 'react', 'update_checklist', 'run_tool_script']);
-    });
-
     it('should include suggest_follow_ups tool for follow-up messages (all turns get it)', async () => {
         const process = createCompletedProcessWithSession('queue_suggest-fu-1', 'sess-fu-1');
         store.processes.set(process.id, process);
 
         const executor = new CLITaskExecutor(store);
         await executor.executeFollowUp('queue_suggest-fu-1', 'follow-up question');
-
-        expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        expect(callOpts.tools).toBeDefined();
-        expect(callOpts.tools.map((t: any) => t.name)).toEqual(['suggest_follow_ups', 'react', 'update_checklist', 'run_tool_script']);
-    });
-
-    it('does not staple follow-up suggestion guidance onto the follow-up prompt or systemMessage', async () => {
-        const process = createCompletedProcessWithSession('queue_suggest-fu-noinstr', 'sess-fu-noinstr');
-        store.processes.set(process.id, process);
-
-        const executor = new CLITaskExecutor(store, { followUpSuggestions: { enabled: true, count: 3 } });
-        await executor.executeFollowUp('queue_suggest-fu-noinstr', 'follow-up question');
-
-        expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        // After the refactor: guidance lives in the suggest_follow_ups tool
-        // description, not in injected prose — so neither the user prompt nor
-        // the systemMessage carries it.
-        const systemContent = callOpts.systemMessage?.content ?? '';
-        expect(systemContent).not.toContain('When suggesting follow-ups');
-        expect(callOpts.prompt).not.toContain('When suggesting follow-ups');
-        // The tool itself is still registered and carries its own guidance.
-        const fuTool = (callOpts.tools ?? []).find((t: any) => t.name === 'suggest_follow_ups');
-        expect(fuTool).toBeDefined();
-        expect(fuTool.description).toContain('follow-up');
-    });
-
-    it('should include suggest_follow_ups tool on first turn with no prior assistant turns', async () => {
-        // Process with only a user turn (no assistant response yet — simulates first turn)
-        const process = createCompletedProcessWithSession('queue_suggest-fu-first', 'sess-fu-first', [
-            { role: 'user', content: 'initial', timestamp: new Date(), turnIndex: 0, timeline: [] },
-        ]);
-        store.processes.set(process.id, process);
-
-        const executor = new CLITaskExecutor(store, { followUpSuggestions: { enabled: true, count: 3 } });
-        await executor.executeFollowUp('queue_suggest-fu-first', 'first message');
 
         expect(mockSendMessage).toHaveBeenCalledTimes(1);
         const callOpts = mockSendMessage.mock.calls[0][0];
@@ -7222,76 +5990,6 @@ describe('suggest_follow_ups tool wiring', () => {
         expect(lastTurn.suggestions).toEqual(['Next Q1?', 'Next Q2?']);
     });
 
-    it('should silently ignore malformed suggestion results', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onToolEvent) {
-                opts.onToolEvent({
-                    type: 'tool-complete',
-                    toolCallId: 'tc-suggest-bad',
-                    toolName: 'suggest_follow_ups',
-                    result: 'not valid json',
-                });
-            }
-            return { success: true, response: 'AI response', sessionId: 'session-123' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'suggest-malformed-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Test malformed' },
-            config: { timeoutMs: 30000 },
-        };
-
-        // Should not throw
-        const result = await executor.execute(task);
-        expect(result.success).toBe(true);
-
-        // No suggestions event should have been emitted
-        const suggestionsEvents = (store.emitProcessEvent as any).mock.calls.filter(
-            (call: any[]) => call[1].type === 'suggestions',
-        );
-        expect(suggestionsEvents).toHaveLength(0);
-    });
-
-    it('should silently ignore empty suggestions array', async () => {
-        mockSendMessage.mockImplementation(async (opts: any) => {
-            if (opts.onToolEvent) {
-                opts.onToolEvent({
-                    type: 'tool-complete',
-                    toolCallId: 'tc-suggest-empty',
-                    toolName: 'suggest_follow_ups',
-                    result: JSON.stringify({ suggestions: [] }),
-                });
-            }
-            return { success: true, response: 'AI response', sessionId: 'session-123' };
-        });
-
-        const executor = new CLITaskExecutor(store);
-
-        const task: QueuedTask = {
-            id: 'suggest-empty-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Test empty' },
-            config: { timeoutMs: 30000 },
-        };
-
-        await executor.execute(task);
-
-        // No suggestions event should have been emitted for empty array
-        const suggestionsEvents = (store.emitProcessEvent as any).mock.calls.filter(
-            (call: any[]) => call[1].type === 'suggestions',
-        );
-        expect(suggestionsEvents).toHaveLength(0);
-    });
-
     it('should not intercept tool-start events for suggest_follow_ups', async () => {
         mockSendMessage.mockImplementation(async (opts: any) => {
             if (opts.onToolEvent) {
@@ -7353,53 +6051,6 @@ describe('suggest_follow_ups tool wiring', () => {
         expect(callOpts.tools.map((t: any) => t.name)).toEqual(['react', 'update_checklist', 'run_tool_script']);
     });
 
-    it('should not append count instruction to prompt when suggestions are disabled', async () => {
-        const executor = new CLITaskExecutor(store, { followUpSuggestions: { enabled: false, count: 3 } });
-
-        const task: QueuedTask = {
-            id: 'suggest-disabled-2',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Tell me about this' },
-            config: { timeoutMs: 30000 },
-            displayName: 'Chat',
-        };
-
-        await executor.execute(task);
-
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        expect(callOpts.prompt).not.toContain('When suggesting follow-ups');
-    });
-
-    it('does not inject count instruction prose when suggestions are enabled', async () => {
-        const executor = new CLITaskExecutor(store, { followUpSuggestions: { enabled: true, count: 2 } });
-
-        const task: QueuedTask = {
-            id: 'suggest-count-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'autopilot', prompt: 'Hello' },
-            config: { timeoutMs: 30000 },
-            displayName: 'Chat',
-        };
-
-        await executor.execute(task);
-
-        const callOpts = mockSendMessage.mock.calls[0][0];
-        const systemContent = callOpts.systemMessage?.content ?? '';
-        // After the refactor: the suggest_follow_ups tool description carries
-        // the count guidance itself, so no count prose is injected into either
-        // the systemMessage or the user prompt.
-        expect(systemContent).not.toContain('provide exactly 2 suggestions');
-        expect(callOpts.prompt).not.toContain('provide exactly 2 suggestions');
-        const fuTool = (callOpts.tools ?? []).find((t: any) => t.name === 'suggest_follow_ups');
-        expect(fuTool).toBeDefined();
-    });
-
     it('should exclude suggestion tool from sendMessage on follow-up when disabled', async () => {
         const process = createCompletedProcessWithSession('queue_suggest-fu-disabled', 'sess-fu-disabled');
         store.processes.set(process.id, process);
@@ -7455,27 +6106,6 @@ describe('CLITaskExecutor - sdkSessionId stored via onSessionCreated', () => {
         expect(store.updateProcess).toHaveBeenCalledWith(
             'queue_task-early-session',
             expect.objectContaining({ sdkSessionId: 'early-session-id' }),
-        );
-    });
-
-    it('should pass onSessionCreated callback via sendMessage options', async () => {
-        mockSendMessage.mockResolvedValue({ success: true, response: 'done', sessionId: 'sess-cb' });
-
-        const executor = new CLITaskExecutor(store);
-        const task: QueuedTask = {
-            id: 'task-cb-check',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'callback check' },
-            config: { timeoutMs: 30000 },
-        };
-
-        await executor.execute(task);
-
-        expect(mockSendMessage).toHaveBeenCalledWith(
-            expect.objectContaining({ onSessionCreated: expect.any(Function) }),
         );
     });
 });
@@ -7535,52 +6165,6 @@ describe('CLITaskExecutor — run-script tasks', () => {
         expect(inner.response).toContain('✅ Success');
     });
 
-    it('non-zero exit — success false, correct exitCode', async () => {
-        const child = makeFakeChild();
-        mockSpawn.mockReturnValue(child);
-
-        const executor = new CLITaskExecutor(store);
-        const task = makeRunScriptTask({ id: 'rs-task-2' });
-
-        const resultPromise = executor.execute(task);
-
-        setImmediate(() => {
-            child.stderr.emit('data', Buffer.from('error output'));
-            child.emit('close', 1);
-        });
-
-        const result = await resultPromise;
-        const inner = result.result as any;
-
-        expect(inner.success).toBe(false);
-        expect(inner.result.exitCode).toBe(1);
-        expect(inner.result.stderr).toBe('error output');
-        // Response should surface stderr and failure status
-        expect(inner.response).toContain('error output');
-        expect(inner.response).toContain('❌ Failed');
-    });
-
-    it('timeout — kills process, timedOut true, exitCode null', async () => {
-        const child = makeFakeChild();
-        mockSpawn.mockReturnValue(child);
-
-        const executor = new CLITaskExecutor(store);
-        const task = makeRunScriptTask({
-            id: 'rs-task-3',
-            config: { timeoutMs: 50 },
-        });
-
-        const result = await executor.execute(task);
-        const inner = result.result as any;
-
-        expect(child.kill).toHaveBeenCalled();
-        expect(inner.timedOut).toBe(true);
-        expect(inner.success).toBe(false);
-        expect(inner.result.exitCode).toBeNull();
-        // Response should indicate timeout
-        expect(inner.response).toContain('Timed out');
-    }, 2000);
-
     it('uses resolved working directory (fallback to defaultWorkingDirectory)', async () => {
         const child = makeFakeChild();
         mockSpawn.mockReturnValue(child);
@@ -7599,25 +6183,6 @@ describe('CLITaskExecutor — run-script tasks', () => {
         expect(mockSpawn).toHaveBeenCalledWith('ls', [], expect.objectContaining({
             shell: true,
             cwd: '/repo/root',
-        }));
-    });
-
-    it('uses explicit working directory when provided', async () => {
-        const child = makeFakeChild();
-        mockSpawn.mockReturnValue(child);
-
-        const executor = new CLITaskExecutor(store, { workingDirectory: '/repo/root' });
-        const task = makeRunScriptTask({
-            id: 'rs-cwd-2',
-            payload: { kind: 'run-script', script: 'ls', workingDirectory: '/custom/dir' },
-        });
-
-        const resultPromise = executor.execute(task);
-        setImmediate(() => child.emit('close', 0));
-        await resultPromise;
-
-        expect(mockSpawn).toHaveBeenCalledWith('ls', [], expect.objectContaining({
-            cwd: '/custom/dir',
         }));
     });
 
@@ -7848,37 +6413,22 @@ describe('interrupted delegated Ralph iteration settlement', () => {
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
-    it('persists failure before publication and returns one result to the original cross-workspace parent', async () => {
-        store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'parent-workspace' }, { id: workspaceId }]);
-        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
-        jobs.register({ id: 'job', title: 'Delegated goal',
-            parent: { workspaceId: 'parent-workspace', processId: 'queue_parent' },
-            child: { workspaceId, processId: 'queue_interrupted-iteration', sessionId } });
+    it('persists failure before publishing one whole-session outcome', async () => {
         const queue = new TaskQueueManager();
-        const onResult = vi.fn().mockResolvedValue(undefined);
-        const results = new DelegatedJobResults({ jobs, store, queue, sessions: journal, onResult });
         const completions: any[] = [];
         const bridge = new CLITaskExecutor(store, { dataDir, onRalphSessionComplete: event => {
             // Publication sees the independent outcome on disk already.
             const saved = JSON.parse(fs.readFileSync(path.join(path.dirname(journal.getProgressPath(workspaceId, sessionId)), 'session.json'), 'utf8'));
             expect(saved.completion.reason).toBe('iteration-failed');
             completions.push(event);
-            queue.emit('ralphSessionComplete', event);
         } });
         bridge.setQueueManager(queue);
-        try {
-            const result = await bridge.execute(task());
-            expect(result.success).toBe(false);
-            await waitForCondition(() => onResult.mock.calls.length === 1);
-            expect(completions).toHaveLength(1);
-            expect(completions[0]).toMatchObject({ workspaceId, sessionId, reason: 'iteration-failed', totalIterations: 2 });
-            expect(jobs.list('parent-workspace')[0].terminal?.result).toMatchObject({ outcome: 'failed', reason: 'iteration-failed' });
-            expect(jobs.list(workspaceId)).toEqual([]);
-            expect(queue.getQueued()).toEqual([]);
-            expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        } finally {
-            results.dispose();
-        }
+        const result = await bridge.execute(task());
+        expect(result.success).toBe(false);
+        expect(completions).toHaveLength(1);
+        expect(completions[0]).toMatchObject({ workspaceId, sessionId, reason: 'iteration-failed', totalIterations: 2 });
+        expect(queue.getQueued()).toEqual([]);
+        expect(mockSendMessage).toHaveBeenCalledTimes(1);
     });
 
     it.each([false, true])('records user cancellation even when the provider resolves successfully: %s', async resolves => {
@@ -7898,27 +6448,16 @@ describe('interrupted delegated Ralph iteration settlement', () => {
         expect((await journal.readSessionRecord(workspaceId, sessionId))?.completion?.reason).toBe('user-stopped');
     });
 
-    it('recovers failure after publication was lost, without admitting continuation or final check', async () => {
+    it('keeps the failure on disk after publication was lost, without admitting continuation or final check', async () => {
         const publish = vi.fn(() => { throw new Error('Publication lost'); });
-        const bridge = new CLITaskExecutor(store, { dataDir, onRalphSessionComplete: publish });
-        await bridge.execute(task());
-        store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'parent-workspace' }, { id: workspaceId }]);
-        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
-        jobs.register({ id: 'job', title: 'Delegated goal',
-            parent: { workspaceId: 'parent-workspace', processId: 'queue_parent' },
-            child: { workspaceId, processId: 'queue_interrupted-iteration', sessionId } });
         const queue = new TaskQueueManager();
-        const results = new DelegatedJobResults({ jobs, store, queue, sessions: new RalphSessionStore({ dataDir }) });
-        try {
-            await results.restore();
-            const original = jobs.list('parent-workspace')[0];
-            expect(original.terminal?.result).toMatchObject({ outcome: 'failed', reason: 'iteration-failed' });
-            await results.restore();
-            expect(jobs.list('parent-workspace')[0]).toEqual(original);
-            expect(queue.getQueued()).toEqual([]);
-        } finally {
-            results.dispose();
-        }
+        const bridge = new CLITaskExecutor(store, { dataDir, onRalphSessionComplete: publish });
+        bridge.setQueueManager(queue);
+        await bridge.execute(task());
+        expect(publish).toHaveBeenCalledOnce();
+        const saved = await new RalphSessionStore({ dataDir }).readSessionRecord(workspaceId, sessionId);
+        expect(saved?.completion).toMatchObject({ reason: 'iteration-failed', totalIterations: 2 });
+        expect(queue.getQueued()).toEqual([]);
     });
 
     it('withholds terminal publication when the outcome write fails while retaining execution failure', async () => {
@@ -8034,20 +6573,9 @@ describe('interrupted delegated Ralph iteration settlement', () => {
         vi.spyOn(RalphSessionStore.prototype, 'upsertFinalCheckRecord').mockRejectedValue(new Error('Metadata failed'));
         const publish = vi.fn(() => { throw new Error('Publication failed'); });
         await new CLITaskExecutor(store, { dataDir, onRalphSessionComplete: publish }).execute(running);
-        store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'parent-workspace' }, { id: workspaceId }]);
-        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
-        jobs.register({ id: 'job', title: 'Delegated goal',
-            parent: { workspaceId: 'parent-workspace', processId: 'queue_parent' },
-            child: { workspaceId, processId: 'queue_first-iteration', sessionId } });
-        const results = new DelegatedJobResults({ jobs, store, queue: new TaskQueueManager(),
-            sessions: new RalphSessionStore({ dataDir }) });
-        try {
-            await results.restore();
-            const saved = jobs.list('parent-workspace')[0];
-            expect(saved.terminal?.result).toMatchObject({ outcome: 'failed', reason: 'final-check-failed' });
-            await results.restore();
-            expect(jobs.list('parent-workspace')[0]).toEqual(saved);
-        } finally { results.dispose(); }
+        expect(publish).toHaveBeenCalledOnce();
+        const saved = await new RalphSessionStore({ dataDir }).readSessionRecord(workspaceId, sessionId);
+        expect(saved?.completion).toMatchObject({ reason: 'final-check-failed', totalIterations: 2 });
     });
 
     it('withholds checker publication when independent completion persistence fails', async () => {

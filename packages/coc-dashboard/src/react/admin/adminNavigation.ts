@@ -7,6 +7,7 @@
  */
 import type { AdminSubTab, DashboardTab } from '../types/dashboard';
 import { matchesSettingsTerms } from './adminSettingsSearch';
+import { tr } from '../../i18n';
 
 // ── Settings sub-tabs ───────────────────────────────────────────────────────
 // Pages whose content is plain settings cards. Each is its own sidebar row and
@@ -14,22 +15,22 @@ import { matchesSettingsTerms } from './adminSettingsSearch';
 export type SettingsSubTab = 'appearance' | 'chat' | 'ai' | 'features' | 'providers' | 'integrations';
 
 export const SETTINGS_SUBTABS: { id: SettingsSubTab; label: string; icon: string }[] = [
-    { id: 'appearance', label: 'Appearance', icon: '◐' },
-    { id: 'chat', label: 'Chat', icon: '◌' },
-    { id: 'ai', label: 'AI behavior', icon: '✦' },
-    { id: 'features', label: 'Code & tools', icon: '◫' },
-    { id: 'providers', label: 'Accounts', icon: '◇' },
-    { id: 'integrations', label: 'Integrations', icon: '⇄' },
+    { id: 'appearance', label: tr('admin.appearance'), icon: '◐' },
+    { id: 'chat', label: tr('common.chat'), icon: '◌' },
+    { id: 'ai', label: tr('admin.aiBehavior'), icon: '✦' },
+    { id: 'features', label: tr('admin.codeTools'), icon: '◫' },
+    { id: 'providers', label: tr('admin.accounts'), icon: '◇' },
+    { id: 'integrations', label: tr('admin.integrations'), icon: '⇄' },
 ];
 export const DEFAULT_SETTINGS_SUBTAB: SettingsSubTab = 'appearance';
 export const VALID_SETTINGS_SUBTABS = new Set<SettingsSubTab>(SETTINGS_SUBTABS.map(t => t.id));
 export const SETTINGS_SUBTAB_DESCRIPTIONS: Record<SettingsSubTab, string> = {
-    appearance: 'Theme, layout, and how chats, files and diffs are shown.',
-    chat: 'Suggestions, writing style, retries, and project thread results.',
-    ai: 'Work modes, safety checks, and limits for AI tasks.',
-    features: 'Pull requests, terminal, artifacts, and data tools.',
-    providers: 'GitHub and Azure DevOps accounts used for repos and pull requests.',
-    integrations: 'Open links in desktop apps, and connect MCP servers and clients.',
+    appearance: tr('admin.themeLayoutAndHowChatsFiles'),
+    chat: tr('admin.suggestionsWritingStyleRetriesAndProject'),
+    ai: tr('admin.workModesSafetyChecksAndLimits'),
+    features: tr('admin.pullRequestsTerminalArtifactsAndData'),
+    providers: tr('admin.gitHubAndAzureDevOpsAccountsUsed'),
+    integrations: tr('admin.openLinksInDesktopAppsAnd'),
 };
 
 export function getSettingsSubTabMeta(subTab: SettingsSubTab): { id: SettingsSubTab; label: string; icon: string } {
@@ -46,20 +47,22 @@ export function parseSettingsSubTabFromHash(hash: string): SettingsSubTab | null
 
 // ── Admin sub-tab meta ──────────────────────────────────────────────────────
 const BASE_TAB_LABELS: Record<AdminSubTab, string> = {
-    settings: 'Settings',
-    providers: 'Accounts',
-    data: 'Backup & reset',
-    server: 'Server',
-    phones: 'Phones',
-    prompts: 'System prompts',
-    agents: 'AI providers',
-    models: 'Models',
-    messaging: 'Teams',
+    settings: tr('common.settings'),
+    providers: tr('admin.accounts'),
+    data: tr('admin.backupReset'),
+    server: tr('admin.server'),
+    phones: tr('admin.phones'),
+    prompts: tr('admin.systemPrompts'),
+    agents: tr('admin.aiProviders'),
+    models: tr('admin.models'),
+    messaging: tr('admin.teams'),
+    slack: 'Slack',
+    telegram: 'Telegram',
     whatsapp: 'WhatsApp',
-    browser: 'Browser',
-    sandboxes: 'Sandboxes',
-    voice: 'Voice',
-    plugins: 'Plugins',
+    browser: tr('admin.browser'),
+    sandboxes: tr('admin.sandboxes'),
+    voice: tr('admin.voice'),
+    plugins: tr('admin.plugins'),
 };
 const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     settings: '⚙',
@@ -71,6 +74,8 @@ const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     agents: '◉',
     models: '▤',
     messaging: '✉',
+    slack: '#',
+    telegram: '➤',
     whatsapp: '☏',
     browser: '◎',
     sandboxes: '⧉',
@@ -80,18 +85,20 @@ const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
 const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     settings: '',
     providers: '',
-    data: 'Export or import your data, or erase it.',
-    server: 'Inspect the running CoC process, change its display name, or restart it.',
-    phones: 'Pair the CoC phone apps with this server and manage paired phones.',
-    prompts: 'Add instructions to every chat, and read the built-in prompts.',
+    data: tr('admin.exportOrImportYourDataOr'),
+    server: tr('admin.inspectTheRunningCoCProcessChange'),
+    phones: tr('admin.pairTheCoCPhoneAppsWith'),
+    prompts: tr('admin.addInstructionsToEveryChatAnd'),
     agents: '',
-    models: 'Which models each provider offers in chats, and the model behind each effort level.',
-    messaging: 'Connect a Teams channel to CoC workspaces and manage Teams features.',
-    whatsapp: 'Receive commands and chat messages in a selected WhatsApp group.',
-    browser: 'Desktop browser engines, sign-ins and history, plus AI browser features.',
-    sandboxes: 'Where sandboxes and Git worktrees are made, and hosting sandboxes for other CoC servers.',
-    voice: 'Dictate into the chat composer. Download a speech model with one click; audio is transcribed on this machine.',
-    plugins: 'Claude Code and Copilot plugins from GitHub marketplaces, including private repos through your connected accounts.',
+    models: tr('admin.whichModelsEachProviderOffersIn'),
+    messaging: tr('admin.connectATeamsChannelToCoC'),
+    slack: tr('admin.readAndAnswerSlackInMessages'),
+    telegram: tr('admin.readAndAnswerTelegramInMessages'),
+    whatsapp: tr('admin.receiveCommandsAndChatMessagesIn'),
+    browser: tr('admin.desktopBrowserEnginesSignInsAnd'),
+    sandboxes: tr('admin.whereSandboxesAndGitWorktreesAre2'),
+    voice: tr('admin.dictateIntoTheChatComposerDownload'),
+    plugins: tr('admin.claudeCodeAndCopilotPluginsFrom'),
 };
 
 export function getAdminTabLabel(tab: AdminSubTab): string {
@@ -117,11 +124,11 @@ export interface ToolNavItem {
     description: string;
 }
 export const ALL_TOOL_NAV_ITEMS: ToolNavItem[] = [
-    { id: 'skills-toggle', tab: 'skills', label: 'Skills', icon: '⚡', description: 'Install, configure, and inspect agent skills surfaced to the assistant.' },
-    { id: 'dreams-admin-toggle', tab: 'dreams-admin', label: 'Dreams', icon: '☾', description: 'Enable Dreams, tune the idle-reflection schedule and defaults, and watch provider activity.' },
-    { id: 'logs-toggle', tab: 'logs', label: 'Logs', icon: '📋', description: 'Live and historical server logs streamed via SSE.' },
-    { id: 'stats-toggle', tab: 'stats', label: 'Usage & costs', icon: '📊', description: 'Aggregated usage statistics for chats, tokens, costs, and processes.' },
-    { id: 'servers-toggle', tab: 'servers', label: 'Servers', icon: '🖥', description: 'Browse running CoC server instances and their health.' },
+    { id: 'skills-toggle', tab: 'skills', label: tr('admin.skills'), icon: '⚡', description: tr('admin.installConfigureAndInspectAgentSkills') },
+    { id: 'dreams-admin-toggle', tab: 'dreams-admin', label: tr('admin.dreams'), icon: '☾', description: tr('admin.enableDreamsTuneTheIdleReflection') },
+    { id: 'logs-toggle', tab: 'logs', label: tr('admin.logs'), icon: '📋', description: tr('admin.liveAndHistoricalServerLogsStreamed') },
+    { id: 'stats-toggle', tab: 'stats', label: tr('admin.usageCosts'), icon: '📊', description: tr('admin.aggregatedUsageStatisticsForChatsTokens') },
+    { id: 'servers-toggle', tab: 'servers', label: tr('admin.servers'), icon: '🖥', description: tr('admin.browseRunningCoCServerInstancesAnd') },
 ];
 export const TOOL_NAV_LOOKUP: ReadonlyMap<DashboardTab, ToolNavItem> = new Map(ALL_TOOL_NAV_ITEMS.map(item => [item.tab, item]));
 
@@ -168,7 +175,7 @@ export function adminNavItem(tab: AdminSubTab): AdminNavItem {
 export function toolNavItem(tab: DashboardTab): AdminNavItem {
     const item = TOOL_NAV_LOOKUP.get(tab);
     if (!item) {
-        throw new Error(`Unknown admin tool tab: ${tab}`);
+        throw new Error(tr('admin.unknownAdminToolTabTab', { tab }));
     }
     return {
         key: `tool:${tab}`,
@@ -187,11 +194,11 @@ export function toolNavItem(tab: DashboardTab): AdminNavItem {
 export function buildAdminNavGroups(): AdminNavGroup[] {
     return [
         {
-            label: 'General',
+            label: tr('admin.general'),
             items: [settingsNavItem('appearance'), settingsNavItem('chat'), adminNavItem('voice')],
         },
         {
-            label: 'AI',
+            label: tr('admin.ai'),
             items: [
                 adminNavItem('agents'),
                 adminNavItem('models'),
@@ -203,22 +210,24 @@ export function buildAdminNavGroups(): AdminNavGroup[] {
             ],
         },
         {
-            label: 'Workspace',
+            label: tr('admin.workspace'),
             items: [settingsNavItem('features'), adminNavItem('browser'), adminNavItem('sandboxes')],
         },
         {
-            label: 'Connections',
+            label: tr('admin.connections'),
             items: [
                 settingsNavItem('providers'),
                 toolNavItem('servers'),
                 adminNavItem('phones'),
                 settingsNavItem('integrations'),
                 adminNavItem('messaging'),
+                adminNavItem('slack'),
+                adminNavItem('telegram'),
                 adminNavItem('whatsapp'),
             ],
         },
         {
-            label: 'System',
+            label: tr('admin.system'),
             items: [toolNavItem('stats'), adminNavItem('server'), toolNavItem('logs'), adminNavItem('data')],
         },
     ];
@@ -226,7 +235,7 @@ export function buildAdminNavGroups(): AdminNavGroup[] {
 
 /** Words people search for that a page's own label doesn't contain. */
 const PAGE_KEYWORDS: Record<string, string> = {
-    'settings:appearance': 'theme dark light layout look display',
+    'settings:appearance': 'theme dark light language layout look display 语言 中文',
     'settings:ai': 'agent ralph parallel timeout limits tools',
     'settings:features': 'features pull requests terminal artifacts canvas kusto',
     'settings:providers': 'github azure devops ado credentials token sign in login providers',

@@ -6,11 +6,12 @@ import { getCocClientForWorkspace, requestForWorkspace, resolveCloneRoute, subsc
 import { getRepoSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import type { RepoData } from '../../repos/repoGrouping';
 import { WorkspaceOwnerContext, useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { tr } from '../../../i18n';
 
 export function createWorkspaceSettingsClient(selectionId: string): { client: CocClient; baseUrl?: string } {
     const remote = parseRemoteCloneKey(selectionId) !== null;
     const route = remote ? resolveCloneRoute(selectionId) : { kind: 'local' as const };
-    if (route.kind === 'unresolved-remote') throw new Error('The Settings server is unavailable.');
+    if (route.kind === 'unresolved-remote') throw new Error(tr('repoSettings.theSettingsServerIsUnavailable'));
     const baseUrl = route.kind === 'remote' ? route.baseUrl : undefined;
     const client = new CocClient({
         baseUrl: baseUrl ?? '',
@@ -19,7 +20,7 @@ export function createWorkspaceSettingsClient(selectionId: string): { client: Co
             if (remote) {
                 const current = resolveCloneRoute(selectionId);
                 if (current.kind !== 'remote' || current.baseUrl !== baseUrl) {
-                    return Promise.reject(new Error('The Settings server connection changed. Reopen this workspace before saving.'));
+                    return Promise.reject(new Error(tr('repoSettings.theSettingsServerConnectionChangedReopen')));
                 }
             }
             return fetch(input, toLegacyFetchInit(init));
@@ -55,12 +56,12 @@ function SettingsApiOwner({ workspaceId, selectionId, endpoint, children }: {
     const owner = useMemo(() => source ? { workspaceId, selectionId, ...source } : null,
         [workspaceId, selectionId, source]);
     if (!owner) return <div role="alert" className="p-3 text-sm">
-        The Settings server is unavailable.
+        {tr('repoSettings.theSettingsServerIsUnavailable')}
     </div>;
     const unavailable = endpoint === null || endpoint !== (source?.baseUrl ?? '');
     return <WorkspaceOwnerContext.Provider value={owner}>
         {unavailable && <div role="alert" className="p-3 text-sm text-red-600 dark:text-red-400">
-            The Settings server connection changed. Pending edits stay on their original server. Reopen this workspace before saving.
+            {tr('repoSettings.theSettingsServerConnectionChangedPending')}
         </div>}
         {children}
     </WorkspaceOwnerContext.Provider>;

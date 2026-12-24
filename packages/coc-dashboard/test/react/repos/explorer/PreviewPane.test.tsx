@@ -100,7 +100,7 @@ describe('PreviewPane', () => {
         expect(screen.getByTestId('mock-monaco-editor')).toHaveAttribute('data-value', 'initial');
         await act(async () => { save(); });
         expect(mockExplorerApi.writeBlob).not.toHaveBeenCalled();
-        expect(screen.getByTestId('preview-error')).toHaveTextContent('being deleted');
+        expect(screen.getByRole('alert')).toHaveTextContent('being deleted');
         act(release);
         view.unmount();
     });
@@ -114,20 +114,6 @@ describe('PreviewPane', () => {
     });
 
     afterEach(() => resetCloneRegistryForTests());
-
-    it('root container has w-full so it fills the preview area', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'hello',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" />);
-
-        await waitFor(() => expect(screen.getByTestId('preview-pane')).toBeInTheDocument());
-        const pane = screen.getByTestId('preview-pane');
-        expect(pane.className).toContain('w-full');
-    });
 
     it('renders loading spinner while fetch is pending', () => {
         mockExplorerApi.readBlob.mockReturnValue(new Promise(() => {})); // never resolves
@@ -203,9 +189,9 @@ describe('PreviewPane', () => {
 
     it('shares the unsaved edit buffer across modes and saves to its concrete owner', async () => {
         mockExplorerApi.readBlob.mockResolvedValue({
-            content: '# First', encoding: 'utf-8', mimeType: 'text/plain',
+            content: '# First', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1',
         });
-        mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+        mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
         const onDirtyChange = vi.fn();
         let save: (() => Promise<boolean>) | null = null;
         render(<PreviewPane repoId="r1" routingRef="remote:clone-a" filePath="doc.markdown"
@@ -226,7 +212,7 @@ describe('PreviewPane', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
         expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue('# Updated');
         await act(async () => { expect(await save?.()).toBe(true); });
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'doc.markdown', '# Updated', 'remote:clone-a');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'doc.markdown', '# Updated', 'remote:clone-a', 'r1');
         expect(screen.queryByTestId('dirty-indicator')).not.toBeInTheDocument();
     });
 
@@ -409,15 +395,15 @@ describe('PreviewPane', () => {
 
     it('fully views and edits source text above the old frontend and backend caps', async () => {
         const content = 'é'.repeat(1024 * 1024);
-        mockExplorerApi.readBlob.mockResolvedValue({ content, encoding: 'utf-8', mimeType: 'text/plain' });
-        mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+        mockExplorerApi.readBlob.mockResolvedValue({ content, encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+        mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
         render(<PreviewPane repoId="r1" filePath="large.ts" fileName="large.ts" />);
         await screen.findByTestId('mock-monaco-editor');
         expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue(content);
         expect(screen.queryByTestId('preview-oversized')).toBeNull();
         fireEvent.change(screen.getByTestId('mock-monaco-textarea'), { target: { value: content + 'x' } });
         fireEvent.click(screen.getByTestId('save-btn'));
-        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'large.ts', content + 'x'));
+        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'large.ts', content + 'x', undefined, 'r1'));
     });
 
     it('truncates content exceeding 10 MB and still renders Monaco', async () => {
@@ -517,19 +503,6 @@ describe('PreviewPane', () => {
         );
     });
 
-    it('does not render a path header — Monaco is the only content', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'test',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        render(<PreviewPane repoId="r1" filePath="src/components/App.tsx" fileName="App.tsx" />);
-
-        await waitFor(() => expect(screen.getByTestId('mock-monaco-editor')).toBeInTheDocument());
-        expect(screen.queryByTestId('preview-header')).not.toBeInTheDocument();
-    });
-
     it('close button calls onClose via floating toolbar', async () => {
         mockExplorerApi.readBlob.mockResolvedValue({
             content: 'test',
@@ -595,6 +568,7 @@ describe('PreviewPane', () => {
             content: 'original',
             encoding: 'utf-8',
             mimeType: 'text/plain',
+            revision: 'r1',
         });
 
         render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" />);
@@ -609,13 +583,13 @@ describe('PreviewPane', () => {
             textarea.dispatchEvent(new Event('change', { bubbles: true }));
         });
 
-        mockExplorerApi.writeBlob.mockResolvedValueOnce({ success: true });
+        mockExplorerApi.writeBlob.mockResolvedValueOnce({ success: true, revision: 'r2' });
 
         await act(async () => {
             screen.getByTestId('save-btn').click();
         });
 
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'modified');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'modified', undefined, 'r1');
     });
 
     it('saves the latest editor text through the mounted save action', async () => {
@@ -623,8 +597,9 @@ describe('PreviewPane', () => {
             content: 'original',
             encoding: 'utf-8',
             mimeType: 'text/plain',
+            revision: 'r1',
         });
-        mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+        mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
 
         render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" />);
         await waitFor(() => expect(screen.getByTestId('mock-monaco-editor')).toBeInTheDocument());
@@ -641,7 +616,7 @@ describe('PreviewPane', () => {
 
         await act(async () => { mockMonaco.saveAction?.(); });
 
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'edited through shortcut');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'edited through shortcut', undefined, 'r1');
         expect(mockLanguageDocument.markSaved).toHaveBeenCalledWith('edited through shortcut');
     });
 
@@ -674,8 +649,8 @@ describe('PreviewPane', () => {
     });
 
     it('discard after a save restores the saved text, not the original read', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({ content: 'original', encoding: 'utf-8', mimeType: 'text/plain' });
-        mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+        mockExplorerApi.readBlob.mockResolvedValue({ content: 'original', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+        mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
 
         render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" />);
         await waitFor(() => expect(screen.getByTestId('mock-monaco-editor')).toBeInTheDocument());
@@ -697,24 +672,5 @@ describe('PreviewPane', () => {
         await act(async () => { typeInEditor('changed'); });
 
         expect(screen.queryByTestId('discard-btn')).not.toBeInTheDocument();
-    });
-
-    it('floating toolbar is present when content is loaded', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'hello',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        const onClose = vi.fn();
-        render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" onClose={onClose} />);
-
-        await waitFor(() => expect(screen.getByTestId('preview-toolbar')).toBeInTheDocument());
-    });
-
-    it('no floating toolbar during loading state', () => {
-        mockExplorerApi.readBlob.mockReturnValue(new Promise(() => {}));
-        render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" onClose={() => {}} />);
-        expect(screen.queryByTestId('preview-toolbar')).not.toBeInTheDocument();
     });
 });

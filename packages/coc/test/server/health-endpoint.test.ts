@@ -24,7 +24,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
 
 import { createRequestHandler } from '../../src/server/router';
 import { getDashboardBuildId } from '../../src/server/spa/html-template';
-import { getOrCreateServerIdentity } from '../../src/server/servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../src/server/types';
 

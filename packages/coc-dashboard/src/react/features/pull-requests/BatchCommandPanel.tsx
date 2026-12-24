@@ -6,6 +6,7 @@ import { useSlashCommands } from '../chat/hooks/useSlashCommands';
 import type { SkillItem } from '../chat/SlashCommandMenu';
 import type { PullRequest } from './pr-utils';
 import { ATTENTION_GROUP_CONFIGS, type AttentionGroup } from './pr-attention-groups';
+import { tr } from '../../../i18n';
 
 export interface SlashActionTemplate {
     key: string;
@@ -119,7 +120,7 @@ export function BatchCommandPanel({
             })
             .catch(err => {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : 'Failed to load PR action templates');
+                    setError(err instanceof Error ? err.message : tr('pullRequests.failedToLoadPrActionTemplates'));
                 }
             });
         return () => { cancelled = true; };
@@ -182,7 +183,7 @@ export function BatchCommandPanel({
             });
             onClearSelection();
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to queue batch job');
+            setError(err instanceof Error ? err.message : tr('pullRequests.failedToQueueBatchJob'));
         } finally {
             setSubmitting(false);
         }
@@ -193,14 +194,14 @@ export function BatchCommandPanel({
             <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
                 <div className="min-w-0">
                     <div className="text-sm font-semibold" data-testid="batch-command-heading">
-                        Batch: {groupConfig?.label ?? 'Selected PRs'}
+                        {tr('pullRequests.batchLabel', { label: groupConfig?.label ?? tr('pullRequests.selectedPRs') })}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                        {selectedPrIds.size} PR{selectedPrIds.size !== 1 ? 's' : ''} selected
+                        {tr('pullRequests.countPRsSelected', { count: selectedPrIds.size })}
                     </div>
                 </div>
                 <Button variant="ghost" size="sm" onClick={onClearSelection} data-testid="batch-clear-selection">
-                    Back
+                    {tr('common.back')}
                 </Button>
             </div>
 
@@ -213,7 +214,7 @@ export function BatchCommandPanel({
 
                 <section>
                     <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                        Selected PRs
+                        {tr('pullRequests.selectedPRs')}
                     </h3>
                     <ul className="space-y-1 text-sm" data-testid="batch-selected-pr-list">
                         {visiblePrs.map(pr => (
@@ -225,14 +226,14 @@ export function BatchCommandPanel({
                     </ul>
                     {overflowCount > 0 && (
                         <div className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="batch-selected-pr-overflow">
-                            ...and {overflowCount} more
+                            {tr('pullRequests.andOverflowCountMore', { overflowCount })}
                         </div>
                     )}
                 </section>
 
                 <section>
                     <label htmlFor="batch-command-input" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                        Action
+                        {tr('pullRequests.action')}
                     </label>
                     <div className="relative">
                         <input
@@ -258,7 +259,7 @@ export function BatchCommandPanel({
 
                 <section>
                     <label htmlFor="batch-prompt-preview" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                        Prompt preview
+                        {tr('pullRequests.promptPreview')}
                     </label>
                     <textarea
                         id="batch-prompt-preview"
@@ -283,7 +284,7 @@ export function BatchCommandPanel({
                     onClick={handleSubmit}
                     data-testid="queue-batch-job"
                 >
-                    Queue batch job
+                    {tr('pullRequests.queueBatchJob')}
                 </Button>
             </div>
         </div>

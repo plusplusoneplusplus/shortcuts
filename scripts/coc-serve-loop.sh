@@ -6,7 +6,10 @@
 # 1. Builds all coc packages (forge → coc) and npm-links them.
 # 2. Starts `coc serve --no-open`.
 # 3. When the server exits with code 75 (restart requested), loops back to step 1.
-# 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop.
+# 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop, and
+#    the loop exits with that code. 78 means coc-server can't start (see
+#    packages/coc/src/commands/serve-front.ts): a service manager should not
+#    restart on it (systemd: RestartPreventExitStatus=78).
 #
 # Updating without a long outage: send the loop SIGUSR1 (POST /api/admin/restart
 # does this automatically when the loop manages the server, and
@@ -22,6 +25,10 @@
 # --prebuild runs just the staged Rust step and exits (safe while a server is
 # running); the next build publishes the staged binaries:
 #   ./scripts/coc-serve-loop.sh --prebuild
+# --prebuilt stages a downloaded native-update artifact instead, without Rust:
+#   ./scripts/coc-serve-loop.sh --prebuilt /path/to/downloaded-artifact
+# Only after it succeeds, request the normal SIGUSR1 update or restart the service.
+# Without a prebuilt stage, SIGUSR1 still performs the normal local prebuild.
 #
 # In tunnel mode (--tunnel-id), hosts the Microsoft Dev Tunnel configured by
 # config-devtunnel.sh and serves on its configured HTTP port. Run
@@ -38,11 +45,13 @@
 set -euo pipefail
 
 RESTART_EXIT_CODE=75
+FRONT_CANNOT_START_EXIT_CODE=78
 PORT=4000
 PORT_PROVIDED=false
 HOST=127.0.0.1
 SKIP_INITIAL_BUILD=false
 PREBUILD=false
+PREBUILT=""
 TUNNEL_ID=""
 
 while [[ $# -gt 0 ]]; do
@@ -68,8 +77,16 @@ while [[ $# -gt 0 ]]; do
             PREBUILD=true
             shift
             ;;
+        --prebuilt)
+            if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+                echo "--prebuilt requires an artifact folder" >&2
+                exit 2
+            fi
+            PREBUILT="$2"
+            shift 2
+            ;;
         -h|--help)
-            echo "Usage: $0 [-p|--port PORT] [-H|--host ADDR] [-t|--tunnel-id ID] [--skip-initial-build] [--prebuild]"
+            echo "Usage: $0 [-p|--port PORT] [-H|--host ADDR] [-t|--tunnel-id ID] [--skip-initial-build] [--prebuild | --prebuilt FOLDER]"
             echo ""
             echo "Options:"
             echo "  -p, --port PORT        Port to serve on (default: 4000). Cannot be used"
@@ -81,6 +98,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --skip-initial-build   Skip the first build"
             echo "  --prebuild             Build only the Rust addon and helpers, then exit"
             echo "                         (safe while a server is running; exit 0 = ready to restart)"
+            echo "  --prebuilt FOLDER      Verify and stage a downloaded native-update artifact, then exit"
             exit 0
             ;;
         *)
@@ -89,6 +107,11 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if $PREBUILD && [[ -n "$PREBUILT" ]]; then
+    echo "--prebuild and --prebuilt cannot be used together" >&2
+    exit 2
+fi
 
 if [[ -n "$TUNNEL_ID" ]] && $PORT_PROVIDED; then
     echo "--port cannot be used with --tunnel-id. Configure the tunnel port with config-devtunnel.sh, then start the loop with only --tunnel-id." >&2
@@ -110,6 +133,128 @@ fi
 # after the server has stopped. Nothing the running server may still load or spawn
 # changes, so the old JavaScript never meets a new addon.
 native_stage_dir() { echo "$REPO_ROOT/packages/coc-native/.native-stage"; }
+STAGE_LOCK=false
+
+lock_native_stage() {
+    local lock
+    lock="$(native_stage_dir).lockfile"
+    if ! command -v perl >/dev/null 2>&1; then
+        echo "Cannot lock the native stage: perl is not installed." >&2
+        return 1
+    fi
+    if ! { exec 9>>"$lock"; }; then
+        echo "Cannot open native stage lock ($lock)." >&2
+        return 1
+    fi
+    # flock follows the open file description, so bash holds it on fd 9 after
+    # Perl exits. The OS releases it when the last holder exits, even after SIGKILL.
+    if ! perl -MFcntl=:flock -e 'flock(STDIN, LOCK_EX | LOCK_NB) or exit 1' <&9; then
+        exec 9>&-
+        echo "Native stage is locked ($lock); another update may be in progress." >&2
+        return 1
+    fi
+    STAGE_LOCK=true
+}
+
+unlock_native_stage() {
+    if $STAGE_LOCK; then
+        exec 9>&-
+        STAGE_LOCK=false
+    fi
+}
+
+# Keep the expected set in step with the existing staged-build checker.
+prebuilt_names() {
+    node --input-type=module - "$REPO_ROOT" <<'NODE'
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const root = path.join(process.argv[2], 'packages/coc-native');
+const { builtBinaryPaths, sdksBinaryPath } = await import(pathToFileURL(path.join(root, 'scripts/ensure-native.mjs')));
+console.log([...builtBinaryPaths(root), sdksBinaryPath(root)].map(file => path.basename(file)).join('\n'));
+NODE
+}
+
+verify_prebuilt() {
+    local dir="$1" commit_file="$2" commit head names name
+    if [[ ! -f "$commit_file" ]] || ! commit="$(cat "$commit_file")"; then
+        echo "Prebuilt check FAILED: cannot read commit from $commit_file." >&2
+        return 1
+    fi
+    if ! head="$(git -C "$REPO_ROOT" rev-parse --verify HEAD)"; then
+        echo "Prebuilt check FAILED: cannot determine checkout commit." >&2
+        return 1
+    fi
+    if [[ "$commit" != "$head" ]]; then
+        echo "Prebuilt check FAILED: artifact commit '$commit' does not match checkout $head." >&2
+        return 1
+    fi
+    if ! names="$(prebuilt_names)"; then
+        echo "Prebuilt check FAILED: cannot determine expected binaries." >&2
+        return 1
+    fi
+    while IFS= read -r name; do
+        if [[ ! -f "$dir/$name" || -L "$dir/$name" ]]; then
+            echo "Prebuilt check FAILED: missing or invalid binary $name." >&2
+            return 1
+        fi
+    done <<< "$names"
+    if ! node "$REPO_ROOT/packages/coc-native/scripts/check-staged.mjs" "$dir"; then
+        echo "Prebuilt check FAILED: staged binary verification." >&2
+        return 1
+    fi
+}
+
+stage_prebuilt() {
+    local source="$1" stage tmp backup names name status
+    stage="$(native_stage_dir)"
+    lock_native_stage || return 1
+    if ! tmp="$(mktemp -d "${stage}.incoming.XXXXXX")"; then
+        echo "Prebuilt staging FAILED: cannot create temporary stage." >&2
+        unlock_native_stage
+        return 1
+    fi
+    status=0
+    if [[ ! -f "$source/commit" ]] || ! cp "$source/commit" "$tmp/.prebuilt-commit"; then
+        echo "Prebuilt check FAILED: cannot read artifact commit." >&2
+        status=1
+    elif ! names="$(prebuilt_names)"; then
+        echo "Prebuilt check FAILED: cannot determine expected binaries." >&2
+        status=1
+    else
+        while IFS= read -r name; do
+            if [[ ! -f "$source/$name" || -L "$source/$name" ]] || ! cp "$source/$name" "$tmp/$name"; then
+                echo "Prebuilt check FAILED: missing or invalid binary $name." >&2
+                status=1
+                break
+            fi
+            case "$name" in
+                coc-server.*|coc-symbols-lsp.*|skiff.*) chmod +x "$tmp/$name" || { status=1; break; } ;;
+            esac
+        done <<< "$names"
+    fi
+    if [[ $status -eq 0 ]] && ! verify_prebuilt "$tmp" "$tmp/.prebuilt-commit"; then status=1; fi
+    if [[ $status -eq 0 ]] && ! : > "$tmp/.complete"; then
+        echo "Prebuilt staging FAILED: cannot write .complete marker." >&2
+        status=1
+    fi
+    if [[ $status -eq 0 ]]; then
+        backup="${tmp}.previous"
+        if [[ -e "$stage" ]] && ! mv "$stage" "$backup"; then
+            echo "Prebuilt staging FAILED: cannot preserve existing stage." >&2
+            status=1
+        elif ! mv "$tmp" "$stage"; then
+            echo "Prebuilt staging FAILED: cannot install verified stage." >&2
+            [[ ! -e "$backup" ]] || mv "$backup" "$stage"
+            status=1
+        else
+            [[ ! -e "$backup" ]] || rm -rf "$backup"
+            echo "Prebuilt native binaries staged. They go live at the next restart."
+        fi
+    fi
+    [[ ! -d "$tmp" ]] || rm -rf "$tmp"
+    unlock_native_stage
+    return "$status"
+}
 
 # The live prebuild shares two cores with the serving server, so it runs at the
 # lowest CPU (and idle I/O) priority; cargo and rustc inherit it. Builds with the
@@ -122,7 +267,7 @@ low_priority_prefix() {
     return 0
 }
 
-prebuild_native() {
+prebuild_native_unlocked() {
     local status stage
     stage="$(native_stage_dir)"
     pushd "$REPO_ROOT" > /dev/null
@@ -152,6 +297,32 @@ prebuild_native() {
     popd > /dev/null
 }
 
+prebuild_native() {
+    local status=0
+    lock_native_stage || return 1
+    prebuild_native_unlocked || status=$?
+    unlock_native_stage
+    return "$status"
+}
+
+prepare_native_update() {
+    local stage status=0
+    stage="$(native_stage_dir)"
+    lock_native_stage || return 1
+    if [[ -e "$stage/.prebuilt-commit" ]]; then
+        if [[ ! -f "$stage/.complete" ]]; then
+            echo "Prebuilt check FAILED: stage is incomplete." >&2
+            status=1
+        else
+            verify_prebuilt "$stage" "$stage/.prebuilt-commit" || status=$?
+        fi
+    else
+        prebuild_native_unlocked || status=$?
+    fi
+    unlock_native_stage
+    return "$status"
+}
+
 # Moves a finished stage into place; the server must not be running.
 publish_native_stage() {
     local stage
@@ -163,14 +334,42 @@ publish_native_stage() {
 build_coc() {
     echo ""
     echo -e "\033[36m=== Installing dependencies ===\033[0m"
-    local status
+    local status prebuilt=false stage pending
     pushd "$REPO_ROOT" > /dev/null
+    stage="$(native_stage_dir)"
+    pending="$REPO_ROOT/packages/coc-native/.native-prebuilt-pending"
+    lock_native_stage || { popd > /dev/null; return 1; }
+    if [[ -e "$stage/.prebuilt-commit" ]]; then
+        prebuilt=true
+        if [[ ! -f "$stage/.complete" ]] || ! verify_prebuilt "$stage" "$stage/.prebuilt-commit"; then
+            echo "Prebuilt stage is invalid; refusing to publish or build locally." >&2
+            unlock_native_stage
+            popd > /dev/null
+            return 1
+        fi
+        if ! cp "$stage/.prebuilt-commit" "$pending"; then
+            echo "Prebuilt staging FAILED: cannot record pending update." >&2
+            unlock_native_stage
+            popd > /dev/null
+            return 1
+        fi
+    elif [[ -e "$pending" ]]; then
+        prebuilt=true
+        if ! verify_prebuilt "$REPO_ROOT/packages/coc-native" "$pending"; then
+            echo "Pending prebuilt update is invalid; refusing to build locally." >&2
+            unlock_native_stage
+            popd > /dev/null
+            return 1
+        fi
+    fi
     publish_native_stage || {
         status=$?
         echo -e "\033[31mPublishing the staged native build failed with exit code $status.\033[0m"
+        unlock_native_stage
         popd > /dev/null
         return 1
     }
+    unlock_native_stage
     npm install || {
         status=$?
         echo -e "\033[31mnpm install failed with exit code $status.\033[0m"
@@ -181,13 +380,17 @@ build_coc() {
     # tsc on purpose). Without this the loop would restart onto a stale — or on
     # a fresh clone, absent — `.node`, and the server dies on first native use.
     # Exits 0 quietly when the addon is already newer than rust/.
-    echo -e "\033[36m=== Ensuring native addon is up to date ===\033[0m"
-    npm run ensure:native || {
-        status=$?
-        echo -e "\033[31mNative addon build failed with exit code $status.\033[0m"
-        popd > /dev/null
-        return 1
-    }
+    if ! $prebuilt; then
+        echo -e "\033[36m=== Ensuring native addon is up to date ===\033[0m"
+        npm run ensure:native || {
+            status=$?
+            echo -e "\033[31mNative addon build failed with exit code $status.\033[0m"
+            popd > /dev/null
+            return 1
+        }
+    else
+        echo "Using verified prebuilt native binaries; skipping the local native build."
+    fi
     echo -e "\033[36m=== Building coc packages ===\033[0m"
     if npm run coc:link; then
         # Re-run npm install after coc:link because npm link inside workspace packages
@@ -200,6 +403,11 @@ build_coc() {
             popd > /dev/null
             return 1
         }
+        if $prebuilt && ! rm -f "$pending"; then
+            echo "Could not clear the pending prebuilt update." >&2
+            popd > /dev/null
+            return 1
+        fi
         echo -e "\033[32mBuild succeeded.\033[0m"
         popd > /dev/null
         return 0
@@ -432,7 +640,7 @@ UPDATE_REQUESTED=false
 trap 'UPDATE_REQUESTED=true' USR1
 export COC_SERVE_LOOP_PID=$$
 
-trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host' EXIT
+trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; unlock_native_stage' EXIT
 trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT
 trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM
 
@@ -452,6 +660,10 @@ fi
 
 if $PREBUILD; then
     prebuild_native
+    exit $?
+fi
+if [[ -n "$PREBUILT" ]]; then
+    stage_prebuilt "$PREBUILT"
     exit $?
 fi
 
@@ -517,7 +729,7 @@ while true; do
         if $UPDATE_REQUESTED && kill -0 "$SERVER_PID" 2>/dev/null; then
             UPDATE_REQUESTED=false
             echo -e "\n\033[33mUpdate requested. Building while the server keeps serving...\033[0m"
-            if prebuild_native; then
+            if prepare_native_update; then
                 echo -e "\033[33mStopping the server for the rest of the build...\033[0m"
                 kill -TERM "$SERVER_PID" 2>/dev/null || true
                 set +e
@@ -542,6 +754,9 @@ while true; do
         continue
     fi
 
-    echo -e "\n\033[36mServer exited with code $exit_code. Stopping loop.\033[0m"
-    break
+    # On 78 the server's "coc-server can't start" line stays the last in the log.
+    if [[ $exit_code -ne $FRONT_CANNOT_START_EXIT_CODE ]]; then
+        echo -e "\n\033[36mServer exited with code $exit_code. Stopping loop.\033[0m"
+    fi
+    exit "$exit_code"
 done

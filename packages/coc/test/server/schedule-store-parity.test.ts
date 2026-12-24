@@ -7,7 +7,7 @@
  * the legacy `schedules.json` migration), ScheduleManager's
  * `.github/schedules/` writer and ScheduleSnapshotRepository did on disk and
  * in `schedule_runs`. This replays it through coc's classes, so the queueing,
- * logging, js-yaml reads and error handling around the native calls are
+ * logging, YAML reads and error handling around the native calls are
  * checked too. Error texts are Linux's; elsewhere only failure is compared.
  */
 
@@ -16,9 +16,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createRequire } from 'module';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase, writeRepoScheduleYaml } from '@plusplusoneplusplus/coc-native';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
-import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleSnapshotRepository } from '../../src/server/schedule/schedule-snapshot-repository';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -120,13 +119,13 @@ describe('ScheduleYamlPersistence parity', () => {
     }
 });
 
-describe('ScheduleManager repo schedule writer parity', () => {
+describe('repo schedule writer parity', () => {
     it('writes .github/schedules files', async () => {
         for (const testCase of golden.repoYaml) {
             const workspace = fs.mkdtempSync(path.join(root, 'ws-'));
             let error: string | null = null;
             try {
-                await (ScheduleManager.prototype as any).writeRepoScheduleYaml.call({}, workspace, 'stem', testCase.entry, testCase.repoId);
+                await writeRepoScheduleYaml(path.join(workspace, '.github', 'schedules'), 'stem', testCase.entry, testCase.repoId);
             } catch (err) {
                 error = (err as Error).message;
             }

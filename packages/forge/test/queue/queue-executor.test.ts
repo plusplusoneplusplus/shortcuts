@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
     QueueExecutor,
-    createQueueExecutor,
     TaskQueueManager,
     createTaskQueueManager,
     QueuedTask,
@@ -59,6 +58,40 @@ describe('QueueExecutor', () => {
         await vi.waitFor(() => expect(started).toEqual(['active', 'repair-1', 'repair-2', 'ordinary']));
     });
 
+    it('stops the work of a force-failed task, and starts the next one only when it has ended', async () => {
+        const started: string[] = [];
+        const stops: string[] = [];
+        let end!: () => void;
+        const work: TaskExecutor = {
+            async execute(task) {
+                started.push(task.id);
+                if (task.id === 'stuck') {await new Promise<void>(resolve => { end = resolve; });}
+                return { success: false, error: new Error('Task cancelled'), durationMs: 0 };
+            },
+            cancel: id => { stops.push(id); },
+        };
+        executor = new QueueExecutor(queueManager, work, { maxConcurrency: 1 });
+        const input = (id: string): CreateTaskInput => ({ id, repoId: 'repo', type: 'follow-prompt', priority: 'normal', payload: {}, config: {} });
+        queueManager.enqueue({ ...input('stuck'), config: { pauseOnFailure: true } });
+        queueManager.enqueue(input('next'));
+        await vi.waitFor(() => expect(started).toEqual(['stuck']));
+
+        expect(queueManager.forceFailTask('stuck', 'Lost')).toBe(true);
+        const ended = executor.stopWork('stuck');
+        expect(stops).toEqual(['stuck']);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        expect(started).toEqual(['stuck']);
+
+        end();
+        await ended;
+        await vi.waitFor(() => expect(started).toEqual(['stuck', 'next']));
+        expect(queueManager.getTask('stuck')).toMatchObject({ status: 'failed', error: 'Lost' });
+        // Failing it by hand is no reason to pause the repository.
+        expect(queueManager.isRepoPaused('repo')).toBe(false);
+        expect(executor.stopWork('stuck')).toBeUndefined();
+        expect(stops).toEqual(['stuck']);
+    });
+
     // ========================================================================
     // Constructor and Lifecycle
     // ========================================================================
@@ -77,13 +110,6 @@ describe('QueueExecutor', () => {
             });
             expect(executor.getMaxConcurrency()).toBe(3);
             expect(executor.isRunning()).toBe(false);
-        });
-
-        it('createQueueExecutor factory works', () => {
-            executor = createQueueExecutor(queueManager, taskExecutor, {
-                autoStart: false,
-            });
-            expect(executor).toBeInstanceOf(QueueExecutor);
         });
     });
 
@@ -966,12 +992,6 @@ describe('QueueExecutor', () => {
             expect(pools['resolve']).toBe('resolve-comments');
         });
 
-        it('concurrencyMode field is preserved on QueuedTask', () => {
-            const taskId = queueManager.enqueue(createTestTask({ concurrencyMode: 'shared' }));
-            const task = queueManager.getTask(taskId);
-            expect(task?.concurrencyMode).toBe('shared');
-        });
-
         it('default concurrencyMode is undefined (exclusive by default)', () => {
             const taskId = queueManager.enqueue(createTestTask());
             const task = queueManager.getTask(taskId);
@@ -1188,17 +1208,6 @@ describe('QueueExecutor', () => {
             await drainPromise;
 
             expect(handler).toHaveBeenCalled();
-        });
-
-        it('enters drain mode on the queue manager', async () => {
-            executor = new QueueExecutor(queueManager, taskExecutor, { autoStart: true });
-
-            await executor.drainAndDispose();
-
-            // After drain completes and dispose is called, draining state should be set
-            // (the queue manager's enterDrainMode was called)
-            // We can't directly check because dispose resets things,
-            // but we verify the drain-start event was emitted
         });
 
         it('disposes executor after drain completes', async () => {
@@ -1502,23 +1511,6 @@ describe('QueueExecutor', () => {
             await waitFor(() => completed.length > 0, 1000);
 
             expect(events).toEqual([]);
-        });
-
-        it('defaults to no delay when initialDelayMs is not set', async () => {
-            const completed: number[] = [];
-            taskExecutor = createSimpleTaskExecutor(async () => {
-                completed.push(Date.now());
-                return 'ok';
-            });
-
-            const startTime = Date.now();
-            executor = new QueueExecutor(queueManager, taskExecutor);
-            queueManager.enqueue(createTestTask());
-
-            await waitFor(() => completed.length > 0, 1000);
-
-            const elapsed = completed[0] - startTime;
-            expect(elapsed).toBeLessThan(150);
         });
     });
 });

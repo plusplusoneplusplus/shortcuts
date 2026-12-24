@@ -8,6 +8,7 @@
  */
 
 import type { editor as monacoEditor, IMarkdownString } from 'monaco-editor';
+import { toLocalISODate } from '../../../utils/format';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { BlameResponse, Commit } from '@plusplusoneplusplus/coc-api';
 
@@ -16,6 +17,7 @@ export type FileBlameData = Pick<BlameResponse, 'lines' | 'commits'>;
 type BlameCommit = Pick<Commit, 'sha' | 'shortSha' | 'subject' | 'author' | 'committedAt'>;
 import type { EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
 import { NOT_COMMITTED_LABEL, blameRuns, mapBlameToBuffer, splitBufferLines } from './fileBlameModel';
+import { locale } from '../../../../i18n';
 
 /** CSS class on the injected gutter label (styled in tailwind.css). */
 export const FILE_BLAME_LABEL_CLASS = 'file-blame-label';
@@ -35,7 +37,7 @@ function fit(text: string, width: number): string {
 }
 
 function formatDay(date: Timestamp | undefined): string {
-    return date ? timestampDate(date).toISOString().slice(0, 10) : '';
+    return date ? toLocalISODate(timestampDate(date)) : '';
 }
 
 const commitsBySha = (blame: FileBlameData) => new Map(blame.commits.map(c => [c.sha, c as BlameCommit]));
@@ -56,7 +58,7 @@ function escapeMarkdown(text: string): string {
  */
 export function formatBlameHover(commit: BlameCommit | null, openCommand?: string): IMarkdownString {
     if (!commit) return { value: escapeMarkdown(NOT_COMMITTED_LABEL) };
-    const when = commit.committedAt ? timestampDate(commit.committedAt).toLocaleString() : '';
+    const when = commit.committedAt ? timestampDate(commit.committedAt).toLocaleString(locale) : '';
     const hash = `\`${commit.shortSha}\``;
     return {
         value: [

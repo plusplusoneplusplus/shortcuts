@@ -39,6 +39,7 @@ import type { RepoAccess } from '@plusplusoneplusplus/coc-api';
 import { useRepoGroupAccess } from './useRepoGroupAccess';
 import { getRepoGroupReadOnlyDefaults, getRepoGroupWriterConflicts } from './repoGroupAccess';
 import { RepoGroupAccessStatus } from './RepoGroupAccessStatus';
+import { tr } from '../../i18n';
 
 export interface RepoGroupDialogProps {
     open: boolean;
@@ -66,7 +67,7 @@ interface MemberOption {
 }
 
 function staleBadgeLabel(reason: Repo['missingReason']): string {
-    return reason === 'workspace-removed' ? 'removed' : 'path missing';
+    return reason === 'workspace-removed' ? 'removed' : tr('repos.pathMissing');
 }
 
 /** The remote server id a repo belongs to, or `local` for a local workspace. */
@@ -152,7 +153,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                 setStaleMembers(group.members.filter(m => m.missing));
             })
             .catch((err: unknown) => {
-                if (!cancelled) setError(getRepositoryApiErrorMessage(err, 'Failed to load project'));
+                if (!cancelled) setError(getRepositoryApiErrorMessage(err, tr('repos.failedToLoadProject')));
             })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
@@ -242,7 +243,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         } catch (err: unknown) {
             setConflicts(getRepoGroupWriterConflicts(err));
             sharing.refresh();
-            setError(getRepositoryApiErrorMessage(err, 'Failed to save project'));
+            setError(getRepositoryApiErrorMessage(err, tr('repos.failedToSaveProject')));
             setSaving(false);
         }
     }, [groupId, name, options, checked, descriptions, readOnly, selectedBaseUrl, onSaved, sharing.access, sharing.refresh]);
@@ -261,10 +262,10 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
             id="repo-group-dialog"
             open={open}
             onClose={onClose}
-            title={groupId ? 'Edit project' : 'New project'}
+            title={groupId ? tr('repos.editProject') : tr('repos.newProject')}
             footer={
                 <>
-                    <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                    <Button variant="secondary" onClick={onClose}>{tr('common.cancel')}</Button>
                     <Button
                         variant="primary"
                         data-testid="repo-group-save-btn"
@@ -272,29 +273,29 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                         disabled={!name.trim() || loading}
                         onClick={handleSave}
                     >
-                        {groupId ? 'Save' : 'Create'}
+                        {groupId ? tr('common.save') : tr('common.create')}
                     </Button>
                 </>
             }
         >
             <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-name-input">Project name</label>
+                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-name-input">{tr('repos.projectName')}</label>
                 <input
                     id="repo-group-name-input"
                     data-testid="repo-group-name-input"
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    placeholder="e.g. Platform repos"
+                    placeholder={tr('repos.eGPlatformRepos')}
                     className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                 />
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-server-select">Server</label>
+                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-server-select">{tr('repos.server')}</label>
                 <select
                     id="repo-group-server-select"
                     data-testid="repo-group-server-select"
                     value={selectedServerId}
                     disabled={editing}
-                    title={editing ? "A project's server cannot be changed after it is created" : undefined}
+                    title={editing ? tr('repos.aProjectsServerCannotBeChanged') : undefined}
                     onChange={e => changeServer(e.target.value)}
                     className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] disabled:opacity-60"
                 >
@@ -303,15 +304,15 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                     ))}
                 </select>
 
-                <div className="text-xs font-medium text-[#616161] dark:text-[#999]">Member repos</div>
-                {sharing.access?.exclusiveWriter && <p className="text-xs">Shared additions start Read-only. To change writers, revoke access in the writer project first. Saved access applies on the next turn; running turns continue.</p>}
-                {!sharing.access && !sharing.error && <p role="status" className="text-xs">Checking sharing with the owning server…</p>}
+                <div className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('repos.memberRepos')}</div>
+                {sharing.access?.exclusiveWriter && <p className="text-xs">{tr('repos.sharedAdditionsStartReadOnlyTo')}</p>}
+                {!sharing.access && !sharing.error && <p role="status" className="text-xs">{tr('repos.checkingSharingWithTheOwningServer')}</p>}
                 {sharing.error && <p role="status" className="text-xs">{sharing.error}</p>}
                 {loading ? (
-                    <div className="text-xs text-[#848484] py-2">Loading…</div>
+                    <div className="text-xs text-[#848484] py-2">{tr('common.loading')}</div>
                 ) : options.length === 0 ? (
                     <div className="text-xs text-[#848484] py-2" data-testid="repo-group-no-repos">
-                        No registered repos available. Add a repository to CoC first.
+                        {tr('repos.noRegisteredReposAvailableAddA')}
                     </div>
                 ) : (
                     <div
@@ -342,8 +343,8 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                         <span
                                             data-testid="repo-group-stale-badge"
                                             title={option.staleReason === 'workspace-removed'
-                                                ? 'This workspace is no longer registered in CoC'
-                                                : 'The repo folder no longer exists on disk'}
+                                                ? tr('repos.thisWorkspaceIsNoLongerRegistered')
+                                                : tr('repos.theRepoFolderNoLongerExists')}
                                             className="px-1 rounded text-[10px] font-semibold bg-[#fff1e5] text-[#bc4c00] dark:bg-[#bc4c00]/20 dark:text-[#f0883e]"
                                         >
                                             {staleBadgeLabel(option.staleReason)}
@@ -370,7 +371,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                         value={descriptions[option.workspaceId] ?? ''}
                                         maxLength={REPO_GROUP_DESCRIPTION_MAX_LENGTH}
                                         placeholder={REPO_GROUP_DESCRIPTION_PLACEHOLDER}
-                                        aria-label={`Description for ${option.name}`}
+                                        aria-label={tr('repos.descriptionForName', { name: option.name })}
                                         data-testid={`repo-group-member-description-${option.workspaceId}`}
                                         onChange={e => {
                                             const value = e.target.value;
@@ -387,7 +388,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                             id={`repo-group-member-read-only-${option.workspaceId}`}
                                             checked={effectiveReadOnly[option.workspaceId] === true}
                                             disabled={saving}
-                                            aria-label={`Read-only for ${option.name}`}
+                                            aria-label={tr('repos.readOnlyForName', { name: option.name })}
                                             data-testid={`repo-group-member-read-only-${option.workspaceId}`}
                                             onChange={e => {
                                                 const value = e.target.checked;

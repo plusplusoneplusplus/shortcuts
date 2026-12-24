@@ -82,7 +82,7 @@ function defined<T extends object>(value: T): T {
  */
 export class ClaudeForkStore {
     private nativeStore: Bindings.NativeClaudeForkStore | undefined;
-    private readonly cocHome: string;
+    readonly cocHome: string;
     private readonly configDir: string;
     /** Where pending fork records live. */
     readonly forksDir: string;

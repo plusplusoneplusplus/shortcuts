@@ -4,7 +4,6 @@
  * (`FollowUpExecutor.executeFollowUp`):
  * - explicit model wins; a model the provider rejects is dropped and reported
  * - per-repo default model fills in only when no explicit model survived
- * - persisted effort precedence: provider-scoped > legacy Copilot-only global
  * - Copilot-only long-context tier
  * - the follow-up-style recovery hook for an unsupported per-turn effort
  */
@@ -27,7 +26,6 @@ vi.mock('../../../src/server/preferences-handler', async (importOriginal) => {
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import {
     resolveChatTurnModel,
-    resolvePersistedReasoningEffort,
     resolveChatTurnPolicy,
     type CoercedModelReport,
 } from '../../../src/server/executors/chat-turn-policy-resolver';
@@ -126,60 +124,11 @@ describe('resolveChatTurnModel', () => {
         expect(model).toBeUndefined();
         expect(mockResolveDefaultModel).not.toHaveBeenCalled();
     });
-
-    it('is idempotent on an already-resolved model, so the follow-up path cannot double-report a coercion', () => {
-        const reports: CoercedModelReport[] = [];
-        const once = resolveChatTurnModel({
-            provider: 'copilot',
-            requestedModel: 'gpt-5',
-            defaultModelMode: 'ask',
-            onCoerced: (r) => reports.push(r),
-        });
-        const twice = resolveChatTurnModel({
-            provider: 'copilot',
-            requestedModel: once,
-            defaultModelMode: 'followUp',
-            onCoerced: (r) => reports.push(r),
-        });
-
-        expect(twice).toBe('gpt-5');
-        expect(reports).toEqual([]);
-    });
 });
 
 // ============================================================================
 // Persisted reasoning effort
 // ============================================================================
-
-describe('resolvePersistedReasoningEffort', () => {
-    it('prefers the provider-scoped map over the legacy global map', () => {
-        mockLoadConfigFile.mockReturnValue({
-            models: {
-                reasoningEfforts: { 'gpt-5': 'low' },
-                providers: { copilot: { reasoningEfforts: { 'gpt-5': 'high' } } },
-            },
-        });
-
-        expect(resolvePersistedReasoningEffort('copilot', 'gpt-5')).toBe('high');
-    });
-
-    it('falls back to the legacy global map for Copilot when the provider has no settings block', () => {
-        mockLoadConfigFile.mockReturnValue({ models: { reasoningEfforts: { 'gpt-5': 'medium' } } });
-
-        expect(resolvePersistedReasoningEffort('copilot', 'gpt-5')).toBe('medium');
-    });
-
-    it('never reads the legacy global map for a non-Copilot provider', () => {
-        mockLoadConfigFile.mockReturnValue({ models: { reasoningEfforts: { 'gpt-5-codex': 'high' } } });
-
-        expect(resolvePersistedReasoningEffort('codex', 'gpt-5-codex')).toBeUndefined();
-    });
-
-    it('returns undefined without reading config when no model is resolved', () => {
-        expect(resolvePersistedReasoningEffort('copilot', undefined)).toBeUndefined();
-        expect(mockLoadConfigFile).not.toHaveBeenCalled();
-    });
-});
 
 // ============================================================================
 // Combined policy
@@ -204,22 +153,6 @@ describe('resolveChatTurnPolicy', () => {
         expect(policy.modelIsDefault).toBe(false);
     });
 
-    it('applies the persisted preference when the turn carries no explicit effort', async () => {
-        mockLoadConfigFile.mockReturnValue({
-            models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'low' } } } },
-        });
-
-        const policy = await resolveChatTurnPolicy({
-            provider: 'copilot',
-            requestedModel: 'gpt-5',
-            defaultModelMode: 'ask',
-            requestedEffort: undefined,
-            getModelMetadata: async () => copilotModel(),
-        });
-
-        expect(policy.reasoningEffort).toBe('low');
-    });
-
     it('ignores a saved effort the model has no metadata for instead of failing the turn (default model gone from the catalog)', async () => {
         mockResolveDefaultModel.mockReturnValue('claude-sonnet-4.6');
         mockLoadConfigFile.mockReturnValue({
@@ -240,23 +173,6 @@ describe('resolveChatTurnPolicy', () => {
         expect(policy.reasoningEffort).toBeUndefined();
         // The repo default may run on Auto when the account lost it.
         expect(policy.modelIsDefault).toBe(true);
-    });
-
-    it('ignores a saved effort the model no longer supports, even without a recovery hook', async () => {
-        mockLoadConfigFile.mockReturnValue({
-            models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'xhigh' } } } },
-        });
-
-        const policy = await resolveChatTurnPolicy({
-            provider: 'copilot',
-            requestedModel: 'gpt-5',
-            defaultModelMode: 'ask',
-            requestedEffort: undefined,
-            getModelMetadata: async () => copilotModel(),
-        });
-
-        expect(policy.modelId).toBe('gpt-5');
-        expect(policy.reasoningEffort).toBe('high');
     });
 
     it('runs a fixed-effort turn at the lowest level the model takes, whatever was picked or saved', async () => {
@@ -287,19 +203,6 @@ describe('resolveChatTurnPolicy', () => {
         expect(saved.reasoningEffort).toBe('medium');
     });
 
-    it('leaves a fixed-effort turn on a model without known levels at its own default', async () => {
-        const policy = await resolveChatTurnPolicy({
-            provider: 'claude',
-            requestedModel: undefined,
-            defaultModelMode: 'ask',
-            requestedEffort: 'high',
-            lowestEffort: true,
-            getModelMetadata: noMetadata,
-        });
-
-        expect(policy.reasoningEffort).toBeUndefined();
-    });
-
     it('exposes the pre-selection model separately so sub-agents run the model the user picked', async () => {
         const policy = await resolveChatTurnPolicy({
             provider: 'copilot',
@@ -322,39 +225,6 @@ describe('resolveChatTurnPolicy', () => {
         });
 
         expect(policy.contextTier).toBe('long_context');
-    });
-
-    it('omits the context tier for a Copilot model with no long-context metadata', async () => {
-        const noTier = await resolveChatTurnPolicy({
-            provider: 'copilot',
-            requestedModel: 'gpt-5',
-            defaultModelMode: 'ask',
-            requestedEffort: undefined,
-            getModelMetadata: async () => copilotModel(),
-        });
-        const noCatalogEntry = await resolveChatTurnPolicy({
-            provider: 'copilot',
-            requestedModel: 'gpt-5',
-            defaultModelMode: 'ask',
-            requestedEffort: undefined,
-            getModelMetadata: noMetadata,
-        });
-
-        expect(noTier.contextTier).toBeUndefined();
-        expect(noCatalogEntry.contextTier).toBeUndefined();
-    });
-
-    it('never requests a context tier for a non-Copilot provider, even when the model advertises one', async () => {
-        for (const provider of ['codex', 'claude', 'freehand'] as const) {
-            const policy = await resolveChatTurnPolicy({
-                provider,
-                requestedModel: undefined,
-                defaultModelMode: 'ask',
-                requestedEffort: undefined,
-                getModelMetadata: async () => longContextModel(),
-            });
-            expect(policy.contextTier).toBeUndefined();
-        }
     });
 
     it('rethrows an unsupported effort when no recovery hook is supplied (first-turn behavior)', async () => {

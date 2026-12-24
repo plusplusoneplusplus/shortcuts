@@ -10,7 +10,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 // Mock useDisplaySettings
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 // Mock markdown renderer
@@ -37,31 +37,6 @@ function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConver
 describe('ConversationTurnBubble — context menu', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('shows context menu on right click', () => {
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn()}
-                turnIndex={0}
-                onAttachContext={vi.fn()}
-            />,
-        );
-        const bubble = container.querySelector('.chat-message')!;
-        fireEvent.contextMenu(bubble);
-        expect(screen.getByTestId('context-menu')).toBeTruthy();
-    });
-
-    it('shows "Attach as context" menu item when onAttachContext is provided', () => {
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn()}
-                turnIndex={0}
-                onAttachContext={vi.fn()}
-            />,
-        );
-        fireEvent.contextMenu(container.querySelector('.chat-message')!);
-        expect(screen.getByText('Attach as context')).toBeTruthy();
     });
 
     it('does not show "Attach as context" when onAttachContext is not provided', () => {

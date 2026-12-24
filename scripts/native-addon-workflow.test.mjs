@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
+import { builtBinaryPaths, sdksBinaryPath } from "../packages/coc-native/scripts/ensure-native.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 const ciWorkflow = loadWorkflow();
@@ -53,22 +54,52 @@ function jobBlock(workflow, name) {
 const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "docker-build-smoke", "coc-desktop-test"];
 const LINUX_ONLY = ["e2e", "docker-build-smoke"];
 
-test("coc-native-linux is coc-native's Linux leg: same steps, same env, same job name", () => {
-    assert.deepEqual(jobOf("coc-native-linux").steps, jobOf("coc-native").steps);
-    assert.deepEqual(jobOf("coc-native-linux").env, jobOf("coc-native").env);
+test("coc-native-linux and coc-native-macos are coc-native's other legs: same steps, same env", () => {
+    for (const leg of ["coc-native-linux", "coc-native-macos"]) {
+        assert.deepEqual(jobOf(leg).steps, jobOf("coc-native").steps, leg);
+        assert.deepEqual(jobOf(leg).env, jobOf("coc-native").env, leg);
+    }
     assert.equal(jobOf("coc-native-linux").name, "coc-native (${{ matrix.os }})", "stranded.mjs and the run page group the legs by this name");
+    // stranded.mjs maps a leg to its job id by name, and the gate reads job ids.
+    assert.equal(jobOf("coc-native-macos").name, "coc-native-macos (${{ matrix.os }})");
     assert.deepEqual(jobOf("coc-native-linux").strategy.matrix.os, ["ubuntu-latest"]);
-    assert.deepEqual(jobOf("coc-native").strategy.matrix.os, ["macos-15", "windows-latest"]);
+    assert.deepEqual(jobOf("coc-native").strategy.matrix.os, ["windows-latest"]);
+    assert.deepEqual(jobOf("coc-native-macos").strategy.matrix.os, ["macos-15"]);
+    // Linux and Windows consumers never wait on the macOS runner queue.
     assert.deepEqual(needsOf("native-ready"), ["changes", "coc-native-linux", "coc-native"]);
     const run = jobOf("native-ready").steps.find((step) => step.id === "excludes").run;
     assert.match(run, /if \[ "\$LINUX" != success \]; then[\s\S]*exit 1/, "a failed Linux leg stops every consumer");
-    assert.match(run, /\[ "\$NATIVE" = skipped \]/, "a draft builds no macOS or Windows leg");
+    assert.match(run, /\[ "\$NATIVE" = skipped \]/, "a draft builds no Windows leg");
+});
+
+// Each consumer that runs on macOS is two jobs: the Linux and Windows legs wait
+// for native-ready, the macOS twin only for coc-native-macos. Same steps, and
+// the gate requires both, so a macOS failure still blocks.
+const MACOS_TWINS = ["forge-test", "coc-test", "coc-desktop-test"];
+
+test("macOS consumers are separate jobs gated on the macOS addon alone, and the gate needs them", () => {
+    for (const name of MACOS_TWINS) {
+        const twin = `${name}-macos`;
+        assert.deepEqual(jobOf(twin).steps, jobOf(name).steps, `${twin} must run ${name}'s steps`);
+        assert.ok(!jobOf(name).strategy.matrix.os.includes("macos-15"), `${name} must leave macOS to ${twin}`);
+        assert.deepEqual(jobOf(twin).strategy.matrix.os, ["macos-15"]);
+        assert.ok(needsOf(twin).includes("coc-native-macos") && !needsOf(twin).includes("native-ready"), `${twin} waits only for the macOS addon`);
+        assert.match(jobOf(twin).if, /needs\.coc-native-macos\.result == 'success'/);
+        assert.equal(jobOf(twin)["timeout-minutes"], jobOf(name)["timeout-minutes"]);
+        assert.equal(jobOf(twin).name.split(" (")[0], twin, "stranded.mjs maps a leg to its job id by name");
+        assert.ok(gateResults().needs.includes(twin), `the ci gate must require ${twin}`);
+    }
+    assert.ok(gateResults().needs.includes("coc-native-macos"));
+    assert.deepEqual(needsOf("coc-test-macos").filter((n) => n !== "coc-native-macos"), needsOf("coc-test").filter((n) => n !== "native-ready"));
+    assert.match(jobOf("coc-test-macos").if, /needs\.changes\.outputs\.coc_test_macos == 'true'/);
+    assert.deepEqual(jobOf("coc-test-macos").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
+    assert.equal(jobOf("coc-native-macos").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'");
 });
 
 test("every job that boots the coc server supplies the addon", () => {
     for (const name of BOOTS_THE_SERVER) {
         // Linux-only jobs wait for the Linux leg alone, not the slower macOS and Windows builds.
-        const gate = LINUX_ONLY.includes(name) ? "coc-native-linux" : "native-ready";
+        const gate = LINUX_ONLY.includes(name) ? "coc-native-linux" : name.endsWith("-macos") ? "coc-native-macos" : "native-ready";
         assert.equal(needsOf(name)[0], gate, `${name} must wait for the coc-native build`);
         assert.ok(jobOf(name).if.includes(`needs.${gate}.result == 'success'`), `${name} must run only once ${gate} succeeded`);
         assert.ok(stepsOf(name).some((step) => /^coc-native-/.test(step.with?.name ?? "")), `${name} must download the coc-native artifact`);
@@ -162,12 +193,12 @@ test("the cross-platform coc suite uses its matching addon", () => {
 });
 
 test("macOS CI builds and consumes native artifacts on the same pinned ARM64 runner", () => {
-    for (const name of ["coc-native", "forge-test", "coc-test", "coc-desktop-test"]) {
+    for (const name of ["coc-native-macos", "forge-test-macos", "coc-test-macos", "coc-desktop-test-macos"]) {
         const runners = new Set(jobBlock(ci, name).match(/\bmacos-[\w-]+/g));
         assert.deepEqual(runners, new Set(["macos-15"]),
             `${name} must use the ARM64 pool and match the native artifact's architecture`);
         assert.equal(jobOf(name)["runs-on"], "${{ matrix.os }}");
-        if (name !== "coc-native") assert.ok(downloadsOwnAddon(name), `${name} must download its own platform's addon`);
+        if (name !== "coc-native-macos") assert.ok(downloadsOwnAddon(name), `${name} must download its own platform's addon`);
     }
 });
 
@@ -223,7 +254,8 @@ test("desktop browser control builds its server contracts and runs the live rela
         assert.equal(job.split(`test/e2e/${name}.e2e.test.ts`).length - 1, 2,
             `${name} must run in both the headless Linux and native macOS/Windows selectors`);
     }
-    assert.deepEqual(jobOf("coc-desktop-test").strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
+    assert.deepEqual(jobOf("coc-desktop-test").strategy.matrix.os, ["ubuntu-latest", "windows-latest"]);
+    assert.deepEqual(jobOf("coc-desktop-test-macos").strategy.matrix.os, ["macos-15"]);
 });
 
 // The only CI check that launches the real desktop app against its forked
@@ -300,17 +332,40 @@ test("the suites that read git natively download the addon", () => {
 // a test failure. The linux binary has to be built against the image's own
 // glibc, in both workflows, or the one we ship cannot load it.
 test('the linux addon is built against the glibc the image ships', () => {
-    assert.equal(jobOf('coc-native-linux').container, '${{ matrix.container }}', 'ci.yml: coc-native-linux must honour its container');
-    assert.ok(jobOf('coc-native-linux').strategy.matrix.container.every((image) => /^public\.ecr\.aws\/docker\/library\/node:\d+-bookworm$/.test(image)),
-        'ci.yml: coc-native-linux must build in Docker\'s public ECR bookworm container');
-    for (const name of ['native-rust-checks']) {
-        assert.ok(jobOf(name).strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && /^public\.ecr\.aws\/docker\/library\/node:\d+-bookworm$/.test(entry.container)),
-            `ci.yml: ${name} linux entry must build in Docker's public ECR bookworm container`);
+    assert.equal(jobOf('coc-native-linux').container.image, '${{ matrix.container }}', 'ci.yml: coc-native-linux must honour its container');
+    assert.ok(jobOf('coc-native-linux').strategy.matrix.container.every((image) => MIRRORED_NODE.test(image)),
+        'ci.yml: coc-native-linux must build in the bookworm container mirrored to ghcr.io');
+    for (const name of ['native-rust-checks', 'native-rust-warm']) {
+        assert.ok(jobOf(name).strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && MIRRORED_NODE.test(entry.container)),
+            `ci.yml: ${name} linux entry must build in the bookworm container mirrored to ghcr.io`);
     }
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     const block = jobBlock(release, 'build-native');
     assert.match(block, /^    container: \$\{\{ matrix\.container \}\}$/m, 'release.yml: build-native must honour a per-entry container');
     assert.ok(block.split('\n').some(line => /container: node:\d+-bookworm/.test(line)), 'release.yml: the linux entry must build in a bookworm container');
+});
+
+// Anonymous pulls from public.ecr.aws and Docker Hub are limited per address,
+// and GitHub's shared runners use the limit up ("Data limit exceeded" before
+// the job starts). ci-images.yml copies the image to ghcr.io, which Actions
+// pulls without a limit, so every container job reads that copy, signed in.
+const MIRRORED_NODE = /^ghcr\.io\/plusplusoneplusplus\/shortcuts\/ci-node:\d+-bookworm$/;
+
+test('container jobs pull the ghcr.io copy that ci-images.yml publishes', () => {
+    const mirror = readFileSync(new URL('../.github/workflows/ci-images.yml', import.meta.url), 'utf8');
+    const containerJobs = Object.entries(ciWorkflow.jobs).filter(([, job]) => job.container);
+    assert.ok(containerJobs.length >= 3, 'expected the native container jobs');
+    for (const [name, job] of containerJobs) {
+        if (typeof job.container === 'string' || !/matrix\.container/.test(job.container.image)) continue;
+        assert.deepEqual(job.container.credentials, { username: '${{ github.actor }}', password: '${{ github.token }}' },
+            `ci.yml: ${name} must sign in to pull from ghcr.io`);
+        const images = [].concat(job.strategy.matrix.container ?? [], (job.strategy.matrix.include ?? []).map((e) => e.container)).filter(Boolean);
+        for (const image of images) {
+            assert.match(image, MIRRORED_NODE, `ci.yml: ${name} must use the ghcr.io copy, not ${image}`);
+            const tag = image.split(':')[1];
+            assert.ok(mirror.includes(`ci-node:${tag}`), `ci-images.yml must publish ci-node:${tag}`);
+        }
+    }
 });
 
 test('every linux build entry names a container', () => {
@@ -330,7 +385,7 @@ test('every linux build entry names a container', () => {
 // that both runs in a container and runs git against the workspace has to mark
 // it safe first.
 test('a containerised job trusts the workspace before running git on it', () => {
-    assert.equal(jobOf('coc-native-linux').container, '${{ matrix.container }}');
+    assert.equal(jobOf('coc-native-linux').container.image, '${{ matrix.container }}');
     const job = jobBlock(ci, 'coc-native');
     const trust = job.indexOf('safe.directory');
     const usesGit = job.indexOf('git diff --exit-code');
@@ -369,10 +424,13 @@ for (const [phase, message] of [
 ]) {
     test(`build loop reports the real failure status for phase ${phase}`, { skip: !haveBash }, () => {
         const status = 20 + phase;
-        const result = spawnSync('bash', ['-s'], {
-            encoding: 'utf8',
-            env: { ...process.env, REPO_ROOT: tmpdir() },
-            input: `set -euo pipefail
+        const dir = mkdtempSync(join(tmpdir(), 'build-loop-'));
+        mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+        try {
+            const result = spawnSync('bash', ['-s'], {
+                encoding: 'utf8',
+                env: { ...process.env, REPO_ROOT: dir },
+                input: `set -euo pipefail
 ${buildFunction}
 calls=0
 npm() {
@@ -383,27 +441,90 @@ npm() {
 if build_coc; then exit 99; else rc=$?; fi
 [[ "$rc" == 1 && "$calls" == ${phase} ]]
 `,
-        });
-        assert.equal(result.status, 0, result.stdout + result.stderr);
-        assert.ok(result.stdout.includes(`${message} with exit code ${status}.`), result.stdout);
-        assert.ok(!result.stdout.includes('Build succeeded.'), result.stdout);
+            });
+            assert.equal(result.status, 0, result.stdout + result.stderr);
+            assert.ok(result.stdout.includes(`${message} with exit code ${status}.`), result.stdout);
+            assert.ok(!result.stdout.includes('Build succeeded.'), result.stdout);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 }
 
 test('build loop completes all four phases on success', { skip: !haveBash }, () => {
-    const result = spawnSync('bash', ['-s'], {
-        encoding: 'utf8',
-        env: { ...process.env, REPO_ROOT: tmpdir() },
-        input: `set -euo pipefail
+    const dir = mkdtempSync(join(tmpdir(), 'build-loop-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: dir },
+            input: `set -euo pipefail
 ${buildFunction}
 calls=0
 npm() { calls=$((calls + 1)); }
 build_coc
 [[ "$calls" == 4 ]]
 `,
-    });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a stage lock held by a killed process does not block a build', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'native-lock-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        const env = { ...process.env, REPO_ROOT: dir };
+        const killed = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env, input: `set -euo pipefail
+${buildFunction}
+lock_native_stage
+kill -KILL $$
+`,
+        });
+        assert.equal(killed.signal, 'SIGKILL', killed.stdout + killed.stderr);
+        assert.ok(existsSync(join(dir, 'packages', 'coc-native', '.native-stage.lockfile')));
+        const start = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env, input: `set -euo pipefail
+${buildFunction}
+npm() { return 0; }
+build_coc
+`,
+        });
+        assert.equal(start.status, 0, start.stdout + start.stderr);
+        assert.match(start.stdout, /Build succeeded/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a stage lock held by a live process blocks a competing build', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'native-lock-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env: { ...process.env, REPO_ROOT: dir },
+            input: `set -euo pipefail
+${buildFunction}
+lock_native_stage
+if bash -s <<'INNER'
+${buildFunction}
+npm() { echo "unexpected build" >&2; return 99; }
+build_coc
+INNER
+then exit 99; fi
+unlock_native_stage
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.match(result.stderr, /Native stage is locked/);
+        assert.doesNotMatch(result.stderr, /unexpected build/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 // --prebuild is the build-while-serving half: it must run only ensure:native and
@@ -436,6 +557,144 @@ for (const [label, npmStatus, checkStatus] of [['succeeds', 0, 0], ['fails', 31,
     });
 }
 
+function prebuiltFixture() {
+    const dir = mkdtempSync(join(tmpdir(), 'prebuilt-update-'));
+    const native = join(dir, 'packages', 'coc-native');
+    const artifact = join(dir, 'artifact');
+    const bin = join(dir, 'bin');
+    mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
+    mkdirSync(native, { recursive: true });
+    mkdirSync(artifact);
+    mkdirSync(bin);
+    symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(dir, 'node_modules'), 'dir');
+    cpSync(fileURLToPath(new URL('../packages/coc-native/scripts', import.meta.url)), join(native, 'scripts'), { recursive: true });
+    for (const args of [['init', '-q'], ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'fixture']]) {
+        const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+    }
+    const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+    writeFileSync(join(artifact, 'commit'), `${commit}\n`);
+    const names = [...builtBinaryPaths(native), sdksBinaryPath(native)].map(file => basename(file));
+    for (const name of names) {
+        writeFileSync(join(artifact, name), name.startsWith('coc-server.') ? '#!/bin/sh\nexit 0\n' : 'binary', { mode: 0o644 });
+    }
+    for (const command of ['npm', 'coc']) {
+        writeFileSync(join(bin, command), `#!/bin/sh\necho ${command} >> "${dir}/calls"\nexit 99\n`, { mode: 0o755 });
+    }
+    const run = (...args) => spawnSync('bash', [fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url)), ...args], {
+        cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, timeout: 15_000,
+    });
+    return { dir, native, artifact, names, run, commit };
+}
+
+for (const scenario of ['good folder', 'wrong commit', 'missing binary', 'server does not start']) {
+    test(`--prebuilt checks ${scenario} before changing the stage`, { skip: !haveBash }, () => {
+        const f = prebuiltFixture();
+        try {
+            const stage = join(f.native, '.native-stage');
+            mkdirSync(stage);
+            writeFileSync(join(stage, 'old-stage'), 'keep');
+            writeFileSync(join(stage, '.complete'), 'old');
+            if (scenario === 'wrong commit') writeFileSync(join(f.artifact, 'commit'), `${'0'.repeat(40)}\n`);
+            if (scenario === 'missing binary') {
+                rmSync(join(f.artifact, f.names[0]));
+                writeFileSync(join(f.native, f.names[0]), 'current is not a substitute');
+            }
+            if (scenario === 'server does not start') {
+                writeFileSync(join(f.artifact, f.names.find(name => name.startsWith('coc-server.'))), '#!/bin/sh\nexit 42\n');
+            }
+            const result = f.run('--prebuilt', f.artifact);
+            if (scenario === 'good folder') {
+                assert.equal(result.status, 0, result.stdout + result.stderr);
+                assert.ok(existsSync(join(stage, '.complete')));
+                assert.equal(readFileSync(join(stage, '.prebuilt-commit'), 'utf8').trim(), f.commit);
+                for (const name of f.names) assert.ok(existsSync(join(stage, name)), name);
+                assert.ok(!existsSync(join(stage, 'old-stage')));
+            } else {
+                assert.equal(result.status, 1, result.stdout + result.stderr);
+                assert.match(result.stderr, scenario === 'wrong commit' ? /does not match checkout/ : scenario === 'missing binary' ? /missing or invalid binary/ : /does not run on this machine/);
+                assert.equal(readFileSync(join(stage, 'old-stage'), 'utf8'), 'keep');
+                assert.equal(readFileSync(join(stage, '.complete'), 'utf8'), 'old');
+            }
+            assert.ok(!existsSync(join(f.dir, 'calls')), 'must not run npm or the server loop');
+        } finally {
+            rmSync(f.dir, { recursive: true, force: true });
+        }
+    });
+}
+
+test('a prebuilt update is reused for reload and for a failed build retry, without compiling', { skip: !haveBash }, () => {
+    const f = prebuiltFixture();
+    try {
+        const staged = f.run('--prebuilt', f.artifact);
+        assert.equal(staged.status, 0, staged.stdout + staged.stderr);
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: f.dir },
+            input: `set -euo pipefail
+${buildFunction}
+prepare_native_update
+calls=0
+npm() {
+    echo "$*" >> "$REPO_ROOT/npm-calls"
+    calls=$((calls + 1))
+    if [[ "$calls" == 2 ]]; then return 42; fi
+}
+if build_coc; then exit 90; fi
+[[ -f "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]]
+build_coc
+[[ ! -e "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]]
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.doesNotMatch(readFileSync(join(f.dir, 'npm-calls'), 'utf8'), /ensure:native/);
+        assert.ok(!existsSync(join(f.native, '.native-stage')));
+        for (const name of f.names) assert.ok(existsSync(join(f.native, name)), name);
+    } finally {
+        rmSync(f.dir, { recursive: true, force: true });
+    }
+});
+
+test('a checkout change after staging aborts the reload without a local build', { skip: !haveBash }, () => {
+    const f = prebuiltFixture();
+    try {
+        const staged = f.run('--prebuilt', f.artifact);
+        assert.equal(staged.status, 0, staged.stdout + staged.stderr);
+        const commit = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'next'], { cwd: f.dir, encoding: 'utf8' });
+        assert.equal(commit.status, 0, commit.stderr);
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: f.dir },
+            input: `set -euo pipefail
+${buildFunction}
+npm() { echo "unexpected local build" >&2; return 99; }
+prepare_native_update
+`,
+        });
+        assert.equal(result.status, 1, result.stdout + result.stderr);
+        assert.match(result.stderr, /does not match checkout/);
+        assert.doesNotMatch(result.stderr, /unexpected local build/);
+        assert.ok(existsSync(join(f.native, '.native-stage', '.complete')));
+    } finally {
+        rmSync(f.dir, { recursive: true, force: true });
+    }
+});
+
+test('the manual update workflow uses the release build and the supported glibc baseline', () => {
+    const workflow = loadWorkflow('native-update.yml');
+    assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
+    const build = workflow.jobs['build-native'];
+    assert.equal(build['runs-on'], '${{ matrix.runner }}');
+    assert.equal(build.container, '${{ matrix.container }}');
+    const text = readFileSync(new URL('../.github/workflows/native-update.yml', import.meta.url), 'utf8');
+    assert.match(text, /ubuntu-24\.04-arm.*linux-arm64-gnu.*node:24-bookworm/);
+    assert.match(text, /macos-15.*darwin-arm64/);
+    assert.match(text, /uses: \.\/\.workflow\/\.github\/actions\/native-release-build/);
+    assert.match(text, /GLIBC_2\.36/);
+    assert.match(text, /readelf --version-info/);
+    assert.match(text, /coc-native-update-\$\{\{ matrix\.triple \}\}/);
+});
+
 for (const [label, flag, expected] of [['runs at the lowest priority', undefined, 'nice -n 19\n'], ['can opt out of low priority', '0', null]]) {
     test(`the live prebuild ${label}`, { skip: !haveBash }, () => {
         const dir = mkdtempSync(join(tmpdir(), 'prebuild-nice-'));
@@ -462,7 +721,7 @@ for (const [label, flag, expected] of [['runs at the lowest priority', undefined
 
 test('the loop builds the addon before stopping the server it was asked to update', () => {
     const loop = serveLoopScript.slice(serveLoopScript.indexOf('Update requested'));
-    const prebuild = loop.indexOf('prebuild_native');
+    const prebuild = loop.indexOf('prepare_native_update');
     const stop = loop.indexOf('kill -TERM "$SERVER_PID"');
     assert.ok(prebuild !== -1 && stop !== -1 && prebuild < stop, 'prebuild must run before the server is stopped');
     assert.ok(!loop.slice(0, stop).includes('publish_native_stage'), 'staged binaries must not be published while the server runs');
@@ -541,11 +800,14 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     }
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
     assert.match(workspace, /^members = \["api", "api-core", "base", "core", "lsp", "napi", "server"\]$/m);
-    assert.doesNotMatch(workspace, /sdks|auth-sdk/, 'the main addon no longer builds the SDKs');
+    assert.match(workspace, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "\.\.\/sdks\/auth-sdk" \}$/m, 'teams uses the auth-sdk submodule too');
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
     const mainLock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
-    assert.doesNotMatch(mainLock, /^name = "(auth|teams|whatsapp|messaging-connector)"$/m);
+    assert.doesNotMatch(mainLock, /^name = "(auth-node|messaging-node)"$/m);
+    const front = readFileSync(new URL('server/Cargo.toml', rustRoot), 'utf8');
+    assert.match(front, /^auth = \{ path = "\.\.\/\.\.\/sdks\/auth-sdk", default-features = false \}$/m, 'only coc-server links auth, from the submodule');
+    assert.match(front, /^whatsapp = \{ path = "\.\.\/\.\.\/sdks\/messaging-sdk\/crates\/whatsapp" \}$/m, 'only coc-server links WhatsApp, from the submodule');
 
     const addonRoot = new URL('../packages/coc-native/sdks/addon/', import.meta.url);
     const addon = readFileSync(new URL('Cargo.toml', addonRoot), 'utf8');
@@ -574,7 +836,12 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const main = caches.find((step) => step.id === 'native-cache');
     const sdks = caches.find((step) => step.id === 'sdks-cache');
     assert.ok(main && sdks);
-    assert.doesNotMatch(main.with.key, /sdks\/(?!skiff\/)/, 'an SDK bump does not rebuild the main addon');
+    // coc-server links the auth and Teams crates (not their N-API bindings).
+    for (const sdk of ['auth-sdk', 'messaging-sdk']) {
+        assert.ok(main.with.key.includes(`'packages/coc-native/sdks/${sdk}/**'`));
+        assert.ok(main.with.key.includes(`'!packages/coc-native/sdks/${sdk}/node/**'`));
+    }
+    assert.ok(main.with.key.includes(`'packages/coc-native/sdks/connector/**'`), 'coc-server links its request rules');
     // The skiff helper is built and cached with the main binaries, not the SDK addon.
     assert.match(main.with.key, /'packages\/coc-native\/sdks\/skiff\/\*\*'/);
     assert.match(sdks.with.key, /'!packages\/coc-native\/sdks\/skiff\/\*\*'/);
@@ -614,9 +881,11 @@ test('native lockfile excludes serde_json releases with JSON validation vulnerab
 test('messaging consumer regressions run on all three native platforms', () => {
     const job = jobOf('forge-test');
     assert.equal(job['runs-on'], '${{ matrix.os }}');
-    assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest']);
+    assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'windows-latest']);
+    assert.deepEqual(jobOf('forge-test-macos').strategy.matrix.os, ['macos-15']);
     assert.ok(needsOf('forge-test').includes('native-ready'));
     assert.ok(gateResults().needs.includes('forge-test'));
+    assert.ok(gateResults().needs.includes('forge-test-macos'));
 });
 
 test('messaging consumer builds and tests follow the matching addon and dependencies', () => {
@@ -665,7 +934,7 @@ test('messaging workflow guard stays in required checks', () => {
 
 // ── Keeping coc-native off the critical path ──────────────────────────────────
 
-const PLATFORM_MATRICES = ["coc-native", "forge-test", "coc-test", "coc-desktop-test"];
+const PLATFORM_MATRICES = ["coc-native", "coc-test"];
 
 // GitHub's macOS ARM64 pool runs dry for hours at a time, and a macOS leg that
 // never gets a runner cancels coc-native as a whole, skipping every Linux and
@@ -689,7 +958,14 @@ test("pull requests run macOS only when native or desktop code changes", () => {
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the platform choice`);
         const from = name === "coc-native" ? "changes" : "native-ready";
         assert.equal(jobOf(name).strategy.matrix.exclude, `\${{ fromJSON(needs.${from}.outputs.${output}) }}`,
-            `${name} must drop macOS when the platform choice says so`);
+            `${name} must drop a platform when the platform choice says so`);
+    }
+    // macOS runs as separate jobs, switched by the same choice.
+    for (const output of ["macos", "windows", "coc_test_macos"]) {
+        assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
+    }
+    for (const name of ["coc-native-macos", "forge-test-macos", "coc-desktop-test-macos"]) {
+        assert.match(jobOf(name).if ?? "", /needs\.(changes\.outputs\.macos == 'true'|coc-native-macos\.result == 'success')/, name);
     }
     assert.equal(gateResults().needs[0], "changes");
 });
@@ -794,6 +1070,22 @@ test("main saves the Rust suites' dependency cache that pull requests restore", 
     assert.equal(run.if, `steps.${warm.id}.outputs.cache-hit != 'true'`);
 });
 
+// One failing dashboard test must not hide the shard's server results.
+test("a coc-test shard runs its server suite after a dashboard failure", () => {
+    const steps = jobOf("coc-test").steps;
+    const dashboard = steps.find((step) => step.id === "dashboard-tests");
+    assert.match(dashboard.run, /npm run test:run/);
+    const coverage = steps.find((step) => /npm run coverage/.test(step.run ?? ""));
+    assert.equal(coverage.if, "matrix.os == 'ubuntu-latest' && !cancelled() && (success() || steps.dashboard-tests.conclusion == 'failure')");
+});
+
+// rust-cache keys on CARGO_* variables, so the job that saves the cache on main
+// and the one that restores it on pull requests must build with the same ones.
+test("the Rust suites build without debug info, the same way on main and on pull requests", () => {
+    assert.deepEqual(jobOf("native-rust-checks").env, { CARGO_PROFILE_DEV_DEBUG: "0" });
+    assert.deepEqual(jobOf("native-rust-warm").env, jobOf("native-rust-checks").env);
+});
+
 test("the Rust lint and crate suites run beside coc-native, not ahead of it", () => {
     assert.ok(!stepsOf("coc-native").some((step) => /native-rust-checks\.sh/.test(step.run ?? "")), "coc-native must not run the Rust suites");
     assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
@@ -801,7 +1093,7 @@ test("the Rust lint and crate suites run beside coc-native, not ahead of it", ()
     assert.deepEqual(waiting, ["ci"], "only the gate may wait on the Rust suites");
     assert.equal(jobOf("native-rust-checks").if, "github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true'");
     const rustChecks = jobOf("native-rust-checks").strategy.matrix;
-    assert.deepEqual(rustChecks.os, [...jobOf("coc-native-linux").strategy.matrix.os, ...jobOf("coc-native").strategy.matrix.os], "the suites run on every platform the addon builds on");
+    assert.deepEqual([...rustChecks.os].sort(), ["coc-native-linux", "coc-native", "coc-native-macos"].flatMap((leg) => jobOf(leg).strategy.matrix.os).sort(), "the suites run on every platform the addon builds on");
     assert.equal(rustChecks.exclude, jobOf("coc-native").strategy.matrix.exclude);
     assert.equal(jobOf("changes").outputs.skippable, "${{ steps.platforms.outputs.skippable }}");
 });
@@ -835,7 +1127,8 @@ test("CI builds the addon without the shipping LTO settings", () => {
 // gate accepts those skips only for a docs-only change (or a push to main).
 test("docs-only pull requests skip the build and test suites", () => {
     assert.equal(jobOf("coc-native-linux").if, "needs.changes.outputs.docs_only != 'true'");
-    assert.equal(jobOf("coc-native").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.native_others == 'true'");
+    assert.equal(jobOf("coc-native").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.windows == 'true'");
+    assert.equal(jobOf("coc-native-macos").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'");
     const { env } = gateResults();
     assert.equal(jobOf("ci").if, "always()");
     assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
@@ -901,7 +1194,7 @@ test("a macOS leg GitHub never found a runner for drops out instead of blocking"
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
 // Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
-const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-desktop-test", "docker-build-smoke"];
+const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-desktop-test", "coc-desktop-test-macos", "docker-build-smoke"];
 
 test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
     assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
@@ -909,7 +1202,7 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.equal(changes.outputs.full, "${{ steps.platforms.outputs.full }}");
     assert.equal(changes.steps.find((step) => step.id === "platforms").env.DRAFT, "${{ github.event.pull_request.draft }}");
     for (const name of FULL_TIER) {
-        const gate = LINUX_ONLY.includes(name) ? "coc-native-linux" : "native-ready";
+        const gate = LINUX_ONLY.includes(name) ? "coc-native-linux" : name.endsWith("-macos") ? "coc-native-macos" : "native-ready";
         assert.equal(jobOf(name).if, `\${{ !cancelled() && needs.${gate}.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}`, name);
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
     }
@@ -923,11 +1216,21 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);
 });
 
-test("a new push to a pull request cancels its superseded run; main pushes queue in one group, never cancelled", () => {
+test("a new push to a pull request cancels its superseded run without waiting for it; a rerun of the same commit replaces it; main pushes queue in one group, never cancelled", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}",
+        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || github.sha }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
+    const changes = jobOf("changes");
+    assert.equal(changes.permissions.actions, "write");
+    const cancel = changes.steps.find((step) => step.run?.includes("scripts/ci/cancel-runs.mjs"));
+    assert.equal(cancel.if, "github.event_name == 'pull_request'");
+    assert.equal(cancel.run, 'node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO" "$RUN_ID"');
+    assert.equal(cancel.env.RUN_ID, "${{ github.run_id }}", "only runs older than this one");
+    assert.ok(changes.steps.indexOf(cancel) < changes.steps.findIndex((step) => step.id === "platforms"), "cancel first");
+    // A skipped required check counts as passed: the gate must run, and fail,
+    // in a cancelled run too.
+    assert.equal(jobOf("ci").if, "always()");
 });
 
 // Pull requests already ran the gate on the merged tree, so a push to main only
@@ -943,11 +1246,33 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "coc-native-linux", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
+        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
-            assert.ok(pushSkipped, `${name} must skip a push to main and run nightly instead`);
+            const nightlyOnly = / && (github\.event_name == 'schedule'|\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)) \}\}$/.test(job.if ?? "");
+            assert.ok(pushSkipped || nightlyOnly, `${name} must skip a push to main and run nightly instead`);
         }
     }
     assert.deepEqual(needsOf("coc-coverage"), ["coc-test"], "coc-coverage skips with coc-test");
+});
+
+// A pull request merged on its build alone leaves its CI run queued, holding
+// macOS runners. ci-cancel-closed-pr.yml cancels its runs on close.
+test("closing a pull request cancels its CI runs", () => {
+    const cancel = loadWorkflow("ci-cancel-closed-pr.yml");
+    assert.deepEqual(cancel.on, { pull_request: { branches: ["main"], types: ["closed"] } });
+    // Joining the group of the last commit's ci.yml run cancels it at once,
+    // without waiting for a runner behind the runs it should cancel.
+    assert.deepEqual(cancel.concurrency, {
+        group: "ci-pull_request-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}",
+        "cancel-in-progress": true,
+    });
+    const prGroup = ciWorkflow.concurrency.group
+        .replace("${{ github.event_name }}", "pull_request")
+        .replace(/\$\{\{ github\.event_name == 'pull_request' && format\('\{0\}-\{1\}', ([^,]+), ([^)]+)\) \|\|.*\}\}$/, "${{ $1 }}-${{ $2 }}");
+    assert.equal(prGroup, cancel.concurrency.group, "the close workflow must name ci.yml's pull request group exactly");
+    assert.equal(cancel.permissions.actions, "write");
+    const step = cancel.jobs.cancel.steps.find((s) => s.run?.includes("scripts/ci/cancel-runs.mjs"));
+    assert.equal(step.run, 'node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO"', "every unfinished run, not only older ones");
+    assert.ok(!ciWorkflow.on.pull_request.types.includes("closed"), "ci.yml must not run on close");
 });

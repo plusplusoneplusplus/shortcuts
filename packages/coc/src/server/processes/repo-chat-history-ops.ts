@@ -10,7 +10,7 @@ import { toProcessHistoryItem, type ProcessHistoryItem } from '../shared/process
 import { projectProcessIndexBotControl } from './bot-control-read-model';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
+import { NativeQueueStore, NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { collectDescendantProcessIds } from '../routes/process-subtree';
 
@@ -77,13 +77,7 @@ export async function tryDeleteHistoryEntry(
     }
 
     if (removedAnything) {
-        const taskId = isQueueProcessId(processId) ? toTaskId(processId) : processId;
-        store.getDatabase().prepare(`
-            DELETE FROM queue_tasks
-            WHERE status IN ('completed', 'failed', 'cancelled')
-              AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ?
-                OR (id = ? AND COALESCE(process_id, json_extract(payload, '$.processId'), ?) = ?))
-        `).run(processId, taskId, processId, processId);
+        new NativeQueueStore(store.getDatabase()).removeFinishedTasksOf(processId);
     }
 
     // 3. Drop any per-note binding pointing at this task so the Notes view

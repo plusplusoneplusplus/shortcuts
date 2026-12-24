@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
-    NOTES_SIDEBAR_RAIL_WIDTH,
     notesSidebarCollapsedStorageKey,
     readNotesSidebarCollapsed,
     useNotesSidebarCollapsed,
@@ -18,10 +17,6 @@ describe('NotesSidebarCollapse store', () => {
         // Virtual workspaces (My Life / My Work) get their own scoped keys.
         expect(notesSidebarCollapsedStorageKey('my_life')).toBe('coc-notes-sidebar-collapsed-my_life');
         expect(notesSidebarCollapsedStorageKey('my_work')).toBe('coc-notes-sidebar-collapsed-my_work');
-    });
-
-    it('mirrors the classic rail width (36px / w-9)', () => {
-        expect(NOTES_SIDEBAR_RAIL_WIDTH).toBe(36);
     });
 
     it('reads false by default and true only for a stored "1"', () => {
@@ -43,12 +38,6 @@ describe('NotesSidebarCollapse store', () => {
         act(() => { result.current[1](); });
         expect(result.current[0]).toBe(false);
         expect(localStorage.getItem(key)).toBe('0');
-    });
-
-    it('rehydrates from a previously persisted collapsed flag', () => {
-        localStorage.setItem(notesSidebarCollapsedStorageKey('ws-restore'), '1');
-        const { result } = renderHook(() => useNotesSidebarCollapsed('ws-restore'));
-        expect(result.current[0]).toBe(true);
     });
 
     it('does not write to storage on mount (a workspace with no collapse history stays clean)', () => {

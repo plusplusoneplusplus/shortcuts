@@ -79,15 +79,6 @@
       "hasDefault": true
     },
     {
-      "key": "showReportIntent",
-      "default": false,
-      "runtime": "live",
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "toolCompactness",
       "default": 3,
       "runtime": "live",
@@ -97,20 +88,6 @@
         "max": 3,
         "message": "toolCompactness must be 0, 1, 2, or 3",
         "min": 0
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "taskCardDensity",
-      "default": "dense",
-      "runtime": "live",
-      "value": {
-        "kind": "enum",
-        "message": "taskCardDensity must be \"compact\" or \"dense\"",
-        "values": [
-          "compact",
-          "dense"
-        ]
       },
       "hasDefault": true
     },
@@ -566,24 +543,6 @@
       "hasDefault": true
     },
     {
-      "key": "myWork.todayView",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "myWorkTodayViewEnabled",
-      "ui": {
-        "group": "dashboard",
-        "hint": "Actionable Today tab in My Work with checkbox toggling and quick-add.",
-        "label": "My Work — Today view",
-        "order": 21,
-        "testId": "toggle-mywork-today-view-enabled",
-        "tab": "appearance"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "pullRequests.autoRepairProjectThreads",
       "default": true,
       "runtime": "live",
@@ -844,6 +803,67 @@
       "hasDefault": true
     },
     {
+      "key": "sandboxes.diskWarningsEnabled",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "sandboxes",
+        "hint": "Show free-space and large-sandbox warnings in the dashboard.",
+        "label": "Sandbox disk warnings",
+        "order": 39,
+        "tab": "sandboxes",
+        "testId": "toggle-sandboxes-disk-warnings"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.diskWarningMinFreeGb",
+      "default": 25,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "group": "sandboxes",
+        "hint": "Warn when the disk holding sandboxes has less free space than this.",
+        "label": "Warn below free space (GB)",
+        "order": 39.1,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-disk-warning-free"
+      },
+      "value": {
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.diskWarningMaxSandboxGb",
+      "default": 30,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "group": "sandboxes",
+        "hint": "Warn when one sandbox uses more than this much allocated disk space.",
+        "label": "Warn above sandbox size (GB)",
+        "order": 39.2,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-disk-warning-size"
+      },
+      "value": {
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
       "key": "sandboxes.prewarm",
       "default": true,
       "runtime": "live",
@@ -920,7 +940,7 @@
       "ui": {
         "badge": "experimental",
         "group": "aiModes",
-        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.",
+        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run. For Codex, commands you allowed in ~/.codex/rules run without asking.",
         "label": "Dangerous command guard",
         "order": 35,
         "tab": "ai",
@@ -1418,6 +1438,26 @@
       "hasDefault": true
     },
     {
+      "key": "browserControl.appPreviewEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserAppPreviewEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.serverBrowserEnabled",
+        "group": "browserAutomation",
+        "hint": "Each chat can run the app it changes on this server, from the chat's folder. It shows in the App tab beside the chat, and the agent can click through it to check its work.",
+        "label": "Preview a chat's app",
+        "order": 21,
+        "tab": "browser",
+        "testId": "toggle-browser-app-preview-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "browserControl.openPagesEnabled",
       "default": true,
       "runtime": "live",
@@ -1427,7 +1467,7 @@
         "group": "browserAutomation",
         "hint": "When the AI builds a web page, it opens the page beside the chat, without /browser. Your keyboard stays where it is.",
         "label": "Open the page the AI is building",
-        "order": 22,
+        "order": 23,
         "tab": "browser",
         "testId": "toggle-browser-open-pages-enabled"
       },
@@ -1682,6 +1722,16 @@
       "hasDefault": true
     },
     {
+      "key": "codex.baseUrl",
+      "default": "",
+      "runtime": "live",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "codex.baseUrl"
+    },
+    {
       "key": "claude.enabled",
       "default": false,
       "runtime": "live",
@@ -1765,6 +1815,15 @@
       "hasDefault": true
     },
     {
+      "key": "features.linkedPullRequests",
+      "default": false,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "features.gitCommitLookup",
       "default": false,
       "sourceTracked": false,
@@ -1789,68 +1848,6 @@
       },
       "value": {
         "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.commitChatLens",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "commitChatLensEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "uiChat",
-        "hint": "Open unpinned commit and pull-request review chat as a desktop bottom-right lens instead of the side panel or drawer.",
-        "label": "Review chat lens",
-        "order": 50,
-        "tab": "appearance",
-        "testId": "toggle-commit-chat-lens-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.commitChatLensDormantMode",
-      "default": "ghost",
-      "runtime": "live",
-      "runtimeFlag": "commitChatLensDormantMode",
-      "ui": {
-        "control": {
-          "options": [
-            {
-              "label": "Ghost fade",
-              "value": "ghost"
-            },
-            {
-              "label": "Collapse to pill",
-              "value": "pill"
-            },
-            {
-              "label": "Ghost fade, then pill",
-              "value": "ghost-then-pill"
-            }
-          ],
-          "type": "select"
-        },
-        "dependsOn": "features.commitChatLens",
-        "group": "uiChat",
-        "hint": "How the lens recedes when your cursor leaves it. Ghost fades to near-transparent; Pill collapses to a compact status pill; Ghost fade, then pill fades first and auto-collapses to the pill after 15s of inactivity.",
-        "label": "Lens dormant mode",
-        "order": 51,
-        "tab": "appearance",
-        "testId": "select-commit-chat-lens-dormant-mode"
-      },
-      "value": {
-        "kind": "enum",
-        "message": "features.commitChatLensDormantMode must be 'ghost', 'pill', or 'ghost-then-pill'",
-        "values": [
-          "ghost",
-          "pill",
-          "ghost-then-pill"
-        ]
       },
       "hasDefault": true
     },
@@ -2096,7 +2093,7 @@
         "group": "browserAutomation",
         "hint": "Lets the AI ask for a secret (browser login cookies) with an ask_user sensitive-input question. You paste it in the CoC desktop dashboard and it goes straight to the desktop browser; the AI and server only get a count.",
         "label": "Sensitive input for ask_user",
-        "order": 21,
+        "order": 22,
         "tab": "browser",
         "testId": "toggle-sensitive-input-enabled"
       },
@@ -2355,7 +2352,7 @@
     },
     {
       "id": "uiChat",
-      "heading": "Chat list & review chat",
+      "heading": "Chat list",
       "testId": "feature-group-ui-chat"
     },
     {
@@ -2482,6 +2479,7 @@
     "teamsIc3OwnCommands.workspaceId": "string",
     "teamsRouting.workspaceId": "string",
     "claude.baseUrl": "string",
+    "codex.baseUrl": "string",
     "teamsReactionDelegation.workspaceId": "string",
     "teamsReactionDelegation.dispatcherSkill": "string",
     "kusto.azureCli.account": "string",

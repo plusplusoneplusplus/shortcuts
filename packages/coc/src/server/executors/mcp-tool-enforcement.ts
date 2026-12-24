@@ -27,79 +27,11 @@
 
 import type { MCPServerConfig } from '../../agents';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { loadEffectiveMcpConfig } from '../../agents';
 import { readRepoPreferences } from '../preferences-handler';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveWorkspaceMcp, toRuntimeMcpServers } from '../workspaces/workspace-mcp-resolver';
-import { sandboxProjectExtensions, withProjectMcpServers } from '../workspaces/project-extensions';
-
-/** Per-server allow-list of ENABLED tool names. */
-export type EnabledMcpToolsMap = Record<string, string[]>;
-
-/**
- * Apply the server-level (`enabledMcpServers`) and tool-level
- * (`enabledMcpTools`) allow-lists to a resolved MCP server map.
- *
- * Pure — does no I/O — so the allow-list semantics can be unit-tested directly.
- *
- * @param allServers      the effective (global + workspace) server configs
- * @param enabledMcpServers server-level allow-list; `null`/`undefined` = all on
- * @param enabledMcpTools  per-server tool allow-list; `null`/`undefined` = all on
- * @returns the filtered server map to send explicitly, or `undefined` when there
- *          are no servers configured at all (caller should then fall back to the
- *          SDK's default load to preserve behavior). An empty `{}` is returned
- *          when servers exist but every one is disabled — `{}` tells the SDK to
- *          disable all MCP servers, which is the intended outcome.
- */
-export function applyMcpAllowList(
-    allServers: Record<string, MCPServerConfig>,
-    enabledMcpServers: string[] | null | undefined,
-    enabledMcpTools: EnabledMcpToolsMap | null | undefined,
-): Record<string, MCPServerConfig> | undefined {
-    const serverNames = Object.keys(allServers);
-    if (serverNames.length === 0) {
-        // Nothing configured — let the caller preserve the SDK default behavior
-        // rather than sending `{}` (which would mean "disable all MCP servers").
-        return undefined;
-    }
-
-    const toolsMap = enabledMcpTools ?? {};
-    const result: Record<string, MCPServerConfig> = {};
-
-    for (const name of serverNames) {
-        const serverEnabled =
-            enabledMcpServers === null || enabledMcpServers === undefined || enabledMcpServers.includes(name);
-        if (!serverEnabled) continue;
-
-        const config = allServers[name];
-        const toolEntry = toolsMap[name];
-        // No entry → keep the server's existing tools (already defaulted to
-        // ['*'] by the config loaders). Entry present → enable exactly those
-        // tool names; an empty entry ([]) disables every tool on the server.
-        const tools = toolEntry === undefined ? (config.tools ?? ['*']) : [...toolEntry];
-        result[name] = { ...config, tools };
-    }
-
-    return result;
-}
-
-/**
- * Resolve the effective MCP config for a working directory and apply the
- * allow-lists. Reads (cached) global + workspace MCP config from disk.
- */
-export function resolveChatMcpServers(input: {
-    rootPath: string | undefined;
-    enabledMcpServers: string[] | null | undefined;
-    enabledMcpTools: EnabledMcpToolsMap | null | undefined;
-    forceReload?: boolean;
-}): Record<string, MCPServerConfig> | undefined {
-    if (!input.rootPath) return undefined;
-    const effective = loadEffectiveMcpConfig({
-        workingDirectory: input.rootPath,
-        forceReload: input.forceReload,
-    });
-    return applyMcpAllowList(effective.mcpServers, input.enabledMcpServers, input.enabledMcpTools);
-}
+import { withProjectMcpServers } from '@plusplusoneplusplus/coc-native';
+import { sandboxProjectExtensions } from '../workspaces/project-extensions';
 
 /**
  * Look up a workspace's server-level + tool-level allow-lists and resolve the

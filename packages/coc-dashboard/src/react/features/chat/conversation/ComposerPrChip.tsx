@@ -25,6 +25,7 @@ import { usePrAutoFixTrigger, type UsePrAutoFixTriggerResult } from './usePrAuto
 import { usePrAutoMergeMutation, type UsePrAutoMergeMutationResult } from './usePrAutoMergeMutation';
 import type { PrStatusCardItem } from './prStatusItem';
 import { usePanelWorkspaceResourceOpener } from '../../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
+import { tr } from '../../../../i18n';
 
 /** CI auto-fix wiring passed from the connected chip stack. */
 export interface ComposerPrChipAutoFixContext {
@@ -72,7 +73,7 @@ function GitGlyph() {
 
 function PinGlyph() {
     return (
-        <span className="composer-pr-decoration shrink-0 text-[#57606a] dark:text-[#8b949e]" aria-hidden="true" title="Pinned to this chat">
+        <span className="composer-pr-decoration shrink-0 text-[#57606a] dark:text-[#8b949e]" aria-hidden="true" title={tr('chat.pinnedToThisChat')}>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5.8 2.5h4.4M6.6 2.5l-.5 4.3L4 8.7h8L9.9 6.8l-.5-4.3" />
                 <path d="M8 8.7v4.8" />
@@ -88,8 +89,8 @@ function RefreshButton({ itemKey, onRefresh, refreshing }: { itemKey: string; on
             onClick={() => onRefresh(itemKey)}
             disabled={refreshing}
             className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-[#57606a] hover:bg-black/[0.05] hover:text-[#5b4bdb] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#8577f5] cursor-pointer leading-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
-            aria-label="Refresh pull request status"
-            title={refreshing ? 'Refreshing…' : 'Refresh status'}
+            aria-label={tr('chat.refreshPullRequestStatus')}
+            title={refreshing ? tr('chat.refreshing') : tr('chat.refreshStatus')}
             data-testid={`composer-pr-chip-refresh-${itemKey}`}
             data-refreshing={refreshing ? 'true' : 'false'}
         >
@@ -118,8 +119,8 @@ function DismissButton({ itemKey, onDismiss }: { itemKey: string; onDismiss: (ke
             type="button"
             onClick={() => onDismiss(itemKey)}
             className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-[#57606a] hover:bg-black/[0.05] hover:text-[#cf222e] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#f85149] cursor-pointer leading-none"
-            aria-label="Dismiss pull request"
-            title="Dismiss"
+            aria-label={tr('chat.dismissPullRequest')}
+            title={tr('common.dismiss')}
             data-testid={`composer-pr-chip-dismiss-${itemKey}`}
         >
             ✕
@@ -157,7 +158,7 @@ function AuthorLabel({ alias }: { alias: string }) {
             data-testid="composer-pr-chip-author"
             title={alias}
         >
-            by {alias}
+            {tr('chat.byAlias', { alias })}
         </span>
     );
 }
@@ -194,9 +195,9 @@ function ReviewersBadge({ item }: { item: PrStatusCardItem }) {
                 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200'
                 : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]';
     const titleParts = [
-        `${summary.approvedCount}/${summary.total} reviewers approved`,
-        summary.waitingCount > 0 ? `${summary.waitingCount} waiting` : '',
-        summary.blockedCount > 0 ? `${summary.blockedCount} blocked` : '',
+        tr('chat.approvedOfTotalReviewersApproved', { approved: summary.approvedCount, total: summary.total }),
+        summary.waitingCount > 0 ? tr('chat.waitingCountWaiting', { waitingCount: summary.waitingCount }) : '',
+        summary.blockedCount > 0 ? tr('chat.blockedCountBlocked', { blockedCount: summary.blockedCount }) : '',
     ].filter(Boolean);
 
     return (
@@ -214,14 +215,14 @@ function ReviewersBadge({ item }: { item: PrStatusCardItem }) {
                 data-total={summary.total}
                 data-waiting={summary.waitingCount}
                 data-blocked={summary.blockedCount}
-                title={`${titleParts.join(' - ')} - click to view reviewers`}
+                title={tr('chat.titlePartsClickToViewReviewers', { titleParts: titleParts.join(' - ') })}
                 aria-label={titleParts.join(' - ')}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 onClick={() => setOpen(prev => !prev)}
             >
                 <span aria-hidden="true">{summary.blockedCount > 0 ? '!' : summary.waitingCount > 0 ? '...' : '✓'}</span>
-                {summary.approvedCount}/{summary.total}<span className="composer-pr-label"> {summary.total === 1 ? 'reviewer' : 'reviewers'}</span>
+                {summary.approvedCount}/{summary.total}<span className="composer-pr-label"> {summary.total === 1 ? tr('chat.reviewer') : tr('chat.reviewers')}</span>
             </button>
             {open && (
                 <ComposerPrReviewersPopover
@@ -268,11 +269,11 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
     const glyph = s.failing > 0 ? '✕' : s.warning > 0 ? '⚠' : s.pending > 0 ? '●' : '✓';
 
     const detail = [
-        s.failing > 0 ? `${s.failing} failing` : '',
-        s.warning > 0 ? `${s.warning} warning` : '',
-        s.pending > 0 ? `${s.pending} pending` : '',
+        s.failing > 0 ? tr('chat.failingFailing', { failing: s.failing }) : '',
+        s.warning > 0 ? tr('chat.warningWarning', { warning: s.warning }) : '',
+        s.pending > 0 ? tr('chat.pendingPending', { pending: s.pending }) : '',
     ].filter(Boolean).join(' · ');
-    const title = `${s.passing}/${s.total} checks passing${detail ? ` — ${detail}` : ''}`;
+    const title = `${tr('chat.passingOfTotalChecks', { passing: s.passing, total: s.total })}${detail ? ` — ${detail}` : ''}`;
 
     const baseClass = cn(
         'composer-pr-badge shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-medium',
@@ -298,8 +299,8 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
             status: autoFix.status,
             onUpgrade: () => { void autoFix.upgrade(); },
             disabledReason: autoFix.disabledReason,
-            fixNowDisabledReason: autoFix.repairInFlight ? 'A PR repair is already in flight'
-                : failed.length === 0 ? 'No failing checks to fix' : null,
+            fixNowDisabledReason: autoFix.repairInFlight ? tr('chat.aPrRepairIsAlreadyIn')
+                : failed.length === 0 ? tr('chat.noFailingChecksToFix') : null,
             onToggle: next => {
                 void (next ? autoFix.arm() : autoFix.disarm());
             },
@@ -326,7 +327,7 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
                 data-passing={s.passing}
                 data-total={s.total}
                 data-failing={s.failing}
-                title={`${title} — click to view checks`}
+                title={tr('chat.titleClickToViewChecks', { title })}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 onClick={() => setOpen(prev => !prev)}
@@ -357,11 +358,11 @@ function AutoFixOnBadge({ itemKey }: { itemKey: string }) {
         <span
             className="composer-pr-badge shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]"
             data-testid={`composer-pr-chip-autofix-badge-${itemKey}`}
-            title="CI auto-fix is on for this pull request"
-            aria-label="CI auto-fix is on for this pull request"
+            title={tr('chat.ciAutoFixIsOnFor')}
+            aria-label={tr('chat.ciAutoFixIsOnFor')}
         >
             <span aria-hidden="true">⚡</span>
-            <span className="composer-pr-label">Auto-fix on</span>
+            <span className="composer-pr-label">{tr('chat.autoFixOn')}</span>
         </span>
     );
 }
@@ -390,14 +391,14 @@ function ViewLink({ target, itemKey }: { target: PrLinkTarget; itemKey: string }
             {...externalLinkAttrs(target.external)}
             className="composer-pr-view shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-md bg-[#5b4bdb] text-white text-[11px] font-medium no-underline hover:bg-[#4a3bcc] dark:bg-[#5b4bdb] dark:hover:bg-[#8577f5]"
             data-testid={`composer-pr-chip-view-${itemKey}`}
-            title="View pull request"
-            aria-label="View pull request"
+            title={tr('chat.viewPullRequest')}
+            aria-label={tr('chat.viewPullRequest')}
         >
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
                 <circle cx="8" cy="8" r="1.8" />
             </svg>
-            <span className="composer-pr-label">View</span>
+            <span className="composer-pr-label">{tr('chat.view')}</span>
         </a>
     );
 }
@@ -442,7 +443,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
                 <GitGlyph />
                 <span className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e]">#{number}</span>
                 <span className="h-3 min-w-0 flex-1 max-w-[12rem] animate-pulse rounded bg-[#d0d7de] dark:bg-[#30363d]" />
-                <span className="shrink-0 text-[#57606a] dark:text-[#8b949e]">Loading…</span>
+                <span className="shrink-0 text-[#57606a] dark:text-[#8b949e]">{tr('common.loading')}</span>
                 <DismissButton itemKey={item.key} onDismiss={onDismiss} />
             </div>
         );
@@ -454,7 +455,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
                 <GitGlyph />
                 <span className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e]">#{number}</span>
                 <span className="min-w-0 flex-1 truncate text-[#cf222e] dark:text-[#f85149]">
-                    {item.error || 'Failed to load pull request.'}
+                    {item.error || tr('chat.failedToLoadPullRequest')}
                 </span>
                 {onRetry && (
                     <button
@@ -463,7 +464,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
                         data-testid={`composer-pr-chip-retry-${item.key}`}
                         onClick={() => onRetry(item.key)}
                     >
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 )}
                 <ViewLink target={linkTarget} itemKey={item.key} />
@@ -485,7 +486,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
                 {...externalLinkAttrs(linkTarget.external)}
                 className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e] no-underline hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline"
                 data-testid={`composer-pr-chip-num-${item.key}`}
-                title="Open full PR"
+                title={tr('chat.openFullPr')}
             >
                 #{number}
             </a>

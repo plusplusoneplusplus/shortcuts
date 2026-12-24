@@ -13,7 +13,7 @@ import {
     bareTaskIdForProcess,
     type PrBindingProcessStore,
 } from '../../src/server/processes/bind-detected-pull-requests';
-import { PullRequestChatBindingStore } from '../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 const WORKSPACE_ID = 'ws-shortcuts';
 const REMOTE_URL = 'https://github.com/plusplusoneplusplus/shortcuts.git';
@@ -141,23 +141,10 @@ describe('bindDetectedPullRequestsForProcess', () => {
         expect(new PullRequestChatBindingStore(db).get(ORIGIN_ID, '654')!.taskId).toBe(BARE_TASK_ID);
     });
 
-    it('writes the bare task id, stripping the queue_ prefix', async () => {
-        await bindDetectedPullRequestsForProcess(makeStore(), PROCESS_ID, WORKSPACE_ID);
-        expect(rows()[0].task_id).toBe(BARE_TASK_ID);
-        expect(rows()[0].task_id).not.toContain('queue_');
-    });
-
     it('leaves a non-queue process id alone', async () => {
         await bindDetectedPullRequestsForProcess(makeStore(), 'chat-abc', WORKSPACE_ID);
         expect(rows()[0].task_id).toBe('chat-abc');
         expect(bareTaskIdForProcess('chat-abc')).toBe('chat-abc');
-    });
-
-    it('is idempotent — a second pass (follow-up turn) rewrites the same row', async () => {
-        const store = makeStore();
-        await bindDetectedPullRequestsForProcess(store, PROCESS_ID, WORKSPACE_ID);
-        await bindDetectedPullRequestsForProcess(store, PROCESS_ID, WORKSPACE_ID);
-        expect(rows()).toHaveLength(1);
     });
 
     it('reads tool calls from the timeline as well as the legacy flat list', async () => {

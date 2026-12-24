@@ -12,6 +12,19 @@ export function splitWorkspaceMobilePaneStorageKey(workspaceId: string): string 
     return `coc.workspace.mobilePane.${workspaceId}`;
 }
 
+const PANE_REQUEST_EVENT = 'coc:mobile-workspace-pane';
+
+/** Show the Git list on a phone, now or when the workspace mounts. Wider screens always show it. */
+export function showMobileGitList(workspaceId: string): void {
+    const storageKey = splitWorkspaceMobilePaneStorageKey(workspaceId);
+    try {
+        localStorage.setItem(storageKey, 'git');
+    } catch {
+        /* ignore */
+    }
+    window.dispatchEvent(new CustomEvent(PANE_REQUEST_EVENT, { detail: storageKey }));
+}
+
 function readPane(storageKey: string): MobileWorkspacePane {
     try {
         // Anything we did not write (missing, stale, hand-edited) falls back to
@@ -62,6 +75,16 @@ export function useMobileWorkspacePaneState(workspaceId: string): MobileWorkspac
         setPaneState(readPane(storageKey));
         // A workspace switch always lands on the list, never on a stale detail.
         setDetailOpen(false);
+    }, [storageKey]);
+
+    useEffect(() => {
+        const onRequest = (event: Event) => {
+            if ((event as CustomEvent<string>).detail !== storageKey) return;
+            setPaneState('git');
+            setDetailOpen(false);
+        };
+        window.addEventListener(PANE_REQUEST_EVENT, onRequest);
+        return () => window.removeEventListener(PANE_REQUEST_EVENT, onRequest);
     }, [storageKey]);
 
     useEffect(() => {

@@ -73,6 +73,14 @@ impl NativeQueueStoreHandle {
             .map_err(to_napi_error)
     }
 
+    /// Remove a chat's finished tasks; how many there were.
+    #[napi]
+    pub fn remove_finished_tasks_of(&self, process_id: String) -> Result<f64> {
+        queue::remove_finished_tasks_of(&self.database, &process_id)
+            .map(|changes| changes as f64)
+            .map_err(to_napi_error)
+    }
+
     /// `QueuedTask[]` as JSON, in queue order (no pause markers).
     #[napi]
     pub fn get_queue_tasks_json(

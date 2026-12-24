@@ -38,11 +38,13 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     };
 });
 
+const mockForgetGitReads = vi.fn();
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
         detectRemoteUrl: vi.fn(async () => undefined),
+        forgetGitReads: (id: string) => mockForgetGitReads(id),
         BranchService: vi.fn().mockImplementation(function () { return ({
             rebaseContinue: mockRebaseContinue,
             mergeContinue: mockMergeContinue,
@@ -55,14 +57,6 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     };
 });
 
-const mockInvalidateMutable = vi.fn();
-vi.mock('../../src/server/git/git-cache', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, any>>();
-    return {
-        ...actual,
-        gitCache: { ...actual.gitCache, invalidateMutable: (id: string) => mockInvalidateMutable(id) },
-    };
-});
 
 vi.mock('child_process', function () { return { execSync: vi.fn() }; });
 
@@ -145,7 +139,7 @@ describe('Async GitService.Run ops', () => {
         mockMergeContinue.mockReset();
         mockRewordCommit.mockReset();
         mockDropCommit.mockReset();
-        mockInvalidateMutable.mockReset();
+        mockForgetGitReads.mockReset();
         broadcastGitChanged.mockReset();
     });
 
@@ -244,7 +238,7 @@ describe('Async GitService.Run ops', () => {
             // and broadcasts, so observing the terminal job does not mean the side
             // effects have run yet. Wait for them instead of asserting immediately.
             await vi.waitFor(() => {
-                expect(mockInvalidateMutable).toHaveBeenCalledWith(WS_A);
+                expect(mockForgetGitReads).toHaveBeenCalledWith(WS_A);
                 expect(broadcastGitChanged).toHaveBeenCalledWith(WS_A, op.name);
             });
         });

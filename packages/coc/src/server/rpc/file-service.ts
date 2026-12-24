@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs';
+import { createHash } from 'crypto';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -15,8 +16,8 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
-import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '../workspaces/project-file-ops';
-import { projectFileMimeType, type ProjectFileEntry } from '../workspaces/project-files';
+import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
+import { projectFileMimeType, type ProjectFileEntry } from '@plusplusoneplusplus/coc-native';
 import { RepoGroupValidationError } from '../workspaces/repo-group-workspace';
 import { ProjectSearchNotFoundError, type ProjectSearchOps } from '../workspaces/project-search-ops';
 import { RepoGroupContentSearchAbortedError } from '../workspaces/repo-group-content-search';
@@ -24,13 +25,14 @@ import { createTaskFiles } from './task-files';
 import type { ArtifactFiles } from './artifact-files';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
-import type { TreeNode } from '../notes/notes-tree';
-import { NotesRootError, type NotesRootEntry, type NotesRootOps } from '../notes/notes-roots-ops';
-import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
-import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
-import { ServerFsError, browseServerFolder, readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import {
+    DEFAULT_ROOT_ID, type NativeNotesTreeNode, normalizeRelativeNotePath, NotesRootError, type NotesRootEntry, type NotesRootOps,
+} from '@plusplusoneplusplus/coc-native';
+import type { FilePreviewOps } from '../tasks/file-preview-ops';
+import { readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import { FilePreviewError, ServerFsError, browseServerFolder, type FilePreview } from '@plusplusoneplusplus/coc-native';
 import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile } from '../repos/repo-file-actions';
-import { normalizeRelativeNotePath, type NoteChatOps } from '../notes/note-chat-binding-ops';
+import type { NoteChatOps } from '../notes/note-chat-binding-ops';
 
 export interface FileServiceDeps {
     /** Task roots (ROOT_KIND_TASKS); without it they are Unimplemented. */
@@ -99,21 +101,21 @@ async function previewCall<T>(work: () => Promise<T>): Promise<T> {
 
 /** A preview as FilePreview fields. */
 export function toPreviewFile(preview: FilePreview) {
-    const base = { path: preview.path, resolvedRepoId: preview.resolvedWorkspaceId };
+    const base = { path: preview.path, resolvedRepoId: preview.resolvedWorkspaceId, name: preview.name };
     switch (preview.type) {
         case 'directory':
             return {
-                ...base, kind: PreviewKind.DIRECTORY, name: preview.dirName,
+                ...base, kind: PreviewKind.DIRECTORY,
                 entries: preview.entries.map(e => ({ name: e.name, isDir: e.isDirectory })),
                 totalEntries: preview.totalEntries, truncated: preview.truncated,
             };
         case 'image':
-            return { ...base, kind: PreviewKind.IMAGE, name: preview.fileName, mimeType: preview.mimeType, data: new Uint8Array(preview.content), size: BigInt(preview.size) };
+            return { ...base, kind: PreviewKind.IMAGE, mimeType: preview.mimeType, data: new Uint8Array(preview.data), size: BigInt(preview.size) };
         case 'image-too-large':
-            return { ...base, kind: PreviewKind.IMAGE_TOO_LARGE, name: preview.fileName, size: BigInt(preview.size) };
+            return { ...base, kind: PreviewKind.IMAGE_TOO_LARGE, size: BigInt(preview.size) };
         case 'file':
             return {
-                ...base, kind: PreviewKind.FILE, name: preview.fileName, lines: preview.lines, totalLines: preview.totalLines,
+                ...base, kind: PreviewKind.FILE, lines: preview.lines, totalLines: preview.totalLines,
                 truncated: preview.truncated, language: preview.language, mtimeMs: preview.mtime, content: preview.content,
             };
     }
@@ -233,6 +235,8 @@ const timestamp = (iso?: string | number) => {
     return Number.isNaN(date.getTime()) ? undefined : timestampFromDate(date);
 };
 const TEXT_TYPES = /^(text\/|application\/(json|xml|javascript)|image\/svg\+xml)/;
+const repoRevision = (content: string, binary = false) =>
+    createHash('sha256').update(Buffer.from(content, binary ? 'base64' : 'utf8')).digest('hex');
 
 /** Case-insensitive ranges of `needle` in `text`, in code points. */
 function rangesOf(text: string, needle: string): { start: number; length: number }[] {
@@ -256,6 +260,8 @@ interface RootOps {
 }
 
 export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof FileService> {
+    const repoWrites = new Map<string, Promise<void>>();
+
     function repoRoot(id: string, showIgnored: boolean): RootOps {
         const repos = deps.repos;
         type Entry = { name: string; type: 'dir' | 'file'; size?: number; path: string; children?: Entry[] };
@@ -274,11 +280,32 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             if (err instanceof ConnectError && err.code === Code.InvalidArgument) {return true;} // a folder
             throw err;
         });
-        const write = async (path: string, content: string, binary: boolean) => {
+        const write = async (path: string, content: string, binary: boolean, baseRevision = '') => {
             if (binary) {throw new ConnectError('repo files are written as text', Code.InvalidArgument);}
             await known(path);
-            await repoCall(() => repos.tree.writeBlob(id, path, content));
-            return file({ path, name: nameOf(path), size: BigInt(Buffer.byteLength(content)) });
+            const previous = repoWrites.get(id);
+            let release!: () => void;
+            const pending = new Promise<void>(resolve => { release = resolve; });
+            repoWrites.set(id, pending);
+            await previous;
+            try {
+                if (baseRevision) {
+                    let current;
+                    try {
+                        current = await read(path);
+                    } catch (error) {
+                        throw new ConnectError(`Cannot check revision of ${path}`, Code.Aborted, undefined, undefined, error);
+                    }
+                    if (repoRevision(current.content, current.encoding === 'base64') !== baseRevision) {
+                        throw new ConnectError(`${path} changed on disk`, Code.Aborted);
+                    }
+                }
+                await repoCall(() => repos.tree.writeBlob(id, path, content));
+                return file({ path, name: nameOf(path), size: BigInt(Buffer.byteLength(content)), revision: repoRevision(content) });
+            } finally {
+                release();
+                if (repoWrites.get(id) === pending) {repoWrites.delete(id);}
+            }
         };
         return {
             async list(path, recursive, depth) {
@@ -295,15 +322,15 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 const blob = await read(path);
                 const binary = blob.encoding === 'base64';
                 const size = binary ? Buffer.from(blob.content, 'base64').length : Buffer.byteLength(blob.content);
-                return { file: file({ path, name: nameOf(path), size: BigInt(size) }), content: blob.content, binary, mimeType: blob.mimeType };
+                return { file: file({ path, name: nameOf(path), size: BigInt(size), revision: repoRevision(blob.content, binary) }), content: blob.content, binary, mimeType: blob.mimeType };
             },
             async create(path, isDir, content, binary) {
                 if (isDir) {throw new ConnectError('folders can\'t be created in a repo root', Code.InvalidArgument);}
                 if (await exists(path)) {throw new ConnectError(`${path} already exists`, Code.AlreadyExists);}
                 return write(path, content, binary);
             },
-            async write(path, content, binary) {
-                return write(path, content, binary);
+            async write(path, content, binary, baseRevision) {
+                return write(path, content, binary, baseRevision);
             },
             async move() {
                 throw new ConnectError('repo files can\'t be moved here; use GitService', Code.InvalidArgument);
@@ -349,10 +376,10 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         const page = (path: string, mtime?: number, size?: number) => file({
             path, name: nameOf(path), revision: mtime === undefined ? '' : String(mtime), updatedAt: timestamp(mtime), size: BigInt(size ?? 0),
         });
-        const toFile = (n: TreeNode, system: string[]) => file({
+        const toFile = (n: NativeNotesTreeNode, system: string[]) => file({
             path: n.path, name: n.name, isDir: n.type !== 'page', updatedAt: timestamp(n.lastModifiedAt), system: n.type !== 'page' && system.includes(n.path),
         });
-        const flatten = (nodes: TreeNode[], system: string[]): File[] =>
+        const flatten = (nodes: NativeNotesTreeNode[], system: string[]): File[] =>
             nodes.flatMap(n => [toFile(n, system), ...(n.type !== 'page' ? flatten(n.children ?? [], system) : [])]);
         const write = async (path: string, content: string, binary: boolean, baseRevision: string) => {
             if (binary) {throw new ConnectError('notes are written as text', Code.InvalidArgument);}
@@ -366,7 +393,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 const tree = await notesCall(() => notes.tree(id, root));
                 let nodes = tree.tree;
                 if (path) {
-                    const find = (list: TreeNode[]): TreeNode | undefined => {
+                    const find = (list: NativeNotesTreeNode[]): NativeNotesTreeNode | undefined => {
                         for (const n of list) {
                             if (n.path === path) {return n;}
                             const inner = n.type !== 'page' ? find(n.children ?? []) : undefined;

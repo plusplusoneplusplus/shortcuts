@@ -4,6 +4,7 @@
 //! Ported from forge's `SqliteQueueStore`; forge keeps serializing tasks to
 //! rows and back.
 
+use super::queue_persistence::INTERRUPTED_BY_RESTART;
 use super::sql::{insert_sql, named, optional_text, placeholders, positional, text};
 use crate::sqlite::{Database, Result, Row, Value};
 
@@ -45,12 +46,51 @@ pub fn upsert_queue_task(database: &Database, row: &Row) -> Result<()> {
     Ok(())
 }
 
+pub fn get_queue_task_row(database: &Database, id: &str) -> Result<Option<Row>> {
+    database.prepare("SELECT * FROM queue_tasks WHERE id = ?").get(&positional(vec![text(id)]))
+}
+
 /// Delete one queue row; returns the number deleted.
 pub fn remove_queue_task(database: &Database, id: &str) -> Result<u64> {
     Ok(database
         .prepare("DELETE FROM queue_tasks WHERE id = ?")
         .run(&positional(vec![text(id)]))?
         .changes)
+}
+
+/// Remove a chat's finished tasks: the ones that ran it, and the one it is
+/// named after when that has no other chat.
+pub fn remove_finished_tasks_of(database: &Database, process_id: &str) -> Result<u64> {
+    let task_id = crate::forge_queue::to_task_id(process_id);
+    Ok(database
+        .prepare(
+            "DELETE FROM queue_tasks
+             WHERE status IN ('completed', 'failed', 'cancelled')
+               AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ?
+                 OR (id = ? AND COALESCE(process_id, json_extract(payload, '$.processId')) IS NULL))",
+        )
+        .run(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))?
+        .changes)
+}
+
+/// Whether a task of the chat waits or runs.
+pub fn has_open_task(database: &Database, process_id: &str) -> Result<bool> {
+    Ok(get_open_task_row(database, process_id)?.is_some())
+}
+
+/// The `status` and `relay_request_id` of a chat's running task, else of one
+/// that waits.
+pub fn get_open_task_row(database: &Database, process_id: &str) -> Result<Option<Row>> {
+    let task_id = crate::forge_queue::to_task_id(process_id);
+    database
+        .prepare(
+            "SELECT status, json_extract(payload, '$.relayRequestId') AS relay_request_id
+             FROM queue_tasks
+             WHERE status IN ('queued', 'running')
+               AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ? OR id = ?)
+             ORDER BY status = 'running' DESC LIMIT 1",
+        )
+        .get(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))
 }
 
 /// Queue rows, optionally of one repo and in the given statuses (none means
@@ -84,6 +124,50 @@ pub fn get_queue_task_rows(
         " ORDER BY CASE WHEN queue_position IS NULL THEN 1 ELSE 0 END, queue_position ASC, created_at ASC",
     );
     database.prepare(sql).all(&positional(values))
+}
+
+/// The task that carries a message, by its relay request id: one that is not
+/// over before one that is, then the newest.
+pub fn get_request_task_row(database: &Database, request_id: &str) -> Result<Option<Row>> {
+    database
+        .prepare(
+            "SELECT * FROM queue_tasks
+             WHERE (kind IS NULL OR kind = 'task')
+               AND json_extract(payload, '$.relayRequestId') = ?
+             ORDER BY status IN ('completed', 'failed', 'cancelled'), created_at DESC",
+        )
+        .get(&positional(vec![text(request_id)]))
+}
+
+/// Whether a message of the chat has a task, other than one that a restart cut
+/// off: the task `task_id`, or another that carries the message.
+pub fn has_task_of_message(
+    database: &Database,
+    task_id: &str,
+    process_id: &str,
+    message_id: &str,
+) -> Result<bool> {
+    let task = database.prepare(
+        "SELECT 1 FROM queue_tasks
+         WHERE (id = ? OR (json_extract(payload, '$.processId') = ?
+             AND json_extract(payload, '$.deferredMessage.id') = ?))
+           AND error IS NOT ?",
+    );
+    let of = [task_id, process_id, message_id, INTERRUPTED_BY_RESTART];
+    Ok(task.get(&positional(of.map(text).into()))?.is_some())
+}
+
+/// Whether the task waits and carries the message.
+pub fn is_waiting_task_of_message(
+    database: &Database,
+    task_id: &str,
+    message_id: &str,
+) -> Result<bool> {
+    let task = database.prepare(
+        "SELECT 1 FROM queue_tasks WHERE id = ? AND status = 'queued'
+           AND json_extract(payload, '$.deferredMessage.id') = ?",
+    );
+    Ok(task.get(&positional([task_id, message_id].map(text).into()))?.is_some())
 }
 
 /// Delete one repo's queue rows, or every row; returns the number deleted.

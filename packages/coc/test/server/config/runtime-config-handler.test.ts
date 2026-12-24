@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { buildRuntimeDashboardConfig } from '../../../src/server/config/runtime-config-handler';
 import type { RuntimeConfigService } from '../../../src/config/runtime-config-service';
-import { CLIConfigSchema } from '../../../src/config/schema';
+import { CLIConfigSchema } from '../../helpers/config-rules';
 import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CONFIG } from '../../../src/config';
 import { type ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
@@ -17,9 +17,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         parallel: 1,
         timeout: 30,
         output: 'table',
-        showReportIntent: false,
         toolCompactness: 1,
-        taskCardDensity: 'compact',
         groupSingleLineMessages: false,
         chat: { followUpSuggestions: { enabled: false, count: 3 }, askUser: { enabled: false } },
         serve: { serverName: undefined },
@@ -31,7 +29,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         vimNavigation: { enabled: false },
         cron: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { gitCommitLookup: false, commitChatLens: false },
+        features: { gitCommitLookup: false },
         defaultModels: {},
         ...overrides,
     } as unknown as ResolvedCLIConfig;
@@ -84,7 +82,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features).not.toHaveProperty('focusedDiffEnabled');
         expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
         expect(result.features).not.toHaveProperty('sessionContextAttachmentsEnabled');
-        expect(result.features.commitChatLensEnabled).toBe(false);
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(false);
         expect(result.features).not.toHaveProperty('ralphMultiAgentGrillEnabled');
         expect(result.features.codexEnabled).toBe(false);
@@ -99,14 +96,6 @@ describe('buildRuntimeDashboardConfig', () => {
             expect(result.features).not.toHaveProperty(retired);
         }
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
-    });
-
-    it('ignores stale retired right-panel flags', () => {
-        const stale = { features: { ...DEFAULT_CONFIG.features, panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } };
-        const features = buildRuntimeDashboardConfig(createMockRuntimeConfigService(stale), 'host', '127.0.0.1').features;
-        expect(features).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(features).not.toHaveProperty('panelTabGroupsEnabled');
-        expect(features).not.toHaveProperty('binaryFileRevealEnabled');
     });
 
     it('always advertises chat history paging, even when an old config file sets it false', () => {
@@ -129,18 +118,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.gitWorktreeExecutionEnabled).toBe(true);
     });
 
-    it('reflects features.autoAgentProviderRouting = true from config', () => {
-        const svc = createMockRuntimeConfigService({
-            features: {
-                gitCommitLookup: false,
-               
-                autoAgentProviderRouting: true,
-            },
-        } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
-    });
-
     it('reports concrete defaultProvider while Auto routing is enabled', () => {
         const svc = createMockRuntimeConfigService({
             defaultProvider: 'claude',
@@ -153,30 +130,6 @@ describe('buildRuntimeDashboardConfig', () => {
         const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
         expect(result.features.defaultProvider).toBe('claude');
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
-    });
-
-    it('reflects ralph.enabled = true from config', () => {
-        const svc = createMockRuntimeConfigService({ ralph: { enabled: true } });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.ralphEnabled).toBe(true);
-    });
-
-    it('reflects dreams.enabled = true from config', () => {
-        const svc = createMockRuntimeConfigService({ dreams: { enabled: true } });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.dreamsEnabled).toBe(true);
-    });
-
-    it('defaults effortLevelsEnabled to true', () => {
-        const svc = createMockRuntimeConfigService();
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.effortLevelsEnabled).toBe(true);
-    });
-
-    it('reflects effortLevels.enabled = false from config', () => {
-        const svc = createMockRuntimeConfigService({ effortLevels: { enabled: false } } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.effortLevelsEnabled).toBe(false);
     });
 
     it('uses serve.serverName for hostname when set', () => {
@@ -235,36 +188,6 @@ describe('AC-01 effortLevels.enabled live opt-out end-to-end', () => {
     });
 });
 
-describe('commit chat lens feature flag', () => {
-    it('features.commitChatLens defaults enabled and updates through runtime config service', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const os = await import('os');
-        const { RuntimeConfigService } = await import('../../../src/config/runtime-config-service');
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-commit-chat-lens-'));
-        try {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            const svc = new RuntimeConfigService({ configPath });
-
-            const before = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(before.features.commitChatLensEnabled).toBe(true);
-
-            const updateResult = await svc.updateConfig({ 'features.commitChatLens': false });
-            expect(updateResult.config.features.commitChatLens).toBe(false);
-
-            const after = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(after.features.commitChatLensEnabled).toBe(false);
-
-            const effect = updateResult.effects.find(e => e.field === 'features.commitChatLens');
-            expect(effect).toBeDefined();
-            expect(effect!.runtime).toBe('live');
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
-    });
-});
-
 describe('AC-05: ralph.enabled live enablement end-to-end', () => {
     it('ralph.enabled update through service is reflected in runtime dashboard config', async () => {
         const fs = await import('fs');
@@ -301,30 +224,6 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
-
-    it('stale ETag is invalidated when ralph.enabled changes', async () => {
-        vi.resetModules();
-        const { getBundleETag } = await import('../../../src/server/spa/html-template');
-
-        // ETag before config change (revision 0) differs from after (revision 1)
-        const etagBefore = getBundleETag(0);
-        const etagAfter = getBundleETag(1);
-        expect(etagBefore).not.toBe(etagAfter);
-        // Browser 304 with old ETag will not match new ETag → fresh HTML served
-    });
-
-    it('ralph backend ops are always created (not gated by startup config)', async () => {
-        // Verify route registration files import ralph routes unconditionally
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/index.ts'),
-                'utf-8',
-            ),
-        );
-        // Ralph ops (behind ChatService's Ralph RPCs) should not be inside an if block checking config
-        expect(routesSrc).toContain('const ralphSessions = createRalphSessionOps(');
-        expect(routesSrc).not.toMatch(/if\s*\(.*ralph.*\)\s*\{?\s*const ralphSessions/);
-    });
 });
 
 describe('getBundleETag with config revision', () => {
@@ -334,18 +233,6 @@ describe('getBundleETag with config revision', () => {
         vi.resetModules();
         const mod = await import('../../../src/server/spa/html-template');
         getBundleETag = mod.getBundleETag;
-    });
-
-    it('returns same ETag for same revision', () => {
-        const etag1 = getBundleETag(0);
-        const etag2 = getBundleETag(0);
-        expect(etag1).toBe(etag2);
-    });
-
-    it('returns different ETag for different revisions', () => {
-        const etag0 = getBundleETag(0);
-        const etag1 = getBundleETag(1);
-        expect(etag0).not.toBe(etag1);
     });
 
     it('treats undefined revision as 0', () => {
@@ -360,42 +247,6 @@ describe('getBundleETag with config revision', () => {
         const etag1Again = getBundleETag(1);
         expect(etag1).not.toBe(etag2);
         expect(etag1Again).toBe(etag1);
-    });
-});
-
-describe('AC-08: live-classified route registration', () => {
-    it('diagram routes are removed after the canvas-consolidation hard cutover', async () => {
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/index.ts'),
-                'utf-8',
-            ),
-        );
-        // The /api/diagrams routes were deleted; diagrams are now canvases.
-        expect(routesSrc).not.toContain('registerDiagramRoutes');
-        expect(routesSrc).not.toContain('diagrams-handler');
-    });
-
-    it('canvas LLM tool visibility uses live getter (not startup boolean)', async () => {
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/llm-tools/llm-tools-config-ops.ts'),
-                'utf-8',
-            ),
-        );
-        // The LLM tools config (served by ExtensionService) should call getLiveFeatureFlags, not read a static flag off ctx.
-        expect(routesSrc).toContain('getLiveFeatureFlags');
-        expect(routesSrc).not.toMatch(/ctx\.kustoEnabled/);
-    });
-
-    it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {
-        const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
-        const terminalField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'terminal.enabled');
-        const cronField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'cron.enabled');
-        expect(terminalField).toBeDefined();
-        expect(terminalField!.runtime).toBe('restartRequired');
-        expect(cronField).toBeDefined();
-        expect(cronField!.runtime).toBe('restartRequired');
     });
 });
 

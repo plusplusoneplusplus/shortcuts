@@ -14,7 +14,7 @@
 //! PID that now belongs to another program is left alone.
 //!
 //! The machine is reached through [`ProcessHost`]: [`SystemHost`] lists with
-//! `ps` on POSIX and `Get-CimInstance` on Windows, signals with `kill(2)` and
+//! `ps` on POSIX and a Win32 snapshot on Windows, signals with `kill(2)` and
 //! ends trees with `taskkill /T /F`; tests use an in-memory table.
 
 use std::collections::{HashMap, HashSet};
@@ -95,20 +95,6 @@ pub fn parse_ps_output(text: &str) -> Vec<ProcessRow> {
                 return None;
             }
             Some(ProcessRow { pid, ppid, pgid: Some(pgid), name: name.to_owned() })
-        })
-        .collect()
-}
-
-/// Parse `pid,ppid,name` lines (quotes allowed) from the Windows listing.
-pub fn parse_windows_process_list(text: &str) -> Vec<ProcessRow> {
-    text.lines()
-        .filter_map(|line| {
-            let mut parts = line.trim().splitn(3, ',');
-            let unquote = |value: &str| value.trim_matches('"').to_owned();
-            let pid = unquote(parts.next()?).parse().ok()?;
-            let ppid = unquote(parts.next()?).parse().ok()?;
-            let name = unquote(parts.next()?);
-            Some(ProcessRow { pid, ppid, pgid: None, name })
         })
         .collect()
 }
@@ -265,31 +251,170 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
     TerminateResult { signalled, survivors }
 }
 
+/// Whether a process has this PID, also one of another user.
+#[cfg(unix)]
+pub fn is_running(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only checks that the process exists.
+    let sent = unsafe { libc::kill(pid, 0) } == 0;
+    // Another user's process refuses the signal, but it is running.
+    sent || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Whether a process has this PID, also one of another user.
+#[cfg(windows)]
+pub fn is_running(pid: u32) -> bool {
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    match windows::open(pid, windows::SYNCHRONIZE) {
+        Ok(process) => windows::runs(&process),
+        Err(error) => error.raw_os_error() == Some(ERROR_ACCESS_DENIED),
+    }
+}
+
+/// When a running process started, in 100 ns steps since 1601. `None` when it
+/// has ended or does not let itself be read.
+#[cfg(windows)]
+pub fn started_at(pid: u32) -> Option<u64> {
+    let access = windows::SYNCHRONIZE | windows::PROCESS_QUERY_LIMITED_INFORMATION;
+    let process = windows::open(pid, access).ok()?;
+    let started = windows::started_at(&process)?;
+    // An ended process keeps its times for as long as someone has it open.
+    windows::runs(&process).then_some(started)
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::io;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+
+    use super::ProcessRow;
+
+    pub const SYNCHRONIZE: u32 = 0x0010_0000;
+    pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const WAIT_TIMEOUT: u32 = 258;
+    const TH32CS_SNAPPROCESS: u32 = 2;
+    const ERROR_NO_MORE_FILES: i32 = 18;
+
+    /// Win32's `FILETIME`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    /// Win32's `PROCESSENTRY32W`.
+    #[repr(C)]
+    struct Entry {
+        size: u32,
+        usage: u32,
+        pid: u32,
+        heap: usize,
+        module: u32,
+        threads: u32,
+        ppid: u32,
+        priority: i32,
+        flags: u32,
+        name: [u16; 260],
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> RawHandle;
+        fn Process32FirstW(snapshot: RawHandle, entry: *mut Entry) -> i32;
+        fn Process32NextW(snapshot: RawHandle, entry: *mut Entry) -> i32;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> RawHandle;
+        fn WaitForSingleObject(handle: RawHandle, millis: u32) -> u32;
+        fn GetProcessTimes(
+            handle: RawHandle,
+            created: *mut FileTime,
+            exited: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
+    }
+
+    pub fn list() -> io::Result<Vec<ProcessRow>> {
+        const INVALID_HANDLE_VALUE: isize = -1;
+        // SAFETY: the handle is checked before `OwnedHandle` takes it over.
+        let snapshot = unsafe {
+            let handle = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if handle as isize == INVALID_HANDLE_VALUE {
+                return Err(io::Error::last_os_error());
+            }
+            OwnedHandle::from_raw_handle(handle)
+        };
+        // SAFETY: every field is a number, for which zero is valid.
+        let mut entry: Entry = unsafe { std::mem::zeroed() };
+        entry.size = std::mem::size_of::<Entry>() as u32;
+        let mut rows = Vec::new();
+        // SAFETY: the snapshot is open and `entry` says its own size.
+        let mut found = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
+        while found != 0 {
+            let end = entry.name.iter().position(|unit| *unit == 0).unwrap_or(entry.name.len());
+            let name = String::from_utf16_lossy(&entry.name[..end]);
+            rows.push(ProcessRow { pid: entry.pid, ppid: entry.ppid, pgid: None, name });
+            // SAFETY: as above.
+            found = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
+        }
+        // Part of a list would hide processes that still run.
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(ERROR_NO_MORE_FILES) => Ok(rows),
+            _ => Err(error),
+        }
+    }
+
+    pub fn open(pid: u32, access: u32) -> io::Result<OwnedHandle> {
+        // SAFETY: the handle is checked before `OwnedHandle` takes it over.
+        unsafe {
+            let handle = OpenProcess(access, 0, pid);
+            if handle.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(OwnedHandle::from_raw_handle(handle))
+        }
+    }
+
+    /// Needs `SYNCHRONIZE`. A process that has ended is signalled at once.
+    pub fn runs(process: &OwnedHandle) -> bool {
+        // SAFETY: the handle is open.
+        unsafe { WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT }
+    }
+
+    /// Needs `PROCESS_QUERY_LIMITED_INFORMATION`.
+    pub fn started_at(process: &OwnedHandle) -> Option<u64> {
+        let [mut created, mut exited, mut kernel, mut user] = <[FileTime; 4]>::default();
+        let handle = process.as_raw_handle();
+        // SAFETY: the handle is open and the four times outlive the call.
+        let read =
+            unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) };
+        (read != 0).then(|| u64::from(created.high) << 32 | u64::from(created.low))
+    }
+}
+
 /// This machine.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemHost;
 
 const PS_TIMEOUT: Duration = Duration::from_secs(10);
-const WINDOWS_LIST_TIMEOUT: Duration = Duration::from_secs(20);
 
 impl ProcessHost for SystemHost {
     fn windows(&self) -> bool {
         cfg!(windows)
     }
 
+    #[cfg(windows)]
     fn list(&self) -> io::Result<Vec<ProcessRow>> {
-        if cfg!(windows) {
-            let script = "Get-CimInstance Win32_Process | ForEach-Object { \"{0},{1},{2}\" -f $_.ProcessId,$_.ParentProcessId,$_.Name }";
-            let args = ["-NoProfile", "-NonInteractive", "-Command", script].map(String::from);
-            Ok(parse_windows_process_list(&child_process::output_text(
-                "powershell.exe",
-                &args,
-                WINDOWS_LIST_TIMEOUT,
-            )?))
-        } else {
-            let args = ["-A", "-o", "pid=,ppid=,pgid=,stat=,comm="].map(String::from);
-            Ok(parse_ps_output(&child_process::output_text("ps", &args, PS_TIMEOUT)?))
-        }
+        windows::list()
+    }
+
+    #[cfg(not(windows))]
+    fn list(&self) -> io::Result<Vec<ProcessRow>> {
+        let args = ["-A", "-o", "pid=,ppid=,pgid=,stat=,comm="].map(String::from);
+        Ok(parse_ps_output(&child_process::output_text("ps", &args, PS_TIMEOUT)?))
     }
 
     #[cfg(unix)]

@@ -36,7 +36,7 @@ import { createGitOpsDomain } from '../../src/server/storage/snapshot/git-ops-do
 import { createSentinelMirrorOutboxDomain, createSentinelTodosDomain } from '../../src/server/storage/snapshot/delegated-jobs-domain';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../src/server/messaging/teams-channel-binding';
 import { createDocumentsDomain } from '../../src/server/storage/snapshot/documents-domain';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers

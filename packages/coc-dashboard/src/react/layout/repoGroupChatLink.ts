@@ -6,6 +6,7 @@
 import { decodeSegment, encodeSegment, repoHashBase, tokenizeHash } from './routePath';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../repos/cloneIdentity';
+import { tr } from '../../i18n';
 
 export interface RepoGroupChatDeepLink {
     groupSelectionId: string;
@@ -18,7 +19,7 @@ export interface RepoGroupChatDeepLink {
 export function buildRepoGroupChatHash(groupSelectionId: string, ownerWorkspaceId: string, processId: string): string {
     if (!isRepoGroupWorkspaceId(groupSelectionId) || !ownerWorkspaceId || !processId
         || parseRemoteCloneKey(ownerWorkspaceId)) {
-        throw new Error('A project chat link requires a project, raw owner workspace and process id.');
+        throw new Error(tr('layout.aProjectChatLinkRequiresA'));
     }
     return repoHashBase(groupSelectionId) + '/chats/member/'
         + encodeSegment(ownerWorkspaceId) + '/' + encodeSegment(processId);
@@ -30,6 +31,8 @@ export function parseRepoGroupChatDeepLink(hash: string): RepoGroupChatDeepLink 
         || parts[3] !== 'member' || !parts[1] || !parts[4] || !parts[5]) return null;
     const groupSelectionId = decodeSegment(parts[1]);
     const ownerWorkspaceId = decodeSegment(parts[4]);
+    const processId = decodeSegment(parts[5]);
+    if (groupSelectionId === null || ownerWorkspaceId === null || processId === null) return null;
     if (!isRepoGroupWorkspaceId(groupSelectionId) || parseRemoteCloneKey(ownerWorkspaceId)) return null;
     const groupClone = parseRemoteCloneKey(groupSelectionId);
     return {
@@ -38,6 +41,6 @@ export function parseRepoGroupChatDeepLink(hash: string): RepoGroupChatDeepLink 
         ownerSelectionId: groupClone
             ? buildRemoteCloneKey(groupClone.serverId, ownerWorkspaceId)
             : ownerWorkspaceId,
-        processId: decodeSegment(parts[5]),
+        processId,
     };
 }

@@ -1,5 +1,7 @@
 /** Ported from the vanilla utils.ts — same implementations. */
 
+import { tr } from '../../i18n';
+
 export function formatDuration(ms: number | null | undefined): string {
     if (ms == null || ms < 0) return '';
     if (ms < 1000) return '< 1s';
@@ -13,6 +15,12 @@ export function formatDuration(ms: number | null | undefined): string {
     return s + 's';
 }
 
+/** `YYYY-MM-DD` for the date's local calendar day. */
+export function toLocalISODate(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export function formatRelativeTime(dateStr: string | null | undefined): string {
     if (!dateStr) return '';
     const d = new Date(dateStr);
@@ -22,22 +30,22 @@ export function formatRelativeTime(dateStr: string | null | undefined): string {
     // Future dates
     if (diff < 0) {
         const absMins = Math.floor(-diff / 60000);
-        if (absMins < 1) return 'just now';
-        if (absMins < 60) return 'in ' + absMins + 'm';
+        if (absMins < 1) return tr('ui.justNow');
+        if (absMins < 60) return tr('ui.inMinutesShort', { count: absMins });
         const absHours = Math.floor(absMins / 60);
-        if (absHours < 24) return 'in ' + absHours + 'h';
-        return 'in ' + Math.floor(absHours / 24) + 'd';
+        if (absHours < 24) return tr('ui.inHoursShort', { count: absHours });
+        return tr('ui.inDaysShort', { count: Math.floor(absHours / 24) });
     }
 
     // Past dates
-    if (diff < 60000) return 'just now';
+    if (diff < 60000) return tr('ui.justNow');
     const mins = Math.floor(diff / 60000);
-    if (mins < 60) return mins + 'm ago';
+    if (mins < 60) return tr('ui.minutesAgoShort', { count: mins });
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return hours + 'h ago';
+    if (hours < 24) return tr('ui.hoursAgoShort', { count: hours });
     const days = Math.floor(hours / 24);
-    if (days === 1) return 'yesterday';
-    if (days < 7) return days + 'd ago';
+    if (days === 1) return tr('ui.yesterdayLower');
+    if (days < 7) return tr('ui.daysAgoShort', { count: days });
     return d.toLocaleDateString();
 }
 
@@ -57,7 +65,7 @@ export async function copyToClipboard(text: string): Promise<void> {
     document.body.appendChild(ta);
     try {
         ta.select();
-        if (!document.execCommand('copy')) throw new Error('Could not copy to clipboard');
+        if (!document.execCommand('copy')) throw new Error(tr('ui.couldNotCopyToClipboard'));
     } finally {
         document.body.removeChild(ta);
     }
@@ -100,7 +108,7 @@ export async function copyHtmlToClipboard(html: string, plainText?: string): Pro
 /** Copy a base64/data-URL image to the clipboard as PNG. Throws if unsupported. */
 export async function copyImageToClipboard(dataUrl: string): Promise<void> {
     if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-        throw new Error('Clipboard image write not supported');
+        throw new Error(tr('ui.clipboardImageWriteNotSupported'));
     }
     await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': dataUrlToPngBlob(dataUrl) }),
@@ -127,7 +135,7 @@ function blobToDataUri(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
+        reader.onerror = () => reject(reader.error ?? new Error(tr('ui.fileReaderFailed')));
         reader.readAsDataURL(blob);
     });
 }
@@ -233,8 +241,8 @@ export function statusIcon(status: string): string {
 }
 
 export function statusLabel(status: string, type?: string): string {
-    if (status === 'running' && type && type !== 'chat') return 'Running';
-    const map: Record<string, string> = { running: 'Thinking', cancelling: 'Cancelling…', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', queued: 'Queued' };
+    if (status === 'running' && type && type !== 'chat') return tr('ui.running');
+    const map: Record<string, string> = { running: tr('ui.thinking'), cancelling: tr('ui.cancelling'), completed: tr('ui.completed'), failed: tr('ui.failed'), cancelled: tr('ui.cancelled'), queued: tr('ui.queued') };
     return map[status] || status || '';
 }
 
@@ -247,13 +255,13 @@ export function repoName(repoId: string | null | undefined): string {
 
 export function typeLabel(type: string): string {
     const map: Record<string, string> = {
-        'code-review': 'Code Review',
-        'code-review-group': 'CR Group',
-        'pipeline-execution': 'Workflow',
-        'pipeline-item': 'Workflow Item',
-        'dream-run': 'Dream Run',
-        'clarification': 'Clarification',
-        'discovery': 'Discovery'
+        'code-review': tr('ui.codeReview'),
+        'code-review-group': tr('ui.crGroup'),
+        'pipeline-execution': tr('ui.workflow'),
+        'pipeline-item': tr('ui.workflowItem'),
+        'dream-run': tr('ui.dreamRun'),
+        'clarification': tr('ui.clarification'),
+        'discovery': tr('ui.discovery')
     };
     return map[type] || type || '';
 }

@@ -1058,11 +1058,24 @@ impl AdoPullRequests {
         if let Some(description) = &update.description {
             body.insert("description".into(), json!(description));
         }
+        if let Some(target) = &update.target_branch {
+            body.insert("targetRefName".into(), json!(format!("refs/heads/{target}")));
+        }
         let pr = self
             .rest
             .update_pull_request(self.effective(repository_id), n, Value::Object(body))
             .await?;
-        Ok(map_pull_request(&pr, repository_id))
+        let pr = map_pull_request(&pr, repository_id);
+        // Without the organization's retargeting feature the change can be
+        // ignored in an answer that looks like a success.
+        if let Some(target) = update.target_branch.as_ref().filter(|t| **t != pr.target_branch) {
+            return Err(Fail::plain(format!(
+                "Azure DevOps kept PR #{n} pointed at {} instead of {target}. Check that pull \
+                 request retargeting is turned on for the organization",
+                pr.target_branch
+            )));
+        }
+        Ok(pr)
     }
 
     async fn set_auto_merge_inner(
@@ -1307,6 +1320,7 @@ impl PullRequestsService for AdoPullRequests {
             get_check_log: true,
             merge_pull_request: true,
             get_viewer: true,
+            list_pull_requests_for_commit: true,
         }
     }
 
@@ -1325,6 +1339,19 @@ impl PullRequestsService for AdoPullRequests {
         fresh_refs: bool,
     ) -> ProviderResult<PullRequest> {
         Ok(self.get(repository_id, id, fresh_refs).await?)
+    }
+
+    async fn list_pull_requests_for_commit(
+        &self,
+        repository_id: &str,
+        sha: &str,
+    ) -> ProviderResult<Vec<PullRequest>> {
+        let prs =
+            self.rest.get_pull_requests_for_commit(self.effective(repository_id), sha).await?;
+        let mut pulls: Vec<PullRequest> =
+            prs.iter().map(|pr| map_pull_request(pr, repository_id)).collect();
+        pulls.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(pulls)
     }
 
     async fn create_pull_request(

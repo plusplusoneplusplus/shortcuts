@@ -45,56 +45,43 @@ function twoQuestions(): AskUserHistoryToolCall {
     );
 }
 
-describe('AskUserHistoryCard compact layout', () => {
-    it('puts the question count in the header instead of a subtitle line', () => {
-        const { unmount } = render(<AskUserHistoryCard toolCall={singleSelect()} />);
+describe('AskUserHistoryCard once answered', () => {
+    it('keeps the question and only the chosen option, with its description and a tick', () => {
+        render(<AskUserHistoryCard toolCall={singleSelect()} />);
         const card = screen.getByTestId('ask-user-history-card');
-        expect(card).toHaveTextContent('1 question');
-        expect(card.textContent).not.toContain('Question and response from this run.');
-        unmount();
+        expect(card).toHaveTextContent('How are groups created?');
+        expect(card).toHaveTextContent('Manual creation');
+        expect(card).toHaveTextContent(OPTIONS[0].description!);
+        expect(card).not.toHaveTextContent('Auto discovery');
+        expect(screen.getAllByTestId('answered-tick')).toHaveLength(1);
+    });
 
+    it('keeps every question asked together, a typed answer included', () => {
         render(<AskUserHistoryCard toolCall={twoQuestions()} />);
-        expect(screen.getByTestId('ask-user-history-card')).toHaveTextContent('2 questions');
+        const [first, second] = screen.getAllByTestId('ask-user-history-question');
+        expect(first).toHaveTextContent('Manual creation');
+        expect(second).toHaveTextContent('Why?');
+        expect(second).toHaveTextContent('Because.');
     });
 
-    it('keeps the status pill in the header, above the questions', () => {
-        render(<AskUserHistoryCard toolCall={singleSelect()} />);
-
-        const status = screen.getByTestId('ask-user-history-status');
-        expect(status).toHaveTextContent('Answered');
-
-        // DOCUMENT_POSITION_FOLLOWING === 4: the question comes after the pill.
-        const question = screen.getAllByTestId('ask-user-history-question')[0];
-        expect(status.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    it('lists each option of a multiple choice, and finds one named by its label', () => {
+        render(<AskUserHistoryCard toolCall={makeToolCall(
+            [{ questionId: 'q-1', question: 'Which?', type: 'multi-select', options: OPTIONS }],
+            [{ questionId: 'q-1', answer: ['manual', 'Auto discovery'] }],
+        )} />);
+        expect(screen.getAllByTestId('answered-tick')).toHaveLength(2);
+        expect(screen.getByTestId('ask-user-history-answer')).toHaveTextContent(OPTIONS[0].description!);
     });
 
-    it('drops the nested question card for a single question but keeps it for a batch', () => {
-        const { unmount } = render(<AskUserHistoryCard toolCall={singleSelect()} />);
-        expect(screen.getByTestId('ask-user-history-question').className).toBe('');
-        unmount();
-
-        render(<AskUserHistoryCard toolCall={twoQuestions()} />);
-        for (const card of screen.getAllByTestId('ask-user-history-question')) {
-            expect(card.className).toContain('border');
-        }
-    });
-
-    it('keeps the option description as the chip tooltip with the caption inline', () => {
-        render(<AskUserHistoryCard toolCall={singleSelect()} />);
-
-        const options = screen.getByTestId('ask-user-history-options');
-        expect(options).toHaveTextContent('Options');
-        expect(options.className).toContain('flex-wrap');
-
-        const chip = Array.from(options.querySelectorAll('span[title]'))
-            .find(node => node.textContent?.includes('Manual creation'));
-        expect(chip?.getAttribute('title')).toBe(OPTIONS[0].description);
+    it.each([[true, 'Yes'], ['yes', 'Yes'], ['false', 'No']])('shows a yes-no answer %s as %s', (answer, label) => {
+        render(<AskUserHistoryCard toolCall={makeToolCall([{ question: 'Sure?', type: 'yes-no' }], [{ answer }])} />);
+        expect(screen.getByTestId('ask-user-history-answer').textContent).toBe(label);
     });
 
     it('still renders the answer, skipped and deferred rows', () => {
         const { unmount } = render(<AskUserHistoryCard toolCall={singleSelect()} />);
         const answer = screen.getByTestId('ask-user-history-answer');
-        expect(answer).toHaveTextContent('Manual creation (manual)');
+        expect(answer).toHaveTextContent('Manual creation');
         expect(answer.getAttribute('data-skipped')).toBe('false');
         expect(answer.getAttribute('data-deferred')).toBe('false');
         unmount();
@@ -110,6 +97,7 @@ describe('AskUserHistoryCard compact layout', () => {
         const skippedRow = screen.getByTestId('ask-user-history-answer');
         expect(skippedRow.getAttribute('data-skipped')).toBe('true');
         expect(skippedRow).toHaveTextContent('Question skipped');
+        expect(screen.queryByTestId('answered-tick')).toBeNull();
         skipped.unmount();
 
         render(
@@ -174,14 +162,13 @@ describe('AskUserHistoryCard for a close call', () => {
         expect(hasAskUserHistory(call)).toBe(true);
         render(<AskUserHistoryCard toolCall={call} />);
         expect(screen.getByTestId('ask-user-closed-card')).toBeTruthy();
-        expect(screen.getByTestId('ask-user-history-status').textContent).toBe('Answered in chat');
+        expect(screen.getByText('Answered in chat')).toBeTruthy();
         expect(screen.getByText('Which OS?')).toBeTruthy();
         expect(screen.getByText('Ubuntu')).toBeTruthy();
     });
 
     it('shows a dropped question as closed', () => {
         render(<AskUserHistoryCard toolCall={closeCall([{ questionId: 'q-1', question: 'Name it?', reason: 'no-longer-needed' }])} />);
-        expect(screen.getByTestId('ask-user-history-status').textContent).toBe('Closed');
         expect(screen.getByText('No longer needed')).toBeTruthy();
     });
 

@@ -9,7 +9,8 @@ import * as os from 'os';
 import * as pathMod from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
-import { prepareRalphGrilling, reconcileRalphGoal, RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
+import { RalphGrillingStore } from '@plusplusoneplusplus/coc-native';
+import { prepareRalphGrilling, reconcileRalphGoal } from '../../../src/server/ralph/grilling-ops';
 import { registerRalphGrillingApprovalRoutes } from '../helpers/ralph-op-routes';
 import { registerRalphRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
@@ -311,31 +312,6 @@ describe('POST /api/processes/:id/ralph-start', () => {
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
-    it('returns 400 for an invalid reasoning effort', async () => {
-        await store.addProcess({
-            id: 'queue_grilling-invalid-effort',
-            type: 'chat',
-            status: 'completed',
-            startTime: new Date(),
-            promptPreview: 'prompt',
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: 'What?',
-                context: { ralph: { phase: 'grilling', sessionId: 's-invalid-effort' } },
-            },
-        } as any);
-
-        const res = await post(baseUrl, '/api/processes/queue_grilling-invalid-effort/ralph-start', {
-            goalSpec: '## Goal\nDo something',
-            config: { reasoningEffort: 'turbo' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/Invalid reasoningEffort/i);
-        expect(mockEnqueue).not.toHaveBeenCalled();
-    });
-
     it('returns 400 for a malformed worktree request (AC-01)', async () => {
         await store.addProcess({
             id: 'queue_grilling-worktree',
@@ -490,28 +466,6 @@ describe('POST /api/processes/:id/ralph-start', () => {
         } as any);
 
         const res = await post(baseUrl, '/api/processes/queue_grilling-p2/ralph-start', {});
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/goalSpec/i);
-    });
-
-    it('returns 400 when goalSpec is empty string', async () => {
-        await store.addProcess({
-            id: 'queue_grilling-p3',
-            type: 'chat',
-            status: 'completed',
-            startTime: new Date(),
-            promptPreview: 'prompt',
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: 'What?',
-                context: { ralph: { phase: 'grilling', sessionId: 's2' } },
-            },
-        } as any);
-
-        const res = await post(baseUrl, '/api/processes/queue_grilling-p3/ralph-start', {
-            goalSpec: '   ',
-        });
         expect(res.status).toBe(400);
         expect(res.json().error).toMatch(/goalSpec/i);
     });

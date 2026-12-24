@@ -18,12 +18,11 @@ import { RemoteShellHeader } from '../features/remote-shell/RemoteShellHeader';
 import { ScopeSlideSwitcher } from '../features/remote-shell/ScopeSlideSwitcher';
 import { VirtualWorkspaceShellHeader } from '../features/remote-shell/VirtualWorkspaceShellHeader';
 import { useScopeNavigation } from '../hooks/useScopeNavigation';
-import { MY_WORK_WORKSPACE_ID, getMyWorkHeaderConfig } from '../repos/MyWorkView';
+import { MY_WORK_WORKSPACE_ID, MY_WORK_HEADER_CONFIG } from '../repos/MyWorkView';
 import { getRepoGroupHeaderConfig } from '../repos/RepoGroupView';
 import { resolveRepoGroupDisplayName } from '../repos/repoGroupName';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { useMyWorkEnabled } from '../hooks/feature-flags/useMyWorkEnabled';
-import { useMyWorkTodayViewEnabled } from '../hooks/feature-flags/useMyWorkTodayViewEnabled';
 import { RepoManagementPopover } from '../repos/RepoManagementPopover';
 import { findRepoBySelectionId, parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
@@ -31,6 +30,7 @@ import { isMacDesktopShell } from '../hooks/ui/useDesktopShell';
 import { getHostname } from '../utils/config';
 import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation';
 import { useLockedWorkspaceId } from '../features/scope-window/useWindowLock';
+import { tr } from '../../i18n';
 
 export interface TopBarProps {
     onAdminOpen?: () => void;
@@ -49,7 +49,6 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const brandLabel = 'CoC';
     const brandTooltip = hostname ? `Copilot of Copilot @ ${hostname}` : 'Copilot of Copilot';
     const myWorkEnabled = useMyWorkEnabled();
-    const todayViewEnabled = useMyWorkTodayViewEnabled();
     // Locked pop-out window: when set, this window is pinned to one scope, so every cross-scope switcher (segmented
     // switcher, My Work / My Life toggles, classic repo tab strip, identity chip) is hidden.
     const isWindowLocked = !!useLockedWorkspaceId();
@@ -115,7 +114,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     // the repo-picker / clone-switcher clusters.
     const virtualHeaderConfig =
         myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
-            ? getMyWorkHeaderConfig(todayViewEnabled)
+            ? MY_WORK_HEADER_CONFIG
             : groupHeaderConfig;
     const showVirtualHeader = !isMobile && !!virtualHeaderConfig;
 
@@ -128,7 +127,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     return (
         <>
         <header
-            className="h-10 md:h-10 px-3 flex items-center justify-between border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc] drag-region"
+            className="h-10 md:h-10 shrink-0 md:shrink px-3 flex items-center justify-between border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc] drag-region"
             style={isMacDesktop ? { paddingLeft: '88px' } : undefined}
             data-react
             data-mac-desktop={isMacDesktop ? 'true' : undefined}
@@ -137,9 +136,9 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                 <button
                     className="h-7 w-7 flex-shrink-0 rounded border border-transparent hover:border-[#c8c8c8] dark:hover:border-[#3c3c3c] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-base leading-none touch-target"
                     id="hamburger-btn"
-                    aria-label={isOnReposTab ? 'Manage repositories' : 'Go to repositories'}
+                    aria-label={isOnReposTab ? tr('layout.manageRepositories') : tr('layout.goToRepositories')}
                     aria-pressed={isOnReposTab ? popoverOpen : false}
-                    title={isOnReposTab ? 'Manage repositories' : 'Go to repositories'}
+                    title={isOnReposTab ? tr('layout.manageRepositories') : tr('layout.goToRepositories')}
                     onClick={toggleRepoManagement}
                 >
                     &#9776;
@@ -150,14 +149,14 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                     className={`text-sm font-semibold truncate min-w-0 shrink md:hidden px-1 md:px-2 h-7 transition-colors inline-flex items-center ${isOnReposTab ? 'active border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]' : 'hover:underline'}`}
                     title={brandTooltip}
                     onClick={e => { e.preventDefault(); goToRepos(); }}
-                >{ brandLabel }</a>
+                >{brandLabel}</a>
                 <a
                     href="#"
                     data-tab="repos"
                     className={`text-sm font-semibold whitespace-nowrap hidden md:inline-flex flex-shrink-0 px-2 h-7 transition-colors items-center ${isOnReposTab ? 'active border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'}`}
                     title={brandTooltip}
                     onClick={e => { e.preventDefault(); goToRepos(); }}
-                >{ brandLabel }</a>
+                >{brandLabel}</a>
                 {myWorkEnabled && !showScopeSwitcher && !isWindowLocked && (
                     <button
                         id="my-work-toggle"
@@ -167,8 +166,8 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                                 ? 'bg-[#5b4bdb] text-white'
                                 : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                         }
-                        aria-label="My Work"
-                        title="My Work"
+                        aria-label={tr('layout.myWork')}
+                        title={tr('layout.myWork')}
                         onClick={goToMyWork}
                     >
                         💼
@@ -185,7 +184,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                     <RemoteShellHeader repo={selectedRepo ?? undefined} repos={repos} hideIdentity={hideScopeIdentity} />
                 ))}
             </div>
-            <div className="flex flex-shrink-0 items-center gap-1.5" data-testid="topbar-actions">
+            <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-1.5" data-testid="topbar-actions">
                 {/* The shared right panel owns its Search / Explorer controls. */}
                 {!!selectedRepo && (
                     <WorkspaceDockToggle workspaceId={String(selectedRepo.workspace.id)} />

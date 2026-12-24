@@ -30,6 +30,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { WorkspaceOwnerContext, type WorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { projectHash, remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { getRemoteServerEntry, useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
@@ -41,6 +42,7 @@ import { useFileAttachments } from '../chat/hooks/useFileAttachments';
 import type { ChatAttachment } from '../../types/attachments';
 import { startLiveRead } from '../../api/liveRead';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -97,7 +99,7 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
                 const list = await listSandboxThreads(projectId, baseUrl);
                 if (open) publish({ chats: list, error: null });
             } catch (err) {
-                if (open) publish({ chats: feed.state.chats, error: getSpaCocClientErrorMessage(err, 'Could not load remote chats.') });
+                if (open) publish({ chats: feed.state.chats, error: getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadRemoteChats')) });
             }
         },
     });
@@ -176,24 +178,24 @@ export function unpushedCommitCount(chat: Pick<SandboxThread, 'unpushedCommits' 
 }
 
 export function commitCountText(count: number): string {
-    return `${count} commit${count === 1 ? '' : 's'} not pushed`;
+    return tr('projects.countCommitsNotPushed', { count });
 }
 
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: SandboxThread): string | null {
     const where = chat.serverLabel || chat.serverId;
     const show = (message: string | null) => [message, chat.skillSnapshotWarning].filter(Boolean).join(' ') || null;
-    if (chat.chatLost) return show(chat.error || `Its chat is not on ${where} any more.`);
-    if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return show(`Making the sandbox on ${where}…`);
-    if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return show(chat.error ? `Could not start: ${chat.error}` : 'Could not start.');
-    if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return show(`${where} did not confirm the chat. Check it there before trying again.`);
-    if (!chat.online && !isLocalSandboxChat(chat)) return show(`${where} is offline.`);
+    if (chat.chatLost) return show(chat.error || tr('projects.itsChatIsNotOnWhere', { where }));
+    if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return show(tr('projects.makingTheSandboxOnWhere', { where }));
+    if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return show(chat.error ? tr('projects.couldNotStartError', { error: chat.error }) : tr('projects.couldNotStart'));
+    if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return show(tr('projects.whereDidNotConfirmTheChat', { where }));
+    if (!chat.online && !isLocalSandboxChat(chat)) return show(tr('projects.whereIsOffline', { where }));
     // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
-    if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return show(`${where} can't be reached right now. The thread shows here once it is back.`);
-    if (chat.sandboxState === SandboxState.REMOVED) return show('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
+    if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return show(tr('projects.whereCantBeReachedRightNow', { where }));
+    if (chat.sandboxState === SandboxState.REMOVED) return show(tr('projects.theSandboxWasDeletedSendingA'));
     if (chat.sandboxState === SandboxState.PARKED) {
         const unpushed = unpushedCommitCount(chat);
-        return show(`The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}.${unpushed ? ` ${commitCountText(unpushed)}.` : ''} Send a message to continue and it comes back.`);
+        return show(tr('projects.theSandboxIsClosedItsWork', { keptBranches: chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || tr('projects.itsBranch'), value: unpushed ? ` ${commitCountText(unpushed)}.` : '' }));
     }
     return show(null);
 }
@@ -226,9 +228,9 @@ export function sandboxChatRoute(project: Pick<ShellProject, 'baseUrl' | 'server
 
 /** Help line under the Run chats on select. */
 export function runOnHint(serverId: string): string {
-    if (!serverId) return 'New chats run here, in the attached folders, one at a time for autonomous work.';
-    if (serverId === LOCAL_SANDBOX_SERVER_ID) return 'Each new chat gets its own sandbox here: a fresh worktree of each repo on a new branch, so chats run side by side without touching your folders. Every repo needs a remote URL.';
-    return 'New chats run in a sandbox on that server: it clones each repo from its URL and works on a new branch. The server must have Admin > Sandboxes turned on.';
+    if (!serverId) return tr('projects.newChatsRunHereInThe');
+    if (serverId === LOCAL_SANDBOX_SERVER_ID) return tr('projects.eachNewChatGetsItsOwn');
+    return tr('projects.newChatsRunInASandbox');
 }
 
 const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]';
@@ -246,7 +248,7 @@ export function RunOnPicker({ project, runServerId, onChanged }: { project: Shel
             await updateProject(project.workspaceId, { runServerId: serverId }, ['run_server_id']);
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not change where chats run.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotChangeWhereChatsRun')));
         } finally {
             setBusy(false);
         }
@@ -254,13 +256,13 @@ export function RunOnPicker({ project, runServerId, onChanged }: { project: Shel
     const known = !value || value === LOCAL_SANDBOX_SERVER_ID || (servers?.some(s => s.id === value) ?? true);
     return (
         <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-run-on">
-            <div className="text-[12.5px] font-semibold">Run chats on</div>
-            <select value={value} disabled={busy || servers === null} onChange={e => void change(e.target.value)} aria-label="Run chats on"
+            <div className="text-[12.5px] font-semibold">{tr('projects.runChatsOn')}</div>
+            <select value={value} disabled={busy || servers === null} onChange={e => void change(e.target.value)} aria-label={tr('projects.runChatsOn')}
                 data-testid="projects-run-on-select" className={SELECT}>
-                <option value={LOCAL_SANDBOX_SERVER_ID}>This computer, in sandboxes</option>
-                <option value="">This computer, in the project folders</option>
-                {!known && <option value={value}>{value} (not connected)</option>}
-                {servers?.map(s => <option key={s.id} value={s.id}>{s.label || s.id}{s.status === 'online' ? '' : ' (offline)'}</option>)}
+                <option value={LOCAL_SANDBOX_SERVER_ID}>{tr('projects.thisComputerInSandboxes')}</option>
+                <option value="">{tr('projects.thisComputerInTheProjectFolders')}</option>
+                {!known && <option value={value}>{tr('projects.valueNotConnected', { value })}</option>}
+                {servers?.map(s => <option key={s.id} value={s.id}>{s.label || s.id}{s.status === 'online' ? '' : ` ${tr('projects.offline2')}`}</option>)}
             </select>
             <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{runOnHint(value)}</p>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
@@ -294,7 +296,7 @@ function SandboxSetupRow({ project, member, local, setup, onChanged }: {
             await updateProject(project.workspaceId, { sandboxSetup: { [member.id]: empty ? {} : next } }, ['sandbox_setup']);
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not save the sandbox setup.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotSaveTheSandboxSetup')));
         } finally {
             setBusy(false);
         }
@@ -303,16 +305,16 @@ function SandboxSetupRow({ project, member, local, setup, onChanged }: {
     return (
         <div className="flex flex-col gap-1 rounded-lg bg-[#f3f3f3] px-3 py-2 dark:bg-[#252526]" data-testid="projects-sandbox-setup-row">
             <span className="truncate text-[12.5px] font-medium">{name}</span>
-            <input value={command} onChange={e => setCommand(e.target.value)} placeholder="Setup command, e.g. npm ci"
-                aria-label={`Setup command for ${name}`} data-testid="projects-sandbox-setup-command" className={SELECT} />
+            <input value={command} onChange={e => setCommand(e.target.value)} placeholder={tr('projects.setupCommandEGNpmCi')}
+                aria-label={tr('projects.setupCommandForName', { name })} data-testid="projects-sandbox-setup-command" className={SELECT} />
             {local && (
-                <input value={copy} onChange={e => setCopy(e.target.value)} placeholder="Copy from your folder, e.g. .env*"
-                    aria-label={`Files to copy for ${name}`} data-testid="projects-sandbox-setup-copy" className={SELECT} />
+                <input value={copy} onChange={e => setCopy(e.target.value)} placeholder={tr('projects.copyFromYourFolderEG')}
+                    aria-label={tr('projects.filesToCopyForName', { name })} data-testid="projects-sandbox-setup-copy" className={SELECT} />
             )}
             {dirty && (
                 <button type="button" disabled={busy} onClick={() => void save()} data-testid="projects-sandbox-setup-save"
                     className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-[#3c3c3c]">
-                    {busy ? 'Saving…' : 'Save'}
+                    {busy ? tr('common.saving') : tr('common.save')}
                 </button>
             )}
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
@@ -327,11 +329,11 @@ export function SandboxSetupEditor({ project, members, runServerId, setup, onCha
     const local = runServerId === LOCAL_SANDBOX_SERVER_ID;
     return (
         <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-sandbox-setup">
-            <div className="text-[12.5px] font-semibold">Sandbox setup</div>
+            <div className="text-[12.5px] font-semibold">{tr('projects.sandboxSetup')}</div>
             <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">
                 {local
-                    ? 'Runs in each new sandbox before the first turn. Ignored files you list (like .env*) are copied in from your folder first.'
-                    : 'Runs in each new sandbox before the first turn. Files from this computer are not copied to a remote server.'}
+                    ? tr('projects.runsInEachNewSandboxBefore')
+                    : tr('projects.runsInEachNewSandboxBefore2')}
             </p>
             {members.map(member => (
                 <SandboxSetupRow key={member.id} project={project} member={member} local={local}
@@ -356,7 +358,7 @@ function unsentThreadDraft(current: ThreadDraft, sent: ThreadDraft): ThreadDraft
 function SkillErrorLink({ message }: { message: string }) {
     const match = /#skills\/installed\/[A-Za-z0-9%_.!~*'()-]+/.exec(message);
     if (!match) return <>{message}</>;
-    return <>{message.slice(0, match.index)}<a className="underline" href={match[0]}>Open skill</a>{message.slice(match.index + match[0].length)}</>;
+    return <>{message.slice(0, match.index)}<a className="underline" href={match[0]}>{tr('projects.openSkill')}</a>{message.slice(match.index + match[0].length)}</>;
 }
 
 export function RemoteComposer({ project, serverId, serverLabel, onStarted, draft, onDraftChange, className, pending, externalError, onBusyChange, onLateResult }: {
@@ -411,21 +413,24 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
                 onLateResult?.({ draft: sent, chat });
             }
         } catch (err) {
-            const message = getSpaCocClientErrorMessage(err, 'Could not start the chat.');
+            const message = getSpaCocClientErrorMessage(err, tr('projects.couldNotStartTheChat'));
             if (alive.current) setError(message); else onLateResult?.({ draft: sent, error: message });
         } finally {
             onBusyChange?.(false);
             if (alive.current) setBusy(false);
         }
     };
+    // Before the project has a thread there, only the server list knows the server's name.
+    const registered = useRemoteServerEntry(serverId)?.label;
+    const where = serverLabel === serverId && registered ? registered : serverLabel;
     return (
         <div className={cn('mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6', className)} data-testid="projects-remote-composer">
             <div className="flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                <span>Runs on</span>
-                {serverId && <RemoteStatusDot serverId={serverId} label={serverLabel} testId="projects-run-on-status" />}
-                <span>{serverLabel}, in its own new sandbox</span>
+                <span>{tr('projects.runsOn')}</span>
+                {serverId && <RemoteStatusDot serverId={serverId} label={where} testId="projects-run-on-status" />}
+                <span>{tr('projects.serverLabelInItsOwnNewSandbox', { serverLabel: where })}</span>
             </div>
-            <textarea ref={inputRef} value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
+            <textarea ref={inputRef} value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder={tr('projects.whatShouldWeWorkOn')} aria-label={tr('projects.message')}
                 data-testid="projects-remote-input"
                 onPaste={addFromPaste}
                 onKeyDown={e => {
@@ -433,21 +438,21 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
                 }}
                 className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
             <AttachmentPreviews attachments={attachments} onRemove={removeAttachment} />
-            <input ref={fileInputRef} type="file" accept="image/*" multiple hidden aria-label="Attach images"
+            <input ref={fileInputRef} type="file" accept="image/*" multiple hidden aria-label={tr('projects.attachImages')}
                 onChange={e => { if (e.target.files) addFromFileInput(e.target.files); e.target.value = ''; }} />
             <div className="flex items-center gap-2">
-                <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label="Mode" data-testid="projects-remote-mode"
+                <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label={tr('projects.mode')} data-testid="projects-remote-mode"
                     className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    <option value="autopilot">Autopilot</option>
-                    <option value="ask">Ask</option>
+                    <option value="autopilot">{tr('projects.autopilot')}</option>
+                    <option value="ask">{tr('projects.ask')}</option>
                 </select>
-                <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach image" title="Attach image"
+                <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={tr('projects.attachImage')} title={tr('projects.attachImage')}
                     className="rounded-md px-2 py-1 text-[12.5px] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">
-                    Attach image
+                    {tr('projects.attachImage')}
                 </button>
                 <button type="button" onClick={() => void send()} disabled={!content.trim() || busy || pending} data-testid="projects-remote-send"
                     className="ml-auto rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
-                    {busy || pending ? 'Starting…' : 'Send'}
+                    {busy || pending ? tr('projects.starting') : tr('projects.send')}
                 </button>
             </div>
             {startError && <div role="alert" className="text-[12px] text-[#dc2626]"><SkillErrorLink message={startError} /></div>}
@@ -458,7 +463,8 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
 
 /** The name of the machine that runs a project's threads, for the composer. */
 export function runServerLabel(runServerId: string, chats: readonly SandboxThread[] | null | undefined): string {
-    return runServerId === LOCAL_SANDBOX_SERVER_ID ? 'this computer' : chats?.find(c => c.serverId === runServerId)?.serverLabel ?? runServerId;
+    if (runServerId === LOCAL_SANDBOX_SERVER_ID) return tr('projects.thisComputer');
+    return chats?.find(c => c.serverId === runServerId)?.serverLabel || getRemoteServerEntry(runServerId)?.label || runServerId;
 }
 
 /** Drafts of the New thread dialog, kept per project while it is closed. */
@@ -491,11 +497,11 @@ export function NewThreadButton({ project, serverId, serverLabel }: { project: S
     }, [draftKey, project.workspaceId, onDraftChange]);
     return (
         <>
-            <button type="button" onClick={() => setOpen(true)} aria-label="New thread" title="New thread: start work without the project chat" data-testid="projects-new-thread"
+            <button type="button" onClick={() => setOpen(true)} aria-label={tr('projects.newThread')} title={tr('projects.newThreadStartWorkWithoutThe')} data-testid="projects-new-thread"
                 className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-[#616161] hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white">
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
             </button>
-            <Dialog open={open} onClose={close} title="New thread" id="new-thread-dialog" className="max-w-[560px]">
+            <Dialog open={open} onClose={close} title={tr('projects.newThread')} id="new-thread-dialog" className="max-w-[560px]">
                 <RemoteComposer key={`${draftKey}:${generation}`} project={project} serverId={serverId} serverLabel={serverLabel} className="px-0 pb-0"
                     pending={pending} externalError={lateError} onBusyChange={onBusyChange} onLateResult={onLateResult} draft={newThreadDrafts.get(draftKey)}
                     onDraftChange={onDraftChange}
@@ -510,7 +516,7 @@ export function RemoteChatRows({ project, chats }: { project: ShellProject; chat
     if (chats.length === 0) return null;
     return (
         <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-remote-chats">
-            <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Chats in sandboxes</div>
+            <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">{tr('projects.chatsInSandboxes')}</div>
             {chats.map(chat => (
                 <a key={chat.id} href={remoteChatHash(project.selectionId, chat.id)} data-testid="projects-remote-chat"
                     className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
@@ -526,25 +532,29 @@ export function RemoteChatRows({ project, chats }: { project: ShellProject; chat
 /** What a PR request did to one repo, in a few words. */
 export function pullRequestOutcome(result: SandboxPullRequestResult): string {
     switch (result.outcome) {
-        case SandboxPullRequestOutcome.CREATED: return 'pull request opened';
-        case SandboxPullRequestOutcome.EXISTING: return 'pull request already open';
-        case SandboxPullRequestOutcome.NO_CHANGES: return 'no commits, skipped';
-        case SandboxPullRequestOutcome.UNCOMMITTED: return 'has uncommitted changes; ask the chat to commit them';
-        default: return result.error ? `failed: ${result.error}` : 'failed';
+        case SandboxPullRequestOutcome.CREATED: return tr('projects.pullRequestOpened');
+        case SandboxPullRequestOutcome.EXISTING: return tr('projects.pullRequestAlreadyOpen');
+        case SandboxPullRequestOutcome.NO_CHANGES: return tr('projects.noCommitsSkipped');
+        case SandboxPullRequestOutcome.UNCOMMITTED: return tr('projects.hasUncommittedChangesAskTheChat');
+        default: return result.error ? tr('projects.failedError', { error: result.error }) : tr('projects.failedOutcome');
     }
 }
 
 /** What applying a sandbox did to one repo's folder, in a few words. */
+function appliedText({ folder, commit }: SandboxApplyResult): string {
+    const text = folder ? tr('projects.appliedIntoFolder', { folder }) : tr('projects.applied');
+    return commit ? `${text} (${commit.slice(0, 7)})` : text;
+}
+
 export function applyOutcome(result: SandboxApplyResult): string {
-    const into = result.folder ? ` into ${result.folder}` : '';
     switch (result.outcome) {
-        case SandboxApplyOutcome.APPLIED: return `applied${into}${result.commit ? ` (${result.commit.slice(0, 7)})` : ''}`;
-        case SandboxApplyOutcome.NO_CHANGES: return 'no commits, skipped';
-        case SandboxApplyOutcome.UNCOMMITTED: return 'has uncommitted changes; ask the chat to commit them';
-        case SandboxApplyOutcome.NO_FOLDER: return 'no folder in this project for this repo';
-        case SandboxApplyOutcome.FOLDER_DIRTY: return `${result.folder || 'the folder'} has uncommitted changes; commit or stash them first`;
-        case SandboxApplyOutcome.CONFLICT: return `conflicts with ${result.folder || 'the folder'}; nothing was changed. Ask the chat to rebase, then try again`;
-        default: return result.error ? `failed: ${result.error}` : 'failed';
+        case SandboxApplyOutcome.APPLIED: return appliedText(result);
+        case SandboxApplyOutcome.NO_CHANGES: return tr('projects.noCommitsSkipped');
+        case SandboxApplyOutcome.UNCOMMITTED: return tr('projects.hasUncommittedChangesAskTheChat');
+        case SandboxApplyOutcome.NO_FOLDER: return tr('projects.noFolderInThisProjectFor');
+        case SandboxApplyOutcome.FOLDER_DIRTY: return tr('projects.folderHasUncommittedChangesCommitOr', { folder: result.folder || tr('projects.theFolder') });
+        case SandboxApplyOutcome.CONFLICT: return tr('projects.conflictsWithFolderNothingWasChanged', { folder: result.folder || tr('projects.theFolder') });
+        default: return result.error ? tr('projects.failedError', { error: result.error }) : tr('projects.failedOutcome');
     }
 }
 
@@ -560,7 +570,7 @@ function RestoreSandbox({ chat, onChanged }: { chat: SandboxThread; onChanged: (
             await sandboxRpc(chat.baseUrl || undefined).updateSandbox({ sandbox: { id: chat.sandboxId, state: SandboxState.READY }, updateMask: { paths: ['state'] } });
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not restore the sandbox.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotRestoreTheSandbox')));
         } finally {
             setBusy(false);
         }
@@ -568,7 +578,7 @@ function RestoreSandbox({ chat, onChanged }: { chat: SandboxThread; onChanged: (
     return (
         <div className="flex flex-none items-center gap-2 px-4 py-1.5 text-[12px]" data-testid="projects-sandbox-restore-bar">
             <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="rounded border border-[#d0d0d0] px-2 py-0.5 hover:bg-[#f3f3f3] disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-[#2a2a2a]">
-                {busy ? 'Restoring…' : 'Restore sandbox'}
+                {busy ? tr('projects.restoring') : tr('projects.restoreSandbox')}
             </button>
             {error && <span role="alert" className="text-[#dc2626]">{error}</span>}
         </div>
@@ -595,13 +605,13 @@ export function summarizePullRequests(results: SandboxPullRequestResult[]): Sand
     const created = results.filter(r => r.outcome === SandboxPullRequestOutcome.CREATED).length;
     const existing = results.filter(r => r.outcome === SandboxPullRequestOutcome.EXISTING).length;
     const parts = [
-        ...(created ? [`Opened ${plural(created, 'pull request')}`] : []),
-        ...(existing ? [`Updated ${plural(existing, 'pull request')}`] : []),
+        ...(created ? [tr('projects.openedCountPullRequests', { count: created })] : []),
+        ...(existing ? [tr('projects.updatedCountPullRequests', { count: existing })] : []),
     ];
     const problems = results
         .filter(r => r.outcome !== SandboxPullRequestOutcome.CREATED && r.outcome !== SandboxPullRequestOutcome.EXISTING && r.outcome !== SandboxPullRequestOutcome.NO_CHANGES)
-        .map(r => `${r.repo} ${r.outcome === SandboxPullRequestOutcome.UNCOMMITTED ? 'has uncommitted changes; ask the chat to commit them' : pullRequestOutcome(r)}`);
-    const done = parts.length ? parts.join(' · ') : problems.length ? null : 'No changes to open a pull request for yet';
+        .map(r => `${r.repo} ${r.outcome === SandboxPullRequestOutcome.UNCOMMITTED ? tr('projects.hasUncommittedChangesAskTheChat') : pullRequestOutcome(r)}`);
+    const done = parts.length ? parts.join(' · ') : problems.length ? null : tr('projects.noChangesToOpenAPull');
     return { done, problems };
 }
 
@@ -610,8 +620,8 @@ export function summarizeApply(results: SandboxApplyResult[]): SandboxResultSumm
     const applied = results.filter(r => r.outcome === SandboxApplyOutcome.APPLIED);
     const problems = results.filter(r => r.outcome !== SandboxApplyOutcome.APPLIED && r.outcome !== SandboxApplyOutcome.NO_CHANGES).map(r => `${r.repo}: ${applyOutcome(r)}`);
     const done = applied.length
-        ? (applied.length === 1 ? `A${applyOutcome(applied[0]).slice(1)}` : `Applied to ${plural(applied.length, 'folder')}`)
-        : problems.length ? null : 'No changes to apply yet';
+        ? (applied.length === 1 ? appliedText(applied[0]) : tr('projects.appliedToCountFolders', { count: applied.length }))
+        : problems.length ? null : tr('projects.noChangesToApplyYet');
     return { done, problems };
 }
 
@@ -626,7 +636,7 @@ function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; te
     useDismiss(open, [ref], () => setOpen(false));
     return (
         <div ref={ref} className="relative flex-none">
-            <button type="button" aria-label="More sandbox actions" aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+            <button type="button" aria-label={tr('projects.moreSandboxActions')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
                 onClick={() => setOpen(o => !o)} data-testid="projects-sandbox-more"
                 className={`flex h-[24px] w-[26px] items-center justify-center rounded-md border border-[#d4d4d4] text-[#616161] hover:bg-[#f3f3f3] disabled:opacity-40 dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2a2a] ${open ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a]' : ''}`}>
                 <MoreIcon />
@@ -693,7 +703,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
             setSummary({ kind: 'pr', ...summarizePullRequests((await remote.createSandboxPullRequests({ id: chat.sandboxId })).results) });
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not open pull requests.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotOpenPullRequests')));
         } finally {
             setBusy(null);
         }
@@ -704,9 +714,9 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
         setSummary(null);
         try {
             const results = await applySandboxThread(project.workspaceId, chat.id);
-            setSummary({ kind: 'apply', ...(results.length === 0 ? { done: null, problems: ['No writable repos to apply.'] } : summarizeApply(results)) });
+            setSummary({ kind: 'apply', ...(results.length === 0 ? { done: null, problems: [tr('projects.noWritableReposToApply')] } : summarizeApply(results)) });
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not apply the changes.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotApplyTheChanges')));
         } finally {
             setBusy(null);
         }
@@ -722,10 +732,10 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
             const added = sandbox?.repoDetails.find(r => r.name === name || r.url === name);
             const setup = added?.setup;
             const repo = added?.name ?? name;
-            setSummary({ kind: 'add', done: `Added ${repo}`, problems: setup && !setup.ok ? [`${repo}'s setup command failed; ask the chat to finish the setup`] : [] });
+            setSummary({ kind: 'add', done: tr('projects.addedRepo', { repo }), problems: setup && !setup.ok ? [tr('projects.repoSSetupCommandFailedAsk', { repo })] : [] });
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, `Could not add ${name}.`));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotAddName', { name })));
         } finally {
             setBusy(null);
         }
@@ -757,22 +767,22 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
             await updateProjectThreads(project.workspaceId, { threadId: `sandbox:${chat.id}`, resolved: true }).catch(() => undefined);
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not close the sandbox.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotCloseTheSandbox')));
         } finally {
             setBusy(null);
         }
     };
-    const prLabel = busy === 'pr' ? 'Opening…' : chat.pullRequests.length ? 'Update PRs' : 'Create PRs';
+    const prLabel = busy === 'pr' ? tr('projects.opening') : chat.pullRequests.length ? tr('projects.updatePRs') : tr('projects.createPRs');
     const menu = [
         ...(compact ? [
-            { label: prLabel, testId: 'projects-sandbox-pr', title: 'Open or update a pull request for each repo with changes', onSelect: () => void createPrs() },
-            ...chat.pullRequests.map(pr => ({ label: `Open ${pr.repo} PR`, testId: 'projects-sandbox-pr-link', title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
+            { label: prLabel, testId: 'projects-sandbox-pr', title: tr('projects.openOrUpdateAPullRequest'), onSelect: () => void createPrs() },
+            ...chat.pullRequests.map(pr => ({ label: tr('projects.openRepoPr', { repo: pr.repo }), testId: 'projects-sandbox-pr-link', title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
         ] : []),
-        ...chat.availableRepos.map(name => ({ label: `Add ${name}`, testId: `projects-sandbox-add-${name}`, title: `Check out ${name} in this sandbox, on the same branch`, onSelect: () => void addRepo(name) })),
-        ...(isLocalSandboxChat(chat) ? [{ label: 'Apply to my folders', testId: 'projects-sandbox-apply', title: "Squash this chat's commits into your own folders' current branches", onSelect: () => void apply() }] : []),
-        { label: 'Resolve and close sandbox', testId: 'projects-sandbox-close', title: 'Resolve this chat and remove the worktrees; the branch is kept and sending a message brings the sandbox back', onSelect: () => void requestClose() },
+        ...chat.availableRepos.map(name => ({ label: tr('projects.addName', { name }), testId: `projects-sandbox-add-${name}`, title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
+        ...(isLocalSandboxChat(chat) ? [{ label: tr('projects.applyToMyFolders'), testId: 'projects-sandbox-apply', title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
+        { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => void requestClose() },
     ];
-    const status = busy === 'apply' ? 'Applying…' : busy === 'close' ? 'Closing…' : busy === 'add' ? 'Adding repo…' : null;
+    const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (
         <div className="flex flex-none items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-controls">
             {(status || (compact && busy === 'pr')) && <span role="status" className="whitespace-nowrap text-[12px]">{status ?? prLabel}</span>}
@@ -801,8 +811,8 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
             {slot && notices && <div className="h-1.5 flex-none" aria-hidden="true" />}
             {chat.setupFailures.map(f => (
                 <details key={f.repo} className="px-4 pb-1.5 text-[12px] text-[#c2410c]" data-testid="projects-sandbox-setup-failed">
-                    <summary>Setup command failed in {f.repo}. The chat still runs; ask the chat to finish the setup.</summary>
-                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161]">{f.output}</pre>}
+                    <summary>{tr('projects.setupCommandFailedInRepoThe', { repo: f.repo })}</summary>
+                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161] dark:text-[#a0a0a0]">{f.output}</pre>}
                 </details>
             ))}
             {summary && (
@@ -811,7 +821,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
                     <span aria-hidden="true">{summary.problems.length ? '⚠' : '✓'}</span>
                     <span className="min-w-0 flex-1">{[summary.done, ...summary.problems].filter(Boolean).join(' · ')}</span>
                     {summary.problems.length > 0 && (
-                        <button type="button" aria-label="Dismiss" data-testid="projects-sandbox-result-dismiss" onClick={() => setSummary(null)}
+                        <button type="button" aria-label={tr('common.dismiss')} data-testid="projects-sandbox-result-dismiss" onClick={() => setSummary(null)}
                             className="flex-none text-[#8a8a8a] hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]">✕</button>
                     )}
                 </div>
@@ -847,18 +857,19 @@ export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, c
     );
 }
 
-export function RemoteChatPane({ project, linkId, processId, embedded = false, headerActions, onHeaderMetadataChange, onRemoved, onOpenProcess }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, headerActions, onHeaderMetadataChange, onRemoved, onOpenProcess, onUnavailable }: {
     project: ShellProject;
     /** After Remove from project: the host closes the thread. Default: go to the project. */
     onRemoved?: () => void;
     onOpenProcess?: (processId: string) => void;
+    onUnavailable?: () => void;
     linkId: string;
     /** Another chat in the link's sandbox (a thread the linked chat started); default the linked chat. */
     processId?: string | null;
     /** Inside the Threads panel: the host draws the header and owns the route. */
     embedded?: boolean;
     /**
-     * Inside the Threads panel: the header row's actions slot. The sandbox's
+     * The host header's actions slot (the Threads panel, or the thread bar on phones). The sandbox's
      * actions go there, and the run location (the header shows it) is not repeated.
      */
     headerActions?: HTMLElement | null;
@@ -866,16 +877,17 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
 }) {
     const chatProps = {
         onOpenProcess: onOpenProcess ?? ((id: string) => { window.location.hash = remoteChatHash(project.selectionId, linkId, id); }),
+        ...(onUnavailable ? { unavailableAction: { kind: 'close' as const, onClick: onUnavailable } } : {}),
         ...(embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {}),
     };
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);
-    if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">Loading…</div>;
+    if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
     if (!chat) {
         return (
-            <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">
-                {error ?? 'This remote chat is not linked to the project any more.'}
+            <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">
+                {error ?? tr('projects.thisRemoteChatIsNotLinked')}
             </div>
         );
     }
@@ -888,7 +900,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             if (onRemoved) onRemoved();
             else window.location.hash = projectHash(project.selectionId);
         } catch (err) {
-            setForgetError(getSpaCocClientErrorMessage(err, 'Could not start the thread again.'));
+            setForgetError(getSpaCocClientErrorMessage(err, tr('projects.couldNotStartTheThreadAgain')));
             reload();
         }
     };
@@ -900,7 +912,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             if (onRemoved) onRemoved();
             else window.location.hash = projectHash(project.selectionId);
         } catch (err) {
-            setForgetError(getSpaCocClientErrorMessage(err, 'Could not remove the link.'));
+            setForgetError(getSpaCocClientErrorMessage(err, tr('projects.couldNotRemoveTheLink')));
             reload();
         }
     };
@@ -917,11 +929,11 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             <RunLocationIcon location={sandboxRunLocation(project, chat)} size={14} focusable testId="projects-remote-chat-location" />
         </>
     );
-    const slot = embedded ? headerActions : undefined;
+    const slot = headerActions;
     const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.chatLost || chat.sandboxState === SandboxState.REMOVED);
     const canStartAgain = owned && chat.chatLost && !!chat.brief;
     const startAgainButton = canStartAgain && (
-        <button type="button" onClick={() => void startAgain()} data-testid="projects-remote-start-again" className="flex-none whitespace-nowrap px-1 text-[12px] font-medium text-[#0078d4] hover:underline">Start again</button>
+        <button type="button" onClick={() => void startAgain()} data-testid="projects-remote-start-again" className="flex-none whitespace-nowrap px-1 text-[12px] font-medium text-[#0078d4] hover:underline">{tr('projects.startAgain')}</button>
     );
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
@@ -931,7 +943,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                 ? canForget && createPortal(
                     <>
                         {startAgainButton}
-                        <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-[#616161] hover:text-[#dc2626] dark:text-[#a0a0a0]">Remove from project</button>
+                        <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-[#616161] hover:text-[#dc2626] dark:text-[#a0a0a0]">{tr('projects.removeFromProject')}</button>
                     </>,
                     slot,
                 )
@@ -941,7 +953,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                         {canForget && (
                             <span className="ml-auto flex flex-none items-center gap-3">
                                 {startAgainButton}
-                                <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap hover:text-[#dc2626]">Remove from project</button>
+                                <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap hover:text-[#dc2626]">{tr('projects.removeFromProject')}</button>
                             </span>
                         )}
                     </div>
@@ -950,9 +962,9 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]"><SkillErrorLink message={note} /></div>}
             {owned && chat.chatLost && !chat.brief && chat.title && (
                 <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
-                    <summary className="cursor-pointer">Thread title</summary>
+                    <summary className="cursor-pointer">{tr('projects.threadTitle')}</summary>
                     <p className="mt-1 whitespace-pre-wrap break-words">{chat.title}</p>
-                    <button type="button" onClick={() => void navigator.clipboard?.writeText(chat.title)} data-testid="projects-remote-lost-brief-copy" className="mt-1 text-[#0078d4] hover:underline">Copy</button>
+                    <button type="button" onClick={() => void navigator.clipboard?.writeText(chat.title)} data-testid="projects-remote-lost-brief-copy" className="mt-1 text-[#0078d4] hover:underline">{tr('common.copy')}</button>
                 </details>
             )}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}

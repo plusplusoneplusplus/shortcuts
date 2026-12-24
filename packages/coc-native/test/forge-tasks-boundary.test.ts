@@ -25,11 +25,11 @@ import {
     buildCreateTaskPromptWithName,
     buildDeepModePrompt,
     buildPlanGenerationSystemPrompt,
-    getFullTaskHierarchy,
     readFeatureFolder,
-    scanTaskArchiveFolder,
     type TaskStatus,
+    type TaskStatusParser,
 } from '../src/forge-tasks';
+import { TaskFiles } from '../src/task-files';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -51,7 +51,8 @@ function materialize(root: string, entries: any[]): void {
     }
     for (const entry of entries) {
         if (entry.type !== 'file') continue;
-        const seconds = entry.mtime[0] + entry.mtime[1] / 1e9;
+        // Half a microsecond up: Node cuts the time to whole microseconds.
+        const seconds = entry.mtime[0] + entry.mtime[1] / 1e9 + 5e-7;
         fs.utimesSync(path.join(root, entry.path), seconds, seconds);
     }
 }
@@ -66,7 +67,7 @@ function normalize(value: any, root: string): any {
     if (Array.isArray(value)) return value.map(v => normalize(v, root));
     if (value && typeof value === 'object') {
         const out: any = {};
-        for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = normalize(v, root);
+        for (const [k, v] of Object.entries(value)) if (v !== undefined && k !== 'taskRootPath') out[k] = normalize(v, root);
         return out;
     }
     return value;
@@ -104,18 +105,29 @@ function newRoot(): string {
     return path.join(base, 'root');
 }
 
+/** A repo's own task folder, not made yet, and its tree. */
+function newTaskRepo() {
+    const dataDir = newRoot();
+    const root = path.join(dataDir, 'repos', 'ws', 'tasks');
+    const files = new TaskFiles({ dataDir, workspaceId: 'ws', rootPath: path.join(dataDir, 'repo'), trustedDirs: [] });
+    return { root, tree: (parse: TaskStatusParser) => files.tree(parse) };
+}
+
 describe('task tree scan through the wrapper', () => {
-    for (const scenario of golden.scan) {
+    // A task root never ends in a separator; the Rust replay covers those scans.
+    for (const scenario of golden.scan.filter((s: any) => !s.rootSuffix)) {
         it.skipIf(skip(scenario) || !sameOrder)(scenario.name, async () => {
-            const root = newRoot();
-            if (!scenario.missingRoot) fs.mkdirSync(root);
+            const { root, tree: scan } = newTaskRepo();
+            if (!scenario.missingRoot) fs.mkdirSync(root, { recursive: true });
             materialize(root, scenario.entries);
             const seen: string[] = [];
             const parse = (frontmatter: string): TaskStatus | undefined => {
                 seen.push(frontmatter);
                 return undefined;
             };
-            const tree = await getFullTaskHierarchy(root + (scenario.rootSuffix ?? ''), parse);
+            const tree = await scan(parse);
+            // The archive folder is the last child, when there is one.
+            const archive = tree.children.at(-1)?.relativePath === 'archive' ? tree.children.pop() : null;
             expect(JSON.stringify(normalize(tree, root))).toBe(JSON.stringify(withoutStatus(scenario.hierarchy)));
             // Context documents carry no status key; task documents carry one.
             const walk = (folder: any) => {
@@ -126,22 +138,19 @@ describe('task tree scan through the wrapper', () => {
             walk(tree);
             expect(tree.singleDocuments.every(d => d.modifiedTime instanceof Date)).toBe(true);
             if (scenario.archive) {
-                const archive = path.join(root, 'archive');
-                if (scenario.archiveNode === null) return;
-                const node = await scanTaskArchiveFolder(archive, parse);
-                expect(JSON.stringify(normalize(node, root))).toBe(JSON.stringify(withoutStatus(scenario.archiveNode)));
+                expect(JSON.stringify(normalize(archive, root))).toBe(JSON.stringify(withoutStatus(scenario.archiveNode)));
             }
         });
     }
 
     it('hands each task frontmatter to the parser and keeps its answer', async () => {
-        const root = newRoot();
-        fs.mkdirSync(root);
+        const { root, tree: scan } = newTaskRepo();
+        fs.mkdirSync(root, { recursive: true });
         fs.writeFileSync(path.join(root, 'a.md'), '---\n status: done \n---\n');
         fs.writeFileSync(path.join(root, 'b.md'), 'no frontmatter');
         fs.writeFileSync(path.join(root, 'README.md'), '---\nstatus: done\n---\n');
         const seen: string[] = [];
-        const tree = await getFullTaskHierarchy(root, fm => {
+        const tree = await scan(fm => {
             seen.push(fm);
             return 'future';
         });
@@ -167,6 +176,8 @@ describe('feature folder reads through the wrapper', () => {
             }
             const files = await readFeatureFolder(folder);
             if (recorded.value) {
+                expect(files.description).toBe(recorded.value.description);
+                expect(files.relatedFiles).toEqual(recorded.value.relatedFiles);
                 expect(files.planContent).toBe(recorded.value.planContent);
                 expect(files.specContent).toBe(recorded.value.specContent);
             }

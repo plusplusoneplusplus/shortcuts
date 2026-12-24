@@ -15,6 +15,7 @@ import { buildAwaySummary } from './conversation/awaySummary';
 import { CompactionDivider, isCompactionResultTurn } from './conversation/CompactionDivider';
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
+import { PreviousMessageButton } from './conversation/PreviousMessageButton';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
 import { PendingTaskInfoPanel } from '../../queue/PendingTaskInfoPanel';
@@ -39,6 +40,8 @@ import type { ClientSideNote, QuickAskSelection } from './quick-ask/types';
 import { scrollToTurnElement, type useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { isBottomPinned, releaseBottomPin } from './hooks/useStickToBottom';
 import { turnMatchesReference, type TurnReference } from './conversation/turnReference';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export const INTERRUPTED_TURN_CONTINUE_MESSAGE = 'Please continue from where the last response was interrupted.';
 export const INTERRUPTED_TURN_RETRY_MESSAGE = 'The previous response was interrupted by a temporary authorization/session error. Please retry the prior request and continue.';
@@ -188,6 +191,7 @@ export interface ConversationAreaProps {
     onCancelPendingMessage?: (messageId: string) => void;
     /** Process-level failure reason (from `processDetails.error`). */
     processError?: string | null;
+    unavailableModel?: string;
     /** Optional handle to the chat follow-up input. */
     inputRef?: React.RefObject<{ focus: () => void } | null> | null;
     /** Sends a generated raw follow-up for interrupted assistant turns. Falls back to focusing input when omitted. */
@@ -314,6 +318,7 @@ export function ConversationArea({
     onSendInterruptedTurnFollowUp,
     mcpOAuth,
     processError,
+    unavailableModel,
     provider,
     rewindProvider,
     activeProviderSegment,
@@ -414,7 +419,7 @@ export function ConversationArea({
             className="relative flex-1 min-h-0 overflow-clip min-w-0 focus:outline-none"
             tabIndex={-1}
             role="region"
-            aria-label="Chat conversation"
+            aria-label={tr('chat.chatConversation')}
             data-current-turn={currentTurnIndex ?? undefined}
         >
             <div
@@ -430,18 +435,18 @@ export function ConversationArea({
                     <div role="status" aria-live="polite" data-testid="history-status"
                         className="flex items-center justify-center gap-2 text-xs text-[#848484] dark:text-[#999]"
                         style={{ height: 32, overflowAnchor: 'none' }}>
-                        {historyPaging.loading ? <><Spinner size="sm" className="!h-[14px] !w-[14px]" />Loading earlier messages...</>
-                            : historyPaging.error ? <>⚠ Couldn't load earlier messages</>
+                        {historyPaging.loading ? <><Spinner size="sm" className="!h-[14px] !w-[14px]" />{tr('chat.loadingEarlierMessages')}</>
+                            : historyPaging.error ? <>{tr('chat.couldntLoadEarlierMessages')}</>
                                 : null}
                     </div>
                     {historyPaging.target != null && (
                         <div role="status" aria-live="polite" className="animate-pulse text-xs text-[#848484]"
-                            data-testid="history-jump-placeholder">Loading turn #{historyPaging.target}...</div>
+                            data-testid="history-jump-placeholder">{tr('chat.loadingTurnTarget', { target: historyPaging.target })}</div>
                     )}
                     {historyPaging.pinsError && (
                         <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-[#848484] dark:text-[#999]">
-                            Couldn't load pinned messages
-                            <button type="button" className="underline hover:text-[#0078d4]" onClick={historyPaging.refreshPins}>Retry</button>
+                            {tr('chat.couldntLoadPinnedMessages')}
+                            <button type="button" className="underline hover:text-[#0078d4]" onClick={historyPaging.refreshPins}>{tr('common.retry')}</button>
                         </div>
                     )}
                 </>
@@ -450,7 +455,7 @@ export function ConversationArea({
                     <PendingTaskInfoPanel key={`${sourceSelectionId}:${sourceBaseUrl}:${workspaceId}:${taskId}`} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} sourceBaseUrl={sourceBaseUrl} task={fullTask || task} onCancel={onCancel} onMoveToTop={onMoveToTop} />
                 ) : loading ? (
                     <div className="flex items-center gap-2 text-[#848484] text-sm">
-                        <Spinner size="sm" /> Loading conversation...
+                        <Spinner size="sm" />{' '}{tr('chat.loadingConversation')}
                     </div>
                 ) : turns.length === 0 ? (
                     processError && !waitingOnUsageLimit ? (
@@ -461,13 +466,14 @@ export function ConversationArea({
                         >
                             <span className="text-[#d32f2f] dark:text-[#f48771] flex-shrink-0 text-base leading-5">⚠</span>
                             <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">Task failed</div>
+                                <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">{tr('chat.taskFailed')}</div>
+                                {unavailableModel && <div className="text-sm mb-1">{tr('chat.modelNoLongerAvailableOnCopilot', { model: unavailableModel })}</div>}
                                 <pre className="text-xs text-[#1f2328] dark:text-[#cccccc] whitespace-pre-wrap break-words font-mono">{processError}</pre>
 {restartAction && <div className="mt-2" data-testid="process-error-restart">{restartAction}</div>}
                             </div>
                         </div>
                     ) : (
-                        <div className="text-[#848484] text-sm">No conversation data available.</div>
+                        <div className="text-[#848484] text-sm">{tr('chat.noConversationDataAvailable')}</div>
                     )
                 ) : (
                     <KustoEmbedGroupProvider>
@@ -482,13 +488,13 @@ export function ConversationArea({
                             return (
                                 <details data-pinned-section className="border border-amber-300/30 dark:border-amber-500/20 rounded-lg p-2 mb-2">
                                     <summary className="cursor-pointer text-xs font-semibold text-[#848484] dark:text-[#999] select-none">
-                                        📌 Pinned Messages ({pinnedTurns.length})
+                                        {tr('chat.pinnedMessagesCount', { count: pinnedTurns.length })}
                                     </summary>
                                     <div className="mt-2 space-y-2">
                                         {pinnedTurns.sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? '')).map((turn, i) => (
                                             <div key={`pinned-${turn.turnIndex ?? i}`}>
                                             {historyPaging && <button type="button" className="text-xs text-[#848484]"
-                                                onClick={() => void historyPaging.navigateToTurn(turn.turnIndex ?? i)}>Go to turn #{turn.turnIndex ?? i}</button>}
+                                                onClick={() => void historyPaging.navigateToTurn(turn.turnIndex ?? i)}>{tr('chat.goToTurnTurnIndex', { turnIndex: turn.turnIndex ?? i })}</button>}
                                             <ConversationTurnBubble
                                                 sourceSelectionId={sourceSelectionId}
                                                 sourceBaseUrl={sourceBaseUrl}
@@ -527,7 +533,7 @@ export function ConversationArea({
                                 onClick={() => setShowArchived(v => !v)}
                                 className="text-xs text-[#848484] hover:text-[#666] dark:hover:text-[#bbb] transition-colors"
                             >
-                                {showArchived ? '🗄️ Hide archived messages' : `🗄️ Show archived messages (${turns.filter(t => t.archived && !t.deletedAt).length})`}
+                                {showArchived ? tr('chat.hideArchivedMessages') : tr('chat.showArchivedMessagesCount', { count: turns.filter(t => t.archived && !t.deletedAt).length })}
                             </button>
                         )}
                         {(() => {
@@ -568,14 +574,10 @@ export function ConversationArea({
                                         className="provider-segment-divider flex items-center gap-3 mt-3.5 mb-2"
                                         data-testid="provider-segment-divider"
                                         role="separator"
-                                        aria-label={`Continued with ${getProviderLabel(turn.provider)}`}
-                                        title="Context was reconstructed and may not include every detail from the earlier provider session."
+                                        aria-label={tr('chat.continuedWithProvider', { provider: getProviderLabel(turn.provider) })}
+                                        title={tr('chat.contextWasReconstructedAndMayNot')}
                                     >
-                                        <span className="provider-segment-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
-                                            Continued with{' '}
-                                            <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]">
-                                                {getProviderLabel(turn.provider)}
-                                            </strong>
+                                        <span className="provider-segment-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.continuedWithProvider2" vars={{ provider: getProviderLabel(turn.provider) }} tags={{ b: <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]" /> }} />
                                         </span>
                                         <div className="provider-segment-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
                                     </div>
@@ -588,11 +590,7 @@ export function ConversationArea({
                                         className="model-divider flex items-center gap-3 mt-3.5 mb-2"
                                         data-testid="model-change-divider"
                                     >
-                                        <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
-                                            switched to{' '}
-                                            <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]">
-                                                {switchedModel}
-                                            </strong>
+                                        <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.switchedToSwitchedModel" vars={{ switchedModel }} tags={{ b: <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]" /> }} />
                                         </span>
                                         <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
                                     </div>
@@ -618,11 +616,7 @@ export function ConversationArea({
                                                 className="mode-divider flex items-center gap-3 mt-3.5 mb-2"
                                                 data-testid="mode-change-divider"
                                             >
-                                                <span className="mode-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
-                                                    switched to{' '}
-                                                    <strong className={cn('font-semibold', accent)}>
-                                                        {icon ? `${icon} ` : ''}{mode}
-                                                    </strong>
+                                                <span className="mode-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.switchedToValueMode" vars={{ value: icon ? `${icon} ` : '', mode }} tags={{ b: <strong className={cn('font-semibold', accent)} /> }} />
                                                 </span>
                                                 <div className="mode-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
                                             </div>
@@ -662,7 +656,7 @@ export function ConversationArea({
                                                         checked={isSelected ?? false}
                                                         readOnly
                                                         className="w-4 h-4 accent-[#5b4bdb] pointer-events-none"
-                                                        aria-label={`Select turn ${idx}`}
+                                                        aria-label={tr('chat.selectTurnIdx', { idx })}
                                                     />
                                                 </div>
                                             )}
@@ -744,7 +738,8 @@ export function ConversationArea({
                             >
                                 <span className="text-[#d32f2f] dark:text-[#f48771] flex-shrink-0 text-base leading-5">⚠</span>
                                 <div className="min-w-0">
-                                    <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">Task failed</div>
+                                    <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">{tr('chat.taskFailed')}</div>
+                                    {unavailableModel && <div className="text-sm mb-1">{tr('chat.modelNoLongerAvailableOnCopilot', { model: unavailableModel })}</div>}
                                     <pre className="text-xs text-[#1f2328] dark:text-[#cccccc] whitespace-pre-wrap break-words font-mono">{processError}</pre>
 {restartAction && <div className="mt-2" data-testid="process-error-restart">{restartAction}</div>}
                                 </div>
@@ -763,9 +758,10 @@ export function ConversationArea({
                     role="status"
                     aria-live="polite"
                 >
-                    Nav mode — j/k move · i to type · gg/G jump · Esc to exit
+                    {tr('chat.navModeJKMoveI')}
                 </div>
             )}
+            <PreviousMessageButton scrollRef={scrollRef} scrolledUp={isScrolledUp && !isSelecting} firstTurnIndex={turnsInOrder[0]?.turnIndex} />
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(
@@ -773,7 +769,7 @@ export function ConversationArea({
                     isScrolledUp && 'visible pointer-events-auto opacity-100',
                 )}
                 onClick={onScrollToBottom}
-                title="Scroll to bottom"
+                title={tr('chat.scrollToBottom')}
             >
                 ↓
             </button>
@@ -783,13 +779,13 @@ export function ConversationArea({
                     data-testid="selection-action-bar"
                     className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#5b4bdb] text-white shadow-lg text-sm"
                 >
-                    <span className="font-medium">{selectedCount} turn{selectedCount !== 1 ? 's' : ''} selected</span>
+                    <span className="font-medium">{tr('chat.countTurnsSelected', { count: selectedCount })}</span>
                     <button
                         data-testid="copy-selected-html-btn"
                         onClick={onCopySelected}
                         className="px-3 py-1 rounded-full bg-white text-[#5b4bdb] font-medium hover:bg-[#f2f1fd] transition-colors"
                     >
-                        Copy HTML
+                        {tr('chat.copyHtml')}
                     </button>
                     <button
                         data-testid="cancel-selection-btn"

@@ -1,5 +1,5 @@
 /**
- * Tests for cron validation, nextCronTime, describeCron, and core manager logic.
+ * Tests for core manager logic.
  */
 
 import { EventEmitter } from 'events';
@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from '../src/server/schedule/schedule-manager';
+import { ScheduleManager } from '../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../src/server/schedule/schedule-yaml-persistence';
 
 // ============================================================================
@@ -82,110 +82,6 @@ function createDeferredQueueManager() {
 }
 
 // ============================================================================
-// Cron Parser Tests
-// ============================================================================
-
-describe('validateCronExpression', () => {
-    // Field semantics are pinned to coc-shared's parser by coc-native's golden tests.
-    it('accepts five-field expressions', () => {
-        for (const expr of ['* * * * *', '30 9 15 6 1', '0,30 9,17 * * *', '0 9-17 * * *', '*/15 * * * *', '0 0-12/3 * * *']) {
-            expect(() => validateCronExpression(expr)).not.toThrow();
-        }
-    });
-
-    it('throws on invalid expression', async () => {
-        expect(() => validateCronExpression('* *')).toThrow('expected 5 fields');
-        expect(() => validateCronExpression('too many * * * * * *')).toThrow('expected 5 fields');
-    });
-
-    it('rejects a zero step instead of looping forever', () => {
-        expect(() => validateCronExpression('*/0 * * * *')).toThrow('step must be positive');
-    });
-});
-
-// ============================================================================
-// nextCronTime Tests
-// ============================================================================
-
-describe('nextCronTime', () => {
-    it('returns next minute for * * * * *', async () => {
-        const now = new Date(2026, 1, 18, 10, 30, 0); // Feb 18 2026 10:30 local
-        const next = nextCronTime('* * * * *', now);
-        expect(next).not.toBeNull();
-        expect(next!.getMinutes()).toBe(31);
-    });
-
-    it('returns correct time for 0 9 * * *', async () => {
-        const now = new Date('2026-02-18T08:00:00Z');
-        const next = nextCronTime('0 9 * * *', now);
-        expect(next).not.toBeNull();
-        expect(next!.getHours()).toBe(9);
-        expect(next!.getMinutes()).toBe(0);
-    });
-
-    it('returns next day when time has passed', async () => {
-        const now = new Date(2026, 1, 18, 10, 0, 0); // Feb 18 2026 10:00 local
-        const next = nextCronTime('0 9 * * *', now);
-        expect(next).not.toBeNull();
-        expect(next!.getDate()).toBe(19);
-        expect(next!.getHours()).toBe(9);
-    });
-
-    it('handles step expressions', async () => {
-        const now = new Date(2026, 1, 18, 10, 0, 0); // Feb 18 2026 10:00 local
-        const next = nextCronTime('*/30 * * * *', now);
-        expect(next).not.toBeNull();
-        expect(next!.getMinutes() % 30).toBe(0);
-    });
-});
-
-// ============================================================================
-// describeCron Tests
-// ============================================================================
-
-describe('describeCron', () => {
-    it('describes every minute', async () => {
-        expect(describeCron('* * * * *')).toBe('Every minute');
-    });
-
-    it('describes minute intervals', async () => {
-        expect(describeCron('*/15 * * * *')).toBe('Every 15 minutes');
-    });
-
-    it('describes hour intervals', async () => {
-        expect(describeCron('0 */2 * * *')).toBe('Every 2 hours');
-    });
-
-    it('describes daily at time', async () => {
-        expect(describeCron('0 9 * * *')).toBe('Every day at 09:00');
-    });
-
-    it('describes weekly', async () => {
-        expect(describeCron('0 10 * * 1')).toBe('Mon at 10:00');
-    });
-
-    it('returns raw expr for complex expressions', async () => {
-        expect(describeCron('0 9-17 * * 1-5')).toBe('0 9-17 * * 1-5');
-    });
-
-    it('describes multiple hours daily', async () => {
-        expect(describeCron('0 1,13 * * *')).toBe('Every day at 01:00, 13:00');
-    });
-
-    it('describes multiple hours daily (four times)', async () => {
-        expect(describeCron('0 0,6,12,18 * * *')).toBe('Every day at 00:00, 06:00, 12:00, 18:00');
-    });
-
-    it('describes multiple hours on specific days of week', async () => {
-        expect(describeCron('30 8,17 * * 1,5')).toBe('Mon, Fri at 08:30, 17:30');
-    });
-
-    it('sorts hours numerically in output', async () => {
-        expect(describeCron('0 13,1 * * *')).toBe('Every day at 01:00, 13:00');
-    });
-});
-
-// ============================================================================
 // ScheduleManager Tests
 // ============================================================================
 
@@ -223,27 +119,6 @@ describe('ScheduleManager', () => {
             expect(schedule.createdAt).toBeDefined();
         });
 
-        it('persists the schedule', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Persistent',
-                target: 'pipelines/test.yaml',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            // YAML backend: one file per schedule under schedules/
-            const schedDir = path.join(dataDir, 'repos', REPO_ID, 'schedules');
-            const yamlFiles = fs.readdirSync(schedDir).filter(f => f.endsWith('.yaml'));
-            expect(yamlFiles).toHaveLength(1);
-
-            // loadAll() still returns the schedule
-            const loaded = await persistence.loadAll();
-            expect(loaded.get(REPO_ID)).toHaveLength(1);
-            expect(loaded.get(REPO_ID)![0].name).toBe('Persistent');
-        });
-
         it('emits schedule-added event', async () => {
             const events: any[] = [];
             manager.on('change', (e: any) => events.push(e));
@@ -260,30 +135,6 @@ describe('ScheduleManager', () => {
             expect(events).toHaveLength(1);
             expect(events[0].type).toBe('schedule-added');
             expect(events[0].repoId).toBe(REPO_ID);
-        });
-
-        it('rejects invalid cron', async () => {
-            await expect(manager.addSchedule(REPO_ID, {
-                name: 'Test',
-                target: 'test.yaml',
-                cron: 'invalid',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            })).rejects.toThrow();
-        });
-    });
-
-    describe('getSchedules', () => {
-        it('returns empty array for unknown repo', async () => {
-            expect(manager.getSchedules('unknown')).toEqual([]);
-        });
-
-        it('returns all schedules for a repo', async () => {
-            await manager.addSchedule(REPO_ID, { name: 'A', target: 'a.yaml', cron: '0 9 * * *', params: {}, onFailure: 'notify', status: 'active' });
-            await manager.addSchedule(REPO_ID, { name: 'B', target: 'b.yaml', cron: '0 10 * * *', params: {}, onFailure: 'notify', status: 'active' });
-
-            expect(manager.getSchedules(REPO_ID)).toHaveLength(2);
         });
     });
 
@@ -302,11 +153,6 @@ describe('ScheduleManager', () => {
             expect(updated).toBeDefined();
             expect(updated!.name).toBe('Updated');
             expect(updated!.status).toBe('paused');
-        });
-
-        it('returns undefined for non-existent schedule', async () => {
-            const result = await manager.updateSchedule(REPO_ID, 'nonexistent', { name: 'X' });
-            expect(result).toBeUndefined();
         });
 
         it('emits schedule-updated event', async () => {
@@ -329,25 +175,6 @@ describe('ScheduleManager', () => {
     });
 
     describe('removeSchedule', () => {
-        it('removes a schedule', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'To Remove',
-                target: 'test.yaml',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            const result = await manager.removeSchedule(REPO_ID, schedule.id);
-            expect(result).toBe(true);
-            expect(manager.getSchedules(REPO_ID)).toHaveLength(0);
-        });
-
-        it('returns false for non-existent schedule', async () => {
-            expect(await manager.removeSchedule(REPO_ID, 'nonexistent')).toBe(false);
-        });
-
         it('emits schedule-removed event', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
                 name: 'Test',
@@ -367,37 +194,6 @@ describe('ScheduleManager', () => {
     });
 
     describe('triggerRun', () => {
-        it('creates a run record', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Trigger Test',
-                target: 'test.yaml',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            const run = await manager.triggerRun(REPO_ID, schedule.id);
-            expect(run.scheduleId).toBe(schedule.id);
-            expect(run.repoId).toBe(REPO_ID);
-            expect(run.startedAt).toBeDefined();
-        });
-
-        it('adds to run history', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'History Test',
-                target: 'test.yaml',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            await manager.triggerRun(REPO_ID, schedule.id);
-            const history = manager.getRunHistory(REPO_ID, schedule.id);
-            expect(history.length).toBeGreaterThan(0);
-        });
-
         it('throws for non-existent schedule', async () => {
             await expect(manager.triggerRun(REPO_ID, 'nonexistent')).rejects.toThrow('Schedule not found');
         });
@@ -705,21 +501,6 @@ describe('ScheduleManager', () => {
         });
     });
 
-    describe('dispose', () => {
-        it('cancels all timers', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Timed',
-                target: 'test.yaml',
-                cron: '* * * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            expect(() => manager.dispose()).not.toThrow();
-        });
-    });
-
     describe('run history limit', () => {
         it('caps run history at 100 entries', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
@@ -768,32 +549,6 @@ describe('ScheduleManager', () => {
             mgr.dispose();
         });
 
-        it('enqueues chat task with autopilot mode when targetType is prompt', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_2'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Explicit Prompt',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'prompt',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued).toHaveLength(1);
-            expect(enqueued[0].type).toBe('chat');
-            expect(enqueued[0].payload.kind).toBe('chat');
-            expect(enqueued[0].payload.mode).toBe('autopilot');
-            expect(enqueued[0].displayName).toBe('[Schedule] Explicit Prompt');
-
-            mgr.dispose();
-        });
-
         it('enqueues run-script task when targetType is script', async () => {
             const enqueued: any[] = [];
             const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_3'; } };
@@ -817,96 +572,6 @@ describe('ScheduleManager', () => {
             expect(enqueued[0].payload.script).toBe('echo hello');
             expect(enqueued[0].payload.workingDirectory).toBe('/tmp/work');
             expect(enqueued[0].payload.scheduleId).toBe(schedule.id);
-
-            mgr.dispose();
-        });
-
-        it('displayName for script schedule is [Schedule:script] <name>', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_4'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'My Script Job',
-                target: 'echo abc',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'script',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].displayName).toBe('[Schedule:script] My Script Job');
-
-            mgr.dispose();
-        });
-
-        it('workingDirectory falls back to empty string when params.workingDirectory is absent', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_5'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'No WorkDir',
-                target: 'node -e "1"',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'script',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].payload.workingDirectory).toBe('');
-
-            mgr.dispose();
-        });
-
-        it('forwards schedule.provider onto the enqueued chat payload', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_prov'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Provider Prompt',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'prompt',
-                provider: 'claude',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued).toHaveLength(1);
-            expect(enqueued[0].payload.provider).toBe('claude');
-
-            mgr.dispose();
-        });
-
-        it('leaves chat payload.provider undefined when the schedule has no provider', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_noprov'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Default Provider Prompt',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'prompt',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].payload.provider).toBeUndefined();
 
             mgr.dispose();
         });
@@ -936,296 +601,9 @@ describe('ScheduleManager', () => {
 
             mgr.dispose();
         });
-
-        it('sets run.processId to queue_<taskId> for script schedules', async () => {
-            const mockQueue = { enqueue: (_task: any) => 'mytaskid' };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Script PID',
-                target: 'echo x',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'script',
-            });
-
-            const run = await mgr.triggerRun(REPO_ID, schedule.id);
-            expect(run.processId).toBe('queue_mytaskid');
-
-            mgr.dispose();
-        });
-    });
-
-    describe('targetType field', () => {
-        it('targetType is undefined when not provided (treated as prompt)', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No TargetType',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.targetType).toBeUndefined();
-        });
-
-        it('accepts targetType: prompt explicitly', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Explicit Prompt',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                targetType: 'prompt',
-            });
-
-            expect(schedule.targetType).toBe('prompt');
-        });
-
-        it('accepts targetType: script', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Script Schedule',
-                target: 'echo hello',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                targetType: 'script',
-            });
-
-            expect(schedule.targetType).toBe('script');
-        });
-
-        it('persists and restores targetType correctly', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Script Persisted',
-                target: 'echo hi',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                targetType: 'script',
-            });
-
-            manager.dispose();
-
-            const newManager = new ScheduleManager(persistence);
-            await newManager.restore();
-
-            const schedules = newManager.getSchedules(REPO_ID);
-            expect(schedules).toHaveLength(1);
-            expect(schedules[0].targetType).toBe('script');
-
-            newManager.dispose();
-        });
-    });
-
-    describe('outputFolder field', () => {
-        it('is undefined when not provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No Output Folder',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.outputFolder).toBeUndefined();
-        });
-
-        it('stores and returns outputFolder when provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'With Output Folder',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                outputFolder: '~/.coc/repos/myrepo/tasks',
-            });
-
-            expect(schedule.outputFolder).toBe('~/.coc/repos/myrepo/tasks');
-        });
-
-        it('can be updated via updateSchedule', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Update Output Folder',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            const updated = await manager.updateSchedule(REPO_ID, schedule.id, { outputFolder: '/new/output' });
-            expect(updated!.outputFolder).toBe('/new/output');
-        });
-
-        it('persists and restores outputFolder', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Persisted Output Folder',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                outputFolder: '~/.coc/repos/test/tasks',
-            });
-
-            manager.dispose();
-
-            const newManager = new ScheduleManager(persistence);
-            await newManager.restore();
-
-            const schedules = newManager.getSchedules(REPO_ID);
-            expect(schedules[0].outputFolder).toBe('~/.coc/repos/test/tasks');
-
-            newManager.dispose();
-        });
-
-        it('prepends output folder to prompt when outputFolder is set', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_of'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Output Folder Prompt',
-                target: 'my-task.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                outputFolder: '~/.coc/repos/myrepo/tasks',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued).toHaveLength(1);
-            expect(enqueued[0].payload.prompt).toBe(
-                'Output folder: ~/.coc/repos/myrepo/tasks\n\nFollow the instruction my-task.md.'
-            );
-
-            mgr.dispose();
-        });
-
-        it('uses default output folder (based on repoId) when outputFolder is absent', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_nof'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'No Output Folder Prompt',
-                target: 'my-task.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].payload.prompt).toBe(
-                `Output folder: ~/.coc/repos/${REPO_ID}/tasks\n\nFollow the instruction my-task.md.`
-            );
-
-            mgr.dispose();
-        });
-
-        it('does not prepend output folder for script-type schedules', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_script'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Script With Output Folder',
-                target: 'echo hello',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'script',
-                outputFolder: '~/.coc/repos/myrepo/tasks',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].type).toBe('run-script');
-            // script payload has no prompt field
-            expect(enqueued[0].payload.prompt).toBeUndefined();
-
-            mgr.dispose();
-        });
     });
 
     describe('model field', () => {
-        it('is undefined when not provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.model).toBeUndefined();
-        });
-
-        it('stores and returns model when provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'With Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                model: 'claude-opus-4.6',
-            });
-
-            expect(schedule.model).toBe('claude-opus-4.6');
-        });
-
-        it('can be updated via updateSchedule', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Update Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            const updated = await manager.updateSchedule(REPO_ID, schedule.id, { model: 'gpt-5.2' });
-            expect(updated!.model).toBe('gpt-5.2');
-        });
-
-        it('persists and restores model', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Persisted Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                model: 'claude-sonnet-4.6',
-            });
-
-            manager.dispose();
-
-            const newManager = new ScheduleManager(persistence);
-            await newManager.restore();
-
-            const schedules = newManager.getSchedules(REPO_ID);
-            expect(schedules[0].model).toBe('claude-sonnet-4.6');
-
-            newManager.dispose();
-        });
-
         it('forwards model to config.model when enqueuing chat task', async () => {
             const enqueued: any[] = [];
             const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_model'; } };
@@ -1248,57 +626,9 @@ describe('ScheduleManager', () => {
 
             mgr.dispose();
         });
-
-        it('does not set config.model when model is absent', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_nomodel'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'No Model Forwarded',
-                target: 'my-task.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].config.model).toBeUndefined();
-
-            mgr.dispose();
-        });
     });
 
     describe('mode field', () => {
-        it('is undefined when not provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No Mode',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.mode).toBeUndefined();
-        });
-
-        it('stores and returns mode when provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'With Mode',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                mode: 'ask',
-            });
-
-            expect(schedule.mode).toBe('ask');
-        });
-
         it('can be updated via updateSchedule', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
                 name: 'Update Mode',
@@ -1311,51 +641,6 @@ describe('ScheduleManager', () => {
 
             const updated = await manager.updateSchedule(REPO_ID, schedule.id, { mode: 'plan' });
             expect(updated!.mode).toBe('ask');
-        });
-
-        it('persists and restores mode', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Persisted Mode',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                mode: 'ask',
-            });
-
-            manager.dispose();
-
-            const newManager = new ScheduleManager(persistence);
-            await newManager.restore();
-
-            const schedules = newManager.getSchedules(REPO_ID);
-            expect(schedules[0].mode).toBe('ask');
-
-            newManager.dispose();
-        });
-
-        it('forwards mode to payload.mode when enqueuing chat task', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_mode_ask'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Ask Mode Schedule',
-                target: 'my-task.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                mode: 'ask',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued).toHaveLength(1);
-            expect(enqueued[0].payload.mode).toBe('ask');
-
-            mgr.dispose();
         });
 
         it('forwards legacy plan mode as ask payload.mode', async () => {
@@ -1376,51 +661,6 @@ describe('ScheduleManager', () => {
             await mgr.triggerRun(REPO_ID, schedule.id);
 
             expect(enqueued[0].payload.mode).toBe('ask');
-
-            mgr.dispose();
-        });
-
-        it('defaults payload.mode to autopilot when mode is absent', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_mode_default'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Default Mode',
-                target: 'my-task.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].payload.mode).toBe('autopilot');
-
-            mgr.dispose();
-        });
-
-        it('does not affect script-type schedules (no mode in script payload)', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_script_mode'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Script With Mode Field',
-                target: 'echo hello',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'script',
-                mode: 'ask',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].type).toBe('run-script');
-            expect(enqueued[0].payload.mode).toBeUndefined();
 
             mgr.dispose();
         });

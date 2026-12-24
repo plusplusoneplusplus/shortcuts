@@ -53,6 +53,8 @@ import {
     useMarkdownDocumentKeyboardShortcuts,
     useMarkdownDocumentSession,
 } from '../../../shared/markdown-document/useMarkdownDocumentSession';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 export type NoteViewMode = 'rich' | 'source';
 
@@ -597,7 +599,7 @@ export function NoteEditor({
                         rootRef.current,
                     );
                     const node = isPdf
-                        ? { type: 'pdfBlock', attrs: { url: apiUrl, label: file.name || 'PDF' } }
+                        ? { type: 'pdfBlock', attrs: { url: apiUrl, label: file.name || tr('notes.pdf') } }
                         : { type: 'image', attrs: { src: apiUrl, alt: file.name || '' } };
                     editorRef.current?.chain().insertContentAt(pos, node).run();
                     // Advance past the inserted node so multiple files stack in order.
@@ -644,7 +646,7 @@ export function NoteEditor({
                     .focus()
                     .insertContent({
                         type: 'pdfBlock',
-                        attrs: { url: apiUrl, label: file.name || 'PDF' },
+                        attrs: { url: apiUrl, label: file.name || tr('notes.pdf') },
                     })
                     .run();
             } catch (err) {
@@ -1249,8 +1251,8 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     className={TOOLBAR_BUTTON_CLASS + ' w-7'}
-                                    title="Run Skill"
-                                    aria-label="Run Skill"
+                                    title={tr('notes.runSkill')}
+                                    aria-label={tr('notes.runSkill')}
                                     data-testid="note-run-skills-btn"
                                     onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => queueDispatch({
@@ -1267,13 +1269,13 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     className="h-7 px-2 rounded flex items-center gap-1 text-xs hover:bg-[#e0e0e0] dark:hover:bg-[#505050]"
-                                    title="Run Ralph"
-                                    aria-label="Run Ralph"
+                                    title={tr('notes.runRalph')}
+                                    aria-label={tr('notes.runRalph')}
                                     data-testid="note-run-ralph-btn"
                                     onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => setRalphDialogOpen(true)}
                                 >
-                                    <span>🔄</span> Run Ralph
+                                    <span>🔄</span>{' '}{tr('notes.runRalph')}
                                 </button>
                             )}
                             {isDefaultRoot && (
@@ -1285,8 +1287,8 @@ export function NoteEditor({
                                         ? 'bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#333] dark:text-white'
                                         : 'text-[#888] hover:text-[#333] dark:hover:text-white')
                                 }
-                                title={versionHistoryOpen ? 'Hide version history' : 'Show version history'}
-                                aria-label={versionHistoryOpen ? 'Hide version history' : 'Show version history'}
+                                title={versionHistoryOpen ? tr('notes.hideVersionHistory') : tr('notes.showVersionHistory')}
+                                aria-label={versionHistoryOpen ? tr('notes.hideVersionHistory') : tr('notes.showVersionHistory')}
                                 data-testid="version-history-toggle-btn"
                                 onClick={() => setVersionHistoryOpen(v => !v)}
                             >
@@ -1311,7 +1313,7 @@ export function NoteEditor({
                         <div className="flex items-center gap-1" data-testid="note-mode-toggle">
                             <div
                                 role="group"
-                                aria-label="Note editor view"
+                                aria-label={tr('notes.noteEditorView')}
                                 className="flex h-7 rounded-md border border-[#c0c0c0] dark:border-[#555] bg-[#f3f3f3] dark:bg-[#2a2a2a] overflow-hidden"
                             >
                                 <button
@@ -1323,8 +1325,8 @@ export function NoteEditor({
                                             : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
                                     }`}
                                     onClick={() => viewMode !== 'rich' && switchToRich()}
-                                    title="Visual Markdown editor"
-                                    aria-label="Visual Markdown editor"
+                                    title={tr('notes.visualMarkdownEditor')}
+                                    aria-label={tr('notes.visualMarkdownEditor')}
                                     data-testid="note-mode-rich"
                                 >
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1341,8 +1343,8 @@ export function NoteEditor({
                                             : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
                                     }`}
                                     onClick={() => viewMode !== 'source' && switchToSource()}
-                                    title={sourceDirty && viewMode === 'source' ? 'Markdown source (modified)' : 'Markdown source'}
-                                    aria-label={sourceDirty && viewMode === 'source' ? 'Markdown source (modified)' : 'Markdown source'}
+                                    title={sourceDirty && viewMode === 'source' ? tr('notes.markdownSourceModified') : tr('notes.markdownSource')}
+                                    aria-label={sourceDirty && viewMode === 'source' ? tr('notes.markdownSourceModified') : tr('notes.markdownSource')}
                                     data-testid="note-mode-source"
                                 >
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1360,7 +1362,7 @@ export function NoteEditor({
                             </div>
                             {viewMode === 'source' && sourceDirty && (
                                 <button className="save-btn" onClick={() => flushSave()} disabled={saveState === 'saving'} data-testid="note-source-save-btn">
-                                    {saveState === 'saving' ? 'Saving…' : 'Save'}
+                                    {saveState === 'saving' ? tr('common.saving') : tr('common.save')}
                                 </button>
                             )}
                         </div>
@@ -1440,7 +1442,7 @@ export function NoteEditor({
                                 title={frontMatterResult.message}
                                 data-testid="note-metadata-warning"
                             >
-                                Metadata could not be parsed. Open MD mode to fix YAML.
+                                {tr('notes.metadataCouldNotBeParsedOpen')}
                             </div>
                         )}
 
@@ -1484,7 +1486,7 @@ export function NoteEditor({
                                 className="flex-1 flex flex-col items-center justify-center text-sm text-[#616161] dark:text-[#999] select-none gap-2 absolute inset-0"
                             >
                                 <span className="text-3xl">📄</span>
-                                <span className="italic">Select a page to start editing</span>
+                                <span className="italic">{tr('notes.selectAPageToStartEditing')}</span>
                             </div>
                         )}
 
@@ -1493,7 +1495,7 @@ export function NoteEditor({
                                 className="flex-1 flex items-center justify-center text-sm text-[#616161] dark:text-[#999] absolute inset-0"
                                 data-testid="note-editor-loading"
                             >
-                                <span className="animate-spin mr-2">⏳</span> Loading…
+                                <span className="animate-spin mr-2">⏳</span>{' '}{tr('common.loading')}
                             </div>
                         )}
 
@@ -1546,7 +1548,7 @@ export function NoteEditor({
                 // Link actions — only when right-clicking on a markdown link
                 if (linkHref) {
                     items.push({
-                        label: 'Open link',
+                        label: tr('notes.openLink'),
                         icon: '🔗',
                         onClick: () => {
                             // A bare `#fragment` is a same-note heading anchor, resolved against the live headings —
@@ -1560,7 +1562,7 @@ export function NoteEditor({
                         },
                     });
                     items.push({
-                        label: 'Copy link',
+                        label: tr('notes.copyLink'),
                         icon: '📋',
                         onClick: () => {
                             void copyToClipboard(linkHref);
@@ -1579,7 +1581,7 @@ export function NoteEditor({
                 if (viewMode === 'rich' && commentsEnabled && !(editor?.state.selection.empty ?? true)) {
                     pushSeparator();
                     items.push({
-                        label: 'Add comment',
+                        label: tr('notes.addComment'),
                         icon: '💬',
                         onClick: () => {
                             onCommentCreate?.();
@@ -1592,7 +1594,7 @@ export function NoteEditor({
                 if (onAddNoteReference && hasSelectedText) {
                     pushSeparator();
                     items.push({
-                        label: 'Add to chat as reference',
+                        label: tr('notes.addToChatAsReference'),
                         icon: '📎',
                         onClick: () => {
                             onAddNoteReference(contextMenu.selectedText, notePath ?? '', noteTitle);
@@ -1630,27 +1632,25 @@ export function NoteEditor({
             <div className="absolute bottom-3 right-3 text-xs select-none" data-testid="save-indicator">
                 {uploadingImage && (
                     <span className="text-[#888] mr-2">
-                        <span className="animate-spin inline-block mr-1">📷</span>Uploading…
-                    </span>
+                        <Tr k="notes.uploading" tags={{ span: <span className="animate-spin inline-block mr-1" /> }} /></span>
                 )}
                 {saveState === 'saving' && (
                     <span className="text-[#888]">
-                        <span className="animate-spin inline-block mr-1">⏳</span>Saving…
-                    </span>
+                        <Tr k="notes.saving" tags={{ span: <span className="animate-spin inline-block mr-1" /> }} /></span>
                 )}
                 {saveState === 'saved' && (
-                    <span className="text-green-600 dark:text-green-400">Saved ✓</span>
+                    <span className="text-green-600 dark:text-green-400">{tr('notes.saved')}</span>
                 )}
                 {saveState === 'conflict' && (
                     <span className="text-amber-600 dark:text-amber-400">
-                        ⚠ Conflict detected
+                        {tr('notes.conflictDetected')}
                     </span>
                 )}
                 {saveState === 'error' && (
                     <span className="text-red-500">
-                        Save failed{' '}
+                        {tr('common.saveFailed')}{' '}
                         <button className="underline" onClick={() => flushSave()}>
-                            Retry
+                            {tr('common.retry')}
                         </button>
                     </span>
                 )}

@@ -9,7 +9,7 @@ import { getUserTurnReaction, isReactToolName } from '../../src/react/features/c
 import type { ClientConversationTurn, ClientToolCall } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 vi.mock('../../src/react/shared/MarkdownView', () => ({
     MarkdownView: ({ html }: { html: string }) => <div data-testid="markdown-view" dangerouslySetInnerHTML={{ __html: html }} />,

@@ -13,8 +13,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Route } from '../../../../coc/src/server/types';
 import { registerChatReadTestRoutes } from '../../../../coc/test/helpers/chat-read-routes';
 import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock-process-store';
-import { getOrCreateServerIdentity } from '../../../../coc/src/server/servers/server-identity';
-import { createWorkspaceDirectory } from '../../../../coc/src/server/servers/workspace-directory';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
+import { createWorkspaceDirectory } from '../../../../coc/test/helpers/fetch-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { createFilePreviewOps } from '../../../../coc/src/server/tasks/file-preview-ops';
@@ -198,7 +198,8 @@ describe('application-generated job links through the shared resolver', () => {
             if ('error' in result) throw new Error(result.error);
             expect(result.openLink).toBe(`#chat-references/${identity}/same/${encodeURIComponent(result.processId)}`);
             expect(enqueueChat).toHaveBeenCalledTimes(remote ? 0 : 1);
-            expect(fetchImpl).toHaveBeenCalledTimes(remote ? 3 : 0);
+            // One call, CreateChat, over the event channel: the server is addressed by identity, with no health check first.
+            expect(fetchImpl).toHaveBeenCalledTimes(remote ? 1 : 0);
             return { identity, result };
         } finally {
             fs.rmSync(directory, { recursive: true, force: true });

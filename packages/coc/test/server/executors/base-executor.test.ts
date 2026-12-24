@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
+import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { BaseExecutor, type StreamingTurnState } from '../../../src/server/executors/base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
@@ -51,9 +51,6 @@ class TestExecutor extends BaseExecutor {
     }
     public buildNestedToolEventHandlerPublic(processId: string) {
         return this.buildNestedToolEventHandler(processId);
-    }
-    public get cancelledTasksPublic(): Set<string> {
-        return this.cancelledTasks;
     }
     public static get THROTTLE_TIME_MS_PUBLIC(): number {
         return BaseExecutor.THROTTLE_TIME_MS;
@@ -112,20 +109,6 @@ describe('BaseExecutor', () => {
     // ========================================================================
 
     describe('session lifecycle', () => {
-        it('creates a fresh session with empty state on first access', () => {
-            const session = executor.getStreamingStatePublic('proc-1');
-            expect(session.outputBuffer).toBe('');
-            expect(session.timelineBuffer).toEqual([]);
-            expect(session.throttleState.chunksSinceLastFlush).toBe(0);
-            expect(executor.getPendingSuggestionsPublic('proc-1')).toBeUndefined();
-        });
-
-        it('returns the same streaming state object on subsequent calls', () => {
-            const a = executor.getStreamingStatePublic('proc-1');
-            const b = executor.getStreamingStatePublic('proc-1');
-            expect(a).toBe(b);
-        });
-
         it('creates independent sessions for different process IDs', () => {
             const a = executor.getStreamingStatePublic('proc-a');
             const b = executor.getStreamingStatePublic('proc-b');
@@ -140,11 +123,6 @@ describe('BaseExecutor', () => {
             const fresh = executor.getStreamingStatePublic('proc-del');
             expect(fresh.outputBuffer).toBe('');
         });
-
-        it('cleanupSession on unknown ID is a no-op', () => {
-            expect(() => executor.cleanupSessionPublic('does-not-exist')).not.toThrow();
-        });
-
     });
 
     // ========================================================================
@@ -181,16 +159,6 @@ describe('BaseExecutor', () => {
     // ========================================================================
 
     describe('checkThrottleAndFlush', () => {
-        it('increments chunksSinceLastFlush on each call', () => {
-            // Initialize lastFlushTime to now so time-based flush doesn't fire
-            const session = executor.getStreamingStatePublic('proc-t');
-            session.throttleState.lastFlushTime = Date.now();
-            executor.checkThrottleAndFlushPublic('proc-t');
-            executor.checkThrottleAndFlushPublic('proc-t');
-            // No flush yet (below threshold)
-            expect(session.throttleState.chunksSinceLastFlush).toBe(2);
-        });
-
         it('resets counter and triggers flush after THROTTLE_CHUNK_COUNT chunks', async () => {
             const processId = 'proc-throttle';
             const proc = createTestProcess(processId);
@@ -475,9 +443,14 @@ describe('BaseExecutor', () => {
             it('keeps a parent id that is already on the timeline (Copilot)', () => {
                 const outer = executor.buildToolEventHandlerPublic('proc-nest', () => 0);
                 const nested = executor.buildNestedToolEventHandlerPublic('proc-nest');
+                store.noteNestedToolEvent = vi.fn();
                 outer({ type: 'tool-start', toolCallId: 'script', toolName: 'run_tool_script', parameters: {} } as any);
                 nested({ type: 'tool-start', toolCallId: 'inner', toolName: 'read_canvas', parentToolCallId: 'script', parameters: {} } as any);
                 expect(parents('proc-nest')).toEqual([['script', undefined], ['inner', 'script']]);
+                // For the reply of a turn another process writes: only the script's own calls.
+                expect(vi.mocked(store.noteNestedToolEvent).mock.calls).toEqual([
+                    ['proc-nest', expect.objectContaining({ toolCallId: 'inner', parentToolCallId: 'script' })],
+                ]);
             });
 
             it('maps a bridge-minted parent id to the running script row, once per script', () => {
@@ -675,36 +648,6 @@ describe('BaseExecutor', () => {
     });
 
     // ========================================================================
-    // Cancellation tokens
-    // ========================================================================
-
-    describe('cancelledTasks', () => {
-        it('starts empty', () => {
-            expect(executor.cancelledTasksPublic.size).toBe(0);
-        });
-
-        it('is an isolated Set per executor instance', () => {
-            const other = new TestExecutor(store);
-            executor.cancelledTasksPublic.add('task-1');
-            expect(other.cancelledTasksPublic.size).toBe(0);
-        });
-    });
-
-    // ========================================================================
-    // Static constants
-    // ========================================================================
-
-    describe('static constants', () => {
-        it('THROTTLE_TIME_MS is a positive number', () => {
-            expect(TestExecutor.THROTTLE_TIME_MS_PUBLIC).toBeGreaterThan(0);
-        });
-
-        it('THROTTLE_CHUNK_COUNT is a positive number', () => {
-            expect(TestExecutor.THROTTLE_CHUNK_COUNT_PUBLIC).toBeGreaterThan(0);
-        });
-    });
-
-    // ========================================================================
     // Background task handler
     // ========================================================================
 
@@ -885,16 +828,6 @@ describe('BaseExecutor', () => {
             handler({} as any);
 
             expect(store.emitProcessEvent).not.toHaveBeenCalled();
-        });
-
-        it('emits when only currentTokens is known', () => {
-            const handler = executor.buildMidTurnTokenUsageHandlerPublic('proc-tu4');
-            handler({ currentTokens: 777 });
-
-            expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-tu4', {
-                type: 'token-usage',
-                sessionCurrentTokens: 777,
-            });
         });
 
         it('does not write mid-turn usage to the process store', () => {

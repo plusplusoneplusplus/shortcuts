@@ -7,8 +7,14 @@
 
 #![allow(clippy::all)]
 
+pub mod json;
+
 pub mod v1 {
     include!(concat!(env!("OUT_DIR"), "/coc.v1.rs"));
 }
 
-pub use prost::Message;
+/// The compiled schema (a `FileDescriptorSet`, imports included), for code that
+/// works on any message.
+pub const DESCRIPTORS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/coc.v1.bin"));
+
+pub use prost::{Message, Name};

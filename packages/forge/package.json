@@ -9,68 +9,14 @@
       "ai": [
         "dist/ai/index.d.ts"
       ],
-      "utils": [
-        "dist/utils/index.d.ts"
-      ],
-      "tasks": [
-        "dist/tasks/index.d.ts"
-      ],
-      "editor/rendering": [
-        "dist/editor/rendering/index.d.ts"
-      ],
-      "editor/parsing": [
-        "dist/editor/parsing/index.d.ts"
-      ],
-      "editor/anchor": [
-        "dist/editor/anchor.d.ts"
-      ],
-      "editor/anchor-types": [
-        "dist/editor/anchor-types.d.ts"
-      ],
-      "editor/types": [
-        "dist/editor/types.d.ts"
-      ],
-      "workflow": [
-        "dist/workflow/index.d.ts"
-      ],
-      "git": [
-        "dist/git/index.d.ts"
-      ],
-      "git/normalize-url": [
-        "dist/git/normalize-url.d.ts"
-      ],
-      "git/repo-identity": [
-        "dist/git/repo-identity.d.ts"
-      ],
-      "git/origin-id": [
-        "dist/git/origin-id.d.ts"
-      ],
-      "git/pull-request-detection": [
-        "dist/git/pull-request-detection.d.ts"
-      ],
-      "memory": [
-        "dist/memory/index.d.ts"
-      ],
       "sse": [
         "dist/sse/index.d.ts"
-      ],
-      "history-paging": [
-        "dist/history-paging.d.ts"
       ]
     }
   },
   "exports": {
     ".": "./dist/index.js",
     "./ai": "./dist/ai/index.js",
-    "./history-paging": "./dist/history-paging.js",
-    "./utils": "./dist/utils/index.js",
-    "./tasks": "./dist/tasks/index.js",
-    "./editor/rendering": "./dist/editor/rendering/index.js",
-    "./editor/parsing": "./dist/editor/parsing/index.js",
-    "./editor/anchor": "./dist/editor/anchor.js",
-    "./editor/anchor-types": "./dist/editor/anchor-types.js",
-    "./editor/types": "./dist/editor/types.js",
-    "./memory": "./dist/memory/index.js",
     "./sse": "./dist/sse/index.js"
   },
   "files": [
@@ -82,7 +28,7 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@openai/codex-sdk": ">=0.1.0"
+    "@openai/codex-sdk": "^0.179.0"
   },
   "peerDependenciesMeta": {
     "@openai/codex-sdk": {
@@ -101,8 +47,8 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
-    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "js-yaml": "^4.3.0",
     "pino": "^9.x"
   },
@@ -112,7 +58,7 @@
     "@types/js-yaml": "^4.0.0",
     "@types/node": "^20.0.0",
     "@vitest/coverage-v8": "^4.1.10",
-    "pino-pretty": "^13.x",
+    "pino-pretty": "^13.2.0",
     "typescript": "^5.3.0",
     "vitest": "^4.1.10"
   },

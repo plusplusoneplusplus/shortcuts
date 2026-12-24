@@ -3,13 +3,18 @@
 //!
 //! Replaces `SyncGitRepository` in `packages/coc/src/server/sync/sync-git.ts`.
 //! Each operation is the same sequence of commands it ran there, through a
-//! [`SyncGitRunner`]: the addon's runner (`execGitAsync`'s route, the
+//! [`SyncGitRunner`]: a [`MirrorRunner`] (`execGitAsync`'s route, the
 //! repository's `safe.directory` entry, 120 s and 10 MiB per command), or a
 //! scripted one in tests. A failure is its `git <args> failed: <stderr>`
 //! text, which callers still read (`refusing to merge unrelated histories`).
 //! Logging stays with the caller: operations that logged return what
 //! happened instead.
 
+use std::path::Path;
+
+use crate::forge_git::check_git_argument;
+use crate::forge_git::repo::{ExecOptions, RepoGit};
+use crate::git::commit::file_bytes_at_commit;
 use crate::transcripts::turns::{is_js_space, js_trim};
 
 /// Milliseconds one sync command gets: `clone`, `fetch`, `pull` and `push`
@@ -26,6 +31,34 @@ pub trait SyncGitRunner {
     fn run(&mut self, args: &[String]) -> Result<String, String>;
     /// A file's bytes at `rev`; `None` when the path is not a blob there.
     fn file_bytes(&mut self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, String>;
+}
+
+/// Git in the mirror a [`RepoGit`] addresses, on `execGitAsync`'s route and
+/// with the sync budget per command.
+pub struct MirrorRunner<'a> {
+    repo: &'a RepoGit<'a>,
+    options: ExecOptions,
+}
+
+impl<'a> MirrorRunner<'a> {
+    pub fn new(repo: &'a RepoGit<'a>) -> Self {
+        let options = ExecOptions {
+            timeout_ms: COMMAND_TIMEOUT_MS,
+            max_buffer: Some(TEXT_MAX_BUFFER),
+            ..ExecOptions::exec()
+        };
+        MirrorRunner { repo, options }
+    }
+}
+
+impl SyncGitRunner for MirrorRunner<'_> {
+    fn run(&mut self, args: &[String]) -> Result<String, String> {
+        self.repo.exec(args, &self.options).map_err(|e| e.to_string())
+    }
+
+    fn file_bytes(&mut self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
+        file_bytes_at_commit(Path::new(self.repo.repo_root()), rev, path).map_err(|e| e.to_string())
+    }
 }
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -106,9 +139,48 @@ pub fn parse_conflicted_files(status_output: &str) -> Vec<String> {
         .filter(|line| ["UU", "AA", "DU", "UD"].iter().any(|p| line.starts_with(p)))
         .map(|line| {
             let rest: String = line.chars().skip(3).collect();
-            js_trim(&rest).to_owned()
+            unquote_path(js_trim(&rest))
         })
         .collect()
+}
+
+/// A path as git prints it: names with a space, a quote, a control character
+/// or a non-ASCII letter come C-quoted (`"My \303\251t\303\251.md"`).
+fn unquote_path(printed: &str) -> String {
+    let Some(quoted) = printed.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) else {
+        return printed.to_owned();
+    };
+    let mut bytes = Vec::with_capacity(quoted.len());
+    let mut rest = quoted.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        rest = tail;
+        if byte != b'\\' {
+            bytes.push(byte);
+            continue;
+        }
+        let digits = rest.iter().take(3).take_while(|b| (b'0'..=b'7').contains(*b)).count();
+        if digits == 3 {
+            let value = rest[..3].iter().fold(0u32, |acc, b| acc * 8 + u32::from(b - b'0'));
+            bytes.push(value as u8);
+            rest = &rest[3..];
+            continue;
+        }
+        let Some((&escaped, tail)) = rest.split_first() else {
+            break;
+        };
+        rest = tail;
+        bytes.push(match escaped {
+            b'a' => 0x07,
+            b'b' => 0x08,
+            b't' => b'\t',
+            b'n' => b'\n',
+            b'v' => 0x0b,
+            b'f' => 0x0c,
+            b'r' => b'\r',
+            other => other,
+        });
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// The mirror's git operations over a runner.
@@ -133,6 +205,7 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
 
     /// Point `origin` at `remote`: reset a drifted URL, or add a missing remote.
     pub fn ensure_remote(&mut self, remote: &str) -> Result<RemoteChange, String> {
+        check_git_argument("The notes remote URL", remote)?;
         // A failed `set-url` falls through to `remote add`, as the old
         // single `try` did.
         let kept = match self.run(&["remote", "get-url", "origin"]) {
@@ -149,6 +222,7 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
 
     /// Clone `remote` into the (empty) mirror directory.
     pub fn clone_remote(&mut self, remote: &str) -> Result<(), String> {
+        check_git_argument("The notes remote URL", remote)?;
         self.run(&["clone", remote, "."]).map(|_| ())
     }
 
@@ -350,4 +424,18 @@ pub fn run_request<R: SyncGitRunner>(
         Q::Add { file } => git.add(file).map(|_| A::Done)?,
         Q::CheckoutTheirs { file } => git.checkout_theirs(file).map(|_| A::Done)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conflicted_names_are_unquoted() {
+        let status = "UU \"My note.md\"\nAA \"d\\303\\251j\\303\\240 \\\"vu\\\".md\"\nUU plain.md";
+        assert_eq!(
+            parse_conflicted_files(status),
+            ["My note.md", "d\u{e9}j\u{e0} \"vu\".md", "plain.md"]
+        );
+    }
 }

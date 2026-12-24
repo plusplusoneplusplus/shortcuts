@@ -11,17 +11,18 @@ import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import { createAppPreviewTool } from '../llm-tools/app-preview-tool';
 import { createBrowserTool, type BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { DEFAULT_DISABLED_LLM_TOOLS, filterDisabledLlmTools, isScriptableLlmTool } from '../llm-tools/llm-tool-registry';
 import { createRunToolScriptTool } from '../llm-tools/run-tool-script-tool';
 import { createReactTool } from '../llm-tools/react-tool';
 import { createChecklistTool } from '../llm-tools/checklist-tool';
-import { McpScriptScope, createExcludedMcpToolFilter } from '../llm-tools/mcp-script-tools';
+import { McpScriptScope } from '../llm-tools/mcp-script-tools';
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { applyLlmToolApprovalGate, type LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { createReplyPageCommentTool } from '../llm-tools/page-comment-tools';
+import { applyLlmToolPreferences, TURN_CONTEXT_GUIDANCE } from '@plusplusoneplusplus/coc-native';
 import {
-    applyLlmToolPreferences,
     buildAskUserAddon,
     buildCanvasToolsAddon,
     buildKustoToolsAddon,
@@ -86,6 +87,8 @@ export interface ChatToolBundleOptions {
     browserRuntime?: BrowserControlRuntime;
     browserInputAllowed?: boolean;
     browserState?: BrowserToolStateStore;
+    /** Offers `app_preview` while its setting is on. Pass it only for write-capable turns: it runs commands. */
+    appPreview?: boolean;
     /** Turn abort signal, shared by `browser` and `run_tool_script`. */
     browserSignal?: AbortSignal;
     /** Decision service + ledger wiring for `system_one`; absent → the tool is not offered. */
@@ -137,11 +140,6 @@ export interface ChatToolBundle {
     scriptMcpTools?: Tool<any>[];
 }
 
-/** Lets the user watch and comment on a page while the agent builds it. Browser mode (`/browser`) has its own prompt. */
-export const OPEN_PAGE_GUIDANCE = 'Web pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, '
-    + 'so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. '
-    + 'The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.';
-
 function opensBuiltPages(options: ChatToolBundleOptions): boolean {
     return !!options.dataDir && options.includeCanvasTools !== false && options.browserInputAllowed !== false
         && !options.unattendedScript && resolveConfig(path.join(options.dataDir, CONFIG_FILE_NAME)).browserControl.openPagesEnabled !== false;
@@ -167,8 +165,18 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         const tool = createBrowserTool({ ...deps, signal: options.browserSignal });
         addons.push({
             tools: [tool],
-            suffix: opensBuiltPages(options) ? `\n\n${OPEN_PAGE_GUIDANCE}` : '',
+            suffix: opensBuiltPages(options) ? `\n\n${TURN_CONTEXT_GUIDANCE.OPEN_PAGE_GUIDANCE}` : '',
         });
+        const { browserRuntime } = options;
+        if (options.appPreview && browserRuntime.getAppPreviewEnabled?.() && options.browserInputAllowed !== false) {
+            addons.push({
+                tools: [createAppPreviewTool({
+                    workspaceId: options.workspaceId, processId: options.processId, signal: options.browserSignal,
+                    runApp: (...args) => browserRuntime.runApp!(...args),
+                })],
+                suffix: `\n\n${TURN_CONTEXT_GUIDANCE.APP_PREVIEW_GUIDANCE}`,
+            });
+        }
     }
 
     if (options.includeFollowUpSuggestions !== false && options.followUpSuggestions) {
@@ -329,9 +337,9 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
                 completeResults: options.completeMcpResults,
                 workingDirectory: options.workingDirectory,
                 dataDir: options.dataDir,
-                isToolAllowed: createExcludedMcpToolFilter([
+                excludedTools: [
                     ...(disabledWithContextExclusions ?? []), ...(options.mcpExcludedTools ?? []),
-                ]),
+                ],
             });
             if (scope.serverNames().length > 0) {
                 mcpScope = scope;

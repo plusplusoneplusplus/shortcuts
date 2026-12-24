@@ -11,6 +11,7 @@ import type { RalphSession } from './ralph-session-grouping';
 import { RALPH_MULTI_LOOP } from '../../featureFlags';
 import { type RalphSessionContextDragPayload, writeRalphSessionContextDragData } from './sessionContextDrag';
 import { TaskGroupRunRow } from './TaskGroupRunRow';
+import { tr } from '../../../i18n';
 
 interface RalphSessionRowProps {
     session: RalphSession;
@@ -68,7 +69,7 @@ const PHASE_DOT_CLASSES: Record<RalphSession['phase'], string> = {
 const PHASE_DOT_LABEL: Record<RalphSession['phase'], string> = {
     grilling: 'clarifying',
     executing: 'executing',
-    'awaiting-input': 'awaiting input',
+    'awaiting-input': tr('chat.awaitingInput'),
     complete: 'done',
     failed: 'failed',
 };
@@ -104,13 +105,13 @@ export function RalphSessionRow({
     // When multi-loop is enabled and there are multiple loops, prefix with the loop count.
     let subLabel: string;
     if (session.phase === 'grilling') {
-        subLabel = 'Clarifying';
+        subLabel = tr('chat.clarifying');
     } else if (session.phase === 'awaiting-input') {
-        subLabel = 'Waiting for your input';
+        subLabel = tr('chat.waitingForYourInput');
     } else if (RALPH_MULTI_LOOP && session.loopCount > 1) {
-        subLabel = `${session.loopCount} loops · ${iterCount} iter`;
+        subLabel = tr('chat.loopCountLoopsIterCountIter', { loopCount: session.loopCount, iterCount });
     } else {
-        subLabel = `${iterCount} iter`;
+        subLabel = tr('chat.iterCountIter', { iterCount });
     }
 
     const children = [
@@ -131,8 +132,8 @@ export function RalphSessionRow({
                 label: session.title,
                 title: subLabel,
                 badge: 'R',
-                badgeTitle: 'Ralph · iterative goal-driven session',
-                groupNoun: 'Ralph session',
+                badgeTitle: tr('chat.ralphIterativeGoalDrivenSession'),
+                groupNoun: tr('chat.ralphSession'),
                 badgeClassName: 'text-purple-600 dark:text-purple-400 border-purple-500/70 dark:border-purple-500/60 bg-purple-50/60 dark:bg-purple-500/10',
                 selectedRingClassName: 'ring-[#5b4bdb]/40',
                 statusDotClassName: PHASE_DOT_CLASSES[session.phase],
@@ -143,9 +144,9 @@ export function RalphSessionRow({
                 groupIdAttributeName: 'data-session-id',
                 titleTestId: 'ralph-session-title',
                 titleTooltip: `${session.title} · ${subLabel}`,
-                titleAriaLabel: `Ralph session: ${session.title} · ${subLabel}`,
-                collapseAriaLabel: 'Collapse session',
-                expandAriaLabel: 'Expand session',
+                titleAriaLabel: tr('chat.ralphSessionTitleSubLabel', { title: session.title, subLabel }),
+                collapseAriaLabel: tr('chat.collapseSession'),
+                expandAriaLabel: tr('chat.expandSession'),
             }}
             selectedRunId={selectedSessionId}
             isRangeSelected={isRangeSelected}
@@ -173,7 +174,7 @@ export function RalphSessionRow({
                 'data-session-context-status': sessionContextPayload?.status,
                 'data-awaiting-input': session.phase === 'awaiting-input' ? 'true' : undefined,
             }}
-            bodyTitle={sessionContextPayload ? `${sessionContextPayload.displayLabel} - drag to attach as Ralph session context` : undefined}
+            bodyTitle={sessionContextPayload ? tr('chat.displayLabelDragToAttachAsRalph', { displayLabel: sessionContextPayload.displayLabel }) : undefined}
             renderTaskCard={(task) => renderTaskCard(task, { isGroupChild: true })}
         />
     );

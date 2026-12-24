@@ -142,18 +142,21 @@ fn update_values(record: &TriggerRecord) -> Vec<Value> {
 
 /// Insert a trigger; an `active` one fails once the server-wide limit is reached.
 pub fn insert(database: &Database, record: &TriggerRecord) -> Result<()> {
-    if record.status == "active" && count_active(database)? >= MAX_ACTIVE_TRIGGERS {
-        return Err(Error::InvalidArgument(format!(
-            "Server-wide active trigger limit reached ({MAX_ACTIVE_TRIGGERS})"
-        )));
-    }
-    let sql = format!(
-        "INSERT INTO triggers ({}) VALUES ({})",
-        COLUMNS.join(", "),
-        vec!["?"; COLUMNS.len()].join(", ")
-    );
-    database.prepare(sql).run(&positional(values(record)))?;
-    Ok(())
+    // The count and the insert are one step, so two inserts cannot both take the last place.
+    database.transaction(|| {
+        if record.status == "active" && count_active(database)? >= MAX_ACTIVE_TRIGGERS {
+            return Err(Error::InvalidArgument(format!(
+                "Server-wide active trigger limit reached ({MAX_ACTIVE_TRIGGERS})"
+            )));
+        }
+        let sql = format!(
+            "INSERT INTO triggers ({}) VALUES ({})",
+            COLUMNS.join(", "),
+            vec!["?"; COLUMNS.len()].join(", ")
+        );
+        database.prepare(sql).run(&positional(values(record)))?;
+        Ok(())
+    })
 }
 
 /// Overwrite a trigger by id (no row: nothing happens).
@@ -268,9 +271,51 @@ pub fn count_active(database: &Database) -> Result<i64> {
     Ok(row.as_ref().and_then(|row| integer(row, "cnt")).unwrap_or(0))
 }
 
-/// Take the SQLite writer inside an open transaction before reading state
-/// shared with the to-do ledger.
-pub fn reserve_writer(database: &Database) -> Result<()> {
-    database.prepare("UPDATE triggers SET revision = revision WHERE 0").run(&Parameters::None)?;
+// ---------------------------------------------------------------------------
+// PR auto-repair ledger (`pr_auto_repair_armed`)
+// ---------------------------------------------------------------------------
+
+/// Create the ledger of (origin, PR, task) a project thread's PR monitor was
+/// auto-armed for, so a person's later opt-out is never overridden.
+pub fn ensure_auto_repair_table(database: &Database) -> Result<()> {
+    database.exec(
+        "CREATE TABLE IF NOT EXISTS pr_auto_repair_armed (
+            origin_id TEXT NOT NULL,
+            pr_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            armed_at TEXT NOT NULL,
+            PRIMARY KEY (origin_id, pr_id, task_id)
+        )",
+    )
+}
+
+/// Whether the PR was auto-armed for the task before.
+pub fn auto_repair_armed(
+    database: &Database,
+    origin_id: &str,
+    pr_id: &str,
+    task_id: &str,
+) -> Result<bool> {
+    Ok(database
+        .prepare(
+            "SELECT 1 AS hit FROM pr_auto_repair_armed WHERE origin_id = ? AND pr_id = ? AND task_id = ?",
+        )
+        .get(&positional(vec![text(origin_id), text(pr_id), text(task_id)]))?
+        .is_some())
+}
+
+/// Record an auto-arm (an existing row is kept).
+pub fn record_auto_repair(
+    database: &Database,
+    origin_id: &str,
+    pr_id: &str,
+    task_id: &str,
+    armed_at: &str,
+) -> Result<()> {
+    database
+        .prepare(
+            "INSERT OR IGNORE INTO pr_auto_repair_armed (origin_id, pr_id, task_id, armed_at) VALUES (?, ?, ?, ?)",
+        )
+        .run(&positional(vec![text(origin_id), text(pr_id), text(task_id), text(armed_at)]))?;
     Ok(())
 }

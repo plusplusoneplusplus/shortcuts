@@ -12,7 +12,7 @@ import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 vi.mock('../../src/server/executors/image-store', () => ({
-    rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
+    rehydrateImagesIfNeeded: vi.fn().mockResolvedValue({}),
     cleanupTempDir: vi.fn(),
 }));
 vi.mock('../../src/server/processes/output-file-manager', () => ({
@@ -40,6 +40,19 @@ function makeOptions(): LifecycleRunnerOptions {
 afterEach(() => vi.clearAllMocks());
 
 describe('trusted queued bot control at process creation', () => {
+    it('does not restore an admitted control claim absent from the queued task', async () => {
+        const store = createMockProcessStore();
+        await store.addProcess({
+            id: 'queue_initial', type: 'chat', status: 'queued', startTime: new Date(), promptPreview: 'request', fullPrompt: 'request',
+            metadata: { type: 'chat', queueTaskId: 'initial', initialTurnPending: true, botControl: createBotControlMetadata('teams') },
+        });
+        const options = makeOptions();
+        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
+        expect((await runner.run(makeTask(), options)).success).toBe(true);
+        expect((await store.getProcess('queue_initial'))?.metadata?.botControl).toBeUndefined();
+        expect(options.executeByTypeFn).toHaveBeenCalledOnce();
+    });
+
     it.each(['teams', 'whatsapp'] as const)('does not register a stale %s claim released during prompt preparation', async source => {
         const store = createMockProcessStore();
         const queue = new TaskQueueManager();
@@ -51,7 +64,7 @@ describe('trusted queued bot control at process creation', () => {
         const started = new Promise<void>(resolve => { entered = resolve; });
         let finish!: () => void;
         const preparation = new Promise<void>(resolve => { finish = resolve; });
-        vi.mocked(rehydrateImagesIfNeeded).mockImplementationOnce(async () => { entered(); await preparation; });
+        vi.mocked(rehydrateImagesIfNeeded).mockImplementationOnce(async () => { entered(); await preparation; return {}; });
         const options = makeOptions();
         options.executeByTypeFn = vi.fn(async () => {
             expect((await store.getProcess('queue_initial'))?.metadata).not.toHaveProperty('botControl');

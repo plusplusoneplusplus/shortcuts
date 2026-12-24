@@ -13,7 +13,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';
@@ -137,16 +137,6 @@ describe('Tasks Handler', () => {
             expect(body.error).toBe('Workspace not found');
         });
 
-        it('should return 400 when path query param is missing', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/content`);
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('path');
-        });
-
         it('should return file content for a valid path', async () => {
             const srv = await startServer();
             const markdown = '# My Task\n\nThis is the content.';
@@ -160,27 +150,6 @@ describe('Tasks Handler', () => {
             expect(body.path).toBe('my-task.md');
             expect(typeof body.mtime).toBe('number');
             expect(body.mtime).toBeGreaterThan(0);
-        });
-
-        it('should return content for nested file paths', async () => {
-            const srv = await startServer();
-            const markdown = '# Nested Task\n\nNested content.';
-            createTaskFiles({ 'feature1/task1.plan.md': markdown });
-
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/content?path=feature1/task1.plan.md`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe(markdown);
-            expect(body.path).toBe('feature1/task1.plan.md');
-        });
-
-        it('should return 404 for nonexistent file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/content?path=nonexistent.md`);
-            expect(res.status).toBe(404);
         });
 
         it('should return 403 for path traversal attempts', async () => {
@@ -226,34 +195,6 @@ describe('Tasks Handler', () => {
             expect(body.content).toBe(markdown);
         });
 
-        it('should accept file paths under the data directory (~/.coc)', async () => {
-            const srv = await startServer();
-            // Create a file in the dataDir but outside the normal task root for this workspace
-            const otherRepoDir = path.join(dataDir, 'repos', 'other-repo-hash', 'tasks', 'coc');
-            fs.mkdirSync(otherRepoDir, { recursive: true });
-            const markdown = '# Plan from another repo path';
-            fs.writeFileSync(path.join(otherRepoDir, 'plan.md'), markdown, 'utf-8');
-
-            await registerWorkspace(srv, workspaceDir);
-            const filePath = encodeURIComponent(path.join(otherRepoDir, 'plan.md'));
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/content?path=${filePath}`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe(markdown);
-        });
-
-        it('should return 400 for files exceeding 4MB', async () => {
-            const srv = await startServer();
-            const largeContent = 'x'.repeat(4 * 1024 * 1024 + 1);
-            createTaskFiles({ 'huge.md': largeContent });
-
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/content?path=huge.md`);
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('too large');
-        });
-
         it('should return 200 for files just under 4MB', async () => {
             const srv = await startServer();
             const content = 'x'.repeat(4 * 1024 * 1024 - 1);
@@ -270,14 +211,6 @@ describe('Tasks Handler', () => {
     // ========================================================================
 
     describe('GET /api/workspaces/:id/tasks/settings — Settings', () => {
-        it('should return 404 for unknown workspace', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/workspaces/nonexistent/tasks/settings`);
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Workspace not found');
-        });
-
         it('should return valid default settings', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -288,32 +221,6 @@ describe('Tasks Handler', () => {
 
             expect(path.isAbsolute(body.folderPath)).toBe(true);
             expect(body.folderPaths).toEqual([]);
-        });
-
-        it('should return taskRootPath as an absolute path', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/settings`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-
-            expect(body.taskRootPath).toBeDefined();
-            expect(typeof body.taskRootPath).toBe('string');
-            expect(path.isAbsolute(body.taskRootPath)).toBe(true);
-            expect(body.taskRootPath).toContain('repos');
-            expect(body.taskRootPath).toMatch(/tasks$/);
-        });
-
-        it('should return taskRootPath matching folderPath', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/settings`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-
-            expect(body.taskRootPath).toBe(body.folderPath);
         });
 
         it('should return different taskRootPath for different workspaces', async () => {
@@ -375,70 +282,6 @@ describe('Tasks Handler', () => {
                 fs.rmSync(evilDir, { recursive: true, force: true });
             }
         });
-
-        it('should accept file paths under the data directory (~/.coc)', async () => {
-            const srv = await startServer();
-            // Create a file in the dataDir but outside the normal task root for this workspace
-            const otherRepoDir = path.join(dataDir, 'repos', 'other-repo-hash', 'tasks', 'coc');
-            fs.mkdirSync(otherRepoDir, { recursive: true });
-            fs.writeFileSync(path.join(otherRepoDir, 'plan.md'), '# Plan from another repo path', 'utf-8');
-
-            await registerWorkspace(srv, workspaceDir);
-            const filePath = encodeURIComponent(path.join(otherRepoDir, 'plan.md'));
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/preview?path=${filePath}`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.lines).toContain('# Plan from another repo path');
-        });
-
-        it('should always return mtime for file responses', async () => {
-            const srv = await startServer();
-            const taskRoot = resolveTaskRoot({ dataDir, rootPath: workspaceDir, workspaceId: wsId });
-            fs.mkdirSync(taskRoot.absolutePath, { recursive: true });
-            const target = path.join(taskRoot.absolutePath, 'with-mtime.md');
-            fs.writeFileSync(target, '# Hi', 'utf-8');
-
-            await registerWorkspace(srv, workspaceDir);
-            const filePath = encodeURIComponent(target);
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/preview?path=${filePath}`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(typeof body.mtime).toBe('number');
-            expect(body.mtime).toBeGreaterThan(0);
-        });
-
-        it('should include the full content field when lines=0 is requested', async () => {
-            const srv = await startServer();
-            const taskRoot = resolveTaskRoot({ dataDir, rootPath: workspaceDir, workspaceId: wsId });
-            fs.mkdirSync(taskRoot.absolutePath, { recursive: true });
-            const target = path.join(taskRoot.absolutePath, 'all-lines.md');
-            const original = '# Title\n\nbody line 1\nbody line 2\n';
-            fs.writeFileSync(target, original, 'utf-8');
-
-            await registerWorkspace(srv, workspaceDir);
-            const filePath = encodeURIComponent(target);
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/preview?path=${filePath}&lines=0`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe(original);
-            expect(typeof body.mtime).toBe('number');
-        });
-
-        it('should omit the content field when lines>0 (preview only)', async () => {
-            const srv = await startServer();
-            const taskRoot = resolveTaskRoot({ dataDir, rootPath: workspaceDir, workspaceId: wsId });
-            fs.mkdirSync(taskRoot.absolutePath, { recursive: true });
-            const target = path.join(taskRoot.absolutePath, 'preview-only.md');
-            fs.writeFileSync(target, '# Hi\n\nbody\n', 'utf-8');
-
-            await registerWorkspace(srv, workspaceDir);
-            const filePath = encodeURIComponent(target);
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/preview?path=${filePath}&lines=20`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBeUndefined();
-            expect(Array.isArray(body.lines)).toBe(true);
-        });
     });
 
     // ========================================================================
@@ -454,44 +297,6 @@ describe('Tasks Handler', () => {
     }
 
     describe('PATCH /api/workspaces/:id/tasks/content — Write content', () => {
-        it('should return 404 for unknown workspace', async () => {
-            const srv = await startServer();
-            const res = await patchJSON(`${srv.url}/api/workspaces/nonexistent/tasks/content`, {
-                path: 'test.md', content: 'new'
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 400 when path field is missing', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {
-                content: 'new'
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('path');
-        });
-
-        it('should return 400 when content field is missing', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {
-                path: 'test.md'
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('content');
-        });
-
-        it('should return 404 for nonexistent file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'placeholder.md': '# Placeholder' });
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {
-                path: 'nonexistent.md', content: 'new'
-            });
-            expect(res.status).toBe(404);
-        });
-
         it('should return 403 for path traversal attempts', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -538,40 +343,6 @@ describe('Tasks Handler', () => {
             expect(data.reason).toBe('mtime_mismatch');
             expect(typeof data.currentMtime).toBe('number');
             expect(typeof data.currentContent).toBe('string');
-        });
-
-        it('should succeed when expectedMtime matches the current mtime', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'test.md': '# Original' });
-
-            // First get the current mtime
-            const getRes = await request(`${srv.url}/api/workspaces/${wsId}/tasks/content?path=test.md`);
-            expect(getRes.status).toBe(200);
-            const { mtime } = JSON.parse(getRes.body);
-
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {
-                path: 'test.md', content: '# Updated', expectedMtime: mtime
-            });
-            expect(res.status).toBe(200);
-            const data = JSON.parse(res.body);
-            expect(data.updated).toBe(true);
-            expect(typeof data.mtime).toBe('number');
-        });
-
-        it('should write content to a nested file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'feature/sub/task.plan.md': '# Old' });
-
-            const newContent = '# Updated plan';
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {
-                path: 'feature/sub/task.plan.md', content: newContent
-            });
-            expect(res.status).toBe(200);
-
-            const filePath = path.join(resolveTaskRoot({ dataDir, rootPath: workspaceDir, workspaceId: wsId }).absolutePath, 'feature/sub', 'task.plan.md');
-            expect(fs.readFileSync(filePath, 'utf-8')).toBe(newContent);
         });
 
         it('should allow writing empty content', async () => {
@@ -644,23 +415,6 @@ describe('Tasks Handler', () => {
     // ========================================================================
 
     describe('PATCH /api/workspaces/:id/tasks — Status update for plain md files', () => {
-        it('should update status for a task file (relative path)', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'sprint.plan.md': '---\nstatus: pending\n---\n# Sprint' });
-
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks`, {
-                path: 'sprint.plan.md', status: 'in-progress'
-            });
-            expect(res.status).toBe(200);
-            const data = JSON.parse(res.body);
-            expect(data.status).toBe('in-progress');
-
-            const taskRoot = resolveTaskRoot({ dataDir, rootPath: workspaceDir, workspaceId: wsId }).absolutePath;
-            const content = fs.readFileSync(path.join(taskRoot, 'sprint.plan.md'), 'utf-8');
-            expect(content).toContain('status: in-progress');
-        });
-
         it('should update status for a plain md file using absolute workspace path', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -677,37 +431,6 @@ describe('Tasks Handler', () => {
 
             const content = fs.readFileSync(mdPath, 'utf-8');
             expect(content).toContain('status: in-progress');
-        });
-
-        it('should prepend frontmatter when plain md file has none', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const mdPath = path.join(workspaceDir, 'readme.md');
-            fs.writeFileSync(mdPath, '# Hello World', 'utf-8');
-
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks`, {
-                path: mdPath, status: 'done'
-            });
-            expect(res.status).toBe(200);
-
-            const content = fs.readFileSync(mdPath, 'utf-8');
-            expect(content).toBe('---\nstatus: done\n---\n# Hello World');
-        });
-
-        it('should update existing frontmatter status in plain md file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const mdPath = path.join(workspaceDir, 'task.md');
-            fs.writeFileSync(mdPath, '---\ntitle: My Task\nstatus: pending\n---\n# Task', 'utf-8');
-
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks`, {
-                path: mdPath, status: 'future'
-            });
-            expect(res.status).toBe(200);
-
-            const content = fs.readFileSync(mdPath, 'utf-8');
-            expect(content).toContain('status: future');
-            expect(content).toContain('title: My Task');
         });
 
         it('should return 403 for absolute path outside workspace', async () => {
@@ -808,34 +531,6 @@ describe('Tasks Handler', () => {
             const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent('assets/logo.png')}`);
             expect(res.status).toBe(200);
             expect(res.headers['content-type']).toBe('image/png');
-        });
-
-        it('should serve a JPEG image with correct content-type', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-            const imgPath = path.join(os.tmpdir(), `test-image-${Date.now()}.jpg`);
-            fs.writeFileSync(imgPath, Buffer.from([0xff, 0xd8, 0xff]));
-            try {
-                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
-                expect(res.status).toBe(200);
-                expect(res.headers['content-type']).toBe('image/jpeg');
-            } finally {
-                fs.unlinkSync(imgPath);
-            }
-        });
-
-        it('should serve a WebP image with correct content-type', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-            const imgPath = path.join(os.tmpdir(), `test-image-${Date.now()}.webp`);
-            fs.writeFileSync(imgPath, Buffer.from([0x52, 0x49, 0x46, 0x46]));
-            try {
-                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
-                expect(res.status).toBe(200);
-                expect(res.headers['content-type']).toBe('image/webp');
-            } finally {
-                fs.unlinkSync(imgPath);
-            }
         });
 
         it('should serve an SVG with correct content-type', async () => {

@@ -60,6 +60,9 @@
       "chat/visible-prompt-text": [
         "dist/chat/visible-prompt-text.d.ts"
       ],
+      "i18n": [
+        "dist/i18n.d.ts"
+      ],
       "coc": [
         "dist/coc/index.d.ts"
       ]
@@ -142,6 +145,10 @@
       "types": "./dist/chat/visible-prompt-text.d.ts",
       "default": "./dist/chat/visible-prompt-text.js"
     },
+    "./i18n": {
+      "types": "./dist/i18n.d.ts",
+      "default": "./dist/i18n.js"
+    },
     "./coc": {
       "types": "./dist/coc/index.d.ts",
       "default": "./dist/coc/index.js"
@@ -161,7 +168,7 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "tldts": "^7.4.19"
+    "tldts": "^7.6.10"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

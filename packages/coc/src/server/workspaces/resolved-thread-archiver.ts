@@ -19,8 +19,8 @@
  * yielding to the event loop in between.
  */
 
-import type { ProcessIndexEntry, ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { isResolvedThread } from '../llm-tools/project-threads-tool';
+import { dueResolvedThreads, ProjectChatsStore, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from './repo-group-workspace';
 
@@ -58,12 +58,6 @@ export interface ArchiveResolvedThreadsResult {
 
 const nextTick = () => new Promise<void>(resolve => setImmediate(resolve));
 
-/** The time a resolved thread counts its age from: its Resolve mark, else its last activity. */
-export function resolvedSince(entry: ProcessIndexEntry, mark?: { resolved: boolean; at: string }): number {
-    if (mark?.resolved) return Date.parse(mark.at);
-    return Date.parse(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime);
-}
-
 export async function archiveResolvedThreads(
     deps: ResolvedThreadArchiverDeps,
     signal?: AbortSignal,
@@ -95,17 +89,9 @@ export async function archiveResolvedThreads(
                 offset,
             });
             if (entries.length === 0) break;
-            const due = entries.filter(entry => {
-                if (entry.archived || entry.id === group.orchestratorProcessId || active.has(entry.id)) return false;
-                if (entry.pinnedAt || entry.botControl || (entry.pendingAskUserCount ?? 0) > 0 || (entry.openDecisionCount ?? 0) > 0) return false;
-                const mark = entry.resolution ?? group.threadMarks?.[entry.id];
-                const activityAt = entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime;
-                if (!isResolvedThread({ status: entry.status, activityAt, mark }, group.adoptedAt)) return false;
-                const since = resolvedSince(entry, mark);
-                return Number.isFinite(since) && since <= cutoff;
-            });
-            const bound = due.length ? deps.pullRequestTaskIds(due.map(entry => bareTaskIdForProcess(entry.id))) : new Set<string>();
-            const ids = due.filter(entry => !bound.has(bareTaskIdForProcess(entry.id))).map(entry => entry.id);
+            const due = dueResolvedThreads({ entries, group, active, cutoff });
+            const bound = due.length ? deps.pullRequestTaskIds(due.map(bareTaskIdForProcess)) : new Set<string>();
+            const ids = due.filter(id => !bound.has(bareTaskIdForProcess(id)));
             if (ids.length) {
                 deps.store.archiveProcesses(ids);
                 result.archived += ids.length;
@@ -120,22 +106,9 @@ export async function archiveResolvedThreads(
 }
 
 /**
- * Of `taskIds`, the ones with a row in `pull_request_chat_bindings` (any repo origin).
- * Reads in chunks so the IN list stays under SQLite's parameter limit. Without a
+ * Of `taskIds`, the ones bound to a pull request (any repo origin). Without a
  * database nothing can be checked, so every id counts as bound and is kept.
  */
-export function pullRequestTaskIdsFromDatabase(
-    db: { prepare(sql: string): { all(...params: unknown[]): unknown[] } } | undefined,
-    taskIds: string[],
-): Set<string> {
-    if (!db) return new Set(taskIds);
-    const found = new Set<string>();
-    for (let i = 0; i < taskIds.length; i += 500) {
-        const chunk = taskIds.slice(i, i + 500);
-        const rows = db.prepare(
-            `SELECT DISTINCT task_id FROM pull_request_chat_bindings WHERE task_id IN (${chunk.map(() => '?').join(', ')})`,
-        ).all(...chunk) as Array<{ task_id: string }>;
-        for (const row of rows) found.add(row.task_id);
-    }
-    return found;
+export function pullRequestTaskIdsFromDatabase(db: NativeDatabase | undefined, taskIds: string[]): Set<string> {
+    return db ? new Set(new ProjectChatsStore(db).pullRequestCounts(taskIds).keys()) : new Set(taskIds);
 }

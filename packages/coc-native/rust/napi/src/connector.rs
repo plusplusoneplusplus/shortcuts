@@ -116,7 +116,7 @@ pub struct NativeHelpSegment {
     pub escape_fallback: bool,
 }
 
-fn segments(list: Vec<HelpSegment>) -> Vec<NativeHelpSegment> {
+pub(crate) fn segments(list: Vec<HelpSegment>) -> Vec<NativeHelpSegment> {
     list.into_iter()
         .map(|s| NativeHelpSegment {
             style: s.style.name().into(),

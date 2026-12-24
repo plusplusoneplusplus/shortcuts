@@ -9,11 +9,11 @@ import { Code } from '@connectrpc/connect';
 import { ChangeStage, CompareBase, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerGitService } from '../../src/server/rpc/git-service';
-import { gitCache } from '../../src/server/git/git-cache';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { sandboxRepoIds } from '../../src/server/sandboxes/sandbox-repo-ids';
 
 function git(cwd: string, ...args: string[]): string {
@@ -51,7 +51,7 @@ describe('Connect RPC: GitService', () => {
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
-        gitCache.clear();
+        forgetGitReads();
     });
 
     afterEach(async () => {

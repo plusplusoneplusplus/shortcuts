@@ -14,12 +14,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
-import {
-    MAX_CHAT_FOLDER_NAME_LENGTH,
-    normalizeChatFolderName,
-    sortChatFolders,
-    type ChatFolder,
-} from '../../src/server/processes/chat-folders';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-native';
 import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
 // ============================================================================
@@ -67,36 +62,6 @@ function withJSON(method: string) {
 const postJSON = withJSON('POST');
 const patchJSON = withJSON('PATCH');
 const deleteJSON = withJSON('DELETE');
-
-// ============================================================================
-// Pure helpers
-// ============================================================================
-
-describe('chat folder name validation', () => {
-    it('trims, strips newlines, and rejects empty or over-long names', () => {
-        expect(normalizeChatFolderName('  Auth rewrite  ')).toEqual({ ok: true, value: 'Auth rewrite' });
-        expect(normalizeChatFolderName('one\ntwo\r\nthree')).toEqual({ ok: true, value: 'one two three' });
-        expect(normalizeChatFolderName('   ').ok).toBe(false);
-        expect(normalizeChatFolderName('\n\n').ok).toBe(false);
-        expect(normalizeChatFolderName(42).ok).toBe(false);
-        expect(normalizeChatFolderName('x'.repeat(MAX_CHAT_FOLDER_NAME_LENGTH)).ok).toBe(true);
-        expect(normalizeChatFolderName('x'.repeat(MAX_CHAT_FOLDER_NAME_LENGTH + 1)).ok).toBe(false);
-    });
-});
-
-describe('sortChatFolders', () => {
-    it('orders by sortIndex ascending, breaking ties on createdAt descending', () => {
-        const make = (id: string, sortIndex: number, createdAt: string): ChatFolder => ({
-            id, name: id, color: 'blue', sortIndex, createdAt, updatedAt: createdAt,
-        });
-        const sorted = sortChatFolders([
-            make('c', 1, '2026-01-01T00:00:00.000Z'),
-            make('a', 0, '2026-01-01T00:00:00.000Z'),
-            make('b', 0, '2026-02-01T00:00:00.000Z'),
-        ]);
-        expect(sorted.map(f => f.id)).toEqual(['b', 'a', 'c']);
-    });
-});
 
 // ============================================================================
 // Routes
@@ -311,7 +276,6 @@ describe('Chat Folder REST API', () => {
 
     // ── Filing a chat (ChatService.UpdateChat folder_id) ─────────────────
 
-
     describe('UpdateChat folder_id', () => {
         it('files a chat, then re-files it into another folder without leaving two memberships', async () => {
             const a = await createFolder('Auth rewrite');
@@ -375,12 +339,6 @@ describe('Chat Folder REST API', () => {
             await addProcess('p1');
             await expect(setFolder('p1', foreign.id)).rejects.toMatchObject({ code: Code.InvalidArgument });
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })).toBeUndefined();
-        });
-
-        it('no longer serves the old folder routes', async () => {
-            await addProcess('p1');
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: null })).status).toBe(404);
-            expect((await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1'], folderId: null })).status).toBe(404);
         });
     });
 

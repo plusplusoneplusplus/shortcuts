@@ -10,9 +10,13 @@
  *
  * @vitest-environment jsdom
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { webcrypto } from 'node:crypto';
+
+const { checkCron } = vi.hoisted(() => ({ checkCron: vi.fn() }));
+vi.mock('../../../../src/react/api/automations', () => ({ schedulesApi: () => ({ checkCron }) }));
+vi.mock('../../../../src/react/api/cocClient', () => ({ getSpaCocClient: () => ({}) }));
 
 import { CronCard } from '../../../../src/react/features/dev-tools/CronCard';
 import { HashCard } from '../../../../src/react/features/dev-tools/HashCard';
@@ -23,41 +27,27 @@ function text(testId: string): string {
 }
 
 describe('CronCard', () => {
-    it('describes the default expression and lists five runs', () => {
+    it('shows what the server says for a valid expression', async () => {
+        checkCron.mockResolvedValue({ error: '', text: 'Every 15 minutes', nextRun: '2030-01-02T09:00:00Z', timeZone: 'UTC' });
         render(<CronCard />);
-        expect(text('cron-description')).toBe('At 09:00, on Monday through Friday (local time)');
-        expect(screen.getAllByTestId(/^cron-run-\d+$/).length).toBe(5);
+        await waitFor(() => expect(text('cron-description')).toBe('Every 15 minutes'));
+        expect(screen.getAllByTestId(/^cron-run-\d+$/).length).toBe(1);
     });
 
-    it('re-reads the description when the expression changes', () => {
-        render(<CronCard />);
-        fireEvent.change(screen.getByTestId('cron-input'), { target: { value: '*/15 * * * *' } });
-        expect(text('cron-description')).toBe('Every 15 minutes (local time)');
-    });
-
-    it('fills the input from an example button', () => {
+    it('fills the input from an example button', async () => {
+        checkCron.mockResolvedValue({ error: '', text: 'x', nextRun: null, timeZone: '' });
         render(<CronCard />);
         fireEvent.click(screen.getByTestId('cron-example-30-3-1-'));
         expect((screen.getByTestId('cron-input') as HTMLInputElement).value).toBe('30 3 1 * *');
-        expect(text('cron-description')).toContain('At 03:30');
+        await waitFor(() => expect(checkCron).toHaveBeenCalledWith('30 3 1 * *', expect.anything()));
     });
 
-    it('shows an inline error for an invalid expression and hides the runs', () => {
+    it('shows the reason for an invalid expression and hides the run', async () => {
+        checkCron.mockResolvedValue({ error: 'Minute must be 0 to 59', text: '', nextRun: null, timeZone: '' });
         render(<CronCard />);
         fireEvent.change(screen.getByTestId('cron-input'), { target: { value: '99 * * * *' } });
-        expect(text('cron-error')).toContain('minute');
+        await waitFor(() => expect(text('cron-error')).toBe('Minute must be 0 to 59'));
         expect(screen.queryByTestId('cron-runs')).toBeNull();
-    });
-
-    it('says so when the expression can never fire', () => {
-        render(<CronCard />);
-        fireEvent.change(screen.getByTestId('cron-input'), { target: { value: '0 0 31 2 *' } });
-        expect(text('cron-runs-empty')).toContain('never fires');
-    });
-
-    it('copies without throwing in a clipboard-less environment', () => {
-        render(<CronCard />);
-        expect(() => fireEvent.click(screen.getByTestId('cron-copy-description'))).not.toThrow();
     });
 });
 
@@ -127,10 +117,5 @@ describe('JwtDecoderCard', () => {
         fireEvent.change(screen.getByTestId('jwt-input'), { target: { value: 'not-a-jwt' } });
         expect(text('jwt-error')).toContain('3 dot-separated segments');
         expect(screen.queryByTestId('jwt-header')).toBeNull();
-    });
-
-    it('copies without throwing in a clipboard-less environment', () => {
-        render(<JwtDecoderCard />);
-        expect(() => fireEvent.click(screen.getByTestId('jwt-copy-payload'))).not.toThrow();
     });
 });

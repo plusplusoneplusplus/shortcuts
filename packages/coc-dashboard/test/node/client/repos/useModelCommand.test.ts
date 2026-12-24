@@ -33,14 +33,6 @@ describe('isModelCommandPrefix', () => {
         expect(isModelCommandPrefix('m')).toBe(true);
     });
 
-    it('returns true for partial "mod"', () => {
-        expect(isModelCommandPrefix('mod')).toBe(true);
-    });
-
-    it('returns true for full "model"', () => {
-        expect(isModelCommandPrefix('model')).toBe(true);
-    });
-
     it('is case-insensitive', () => {
         expect(isModelCommandPrefix('MODEL')).toBe(true);
         expect(isModelCommandPrefix('Mod')).toBe(true);

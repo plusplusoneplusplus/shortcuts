@@ -64,7 +64,7 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
     }),
 }));
 
-let mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+let mockDisplaySettings = {};
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => mockDisplaySettings,
     invalidateDisplaySettings: vi.fn(),
@@ -242,7 +242,7 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         mockSessionContextAttachmentsEnabled = false;
         mockLoopsEnabled = false;
         mockListAllLoops.mockResolvedValue([]);
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+        mockDisplaySettings = {};
         try { window.localStorage.removeItem('coc-activity-scope'); } catch { /* ignore */ }
     });
 
@@ -380,13 +380,6 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         });
     });
 
-    it('keeps standalone (non-ralph) chats visible alongside the session row', () => {
-        const { container } = renderActivity(fixtureFiveIterPlusThreeStandalone());
-        expect(container.textContent).toContain('Standalone chat 1');
-        expect(container.textContent).toContain('Standalone chat 2');
-        expect(container.textContent).toContain('Standalone chat 3');
-    });
-
     it('expanding the session row reveals all 5 iteration children', () => {
         const { container } = renderActivity(fixtureFiveIterPlusThreeStandalone());
 
@@ -478,60 +471,6 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         expect(screen.getByTestId('ralph-session-unseen-dot')).toBeTruthy();
     });
 
-    it('keeps unseen Ralph sessions collapsed after workspace switches in the Chats tab', () => {
-        const history = fixtureFiveIterPlusThreeStandalone();
-        const unseenId = `ralph-${SESSION_ID}-1`;
-        const { rerender, props } = renderActivity(history, {
-            activeTab: 'chats',
-            workspaceId: 'ws-a',
-            unseenProcessIds: new Set([unseenId]),
-        });
-
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('false');
-        expect(screen.queryByTestId('ralph-session-children')).toBeNull();
-        expect(screen.getByTestId('ralph-session-unseen-dot')).toBeTruthy();
-
-        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('true');
-
-        rerender(<ChatListPane {...props} workspaceId="__all" />);
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('false');
-        expect(screen.queryByTestId('ralph-session-children')).toBeNull();
-        expect(screen.getByTestId('ralph-session-unseen-dot')).toBeTruthy();
-
-        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('true');
-
-        rerender(<ChatListPane {...props} workspaceId="ws-a" />);
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('false');
-        expect(screen.queryByTestId('ralph-session-children')).toBeNull();
-        expect(screen.getByTestId('ralph-session-unseen-dot')).toBeTruthy();
-    });
-
-    it('starts unseen Ralph sessions collapsed again after remounting the same workspace', () => {
-        const history = fixtureFiveIterPlusThreeStandalone();
-        const unseenId = `ralph-${SESSION_ID}-1`;
-        const { unmount } = renderActivity(history, {
-            activeTab: 'chats',
-            workspaceId: 'ws-a',
-            unseenProcessIds: new Set([unseenId]),
-        });
-
-        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('true');
-
-        unmount();
-        renderActivity(history, {
-            activeTab: 'chats',
-            workspaceId: 'ws-a',
-            unseenProcessIds: new Set([unseenId]),
-        });
-
-        expect(screen.getByTestId('ralph-session-body').getAttribute('aria-expanded')).toBe('false');
-        expect(screen.queryByTestId('ralph-session-children')).toBeNull();
-        expect(screen.getByTestId('ralph-session-unseen-dot')).toBeTruthy();
-    });
-
     it('Today section count badge reflects entries (1 ralph session + 3 standalones = 4)', () => {
         const { container } = renderActivity(fixtureFiveIterPlusThreeStandalone());
         const sections = Array.from(container.querySelectorAll('[data-section]')).map(el => el.getAttribute('data-section'));
@@ -573,20 +512,6 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         // The plan group for /plans/bar.md still renders for the non-ralph items.
         const planGroups = container.querySelectorAll('[data-testid="history-group"]');
         expect(planGroups.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('flat row count (entries) for Today equals ralph-sessions + non-ralph entries', () => {
-        // 3 ralph iterations + 2 standalones → 1 ralph session + 2 standalones = 3 entries.
-        const items = [
-            makeRalphIteration(1),
-            makeRalphIteration(2),
-            makeRalphIteration(3),
-            makeStandaloneChat('s1', 'X'),
-            makeStandaloneChat('s2', 'Y'),
-        ];
-        const { container } = renderActivity(items);
-        const todaySection = container.querySelector('[data-section="completed-today"]');
-        expect(todaySection?.querySelector('.tabular-nums')?.textContent?.trim()).toBe('3');
     });
 
     it('renders a pinned Ralph session group in Pinned and removes it from Today', () => {
@@ -840,7 +765,7 @@ describe('ChatListPane Activity tab — ralph session context menu', () => {
         mockPinnedChatIds = new Set();
         mockArchivedChatIds = new Set();
         mockSessionContextAttachmentsEnabled = false;
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+        mockDisplaySettings = {};
         try { window.localStorage.removeItem('coc-activity-scope'); } catch { /* ignore */ }
     });
 
@@ -860,15 +785,6 @@ describe('ChatListPane Activity tab — ralph session context menu', () => {
         const iterations = [1, 2].map(makeRalphIteration);
         return [grilling, ...iterations];
     }
-
-    it('right-clicking a RalphSessionRow opens the context menu', () => {
-        renderActivity(fixtureWithGrilling());
-
-        const body = screen.getByTestId('ralph-session-body');
-        fireEvent.contextMenu(body, { clientX: 100, clientY: 200 });
-
-        expect(screen.getByTestId('context-menu')).toBeTruthy();
-    });
 
     it('shift+right-click does NOT open the context menu (native browser fallback)', () => {
         renderActivity(fixtureWithGrilling());

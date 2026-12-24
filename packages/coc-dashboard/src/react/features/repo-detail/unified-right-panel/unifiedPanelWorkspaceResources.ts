@@ -15,9 +15,10 @@ import { updateUnifiedPanelState } from './unifiedPanelOpen';
 import { useUnifiedPanelHost } from './unifiedPanelHost';
 import { activeTabId, openTab, unifiedTabId, type OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { browserOpenInput, gitPageInput, notesPageInput, openCocPageTab } from './unifiedBrowserTabs';
+import { tr } from '../../../../i18n';
 
-export type PanelWorkspaceResourceKind = 'notes' | 'settings' | 'git' | 'pull-requests';
-type PanelTabResourceKind = Exclude<PanelWorkspaceResourceKind, 'settings' | 'notes' | 'git'>;
+export type PanelWorkspaceResourceKind = 'notes' | 'settings' | 'terminal' | 'git' | 'pull-requests';
+type PanelTabResourceKind = Exclude<PanelWorkspaceResourceKind, 'settings' | 'terminal' | 'notes' | 'git'>;
 
 export interface PanelWorkspaceResourceOwner {
     /** The panel's scope and the resource owner: a raw repo or group workspace id. */
@@ -45,7 +46,7 @@ export function panelWorkspaceResourceInput(
         ownerRoutingRef: owner.routingRef,
         chatId: owner.chatId,
         resourceId: kind,
-        label: 'Pull Requests',
+        label: tr('repoDetail.pullRequests'),
     };
 }
 
@@ -59,9 +60,9 @@ export function panelNotesInput(owner: PanelWorkspaceResourceOwner, notePath?: s
     }, notePath);
 }
 
-/** The panel workspace's `coc://settings` web tab. */
-export function panelSettingsInput(owner: PanelWorkspaceResourceOwner): OpenUnifiedTabInput {
-    return browserOpenInput({ ownerWorkspaceId: owner.workspaceId, ownerRoutingRef: owner.routingRef, chatId: owner.chatId, browserChatId: null }, 'coc://settings');
+/** The panel workspace's `coc://settings` or `coc://terminal` web tab. */
+export function panelPageInput(kind: 'settings' | 'terminal', owner: PanelWorkspaceResourceOwner): OpenUnifiedTabInput {
+    return browserOpenInput({ ownerWorkspaceId: owner.workspaceId, ownerRoutingRef: owner.routingRef, chatId: owner.chatId, browserChatId: null }, `coc://${kind}`);
 }
 
 /** The panel workspace's `coc://git` page, optionally deep-linked to a member and/or view. */
@@ -86,8 +87,8 @@ export function openPanelWorkspaceResource(
     options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView } = {},
 ): string {
     let id = '';
-    if (kind === 'settings') {
-        const input = panelSettingsInput(owner);
+    if (kind === 'settings' || kind === 'terminal') {
+        const input = panelPageInput(kind, owner);
         updateUnifiedPanelState(owner.workspaceId, prev => {
             const opened = openCocPageTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? '';

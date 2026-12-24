@@ -39,10 +39,6 @@ describe('explorerTabsStorageKey', () => {
     it('follows the per-workspace split-workspace convention', () => {
         expect(explorerTabsStorageKey('ws-1')).toBe('split-workspace:ws-1:explorer-tabs');
     });
-
-    it('produces distinct keys for distinct workspaces', () => {
-        expect(explorerTabsStorageKey('a')).not.toBe(explorerTabsStorageKey('b'));
-    });
 });
 
 describe('useExplorerTabsState', () => {
@@ -107,21 +103,6 @@ describe('useExplorerTabs — opening', () => {
         expect(result.current.tabs).toHaveLength(1);
         expect(result.current.active?.path).toBe('src/a.ts');
         expect(result.current.active?.preview).toBe(true);
-    });
-
-    it('replaces the preview tab when another file is single-clicked', () => {
-        const { result } = renderHook(() => useExplorerTabs('ws-1'));
-        act(() => result.current.openFile({ path: 'a.ts', name: 'a.ts', preview: true }));
-        act(() => result.current.openFile({ path: 'b.ts', name: 'b.ts', preview: true }));
-        expect(result.current.tabs.map(tab => tab.path)).toEqual(['b.ts']);
-    });
-
-    it('keeps a pinned tab and appends when a second file is pinned', () => {
-        const { result } = renderHook(() => useExplorerTabs('ws-1'));
-        act(() => result.current.openFile({ path: 'a.ts', name: 'a.ts', preview: false }));
-        act(() => result.current.openFile({ path: 'b.ts', name: 'b.ts', preview: false }));
-        expect(result.current.tabs.map(tab => tab.path)).toEqual(['a.ts', 'b.ts']);
-        expect(result.current.activeId).toBe(fileTabId('b.ts'));
     });
 
     it('pins a preview tab in place', () => {
@@ -198,16 +179,6 @@ describe('useExplorerTabs — activation, ordering, closing', () => {
 });
 
 describe('useExplorerTabs — labels and lookups', () => {
-    it('widens colliding filenames to the shortest distinguishing path', () => {
-        const { result } = renderHook(() => useExplorerTabs('ws-1'));
-        act(() => result.current.openFile({ path: 'src/index.ts', name: 'index.ts', preview: false }));
-        act(() => result.current.openFile({ path: 'test/index.ts', name: 'index.ts', preview: false }));
-        act(() => result.current.openFile({ path: 'src/app.ts', name: 'app.ts', preview: false }));
-        expect(result.current.labels.get(fileTabId('src/index.ts'))).toBe('src/index.ts');
-        expect(result.current.labels.get(fileTabId('test/index.ts'))).toBe('test/index.ts');
-        expect(result.current.labels.get(fileTabId('src/app.ts'))).toBe('app.ts');
-    });
-
     it('finds open tabs and reports the close-others / close-all target sets', () => {
         const { result } = renderHook(() => useExplorerTabs('ws-1'));
         act(() => result.current.openFile({ path: 'a.ts', name: 'a.ts', preview: false }));

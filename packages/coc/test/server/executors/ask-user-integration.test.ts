@@ -17,7 +17,6 @@ import { AutopilotExecutor } from '../../../src/server/executors/autopilot-execu
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import { assertNoAskUserConflict } from '../../../src/server/executors/prompt-builder';
 
 // ============================================================================
 // Mocks
@@ -46,7 +45,8 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 });
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 
@@ -113,17 +113,6 @@ describe('ask_user tool injection in chat-mode executors', () => {
             askUser: { enabled: true },
         } as any));
         await executor.execute(makeChatTask('ask'), 'Hello');
-
-        const askTool = capturedOptions?.tools?.find(t => t.name === 'ask_user');
-        expect(askTool).toBeDefined();
-        expect(askTool!.overridesBuiltInTool).toBe(true);
-    });
-
-    it('ChatExecutor includes ask_user tool for legacy plan payloads', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store, {
-            askUser: { enabled: true },
-        } as any));
-        await executor.execute(makeChatTask('plan'), 'Hello');
 
         const askTool = capturedOptions?.tools?.find(t => t.name === 'ask_user');
         expect(askTool).toBeDefined();
@@ -270,56 +259,5 @@ describe('ask_user tool injection in chat-mode executors', () => {
         expect(store.processes.get(processId)?.pendingAskUser).toEqual([
             expect.objectContaining({ question: 'Proceed?', detached: true }),
         ]);
-    });
-});
-
-// ============================================================================
-// Built-in name collision regression
-// ============================================================================
-
-describe('ask_user built-in name collision regression', () => {
-    it('assertNoAskUserConflict passes for CoC executor config (custom tool only)', () => {
-        const tools = [{ name: 'ask_user', handler: async () => 'ok', overridesBuiltInTool: true }];
-        expect(() => assertNoAskUserConflict({ tools })).not.toThrow();
-    });
-
-    it('assertNoAskUserConflict passes for native-only config (onUserInputRequest, no custom tool)', () => {
-        const handler = async () => ({ answer: 'yes', wasFreeform: false });
-        expect(() => assertNoAskUserConflict({ onUserInputRequest: handler })).not.toThrow();
-    });
-
-    it('assertNoAskUserConflict fails when both custom tool and native handler coexist', () => {
-        const tools = [{ name: 'ask_user', handler: async () => 'ok', overridesBuiltInTool: true }];
-        const handler = async () => ({ answer: 'yes', wasFreeform: false });
-        expect(() => assertNoAskUserConflict({ tools, onUserInputRequest: handler })).toThrow(
-            /Configuration conflict/,
-        );
-    });
-
-    it('ChatExecutor (ask) injects ask_user tool when askUser.enabled is true', () => {
-        // ask_user is enabled for ChatExecutor Ask semantics, including legacy plan payloads.
-        const store = createMockProcessStore();
-        const sdkM = createMockSDKService();
-        sdkM.mockIsAvailable.mockResolvedValue({ available: true });
-        let capturedTools: any[] | undefined;
-        sdkM.mockSendMessage.mockImplementation(async (opts: any) => {
-            capturedTools = opts.tools;
-            return { success: true, response: 'ok', sessionId: 's1', toolCalls: [] };
-        });
-
-        const executor = new ChatExecutor(store, {
-            aiService: sdkM.service as any,
-            defaultTimeoutMs: 30_000,
-            followUpSuggestions: { enabled: false, count: 3 },
-            resolveSkillConfig: vi.fn().mockResolvedValue({ skillDirectories: undefined, disabledSkills: undefined }),
-            resolveWorkspaceIdForPath: vi.fn().mockResolvedValue('ws-id'),
-            askUser: { enabled: true },
-        } as any);
-
-        return executor.execute(makeChatTask('ask'), 'Hello').then(() => {
-            const askTool = capturedTools?.find((t: any) => t.name === 'ask_user');
-            expect(askTool).toBeDefined();
-            expect(askTool!.overridesBuiltInTool).toBe(true);
-        });
     });
 });

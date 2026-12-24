@@ -19,6 +19,7 @@ import {
 } from './agentToolCalls';
 import type { AgentCompletionResult } from './agentToolCalls';
 import type { AgentRunNode, AgentRunStatus } from './types';
+import { tr } from '../../../../i18n';
 
 export interface AgentRunRootMeta {
     /** Root node id (defaults to 'root'). */
@@ -187,7 +188,7 @@ export function buildAgentRunTreeFromTurns(
 
     return {
         id: root?.id || 'root',
-        name: (root?.title && root.title.trim()) || 'CoC · orchestrator',
+        name: (root?.title && root.title.trim()) || tr('chat.coCOrchestrator'),
         role: 'orchestrator',
         status: rootStatus,
         isRoot: true,

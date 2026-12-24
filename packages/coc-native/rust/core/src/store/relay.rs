@@ -1,6 +1,9 @@
 //! Bounded, transcript-free reads for relays and ownership checks.
 
+use super::search_index::THREAD_RESULT_PREFIX;
 use super::sql::{integer, positional, text, text_column, truthy};
+use crate::ralph::json::Js;
+use crate::repo_groups::values::date_parse;
 use crate::sqlite::{Database, Result, Row, Value};
 
 /// `id`, `status`, `error`, and the metadata's `owner` (`$.workspaceId`) and
@@ -32,6 +35,47 @@ pub fn has_relay_user_turn(
          WHERE process_id = ? AND relay_request_id = ? AND role = 'user' LIMIT 1",
         vec![text(process_id), text(request_id)],
     )
+}
+
+/// The index of the user turn that carries the relay request.
+pub fn relay_turn_index(
+    database: &Database,
+    process_id: &str,
+    request_id: &str,
+) -> Result<Option<i64>> {
+    let row = database
+        .prepare(
+            "SELECT turn_index FROM conversation_turns \
+             WHERE process_id = ? AND relay_request_id = ? AND role = 'user' LIMIT 1",
+        )
+        .get(&positional(vec![text(process_id), text(request_id)]))?;
+    Ok(row.and_then(|row| integer(&row, "turn_index")))
+}
+
+/// The chat's user turns, oldest first, as `{at, turnSource, relayRequestId,
+/// content}`: the text only of those that hold `marker`, since it can be long.
+pub fn user_turns(database: &Database, process_id: &str, marker: &str) -> Result<Vec<Js>> {
+    let rows = database
+        .prepare(
+            "SELECT timestamp, turn_source, relay_request_id, \
+                CASE WHEN instr(content, ?) > 0 THEN content END AS content \
+             FROM conversation_turns WHERE process_id = ? AND role = 'user' ORDER BY turn_index",
+        )
+        .all(&positional(vec![text(marker), text(process_id)]))?;
+    let column = |row: &Row, name: &str| match row.get(name) {
+        Some(Value::Text(text)) => Js::str(&**text),
+        _ => Js::Undef,
+    };
+    let turn = |row: &Row| {
+        let at = date_parse(&column(row, "timestamp").js_string());
+        Js::obj(vec![
+            ("at", Js::Num(at)),
+            ("turnSource", column(row, "turn_source")),
+            ("relayRequestId", column(row, "relay_request_id")),
+            ("content", column(row, "content")),
+        ])
+    };
+    Ok(rows.iter().map(turn).collect())
 }
 
 /// A queued pending message carries the relay request.
@@ -159,4 +203,40 @@ pub fn get_relay_request_projection(
         });
         Ok(RelayProjection { found: true, pending, closed: next.is_some(), answer, failure })
     })
+}
+
+/// A thread's report as its project chat holds it.
+pub struct ThreadReport {
+    pub content: String,
+    pub receipt: String,
+    pub timestamp: String,
+}
+
+/// The messages of a project's chat that hold results of its threads.
+pub fn thread_reports(
+    database: &Database,
+    workspace_id: &str,
+    process_id: &str,
+) -> Result<Vec<ThreadReport>> {
+    let rows = database
+        .prepare(
+            "SELECT t.content, t.relay_request_id AS receipt, t.timestamp \
+             FROM conversation_turns t JOIN processes p ON p.id = t.process_id \
+             WHERE p.workspace_id = ? AND t.process_id = ? AND t.role = 'user' \
+               AND t.relay_request_id LIKE 'thread-report-%' AND t.content LIKE ?",
+        )
+        .all(&positional(vec![
+            text(workspace_id),
+            text(process_id),
+            text(&format!("%{THREAD_RESULT_PREFIX}%")),
+        ]))?;
+    let column = |row: &Row, name| text_column(row, name).unwrap_or_default().to_owned();
+    Ok(rows
+        .iter()
+        .map(|row| ThreadReport {
+            content: column(row, "content"),
+            receipt: column(row, "receipt"),
+            timestamp: column(row, "timestamp"),
+        })
+        .collect())
 }

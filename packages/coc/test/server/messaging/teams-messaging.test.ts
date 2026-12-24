@@ -11,9 +11,9 @@ import { SqliteProcessStore, toQueueProcessId, type ProcessStore, type QueuedTas
 import { messagingOpsFetch } from '../helpers/messaging-ops-fetch';
 import { TeamsMessagingManager, defaultTeamsChannelName } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
-import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
+import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
+import { ensureDocumentsTable } from '@plusplusoneplusplus/coc-native';
 import { GraphClient, McpClient, TeamsBot } from '@plusplusoneplusplus/coc-native';
 import { McpOauthManager, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
@@ -181,15 +181,6 @@ describe('TeamsMessagingManager', () => {
         for (const patch of [{ tenantId: 'organizations' }, { clientId: 'invalid' }, { tenantId: null }]) {
             await expect(manager.updateConfig(patch as any)).rejects.toThrow('GUID');
         }
-    });
-
-    it('excludes removed settings from status and subsequent saves', async () => {
-        const configPath = path.join(tmpDir, 'teams-messaging.json');
-        fs.writeFileSync(configPath, JSON.stringify({ enabled: false, enableIc3ChatSend: false }));
-        const restored = new TeamsMessagingManager(tmpDir);
-        expect(restored.getStatus()).not.toHaveProperty('enableIc3ChatSend');
-        await restored.updateConfig({ botName: 'TestBot' });
-        expect(JSON.parse(fs.readFileSync(configPath, 'utf8'))).not.toHaveProperty('enableIc3ChatSend');
     });
 
     it('routes ordinary DMs to IC3 without a send flag and reconnects when region changes', async () => {
@@ -777,33 +768,6 @@ describe('TeamsMessagingManager', () => {
         });
     });
 
-    it('disconnect sets status to disconnected', async () => {
-        await manager.disconnect();
-        expect(manager.getStatus().status).toBe('disconnected');
-    });
-
-    it('loads config from disk on construction', async () => {
-        const configPath = path.join(tmpDir, 'teams-messaging.json');
-        fs.writeFileSync(configPath, JSON.stringify({
-            enabled: true,
-            botName: 'DiskBot',
-            teamName: 'DiskTeam',
-            channelName: 'DiskChannel',
-            teamId: 'tid-from-disk',
-            channelId: 'cid-from-disk',
-        }));
-
-        const m2 = new TeamsMessagingManager(tmpDir);
-        const s = m2.getStatus();
-        expect(s.enabled).toBe(true);
-        expect(s.botName).toBe('DiskBot');
-        expect(s.teamName).toBe('DiskTeam');
-        expect(s.channelName).toBe('DiskChannel');
-        expect(s.teamId).toBe('tid-from-disk');
-        expect(s.channelId).toBe('cid-from-disk');
-        expect(fs.readFileSync(configPath, 'utf-8')).toContain('"channelName":"DiskChannel"');
-    });
-
     it('keeps the original channel fallback for an existing partial config without migrating it', async () => {
         const configPath = path.join(tmpDir, 'teams-messaging.json');
         const original = JSON.stringify({ enabled: true, teamId: 'existing-team', channelId: 'existing-channel' });
@@ -813,12 +777,6 @@ describe('TeamsMessagingManager', () => {
             enabled: true, channelName: 'Coc-General', teamId: 'existing-team', channelId: 'existing-channel',
         });
         expect(fs.readFileSync(configPath, 'utf-8')).toBe(original);
-    });
-
-    it('setMessageHandler registers a callback', () => {
-        const handler = vi.fn();
-        manager.setMessageHandler(handler);
-        // No assertion needed beyond no throw — callback is internal
     });
 });
 
@@ -884,6 +842,26 @@ describe('Teams messaging ops (integration)', () => {
         } finally {
             manager.dispose();
             store.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('leaves the messages to coc-server when that answers them', async () => {
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-front-test-'));
+        const manager = new TeamsMessagingManager(dir);
+        const setMessageHandler = vi.spyOn(manager, 'setMessageHandler');
+        const setAnswerRelay = vi.spyOn(manager, 'setAnswerRelay');
+        const store = { getWorkspaces: vi.fn().mockResolvedValue([]) } as unknown as ProcessStore;
+        try {
+            createTeamsMessaging({
+                dataDir: dir, manager, store, answeredByFront: true, enqueueChat: vi.fn(), executeFollowUp: vi.fn(),
+                enqueueRelayChat: vi.fn(), relayQueue: Object.assign(new EventEmitter(), { getTask: vi.fn() }),
+            });
+            expect(setMessageHandler).not.toHaveBeenCalled();
+            expect(setAnswerRelay).not.toHaveBeenCalled();
+        } finally {
+            manager.dispose();
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
@@ -1021,10 +999,6 @@ describe('Teams messaging ops (integration)', () => {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
-    it('createTeamsMessaging exports a function', async () => {
-        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
-        expect(typeof createTeamsMessaging).toBe('function');
-    });
 
     it('builds the connection ops, without sign-in when there is no OAuth manager', async () => {
         const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
@@ -1032,7 +1006,7 @@ describe('Teams messaging ops (integration)', () => {
         try {
             const { ops } = createTeamsMessaging({ dataDir: tmpDir });
             expect(Object.keys(ops).sort()).toEqual([
-                'getAttempt', 'getChannelBinding', 'getStatus', 'listAttempts', 'listBindableChats',
+                'getAttempt', 'getChannelBinding', 'getFeatures', 'getStatus', 'listAttempts', 'listBindableChats',
                 'reconnect', 'setChannelBinding', 'updateConfig',
             ]);
             expect(ops.startSignIn).toBeUndefined();

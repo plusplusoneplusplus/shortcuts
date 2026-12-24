@@ -6,6 +6,7 @@ import { ChatService } from '@plusplusoneplusplus/coc-api';
 import type { CreateNoteChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 export async function createNoteChat(client: Pick<CocClient, 'options'>, workspaceId: string, request: CreateNoteChatRequest): Promise<{ task: { id: string } }> {
     // The declared scope rides inside `noteChat` alongside the path so the server's enqueue binding step can honor it
@@ -20,12 +21,11 @@ export async function createNoteChat(client: Pick<CocClient, 'options'>, workspa
         : undefined;
     // Lay the generic composer context down first, then overlay the Notes-owned
     // reserved keys so an overlapping caller context can never override or drop the
-    // note binding, Lens metadata, or extracted skills (AC-07 reserved-key merge).
+    // note binding or extracted skills (AC-07 reserved-key merge).
     const context: Record<string, unknown> = {
         ...(request.context ?? {}),
         ...(request.autoProviderRouting ? { autoProviderRouting: { requested: true } } : {}),
         ...(noteChat ? { noteChat } : {}),
-        ...(request.lensChat ? { lensChat: request.lensChat } : {}),
         ...(request.skills && request.skills.length > 0 ? { skills: [...request.skills] } : {}),
     };
     const task = {
@@ -50,6 +50,6 @@ export async function createNoteChat(client: Pick<CocClient, 'options'>, workspa
     };
     const res = await createRpcClient(ChatService, rpcTargetOf(client)).createChat({ task: JSON.parse(JSON.stringify(task)) });
     const id = res.chat?.queue?.id || (res.chat?.id ?? '').replace(/^queue_/, '');
-    if (!id) {throw new Error('The note chat did not start.');}
+    if (!id) {throw new Error(tr('notes.theNoteChatDidNotStart'));}
     return { task: { id } };
 }

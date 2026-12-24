@@ -1,8 +1,8 @@
 /**
  * group-folder-key — resolve the storage key and the member process ids of a rendered chat *group* row.
  *
- * Folder membership for a group is keyed on `"<type>:<groupId>"` in the server-side sidecar
- * (`group-folder-store.ts`), never on the individual children, so everything the renderer needs is: which key does
+ * Folder membership for a group is keyed on `"<type>:<groupId>"` on the server
+ * (`ChatLayout` in coc-native), never on the individual children, so everything the renderer needs is: which key does
  * this rendered group entry map to, and which chats live inside it.
  *
  * This mirrors `group-pinning.ts` deliberately — same key grammar, same "resolve a target off the entry" shape — but
@@ -17,7 +17,7 @@ export interface GroupFolderTarget {
     groupId: string;
 }
 
-/** The key a group is filed under. Must match `getGroupFolderKey` on the server. */
+/** The key a group is filed under. Must match the keys the server reports. */
 export function getGroupFolderKey(type: ProcessGroupFolderType, groupId: string): string {
     return `${type}:${groupId}`;
 }

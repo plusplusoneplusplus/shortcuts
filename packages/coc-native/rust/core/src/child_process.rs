@@ -16,6 +16,23 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use coc_base::store_owner::is_rust_switch;
+
+/// Whether a variable is one of CoC's own Rust switches, which no child gets.
+pub fn is_switch(name: &OsStr) -> bool {
+    name.to_str().is_some_and(is_rust_switch)
+}
+
+/// This process's environment, for a child: without CoC's own Rust switches.
+pub fn inherited_env() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .filter(|(key, _)| !is_switch(key))
+        .map(|(key, value)| {
+            (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
 const WAIT_POLL: Duration = Duration::from_millis(25);
 
 /// A command for `program` with both outputs piped, stdin as given, in its own
@@ -41,6 +58,8 @@ pub fn spawn_error_code(error: &io::Error) -> Option<String> {
     Some(
         match error.kind() {
             io::ErrorKind::NotFound => "ENOENT",
+            // Windows' own error for a missing working folder.
+            io::ErrorKind::NotADirectory if cfg!(windows) => "ENOENT",
             io::ErrorKind::PermissionDenied => "EACCES",
             _ => return None,
         }
@@ -176,6 +195,46 @@ pub fn output_text(program: &str, args: &[String], timeout: Duration) -> io::Res
     }
 }
 
+/// `spawnSync(program, args, { cwd, env, timeout, encoding: 'utf8' })` for a
+/// short probe: stdin and stderr closed, stdout decoded as lossy UTF-8. `env`
+/// replaces the inherited environment when given. `None` when the spawn
+/// fails, the deadline passes (the tree is killed) or the exit is non-zero.
+pub fn probe_stdout(
+    program: &str,
+    args: &[String],
+    cwd: &str,
+    env: Option<&[(String, String)]>,
+    timeout: Duration,
+) -> Option<String> {
+    let mut command = command(program, args, Stdio::null());
+    command.stderr(Stdio::null()).current_dir(cwd);
+    if let Some(env) = env {
+        command.env_clear().envs(env.iter().map(|(key, value)| (key, value)));
+    }
+    let mut child = command.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        io::Read::read_to_end(&mut stdout, &mut bytes).map(|_| bytes)
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(_) => return None,
+        }
+        if Instant::now() >= deadline {
+            kill_tree(&mut child, SIGKILL);
+            let _ = child.wait();
+            return None;
+        }
+        thread::sleep(WAIT_POLL);
+    };
+    let bytes = reader.join().ok()?.ok()?;
+    status.success().then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// A spawned child watched by a waiter thread: [`Supervised::kill`] reaches
 /// its whole tree until the waiter reaps it, and is a no-op afterwards.
 pub struct Supervised {
@@ -234,6 +293,11 @@ impl Supervised {
         self.pid
     }
 
+    /// Whether the child has not been reaped yet.
+    pub fn running(&self) -> bool {
+        self.child.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     /// Kill the child's whole tree with `signal` (see [`kill_tree`]), off the
     /// caller's thread on Windows, where `taskkill` is slow to start.
     /// Best-effort; a no-op after the exit.
@@ -249,5 +313,21 @@ impl Supervised {
         } else {
             kill();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_program_or_folder_is_enoent() {
+        let missing = Command::new("coc-no-such-program").spawn().unwrap_err();
+        assert_eq!(spawn_error_message("node", &missing), "spawn node ENOENT");
+
+        let folder = std::env::temp_dir().join("coc-no-such-folder");
+        let program = std::env::current_exe().unwrap();
+        let missing = Command::new(program).current_dir(folder).spawn().unwrap_err();
+        assert_eq!(spawn_error_message("node", &missing), "spawn node ENOENT");
     }
 }

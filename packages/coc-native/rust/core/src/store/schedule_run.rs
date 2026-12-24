@@ -147,9 +147,36 @@ pub fn load_all_runs(database: &Database) -> Result<Vec<ScheduleRunGroup>> {
     Ok(groups)
 }
 
+/// One schedule's newest runs, newest first.
+pub fn load_runs(
+    database: &Database,
+    repo_id: &str,
+    schedule_id: &str,
+) -> Result<Vec<ScheduleRunRow>> {
+    let sql = format!(
+        "SELECT * FROM schedule_runs WHERE repo_id = ? AND schedule_id = ? \
+         ORDER BY started_at DESC LIMIT {MAX_RUNS_DEFAULT}"
+    );
+    let rows = database.prepare(&sql).all(&positional(vec![text(repo_id), text(schedule_id)]))?;
+    Ok(rows.iter().map(from_row).collect())
+}
+
+/// The runs that are still going, or were when their server stopped, started
+/// before `time`; oldest first.
+pub fn load_running_before(database: &Database, time: &str) -> Result<Vec<ScheduleRunRow>> {
+    let rows = database
+        .prepare(
+            "SELECT * FROM schedule_runs WHERE status = 'running' AND started_at < ? \
+             ORDER BY started_at",
+        )
+        .all(&positional(vec![text(time)]))?;
+    Ok(rows.iter().map(from_row).collect())
+}
+
 /// Keep a repository's newest `max_runs` runs: running and missed runs always
 /// stay and count toward the limit; the oldest completed and failed runs go.
 pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<()> {
+    // Counting first keeps the usual case, nothing to remove, off the write lock.
     let count = database
         .prepare("SELECT COUNT(*) as cnt FROM schedule_runs WHERE repo_id = ?")
         .get(&positional(vec![text(repo_id)]))?
@@ -161,18 +188,15 @@ pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<
     if count <= max_runs {
         return Ok(());
     }
-    let runs = runs_of_repo(database, repo_id)?;
-    let protected = runs.iter().filter(|run| run.status == "running" || run.status == "missed");
-    let keep = max_runs.saturating_sub(protected.count());
-    let remove: Vec<&ScheduleRunRow> = runs
-        .iter()
-        .filter(|run| run.status == "completed" || run.status == "failed")
-        .skip(keep)
-        .collect();
-    if remove.is_empty() {
-        return Ok(());
-    }
     database.transaction(|| {
+        let runs = runs_of_repo(database, repo_id)?;
+        let protected = runs.iter().filter(|run| run.status == "running" || run.status == "missed");
+        let keep = max_runs.saturating_sub(protected.count());
+        let remove: Vec<&ScheduleRunRow> = runs
+            .iter()
+            .filter(|run| run.status == "completed" || run.status == "failed")
+            .skip(keep)
+            .collect();
         let statement = database.prepare("DELETE FROM schedule_runs WHERE id = ?");
         for run in remove {
             statement.run(&positional(vec![text(&run.id)]))?;

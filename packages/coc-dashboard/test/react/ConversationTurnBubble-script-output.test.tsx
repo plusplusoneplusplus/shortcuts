@@ -13,7 +13,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import { formatScriptResponse } from '../../../coc/src/server/task-strategies/run-script-strategy';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -122,19 +122,6 @@ describe('ConversationTurnBubble — script output (run-script)', () => {
         expect(exitLabel.textContent).toBe('timed out');
         expect(exitLabel.className).toContain('text-[#cf222e]');
     });
-
-    it('keeps an inline header (no floating bar) for script turns', () => {
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ content: SUCCESS_BODY })}
-                processType="run-script"
-            />
-        );
-        expect(container.querySelector('.turn-avatar')).toBeNull();
-        const header = container.querySelector('[data-testid="turn-action-bar"]') as HTMLElement;
-        expect(header.className).not.toContain('absolute');
-    });
-
 
     it('falls back to standard markdown rendering when content is not the formatScriptResponse shape', () => {
         const { queryByTestId } = render(

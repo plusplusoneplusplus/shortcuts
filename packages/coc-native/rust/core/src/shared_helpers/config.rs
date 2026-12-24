@@ -2,7 +2,7 @@ use super::{array, number, object, string, text, truthy, undefined, units};
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 
-fn registry() -> &'static Value {
+pub(crate) fn registry() -> &'static Value {
     static REGISTRY: OnceLock<Value> = OnceLock::new();
     REGISTRY.get_or_init(|| serde_json::from_str(include_str!("config-registry.json")).unwrap())
 }
@@ -238,9 +238,6 @@ fn normalize_style_overrides(value: &Value) -> Value {
     }
 }
 
-/// Empty, https anywhere, or http on this machine: requests carry a credential.
-const CLAUDE_BASE_URL: &str = r"^(?:https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?|http://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?)?$";
-
 fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
     match key {
         "agentProviderRouting.auto" => validate_auto(value),
@@ -267,12 +264,14 @@ fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
         }
         "features.chatStylePrompts" => validate_style_overrides(value, ordered_keys),
         "claude.baseUrl" => {
-            let valid = string(value)
-                && regex::Regex::new(CLAUDE_BASE_URL).is_ok_and(|url| url.is_match(&text(value)));
-            (!valid).then(|| {
-                "Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1)."
-                    .into()
-            })
+            // Shared with coc-server's SettingService.CheckClaudeProxy.
+            let valid = string(value) && coc_base::claude_proxy::is_valid_base_url(&text(value));
+            (!valid).then(|| coc_base::claude_proxy::INVALID_BASE_URL.into())
+        }
+        "codex.baseUrl" => {
+            let valid =
+                string(value) && coc_base::claude_proxy::is_valid_codex_base_url(&text(value));
+            (!valid).then(|| coc_base::claude_proxy::INVALID_CODEX_BASE_URL.into())
         }
         _ => None,
     }
@@ -321,6 +320,31 @@ fn validate(def: &Value, value: &Value, ordered_keys: &Value) -> Option<String> 
         } else {
             error_message(&key, spec)
         }
+    })
+}
+
+/// Why `value` can't be saved as this setting (a registry leaf), if it can't.
+pub(crate) fn refusal(leaf: &Value, value: &Value) -> Option<String> {
+    validate(leaf, value, &Value::Null)
+}
+
+/// Whether saving `value` clears the setting instead.
+fn clears(leaf: &Value, value: &Value) -> bool {
+    let spec = &leaf["value"];
+    spec["nullable"] == true
+        && ((matches!(spec["kind"].as_str(), Some("number" | "string" | "enum"))
+            && value.is_null())
+            || (spec["kind"] == "string" && spec["clearOnEmpty"] == true && value == ""))
+}
+
+/// The value the config file keeps for an accepted one; `None` clears the setting.
+pub(crate) fn stored(leaf: &Value, value: &Value) -> Option<Value> {
+    if clears(leaf, value) {
+        return None;
+    }
+    Some(match leaf["normalizer"].as_str() {
+        Some(_) => normalize_style_overrides(value),
+        None => value.clone(),
     })
 }
 
@@ -390,13 +414,7 @@ pub(super) fn call(operation: &str, args: &Value) -> Result<Value, String> {
             });
             json!(indexes)
         }
-        "settingApply" => {
-            let spec = &args[0]["value"];
-            let value = &args[1];
-            json!({"clear":spec["nullable"] == true && (
-                (matches!(spec["kind"].as_str(), Some("number" | "string" | "enum")) && value.is_null())
-                || (spec["kind"] == "string" && spec["clearOnEmpty"] == true && value == ""))})
-        }
+        "settingApply" => json!({ "clear": clears(&args[0], &args[1]) }),
         "setPathPlan" => {
             let segments: Vec<_> = args[1].as_str().unwrap_or("").split('.').collect();
             let mut create = Vec::new();

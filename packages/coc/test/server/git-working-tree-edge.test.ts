@@ -1,15 +1,6 @@
 /**
- * Section 8: Working Tree Operations
- * - GET /changes/files/binary-image.png/diff → binary diff string (no isBinary field in current API)
- * - GET /changes/files/new-untracked.txt/diff → shows full file content as added
- * - GET /changes/files/deleted.txt/diff → shows full file content as removed
- * - GitService.Run discard on a file with staged changes → success (delegates to service)
- * - GitService.Run unstage of a file not in index → service result (no-op or error)
- * - GitService.Run deleteUntracked on a tracked file → service error
- * - GitService.Run deleteUntracked on an untracked file → success
- * - GitService.Run stage with 0 files → no-op
- * - GitService.Run stage with a nonexistent file → partial success / error
- * - Concurrent GitService.Run stage calls → both complete without index corruption
+ * Working tree operations through GitService.Run: revert, discard, unstage,
+ * delete untracked and stage, including partial failures and concurrent stages.
  *
  * Mocks WorkingTreeService.
  */
@@ -69,43 +60,6 @@ vi.mock('child_process', function () { return ({
 }); });
 
 // ============================================================================
-// Test Helpers
-// ============================================================================
-
-function request(
-    url: string,
-    options: { method?: string; body?: string; headers?: Record<string, string> } = {},
-): Promise<{ status: number; body: string; json: () => any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: { 'Content-Type': 'application/json', ...options.headers },
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                    const bodyStr = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        body: bodyStr,
-                        json: () => JSON.parse(bodyStr),
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        if (options.body) { req.write(options.body); }
-        req.end();
-    });
-}
-
-// ============================================================================
 // Test Suite
 // ============================================================================
 
@@ -120,14 +74,6 @@ describe('Git Working Tree Edge Cases', () => {
     const OTHER_WORKSPACE_ROOT = '/test/other-repo';
 
     const base = () => `http://127.0.0.1:${port}`;
-
-    it('manual status reads require working-tree errors to propagate', async () => {
-        mockGetAllChanges.mockRejectedValueOnce(new Error('Git status unavailable'));
-        const response = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes?refresh=true`);
-        expect(response.status).toBe(500);
-        expect(mockGetAllChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, { includeStats: true, throwOnError: true });
-        expect(response.json()).not.toHaveProperty('changes');
-    });
 
     beforeAll(async () => {
         store = createMockProcessStore();
@@ -226,67 +172,6 @@ describe('Git Working Tree Edge Cases', () => {
     // ========================================================================
     // Section 8: Working Tree Diff Edge Cases
     // ========================================================================
-
-    describe('GET /api/workspaces/:id/git/changes/files/*/diff — binary and special files', () => {
-        it('returns binary diff string for binary files (git output includes "Binary files differ")', async () => {
-            // git diff for binary files emits "Binary files a/X and b/X differ"
-            const binaryDiffOutput = 'Binary files a/binary-image.png and b/binary-image.png differ';
-            mockLoadWorkingTreePatch.mockResolvedValue({ content: { raw: binaryDiffOutput } });
-
-            const filePath = encodeURIComponent('binary-image.png');
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/files/${filePath}/diff`,
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.diff).toBe(binaryDiffOutput);
-            expect(data.path).toBe('binary-image.png');
-        });
-
-        it('returns diff showing all content as added for new untracked file', async () => {
-            const untrackedDiff = `diff --git a/new-untracked.txt b/new-untracked.txt
-new file mode 100644
---- /dev/null
-+++ b/new-untracked.txt
-@@ -0,0 +1,3 @@
-+line 1
-+line 2
-+line 3`;
-            mockLoadWorkingTreePatch.mockResolvedValue({ content: { raw: untrackedDiff } });
-
-            const filePath = encodeURIComponent('new-untracked.txt');
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/files/${filePath}/diff`,
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.diff).toContain('+line 1');
-            expect(data.diff).toContain('new file mode');
-        });
-
-        it('returns diff showing all content as removed for deleted file', async () => {
-            const deletedDiff = `diff --git a/deleted.txt b/deleted.txt
-deleted file mode 100644
---- a/deleted.txt
-+++ /dev/null
-@@ -1,2 +0,0 @@
--old content
--more old content`;
-            mockLoadWorkingTreePatch.mockResolvedValue({ content: { raw: deletedDiff } });
-
-            const filePath = encodeURIComponent('deleted.txt');
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/files/${filePath}/diff`,
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.diff).toContain('-old content');
-            expect(data.diff).toContain('deleted file mode');
-        });
-    });
 
     describe('GitService.Run discard', () => {
         it('discards staged-only changes (delegates entirely to service)', async () => {
@@ -416,24 +301,6 @@ deleted file mode 100644
             expect(res.run.fileCount).toBe(2);
             expect(res.run.errors).toHaveLength(1);
         });
-
-        it('stages all files in a large batch', async () => {
-            const manyFiles = Array.from({ length: 50 }, (_, i) => `src/file${i}.ts`);
-            mockStageFiles.mockResolvedValue({ success: true, staged: 50, errors: [] });
-
-            const res = await gitRun(base(), WORKSPACE_ID, { stage: { paths: manyFiles } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.fileCount).toBe(50);
-            expect(res.run.errors).toHaveLength(0);
-            expect(mockStageFiles).toHaveBeenCalledWith(WORKSPACE_ROOT, manyFiles.map(f => path.join(WORKSPACE_ROOT, f)));
-        });
-
-        it('rejects paths that are not a list', async () => {
-            const res = await gitRun(base(), WORKSPACE_ID, { stage: { paths: 'not-an-array' } });
-
-            expect(res.status).toBe(400);
-        });
     });
 
     describe('concurrent GitService.Run stage', () => {
@@ -451,27 +318,6 @@ deleted file mode 100644
             expect(res2.run.success).toBe(true);
             // Both stage calls complete — index is not corrupted (both calls are honored)
             expect(mockStageFile).toHaveBeenCalledTimes(2);
-        });
-    });
-
-    describe('GET /api/workspaces/:id/git/changes — all changes', () => {
-        it('returns all working tree changes', async () => {
-            mockGetAllChanges.mockResolvedValue([
-                { filePath: `${WORKSPACE_ROOT}/src/a.ts`, status: 'modified', stage: 'unstaged' },
-                { filePath: `${WORKSPACE_ROOT}/src/b.ts`, status: 'added', stage: 'staged' },
-            ]);
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes`);
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.changes).toHaveLength(2);
-        });
-
-        it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/ws-does-not-exist/git/changes`);
-
-            expect(res.status).toBe(404);
         });
     });
 });

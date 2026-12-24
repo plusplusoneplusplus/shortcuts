@@ -20,7 +20,7 @@ const PAGE = `<!doctype html><title>Dev app</title>
 <a href="/popup" target="_blank"></a>`;
 
 // Compiled dist, like the server fixture.
-const { findChromium } = require('../../dist/server/server-browser/chromium-executable') as { findChromium(): string };
+const { findChromium } = require('@plusplusoneplusplus/coc-native') as { findChromium(): string };
 
 /** The color the stream shows at a point of the page. */
 function streamedColor(page: Page, x: number, y: number): Promise<string> {

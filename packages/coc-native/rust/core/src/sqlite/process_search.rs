@@ -14,6 +14,9 @@ pub struct SearchFilter {
     pub limit: i64,
     pub offset: i64,
     pub include_archived: bool,
+    /// Search only this chat, archived or not, before its latest user message.
+    /// `since` and `until` then bound the messages' own times.
+    pub earlier_in: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -29,6 +32,8 @@ pub struct SearchHit {
     pub process_type: String,
     pub workspace_id: String,
     pub start_time: String,
+    /// When the matching message was written.
+    pub timestamp: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -37,6 +42,9 @@ pub struct SearchPage {
     pub total: i64,
 }
 
+/// Quote whitespace-separated text for FTS5, keeping paired quotes as phrases.
+/// An unmatched quote is a separator. SQLite still tokenizes punctuation and
+/// folds case and diacritics inside each quoted term or phrase.
 pub fn sanitize_fts_query(raw: &str) -> String {
     fn js_whitespace(ch: char) -> bool {
         matches!(ch,
@@ -46,22 +54,39 @@ pub fn sanitize_fts_query(raw: &str) -> String {
         )
     }
 
-    raw.chars()
-        .map(|ch| {
-            if matches!(ch, '*' | '^' | ':' | '{' | '}' | '(' | ')' | '"') {
-                '\0'
-            } else if ch == '-' {
-                ' '
-            } else {
-                ch
+    fn push_term(terms: &mut Vec<String>, term: &mut String) {
+        if !term.is_empty()
+            && !term.chars().all(|ch| ch.is_ascii_punctuation() || js_whitespace(ch))
+        {
+            terms.push(format!("\"{}\"", term));
+        }
+        term.clear();
+    }
+
+    let mut terms = Vec::new();
+    let mut term = String::new();
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {
+                push_term(&mut terms, &mut term);
+                if chars.as_str().contains('"') {
+                    for ch in chars.by_ref() {
+                        if ch == '"' {
+                            break;
+                        }
+                        term.push(if ch == '\0' { ' ' } else { ch });
+                    }
+                    push_term(&mut terms, &mut term);
+                }
             }
-        })
-        .filter(|ch| *ch != '\0')
-        .collect::<String>()
-        .split(js_whitespace)
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+            '\0' => push_term(&mut terms, &mut term),
+            ch if js_whitespace(ch) => push_term(&mut terms, &mut term),
+            ch => term.push(ch),
+        }
+    }
+    push_term(&mut terms, &mut term);
+    terms.join(" ")
 }
 
 pub fn search_conversations(
@@ -77,10 +102,21 @@ pub fn search_conversations(
         }
         let mut predicates =
             vec!["conversation_search MATCH ?".to_string(), "ct.interrupted = 0".to_string()];
-        if !filter.include_archived {
+        if !filter.include_archived && filter.earlier_in.is_none() {
             predicates.push("p.archived = 0".to_string());
         }
         let mut values = vec![rusqlite::types::Value::Text(sanitized)];
+        let mut active_at = "p.last_event_at";
+        if let Some(chat) = &filter.earlier_in {
+            active_at = "ct.timestamp";
+            predicates.push(
+                "ct.deleted_at IS NULL AND ct.process_id = ? AND ct.turn_index < \
+                 (SELECT MAX(turn_index) FROM conversation_turns \
+                  WHERE process_id = ct.process_id AND role = 'user')"
+                    .into(),
+            );
+            values.push(chat.clone().into());
+        }
         if let Some(workspace) = &filter.workspace_id {
             predicates.push("p.workspace_id = ?".into());
             values.push(workspace.clone().into());
@@ -95,11 +131,11 @@ pub fn search_conversations(
             values.push(process_type.clone().into());
         }
         if let Some(since) = &filter.since {
-            predicates.push("p.last_event_at >= ?".into());
+            predicates.push(format!("{active_at} >= ?"));
             values.push(since.clone().into());
         }
         if let Some(until) = &filter.until {
-            predicates.push("p.last_event_at < ?".into());
+            predicates.push(format!("{active_at} < ?"));
             values.push(until.clone().into());
         }
         let from = format!(
@@ -121,7 +157,8 @@ pub fn search_conversations(
         let sql = format!(
             "SELECT ct.process_id, ct.turn_index, ct.role, \
              snippet(conversation_search, 0, '<mark>', '</mark>', '…', 48), cs.rank, \
-             p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time \
+             p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time, \
+             ct.timestamp \
              {from} ORDER BY cs.rank LIMIT ? OFFSET ?"
         );
         let mut statement = connection.prepare(&sql)?;
@@ -139,6 +176,7 @@ pub fn search_conversations(
                     process_type: row.get(8)?,
                     workspace_id: row.get(9)?,
                     start_time: row.get(10)?,
+                    timestamp: row.get(11)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

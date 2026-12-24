@@ -7,17 +7,18 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     RepoEventPoller,
-    LOOP_GUARD_COOLDOWN_MS,
-    REBASELINE_AFTER_MS,
     REPO_EVENT_JOB_ID,
     type RepoResolution,
 } from '../../../src/server/schedule/repo-events/repo-event-poller';
-import { RepoEventStore } from '../../../src/server/schedule/repo-events/repo-event-store';
+import { RepoEventStore } from '@plusplusoneplusplus/coc-native';
 import { ScheduleFireError } from '../../../src/server/schedule/schedule-manager';
-import type { ScheduleFire } from '../../../src/server/schedule/schedule-fire';
-import type { ScheduleEntry } from '../../../src/server/schedule/schedule-manager-types';
+import type { ScheduleEntry, ScheduleFire } from '../../../src/server/schedule/schedule-manager-types';
 import { createTestDatabase } from '../../helpers/test-database';
 import { createSchedulerStub } from '../../helpers/background-scheduler-stub';
+
+/** How long an item stays guarded after its run, and when a list is read afresh. */
+const LOOP_GUARD_COOLDOWN_MS = 2 * 60_000;
+const REBASELINE_AFTER_MS = 10 * 60_000;
 
 const REPO_ID = 'ws-1';
 

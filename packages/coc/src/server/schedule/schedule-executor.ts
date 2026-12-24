@@ -11,9 +11,19 @@
  */
 
 import * as crypto from 'crypto';
-import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { repoEventItemKey } from '@plusplusoneplusplus/coc-native';
+import {
+    buildScheduleFollowUpTask,
+    buildSchedulePrompt,
+    buildSchedulePromptTask,
+    buildScheduleScriptTask,
+    isFailedRalphCompletionReason,
+    repoEventItemKey,
+    resolveScheduleExecutionKind,
+    summarizeFire,
+    type ScheduleTaskInput,
+} from '@plusplusoneplusplus/coc-native';
 import type { ChatPayload } from '../tasks/task-types';
 import { getErrorMessage } from '../shared/fs-utils';
 import {
@@ -21,30 +31,21 @@ import {
     readRepoPreferences,
     resolveDefaultModel,
 } from '../preferences-handler';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { buildRalphIterationTask, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
 import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type {
     ScheduleEntry,
+    ScheduleFire,
     ScheduleRunRecord,
     ScheduleChangeEvent,
 } from './schedule-manager-types';
 import type { ScheduleRunHistory } from './schedule-run-history';
-import { summarizeFire, type ScheduleFire } from './schedule-fire';
 import {
     runtimeKeyMatchesSchedule,
     scheduleRuntimeKey,
     type ScheduleRuntimeKey,
 } from './schedule-runtime-key';
-import {
-    buildSchedulePrompt,
-    buildScheduleFollowUpTask,
-    buildSchedulePromptTask,
-    buildScheduleRalphTask,
-    buildScheduleScriptTask,
-    resolveScheduleExecutionKind,
-    type ScheduleTaskContext,
-} from './schedule-task-builder';
 import {
     awaitQueueTerminalOutcome,
     createScheduleQueueEventBus,
@@ -287,8 +288,8 @@ export class ScheduleExecutor {
      * Build the queue payload for this schedule and enqueue it, stamping the
      * resulting task/process IDs onto the run record.
      *
-     * Payload construction lives in `schedule-task-builder`; everything here
-     * is the side effect around it (default-model lookup, Ralph session
+     * Payload construction lives in coc-native (`schedule-rules.ts`), except
+     * the Ralph iteration's, which the Ralph loop shares; everything here is the side effect around it (default-model lookup, Ralph session
      * bootstrap, enqueue).
      */
     private async enqueueTask(
@@ -302,32 +303,19 @@ export class ScheduleExecutor {
         const kind = resolveScheduleExecutionKind(schedule);
         if (!kind) return;
 
-        const ctx: ScheduleTaskContext = {
+        const input: ScheduleTaskInput = {
             repoId,
             schedule,
-            run,
             fire,
             defaultModel: kind === 'script' ? undefined : this.resolveModel(repoId, schedule),
         };
 
         if (kind === 'ralph') {
             const sessionId = createRalphSessionId();
-            const maxIterations = this.dataDir
-                ? (readRepoPreferences(this.dataDir, repoId).maxRalphIterations ?? RALPH_DEFAULT_MAX_ITERATIONS)
-                : RALPH_DEFAULT_MAX_ITERATIONS;
             const originalGoal = buildSchedulePrompt(repoId, schedule, fire);
-            if (this.dataDir) {
-                // Best-effort PR-submit baseline: schedules only know a checkout
-                // path when the schedule params carry one.
-                const baselineSha = await captureRalphBaselineSha({
-                    workingDirectory: schedule.params?.workingDirectory,
-                });
-                const store = new RalphSessionStore({ dataDir: this.dataDir });
-                await store.initSession(repoId, sessionId, { originalGoal, maxIterations, baselineSha });
-            }
-            const taskId = this.queueManager.enqueue(
-                buildScheduleRalphTask(ctx, { sessionId, originalGoal, maxIterations, dataDir: this.dataDir }),
-            );
+            const taskId = await startScheduleRalph(this.queueManager, this.dataDir, {
+                repoId, schedule, run, sessionId, originalGoal, defaultModel: input.defaultModel,
+            });
             run.taskId = taskId;
             run.processId = toQueueProcessId(taskId);
             run.ralphSessionId = sessionId;
@@ -335,7 +323,7 @@ export class ScheduleExecutor {
         }
 
         if (kind === 'script') {
-            const taskId = this.queueManager.enqueue(buildScheduleScriptTask(ctx));
+            const taskId = this.queueManager.enqueue(buildScheduleScriptTask(input) as CreateTaskInput);
             run.taskId = taskId;
             run.processId = toQueueProcessId(taskId);
             return;
@@ -346,7 +334,7 @@ export class ScheduleExecutor {
             : undefined;
         const chatId = itemKey ? await this.itemChats!.find(repoId, schedule.id, itemKey) : undefined;
         const taskId = this.queueManager.enqueue(
-            chatId ? buildScheduleFollowUpTask(ctx, chatId) : buildSchedulePromptTask(ctx),
+            (chatId ? buildScheduleFollowUpTask(input, chatId) : buildSchedulePromptTask(input)) as CreateTaskInput,
         );
         run.taskId = taskId;
         run.processId = chatId ?? toQueueProcessId(taskId);
@@ -359,6 +347,53 @@ export class ScheduleExecutor {
             || (this.dataDir ? resolveDefaultModel(this.dataDir, repoId, 'schedule') : undefined)
             || undefined;
     }
+}
+
+/** Record a Ralph session for a schedule's run and enqueue its first iteration; resolves the task's id. */
+export async function startScheduleRalph(
+    queue: Pick<TaskQueueManager, 'enqueue'>,
+    dataDir: string | undefined,
+    { sessionId, originalGoal, ...ctx }: {
+        repoId: string; schedule: ScheduleEntry; run: Pick<ScheduleRunRecord, 'id'>;
+        sessionId: string; originalGoal: string; defaultModel?: string;
+    },
+): Promise<string> {
+    const { repoId, schedule } = ctx;
+    const maxIterations = (dataDir ? readRepoPreferences(dataDir, repoId).maxRalphIterations : undefined) ?? RALPH_DEFAULT_MAX_ITERATIONS;
+    if (dataDir) {
+        // Best-effort PR-submit baseline: schedules only know a checkout
+        // path when the schedule params carry one.
+        const baselineSha = await captureRalphBaselineSha({ workingDirectory: schedule.params?.workingDirectory });
+        await new RalphSessionStore({ dataDir }).initSession(repoId, sessionId, { originalGoal, maxIterations, baselineSha });
+    }
+    return queue.enqueue(buildScheduleRalphTask(ctx, { sessionId, originalGoal, maxIterations, dataDir }));
+}
+
+/** The task of a Ralph-mode prompt schedule's first iteration. */
+export function buildScheduleRalphTask(
+    ctx: { repoId: string; schedule: ScheduleEntry; run: Pick<ScheduleRunRecord, 'id'>; defaultModel?: string },
+    input: { sessionId: string; originalGoal: string; maxIterations: number; dataDir?: string },
+): CreateTaskInput {
+    const { repoId, schedule, run } = ctx;
+    return {
+        ...buildRalphIterationTask({
+            workspaceId: repoId,
+            workingDirectory: '',
+            sessionId: input.sessionId,
+            originalGoal: input.originalGoal,
+            iteration: 1,
+            maxIterations: input.maxIterations,
+            dataDir: input.dataDir,
+            displayName: `[Schedule:Ralph] ${schedule.name}`,
+            provider: schedule.provider,
+            extraContext: {
+                scheduleId: schedule.id,
+                scheduleRunId: run.id,
+                scheduleParams: schedule.params,
+            },
+        }),
+        config: { model: ctx.defaultModel },
+    };
 }
 
 function createRalphSessionId(): string {
@@ -379,17 +414,6 @@ function matchesScheduledRalphTask(
     const payload = task?.payload as Partial<ChatPayload> | undefined;
     return payload?.context?.ralph?.sessionId === input.sessionId
         && payload.context.scheduleRunId === input.scheduleRunId;
-}
-
-function isFailedRalphCompletionReason(reason: string): boolean {
-    return reason === 'no-signal'
-        || reason === 'iteration-enqueue-failed'
-        || reason === 'iteration-failed'
-        || reason === 'final-check-failed'
-        || reason === 'final-check-enqueue-failed'
-        || reason === 'final-check-session-missing'
-        || reason === 'final-check-gap-loop-start-failed'
-        || reason === 'final-check-gap-enqueue-failed';
 }
 
 /** Stamp completedAt, durationMs, and optionally error on a run record. */

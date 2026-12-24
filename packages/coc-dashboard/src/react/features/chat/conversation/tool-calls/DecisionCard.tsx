@@ -2,13 +2,15 @@
  * DecisionCard — a `request_decision` call renders as a decision card, like the Claude app's: the question, two to
  * four options (one marked Recommended, each with what happens if picked) and why.
  *
- * An answered card collapses to the question and the chosen option; a card the agent withdrew (`close_decision`
+ * An answered card collapses to the question and the chosen option with what it does; a card the agent withdrew (`close_decision`
  * without a choice) greys out to the question and "Closed", and can no longer be answered.
  */
 import { createContext, useContext, useState } from 'react';
 import { normalizeToolName } from './toolNormalization';
 import { isRecord } from '../../../../utils/typeGuards';
 import { cn } from '../../../../ui';
+import { AnsweredCard, AnsweredQuestion } from '../../AnsweredCard';
+import { tr } from '../../../../../i18n';
 
 export const REQUEST_DECISION_TOOL = 'request_decision';
 export const CLOSE_DECISION_TOOL = 'close_decision';
@@ -137,13 +139,16 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
     if (settled) {
         const chosen = settled.state === 'answered' && settled.chosen !== undefined ? decision.options[settled.chosen] : undefined;
         return (
-            <div data-testid="decision-card" data-state={settled.state}
-                className="my-2 w-full max-w-[640px] rounded-xl bg-[#f4f4f4] px-4 py-3 dark:bg-[#262626]">
-                <div className="text-[14px] text-[#8a8a8a] dark:text-[#8f8f8f]">{decision.question}</div>
-                <div className="mt-1 text-[12.5px] text-[#8a8a8a] dark:text-[#8f8f8f]" data-testid="decision-card-outcome">
-                    {settled.state === 'closed' ? 'Closed' : chosen ? <><span aria-hidden>✓ </span>{chosen.label}</> : 'Answered'}
-                </div>
-            </div>
+            <AnsweredCard testId="decision-card" state={settled.state}>
+                <AnsweredQuestion
+                    question={decision.question}
+                    answerTestId="decision-card-outcome"
+                    muted={!chosen}
+                    picks={[chosen
+                        ? { label: chosen.label, description: chosen.consequence }
+                        : { label: settled.state === 'closed' ? tr('chat.closed') : tr('chat.answered') }]}
+                />
+            </AnsweredCard>
         );
     }
 
@@ -153,7 +158,7 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
         setError(null);
         host.answer(decision.id, index, decision.options[index].label)
             .then(() => setPicked({ state: 'answered', chosen: index }))
-            .catch(err => setError(err instanceof Error ? err.message : 'Could not send your choice.'))
+            .catch(err => setError(err instanceof Error ? err.message : tr('chat.couldNotSendYourChoice')))
             .finally(() => setPending(null));
     };
 
@@ -175,14 +180,14 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
                         <span className="flex items-center gap-2 text-[13.5px] font-medium text-[#1e1e1e] dark:text-[#e6e6e6]">
                             {option.label}
                             {index === decision.recommended && (
-                                <span className="rounded-full bg-[#5b4bdb] px-1.5 py-px text-[10.5px] font-medium text-white" data-testid="decision-recommended">Recommended</span>
+                                <span className="rounded-full bg-[#5b4bdb] px-1.5 py-px text-[10.5px] font-medium text-white" data-testid="decision-recommended">{tr('chat.recommended')}</span>
                             )}
                         </span>
                         {option.consequence && <span className="mt-0.5 block text-[12.5px] text-[#666] dark:text-[#a0a0a0]">{option.consequence}</span>}
                     </button>
                 ))}
             </div>
-            {decision.reason && <div className="mt-2 text-[12.5px] text-[#666] dark:text-[#a0a0a0]">Why recommended: {decision.reason}</div>}
+            {decision.reason && <div className="mt-2 text-[12.5px] text-[#666] dark:text-[#a0a0a0]">{tr('chat.whyRecommendedReason', { reason: decision.reason })}</div>}
             {error && <div role="alert" className="mt-2 text-[12.5px] text-[#dc2626]">{error}</div>}
         </div>
     );

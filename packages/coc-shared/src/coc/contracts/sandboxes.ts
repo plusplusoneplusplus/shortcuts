@@ -38,6 +38,8 @@ export interface SandboxOrigin {
     project?: string;
     /** The project's instructions, added to every chat in the sandbox. */
     instructions?: string;
+    /** The requesting server's machine name, for people to read; a label the host saved for that server comes first. */
+    label?: string;
 }
 
 export interface CreateSandboxRequest {
@@ -329,7 +331,8 @@ export interface SandboxChatArtifact {
 export interface SandboxCloseCheck {
     running: Array<{ processId: string; title?: string; status: string }>;
     waiting: Array<{ processId: string; title?: string; questions: number }>;
-    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number }>;
+    /** `unreadable`: Git cannot read the checkout, so what it holds is unknown (`uncommitted` is then set too). */
+    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number; unreadable?: boolean }>;
 }
 
 /** Body of `POST /api/sandboxes/:id/park`. */
@@ -448,6 +451,15 @@ export interface SandboxManagerStatus {
     auth: SandboxHostAuth[];
     /** The machine's live load; absent from older servers. */
     host?: SandboxHostLoad;
+    /** On-host disk warning settings and the largest sandboxes with known measurements. */
+    diskWarnings?: {
+        enabled: boolean;
+        hostName: string;
+        minFreeBytes: number;
+        maxSandboxBytes: number;
+        lowFree: boolean;
+        largest: Array<{ id: string; title: string; sizeBytes: number; measuredAt: string; processId?: string }>;
+    };
 }
 
 /**
@@ -495,6 +507,10 @@ export interface SandboxOverviewRow {
     chats: SandboxChat[];
     pullRequests?: Array<{ name: string; url: string }>;
     sizeBytes?: number;
+    /** Real allocated disk use from the most recent scan; absent when unknown. */
+    measuredSizeBytes?: number;
+    /** When the allocated size was measured (or measurement attempted). */
+    measuredAt?: string;
     createdAt: string;
     /** Latest chat activity, else the sandbox's own last change. */
     activityAt: string;

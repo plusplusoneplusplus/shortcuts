@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use crate::forge_git::safe_directory;
 use crate::forge_git::transport::{git_invocation, merge_env, shell_invocation, Route, Spawner};
 use crate::forge_git::{
-    is_am_conflict, is_cherry_pick_conflict, is_valid_commit_hash, parse_behind_ahead,
-    parse_config_values, parse_name_list,
+    check_git_argument, is_am_conflict, is_cherry_pick_conflict, is_valid_commit_hash,
+    parse_behind_ahead, parse_config_values, parse_name_list,
 };
 use crate::forge_utils::js_trim;
 use crate::git::branch::{
@@ -794,7 +794,7 @@ impl<'a> BranchService<'a> {
 
     fn fetch_current_branch(&self) -> Json {
         let result = self.current_branch_upstream().and_then(|(remote, remote_ref)| {
-            self.git_long(&["fetch", "--no-tags", "--", &remote, &remote_ref], &[])
+            self.network_git(&["fetch", "--no-tags", "--", &remote, &remote_ref])
         });
         self.simple(result, || "Failed to fetch current branch".to_owned())
     }
@@ -1409,7 +1409,8 @@ impl<'a> BranchService<'a> {
             "fetch" => {
                 let remote = text("remote").filter(|r| !r.is_empty());
                 let result = match remote.as_deref() {
-                    Some(remote) => self.network_git(&["fetch", remote]),
+                    Some(remote) => check_git_argument("The remote", remote)
+                        .and_then(|()| self.network_git(&["fetch", remote])),
                     None => self.network_git(&["fetch", "--all"]),
                 };
                 self.simple(result, || "Failed to fetch".to_owned())

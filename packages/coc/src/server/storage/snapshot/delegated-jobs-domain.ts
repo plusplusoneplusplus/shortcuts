@@ -1,20 +1,19 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { deleteStorageFiles, deleteStorageFilesIfPresent, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { REMOTE_DELEGATION_REQUESTS_FILE } from '../../delegation/remote-delegation-request-store';
-import { REMOTE_DELEGATION_ADMISSIONS_FILE } from '../../delegation/remote-delegation-admission-store';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../messaging/teams-channel-binding';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 import { getErrorMessage, listRepoFiles } from './snapshot-fs';
 
 /** Per-repo ledger file from before the ledger moved to SQLite. Wipe still clears a leftover one. */
 const DELEGATED_JOBS_FILE = 'delegated-jobs.json';
+/** Journals of the removed polling delegation between servers. */
+const REMOTE_DELEGATION_FILES = ['remote-delegation-requests.json', 'remote-delegation-admissions.json'];
 
 /** Operational delivery receipts stay machine-local and are cleared with server data. */
 export function createDelegatedJobsDomain(): StorageSnapshotDomain<string[]> {
-    return createMachineLocalRepoFileDomain('delegated-jobs', DELEGATED_JOBS_FILE,
-        REMOTE_DELEGATION_REQUESTS_FILE, REMOTE_DELEGATION_ADMISSIONS_FILE);
+    return createMachineLocalRepoFileDomain('delegated-jobs', DELEGATED_JOBS_FILE, ...REMOTE_DELEGATION_FILES);
 }
 
 export function createTeamsChannelBindingsDomain(): StorageSnapshotDomain<string[]> {
@@ -28,15 +27,7 @@ export function createTeamsChannelBindingsDomain(): StorageSnapshotDomain<string
             return { plan: fs.existsSync(file) ? [file] : [], counts: {}, errors: [] };
         },
         executeWipe(_ctx, files, result) {
-            for (const file of files ?? []) {
-                try {
-                    fs.unlinkSync(file);
-                } catch (error) {
-                    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-                        result.errors.push(`Failed to delete Teams channel bindings: ${getErrorMessage(error)}`);
-                    }
-                }
-            }
+            result.errors.push(...deleteStorageFilesIfPresent(files ?? [], 'Failed to delete Teams channel bindings: '));
         },
     };
 }
@@ -144,13 +135,7 @@ function createMachineLocalRepoFileDomain(id: string, ...filenames: string[]): S
             return { plan: filenames.flatMap(filename => listRepoFiles(ctx.dataDir, filename)), counts: {}, errors: [] };
         },
         executeWipe(_ctx, files, result) {
-            for (const file of files ?? []) {
-                try {
-                    fs.unlinkSync(file);
-                } catch (error) {
-                    result.errors.push(`Failed to delete ${file}: ${getErrorMessage(error)}`);
-                }
-            }
+            result.errors.push(...deleteStorageFiles(files ?? [], 'Failed to delete '));
         },
     };
 }

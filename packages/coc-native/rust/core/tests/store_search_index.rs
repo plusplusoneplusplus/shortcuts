@@ -471,3 +471,49 @@ fn upgrading_from_v45_reindexes_ask_user_resume_turns() {
     assert_eq!(search(&database, "sqlite").len(), 1);
     assert_eq!(search(&database, "restarted").len(), 1);
 }
+
+#[test]
+fn a_chats_own_search_finds_only_what_came_before_its_latest_user_message() {
+    let directory = tempdir().unwrap();
+    let database = open(&directory);
+    database
+        .exec(
+            "UPDATE processes SET archived = 1 WHERE id = 'chat';
+             INSERT INTO processes (id, workspace_id, type, status, start_time, last_event_at)
+             VALUES ('other', 'ws', 'chat', 'completed', '2026-12-14', '2026-12-14');
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp)
+             VALUES ('other', 0, 'user', 'deploy region elsewhere', '2026-12-14')",
+        )
+        .unwrap();
+    add_turn(&database, 0, "user", "Which deploy region?");
+    add_turn(&database, 1, "assistant", "The deploy region is Oslo");
+    add_turn(&database, 2, "user", "A deleted deploy region");
+    add_turn(&database, 3, "assistant", "Another day: the deploy region moved");
+    add_turn(&database, 4, "user", "What was the deploy region again?");
+    add_turn(&database, 5, "assistant", "Looking up the deploy region");
+    database
+        .exec(
+            "UPDATE conversation_turns SET deleted_at = '2026-12-14' WHERE turn_index = 2;
+             UPDATE conversation_turns SET timestamp = '2026-12-16' WHERE turn_index = 3",
+        )
+        .unwrap();
+    let found = |filter: SearchFilter| {
+        let filter = SearchFilter { earlier_in: Some("chat".into()), limit: 50, ..filter };
+        let page = search_conversations(&database, "deploy region", &filter).unwrap();
+        let mut turns: Vec<_> =
+            page.results.into_iter().map(|hit| (hit.turn_index, hit.timestamp)).collect();
+        turns.sort();
+        assert_eq!(page.total, turns.len() as i64);
+        turns
+    };
+    let turn = |index: i64, at: &str| (index, at.to_owned());
+    assert_eq!(
+        found(SearchFilter::default()),
+        [turn(0, "2026-12-14"), turn(1, "2026-12-14"), turn(3, "2026-12-16")]
+    );
+    // The dates bound each message, not the chat's last activity.
+    let since = SearchFilter { since: Some("2026-12-15".into()), ..SearchFilter::default() };
+    assert_eq!(found(since), [turn(3, "2026-12-16")]);
+    let until = SearchFilter { until: Some("2026-12-15".into()), ..SearchFilter::default() };
+    assert_eq!(found(until), [turn(0, "2026-12-14"), turn(1, "2026-12-14")]);
+}

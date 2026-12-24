@@ -52,6 +52,8 @@ async function replaceImport(
     const result = createImportResult();
 
     options.getQueueManager?.()?.reset();
+    // Before the import writes the queue's tables itself.
+    await options.getQueuePersistence?.()?.stored?.();
 
     const wipeResult = await options.wiper.wipeData();
     result.errors.push(...wipeResult.errors);

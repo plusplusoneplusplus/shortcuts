@@ -14,6 +14,7 @@ import type {
 } from '@plusplusoneplusplus/coc-shared/coc';
 import { chatRpc } from '../api/chatRpc';
 import type { CocClient } from '../api/coc-client';
+import { tr } from '../../i18n';
 
 type Client = Pick<CocClient, 'options'>;
 type Row = Record<string, unknown>;
@@ -24,7 +25,8 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
         return await work();
     } catch (error) {
         if (error instanceof ConnectError) {
-            throw new Error(error.code === Code.NotFound ? 'Task not found' : error.rawMessage || error.message);
+            throw Object.assign(new Error(error.code === Code.NotFound ? tr('tasks.taskNotFound') : error.rawMessage || error.message),
+                error.code === Code.NotFound ? { status: 404 } : {});
         }
         throw error;
     }
@@ -139,7 +141,7 @@ export function readQueueRepos(client: Client): Promise<QueueReposResponse> {
 export function readQueueTask(client: Client, taskId: string): Promise<QueueTaskResponse> {
     return call(async () => {
         const chat = (await chatRpc(client).getChat({ id: chatIdOfQueueTask(taskId), includeQueueTask: true })).chat;
-        if (!chat?.queue) {throw new Error('Task not found');}
+        if (!chat?.queue) {throw new Error(tr('tasks.taskNotFound'));}
         return { task: queueTaskRow(chat.queue) } as unknown as QueueTaskResponse;
     });
 }
@@ -148,7 +150,7 @@ export function readQueueTask(client: Client, taskId: string): Promise<QueueTask
 export function readQueueImages(client: Client, taskId: string): Promise<QueueImagesResponse> {
     return call(async () => {
         const chat = (await chatRpc(client).getChat({ id: chatIdOfQueueTask(taskId), includeQueueImages: true })).chat;
-        if (!chat?.queue) {throw new Error('Task not found');}
+        if (!chat?.queue) {throw new Error(tr('tasks.taskNotFound'));}
         return { images: [...chat.queue.images] };
     });
 }
@@ -157,7 +159,7 @@ export function readQueueImages(client: Client, taskId: string): Promise<QueueIm
 export function readResolvedPrompt(client: Client, taskId: string): Promise<QueueResolvedPromptResponse> {
     return call(async () => {
         const chat = (await chatRpc(client).getChat({ id: chatIdOfQueueTask(taskId), includeResolvedPrompt: true })).chat;
-        if (!chat?.queue?.resolvedPrompt) {throw new Error('Task not found');}
+        if (!chat?.queue?.resolvedPrompt) {throw new Error(tr('tasks.taskNotFound'));}
         return chat.queue.resolvedPrompt as unknown as QueueResolvedPromptResponse;
     });
 }
@@ -181,7 +183,7 @@ export function retryQueueTask(client: Client, taskId: string, provider?: string
 export function summarizeChats(client: Client, request: QueueSummarizeRequest): Promise<QueueSummarizeResponse> {
     return call(async () => {
         const chat = (await chatRpc(client).createChat({
-            projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds], lensChat: Boolean(request.lensChat),
+            projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds],
         })).chat;
         return { taskId: taskIdOfChat(chat?.id ?? '') } as QueueSummarizeResponse;
     });

@@ -41,6 +41,7 @@ import {
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
+import { tr } from '../../../i18n';
 
 export const REPOS_OPEN_KEY = 'coc-projects-shell-repos-open';
 /** Selection ids of repos whose chats show nested under their row. */
@@ -151,7 +152,7 @@ function Chevron({ open }: { open: boolean }) {
 
 function PinButton({ pinned, label, onClick }: { pinned: boolean; label: string; onClick: () => void }) {
     return (
-        <button type="button" onClick={onClick} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${label}`} aria-pressed={pinned} title={pinned ? 'Unpin' : 'Pin'}
+        <button type="button" onClick={onClick} aria-label={`${pinned ? tr('projects.unpin') : tr('projects.pin')} ${label}`} aria-pressed={pinned} title={pinned ? tr('projects.unpin') : tr('projects.pin')}
             data-testid="projects-pin-toggle"
             className="pointer-events-none absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] opacity-0 hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(pointer:coarse)]:hidden dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]">
             <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
@@ -189,7 +190,7 @@ function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
                     {repo.serverLabel && <span className="ml-auto truncate text-[11px] text-[#8a8a8a]">{repo.serverLabel}</span>}
                 </a>
                 <button type="button" onClick={onToggle} aria-expanded={expanded}
-                    aria-label={`${expanded ? 'Hide' : 'Show'} ${repo.name} chats`} title={expanded ? 'Hide chats' : 'Show chats'}
+                    aria-label={expanded ? tr('projects.hideNameChats', { name: repo.name }) : tr('projects.showNameChats', { name: repo.name })} title={expanded ? tr('projects.hideChats') : tr('projects.showChats')}
                     data-testid="projects-repo-expand"
                     className={cn('absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9 dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
                         expanded ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0')}>
@@ -208,9 +209,9 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
     const NOTE = 'py-1 pl-[34px] pr-2 text-[12px] text-[#8a8a8a]';
     return (
         <div data-testid="projects-repo-chats">
-            {!loaded && !error && <div className={NOTE}>Loading…</div>}
-            {error && !loaded && <div className={NOTE} title={error}>Couldn't load chats</div>}
-            {loaded && chats.length === 0 && <div className={NOTE}>No chats yet</div>}
+            {!loaded && !error && <div className={NOTE}>{tr('common.loading')}</div>}
+            {error && !loaded && <div className={NOTE} title={error}>{tr('projects.couldntLoadChats')}</div>}
+            {loaded && chats.length === 0 && <div className={NOTE}>{tr('projects.noChatsYet')}</div>}
             {shown.map(chat => (
                 <a key={chat.summary.id} href={chatHash(repo.selectionId, chat.summary.id)} data-testid="projects-repo-chat-row"
                     className={cn(ROW, 'py-1 pl-[34px]', taskId === chat.summary.id && ACTIVE)}>
@@ -221,7 +222,7 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
             {(chats.length > REPO_SIDEBAR_CHATS || truncated) && (
                 <a href={projectHash(repo.selectionId)} data-testid="projects-repo-show-more"
                     className="flex w-full items-center rounded-md py-1 pl-[34px] pr-2 text-left text-[12px] text-[#616161] no-underline hover:bg-[#e8e8e8] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
-                    Show more
+                    {tr('common.showMore')}
                 </a>
             )}
         </div>
@@ -358,7 +359,7 @@ export function ProjectSidebar({
                     {runningProjects?.has(project.selectionId) && (
                         <span className="ml-auto flex flex-none items-center gap-1 text-[11px] text-[#8a8a8a] [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible" data-testid="projects-project-running">
                             <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#5b4bdb] border-t-transparent" />
-                            Running
+                            {tr('projects.running')}
                         </span>
                     )}
                     {extra}
@@ -377,45 +378,45 @@ export function ProjectSidebar({
     };
 
     return (
-        <nav aria-label="CoC" data-testid="projects-sidebar"
+        <nav aria-label={tr('projects.coC')} data-testid="projects-sidebar"
             className={cn('relative flex h-full flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className, isDragging && 'select-none')}
             style={resizable ? { width } : undefined}>
             {macTitleBar ? (
                 // Like the Claude app: the controls sit right after the traffic lights, no title.
                 <div className="drag-region flex h-10 flex-none items-center pl-[84px] pr-2 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]"
-                    data-testid="projects-sidebar-titlebar">{titleBarNav ?? 'CoC'}</div>
+                    data-testid="projects-sidebar-titlebar">{titleBarNav ?? tr('projects.coC')}</div>
             ) : (
                 <div className="drag-region flex items-center px-4 pb-1 pt-3 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]">
-                    <span className="min-w-0 flex-1 truncate">CoC</span>
+                    <span className="min-w-0 flex-1 truncate">{tr('projects.coC')}</span>
                     {titleBarNav}
                 </div>
             )}
             <div className="flex flex-col gap-0.5 px-2 pt-1">
                 <a href={NEW_GLOBAL_CHAT_HASH} onClick={requestNewChatFocus} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
-                    <Icon name="new" /><span>New chat</span>
+                    <Icon name="new" /><span>{tr('projects.newChat')}</span>
                 </a>
                 <a href={SEARCH_HASH} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openQuickSwitcher(); } }} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
-                    <Icon name="search" /><span>Search</span>
+                    <Icon name="search" /><span>{tr('common.search')}</span>
                 </a>
                 <a href={PROJECTS_HASH} data-testid="projects-all" className={cn(ROW, route.kind === 'projects' && ACTIVE)}>
-                    <Icon name="projects" /><span>Projects</span>
+                    <Icon name="projects" /><span>{tr('projects.projects')}</span>
                 </a>
                 <a href={ARTIFACTS_HASH} data-testid="projects-artifacts" className={cn(ROW, route.kind === 'artifacts' && ACTIVE)}>
-                    <Icon name="artifacts" /><span>Artifacts</span>
+                    <Icon name="artifacts" /><span>{tr('projects.artifacts')}</span>
                 </a>
                 <a href={SCHEDULED_HASH} data-testid="projects-scheduled" className={cn(ROW, route.kind === 'scheduled' && ACTIVE)}>
-                    <Icon name="scheduled" /><span>Scheduled</span>
+                    <Icon name="scheduled" /><span>{tr('projects.scheduled')}</span>
                 </a>
                 <a href={INBOX_HASH} data-testid="projects-inbox" className={cn(ROW, route.kind === 'inbox' && ACTIVE)}>
-                    <Icon name="inbox" /><span className="flex-1">Inbox</span>
+                    <Icon name="inbox" /><span className="flex-1">{tr('projects.inbox')}</span>
                     {inboxCount > 0 && <span className="rounded-full bg-[#c2410c] px-1.5 text-[11px] font-semibold text-white">{inboxCount}</span>}
                 </a>
                 <a href={PLUGINS_HASH} data-testid="projects-plugins" className={cn(ROW, route.kind === 'plugins' && ACTIVE)}>
-                    <Icon name="plugins" /><span>Plugins &amp; Skills</span>
+                    <Icon name="plugins" /><span>{tr('projects.pluginsSkills')}</span>
                 </a>
                 {messagesUnread !== null && (
                     <a href={MESSAGES_HASH} data-testid="projects-messages" className={cn(ROW, route.kind === 'messages' && ACTIVE)}>
-                        <Icon name="messages" /><span className="flex-1">Messages</span>
+                        <Icon name="messages" /><span className="flex-1">{tr('projects.messages')}</span>
                         {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#5b4bdb] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
                     </a>
                 )}
@@ -424,7 +425,7 @@ export function ProjectSidebar({
             <div className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
                 {(pinnedEntries.length > 0 || pinnedThreads.length > 0) && (
                     <div data-testid="projects-pinned">
-                        <div className={HEADING}><span>Pinned</span></div>
+                        <div className={HEADING}><span>{tr('projects.pinned2')}</span></div>
                         {pinnedEntries.map(entry => {
                             const listKey = `pinned:${entry.project.baseUrl ?? ''}`;
                             const list = pinnedProjectLists.get(listKey);
@@ -451,9 +452,9 @@ export function ProjectSidebar({
                     </div>
                 )}
                 <div className={HEADING}>
-                    <span className="flex-1">Projects</span>
-                    <button type="button" onClick={onNewProject} data-testid="projects-new-project" aria-label="New project"
-                        className="rounded px-1.5 text-[15px] leading-none text-[#616161] hover:bg-[#e0e0e0] dark:text-[#a0a0a0] dark:hover:bg-[#37373d]">
+                    <span className="flex-1">{tr('projects.projects')}</span>
+                    <button type="button" onClick={onNewProject} data-testid="projects-new-project" aria-label={tr('projects.newProject')}
+                        className="tap-target rounded px-1.5 text-[15px] leading-none text-[#616161] hover:bg-[#e0e0e0] dark:text-[#a0a0a0] dark:hover:bg-[#37373d]">
                         +
                     </button>
                 </div>
@@ -462,7 +463,7 @@ export function ProjectSidebar({
                 )}
                 {projectCount === 0 && projectsState === 'ready' && (
                     <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
-                        Create your first project
+                        {tr('projects.createYourFirstProject')}
                     </button>
                 )}
                 {unpinnedSections.map(section => (
@@ -473,7 +474,7 @@ export function ProjectSidebar({
                                 <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
                                     {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
                                         fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} settleMs={OFFLINE_SETTLE_MS} retrying={state.retrying} />}
-                                    <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
+                                    <span className="min-w-0 truncate">{section.remote ? tr('projects.labelRemote', { label: section.label }) : section.label}</span>
                                 </div>
                             )}
                             {state.offline
@@ -484,7 +485,7 @@ export function ProjectSidebar({
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>
                                     {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
-                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161]">offline</span> : undefined)}
+                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.offline')}</span> : undefined)}
                                 </div>
                             ))}
                         </div>
@@ -493,11 +494,11 @@ export function ProjectSidebar({
                 ))}
 
                 <button type="button" className={HEADING} onClick={() => setRecentsOpen(o => !o)} aria-expanded={recentsOpen} data-testid="projects-recents-toggle">
-                    <span>Recents</span><Chevron open={recentsOpen} />
+                    <span>{tr('projects.recents')}</span><Chevron open={recentsOpen} />
                 </button>
                 {recentsOpen && (
                     <div data-testid="projects-recents">
-                        {unpinnedRecents.length === 0 && <div className="px-2 py-1 text-[12px] text-[#8a8a8a]">No chats yet.</div>}
+                        {unpinnedRecents.length === 0 && <div className="px-2 py-1 text-[12px] text-[#8a8a8a]">{tr('projects.noChatsYet2')}</div>}
                         {unpinnedRecents.slice(0, 40).map(chat => (
                             <div key={chat.summary.id} className="group relative">
                                 <a href={chatHash(GLOBAL_WORKSPACE_ID, chat.summary.id)} data-testid="projects-recent-row"
@@ -514,7 +515,7 @@ export function ProjectSidebar({
                 {archived.length > 0 && (
                     <>
                         <button type="button" className={HEADING} onClick={toggleArchived} aria-expanded={archivedOpen} data-testid="projects-archived-toggle">
-                            <span>Archived</span><Chevron open={archivedOpen} />
+                            <span>{tr('projects.archived')}</span><Chevron open={archivedOpen} />
                             <span className="ml-auto text-[11px] font-normal">{archived.length}</span>
                         </button>
                         {archivedOpen && (
@@ -542,7 +543,7 @@ export function ProjectSidebar({
                 {repos.length > 0 && (
                     <>
                         <button type="button" className={HEADING} onClick={toggleRepos} aria-expanded={reposOpen} data-testid="projects-repos-toggle">
-                            <span>Repos</span><Chevron open={reposOpen} />
+                            <span>{tr('projects.repos')}</span><Chevron open={reposOpen} />
                             <span className="ml-auto text-[11px] font-normal">{repos.length}</span>
                         </button>
                         {reposOpen && (
@@ -562,9 +563,9 @@ export function ProjectSidebar({
             {footer}
             {resizable && (
                 // Starts below the header row so it never overlaps the window drag region.
-                <div role="separator" aria-orientation="vertical" aria-label="Resize sidebar"
+                <div role="separator" aria-orientation="vertical" aria-label={tr('projects.resizeSidebar')}
                     aria-valuenow={width} aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH}
-                    tabIndex={0} title="Drag to resize, double-click to reset"
+                    tabIndex={0} title={tr('projects.dragToResizeDoubleClickTo')}
                     data-testid="projects-sidebar-resize-handle"
                     onMouseDown={handleMouseDown} onTouchStart={handleTouchStart}
                     onDoubleClick={resetWidth} onKeyDown={onHandleKeyDown}

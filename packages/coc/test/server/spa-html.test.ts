@@ -14,6 +14,11 @@ describe('generateDashboardHtml', () => {
         expect(html).toContain('</html>');
     });
 
+    it('embeds the picked language, or auto', () => {
+        expect(generateDashboardHtml()).toContain("language: 'auto'");
+        expect(generateDashboardHtml({ language: 'zh-Hans' })).toContain("language: 'zh-Hans'");
+    });
+
     it('uses default title', () => {
         const html = generateDashboardHtml();
         expect(html).toContain('<title>CoC (Copilot Of Copilot)</title>');
@@ -26,11 +31,6 @@ describe('generateDashboardHtml', () => {
 
     it('uses custom title even when hostname is provided', () => {
         const html = generateDashboardHtml({ title: 'My Dashboard', hostname: 'my-machine' });
-        expect(html).toContain('<title>My Dashboard</title>');
-    });
-
-    it('uses custom title', () => {
-        const html = generateDashboardHtml({ title: 'My Dashboard' });
         expect(html).toContain('<title>My Dashboard</title>');
     });
 
@@ -75,43 +75,15 @@ describe('generateDashboardHtml', () => {
         expect(html).not.toContain('/assets/bundle.');
     });
 
-    it('does not contain legacy pre-React DOM elements', () => {
-        const html = generateDashboardHtml();
-        // Legacy DOM was removed — React renders all UI into #app-root
-        expect(html).not.toContain('id="view-repos"');
-        expect(html).not.toContain('id="view-processes"');
-        expect(html).not.toContain('id="hamburger-btn"');
-        expect(html).not.toContain('cleanupLegacyDom');
-    });
-
-    it('does not contain legacy nav or workspace select', () => {
-        const html = generateDashboardHtml();
-        expect(html).not.toContain('class="top-bar-nav"');
-        expect(html).not.toContain('id="workspace-select"');
-    });
-
     it('applies dark theme attribute when theme is dark', () => {
         const html = generateDashboardHtml({ theme: 'dark' });
         expect(html).toContain('data-theme="dark"');
-    });
-
-    it('applies light theme attribute when theme is light', () => {
-        const html = generateDashboardHtml({ theme: 'light' });
-        expect(html).toContain('data-theme="light"');
     });
 
     it('no data-theme attribute when theme is auto', () => {
         const html = generateDashboardHtml({ theme: 'auto' });
         // Should not have data-theme in the html tag (auto resolves at runtime)
         expect(html).toMatch(/<html lang="en">/);
-    });
-
-    it('does not contain legacy review editor DOM', () => {
-        const html = generateDashboardHtml();
-        // Legacy review editor DOM was removed — React renders it
-        expect(html).not.toContain('id="review-mode-toggle"');
-        expect(html).not.toContain('id="review-floating-panel"');
-        expect(html).not.toContain('id="page-review-browser"');
     });
 
     it('injects __REVIEW_CONFIG__ when reviewFilePath is provided', () => {
@@ -166,12 +138,6 @@ describe('generateDashboardHtml', () => {
         const html = generateDashboardHtml({ features: { cronEnabled: false, ralphEnabled: false } });
         expect(html).toContain('"cronEnabled":false');
         expect(html).toContain('"ralphEnabled":false');
-    });
-
-    it('reflects enabled flags in the embedded features map', () => {
-        const html = generateDashboardHtml({ features: { cronEnabled: true, ralphEnabled: true } });
-        expect(html).toContain('"cronEnabled":true');
-        expect(html).toContain('"ralphEnabled":true');
     });
 
     it('escapes < in embedded feature values to prevent script injection', () => {

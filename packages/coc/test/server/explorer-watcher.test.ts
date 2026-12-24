@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { ExplorerWatcher, explorerChangeFromBatch, watchRepoFiles } from '../../src/server/repos/explorer-watcher';
+import { ExplorerWatcher, watchRepoFiles } from '../../src/server/repos/explorer-watcher';
 import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
 const ROOT = path.resolve('repo');
@@ -11,18 +11,6 @@ function setup(roots: Record<string, string | undefined> = { ws: ROOT }, keepAli
     const watcher = new ExplorerWatcher(async id => roots[id], changed, service, keepAliveMs);
     return { service, changed, watcher };
 }
-
-describe('explorerChangeFromBatch', () => {
-    it('maps changed paths to their unique parent directories, root as empty string', () => {
-        expect(explorerChangeFromBatch({ paths: ['a.ts', 'src/b.ts', 'src/c.ts', 'src/lib/d.ts'], rescan: false }))
-            .toEqual({ dirs: ['', 'src', 'src/lib'], rescan: false });
-    });
-
-    it('normalizes backslashes and reports a rescan without directories', () => {
-        expect(explorerChangeFromBatch({ paths: ['src\\x.ts'], rescan: false }).dirs).toEqual(['src']);
-        expect(explorerChangeFromBatch({ paths: ['src/x.ts'], rescan: true })).toEqual({ dirs: [], rescan: true });
-    });
-});
 
 describe('ExplorerWatcher', () => {
     it('subscribes once per workspace with gitignore-aware recursive options', async () => {

@@ -5,7 +5,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 import * as readline from 'readline';
 import { exec } from 'child_process';
 import { EXIT_CODES } from '../cli';
@@ -16,11 +15,16 @@ import {
     bold,
     cyan,
 } from '../logger';
-import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
+import { loadConfigFile, createProcessStore } from '../config';
+import { resolveDataDir } from '../data-dir';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import { takeServeLoopPid } from '../server/admin/serve-loop-pid';
+import { onFrontGone, prepareChatDatabase } from '../server/front';
 import type { ServeCommandOptions } from '../server/types';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
+
+/** How long a stop may take once coc-server is gone. */
+const FRONT_GONE_EXIT_MS = 10_000;
 
 // ============================================================================
 // Execute Serve Command
@@ -33,7 +37,7 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
     takeServeLoopPid();
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
-    const dataDir = resolveDataDir(options.dataDir ?? '~/.coc');
+    const dataDir = resolveDataDir(options.dataDir);
     let devTunnelProfile: DevTunnelProfile;
     try {
         devTunnelProfile = selectDevTunnelProfile();
@@ -66,6 +70,7 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
     try {
         const { createExecutionServer } = await import('../server/index');
 
+        await prepareChatDatabase(dataDir);
         const store = createProcessStore(dataDir, fileConfig?.store?.backend);
 
         const server = await createExecutionServer({
@@ -144,6 +149,14 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
             process.on('SIGINT', onSignal);
             process.on('SIGTERM', onSignal);
 
+            // Behind coc-server and it died: no client can reach this server and
+            // a new one may start on the same data, so nothing is drained.
+            onFrontGone(() => {
+                printInfo('coc-server is gone.');
+                setTimeout(() => process.exit(EXIT_CODES.EXECUTION_ERROR), FRONT_GONE_EXIT_MS).unref();
+                void shutdown(true);
+            });
+
             // On Windows, SIGINT may not fire in all terminal environments.
             // Use readline interface to reliably capture Ctrl+C. Console only:
             // without one (agent/background/hidden launch) stdin hits EOF at once
@@ -171,28 +184,6 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
 // ============================================================================
 // Helpers
 // ============================================================================
-
-/**
- * The config file a `coc serve` run should use: `--config <file>` when given,
- * else `<data-dir>/config.yaml` when `--data-dir` is given on the command
- * line, else undefined (the default `~/.coc/config.yaml`). A data dir that
- * comes from the default config file's own `serve.dataDir` keeps that file.
- */
-function resolveServeConfigPath(cliOptions: { config?: unknown; dataDir?: unknown }): string | undefined {
-    if (typeof cliOptions.config === 'string' && cliOptions.config) return resolveDataDir(cliOptions.config);
-    if (typeof cliOptions.dataDir === 'string' && cliOptions.dataDir) return configFilePathForDataDir(resolveDataDir(cliOptions.dataDir));
-    return undefined;
-}
-
-/**
- * Resolve data directory path, expanding `~` to home directory.
- */
-function resolveDataDir(dir: string): string {
-    if (dir.startsWith('~')) {
-        return path.join(os.homedir(), dir.slice(1));
-    }
-    return path.resolve(dir);
-}
 
 /**
  * Print startup banner to stderr.
@@ -240,4 +231,5 @@ function openBrowser(url: string): void {
 }
 
 // Export for testing
-export { resolveDataDir, resolveServeConfigPath, printBanner, openBrowser };
+export { resolveDataDir, printBanner, openBrowser };
+export { resolveServeConfigPath } from '../config';

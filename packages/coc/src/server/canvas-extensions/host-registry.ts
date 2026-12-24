@@ -1,34 +1,19 @@
 import { promises as fs } from 'fs';
-import { generatedOwnerRoot, removeManagedPath, assertManagedPath } from './generated-packages';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { CanvasDeclaration } from '@github/copilot-sdk';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import type { DiscoveredCanvasExtension } from './discovery';
-import type { OwnerScriptRunner } from '../executors/owner-script-runner';
-import { runOwnerToolScript } from '../canvas/owner-tool-script-service';
 import {
-    CanvasExtensionHost, type CanvasExtensionDelivery, type CanvasInstanceRequest, type CanvasExtensionHostOptions,
-} from './extension-host';
-import type { RpcCanvas, RpcOpenCanvas } from './session-rpc';
-import { listSessionWorkspaceOwners, sessionWorkspacePath } from './session-workspace';
-import type { CanvasMcpServerList } from './mcp-server-list';
-import type { CanvasToolMetadataResult } from './tool-metadata';
-import { getCanvasTools, executeCanvasTool } from './tools';
+    assertManagedPath, generatedOwnerRoot, listSessionWorkspaceOwners, removeManagedPath, sessionWorkspacePath,
+    type CanvasInstanceRequest,
+    type DiscoveredCanvasExtension, type ExtensionCanvasDeclaration, type RpcCanvas, type RpcOpenCanvas,
+} from '@plusplusoneplusplus/coc-native';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import { CanvasExtensionHost, type CanvasExtensionHostOptions } from './extension-host';
+import { assertCanvasConversation, canvasExtensionCallbacks, type CanvasExtensionCallbackDeps, type CanvasExtensionOwner } from './host-callbacks';
 
-export interface CanvasExtensionOwner {
-    workspaceId: string;
-    processId: string;
-}
+export type { CanvasExtensionOwner } from './host-callbacks';
 
-export interface CanvasExtensionRegistryOptions {
+export interface CanvasExtensionRegistryOptions extends CanvasExtensionCallbackDeps {
     config: () => Pick<CLIConfig, 'canvasExtensions'>;
-    store: Pick<ProcessStore, 'getProcess'> & Partial<Pick<ProcessStore, 'getWorkspaces' | 'onProcessOutput'>>;
     dataDir: string;
-    log: (message: string) => void;
-    send?: (owner: CanvasExtensionOwner, extensionKey: string, prompt: string) => Promise<CanvasExtensionDelivery>;
-    ephemeralQuery?: (owner: CanvasExtensionOwner, extensionKey: string, question: string) => Promise<{ answer: string }>;
-    getOwnerScriptRunner?: () => OwnerScriptRunner | undefined;
-    listMcpServers?: (owner: CanvasExtensionOwner) => Promise<CanvasMcpServerList>;
     /** Open persisted instances, read once when a conversation runtime is first used. */
     deleteGeneratedRecords?: (owner: CanvasExtensionOwner) => void;
     loadInstances?: (owner: CanvasExtensionOwner, extensionKey: string) => CanvasInstanceRequest[];
@@ -47,7 +32,6 @@ interface Entry {
     pending: number;
     retired: boolean;
     hydrated: boolean;
-    mcpStatuses: Map<string, 'connected' | 'failed'>;
     timer?: ReturnType<typeof setTimeout>;
     startup?: AbortController;
 }
@@ -55,7 +39,7 @@ interface Entry {
 /** One lazy canvas runtime per conversation and extension, independent of providers. */
 export class CanvasExtensionHostRegistry {
     private readonly entries = new Map<string, Entry>();
-    private readonly declarationCache = new Map<string, { contentHash: string; declarations: CanvasDeclaration[] }>();
+    private readonly declarationCache = new Map<string, { contentHash: string; declarations: ExtensionCanvasDeclaration[] }>();
     private readonly publications = new Set<{ owner: CanvasExtensionOwner; controller: AbortController; done: Promise<void> }>();
     private readonly removingWorkspaces = new Set<string>();
     private readonly cleanup = new Set<Promise<void>>();
@@ -305,7 +289,7 @@ export class CanvasExtensionHostRegistry {
         let entry = this.entries.get(key);
         if (!entry) {
             entry = { owner: { ...owner }, extension: { ...extension }, instances: new Map(),
-                tail: Promise.resolve(), pending: 0, retired: false, hydrated: false, mcpStatuses: new Map() };
+                tail: Promise.resolve(), pending: 0, retired: false, hydrated: false };
             this.entries.set(key, entry);
         }
         const current = entry;
@@ -366,48 +350,13 @@ export class CanvasExtensionHostRegistry {
         await entry.host?.dispose();
         this.assertActive(entry);
         entry.startup = new AbortController();
-        entry.mcpStatuses.clear();
-        const onServerStatus = (server: string, status: 'connected' | 'failed') => {
-            this.assertActive(entry);
-            entry.mcpStatuses.set(server, status);
-            if (status === 'failed') this.options.log(`Canvas extension MCP tool discovery failed: ${server}`);
-        };
-        let toolMetadata: CanvasToolMetadataResult | undefined;
-        const toolOptions = (signal: AbortSignal) => {
-            const runner = this.options.getOwnerScriptRunner?.();
-            if (!runner || !this.options.listMcpServers) {
-                throw new Error('Canvas extension tool runtime is unavailable');
-            }
-            return {
-                ...entry.owner, runner, signal,
-                listMcpServers: () => this.options.listMcpServers!(entry.owner),
-                assertOwner: async () => {
-                    await this.assertOwner(entry.owner);
-                    this.assertActive(entry);
-                },
-                onServerStatus,
-            };
-        };
         const host = await (this.options.startHost ?? CanvasExtensionHost.start)({
             config: this.options.config(), extension: entry.extension, signal: entry.startup.signal,
             workspaceId: entry.owner.workspaceId, processId: entry.owner.processId,
             dataDir: this.options.dataDir, log: this.options.log,
-            ...(this.options.store.onProcessOutput ? { events: {
-                subscribe: listener => this.options.store.onProcessOutput!(entry.owner.processId, listener),
-                read: async () => {
-                    const process = await this.options.store.getProcess(entry.owner.processId, entry.owner.workspaceId);
-                    return process && {
-                        status: process.status,
-                        model: typeof process.metadata?.model === 'string' ? process.metadata.model : undefined,
-                        mode: typeof process.metadata?.mode === 'string' ? process.metadata.mode : undefined,
-                        title: process.customTitle ?? process.title,
-                        userNamed: Boolean(process.customTitle),
-                        startTime: process.startTime, modifiedTime: process.endTime ?? process.startTime,
-                        usage: process.cumulativeTokenUsage,
-                        turns: process.conversationTurns ?? [],
-                    };
-                },
-            } } : {}),
+            ...canvasExtensionCallbacks(this.options, entry.owner, entry.extension.extensionKey, {
+                assertActive: () => this.assertActive(entry), assertOwner: () => this.assertOwner(entry.owner),
+            }),
             listCanvases: async () => this.ownerCanvases(entry.owner),
             listExtensions: async () => {
                 this.assertActive(entry);
@@ -420,64 +369,6 @@ export class CanvasExtensionHostRegistry {
                         status: running?.host?.running ? 'running' as const : 'dormant' as const,
                     };
                 });
-            },
-            send: prompt => {
-                this.assertActive(entry);
-                if (!this.options.send) throw new Error('Canvas extension follow-up service is unavailable');
-                return this.options.send(entry.owner, entry.extension.extensionKey, prompt);
-            },
-            runScript: async (request, tools, signal) => {
-                this.assertActive(entry);
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                signal.throwIfAborted();
-                const runner = this.options.getOwnerScriptRunner?.();
-                if (!runner) throw new Error('Canvas extension tool script runtime is unavailable');
-                const result = await runOwnerToolScript({ ...entry.owner, request, tools, runner, signal });
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                return result;
-            },
-            listMcpServers: async () => {
-                this.assertActive(entry);
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                if (!this.options.listMcpServers) throw new Error('Canvas extension MCP server list is unavailable');
-                const list = await this.options.listMcpServers(entry.owner);
-                return { servers: list.servers.map(server => {
-                    const status = server.status === 'disabled' ? undefined : entry.mcpStatuses.get(server.name);
-                    return status ? { ...server, status,
-                        ...(status === 'failed' ? { error: 'Tool discovery failed; check MCP connection and authentication' } : {}) } : server;
-                }) };
-            },
-            getToolMetadata: async signal => {
-                this.assertActive(entry);
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                const metadata = await getCanvasTools(toolOptions(signal));
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                signal.throwIfAborted();
-                toolMetadata = metadata;
-                return metadata;
-            },
-            executeTool: async (request, signal) => {
-                this.assertActive(entry);
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                signal.throwIfAborted();
-                const options = toolOptions(signal);
-                toolMetadata ??= await getCanvasTools(options);
-                const result = await executeCanvasTool(options, request, toolMetadata);
-                await this.assertOwner(entry.owner);
-                this.assertActive(entry);
-                signal.throwIfAborted();
-                return result;
-            },
-            ephemeralQuery: question => {
-                this.assertActive(entry);
-                if (!this.options.ephemeralQuery) throw new Error('Canvas extension completion service is unavailable');
-                return this.options.ephemeralQuery(entry.owner, entry.extension.extensionKey, question);
             },
         });
         entry.host = host;
@@ -561,13 +452,10 @@ export class CanvasExtensionHostRegistry {
     private async assertOwner(owner: CanvasExtensionOwner): Promise<void> {
         this.assertEnabled();
         if (this.removingWorkspaces.has(owner.workspaceId)) throw new Error('Canvas workspace is being removed');
-        const conversation = await this.options.store.getProcess(owner.processId, owner.workspaceId);
-        const workspaces = await this.options.store.getWorkspaces?.();
-        this.assertEnabled();
-        if (this.removingWorkspaces.has(owner.workspaceId) || (workspaces && !workspaces.some(workspace => workspace.id === owner.workspaceId))) throw new Error('Canvas workspace is unavailable');
-        if (!conversation || conversation.archived || conversation.metadata?.workspaceId !== owner.workspaceId) {
-            throw new Error('Canvas conversation is missing, archived or owned by another workspace');
-        }
+        await assertCanvasConversation(this.options.store, owner, () => {
+            this.assertEnabled();
+            if (this.removingWorkspaces.has(owner.workspaceId)) throw new Error('Canvas workspace is unavailable');
+        });
     }
 
     private assertActive(entry: Entry): void {

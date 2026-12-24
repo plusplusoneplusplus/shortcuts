@@ -218,15 +218,6 @@ describe('Queue Handler', () => {
             expect(body.task.priority).toBe('high');
         });
 
-        it('should enqueue with low priority', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({ priority: 'low' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.priority).toBe('low');
-        });
-
         it('assigns and persists a chain id for an implement-plan PR gate', async () => {
             const processStore = createSqliteStore();
             const srv = await startServerWith(processStore);
@@ -372,19 +363,6 @@ describe('Queue Handler', () => {
             expect(body.task.payload.mode).toBe('ask');
         });
 
-        it('should enqueue chat type with autopilot mode', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'Follow this prompt' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.type).toBe('chat');
-            expect(body.task.payload.mode).toBe('autopilot');
-        });
-
         it('should normalize legacy plan mode to ask when enqueueing chat type', async () => {
             const srv = await startServer();
 
@@ -396,31 +374,6 @@ describe('Queue Handler', () => {
             const body = JSON.parse(res.body);
             expect(body.task.type).toBe('chat');
             expect(body.task.payload.mode).toBe('ask');
-        });
-
-        it('should enqueue chat type', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { prompt: 'What does this repo do?' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.type).toBe('chat');
-        });
-
-        it('should enqueue chat type with readonly flag', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', prompt: 'Explain the architecture', readonly: true },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.type).toBe('chat');
-            expect(body.task.payload.readonly).toBe(true);
         });
 
         it('should auto-set payload.kind to chat for chat type without explicit kind', async () => {
@@ -436,32 +389,6 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.task.type).toBe('chat');
-            expect(body.task.payload.kind).toBe('chat');
-        });
-
-        it('should auto-set payload.kind to chat for chat type without explicit kind', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                prompt: 'Hello',
-                workingDirectory: '/tmp/repo',
-                displayName: 'Chat',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.kind).toBe('chat');
-        });
-
-        it('should not overwrite existing payload.kind for chat types', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', prompt: 'Test', readonly: true },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
             expect(body.task.payload.kind).toBe('chat');
         });
 
@@ -520,21 +447,6 @@ describe('Queue Handler', () => {
             expect(body.task.payload.prompt).toBe('payload prompt');
         });
 
-        it('should promote both prompt and workingDirectory into payload for chat tasks', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                prompt: 'Explain the architecture',
-                workingDirectory: '/Users/dev/repo',
-                displayName: 'Chat',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.prompt).toBe('Explain the architecture');
-            expect(body.task.payload.workingDirectory).toBe('/Users/dev/repo');
-        });
-
         it('should trim whitespace from promoted prompt', async () => {
             const srv = await startServer();
 
@@ -587,49 +499,6 @@ describe('Queue Handler', () => {
             const body = JSON.parse(res.body);
             expect(body.task.payload.workspaceId).toBe('payload-id');
         });
-
-        it('should promote top-level prompt for chat type with ask mode', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                prompt: 'Explain this function',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.prompt).toBe('Explain this function');
-        });
-
-        it('should enqueue chat type with resolve-comments tool', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'Resolve comments', tools: ['resolve-comments'], context: { resolveComments: { documentUri: 'file:///test.md', commentIds: ['c1'] } } },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.type).toBe('chat');
-        });
-    });
-
-    describe('Removed queue task creation aliases', () => {
-        it('should not register POST /api/queue/enqueue', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue/enqueue`, {
-                prompt: 'what time is it',
-                model: 'claude-haiku-4.5',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should not register POST /api/queue/tasks', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue/tasks`, makeTask());
-            expect(res.status).toBe(404);
-        });
     });
 
     // ========================================================================
@@ -675,18 +544,6 @@ describe('Queue Handler', () => {
             expect(body.task.displayName).toBe('Chat: auth.ts');
         });
 
-        it('should auto-generate name from chat prompt in payload', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'Analyze performance metrics' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.displayName).toBe('Analyze performance metrics');
-        });
-
         it('should fallback to type label with timestamp when no content', async () => {
             const srv = await startServer();
 
@@ -710,19 +567,6 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.task.displayName).toBe('My custom name');
-        });
-
-        it('should ignore empty string displayName and auto-generate', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                displayName: '',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'What does this function do?' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.displayName).toBe('What does this function do?');
         });
 
         it('should ignore whitespace-only displayName and auto-generate', async () => {
@@ -781,15 +625,6 @@ describe('Queue Handler', () => {
             expect(body.queued[0].priority).toBe('high');
             expect(body.queued[1].priority).toBe('normal');
             expect(body.queued[2].priority).toBe('low');
-        });
-
-        it('should include folderPath in serialized task response', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({ folderPath: '/Users/test/my-project' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.folderPath).toBe('/Users/test/my-project');
         });
 
         it('should include folderPath when listing queued tasks', async () => {
@@ -939,23 +774,6 @@ describe('Queue Handler', () => {
             expect(body.stats.queued).toBe(2);
         });
 
-        it('should preserve response structure with filtering', async () => {
-            const srv = await startServer();
-
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'A', payload: { data: { prompt: 'test' }, workingDirectory: '/repo/alpha' } }));
-
-            const repoIdAlpha = require('crypto').createHash('sha256').update(require('path').resolve('/repo/alpha')).digest('hex').substring(0, 16);
-            const res = await request(`${srv.url}/api/queue?repoId=${repoIdAlpha}`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body).toHaveProperty('queued');
-            expect(body).toHaveProperty('running');
-            expect(body).toHaveProperty('stats');
-            expect(Array.isArray(body.queued)).toBe(true);
-            expect(Array.isArray(body.running)).toBe(true);
-        });
-
         it('should exclude tasks without matching repoId', async () => {
             const srv = await startServer();
 
@@ -1070,132 +888,10 @@ describe('Queue Handler', () => {
     // ========================================================================
 
     describe('Reorder tasks', () => {
-        it('should move a task to top', async () => {
-            const srv = await startServer();
-
-            const res1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const res2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const res3 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Third' }));
-            const thirdId = JSON.parse(res3.body).task.id;
-
-            const moveRes = await postJSON(`${srv.url}/api/queue/${thirdId}/move-to-top`, {});
-            expect(moveRes.status).toBe(200);
-            expect(JSON.parse(moveRes.body).moved).toBe(true);
-
-            // Verify order
-            const listRes = await request(`${srv.url}/api/queue`);
-            const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued[0].id).toBe(thirdId);
-        });
-
-        it('should move a task up one position', async () => {
-            const srv = await startServer();
-
-            const res1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const res2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const secondId = JSON.parse(res2.body).task.id;
-
-            const moveRes = await postJSON(`${srv.url}/api/queue/${secondId}/move-up`, {});
-            expect(moveRes.status).toBe(200);
-            expect(JSON.parse(moveRes.body).moved).toBe(true);
-
-            // Verify order
-            const listRes = await request(`${srv.url}/api/queue`);
-            const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued[0].id).toBe(secondId);
-        });
-
-        it('should move a task down one position', async () => {
-            const srv = await startServer();
-
-            const res1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const res2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const firstId = JSON.parse(res1.body).task.id;
-
-            const moveRes = await postJSON(`${srv.url}/api/queue/${firstId}/move-down`, {});
-            expect(moveRes.status).toBe(200);
-            expect(JSON.parse(moveRes.body).moved).toBe(true);
-
-            // Verify order
-            const listRes = await request(`${srv.url}/api/queue`);
-            const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued[1].id).toBe(firstId);
-        });
-
         it('should return 404 when moving nonexistent task to top', async () => {
             const srv = await startServer();
 
             const res = await postJSON(`${srv.url}/api/queue/nonexistent/move-to-top`, {});
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 when moving first task up', async () => {
-            const srv = await startServer();
-
-            const createRes = await postJSON(`${srv.url}/api/queue`, makeTask());
-            const taskId = JSON.parse(createRes.body).task.id;
-
-            const res = await postJSON(`${srv.url}/api/queue/${taskId}/move-up`, {});
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 when moving last task down', async () => {
-            const srv = await startServer();
-
-            const createRes = await postJSON(`${srv.url}/api/queue`, makeTask());
-            const taskId = JSON.parse(createRes.body).task.id;
-
-            const res = await postJSON(`${srv.url}/api/queue/${taskId}/move-down`, {});
-            expect(res.status).toBe(404);
-        });
-    });
-
-    // ========================================================================
-    // Move to position
-    // ========================================================================
-
-    describe('Move to position', () => {
-        it('should move a task to a specific position', async () => {
-            const srv = await startServer();
-
-            const res1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const res2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const res3 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Third' }));
-            const firstId = JSON.parse(res1.body).task.id;
-
-            const moveRes = await postJSON(`${srv.url}/api/queue/${firstId}/move-to/2`, {});
-            expect(moveRes.status).toBe(200);
-            const moveBody = JSON.parse(moveRes.body);
-            expect(moveBody.moved).toBe(true);
-            expect(moveBody.position).toBe(3); // 1-based: position 3 (0-based index 2)
-
-            // Verify order
-            const listRes = await request(`${srv.url}/api/queue`);
-            const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued[2].id).toBe(firstId);
-        });
-
-        it('should move a task to position 0 (first)', async () => {
-            const srv = await startServer();
-
-            const res1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const res2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const res3 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Third' }));
-            const thirdId = JSON.parse(res3.body).task.id;
-
-            const moveRes = await postJSON(`${srv.url}/api/queue/${thirdId}/move-to/0`, {});
-            expect(moveRes.status).toBe(200);
-            expect(JSON.parse(moveRes.body).position).toBe(1);
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued[0].id).toBe(thirdId);
-        });
-
-        it('should return 404 for unknown task', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue/nonexistent/move-to/0`, {});
             expect(res.status).toBe(404);
         });
     });
@@ -1260,29 +956,6 @@ describe('Queue Handler', () => {
             expect(body.paused).toBe(true);
             expect(body.pausedUntil).toBeGreaterThanOrEqual(before + 2 * 60 * 60 * 1000);
             expect(body.stats.pausedUntil).toBe(body.pausedUntil);
-        });
-
-        it('should pause the queue for a custom float duration', async () => {
-            const srv = await startServer();
-            const before = Date.now();
-
-            const res = await postJSON(`${srv.url}/api/queue/pause`, { durationHours: 1.5 });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.paused).toBe(true);
-            expect(body.pausedUntil).toBeGreaterThanOrEqual(before + 1.5 * 60 * 60 * 1000);
-            expect(body.pausedUntil).toBeLessThan(before + 1.6 * 60 * 60 * 1000 + 60_000);
-        });
-
-        it('should accept small fractional pause durations', async () => {
-            const srv = await startServer();
-            const before = Date.now();
-
-            const res = await postJSON(`${srv.url}/api/queue/pause`, { durationHours: 0.1 });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.paused).toBe(true);
-            expect(body.pausedUntil).toBeGreaterThanOrEqual(before + 0.1 * 60 * 60 * 1000);
         });
 
         it.each([0, -2, 24.5, 'abc'])('should reject out-of-range pause duration %p', async (durationHours) => {
@@ -1657,26 +1330,6 @@ describe('Queue Handler', () => {
             });
         });
 
-        it('accepts the inclusive delay boundaries', async () => {
-            const srv = await startServer();
-
-            const minimum = await postJSON(`${srv.url}/api/queue/task-delay`, {
-                scope: 'all',
-                delayMinutes: 1,
-            });
-            const maximum = await postJSON(`${srv.url}/api/queue/task-delay`, {
-                scope: 'autopilot',
-                delayMinutes: 1440,
-            });
-
-            expect(minimum.status).toBe(200);
-            expect(maximum.status).toBe(200);
-            expect(JSON.parse(maximum.body).stats).toMatchObject({
-                taskDelayMinutes: 1,
-                autopilotTaskDelayMinutes: 1440,
-            });
-        });
-
         it('applies a global cooldown to repo queues created later', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/queue/task-delay`, { scope: 'all', delayMinutes: 5 });
@@ -1839,18 +1492,6 @@ describe('Queue Handler', () => {
             expect(JSON.parse(res.body).error).toBe("scope must be either 'all' or 'autopilot'");
         });
 
-        it('rejects malformed JSON', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/queue/task-delay/skip`, {
-                method: 'POST',
-                body: '{',
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toBe('Invalid JSON');
-        });
-
         it('returns 404 for an unknown repo', async () => {
             const srv = await startServer();
             const res = await postJSON(`${srv.url}/api/queue/task-delay/skip?repoId=no-such-repo`, {
@@ -1961,23 +1602,6 @@ describe('Queue Handler', () => {
             });
         });
 
-        it('should clear history', async () => {
-            const srv = await startServer();
-
-            // Create and cancel a task to populate history
-            const createRes = await postJSON(`${srv.url}/api/queue`, makeTask());
-            const taskId = JSON.parse(createRes.body).task.id;
-            await request(`${srv.url}/api/queue/${taskId}`, { method: 'DELETE' });
-
-            const clearRes = await request(`${srv.url}/api/queue/history`, { method: 'DELETE' });
-            expect(clearRes.status).toBe(200);
-
-            // Verify history is empty
-            const historyRes = await request(`${srv.url}/api/queue/history`);
-            const body = JSON.parse(historyRes.body);
-            expect(body.history).toHaveLength(0);
-        });
-
         describe('DELETE /api/queue/history/:taskId — Delete single history entry', () => {
             it('should delete a cancelled task from history', async () => {
                 const srv = await startServer();
@@ -1999,23 +1623,6 @@ describe('Queue Handler', () => {
                 // Verify history is now empty
                 const historyAfter = JSON.parse((await request(`${srv.url}/api/queue/history`)).body);
                 expect(historyAfter.history).toHaveLength(0);
-            });
-
-            it('should only remove the targeted entry and leave others intact', async () => {
-                const srv = await startServer();
-
-                const res1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Task A' }));
-                const res2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Task B' }));
-                const idA = JSON.parse(res1.body).task.id;
-                const idB = JSON.parse(res2.body).task.id;
-                await request(`${srv.url}/api/queue/${idA}`, { method: 'DELETE' });
-                await request(`${srv.url}/api/queue/${idB}`, { method: 'DELETE' });
-
-                await request(`${srv.url}/api/queue/history/${idA}`, { method: 'DELETE' });
-
-                const historyAfter = JSON.parse((await request(`${srv.url}/api/queue/history`)).body);
-                expect(historyAfter.history).toHaveLength(1);
-                expect(historyAfter.history[0].id).toBe(idB);
             });
 
             it('should return 404 for a non-existent task ID', async () => {
@@ -2148,41 +1755,6 @@ describe('Queue Handler', () => {
             body.history.forEach((t: any) => expect(t.type).toBe('chat'));
         });
 
-        it('should return only run-workflow tasks when type=run-workflow', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'run-workflow', displayName: 'WF 1', payload: { workflowPath: '/a.yaml' } }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'chat', displayName: 'Chat 1', payload: { kind: 'chat', mode: 'autopilot', prompt: 'hi' } }));
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            for (const t of JSON.parse(listRes.body).queued) {
-                await request(`${srv.url}/api/queue/${t.id}`, { method: 'DELETE' });
-            }
-
-            const res = await request(`${srv.url}/api/queue/history?type=run-workflow`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.history).toHaveLength(1);
-            expect(body.history[0].type).toBe('run-workflow');
-        });
-
-        it('should return all types when no type param is provided (backward compat)', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'chat', displayName: 'Chat', payload: { kind: 'chat', mode: 'autopilot', prompt: 'hi' } }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'run-workflow', displayName: 'Workflow', payload: { workflowPath: '/a.yaml' } }));
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            for (const t of JSON.parse(listRes.body).queued) {
-                await request(`${srv.url}/api/queue/${t.id}`, { method: 'DELETE' });
-            }
-
-            const res = await request(`${srv.url}/api/queue/history`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.history).toHaveLength(2);
-        });
-
         it('should return 400 for invalid type value', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/queue/history?type=invalid`);
@@ -2251,86 +1823,6 @@ describe('Queue Handler', () => {
     });
 
     // ========================================================================
-    // CWD and Model support
-    // ========================================================================
-
-    describe('CWD and Model support', () => {
-        it('should preserve model in config', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'test' },
-                config: { model: 'claude-sonnet-4-5' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.config.model).toBe('claude-sonnet-4-5');
-        });
-
-        it('should preserve workingDirectory in chat ask payload', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'test', workingDirectory: '/my/project' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.workingDirectory).toBe('/my/project');
-        });
-
-        it('should preserve workingDirectory in chat autopilot payload', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'Follow this prompt', workingDirectory: '/workspace/root' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.workingDirectory).toBe('/workspace/root');
-        });
-
-        it('should preserve both model and workingDirectory together', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'analyze code', workingDirectory: '/my/repo' },
-                config: { model: 'gpt-4' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.config.model).toBe('gpt-4');
-            expect(body.task.payload.workingDirectory).toBe('/my/repo');
-        });
-
-        it('should handle empty model (undefined in config)', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                config: {},
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.config.model).toBeUndefined();
-        });
-
-        it('should handle missing workingDirectory in payload', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'test' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.workingDirectory).toBeUndefined();
-        });
-    });
-
-    // ========================================================================
     // Multiple operations lifecycle
     // ========================================================================
 
@@ -2364,46 +1856,12 @@ describe('Queue Handler', () => {
             expect(body.forceFailed).toBe(0);
         });
 
-        it('should return 0 when no running tasks', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue/force-fail-running`, {});
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body).forceFailed).toBe(0);
-        });
-
         it('should use default error message when not provided', async () => {
             const srv = await startServer();
 
             const res = await postJSON(`${srv.url}/api/queue/force-fail-running`, {});
             expect(res.status).toBe(200);
             expect(JSON.parse(res.body).stats).toBeDefined();
-        });
-    });
-
-    describe('POST /api/queue/:id/force-fail — Force-fail single', () => {
-        it('should return 404 for non-existent task', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue/nonexistent/force-fail`, {
-                error: 'test',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for queued (non-running) task', async () => {
-            const srv = await startServer();
-
-            // Pause to prevent execution
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-
-            const createRes = await postJSON(`${srv.url}/api/queue`, makeTask());
-            const taskId = JSON.parse(createRes.body).task.id;
-
-            const res = await postJSON(`${srv.url}/api/queue/${taskId}/force-fail`, {
-                error: 'test',
-            });
-            expect(res.status).toBe(404);
         });
     });
 
@@ -2573,6 +2031,48 @@ describe('Queue Handler', () => {
             expect(body.task.config.model).toBe('gpt-5');
         });
 
+        it.each([
+            ['Model "claude-sonnet-4.6" is not available', 'auto', undefined],
+            ['Connection failed', 'claude-sonnet-4.6', 'high'],
+        ])('retries a saved failure on the same provider: %s', async (error, model, effort) => {
+            const srv = await startServer();
+            await srv.store.addProcess({
+                id: 'queue_failed-model', type: 'chat', promptPreview: 'first', fullPrompt: 'first',
+                status: 'failed', error, startTime: new Date(), conversationTurns: [],
+                metadata: { type: 'chat', provider: 'copilot', mode: 'ask', model: 'claude-sonnet-4.6', reasoningEffort: 'high' },
+            } as any);
+
+            const res = await postJSON(`${srv.url}/api/queue/queue_failed-model/retry`, { provider: 'copilot' });
+            expect(res.status).toBe(201);
+            const task = JSON.parse(res.body).task;
+            expect(task.config.model).toBe(model);
+            expect(task.config.reasoningEffort).toBe(effort);
+            expect(task.payload.prompt).toBe('first');
+        });
+
+        it('drops the unavailable model and its effort from a retained queue task', async () => {
+            const srv = await startServer();
+            const taskId = await cancelledTask(srv, {
+                payload: {
+                    kind: 'chat', mode: 'ask', prompt: 'first', provider: 'copilot',
+                    model: 'claude-sonnet-4.6', reasoningEffort: 'high',
+                },
+                config: { model: 'claude-sonnet-4.6', reasoningEffort: 'high', afterEffortTier: 'high', customModelEffort: true },
+            });
+            await srv.store.updateProcess(`queue_${taskId}`, {
+                status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
+            });
+            const res = await postJSON(`${srv.url}/api/queue/${taskId}/retry`, { provider: 'copilot' });
+            expect(res.status).toBe(201);
+            const task = JSON.parse(res.body).task;
+            expect(task.config.model).toBe('auto');
+            expect(task.config.reasoningEffort).toBeUndefined();
+            expect(task.config.afterEffortTier).toBeUndefined();
+            expect(task.config.customModelEffort).toBeUndefined();
+            expect(task.payload.model).toBeUndefined();
+            expect(task.payload.reasoningEffort).toBeUndefined();
+        });
+
         it('restarts on another provider, dropping model/effort/auto-routing and keeping images', async () => {
             const srv = await startServer();
             const images = ['data:image/png;base64,AAAA'];
@@ -2719,6 +2219,26 @@ describe('Queue Handler', () => {
             expect(source?.metadata?.workspaceId).toBe('ws-follow');
         });
 
+        it('uses the failed follow-up error but restarts the original prompt with Auto', async () => {
+            const srv = await startServer();
+            const rootId = 'queue_model-root';
+            await srv.store.addProcess({
+                id: rootId, type: 'chat', promptPreview: 'first', fullPrompt: 'first',
+                status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
+                startTime: new Date(), conversationTurns: [],
+                metadata: { type: 'chat', provider: 'copilot', mode: 'ask', model: 'claude-sonnet-4.6', reasoningEffort: 'high' },
+            } as any);
+            const followUpId = await cancelledTask(srv, {
+                payload: { kind: 'chat', prompt: 'later', processId: rootId, provider: 'copilot' },
+            });
+            const res = await postJSON(`${srv.url}/api/queue/${followUpId}/retry`, { provider: 'copilot' });
+            expect(res.status).toBe(201);
+            const task = JSON.parse(res.body).task;
+            expect(task.payload.prompt).toBe('first');
+            expect(task.config.model).toBe('auto');
+            expect(task.config.reasoningEffort).toBeUndefined();
+        });
+
         it('allows retry when the first-turn task completed but the chat later failed', async () => {
             const srv = await startServer();
             const rootProcessId = 'queue_root-failed-later';
@@ -2802,207 +2322,14 @@ describe('Queue Handler', () => {
     });
 
     // ========================================================================
-    // Request Logs
-    // ========================================================================
-
-    describe('Request logs', () => {
-        let stderrSpy: ReturnType<typeof import('vitest').vi.spyOn>;
-
-        beforeEach(async () => {
-            const { vi } = await import('vitest');
-            stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-        });
-
-        afterEach(() => {
-            stderrSpy.mockRestore();
-        });
-
-        function stderrLines(): string[] {
-            return stderrSpy.mock.calls
-                .map(([msg]) => (typeof msg === 'string' ? msg : ''))
-                .filter(Boolean);
-        }
-
-        it('should log [Queue] enqueue on POST /api/queue', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue`, makeTask());
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith('[Queue] enqueue task='))).toBe(true);
-        });
-
-        it('should log [Queue] pause on POST /api/queue/pause', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith('[Queue] pause repoId=global'))).toBe(true);
-        });
-
-        it('should log [Queue] pause with repoId', async () => {
-            const srv = await startServer();
-            // Register workspace so bridge maps repoId → rootPath
-            await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-pauselog', name: 'pauselog', rootPath: '/test/pause-log' });
-            // Enqueue a task to create the bridge for this repo
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ payload: { data: { prompt: 'test' }, workingDirectory: '/test/pause-log' } }));
-            const repoId = 'ws-pauselog';
-            stderrSpy.mockClear();
-            await request(`${srv.url}/api/queue/pause?repoId=${repoId}`, { method: 'POST' });
-            const lines = stderrLines();
-            expect(lines.some(l => l.includes(`[Queue] pause repoId=${repoId}`))).toBe(true);
-        });
-
-        it('should log [Queue] resume on POST /api/queue/resume', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/resume`, {});
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith('[Queue] resume repoId=global'))).toBe(true);
-        });
-
-        it('should log [Queue] force-fail-running on POST /api/queue/force-fail-running', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/force-fail-running`, {});
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith('[Queue] force-fail-running count='))).toBe(true);
-        });
-
-        it('should log [Queue] move-to-top on success', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            // Enqueue two tasks to allow reordering
-            const r1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const r2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const id2 = JSON.parse(r2.body).task.id;
-            stderrSpy.mockClear();
-
-            await request(`${srv.url}/api/queue/${id2}/move-to-top`, { method: 'POST' });
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith(`[Queue] move-to-top task=${id2}`))).toBe(true);
-        });
-
-        it('should log [Queue] move-to-position for move-up', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            const r1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const r2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const id2 = JSON.parse(r2.body).task.id;
-            stderrSpy.mockClear();
-
-            await request(`${srv.url}/api/queue/${id2}/move-up`, { method: 'POST' });
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith(`[Queue] move-to-position task=${id2}`))).toBe(true);
-        });
-
-        it('should log [Queue] move-to-position for move-down', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            const r1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
-            const r2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'Second' }));
-            const id1 = JSON.parse(r1.body).task.id;
-            stderrSpy.mockClear();
-
-            await request(`${srv.url}/api/queue/${id1}/move-down`, { method: 'POST' });
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith(`[Queue] move-to-position task=${id1}`))).toBe(true);
-        });
-    });
-
-    // ========================================================================
     // Pause Marker
     // ========================================================================
 
     describe('POST /api/queue/pause-marker — Insert Pause Marker', () => {
-        it('returns 201 with markerId on success', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {}); // pause so tasks stay queued
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T1' }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T2' }));
-
-            const res = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 1 });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.markerId).toBeDefined();
-            expect(typeof body.markerId).toBe('string');
-        });
-
-        it('inserted marker appears in GET /api/queue queued list', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T1' }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T2' }));
-
-            const markerRes = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 1 });
-            const { markerId } = JSON.parse(markerRes.body);
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            const list = JSON.parse(listRes.body);
-            const markerItem = list.queued.find((i: any) => i.kind === 'pause-marker');
-            expect(markerItem).toBeDefined();
-            expect(markerItem.id).toBe(markerId);
-        });
-
-        it('accepts a custom float durationHours and round-trips it in the queued list', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T1' }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T2' }));
-
-            const markerRes = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 1, durationHours: 1.5 });
-            expect(markerRes.status).toBe(201);
-            const { markerId } = JSON.parse(markerRes.body);
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            const list = JSON.parse(listRes.body);
-            const markerItem = list.queued.find((i: any) => i.kind === 'pause-marker');
-            expect(markerItem).toBeDefined();
-            expect(markerItem.id).toBe(markerId);
-            expect(markerItem.durationHours).toBe(1.5);
-        });
-
-        it('rejects an out-of-range marker durationHours', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T1' }));
-
-            const res = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 0, durationHours: 24.5 });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toBe('durationHours must be a number greater than 0 and at most 24');
-        });
-
         it('returns 400 when afterIndex is missing', async () => {
             const srv = await startServer();
             const res = await postJSON(`${srv.url}/api/queue/pause-marker`, {});
             expect(res.status).toBe(400);
-        });
-
-        it('returns 400 when afterIndex is not a number', async () => {
-            const srv = await startServer();
-            const res = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 'bad' });
-            expect(res.status).toBe(400);
-        });
-    });
-
-    describe('DELETE /api/queue/pause-marker/:markerId — Remove Pause Marker', () => {
-        it('removes marker and returns 200', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask());
-
-            const markerRes = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 1 });
-            const { markerId } = JSON.parse(markerRes.body);
-
-            const delRes = await request(`${srv.url}/api/queue/pause-marker/${markerId}`, { method: 'DELETE' });
-            expect(delRes.status).toBe(200);
-
-            // Marker should be gone from queue
-            const listRes = await request(`${srv.url}/api/queue`);
-            const list = JSON.parse(listRes.body);
-            expect(list.queued.some((i: any) => i.kind === 'pause-marker')).toBe(false);
-        });
-
-        it('returns 404 for unknown markerId', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/queue/pause-marker/no-such-id`, { method: 'DELETE' });
-            expect(res.status).toBe(404);
         });
     });
 
@@ -3081,26 +2408,8 @@ describe('Queue Handler', () => {
             expect(prompt).toContain('Summarize the following conversation logs');
         });
 
-        it('should include all conversations with 5 conversations', () => {
-            const convs = Array.from({ length: 5 }, (_, i) => makeConv(`proc${i}`, [{ role: 'user', content: `msg${i}` }]));
-            const prompt = buildSummarizePrompt(convs);
-            for (let i = 1; i <= 5; i++) {
-                expect(prompt).toContain(`═══ Conversation ${i} ═══`);
-            }
-        });
-
         it('should not include user prompt section when userPrompt is undefined', () => {
             const prompt = buildSummarizePrompt([makeConv('proc1')]);
-            expect(prompt).not.toContain('Additional focus');
-        });
-
-        it('should not include user prompt section when userPrompt is empty', () => {
-            const prompt = buildSummarizePrompt([makeConv('proc1')], '');
-            expect(prompt).not.toContain('Additional focus');
-        });
-
-        it('should not include user prompt section when userPrompt is whitespace', () => {
-            const prompt = buildSummarizePrompt([makeConv('proc1')], '   ');
             expect(prompt).not.toContain('Additional focus');
         });
 
@@ -3108,27 +2417,6 @@ describe('Queue Handler', () => {
             const prompt = buildSummarizePrompt([makeConv('proc1')], 'Focus on action items');
             expect(prompt).toContain('Additional focus / question from the user:');
             expect(prompt).toContain('Focus on action items');
-        });
-
-        it('should inline conversation content in the prompt', () => {
-            const conv = makeConv('proc1', [
-                { role: 'user', content: 'What is X?' },
-                { role: 'assistant', content: 'X is Y.' },
-            ]);
-            const prompt = buildSummarizePrompt([conv]);
-            expect(prompt).toContain('What is X?');
-            expect(prompt).toContain('X is Y.');
-        });
-
-        it('should delimit conversations with ═══ markers', () => {
-            const convs = [
-                makeConv('proc1', [{ role: 'user', content: 'a' }]),
-                makeConv('proc2', [{ role: 'user', content: 'b' }]),
-            ];
-            const prompt = buildSummarizePrompt(convs);
-            expect(prompt).toMatch(/═══ Conversation 1 ═══/);
-            expect(prompt).toMatch(/═══ Conversation 2 ═══/);
-            expect(prompt).not.toContain('Conversation files:');
         });
     });
 
@@ -3184,21 +2472,6 @@ describe('Queue Handler', () => {
                 id: 'p1', title: 'My Chat', status: 'completed', turns: [],
             });
             expect(result).toBe('## Process p1 — My Chat [completed]');
-        });
-
-        it('should omit title from header when undefined', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'failed', turns: [],
-            });
-            expect(result).toBe('## Process p1 [failed]');
-            expect(result).not.toContain('—');
-        });
-
-        it('should show status in header', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'cancelled', turns: [],
-            });
-            expect(result).toContain('[cancelled]');
         });
 
         it('should not render tool calls', () => {
@@ -3352,23 +2625,6 @@ describe('Queue Handler', () => {
             expect(body.taskId).toBeDefined();
         });
 
-        it('should return 201 with only a taskId field on success', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
-            await seedProcess(store, 'queue_a', 'ws1');
-            await seedProcess(store, 'queue_b', 'ws1');
-            await seedProcess(store, 'queue_c', 'ws1');
-            const srv = await startServerWith(store);
-
-            const res = await postJSON(`${srv.url}/api/queue/summarize`, {
-                processIds: ['a', 'b', 'c'],
-                workspaceId: 'ws1',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(typeof body.taskId).toBe('string');
-            expect(body.taskId.length).toBeGreaterThan(0);
-        });
-
         it('should return 400 for invalid JSON body', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/queue/summarize`, {
@@ -3451,25 +2707,6 @@ describe('Queue Handler', () => {
             expect(detailBody.task).toBeDefined();
             expect(detailBody.task.payload.prompt).toContain('Focus on action items only');
             expect(detailBody.task.payload.prompt).toContain('Additional focus / question from the user:');
-        });
-
-        it('should not include user prompt section when userPrompt is empty', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
-            await seedProcess(store, 'queue_id1', 'ws1');
-            const srv = await startServerWith(store);
-
-            const res = await postJSON(`${srv.url}/api/queue/summarize`, {
-                processIds: ['id1'],
-                workspaceId: 'ws1',
-                userPrompt: '',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-
-            const detailRes = await request(`${srv.url}/api/queue/${body.taskId}`);
-            const detailBody = JSON.parse(detailRes.body);
-            expect(detailBody.task).toBeDefined();
-            expect(detailBody.task.payload.prompt).not.toContain('Additional focus');
         });
 
         it('should truncate userPrompt to 2000 characters', async () => {

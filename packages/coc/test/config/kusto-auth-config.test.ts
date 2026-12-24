@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { CLIConfigSchema } from '../../src/config/schema';
+import { CLIConfigSchema } from '../helpers/config-rules';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
-import { getNamespaceFieldSource } from '../../src/config/namespace-registry';
-import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
+import { sourceOf } from '../helpers/config-rules';
 
 const azureCli = {
     account: 'fixture-account',
@@ -12,13 +11,6 @@ const azureCli = {
 };
 
 describe('explicit host Kusto auth config', () => {
-    it('has one feature toggle and no authentication implementation selector', () => {
-        expect(ADMIN_SETTING_DEFINITIONS.filter(def => def.key.startsWith('kusto.')).map(def => def.key))
-            .toEqual(['kusto.enabled']);
-        const obsoleteConfig = { kusto: { enabled: true, rustAuthEnabled: false } };
-        expect(mergeConfig(DEFAULT_CONFIG, obsoleteConfig).kusto)
-            .not.toHaveProperty('rustAuthEnabled');
-    });
     it('defaults Kusto off and resolves file-only identity through the host snapshot', () => {
         expect(DEFAULT_CONFIG.kusto.enabled).toBe(false);
         expect(DEFAULT_CONFIG.kusto).not.toHaveProperty('rustAuthEnabled');
@@ -28,7 +20,7 @@ describe('explicit host Kusto auth config', () => {
         const service = new RuntimeConfigService({ fileConfig: config });
         expect(service.config.kusto).toEqual(config.kusto);
         for (const key of ['account', 'tenant', 'subscription']) {
-            expect(getNamespaceFieldSource(`kusto.azureCli.${key}`, config)).toBe('file');
+            expect(sourceOf(`kusto.azureCli.${key}`, config)).toBe('file');
         }
         expect(mergeConfig(DEFAULT_CONFIG, { kusto: { enabled: true } }).kusto.azureCli).toEqual({
             account: '', tenant: '', subscription: '',

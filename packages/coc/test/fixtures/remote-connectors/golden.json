@@ -15,6 +15,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -144,6 +149,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -216,6 +226,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -364,6 +379,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -572,6 +592,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -780,6 +805,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    3
@@ -841,6 +871,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -939,6 +974,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -1033,6 +1073,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -1091,6 +1136,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -1171,6 +1221,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -1233,6 +1288,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -1258,6 +1318,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -1385,6 +1450,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -1467,6 +1537,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -1548,6 +1623,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -1619,6 +1699,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -1691,6 +1776,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -1818,6 +1908,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -1875,6 +1970,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -1949,6 +2049,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -2007,6 +2112,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -2047,6 +2157,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -2087,6 +2202,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "new-host"
    ],
    2
@@ -2151,6 +2271,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -2282,6 +2407,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -2428,6 +2558,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -2483,6 +2618,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -2558,6 +2698,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -2610,6 +2755,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -2679,6 +2829,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    3
@@ -2748,6 +2903,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    4
@@ -2834,6 +2994,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    5
@@ -2886,6 +3051,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    6
@@ -2955,6 +3125,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    7
@@ -3041,6 +3216,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    8
@@ -3110,6 +3290,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    9
@@ -3168,6 +3353,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -3212,6 +3402,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -3267,6 +3462,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -3322,6 +3522,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    3
@@ -3377,6 +3582,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    4
@@ -3434,6 +3644,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -3492,6 +3707,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -3544,6 +3764,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -3596,6 +3821,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    3
@@ -3648,6 +3878,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    4
@@ -3700,6 +3935,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    5
@@ -3752,6 +3992,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    6
@@ -3804,6 +4049,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    7
@@ -3856,6 +4106,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    8
@@ -3908,6 +4163,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    9
@@ -3960,6 +4220,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    10
@@ -4012,6 +4277,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    11
@@ -4064,6 +4334,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    12
@@ -4116,6 +4391,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    13
@@ -4168,6 +4448,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    14
@@ -4220,6 +4505,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    15
@@ -4272,6 +4562,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    16
@@ -4324,6 +4619,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    17
@@ -4376,6 +4676,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    18
@@ -4428,6 +4733,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    19
@@ -4480,6 +4790,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    20
@@ -4532,6 +4847,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    21
@@ -4584,6 +4904,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    22
@@ -4636,6 +4961,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    23
@@ -4688,6 +5018,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    24
@@ -4740,6 +5075,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    25
@@ -4792,6 +5132,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    26
@@ -4844,6 +5189,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    27
@@ -4896,6 +5246,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    28
@@ -4948,6 +5303,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    29
@@ -5000,6 +5360,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    30
@@ -5052,6 +5417,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    31
@@ -5104,6 +5474,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    32
@@ -5156,6 +5531,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    33
@@ -5208,6 +5588,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    34
@@ -5260,6 +5645,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    35
@@ -5312,6 +5702,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    36
@@ -5364,6 +5759,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    37
@@ -5416,6 +5816,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    38
@@ -5468,6 +5873,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    39
@@ -5520,6 +5930,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    40
@@ -5572,6 +5987,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    41
@@ -5624,6 +6044,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    42
@@ -5676,6 +6101,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    43
@@ -5728,6 +6158,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    44
@@ -5780,6 +6215,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    45
@@ -5849,6 +6289,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    46
@@ -5900,6 +6345,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "host-a"
    ],
    0
@@ -5920,6 +6370,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "host-b"
    ],
    1
@@ -6025,6 +6480,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -6106,6 +6566,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    0
@@ -6126,6 +6591,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    1
@@ -6334,6 +6804,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    2
@@ -6354,6 +6829,11 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "--",
     "ubuntu-arm"
    ],
    3
@@ -6453,6 +6933,13 @@
   ],
   [
    0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: Unable to parse devtunnel port list output"
+  ],
+  [
+   0,
    "reject",
    "connect",
    "Error: Unable to parse devtunnel port list output"
@@ -6479,6 +6966,13 @@
     "list",
     "t1"
    ]
+  ],
+  [
+   400,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: Unable to parse devtunnel port list output"
   ],
   [
    400,
@@ -6550,9 +7044,9 @@
    "connect",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000500,
     "lastChecked": 1700000000500
    }
@@ -6564,9 +7058,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000500,
      "lastChecked": 1700000000500
     }
@@ -6613,9 +7107,9 @@
    "connect",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -6627,9 +7121,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000000,
      "lastChecked": 1700000000000
     }
@@ -6681,9 +7175,9 @@
    "connect",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 55555,
     "effectiveUrl": "http://127.0.0.1:55555",
-    "status": "online",
     "startedAt": 1700000000200,
     "lastChecked": 1700000000200
    }
@@ -6695,9 +7189,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 55555,
      "effectiveUrl": "http://127.0.0.1:55555",
-     "status": "online",
      "startedAt": 1700000000200,
      "lastChecked": 1700000000200
     }
@@ -6715,9 +7209,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 55555,
      "effectiveUrl": "http://127.0.0.1:55555",
-     "status": "online",
      "startedAt": 1700000000200,
      "lastChecked": 1700000000200
     }
@@ -6740,6 +7234,13 @@
     "list",
     "t1"
    ]
+  ],
+  [
+   0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: devtunnel CLI is not installed or not on PATH"
   ],
   [
    0,
@@ -6772,6 +7273,13 @@
   ],
   [
    0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: devtunnel CLI is not authenticated"
+  ],
+  [
+   0,
    "reject",
    "connect-1",
    "Error: devtunnel CLI is not authenticated"
@@ -6798,6 +7306,13 @@
     "list",
     "t1"
    ]
+  ],
+  [
+   0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: Command failed\nTunnel not found"
   ],
   [
    0,
@@ -6830,6 +7345,13 @@
   ],
   [
    0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: Unable to parse devtunnel port list output"
+  ],
+  [
+   0,
    "reject",
    "connect-3",
    "Error: Unable to parse devtunnel port list output"
@@ -6856,6 +7378,13 @@
     "list",
     "t1"
    ]
+  ],
+  [
+   0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: Multiple HTTP ports are configured for this DevTunnel"
   ],
   [
    0,
@@ -6888,6 +7417,13 @@
   ],
   [
    0,
+   "log",
+   "warn",
+   "General",
+   "Dev Tunnel t1 failed and will not retry until you reconnect: Unable to parse devtunnel port list output"
+  ],
+  [
+   0,
    "reject",
    "connect-5",
    "Error: Unable to parse devtunnel port list output"
@@ -6917,6 +7453,13 @@
   ],
   [
    0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: devtunnel command failed; next retry in 2s"
+  ],
+  [
+   0,
    "reject",
    "connect-6",
    "Error: devtunnel command failed"
@@ -6937,7 +7480,7 @@
   [
    0,
    "timers",
-   0
+   1
   ]
  ],
  "devtunnel health timeout kills child": [
@@ -7046,6 +7589,13 @@
   ],
   [
    1000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: DevTunnel did not become healthy within 1000ms: fetch failed; next retry in 2s"
+  ],
+  [
+   1000,
    "reject",
    "connect",
    "Error: DevTunnel did not become healthy within 1000ms: fetch failed"
@@ -7066,7 +7616,7 @@
   [
    1500,
    "timers",
-   0
+   1
   ],
   [
    1500,
@@ -7114,17 +7664,52 @@
    "Error: DevTunnel did not become healthy within 1000ms: The operation was aborted."
   ],
   [
+   3000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   3000,
+   "spawn",
+   "devtunnel",
+   [
+    "connect",
+    "t1"
+   ],
+   2
+  ],
+  [
+   3000,
+   "health",
+   "http://127.0.0.1:4000",
+   true,
+   false
+  ],
+  [
    4500,
    "states",
    "slow health",
    [
     {
      "tunnelId": "t1",
-     "status": "failed",
-     "lastError": "DevTunnel did not become healthy within 1000ms: The operation was aborted.",
-     "lastChecked": 1700000002500
+     "status": "online",
+     "port": 4000,
+     "effectiveUrl": "http://127.0.0.1:4000",
+     "startedAt": 1700000003000,
+     "lastChecked": 1700000003000
     }
    ]
+  ],
+  [
+   4500,
+   "kill",
+   2,
+   null
   ]
  ],
  "devtunnel child exit and error while online": [
@@ -7161,9 +7746,9 @@
    "connect",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7177,24 +7762,31 @@
   ],
   [
    0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: devtunnel connect exited unexpectedly with code 1; next retry in 2s"
+  ],
+  [
+   0,
    "states",
    "exit",
    [
     {
      "tunnelId": "t1",
+     "status": "failed",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "failed",
+     "lastError": "devtunnel connect exited unexpectedly with code 1",
      "startedAt": 1700000000000,
-     "lastChecked": 1700000000000,
-     "lastError": "devtunnel connect exited unexpectedly with code 1"
+     "lastChecked": 1700000000000
     }
    ]
   ],
   [
    0,
    "timers",
-   0
+   1
   ],
   [
    0,
@@ -7229,9 +7821,9 @@
    "connect-2",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7245,17 +7837,24 @@
   ],
   [
    0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: devtunnel connect exited unexpectedly signal SIGTERM; next retry in 2s"
+  ],
+  [
+   0,
    "states",
    "signal",
    [
     {
      "tunnelId": "t1",
+     "status": "failed",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "failed",
+     "lastError": "devtunnel connect exited unexpectedly signal SIGTERM",
      "startedAt": 1700000000000,
-     "lastChecked": 1700000000000,
-     "lastError": "devtunnel connect exited unexpectedly signal SIGTERM"
+     "lastChecked": 1700000000000
     }
    ]
   ],
@@ -7292,9 +7891,9 @@
    "connect-3",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7308,17 +7907,24 @@
   ],
   [
    0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: lost tunnel; next retry in 2s"
+  ],
+  [
+   0,
    "states",
    "error",
    [
     {
      "tunnelId": "t1",
+     "status": "failed",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "failed",
+     "lastError": "lost tunnel",
      "startedAt": 1700000000000,
-     "lastChecked": 1700000000000,
-     "lastError": "lost tunnel"
+     "lastChecked": 1700000000000
     }
    ]
   ],
@@ -7355,9 +7961,9 @@
    "connect-4",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7371,17 +7977,24 @@
   ],
   [
    0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: devtunnel connect exited unexpectedly with code 0; next retry in 2s"
+  ],
+  [
+   0,
    "states",
    "exit 0",
    [
     {
      "tunnelId": "t1",
+     "status": "failed",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "failed",
+     "lastError": "devtunnel connect exited unexpectedly with code 0",
      "startedAt": 1700000000000,
-     "lastChecked": 1700000000000,
-     "lastError": "devtunnel connect exited unexpectedly with code 0"
+     "lastChecked": 1700000000000
     }
    ]
   ]
@@ -7423,6 +8036,13 @@
   ],
   [
    0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: devtunnel connect exited unexpectedly with code 1; next retry in 2s"
+  ],
+  [
+   0,
    "reject",
    "connect",
    "Error: DevTunnel connection attempt cancelled"
@@ -7443,7 +8063,7 @@
   [
    0,
    "timers",
-   0
+   1
   ]
  ],
  "devtunnel renewal at six hours": [
@@ -7480,9 +8100,9 @@
    "connect",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7494,9 +8114,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000000,
      "lastChecked": 1700000000000
     }
@@ -7542,9 +8162,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 5000,
      "effectiveUrl": "http://127.0.0.1:5000",
-     "status": "online",
      "startedAt": 1700021600000,
      "lastChecked": 1700021600000
     }
@@ -7568,34 +8188,177 @@
   ],
   [
    43200000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 2s"
+  ],
+  [
+   43200000,
    "states",
    "renewal failed",
    [
     {
      "tunnelId": "t1",
      "status": "failed",
-     "lastChecked": 1700043200000,
-     "lastError": "renewal failed"
+     "lastError": "renewal failed",
+     "lastChecked": 1700043200000
     }
    ]
   ],
   [
-   108000000,
+   43202000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43202000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 4s"
+  ],
+  [
+   43206000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43206000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 8s"
+  ],
+  [
+   43214000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43214000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 16s"
+  ],
+  [
+   43230000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43230000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 32s"
+  ],
+  [
+   43262000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43262000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 1.1m"
+  ],
+  [
+   43326000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43326000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 2.1m"
+  ],
+  [
+   43454000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43454000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 4.3m"
+  ],
+  [
+   43710000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   43710000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: renewal failed; next retry in 5m"
+  ],
+  [
+   43800000,
    "states",
-   "no loop",
+   "retrying",
    [
     {
      "tunnelId": "t1",
      "status": "failed",
-     "lastChecked": 1700043200000,
-     "lastError": "renewal failed"
+     "lastError": "renewal failed",
+     "lastChecked": 1700043710000
     }
    ]
   ],
   [
-   108000000,
+   43800000,
    "timers",
-   0
+   1
   ]
  ],
  "devtunnel reconnect joins and disconnect cancels": [
@@ -7652,9 +8415,9 @@
    "connect-2",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7678,9 +8441,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000000,
      "lastChecked": 1700000000000
     }
@@ -7725,9 +8488,9 @@
    "reconnect-online",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000200,
     "lastChecked": 1700000000200
    }
@@ -7739,9 +8502,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000200,
      "lastChecked": 1700000000200
     }
@@ -7754,9 +8517,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000200,
      "lastChecked": 1700000000200
     }
@@ -7819,9 +8582,9 @@
    "replacement",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 5000,
     "effectiveUrl": "http://127.0.0.1:5000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7832,9 +8595,9 @@
    "joined",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 5000,
     "effectiveUrl": "http://127.0.0.1:5000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7846,9 +8609,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 5000,
      "effectiveUrl": "http://127.0.0.1:5000",
-     "status": "online",
      "startedAt": 1700000000000,
      "lastChecked": 1700000000000
     }
@@ -7881,6 +8644,13 @@
     "list",
     "other"
    ]
+  ],
+  [
+   0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel other failed: boom; next retry in 2s"
   ],
   [
    0,
@@ -7926,6 +8696,13 @@
     "t1"
    ],
    0
+  ],
+  [
+   0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: spawn failed; next retry in 2s"
   ],
   [
    0,
@@ -7979,9 +8756,9 @@
    "connect-2",
    {
     "tunnelId": "t1",
+    "status": "online",
     "port": 4000,
     "effectiveUrl": "http://127.0.0.1:4000",
-    "status": "online",
     "startedAt": 1700000000000,
     "lastChecked": 1700000000000
    }
@@ -7993,9 +8770,9 @@
    [
     {
      "tunnelId": "t1",
+     "status": "online",
      "port": 4000,
      "effectiveUrl": "http://127.0.0.1:4000",
-     "status": "online",
      "startedAt": 1700000000000,
      "lastChecked": 1700000000000
     }
@@ -8005,6 +8782,174 @@
    0,
    "kill",
    0,
+   null
+  ]
+ ],
+ "devtunnel retries a remote that restarted": [
+  [
+   0,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   0,
+   "spawn",
+   "devtunnel",
+   [
+    "connect",
+    "t1"
+   ],
+   0
+  ],
+  [
+   0,
+   "health",
+   "http://127.0.0.1:4000",
+   true,
+   false
+  ],
+  [
+   0,
+   "resolve",
+   "connect",
+   {
+    "tunnelId": "t1",
+    "status": "online",
+    "port": 4000,
+    "effectiveUrl": "http://127.0.0.1:4000",
+    "startedAt": 1700000000000,
+    "lastChecked": 1700000000000
+   }
+  ],
+  [
+   0,
+   "emit-exit",
+   0,
+   1,
+   null
+  ],
+  [
+   0,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: devtunnel connect exited unexpectedly with code 1; next retry in 2s"
+  ],
+  [
+   0,
+   "states",
+   "went away",
+   [
+    {
+     "tunnelId": "t1",
+     "status": "failed",
+     "port": 4000,
+     "effectiveUrl": "http://127.0.0.1:4000",
+     "lastError": "devtunnel connect exited unexpectedly with code 1",
+     "startedAt": 1700000000000,
+     "lastChecked": 1700000000000
+    }
+   ]
+  ],
+  [
+   0,
+   "timers",
+   1
+  ],
+  [
+   2000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   2000,
+   "log",
+   "info",
+   "General",
+   "Dev Tunnel t1 failed: Command failed: devtunnel port list t1\n\nconnection timed out; next retry in 4s"
+  ],
+  [
+   2200,
+   "states",
+   "still away",
+   [
+    {
+     "tunnelId": "t1",
+     "status": "failed",
+     "port": 4000,
+     "effectiveUrl": "http://127.0.0.1:4000",
+     "lastError": "Command failed: devtunnel port list t1\n\nconnection timed out",
+     "startedAt": 1700000000000,
+     "lastChecked": 1700000002000
+    }
+   ]
+  ],
+  [
+   2200,
+   "timers",
+   1
+  ],
+  [
+   6000,
+   "run",
+   "devtunnel",
+   [
+    "port",
+    "list",
+    "t1"
+   ]
+  ],
+  [
+   6000,
+   "spawn",
+   "devtunnel",
+   [
+    "connect",
+    "t1"
+   ],
+   1
+  ],
+  [
+   6000,
+   "health",
+   "http://127.0.0.1:4000",
+   true,
+   false
+  ],
+  [
+   6400,
+   "states",
+   "back",
+   [
+    {
+     "tunnelId": "t1",
+     "status": "online",
+     "port": 4000,
+     "effectiveUrl": "http://127.0.0.1:4000",
+     "startedAt": 1700000006000,
+     "lastChecked": 1700000006000
+    }
+   ]
+  ],
+  [
+   6400,
+   "timers",
+   1
+  ],
+  [
+   6400,
+   "kill",
+   1,
    null
   ]
  ]

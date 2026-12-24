@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { NoteTreeNode } from '../notesApi';
 import { cn } from '../../../ui/cn';
 import type { NoteDragItem, DropPosition } from '../hooks/useNotesDragDrop';
+import { tr } from '../../../../i18n';
 
 export interface NotesTreeItemProps {
     node: NoteTreeNode;
@@ -210,7 +211,7 @@ export function NotesTreeItem({
                         <span
                             className="text-[12px] tabular-nums text-[#656d76] dark:text-[#9d9d9d] font-mono"
                             data-testid="folder-page-count"
-                            aria-label={`${pageCount} pages`}
+                            aria-label={tr('notes.pageCountPages', { pageCount })}
                         >
                             {pageCount}
                         </span>
@@ -223,15 +224,15 @@ export function NotesTreeItem({
                         <span
                             className="h-2 w-2 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
                             data-testid="note-update-indicator"
-                            title="Updated since last viewed"
-                            aria-label="Updated since last viewed"
+                            title={tr('notes.updatedSinceLastViewed')}
+                            aria-label={tr('notes.updatedSinceLastViewed')}
                         />
                     ) : null}
                     {isSystemFolder && (
                         <span
                             className="text-[#656d76] dark:text-[#9d9d9d] opacity-60"
-                            title="System folder — cannot be renamed or deleted"
-                            aria-label="System folder"
+                            title={tr('notes.systemFolderCannotBeRenamedOr')}
+                            aria-label={tr('notes.systemFolder')}
                         >
                             <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3 inline-block">
                                 <path d="M10 7V5a2 2 0 0 0-4 0v2H4.5A1.5 1.5 0 0 0 3 8.5v4A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-4A1.5 1.5 0 0 0 11.5 7H10zM7 5a1 1 0 1 1 2 0v2H7V5zm1 4.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" />
@@ -291,8 +292,8 @@ function NoteChatInProgressIndicator() {
             className="inline-flex items-center gap-[3px]"
             data-testid="note-chat-inprogress"
             role="img"
-            aria-label="Chat in progress"
-            title="Chat in progress"
+            aria-label={tr('notes.chatInProgress')}
+            title={tr('notes.chatInProgress')}
         >
             {[0, 1, 2].map(i => (
                 <span

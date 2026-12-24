@@ -6,8 +6,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { DataWiper, type WipeResult } from '../storage/data-wiper';
-import { getServeLoopPid } from './serve-loop-pid';
-import { recordRestartIntent } from '../processes/restart-intent';
+import { getLiveServeLoopPid } from './serve-loop-pid';
+import { recordRestartIntent } from '@plusplusoneplusplus/coc-native';
 import type { AdminRouteOptions } from './admin-route-types';
 
 export interface AdminDataStats {
@@ -27,6 +27,15 @@ export interface AdminDataOps {
     restart(): void;
     /** Broadcasts an admin data event to every WebSocket client. */
     broadcast(event: Record<string, unknown>): void;
+    /** What an import or wipe that `coc-server` runs needs done here (`admin-front.ts`). */
+    readonly importSteps: {
+        /** Closes the canvases, which stay closed until the returned function is called. */
+        closeCanvases(): Promise<(() => void) | undefined>;
+        /** Resolves once the empty queue is stored. */
+        resetQueue(): Promise<void>;
+        /** Reads the stored queue again. */
+        restoreQueue(): void;
+    };
 }
 
 export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
@@ -39,6 +48,14 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
     return {
         wiper,
         broadcast,
+        importSteps: {
+            closeCanvases: async () => (await options.beforeDataWipe?.()) ?? undefined,
+            async resetQueue() {
+                options.getQueueManager?.()?.reset();
+                await options.getQueuePersistence?.()?.stored?.();
+            },
+            restoreQueue() { options.getQueuePersistence?.()?.restore(); },
+        },
         async stats() {
             const wipe = await wiper.getDryRunSummary();
             const dbPath = path.join(dataDir, 'processes.db');
@@ -53,8 +70,9 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
         restart() {
             // Under coc-serve-loop.sh: let the loop build first and stop this server only
             // once the build works. If the build fails this server keeps running.
-            const loopPid = getServeLoopPid();
-            if (loopPid !== undefined && process.ppid === loopPid) {
+            // Only while the parent is unchanged: the loop, or coc-server in front of it.
+            const loopPid = getLiveServeLoopPid();
+            if (loopPid !== undefined) {
                 try {
                     process.kill(loopPid, 'SIGUSR1');
                     return;

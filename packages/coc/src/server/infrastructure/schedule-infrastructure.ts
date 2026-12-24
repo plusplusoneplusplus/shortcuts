@@ -11,18 +11,19 @@ import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
-import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
+import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { FrontScheduleManager } from '../schedule/front-schedules';
 import { ScheduleManager } from '../schedule/schedule-manager';
 import type {
     RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
 } from '../schedule/schedule-manager-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
-import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
+import { parseGitHubOrigin, RepoEventStore, type RepoEventSource } from '@plusplusoneplusplus/coc-native';
+import type { RepoEventSkip } from '@plusplusoneplusplus/coc-shared/coc';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
-import { parseGitHubRemoteUrl, readGitOriginRemote } from '../git/github-remote';
+import { readGitOriginRemote } from '../git/github-remote';
 import { getAccountsService, githubTokenFor } from '../accounts/accounts-service';
-import type { RepoSource } from '../schedule/repo-events/repo-event-source';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
 // ============================================================================
@@ -32,7 +33,7 @@ import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 export interface ScheduleInfrastructure {
     scheduleManager: ScheduleManager;
     scheduleRunPersistence: ScheduleRunStore;
-    repoEventPoller: RepoEventPoller;
+    repoEventPoller: Pick<RepoEventPoller, 'status' | 'skips'>;
     /** Close owned resources. Call on server shutdown. */
     dispose: () => void;
 }
@@ -60,27 +61,43 @@ export async function createScheduleInfrastructure(
     const db = store.getDatabase();
 
     const schedulePersistence = new ScheduleYamlPersistence(dataDir);
+    await schedulePersistence.store.open()
+        .catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the schedules store'));
     await schedulePersistence.migrateAllFromJson(); // non-destructive, idempotent
     const scheduleRunPersistence: ScheduleRunStore = new NativeScheduleRunStore<ScheduleRunRecord>(db);
     const scheduleOverrideStore: RepoScheduleOverrideStore = new NativeRepoScheduleOverrideStore<ScheduleStatus, ScheduleApiTrigger>(dataDir);
     const jobs = scheduler ?? new BackgroundScheduler();
-    const scheduleManager = new ScheduleManager(
+    const parts: ConstructorParameters<typeof ScheduleManager> = [
         schedulePersistence,
         queueFacade,
         scheduleOverrideStore,
         dataDir,
         watchService,
         jobs,
-    );
+    ];
+    const scheduleManager = storeOwner('schedule_runs') === 'server'
+        ? new FrontScheduleManager(parts, dataDir)
+        : new ScheduleManager(...parts);
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 
-    const repoEventStore = new RepoEventStore(db);
+    const repoEventStore = new RepoEventStore<RepoEventSkip>(db);
     scheduleManager.useItemChats(createScheduleItemChats({
         map: repoEventStore,
         processStore: store,
         queueManager: queueFacade,
     }));
+    scheduleManager.on('change', event => {
+        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
+    });
+    if (scheduleManager instanceof FrontScheduleManager) {
+        // coc-server watches the repos.
+        const repoEventPoller = {
+            status: (repoId: string) => scheduleManager.repoEventStatus(repoId),
+            skips: (repoId: string, scheduleId: string) => repoEventStore.listSkips(repoId, scheduleId),
+        };
+        return { scheduleManager, scheduleRunPersistence, repoEventPoller, dispose: () => {} };
+    }
     const repoEventPoller = new RepoEventPoller({
         scheduler: jobs,
         store: repoEventStore,
@@ -88,9 +105,6 @@ export async function createScheduleInfrastructure(
         fireEvent: (repoId, scheduleId, fire) => scheduleManager.fireEvent(repoId, scheduleId, fire),
         resolveRepo: repoId => resolveRepoSource(scheduleManager.getWorkspacePath(repoId)),
         getToken: (source, repoId) => readRepoToken(dataDir, source, repoId),
-    });
-    scheduleManager.on('change', event => {
-        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
     });
     repoEventPoller.start();
 
@@ -105,7 +119,7 @@ async function resolveRepoSource(rootPath: string | undefined): Promise<RepoReso
     if (!rootPath) return { ok: false, reason: 'Workspace folder is not known yet' };
     const remote = await readGitOriginRemote(rootPath);
     if (!remote) return { ok: false, reason: 'This repo has no origin remote' };
-    const github = parseGitHubRemoteUrl(remote);
+    const github = parseGitHubOrigin(remote);
     if (github) return { ok: true, source: { provider: 'github', owner: github.owner, repo: github.repo } };
     const ado = ProviderFactory.parseAdoRemote(remote);
     if (ado) return { ok: true, source: { provider: 'ado', ...ado } };
@@ -113,7 +127,7 @@ async function resolveRepoSource(rootPath: string | undefined): Promise<RepoReso
 }
 
 /** The token of the account connected for this repo; undefined when there is none. */
-async function readRepoToken(dataDir: string, source: RepoSource, repoId: string): Promise<string | undefined> {
+async function readRepoToken(dataDir: string, source: RepoEventSource, repoId: string): Promise<string | undefined> {
     const remoteUrl = source.provider === 'github'
         ? `https://github.com/${source.owner}/${source.repo}`
         : `${source.orgUrl.replace(/\/+$/, '')}/${source.project}/_git/${source.repo}`;

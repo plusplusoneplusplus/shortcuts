@@ -27,7 +27,6 @@ import {
     isSchedulesRoute,
     type ScheduleMainPaneRoute,
 } from '../../../src/react/features/schedules/ScheduleMainPane';
-import { CRON_EXAMPLES } from '../../../src/react/utils/cron';
 
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
@@ -107,6 +106,13 @@ async function renderPane(route: ScheduleMainPaneRoute, schedules: any[] = [MY_P
 }
 
 describe('parseScheduleMainPaneRoute', () => {
+    it.each(['#repos/%ZZ/schedules/id', '#repos/ws-1/schedules/100%'])(
+        'rejects malformed route %s and parses the next valid one', hash => {
+            expect(parseScheduleMainPaneRoute(hash, 'ws-1')).toBeNull();
+            expect(isSchedulesRoute(hash, 'ws-1')).toBe(false);
+            expect(parseScheduleMainPaneRoute('#repos/ws-1/schedules/100%25', 'ws-1'))
+                .toEqual({ kind: 'detail', scheduleId: '100%' });
+        });
     it('parses the create route', () => {
         expect(parseScheduleMainPaneRoute('#repos/ws-1/schedules/new', 'ws-1')).toEqual({ kind: 'new' });
     });
@@ -578,47 +584,6 @@ describe('ScheduleMainPane — cron hint panel', () => {
         location.hash = '';
     });
 
-    it('shows cron hint panel when cron mode is active', async () => {
-        await renderPane({ kind: 'new' });
-        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
-        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
-
-        expect(screen.getByTestId('cron-hint-panel')).toBeTruthy();
-        expect(screen.getByTestId('cron-field-legend')).toBeTruthy();
-        expect(screen.getByTestId('cron-examples')).toBeTruthy();
-    });
-
-    it('does not show cron hint panel in interval mode', async () => {
-        await renderPane({ kind: 'new' });
-        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
-        fireEvent.click(screen.getByTestId('schedule-trigger-mode-interval'));
-
-        expect(screen.queryByTestId('cron-hint-panel')).toBeNull();
-    });
-
-    it('field legend displays all 5 cron field badges', async () => {
-        await renderPane({ kind: 'new' });
-        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
-        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
-
-        const legend = screen.getByTestId('cron-field-legend');
-        expect(legend.textContent).toContain('min');
-        expect(legend.textContent).toContain('hr');
-        expect(legend.textContent).toContain('dom');
-        expect(legend.textContent).toContain('mon');
-        expect(legend.textContent).toContain('dow');
-    });
-
-    it('shows human-readable description for default cron value', async () => {
-        await renderPane({ kind: 'new' });
-        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
-        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
-
-        // The custom schedule starts from "0 9 * * *"
-        const desc = screen.getByTestId('cron-description');
-        expect(desc.textContent).toBe('Every day at 09:00');
-    });
-
     it('clicking an example populates the cron input', async () => {
         await renderPane({ kind: 'new' });
         fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
@@ -630,15 +595,5 @@ describe('ScheduleMainPane — cron hint panel', () => {
 
         const input = screen.getByPlaceholderText('0 9 * * *') as HTMLInputElement;
         expect(input.value).toBe('*/5 * * * *');
-    });
-
-    it('renders example buttons for all CRON_EXAMPLES', async () => {
-        await renderPane({ kind: 'new' });
-        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
-        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
-
-        for (const ex of CRON_EXAMPLES) {
-            expect(screen.getByRole('button', { name: ex.label })).toBeTruthy();
-        }
     });
 });

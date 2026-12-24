@@ -1,10 +1,10 @@
+import { teamsReactionOutcomeInstructions } from '@plusplusoneplusplus/coc-native';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { prepareTaskForEnqueue } from '../routes/queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '../routes/queue-shared';
 import { resolveTeamsReactionDispatcher } from './teams-reaction-dispatcher';
-import { teamsReactionOutcomeInstructions } from './teams-reaction-outcome';
 
 type DispatcherConfig = Pick<CLIConfig, 'features' | 'teamsReactionDelegation' | 'teamsRouting' | 'skills'>;
 

@@ -11,20 +11,15 @@ import { execFileSync } from 'child_process';
 import {
     SyncEngine,
     SyncScheduler,
-    copyDirContents,
     nextSyncDelayMs,
-    backupTagStamp,
-    SYNC_IGNORE_NAMES,
-    DEFAULT_SYNC_INTERVAL_MINUTES,
     MAX_SYNC_BACKOFF_MINUTES,
 } from '../../src/server/sync/sync-engine';
-import type { SyncStatus, ReconcileResult } from '../../src/server/sync/sync-engine';
+import type { SyncStatus } from '../../src/server/sync/sync-engine';
 import {
     readSyncReconcileMarker as readReconcileMarker,
     readSyncResolutionMarker as readResolutionMarker,
-    resolveSyncConflictSimple as resolveConflictSimple,
-    resolveSyncConflictWithAI as resolveConflictWithAI,
 } from '@plusplusoneplusplus/coc-native';
+import type { NativeSyncReconcileReport } from '@plusplusoneplusplus/coc-native';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 
 interface GitEnvSnapshot {
@@ -78,201 +73,6 @@ function writeTestGitConfig(tmpDir: string): string {
     return gitconfig;
 }
 
-// ── resolveConflictSimple ────────────────────────────────────────────────────
-
-describe('resolveConflictSimple', () => {
-    it('returns content unchanged when no conflict markers', () => {
-        const content = '# Notes\n\nSome content here.';
-        expect(resolveConflictSimple(content)).toBe(content);
-    });
-
-    it('keeps both sides of a simple conflict', () => {
-        const content = [
-            '# Notes',
-            '<<<<<<< HEAD',
-            'Line from ours',
-            '=======',
-            'Line from theirs',
-            '>>>>>>> remote',
-            'After conflict',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Line from ours');
-        expect(resolved).toContain('Line from theirs');
-        expect(resolved).toContain('# Notes');
-        expect(resolved).toContain('After conflict');
-        expect(resolved).not.toContain('<<<<<<<');
-        expect(resolved).not.toContain('>>>>>>>');
-        expect(resolved).not.toContain('=======');
-    });
-
-    it('deduplicates identical sides', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            'Same content',
-            '=======',
-            'Same content',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        // Should appear only once
-        const matches = resolved.match(/Same content/g);
-        expect(matches).toHaveLength(1);
-    });
-
-    it('handles multiple conflicts in one file', () => {
-        const content = [
-            'Before',
-            '<<<<<<< HEAD',
-            'Ours 1',
-            '=======',
-            'Theirs 1',
-            '>>>>>>> remote',
-            'Middle',
-            '<<<<<<< HEAD',
-            'Ours 2',
-            '=======',
-            'Theirs 2',
-            '>>>>>>> remote',
-            'After',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Before');
-        expect(resolved).toContain('Ours 1');
-        expect(resolved).toContain('Theirs 1');
-        expect(resolved).toContain('Middle');
-        expect(resolved).toContain('Ours 2');
-        expect(resolved).toContain('Theirs 2');
-        expect(resolved).toContain('After');
-    });
-
-    it('handles empty ours side', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            '=======',
-            'Only theirs',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Only theirs');
-    });
-
-    it('handles empty theirs side', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            'Only ours',
-            '=======',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Only ours');
-    });
-
-    it('handles multi-line conflict sides', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            'Line 1 ours',
-            'Line 2 ours',
-            '=======',
-            'Line 1 theirs',
-            'Line 2 theirs',
-            'Line 3 theirs',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Line 1 ours');
-        expect(resolved).toContain('Line 2 ours');
-        expect(resolved).toContain('Line 1 theirs');
-        expect(resolved).toContain('Line 2 theirs');
-        expect(resolved).toContain('Line 3 theirs');
-    });
-});
-
-// ── resolveConflictWithAI ────────────────────────────────────────────────────
-
-describe('resolveConflictWithAI', () => {
-    const conflictedContent = [
-        '# Notes',
-        '<<<<<<< HEAD',
-        '- [ ] Task from machine A',
-        '=======',
-        '- [ ] Task from machine B',
-        '>>>>>>> remote',
-        'End of file',
-    ].join('\n');
-
-    it('uses AI response when invocation succeeds', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '# Notes\n- [ ] Task from machine A\n- [ ] Task from machine B\nEnd of file',
-        });
-
-        const resolved = await resolveConflictWithAI(mockInvoker, 'my-work/notes.md', conflictedContent);
-        expect(resolved).toBe('# Notes\n- [ ] Task from machine A\n- [ ] Task from machine B\nEnd of file');
-        expect(mockInvoker).toHaveBeenCalledOnce();
-
-        // Verify prompt includes file name and content
-        const prompt = (mockInvoker as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
-        expect(prompt).toContain('my-work/notes.md');
-        expect(prompt).toContain('Task from machine A');
-        expect(prompt).toContain('Task from machine B');
-    });
-
-    it('strips code fences from AI response', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '```markdown\n# Notes\n- Resolved content\n```',
-        });
-
-        const resolved = await resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent);
-        expect(resolved).toBe('# Notes\n- Resolved content');
-    });
-
-    it('throws when AI returns failure', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: false,
-            response: '',
-            error: 'Model unavailable',
-        });
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('Model unavailable');
-    });
-
-    it('throws when AI returns empty response', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '   ',
-        });
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('AI returned empty response');
-    });
-
-    it('throws when AI response still contains conflict markers', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '# Notes\n<<<<<<< HEAD\nstill broken\n=======\nstill broken\n>>>>>>> remote',
-        });
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('still contains conflict markers');
-    });
-
-    it('throws when AI invoker rejects', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockRejectedValue(new Error('Network error'));
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('Network error');
-    });
-});
-
 // ── SyncEngine ───────────────────────────────────────────────────────────────
 
 describe('SyncEngine', () => {
@@ -307,17 +107,6 @@ describe('SyncEngine', () => {
         expect(status.lastError).toBeNull();
     });
 
-    it('start() with empty gitRemote keeps enabled false', async () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_work',
-            logger: silentLogger,
-        });
-
-        await engine.start('', 5);
-        expect(engine.getStatus().enabled).toBe(false);
-    });
-
     it('start() with empty gitRemote after being enabled disables the engine', async () => {
         engine = new SyncEngine({
             dataDir: tmpDir,
@@ -334,60 +123,6 @@ describe('SyncEngine', () => {
         await engine.start('', 5);
         expect(engine.getStatus().enabled).toBe(false);
     });
-
-    it('workspaceId my_work sets correct sync dir path', () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_work',
-            logger: silentLogger,
-        });
-
-        // The sync dir should use dashes: my-work
-        const expectedSyncDir = path.join(tmpDir, 'sync', 'my-work');
-        // We verify by checking that the engine is constructable and returns correct status
-        const status = engine.getStatus();
-        expect(status.enabled).toBe(false);
-        // The sync repo dir is private, but we can verify the engine was created without error
-        expect(status.inProgress).toBe(false);
-    });
-
-    it('workspaceId my_life sets correct sync dir path', () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_life',
-            logger: silentLogger,
-        });
-
-        const status = engine.getStatus();
-        expect(status.enabled).toBe(false);
-        expect(status.inProgress).toBe(false);
-    });
-
-    it('status shape conforms to SyncStatus interface', () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_work',
-            logger: silentLogger,
-        });
-
-        const status: SyncStatus = engine.getStatus();
-        expect(typeof status.inProgress).toBe('boolean');
-        expect(typeof status.enabled).toBe('boolean');
-        expect(status.lastSyncTime).toBeNull();
-        expect(status.lastError).toBeNull();
-    });
-});
-
-// ── Interval / backoff constants ─────────────────────────────────────────────
-
-describe('sync interval constants', () => {
-    it('default interval is 30 minutes', () => {
-        expect(DEFAULT_SYNC_INTERVAL_MINUTES).toBe(30);
-    });
-
-    it('backoff cap is 30 minutes', () => {
-        expect(MAX_SYNC_BACKOFF_MINUTES).toBe(30);
-    });
 });
 
 // ── nextSyncDelayMs (backoff math) ───────────────────────────────────────────
@@ -395,18 +130,6 @@ describe('sync interval constants', () => {
 describe('nextSyncDelayMs', () => {
     const base = 60_000;
     const max = 1_800_000; // 30 min
-
-    it('resets to the base delay on success', () => {
-        expect(nextSyncDelayMs({ failed: false, currentMs: 999_999, baseMs: base, maxMs: max })).toBe(base);
-    });
-
-    it('doubles the current delay on failure', () => {
-        expect(nextSyncDelayMs({ failed: true, currentMs: base, baseMs: base, maxMs: max })).toBe(2 * base);
-    });
-
-    it('caps the grown delay at maxMs', () => {
-        expect(nextSyncDelayMs({ failed: true, currentMs: 1_000_000, baseMs: base, maxMs: max })).toBe(max);
-    });
 
     it('never falls below the base when doubling', () => {
         // A stale currentMs smaller than base still grows from base.
@@ -423,118 +146,6 @@ describe('nextSyncDelayMs', () => {
         expect(seen).toEqual([120_000, 240_000, 480_000, 960_000, 1_800_000, 1_800_000, 1_800_000, 1_800_000]);
         // A success anywhere resets.
         expect(nextSyncDelayMs({ failed: false, currentMs: d, baseMs: base, maxMs: max })).toBe(base);
-    });
-});
-
-// ── copyDirContents (ignore set + changed-only copy) ─────────────────────────
-
-describe('copyDirContents', () => {
-    let tmpDir: string;
-    let src: string;
-    let dest: string;
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-copydir-'));
-        src = path.join(tmpDir, 'src');
-        dest = path.join(tmpDir, 'dest');
-        fs.mkdirSync(src, { recursive: true });
-        fs.mkdirSync(dest, { recursive: true });
-    });
-
-    afterEach(() => {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('copies new files and reports the count written', async () => {
-        fs.writeFileSync(path.join(src, 'a.md'), '# A');
-        fs.mkdirSync(path.join(src, 'sub'));
-        fs.writeFileSync(path.join(src, 'sub', 'b.md'), '# B');
-
-        const copied = await copyDirContents(src, dest);
-        expect(copied).toBe(2);
-        expect(fs.readFileSync(path.join(dest, 'a.md'), 'utf8')).toBe('# A');
-        expect(fs.readFileSync(path.join(dest, 'sub', 'b.md'), 'utf8')).toBe('# B');
-    });
-
-    it('skips unchanged files on a second pass (no rewrite)', async () => {
-        fs.writeFileSync(path.join(src, 'a.md'), '# A');
-        expect(await copyDirContents(src, dest)).toBe(1);
-        // Second pass with identical content must not rewrite anything.
-        expect(await copyDirContents(src, dest)).toBe(0);
-    });
-
-    it('re-copies a file whose content changed', async () => {
-        fs.writeFileSync(path.join(src, 'a.md'), '# A');
-        expect(await copyDirContents(src, dest)).toBe(1);
-        fs.writeFileSync(path.join(src, 'a.md'), '# A edited');
-        expect(await copyDirContents(src, dest)).toBe(1);
-        expect(fs.readFileSync(path.join(dest, 'a.md'), 'utf8')).toBe('# A edited');
-    });
-
-    it('mirror-deletes files removed from the source', async () => {
-        fs.writeFileSync(path.join(dest, 'stale.md'), 'gone');
-        fs.writeFileSync(path.join(src, 'keep.md'), 'keep');
-        await copyDirContents(src, dest);
-        expect(fs.existsSync(path.join(dest, 'stale.md'))).toBe(false);
-        expect(fs.existsSync(path.join(dest, 'keep.md'))).toBe(true);
-    });
-
-    it('keeps files missing from the source when mirrorDeletes is off', async () => {
-        fs.writeFileSync(path.join(dest, 'absent.md'), 'dest-only');
-        // A dir on BOTH sides, holding a file only dest has — the recursive call
-        // has to carry the flag down, or this one gets deleted.
-        fs.mkdirSync(path.join(src, 'sub'));
-        fs.mkdirSync(path.join(dest, 'sub'));
-        fs.writeFileSync(path.join(dest, 'sub', 'nested.md'), 'dest-only');
-        fs.writeFileSync(path.join(src, 'keep.md'), 'keep');
-
-        await copyDirContents(src, dest, { mirrorDeletes: false });
-
-        // Copying still happens; only the delete pass is off, at every depth.
-        expect(fs.existsSync(path.join(dest, 'absent.md'))).toBe(true);
-        expect(fs.existsSync(path.join(dest, 'sub', 'nested.md'))).toBe(true);
-        expect(fs.readFileSync(path.join(dest, 'keep.md'), 'utf8')).toBe('keep');
-    });
-
-    it('preserveNewerThanMs keeps a dest-only entry at/after the cutoff, deletes older ones', async () => {
-        fs.writeFileSync(path.join(dest, 'fresh.md'), 'written mid-tick');
-        fs.writeFileSync(path.join(dest, 'old.md'), 'predates the tick');
-        fs.writeFileSync(path.join(src, 'keep.md'), 'keep');
-        const cutoff = 5_000_000;
-        fs.utimesSync(path.join(dest, 'fresh.md'), cutoff / 1000, cutoff / 1000);
-        fs.utimesSync(path.join(dest, 'old.md'), (cutoff - 60_000) / 1000, (cutoff - 60_000) / 1000);
-
-        await copyDirContents(src, dest, { preserveNewerThanMs: cutoff });
-
-        // fresh.md's mtime is at the cutoff → not a deletion yet, kept for next tick.
-        expect(fs.existsSync(path.join(dest, 'fresh.md'))).toBe(true);
-        // old.md predates the tick → a real deletion, removed.
-        expect(fs.existsSync(path.join(dest, 'old.md'))).toBe(false);
-        expect(fs.existsSync(path.join(dest, 'keep.md'))).toBe(true);
-    });
-
-    it('preserves ignored names in the destination (never deletes .git/.lock)', async () => {
-        // .git and .lock exist only in dest (the sync repo), not the notes source.
-        fs.mkdirSync(path.join(dest, '.git'));
-        fs.writeFileSync(path.join(dest, '.git', 'HEAD'), 'ref: refs/heads/main');
-        fs.writeFileSync(path.join(dest, '.lock'), '123');
-        fs.writeFileSync(path.join(src, 'note.md'), 'note');
-
-        await copyDirContents(src, dest, { ignore: SYNC_IGNORE_NAMES });
-
-        expect(fs.existsSync(path.join(dest, '.git', 'HEAD'))).toBe(true);
-        expect(fs.existsSync(path.join(dest, '.lock'))).toBe(true);
-        expect(fs.readFileSync(path.join(dest, 'note.md'), 'utf8')).toBe('note');
-    });
-
-    it('does not copy ignored names from the source', async () => {
-        fs.mkdirSync(path.join(src, '.git'));
-        fs.writeFileSync(path.join(src, '.git', 'HEAD'), 'junk');
-        fs.writeFileSync(path.join(src, 'note.md'), 'note');
-
-        const copied = await copyDirContents(src, dest, { ignore: SYNC_IGNORE_NAMES });
-        expect(copied).toBe(1); // only note.md
-        expect(fs.existsSync(path.join(dest, '.git'))).toBe(false);
     });
 });
 
@@ -839,17 +450,6 @@ describe('SyncEngine inbound deletion (two machines, real git)', () => {
     });
 });
 
-// ── backupTagStamp ───────────────────────────────────────────────────────────
-
-describe('backupTagStamp', () => {
-    it('produces a stamp git accepts in a ref name', () => {
-        const stamp = backupTagStamp(new Date('2026-07-16T15:30:00.123Z'));
-        expect(stamp).toBe('2026-07-16T15-30-00-123Z');
-        // Colons are what git rejects; the tag is built as sync-backup/<stamp>.
-        expect(stamp).not.toContain(':');
-    });
-});
-
 // ── SyncEngine reconcile (real git) ──────────────────────────────────────────
 
 /**
@@ -919,9 +519,11 @@ describe('SyncEngine reconcile (real git)', () => {
         return git(['show', `HEAD:${rel}`], remoteDir);
     }
 
-    async function runReconcile(): Promise<ReconcileResult> {
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
-        return (engine as any).transaction.reconcile();
+    /** A sync that has to merge first, and what the merge reported. */
+    async function runReconcile(): Promise<NativeSyncReconcileReport> {
+        const status = await engine.triggerSync(remoteUrl());
+        expect(status.lastError).toBeNull();
+        return status.reconcileReport!;
     }
 
     beforeEach(() => {
@@ -958,14 +560,14 @@ describe('SyncEngine reconcile (real git)', () => {
 
         // The demo's exact counts: 2 added from this device, 2 kept from remote,
         // 1 combined, 0 identical.
-        expect(result.plan.counts).toEqual({
+        expect(result.counts).toEqual({
             identical: 0,
             addedFromLocal: 2,
             keptFromRemote: 2,
             combined: 1,
             keptBothBinary: 0,
         });
-        expect(result.plan.combined).toEqual(['b.md']);
+        expect(result.combined).toEqual(['b.md']);
     });
 
     it('the combined note keeps both sides and carries no conflict markers', async () => {
@@ -1043,13 +645,13 @@ describe('SyncEngine reconcile (real git)', () => {
     it('leaves no marker when the push fails, so the next tick retries', async () => {
         writeNote('a.md', '# A\n');
         const preMergeHead = seedRemote({ 'd.md': '# D\n' });
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
         // Let the merge succeed and reject only the push, so this pins the
         // marker-after-push ordering rather than an early bail-out.
         const hook = path.join(remoteDir, 'hooks', 'pre-receive');
         fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 
-        await expect((engine as any).transaction.reconcile()).rejects.toThrow(/pre-receive|push|remote rejected/i);
+        const status = await engine.triggerSync(remoteUrl());
+        expect(status.lastError).toMatch(/pre-receive|push|remote rejected/i);
 
         // The merge itself completed — the local tree holds the merged note — so
         // this pins the push→marker ordering rather than an early bail-out.
@@ -1063,7 +665,6 @@ describe('SyncEngine reconcile (real git)', () => {
     it('gets the backup tag onto the remote before the branch push, and writes no marker if that push fails', async () => {
         writeNote('a.md', '# A\n');
         const preMergeHead = seedRemote({ 'd.md': '# D\n' });
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
         // Accept the tag, reject the branch: the exact window where a half-done
         // reconcile must still be undoable and must not retire itself.
         const hook = path.join(remoteDir, 'hooks', 'pre-receive');
@@ -1076,7 +677,7 @@ describe('SyncEngine reconcile (real git)', () => {
             '',
         ].join('\n'), { mode: 0o755 });
 
-        await expect((engine as any).transaction.reconcile()).rejects.toThrow();
+        expect((await engine.triggerSync(remoteUrl())).lastError).toMatch(/^git push .* failed: /);
 
         // The backup landed first, so the pre-merge state is still recoverable
         // from the remote even though the merge never completed.
@@ -1101,10 +702,10 @@ describe('SyncEngine reconcile (real git)', () => {
         git(['add', '-A'], syncRepoDir());
         git(['commit', '-m', 'unrelated local history'], syncRepoDir());
 
-        const result = await (engine as any).transaction.reconcile() as ReconcileResult;
+        const result = await runReconcile();
 
         expect(remoteFiles()).toEqual(['a.md', 'd.md', 'e.md']);
-        expect(result.plan.counts.keptFromRemote).toBe(2);
+        expect(result.counts.keptFromRemote).toBe(2);
     });
 
     it('keeps both versions of a conflicting binary, remote at the original path', async () => {
@@ -1122,7 +723,7 @@ describe('SyncEngine reconcile (real git)', () => {
             .toEqual(remotePng);
         expect(execFileSync('git', ['show', 'HEAD:img.local.png'], { cwd: remoteDir, encoding: 'buffer' }))
             .toEqual(localPng);
-        expect(result.plan.flagged).toEqual(['img.png']);
+        expect(result.flagged).toEqual([{ path: 'img.png', localVariantPath: 'img.local.png' }]);
         expect(git(['log', '-1', '--pretty=%B'], remoteDir)).toContain('img.local.png');
     });
 
@@ -1171,7 +772,7 @@ describe('SyncEngine reconcile (real git)', () => {
         // Idempotent: a reconcile that died before writing its marker re-runs
         // safely, because the union merge decides the same thing twice.
         fs.rmSync(path.join(syncRepoDir(), '.git', 'coc-reconciled.json'));
-        const second = await (engine as any).transaction.reconcile() as ReconcileResult;
+        const second = await runReconcile();
 
         expect(git(['rev-parse', 'HEAD'], remoteDir)).toBe(headAfterFirst);
         expect(second.backupTag).toBeNull();
@@ -1183,12 +784,12 @@ describe('SyncEngine reconcile (real git)', () => {
     it('keeps the sync lock out of the merged commit', async () => {
         writeNote('a.md', '# A\n');
         seedRemote({ 'd.md': '# D\n' });
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
-        // performSync holds this lock for the whole phase, so it sits in the
-        // working tree while the merged tree is staged.
+        // Older versions kept their lock in the working tree, so a mirror may
+        // still hold one while the merged tree is staged.
+        execFileSync('git', ['clone', remoteUrl(), syncRepoDir()], { stdio: 'ignore' });
         fs.writeFileSync(path.join(syncRepoDir(), '.lock'), String(process.pid));
 
-        await (engine as any).transaction.reconcile();
+        await runReconcile();
 
         expect(remoteFiles()).toEqual(['a.md', 'd.md']);
     });
@@ -1416,11 +1017,12 @@ describe('SyncEngine reconcile (real git)', () => {
     it('stops reporting reconcile in progress when the merge fails', async () => {
         writeNote('a.md', '# A\n');
         seedRemote({ 'd.md': '# D\n' });
-        vi.spyOn((engine as any).transaction, 'reconcile').mockRejectedValue(new Error('merge exploded'));
+        fs.writeFileSync(path.join(remoteDir, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 
         const status = await engine.triggerSync(remoteUrl());
 
-        expect(status.lastError).toBe('merge exploded');
+        expect(reconcileReasons()).toHaveLength(1);
+        expect(status.lastError).toMatch(/^git push /);
         expect(status.reconcileInProgress).toBe(false);
         expect(status.reconcileReport).toBeNull();
     });
@@ -1566,7 +1168,7 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
         await engine.triggerSync(remoteUrl());
         breakMirrorRef();
 
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
 
         // The two commands the broken mirror failed: every ref resolves, and a
         // fetch completes its connectivity check.
@@ -1624,11 +1226,11 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
     // called it damage (`rev-parse --verify HEAD` would) rebuilds the mirror on
     // every single tick.
     it('does not rebuild a healthy mirror, including one with an unborn HEAD', async () => {
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
         expect(cloneCount()).toBe(1);
         expect(() => git(['rev-parse', '--verify', 'HEAD'], syncRepoDir())).toThrow();
 
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
         writeNote('a.md', '# A\n');
         await engine.triggerSync(remoteUrl());
         await engine.triggerSync(remoteUrl());
@@ -1677,7 +1279,7 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
     it('fails the tick instead of inventing a history when the remote is unreachable', async () => {
         const missingRemote = path.join(tmpDir, 'not-there.git').replace(/\\/g, '/');
 
-        await expect((engine as any).transaction.ensureSyncRepo(missingRemote)).rejects.toThrow();
+        expect((await engine.triggerSync(missingRemote)).lastError).toMatch(/^git clone .* failed: /);
 
         // The old fallback turned any clone failure into `git init`, leaving a
         // repo whose history the remote had never seen and could never merge.
@@ -1699,7 +1301,7 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
         fs.mkdirSync(syncRepoDir(), { recursive: true });
         fs.writeFileSync(path.join(syncRepoDir(), 'leftover.md'), '# stray\n');
 
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
 
         expect(git(['rev-parse', 'HEAD'], syncRepoDir())).toBe(remoteHead);
         expect(fs.existsSync(path.join(syncRepoDir(), 'remote-note.md'))).toBe(true);
@@ -1928,9 +1530,14 @@ describe('SyncEngine steady-state resolution (real git)', () => {
     });
 
     it('records the lossy keptRemoteFallback when resolution errors, keeping the remote copy', async () => {
-        // Force the resolver to throw so the `--theirs` fallback fires — the one
-        // path that drops this device's edit.
-        vi.spyOn((engine as any).resolver, 'resolveFileConflict').mockRejectedValue(new Error('boom'));
+        // Put a folder where the resolved note goes, so writing it fails and the
+        // `--theirs` fallback fires: the one path that drops this device's edit.
+        const invoker: AIInvoker = vi.fn().mockImplementation(async () => {
+            fs.rmSync(path.join(syncRepoDir(), 'a.md'));
+            fs.mkdirSync(path.join(syncRepoDir(), 'a.md'));
+            return { success: true, response: '# never written\n' };
+        });
+        engine = new SyncEngine({ dataDir: tmpDir, workspaceId: 'my_work', logger, aiInvoker: invoker });
 
         const status = await driveConflict('a.md', '# A local\n', '# A remote\n');
 

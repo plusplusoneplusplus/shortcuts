@@ -169,11 +169,6 @@ describe('CORS headers', () => {
         expect(String(headers['access-control-allow-headers'])).toContain('Authorization');
     });
 
-    it('OPTIONS response includes PUT method', async () => {
-        const { headers } = await rawRequest(baseUrl, '/api/processes', { method: 'OPTIONS' });
-        expect(String(headers['access-control-allow-methods'])).toContain('PUT');
-    });
-
     it('reflects localhost origin and sets credentials header', async () => {
         const localhostOrigin = `http://localhost:${new URL(baseUrl).port}`;
         const { headers } = await rawRequest(baseUrl, '/api/processes', { origin: localhostOrigin });

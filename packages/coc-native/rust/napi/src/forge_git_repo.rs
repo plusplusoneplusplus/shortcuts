@@ -7,19 +7,20 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use coc_base::store_owner::StoreId;
 use coc_base::workspace::Host;
 use coc_native_core::forge_git::ops_store::GitOpsStore;
 use coc_native_core::forge_git::pull_request::PullRequestGit;
 use coc_native_core::forge_git::repo::{
-    submodule_update_args, worktree_add_args, worktree_remove_args, ExecOptions, RepoGit,
+    submodule_update_args, worktree_add_args, ExecOptions, RepoGit,
 };
+use coc_native_core::forge_git::safe_directory;
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
 use coc_native_core::git::GitErrorKind;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Buffer, Env, Error, PromiseRaw, Result, Status};
 use napi_derive::napi;
 
-use crate::forge_git::safe_directory_entry;
 use crate::git::{GitLogCommit, GitLogOptions};
 
 fn failure(message: impl ToString) -> Error {
@@ -44,13 +45,9 @@ pub(crate) async fn with_repo<T: Send + 'static>(
     repo_root: String,
     job: impl FnOnce(&RepoGit) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let safe_directory = safe_directory_entry(&repo_root).await;
-    let host = Host::current();
-    let context = host.resolve_context(Some(&repo_root));
-    let system_root = std::env::var("SystemRoot").ok();
-    let route = Route::from_context(context, system_root.as_deref());
+    let safe_directory = safe_directory::entry_for(&repo_root).await;
     napi::tokio::task::spawn_blocking(move || {
-        let repo = RepoGit::new(repo_root, route, &ProcessSpawner, safe_directory, host);
+        let repo = RepoGit::open(repo_root, safe_directory);
         job(&repo)
     })
     .await
@@ -190,11 +187,6 @@ pub fn forge_git_worktree_add_args(
     worktree_add_args(&target, &base, branch.as_deref())
 }
 
-#[napi]
-pub fn forge_git_worktree_remove_args(target: String, force: bool) -> Vec<String> {
-    worktree_remove_args(&target, force)
-}
-
 /// `submodule update --init --recursive` when `checkoutPath` has a
 /// `.gitmodules`; `null` otherwise.
 #[napi]
@@ -223,105 +215,29 @@ pub async fn forge_git_pull_request(
     .await
 }
 
-/// forge's `GitOpsStore` over one data directory. Every method resolves with
-/// `{"result": ..., "warnings": [...]}` as JSON text.
+/// forge's `GitOpsStore` over one data directory.
 #[napi]
 pub struct ForgeGitOpsStore {
     store: Arc<GitOpsStore>,
 }
 
-fn envelope(result: Json, warnings: Vec<String>) -> String {
-    Json::Obj(vec![
-        ("result".into(), result),
-        ("warnings".into(), Json::Arr(warnings.into_iter().map(Json::Str).collect())),
-    ])
-    .stringify()
-}
-
-fn option(value: Option<Json>) -> Json {
-    value.unwrap_or(Json::Null)
-}
-
 #[napi]
 impl ForgeGitOpsStore {
+    /// Throws when `coc-server` owns the store.
     #[napi(constructor)]
-    pub fn new(data_dir: String, max_jobs: u32) -> Self {
-        ForgeGitOpsStore { store: Arc::new(GitOpsStore::new(data_dir, max_jobs as usize)) }
+    pub fn new(data_dir: String, max_jobs: u32) -> Result<Self> {
+        crate::store_owner::node_may_open(StoreId::GitOps)?;
+        Ok(ForgeGitOpsStore { store: Arc::new(GitOpsStore::new(data_dir, max_jobs as usize)) })
     }
 
-    async fn run(
-        store: Arc<GitOpsStore>,
-        job: impl FnOnce(&GitOpsStore, &mut Vec<String>) -> std::result::Result<Json, String>
-            + Send
-            + 'static,
-    ) -> Result<String> {
-        napi::tokio::task::spawn_blocking(move || {
-            let mut warnings = Vec::new();
-            job(&store, &mut warnings).map(|result| envelope(result, warnings)).map_err(failure)
-        })
-        .await
-        .map_err(failure)?
-    }
-
-    /// Append a job (JSON text) to its workspace's list.
+    /// Run one operation on its JSON input; resolves with
+    /// `{"result": ..., "warnings": [...]}` as JSON text.
     #[napi]
-    pub async fn create(&self, job_json: String) -> Result<String> {
-        Self::run(self.store.clone(), move |store, warnings| {
-            let job = Json::parse(&job_json).ok_or("job is not JSON")?;
-            store.create(job, warnings)
-        })
-        .await
-    }
-
-    /// Merge `setJson` (an object) into a job and drop the `unset` keys.
-    #[napi]
-    pub async fn update(
-        &self,
-        workspace_id: String,
-        job_id: String,
-        set_json: String,
-        unset: Vec<String>,
-    ) -> Result<String> {
-        Self::run(self.store.clone(), move |store, warnings| {
-            let set = match Json::parse(&set_json) {
-                Some(Json::Obj(entries)) => entries,
-                _ => Vec::new(),
-            };
-            store.update(&workspace_id, &job_id, &set, &unset, warnings).map(option)
-        })
-        .await
-    }
-
-    #[napi]
-    pub async fn get_by_id(&self, workspace_id: String, job_id: String) -> Result<String> {
-        Self::run(self.store.clone(), move |store, _| {
-            Ok(option(store.get_by_id(&workspace_id, &job_id)))
-        })
-        .await
-    }
-
-    #[napi]
-    pub async fn get_latest(&self, workspace_id: String, op: Option<String>) -> Result<String> {
-        Self::run(self.store.clone(), move |store, _| {
-            Ok(option(store.get_latest(&workspace_id, op.as_deref())))
-        })
-        .await
-    }
-
-    #[napi]
-    pub async fn get_running(&self, workspace_id: String, op: Option<String>) -> Result<String> {
-        Self::run(self.store.clone(), move |store, _| {
-            Ok(Json::Arr(store.get_running(&workspace_id, op.as_deref())))
-        })
-        .await
-    }
-
-    /// Mark jobs a restart left `running` as `interrupted` at `now` (ISO).
-    #[napi]
-    pub async fn mark_stale_running_jobs(&self, now: String) -> Result<String> {
-        Self::run(self.store.clone(), move |store, warnings| {
-            store.mark_stale_running_jobs(&now, warnings).map(Json::Num)
-        })
-        .await
+    pub async fn call(&self, op: String, input_json: String) -> Result<String> {
+        let store = self.store.clone();
+        napi::tokio::task::spawn_blocking(move || store.call(&op, &input_json))
+            .await
+            .map_err(failure)?
+            .map_err(failure)
     }
 }

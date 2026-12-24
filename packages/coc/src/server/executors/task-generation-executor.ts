@@ -21,11 +21,11 @@ import type {
 } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import { resolveTaskRoot } from '../tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { gatherFeatureContext } from '../tasks/task-yaml';
-import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions, OwnTools } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
-import { systemMessageBuilder } from './system-message-builder';
+import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import { isValidTaskFolder } from './auto-folder-utils';
 import {
     applyDeepModePrefix,
@@ -36,7 +36,6 @@ import {
     buildDeepModePrompt,
     buildPlanGenerationSystemPrompt,
     type AutoFolderContext,
-    type SelectedContext,
 } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -101,13 +100,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
 
         let aiPrompt: string;
         if (tg.mode === 'from-feature') {
-            const context = await gatherFeatureContext(resolvedTarget);
-            const selectedContext: SelectedContext = {
-                description: context.description,
-                planContent: context.planContent,
-                specContent: context.specContent,
-                relatedFiles: context.relatedFiles,
-            };
+            const selectedContext = await gatherFeatureContext(resolvedTarget);
             aiPrompt = tg.depth === 'deep'
                 ? buildDeepModePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget)
                 : buildCreateFromFeaturePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget);
@@ -151,6 +144,10 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
         }
     }
 
+    protected async buildOwnTools(): Promise<OwnTools> {
+        return { tools: [], toolGuidance: '' };
+    }
+
     protected async buildModeOptions(
         task: QueuedTask,
         prompt: string,
@@ -168,7 +165,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
         return {
             agentMode: undefined,
             systemMessage,
-            tools: [],
+            tools: (await this.buildOwnTools()).tools,
             effectivePrompt: prompt,
         };
     }

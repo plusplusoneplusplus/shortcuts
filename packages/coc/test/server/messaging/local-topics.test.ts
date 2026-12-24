@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import { LocalTopicMemory, listLocalTopics, localTopicsReply, resolveLocalTopic, LOCAL_TOPICS_EMPTY } from '../../../src/server/messaging/local-topics';
+import { LocalTopicMemory, listLocalTopics, localTopicsReply, resolveLocalTopic } from '../../../src/server/messaging/local-topics';
 
+const LOCAL_TOPICS_EMPTY = 'Topics · all repos · last24hours · top5\nNo chat topics created in the last24hours.';
 const NOW = Date.parse('2026-10-06T12:00:00Z');
 const DAY = 86_400_000;
 const workspaces = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }];
@@ -26,22 +27,6 @@ describe('local messaging topics', () => {
             topic('fifth', 'a', { lastEventAt: new Date(NOW - 500) }), topic('sixth')];
         expect((await listLocalTopics(store(topics), workspaces, NOW)).map(t => t.id))
             .toEqual(['pin-run', 'pin', 'run', 'recent', 'fifth']);
-    });
-
-    it('uses creation at the inclusive 24h boundary; excludes old active/pinned/running and future or invalid creations', async () => {
-        const topics = [topic('boundary', 'b', { startTime: new Date(NOW - DAY) }),
-            topic('now', 'a', { startTime: new Date(NOW) }),
-            topic('old-active', 'a', { startTime: new Date(NOW - DAY - 1), lastEventAt: new Date(NOW), status: 'running', pinnedAt: new Date(NOW).toISOString() }),
-            topic('future', 'a', { startTime: new Date(NOW + 1) }), topic('invalid', 'a', { startTime: new Date(NaN) }),
-            topic('invisible', 'removed')];
-        expect((await listLocalTopics(store(topics), workspaces, NOW)).map(t => t.id)).toEqual(['now', 'boundary']);
-    });
-
-    it('breaks equal ranks by workspace then topic id independently of input order', async () => {
-        const topics = [topic('z', 'b'), topic('z', 'a'), topic('a', 'b'), topic('a', 'a')];
-        const ids = async (rows: AIProcess[]) => (await listLocalTopics(store(rows), workspaces, NOW)).map(t => `${t.metadata?.workspaceId}/${t.id}`);
-        expect(await ids(topics)).toEqual(['a/a', 'a/z', 'b/a', 'b/z']);
-        expect(await ids([...topics].reverse())).toEqual(await ids(topics));
     });
 
     it('finds pinned topics beyond the first page using bounded conversation-free reads', async () => {

@@ -6,10 +6,10 @@
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as url from 'url';
 import * as zlib from 'zlib';
 import { getServerLogger } from '../logging/server-logger';
 import { applyCorsHeaders, getDefaultCorsPolicy } from './cors';
+import { parseRequestPath, protectRequest, respondToRequestError } from './request-boundary';
 export type { CorsPolicy } from './cors';
 export { getDefaultCorsPolicy } from './cors';
 
@@ -35,6 +35,15 @@ const MIME_TYPES: Record<string, string> = {
     '.woff2': 'font/woff2',
     '.ttf': 'font/ttf',
     '.md': 'text/markdown; charset=utf-8',
+};
+
+/** An SVG opened as a page shows its picture and never runs its scripts with the dashboard's origin. */
+export const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+/** Only CoC's own pages may show the dashboard in a frame. */
+const DASHBOARD_FRAME_HEADERS = {
+    'Content-Security-Policy': "frame-ancestors 'self'",
+    'X-Frame-Options': 'SAMEORIGIN',
 };
 
 /** Default MIME type for unknown extensions */
@@ -109,15 +118,21 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
     const { routes, spaHtml, staticHandlers = [], spaETag } = options;
     const corsPolicy = options.corsPolicy ?? getDefaultCorsPolicy();
 
-    return (req: http.IncomingMessage, res: http.ServerResponse) => {
+    return protectRequest((req: http.IncomingMessage, res: http.ServerResponse) => {
         const startTime = Date.now();
-        const parsedUrl = url.parse(req.url || '/', true);
+        let rawPathname: string;
+        let pathname: string;
+        try {
+            ({ rawPathname, pathname } = parseRequestPath(req.url));
+        } catch (error) {
+            applyCorsHeaders(req, res, corsPolicy);
+            respondToRequestError(req, res, error);
+            return;
+        }
         // Keep raw (percent-encoded) pathname for API route matching so that
         // workspace IDs containing '/' (encoded as %2F) don't corrupt the path
         // segments used by [^/]+ capture groups. Handlers decode their own
         // capture groups via decodeURIComponent().
-        const rawPathname = parsedUrl.pathname || '/';
-        const pathname = decodeURIComponent(rawPathname);
         const method = req.method?.toUpperCase() || 'GET';
 
         // CORS headers for every request
@@ -154,23 +169,15 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
 
                 if (typeof route.pattern === 'string') {
                     if (route.pattern === rawPathname) {
-                        Promise.resolve(route.handler(req, res)).catch((err) => {
-                            getServerLogger().error({ method: req.method, url: pathname, err }, 'Route handler error');
-                            if (!res.headersSent) {
-                                send500(res);
-                            }
-                        });
+                        Promise.resolve().then(() => route.handler(req, res))
+                            .catch(err => respondToRequestError(req, res, err));
                         return;
                     }
                 } else {
                     const match = rawPathname.match(route.pattern);
                     if (match) {
-                        Promise.resolve(route.handler(req, res, match)).catch((err) => {
-                            getServerLogger().error({ method: req.method, url: pathname, err }, 'Route handler error');
-                            if (!res.headersSent) {
-                                send500(res);
-                            }
-                        });
+                        Promise.resolve().then(() => route.handler(req, res, match))
+                            .catch(err => respondToRequestError(req, res, err));
                         return;
                     }
                 }
@@ -193,6 +200,7 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
             const ifNoneMatch = req.headers['if-none-match'];
             if (ifNoneMatch === etag) {
                 res.writeHead(304, {
+                    ...DASHBOARD_FRAME_HEADERS,
                     'ETag': etag,
                     'Cache-Control': 'no-cache',
                 });
@@ -201,14 +209,14 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
             }
         }
         const html = typeof spaHtml === 'function' ? spaHtml() : spaHtml;
-        const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8' };
+        const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', ...DASHBOARD_FRAME_HEADERS };
         if (etag) {
             headers['ETag'] = etag;
             headers['Cache-Control'] = 'no-cache';
         }
         res.writeHead(200, headers);
         res.end(html);
-    };
+    });
 }
 
 // ============================================================================
@@ -239,6 +247,8 @@ export function serveStaticFile(filePath: string, res: http.ServerResponse): boo
             'Content-Type': contentType,
             'Content-Length': stat.size,
             'Cache-Control': 'public, max-age=3600',
+            'X-Content-Type-Options': 'nosniff',
+            ...(ext === '.svg' ? { 'Content-Security-Policy': SVG_CONTENT_SECURITY_POLICY } : {}),
         });
 
         const stream = fs.createReadStream(normalizedPath);

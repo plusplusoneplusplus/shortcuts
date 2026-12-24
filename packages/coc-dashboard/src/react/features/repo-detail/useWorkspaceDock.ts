@@ -12,8 +12,19 @@ import {
     workspaceDockWidthStorageKey,
     type DockTarget,
     type WorkspaceDockMode,
+    setWorkspaceDockOpen,
     useWorkspaceDockToggle,
 } from './WorkspaceDockToggle';
+
+/** On a phone the panel covers the whole view, so selecting a chat closes it. */
+export function useChatClosesPhonePanel(workspaceId: string, chatId: string | null, isMobile: boolean): void {
+    const shown = useRef<string | null>(null);
+    useEffect(() => {
+        const key = chatId && `${workspaceId}:${chatId}`;
+        if (isMobile && key && key !== shown.current) setWorkspaceDockOpen(workspaceId, false);
+        shown.current = key;
+    }, [workspaceId, chatId, isMobile]);
+}
 
 /**
  * `useWorkspaceDock` — the workspace right panel's state controller: whether the panel is open, its selected

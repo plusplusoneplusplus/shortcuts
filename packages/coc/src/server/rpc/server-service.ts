@@ -1,6 +1,4 @@
-import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
-import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import { readBuildCommit } from '../core/build-metadata';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
@@ -8,7 +6,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import { readDataStats } from './admin-service';
 import {
-    API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
+    API_VERSION, GetServerResponseSchema, runBatchReads, type Server, ServerSchema, ServerService, servedMethods, TerminalSchema, type Terminal,
     type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-native';
@@ -19,7 +17,7 @@ import { measurePhases, phaseSummary } from '../logging/request-phases';
 import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
 import type { TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
-import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
+import { VoiceOpError, type VoiceOps } from '../voice/voice-ops';
 
 type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
 type ForgeDistribution = TurnPerformanceStatsResponse['groups'][number]['ttftMs'];
@@ -44,8 +42,6 @@ export interface ServerServiceDeps {
     runningBackgroundCommands?: () => number;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
-    /** Remote delegation admission (destination side). */
-    delegation?: RemoteDelegationOps;
     /** Terminal sessions (terminal/terminal-ops.ts); the terminal RPCs are Unimplemented without it. */
     terminals?: TerminalOps;
     /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
@@ -151,45 +147,60 @@ async function timeBatchRead<T>(method: string, read: () => Promise<T>): Promise
     }
 }
 
+/** Which costlier parts of `Server` to fill. */
+export interface ServerParts { dataStats: boolean; voice: boolean; chatCount: boolean }
+
+/** `Server` without the fields the live config decides. */
+export async function serverFacts(deps: ServerServiceDeps, methods: string[], parts: ServerParts): Promise<Server> {
+    if (parts.dataStats && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
+    if (parts.voice && !deps.voice) {throw new ConnectError('voice dictation is not available on this server', Code.Unimplemented);}
+    const dataStats = parts.dataStats && deps.admin ? await readDataStats(deps.admin) : undefined;
+    const voice = parts.voice ? await deps.voice?.status() : undefined;
+    const chatCount = parts.chatCount ? await deps.chatCount?.() ?? 0 : 0;
+    return create(ServerSchema, {
+        version: deps.version,
+        identity: deps.identity,
+        startedAt: timestampFromDate(deps.startedAt),
+        apiVersion: API_VERSION,
+        dataDir: deps.dataDir ?? '',
+        methods,
+        dashboardBuild: deps.dashboardBuild?.() ?? '',
+        chatCount: BigInt(chatCount),
+        commit: readBuildCommit(),
+        bindAddress: deps.bindAddress ?? '',
+        dataStats,
+        voice,
+        timeZone: serverTimeZone(),
+        runningBackgroundCommands: deps.runningBackgroundCommands?.() ?? backgroundCommandsTracker.total(),
+    });
+}
+
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
         ...more,
-        ...createDelegationMethods(deps.delegation),
         async *batchReads(req, ctx) {
             yield* runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader, around: timeBatchRead });
         },
         async getServer(req, ctx) {
             ctx.responseHeader.set('Cache-Control', 'no-store');
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
-            if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
-            const dataStats = wants('data_stats') && deps.admin ? await readDataStats(deps.admin) : undefined;
-            const voice = wants('voice') ? await (async () => { const ops = voiceOps(); return toVoice(await ops.status(), ops.models()); })() : undefined;
-            const chatCount = await deps.chatCount?.() ?? 0;
+            const facts = await serverFacts(deps, servedMethods(router), { dataStats: wants('data_stats'), voice: wants('voice'), chatCount: true });
             const runtime = deps.runtime?.();
+            // Another CoC server asking over the event channel (peers/peer-rpc.ts) never learns this
+            // server's paths; coc-server leaves them out the same way (rust/server/src/peer_rpc.rs).
+            if (ctx.requestHeader.get('x-coc-peer')) {
+                Object.assign(facts, { dataDir: '', voice: undefined });
+                if (facts.dataStats) {facts.dataStats.dbPath = '';}
+            }
             return create(GetServerResponseSchema, {
-                server: create(ServerSchema, {
+                server: Object.assign(facts, {
                     name: deps.getName(),
-                    version: deps.version,
-                    identity: deps.identity,
-                    startedAt: timestampFromDate(deps.startedAt),
-                    apiVersion: API_VERSION,
                     usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
-                    dataDir: deps.dataDir ?? '',
-                    configFilePath: deps.configFilePath?.() ?? '',
-                    methods: servedMethods(router),
-                    dashboardBuild: deps.dashboardBuild?.() ?? '',
-                    chatCount: BigInt(chatCount),
-                    commit: readBuildCommit(),
+                    configFilePath: ctx.requestHeader.get('x-coc-peer') ? '' : deps.configFilePath?.() ?? '',
                     // batchReadsGzip: CORS allows Connect-Accept-Encoding (rpc-handler), so a page on
                     // another origin may ask this server's batches for gzip.
                     features: { ...(runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : {}), batchReadsGzip: true },
                     configRevision: BigInt(runtime?.revision ?? 0),
-                    bindAddress: deps.bindAddress ?? '',
-                    dataStats,
-                    delegation: delegationCapabilities(deps.delegation),
-                    voice,
-                    timeZone: serverTimeZone(),
-                    runningBackgroundCommands: deps.runningBackgroundCommands?.() ?? backgroundCommandsTracker.total(),
                 }),
             });
         },
@@ -225,15 +236,11 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         },
 
         async installVoice(req) {
-            const ops = voiceOps();
-            const models = voiceCall(() => ops.install(req.model));
-            return { voice: toVoice(await ops.status(), models) };
+            return { voice: await voiceCall(() => voiceOps().install(req.model)) };
         },
 
         async deleteVoiceModel(req) {
-            const ops = voiceOps();
-            const models = voiceCall(() => ops.deleteModel(req.model));
-            return { voice: toVoice(await ops.status(), models) };
+            return { voice: await voiceCall(() => voiceOps().deleteModel(req.model)) };
         },
 
         async fixDictation(req) {
@@ -241,16 +248,11 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         },
 
         async recordDictationFix(req) {
-            return { recorded: voiceOps().recordFix(req.dictated, req.sent) };
+            return { recorded: await voiceOps().recordFix(req.dictated, req.sent) };
         },
 
         async transcribeVoice(req) {
-            const ops = voiceOps();
-            try {
-                return { text: await ops.transcribe(Buffer.from(req.audio), req.prompt || undefined, req.context || undefined) };
-            } catch (error) {
-                throw voiceError(error);
-            }
+            return { text: await voiceCall(() => voiceOps().transcribe(Buffer.from(req.audio), req.prompt || undefined, req.context || undefined)) };
         },
     });
 
@@ -304,42 +306,10 @@ const VOICE_CODES: Record<VoiceOpError['kind'], Code> = {
     failed: Code.Internal,
 };
 
-function voiceError(error: unknown): unknown {
-    return error instanceof VoiceOpError ? new ConnectError(error.message, VOICE_CODES[error.kind]) : error;
-}
-
-function voiceCall<T>(work: () => T): T {
+async function voiceCall<T>(work: () => Promise<T>): Promise<T> {
     try {
-        return work();
+        return await work();
     } catch (error) {
-        throw voiceError(error);
+        throw error instanceof VoiceOpError ? new ConnectError(error.message, VOICE_CODES[error.kind]) : error;
     }
-}
-
-/** Status and the model catalog as one Voice. */
-export function toVoice(status: VoiceStatus, models: VoiceModelsResponse): Voice {
-    const bytes = (n: number | undefined) => BigInt(n ?? 0);
-    return create(VoiceSchema, {
-        enabled: status.enabled,
-        engine: status.engine,
-        ready: status.ready,
-        live: status.live,
-        model: status.model ?? '',
-        modelDownloaded: status.modelDownloaded ?? false,
-        ...(status.download ? { download: { receivedBytes: bytes(status.download.receivedBytes), totalBytes: bytes(status.download.totalBytes) } } : {}),
-        problem: status.problem ?? models.problem ?? '',
-        binary: models.binary ?? '',
-        installer: models.installer,
-        homebrewInstallCommand: models.homebrewInstallCommand ?? '',
-        ...(models.install ? { install: {
-            status: models.install.status, step: models.install.step,
-            receivedBytes: bytes(models.install.receivedBytes), totalBytes: bytes(models.install.totalBytes), error: models.install.error ?? '',
-        } } : {}),
-        models: models.models.map(m => ({
-            id: m.id, sizeMb: m.sizeMB, englishOnly: m.englishOnly, note: m.note, recommended: m.recommended, downloaded: m.downloaded,
-            sizeBytes: bytes(m.sizeBytes),
-            ...(m.download ? { download: { receivedBytes: bytes(m.download.receivedBytes), totalBytes: bytes(m.download.totalBytes) } } : {}),
-            error: m.error ?? '',
-        })),
-    });
 }

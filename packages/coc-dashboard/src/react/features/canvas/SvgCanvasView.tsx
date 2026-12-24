@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarkdownView } from '../../shared/MarkdownView';
+import { RunCode } from '../../shared/run-code/RunCode';
 import { sanitizeSvg } from '../../shared/svg/sanitizeSvg';
 import { useZoomPan } from '../../hooks/ui/useZoomPan';
+import { tr } from '../../../i18n';
 
 /** Nodes a drag should select rather than pan. */
 const SELECTABLE_SELECTOR = 'text, tspan, foreignObject';
@@ -85,9 +87,9 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
             <div className="flex shrink-0 items-center justify-end gap-2 border-b border-[#e0e0e0] px-3 py-1.5 dark:border-[#474749]">
                 {surface === 'rendered' && sanitized.ok && (
                     <div className="flex items-center text-[11px] text-[#616161] dark:text-[#cccccc]">
-                        <button type="button" className="px-1.5" onClick={zoomOut} aria-label="Zoom out" data-testid="svg-canvas-zoom-out">−</button>
-                        <button type="button" className="min-w-[3.5em] px-1 tabular-nums" onClick={fitToView} title="Fit to view" data-testid="svg-canvas-fit">{zoomLabel}</button>
-                        <button type="button" className="px-1.5" onClick={zoomIn} aria-label="Zoom in" data-testid="svg-canvas-zoom-in">+</button>
+                        <button type="button" className="px-1.5" onClick={zoomOut} aria-label={tr('canvas.zoomOut')} data-testid="svg-canvas-zoom-out">−</button>
+                        <button type="button" className="min-w-[3.5em] px-1 tabular-nums" onClick={fitToView} title={tr('canvas.fitToView')} data-testid="svg-canvas-fit">{zoomLabel}</button>
+                        <button type="button" className="px-1.5" onClick={zoomIn} aria-label={tr('canvas.zoomIn')} data-testid="svg-canvas-zoom-in">+</button>
                     </div>
                 )}
                 <div className="flex overflow-hidden rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c]">
@@ -97,7 +99,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                         onClick={() => setSurface('source')}
                         data-testid="svg-canvas-source"
                     >
-                        Source
+                        {tr('canvas.source')}
                     </button>
                     <button
                         type="button"
@@ -105,14 +107,14 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                         onClick={() => setSurface('rendered')}
                         data-testid="svg-canvas-rendered"
                     >
-                        Rendered
+                        {tr('canvas.rendered')}
                     </button>
                 </div>
             </div>
 
             <div
                 ref={containerRef}
-                className={`${surface === 'rendered' ? 'block' : 'hidden'} relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]`}
+                className={`${surface === 'rendered' ? 'block' : 'hidden'} [&[hidden]]:hidden relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]`}
                 data-testid="svg-canvas-viewport"
                 data-scale={state.scale}
                 data-translate-x={state.translateX}
@@ -127,6 +129,10 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                     </div>
                 )}
             </div>
+
+            {surface === 'rendered' && sanitized.ok && (
+                <RunCode kind="svg" source={source} picture={() => containerRef.current} fill />
+            )}
 
             <div className={`${surface === 'source' ? 'block' : 'hidden'} flex-1 overflow-auto p-3`} data-testid="svg-canvas-source-view">
                 <MarkdownView html={sourceHtml} />

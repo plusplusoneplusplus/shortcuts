@@ -11,7 +11,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { closeCheckJson, closeCheckMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+import { backgroundCommandsTracker } from '../../../src/server/streaming/background-tasks-registry';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -50,24 +52,31 @@ describe('sandbox close check', () => {
     let store: MockProcessStore;
     let service: SandboxService;
     let cancelled: string[];
+    let terminalOpen: boolean;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-close-')));
         remotes = { [URL_APP]: makeRemote(tmp, 'app'), [URL_LIB]: makeRemote(tmp, 'lib') };
         store = createMockProcessStore();
         cancelled = [];
+        terminalOpen = false;
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10,
+            hasOpenTerminal: () => terminalOpen,
             git: runner,
             cancelChat: async processId => {
                 cancelled.push(processId);
+                backgroundCommandsTracker.set(processId, []);
                 await store.updateProcess(processId, { status: 'cancelled' } as never);
             },
         });
     });
 
-    afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    afterEach(() => {
+        backgroundCommandsTracker.dispose();
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
 
     async function make(urls: string[]) {
         const sandbox = await service.create({ title: 'Fix login', repos: urls.map(url => ({ url })) }, { local: true });
@@ -113,6 +122,23 @@ describe('sandbox close check', () => {
         expect(after.repos).toEqual([{ name: lib.name, uncommitted: true, unpushedCommits: 0 }]);
     });
 
+    it('says when Git cannot read a checkout, instead of reporting nothing or guessing', async () => {
+        const sandbox = await make([URL_APP, URL_LIB]);
+        const [app, lib] = sandbox.repos;
+        // Git hides .git on Windows, and a hidden file can be deleted but not overwritten.
+        for (const repo of [app, lib]) {fs.rmSync(path.join(repo.path, '.git'));}
+        fs.writeFileSync(path.join(app.path, '.git'), 'gitdir: nowhere\n');
+
+        const { repos } = await service.closeCheck(sandbox.id);
+        expect(repos).toEqual([
+            { name: app.name, uncommitted: true, unpushedCommits: 0, unreadable: true },
+            { name: lib.name, uncommitted: true, unpushedCommits: 0, unreadable: true },
+        ]);
+        expect(closeCheckJson(closeCheckMessage({ running: [], waiting: [], repos })).repos).toEqual(repos);
+        await expect(service.park(sandbox.id)).rejects.toThrow();
+        expect(fs.existsSync(app.path) && fs.existsSync(lib.path)).toBe(true);
+    });
+
     it('refuses to close a busy sandbox unless asked to stop its chats, then stops them and parks it', async () => {
         const sandbox = await make([URL_APP]);
         await chat('c1', sandbox.workspaceId, { status: 'running' });
@@ -125,6 +151,28 @@ describe('sandbox close check', () => {
         expect(cancelled).toEqual(['c1']);
         expect(parked.status).toBe('parked');
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+    });
+
+    it('allows a manual park with an open terminal and stops finished chats’ tracked commands when requested', async () => {
+        const sandbox = await make([URL_APP]);
+        await chat('c1', sandbox.workspaceId);
+        terminalOpen = true;
+        backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+
+        const parked = await service.park(sandbox.id, { stopChats: true });
+        expect(cancelled).toEqual(['c1']);
+        expect(backgroundCommandsTracker.get('c1')).toEqual([]);
+        expect(parked.status).toBe('parked');
+    });
+
+    it('allows a manual park without stopping a finished chat’s background command', async () => {
+        const sandbox = await make([URL_APP]);
+        await chat('c1', sandbox.workspaceId);
+        terminalOpen = true;
+        backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+
+        expect((await service.park(sandbox.id)).status).toBe('parked');
+        expect(backgroundCommandsTracker.get('c1')).toHaveLength(1);
     });
 
     it('reports the commits only a parked branch has, until they are pushed', async () => {

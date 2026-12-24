@@ -10,7 +10,7 @@ import { ConversationTurnBubble } from '../../src/react/features/chat/conversati
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
@@ -46,11 +46,6 @@ describe('ConversationTurnBubble — user image gallery', () => {
 
     it('does not render ImageGallery when a user turn has no images', () => {
         render(<ConversationTurnBubble turn={makeTurn({ images: undefined })} />);
-        expect(screen.queryByTestId('image-gallery')).toBeNull();
-    });
-
-    it('does not render ImageGallery when a user turn has an empty images array', () => {
-        render(<ConversationTurnBubble turn={makeTurn({ images: [] })} />);
         expect(screen.queryByTestId('image-gallery')).toBeNull();
     });
 

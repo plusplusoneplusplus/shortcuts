@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import { spawn } from 'child_process';
+import { once } from 'events';
 import { backgroundCommandsTracker } from '../../src/server/streaming/background-tasks-registry';
 import * as http from 'http';
 import * as os from 'os';
@@ -16,7 +18,7 @@ import { watchOne } from '../helpers/rpc-watch';
 import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage, turnsToMessages } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
-import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
+import { createChatSettingsOps, PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
 import { APIError } from '../../src/server/errors';
 import type { TurnActions } from '../../src/server/processes/turn-actions-ops';
 import type { ChatMessageOps } from '../../src/server/processes/chat-message-ops';
@@ -32,6 +34,20 @@ function turn(turnIndex: number, role: 'user' | 'assistant', content: string, ex
 }
 
 describe('turnToMessage', () => {
+    it('keeps goal rounds as separate text parts while merging chunks within each round', () => {
+        const timestamp = new Date();
+        const message = turnToMessage('p1', turn(1, 'assistant', '', { timeline: [
+            { type: 'content', timestamp, content: 'first ' },
+            { type: 'content', timestamp, content: 'round```' },
+            { type: 'goal-check', timestamp, goalCheck: { id: 'g1', round: 1, phase: 'not_met' } },
+            { type: 'content', timestamp, content: "I'll " },
+            { type: 'content', timestamp, content: 'add 2' },
+        ] }));
+        expect(message.parts.map(p => [p.id, p.kind.value])).toEqual([
+            ['text-1', 'first round```'], ['text-2', "I'll add 2"],
+        ]);
+    });
+
     it('keeps timeline order with stable part ids, merging adjacent text and updating tool calls in place', () => {
         const call = { id: 'c1', name: 'view', status: 'running' as const, startTime: new Date(), args: { path: 'src/a.ts' } };
         const message = turnToMessage('p1', turn(3, 'assistant', 'Hello world', {
@@ -463,6 +479,7 @@ describe('Connect RPC: ChatService', () => {
 
     let settingsCalls: unknown[][] = [];
     let compactFailure: Error | undefined;
+    let cancelChat: ChatSettingsOps['cancel'] | undefined;
 
     beforeEach(async () => {
         searchedFor = [];
@@ -524,11 +541,16 @@ describe('Connect RPC: ChatService', () => {
         };
         settingsCalls = [];
         compactFailure = undefined;
+        cancelChat = undefined;
         let padRevision = 0;
         const chatSettings: ChatSettingsOps = {
             patch: async (id, patch) => { settingsCalls.push(['patch', id, patch]); if (patch.metadata) {const p = processes.get(id)!; p.metadata = { ...p.metadata, ...patch.metadata } as AIProcess['metadata'];} return processes.get(id)!; },
             remove: async id => { settingsCalls.push(['remove', id]); },
-            cancel: async id => { settingsCalls.push(['cancel', id]); return { cancelled: true, processId: id, status: 'cancelled', ...(id === 't1' ? { restoredMessages: ['queued while waiting'] } : {}) } as never; },
+            cancel: async id => {
+                settingsCalls.push(['cancel', id]);
+                if (cancelChat) return cancelChat(id);
+                return { cancelled: true, processId: id, status: 'cancelled', ...(id === 't1' ? { restoredMessages: ['queued while waiting'] } : {}) } as never;
+            },
             compact: async (id, instructions) => {
                 settingsCalls.push(['compact', id, instructions]);
                 if (compactFailure) {throw compactFailure;}
@@ -614,6 +636,7 @@ describe('Connect RPC: ChatService', () => {
     });
 
     afterEach(async () => {
+        for (const id of backgroundCommandsTracker.processIds()) backgroundCommandsTracker.set(id, []);
         for (const server of [rpcServer]) {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
@@ -1063,6 +1086,45 @@ describe('Connect RPC: ChatService', () => {
         expect(settingsCalls).toEqual([['cancel', 't1']]);
         // Queued text Stop dropped comes back for the composer.
         expect(stopped.restoredMessages).toEqual(['queued while waiting']);
+    });
+
+    it.each(['g1', 'queue_task-5', 'thread-completed'])('StopChat ends a completed chat detached command (%s)', async id => {
+        if (id !== 'g1') addProcess({ id, workspaceId: PROJECT, parentProcessId: 'orch' });
+        cancelChat = createChatSettingsOps({ store }).cancel;
+        const command = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' });
+        const exited = once(command, 'exit');
+        try {
+            await once(command, 'spawn');
+            backgroundCommandsTracker.set(id, [{ id: 'shell-1', pid: command.pid!, description: 'detached command' }]);
+            expect((await chats().getChat({ id })).chat?.backgroundCommands).toHaveLength(1);
+            const { chat } = await chats().stopChat({ id });
+            await exited;
+            expect(chat?.backgroundCommands).toEqual([]);
+            expect(backgroundCommandsTracker.get(id)).toEqual([]);
+            expect(processes.get(id)?.status).toBe('completed');
+            expect(settingsCalls).toEqual([['cancel', id]]);
+            expect(queueCalls).toEqual([]);
+            await chats().stopChat({ id });
+            expect(settingsCalls).toHaveLength(1);
+        } finally {
+            if (command.exitCode === null && command.signalCode === null) command.kill('SIGKILL');
+            await exited;
+        }
+    });
+
+    it('StopChat returns a tracker failure without clearing the completed chat commands', async () => {
+        cancelChat = createChatSettingsOps({ store }).cancel;
+        backgroundCommandsTracker.set('g1', [{ id: 'shell-1', pid: process.pid }]);
+        const stop = vi.spyOn(backgroundCommandsTracker, 'stop').mockRejectedValue(new Error('The background command is still running after Stop.'));
+        try {
+            await expect(chats().stopChat({ id: 'g1' })).rejects.toMatchObject({
+                code: Code.FailedPrecondition, rawMessage: 'The background command is still running after Stop.',
+            });
+            expect(stop).toHaveBeenCalledWith('g1');
+            expect((await chats().getChat({ id: 'g1' })).chat?.backgroundCommands).toHaveLength(1);
+        } finally {
+            stop.mockRestore();
+        }
     });
 
     describe('chat parity features', () => {
@@ -1775,7 +1837,7 @@ describe('Connect RPC: ChatService', () => {
         expect(text.results.map(r => [r.chat?.id, r.messageId, r.snippet])).toEqual([['g1', 't1', 'Here is a plan']]);
         expect(text.results[0].highlights).toMatchObject([{ start: 0, length: 7 }]);
         expect((await chats().searchChats({ query: 'here is', projectId: PROJECT })).results).toEqual([]);
-        expect((await chats().searchChats({ query: 'bad"' })).results).toEqual([]);
+        await expect(chats().searchChats({ query: 'bad"' })).rejects.toThrow('fts5: syntax error');
     });
 
     it('carries pull request badges on chats', async () => {

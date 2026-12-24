@@ -1,4 +1,5 @@
 import { unifiedPanelStorageKey, type OpenUnifiedTabInput, type UnifiedPanelState } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 const MERMAID_RESOURCE_PREFIX = 'mermaid:';
 
@@ -20,7 +21,7 @@ export function pasteOpenInput(
         ...context,
         kind: 'paste',
         resourceId: pasteResourceId(content),
-        label: `Pasted text (${content.length} chars)`,
+        label: tr('repoDetail.pastedTextCountChars', { count: content.length }),
     };
 }
 
@@ -33,7 +34,7 @@ export function mermaidOpenInput(
         ...context,
         kind: 'paste',
         resourceId: pasteResourceId(source, MERMAID_RESOURCE_PREFIX),
-        label: 'Mermaid diagram',
+        label: tr('repoDetail.mermaidDiagram'),
     };
 }
 

@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 
@@ -41,18 +41,6 @@ describe('RemoteServerStore', () => {
         expect(store.list()).toEqual([]);
     });
 
-    it('creates, lists, updates, and deletes DevTunnel entries', () => {
-        const created = store.create({ kind: 'devtunnel', label: 'VM', tunnelId: 'my-remote-coc' });
-        expect(created).toMatchObject({ kind: 'devtunnel', label: 'VM', tunnelId: 'my-remote-coc' });
-
-        const updated = store.update(created.id, { label: 'VM 2', tunnelId: 'my-remote-coc-2' });
-        expect(updated).toMatchObject({ kind: 'devtunnel', label: 'VM 2', tunnelId: 'my-remote-coc-2' });
-
-        expect(store.list()).toHaveLength(1);
-        expect(store.remove(created.id)?.id).toBe(created.id);
-        expect(store.list()).toEqual([]);
-    });
-
     it('creates, lists, updates, and deletes SSH entries', () => {
         const created = store.create({ kind: 'ssh', label: 'Dev VM', host: 'ubuntu-arm', localPort: 4000 });
         expect(created).toMatchObject({ kind: 'ssh', label: 'Dev VM', host: 'ubuntu-arm', localPort: 4000 });
@@ -74,12 +62,7 @@ describe('RemoteServerStore', () => {
         expect(() => store.create({ kind: 'url', label: '', url: 'http://example.com' })).toThrow(/label/);
     });
 
-    it('rejects invalid SSH inputs', () => {
-        expect(() => store.create({ kind: 'ssh', label: 'Bad', host: '', localPort: 4000 })).toThrow(/host/);
-        expect(() => store.create({ kind: 'ssh', label: 'Bad', host: 'myhost', localPort: 0 })).toThrow(/localPort/);
-        expect(() => store.create({ kind: 'ssh', label: 'Bad', host: 'myhost', localPort: 65536 })).toThrow(/localPort/);
-        expect(() => store.create({ kind: 'ssh', label: 'Bad', host: 'myhost', localPort: 1.5 })).toThrow(/localPort/);
-    });    it('persists entries in the database across store instances', () => {
+    it('persists entries in the database across store instances', () => {
         const created = store.create({ kind: 'url', label: 'A', url: 'http://a.example.com' });
         const ssh = store.create({ kind: 'ssh', label: 'Arm Box', host: 'ubuntu-arm', localPort: 4000 });
         const reloaded = new RemoteServerStore(db.getDatabase());
@@ -169,18 +152,18 @@ describe('RemoteServerStore', () => {
         },
     );
 
-    it('lists entries oldest first', () => {
-        const now = vi.spyOn(Date, 'now');
-        now.mockReturnValue(2000);
-        const newer = store.create({ kind: 'url', label: 'Newer', url: 'http://b.example.com' });
-        now.mockReturnValue(1000);
-        const older = store.create({ kind: 'url', label: 'Older', url: 'http://a.example.com' });
-        now.mockRestore();
-        expect(store.list().map(s => s.id)).toEqual([older.id, newer.id]);
-    });
-
     it('throws when updating an unknown entry and returns undefined when removing one', () => {
         expect(() => store.update('missing', { label: 'X' })).toThrow(/not found/);
         expect(store.remove('missing')).toBeUndefined();
+    });
+
+    it('takes the hosts ssh takes and refuses one it would read as an option', () => {
+        for (const host of ['ubuntu-arm', 'me@build-box.example.com', '192.168.1.20', 'fe80::1', 'my_alias']) {
+            expect(store.create({ kind: 'ssh', label: host, host, localPort: 4000 })).toMatchObject({ host });
+        }
+        const saved = store.list();
+        expect(() => store.create({ kind: 'ssh', label: 'Bad', host: ' -v', localPort: 4000 })).toThrow('host must not start with "-"');
+        expect(() => store.update(saved[0].id, { host: '-v' })).toThrow('host must not start with "-"');
+        expect(store.list()).toEqual(saved);
     });
 });

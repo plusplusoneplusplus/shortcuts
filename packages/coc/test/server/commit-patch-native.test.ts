@@ -10,7 +10,7 @@ import { withGitRpc } from './helpers/git-rpc';
 import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
-import { gitCache } from '../../src/server/git/git-cache';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 
 const roots: string[] = [];
 const servers: http.Server[] = [];
@@ -18,7 +18,7 @@ afterEach(async () => {
     await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); })));
     // Windows can hold a just-exited textconv helper's handles for a moment.
     roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-    gitCache.clear();
+    forgetGitReads();
 });
 function git(root: string, ...args: string[]) {
     return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).replace(/\r?\n$/, '');
@@ -76,17 +76,15 @@ const timer = setInterval(() => {
         const quote = (value: string) => `'${value.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`;
         git(repo.root, 'config', 'diff.block.textconv', `${quote(process.execPath)} ${quote(helper)} ${quote(repo.root)}`);
         fs.writeFileSync(path.join(repo.root, '.gitattributes'), '*.txt diff=block\n');
-        // The route's patch read is one `forgeGitServices` crossing; keep its
-        // promise to see how the native work ends.
-        const addon = loadNativeGit() as unknown as { forgeGitServices: (...args: unknown[]) => Promise<string> };
-        const original = addon.forgeGitServices.bind(addon);
+        // The route's read is one `serverGitRead` crossing; keep its promise
+        // to see how the native work ends.
+        const addon = loadNativeGit() as unknown as { serverGitRead: (...args: unknown[]) => Promise<string> };
+        const original = addon.serverGitRead.bind(addon);
         let nativeWork: Promise<string> | undefined;
-        const spy = vi.spyOn(addon, 'forgeGitServices').mockImplementation((...args: unknown[]) => {
+        const spy = vi.spyOn(addon, 'serverGitRead').mockImplementation((...args: unknown[]) => {
             const pending = original(...args);
-            if (String(args[1]).startsWith('patch.')) {
-                nativeWork = pending;
-                void nativeWork.catch(() => undefined);
-            }
+            nativeWork = pending;
+            void nativeWork.catch(() => undefined);
             return pending;
         });
         const workspaces = createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] });
@@ -107,7 +105,8 @@ const timer = setInterval(() => {
             client.destroy();
             expect(nativeWork).toBeDefined();
             // Git (blocked in the textconv helper) is stopped before release.
-            expect(JSON.parse(await nativeWork!).error).toMatch(/aborted|Cancelled/);
+            // A cancelled read has neither a value nor an error.
+            expect(Object.keys(JSON.parse(await nativeWork!))).toEqual(['logs']);
             expect(fs.existsSync(release)).toBe(false);
             expect(fs.existsSync(finished)).toBe(false);
             spy.mockRestore();
@@ -127,10 +126,6 @@ const timer = setInterval(() => {
     it('diffs root/ordinary/merge commits against their first parent with literal file selection across workspaces', async () => {
         const one = fixture('one'), two = fixture('two');
         expect(git(one.root, 'show', '--format=', '--patch', one.head, '--', '[ab].txt')).toContain('+glob');
-        // A workspace can point at another clone while retaining its ID.
-        // Patch requests must not consume entries keyed only by workspace/hash/path.
-        gitCache.set(`one:commit-file-diff:${one.head}:[ab].txt`, { diff: 'other clone' });
-        gitCache.set(`one:commit-diff:${one.head}`, { diff: 'other clone' });
         const request = await serve([{ id: 'one', rootPath: one.root }, { id: 'two', rootPath: two.root }]);
         const results = await Promise.all([one, two].map((repo, index) => request(`/api/workspaces/${index ? 'two' : 'one'}/git/commits/${repo.head}/files/${encodeURIComponent('[ab].txt')}/diff`)));
         results.forEach((result, index) => {
@@ -163,7 +158,6 @@ const timer = setInterval(() => {
         const request = await serve([{ id: 'one', rootPath: one.root }, { id: 'two', rootPath: two.root }]);
         // Before: diff-tree without --root returned no files despite a nonempty patch.
         expect(git(one.root, 'diff-tree', '--no-commit-id', '-r', '--name-status', one.head)).toBe('');
-        gitCache.set(`one:commit-files:${one.head}`, { files: [{ path: 'other clone' }] });
         const initial = await Promise.all([one, two].map((repo, index) => request(`/api/workspaces/${index ? 'two' : 'one'}/git/commits/${repo.head}/files`)));
         initial.forEach(result => expect(result).toEqual({ status: 200, body: { files: [
             { status: 'A', path: '[ab].txt', additions: 1, deletions: 0 },

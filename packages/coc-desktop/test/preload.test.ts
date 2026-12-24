@@ -92,6 +92,7 @@ import {
     BROWSER_SOURCE_KINDS,
 } from '../src/browser-view-policy';
 
+import { SET_LANGUAGE_CHANNEL } from '../src/desktop-language';
 import { SET_THEME_SOURCE_CHANNEL } from '../src/native-theme';
 
 const exposeInMainWorld = vi.fn();
@@ -405,6 +406,11 @@ describe('preload bridge', () => {
         expect(send).toHaveBeenCalledWith(SET_THEME_SOURCE_CHANNEL, 'light');
     });
 
+    it('setLanguage sends on the real language channel', () => {
+        exposedApi().setLanguage('zh-Hans');
+        expect(send).toHaveBeenCalledWith(SET_LANGUAGE_CHANNEL, 'zh-Hans');
+    });
+
     it('find.openBar / find.closeBar send on the real bar channels', () => {
         const api = exposedApi();
         api.find.openBar();
@@ -431,15 +437,6 @@ describe('preload bridge', () => {
         );
         api.reportIssue.cancel();
         expect(send).toHaveBeenCalledWith(REPORT_ISSUE_CANCEL_CHANNEL);
-    });
-
-    it('the report-issue channel literals in preload.ts match report-issue.ts', () => {
-        const source = readFileSync(
-            path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/preload.ts'),
-            'utf8',
-        );
-        expect(source).toContain(`'${REPORT_ISSUE_SUBMIT_CHANNEL}'`);
-        expect(source).toContain(`'${REPORT_ISSUE_CANCEL_CHANNEL}'`);
     });
 
     it('screenshot.crop / cancel send on the real screenshot channels', () => {

@@ -8,6 +8,7 @@ import { ProjectService, type RepoGit } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../api/coc-client';
 import { createRpcClient, rpcBaseFromApiBase, rpcTargetOf } from '../api/rpc';
 import { batchReadsSupported } from '../api/rpcReadBatch';
+import { tr } from '../../i18n';
 
 export type { RepoGit };
 
@@ -67,6 +68,6 @@ export async function listRepoGit(client: Target, ids: string[], options: RepoGi
 /** One repo's summary; rejects when the repo is unknown or git could not be read. */
 export async function getRepoGit(client: Target, id: string, options: RepoGitReadOptions = {}): Promise<RepoGit> {
     const git = (await listRepoGit(client, [id], options))[id];
-    if (!git) {throw new ConnectError('Could not read Git status.', Code.Unavailable);}
+    if (!git) {throw new ConnectError(tr('repos.couldNotReadGitStatus'), Code.Unavailable);}
     return git;
 }

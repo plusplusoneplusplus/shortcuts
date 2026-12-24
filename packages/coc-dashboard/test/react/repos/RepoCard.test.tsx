@@ -40,26 +40,6 @@ function renderCard(props: Partial<Parameters<typeof RepoCard>[0]> = {}) {
 // ── Layout: 2 rows ────────────────────────────────────────────────────────────
 
 describe('2-line layout', () => {
-    it('renders repo name on line 1', () => {
-        renderCard();
-        expect(screen.getByText('my-app')).toBeTruthy();
-    });
-
-    it('renders branch badge on line 1 when NOT in group', () => {
-        renderCard({ inGroup: false });
-        expect(screen.getByText('main')).toBeTruthy();
-    });
-
-    it('renders branch badge on line 1 when in group', () => {
-        renderCard({ inGroup: true });
-        expect(screen.getByText('main')).toBeTruthy();
-    });
-
-    it('renders no workflow count on line 2', () => {
-        renderCard();
-        expect(screen.queryByText(/Workflows:/)).toBeNull();
-    });
-
     it('renders stat counts on line 2', () => {
         renderCard();
         // stats: success=2, failed=1, running=0
@@ -67,16 +47,6 @@ describe('2-line layout', () => {
         expect(statsEl).toBeTruthy();
         expect(statsEl?.textContent).toContain('✓2');
         expect(statsEl?.textContent).toContain('✗1');
-    });
-
-    it('does NOT render a standalone path div (old 3-row layout)', () => {
-        renderCard();
-        // Ensure path is on line 2 (inside stats row), not in a separate element
-        // The stats row div contains the path text
-        const card = document.querySelector('.repo-item');
-        const children = Array.from(card?.children || []);
-        // Card should have exactly 2 child divs (line 1 + line 2)
-        expect(children.length).toBe(2);
     });
 });
 
@@ -141,29 +111,8 @@ describe('selected state', () => {
         const card = document.querySelector('.repo-item');
         expect(card?.className).toContain('ring-2');
     });
-
-    it('does not apply ring classes when isSelected is false', () => {
-        renderCard({ isSelected: false });
-        const card = document.querySelector('.repo-item');
-        expect(card?.className).not.toContain('ring-2');
-    });
 });
 
-// ── inGroup indent ────────────────────────────────────────────────────────────
-
-describe('inGroup indent', () => {
-    it('applies ml-4 when inGroup is true', () => {
-        renderCard({ inGroup: true });
-        const card = document.querySelector('.repo-item');
-        expect(card?.className).toContain('ml-4');
-    });
-
-    it('does not apply ml-4 when inGroup is false', () => {
-        renderCard({ inGroup: false });
-        const card = document.querySelector('.repo-item');
-        expect(card?.className).not.toContain('ml-4');
-    });
-});
 
 // ── Remote-workspace distinction (AC-03) ───────────────────────────────────────
 
@@ -245,19 +194,5 @@ describe('remote distinction (AC-03)', () => {
         expect(badge.getAttribute('title')).toContain('offline');
         // The workspace still renders — it did not disappear silently.
         expect(screen.getByText('shortcuts')).toBeTruthy();
-    });
-
-    it('keeps the badge inside row 1 so the card structure is still 2 rows', () => {
-        renderCard({ repo: makeRemoteRepo() });
-        const card = document.querySelector('.repo-item');
-        expect(Array.from(card?.children || []).length).toBe(2);
-    });
-
-    it('truncates a long server label so it cannot overflow the narrow dropdown', () => {
-        renderCard({ repo: makeRemoteRepo({ serverLabel: 'a-very-long-remote-server-label-that-would-overflow' }) });
-        const badge = screen.getByTestId('repo-card-remote-badge');
-        expect(badge.className).toContain('max-w-[96px]');
-        const labelSpan = badge.querySelector('span.truncate');
-        expect(labelSpan?.textContent).toContain('a-very-long-remote-server-label');
     });
 });

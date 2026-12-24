@@ -9,6 +9,7 @@ import { cn } from '../../ui';
 import { ReviewerBadge } from './ReviewerBadge';
 import type { Reviewer } from './pr-utils';
 import type { PrReviewFindingTag, PrReviewSummary } from './pr-detail-summary';
+import { tr } from '../../../i18n';
 
 interface PrReviewSummaryPanelProps {
     summary: PrReviewSummary;
@@ -35,7 +36,7 @@ export function PrReviewSummaryPanel({ summary, reviewers, labels }: PrReviewSum
 
     return (
         <section data-testid="pr-review-summary">
-            <h2 className="m-0 mb-2 text-[15px] font-semibold text-gray-900 dark:text-gray-100">Summary</h2>
+            <h2 className="m-0 mb-2 text-[15px] font-semibold text-gray-900 dark:text-gray-100">{tr('pullRequests.summary')}</h2>
             <PrDescription description={stripCoAuthorTrailers(summary.summary)} />
             <ul className="m-0 grid list-none gap-1 p-0" data-testid="pr-review-findings">
                 {summary.findings.map((finding, idx) => {
@@ -57,7 +58,7 @@ export function PrReviewSummaryPanel({ summary, reviewers, labels }: PrReviewSum
 
             {reviewerList.length > 0 && (
                 <div className="mt-3" data-testid="reviewers-section">
-                    <h3 className="mb-1 text-[12px] font-medium text-gray-500 dark:text-gray-400">Reviewers</h3>
+                    <h3 className="mb-1 text-[12px] font-medium text-gray-500 dark:text-gray-400">{tr('pullRequests.reviewers')}</h3>
                     <div className="space-y-1">
                         {reviewerList.map((reviewer, idx) => (
                             <ReviewerBadge key={idx} reviewer={reviewer} />
@@ -68,7 +69,7 @@ export function PrReviewSummaryPanel({ summary, reviewers, labels }: PrReviewSum
 
             {labelList.length > 0 && (
                 <div className="mt-3" data-testid="labels-section">
-                    <h3 className="mb-1 text-[12px] font-medium text-gray-500 dark:text-gray-400">Labels</h3>
+                    <h3 className="mb-1 text-[12px] font-medium text-gray-500 dark:text-gray-400">{tr('pullRequests.labels')}</h3>
                     <div className="flex flex-wrap gap-1">
                         {labelList.map((label, idx) => (
                             <span

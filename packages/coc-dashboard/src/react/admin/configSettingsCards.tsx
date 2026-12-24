@@ -1,7 +1,10 @@
 /** configSettingsCards — presentational cards for the AI behavior, Chat and Appearance settings pages. */
 import { SettingsCard } from './SettingsCard';
 import { AdminAdvanced, AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
-import type { TaskCardDensity, Theme, ToolCompactness } from './useAdminPreferencesForm';
+import { LANGUAGES, type LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
+import type { Theme, ToolCompactness } from './useAdminPreferencesForm';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 interface SourceProps {
     sources: Record<string, string>;
@@ -21,7 +24,7 @@ export interface AiExecutionCardProps extends SourceProps {
 export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSave, onCancel, sources, isDefaultValue }: AiExecutionCardProps) {
     return (
         <SettingsCard
-            title="Task limits"
+            title={tr('admin.taskLimits')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}
@@ -29,8 +32,8 @@ export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSa
             data-testid="settings-ai-execution"
         >
             <AdminRow
-                name="Parallelism"
-                hint="Number of parallel AI tasks. Read-write tasks always run sequentially."
+                name={tr('admin.parallelism')}
+                hint={tr('admin.numberOfParallelAiTasksRead')}
             >
                 <input
                     id="admin-config-parallel"
@@ -44,8 +47,8 @@ export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSa
             </AdminRow>
             <AdminAdvanced>
                 <AdminRow
-                    name="Timeout"
-                    hint="Per-task wall-clock limit. Leave blank for the 6-hour default."
+                    name={tr('admin.timeout')}
+                    hint={tr('admin.perTaskWallClockLimitLeave')}
                 >
                     <AdminInputSuffix suffix="sec">
                         <input
@@ -61,8 +64,8 @@ export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSa
                     <SourceBadge source={sources['timeout']} isDefault={isDefaultValue('timeout')} />
                 </AdminRow>
                 <AdminRow
-                    name="Idle timeout"
-                    hint="Kills a session after this long with no streaming activity. Leave blank for the 1-hour default. Copilot sessions only."
+                    name={tr('admin.idleTimeout')}
+                    hint={tr('admin.killsASessionAfterThisLong')}
                 >
                     <AdminInputSuffix suffix="sec">
                         <input
@@ -104,7 +107,7 @@ export function ChatExperienceCard({
 }: ChatExperienceCardProps) {
     return (
         <SettingsCard
-            title="Suggestions & questions"
+            title={tr('admin.suggestionsQuestions')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}
@@ -112,8 +115,8 @@ export function ChatExperienceCard({
             data-testid="settings-chat"
         >
             <AdminRow
-                name="Follow-up suggestions"
-                hint="Generate clickable next-question chips after each response."
+                name={tr('admin.followUpSuggestions')}
+                hint={tr('admin.generateClickableNextQuestionChipsAfter')}
             >
                 <SourceBadge source={sources['chat.followUpSuggestions.enabled']} isDefault={isDefaultValue('chat.followUpSuggestions.enabled')} />
                 <AdminToggle
@@ -123,8 +126,8 @@ export function ChatExperienceCard({
                 />
             </AdminRow>
             <AdminRow
-                name="Number of suggestions"
-                hint="1 to 5."
+                name={tr('admin.numberOfSuggestions')}
+                hint={tr('admin.n1To5')}
             >
                 <input
                     type="number"
@@ -138,8 +141,8 @@ export function ChatExperienceCard({
                 <SourceBadge source={sources['chat.followUpSuggestions.count']} isDefault={isDefaultValue('chat.followUpSuggestions.count')} />
             </AdminRow>
             <AdminRow
-                name="Ask user (interactive questions)"
-                hint="Allow the AI to pause and ask the user a question mid-task instead of guessing."
+                name={tr('admin.askUserInteractiveQuestions')}
+                hint={tr('admin.allowTheAiToPauseAnd')}
             >
                 <SourceBadge source={sources['chat.askUser.enabled']} isDefault={isDefaultValue('chat.askUser.enabled')} />
                 <AdminToggle
@@ -157,19 +160,13 @@ export function ChatExperienceCard({
 export interface AppearanceCardProps extends SourceProps {
     theme: Theme;
     setTheme: (v: Theme) => void;
+    languageSetting: LanguageSetting;
+    setLanguageSetting: (v: LanguageSetting) => void;
 
-    reposSidebarCollapsed: boolean;
-    setReposSidebarCollapsed: (v: boolean) => void;
-    htmlEmbedEnabled: boolean;
-    setHtmlEmbedEnabled: (v: boolean) => void;
     promptAutocompleteEnabled: boolean;
     setPromptAutocompleteEnabled: (v: boolean) => void;
     promptAutocompleteAiEnabled: boolean;
     setPromptAutocompleteAiEnabled: (v: boolean) => void;
-    taskCardDensity: TaskCardDensity;
-    setTaskCardDensity: (v: TaskCardDensity) => void;
-    showReportIntent: boolean;
-    setShowReportIntent: (v: boolean) => void;
     toolCompactness: ToolCompactness;
     setToolCompactness: (v: ToolCompactness) => void;
     dirty: boolean;
@@ -180,67 +177,66 @@ export interface AppearanceCardProps extends SourceProps {
 
 export function AppearanceCard({
     theme, setTheme,
+    languageSetting, setLanguageSetting,
 
-    reposSidebarCollapsed, setReposSidebarCollapsed,
-    htmlEmbedEnabled, setHtmlEmbedEnabled,
     promptAutocompleteEnabled, setPromptAutocompleteEnabled,
     promptAutocompleteAiEnabled, setPromptAutocompleteAiEnabled,
-    taskCardDensity, setTaskCardDensity,
-    showReportIntent, setShowReportIntent,
     toolCompactness, setToolCompactness,
     dirty, saving, onSave, onCancel, sources, isDefaultValue,
 }: AppearanceCardProps) {
     return (
         <SettingsCard
-            title="Theme & chat display"
+            title={tr('admin.themeLanguageChatDisplay')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}
             onCancel={onCancel}
             data-testid="settings-appearance"
         >
-            <AdminRow name="Theme" hint="Color scheme for this device. Auto follows the OS preference.">
+            <AdminRow name={tr('admin.theme')} hint={tr('admin.colorSchemeForThisDeviceAuto')}>
                 <select
                     className="ar-select ar-med"
                     value={theme}
                     onChange={e => setTheme(e.target.value as Theme)}
                     data-testid="pref-theme"
                 >
-                    <option value="auto">auto</option>
-                    <option value="light">light</option>
-                    <option value="dark">dark</option>
+                    <option value="auto">{tr('admin.auto')}</option>
+                    <option value="light">{tr('admin.light')}</option>
+                    <option value="dark">{tr('admin.dark')}</option>
+                </select>
+            </AdminRow>
+            <AdminRow name={tr('admin.language')} hint={tr('admin.languageHint')} keywords="language 语言 中文 english">
+                <select
+                    className="ar-select ar-med"
+                    value={languageSetting}
+                    onChange={e => setLanguageSetting(e.target.value as LanguageSetting)}
+                    aria-label={tr('admin.language')}
+                    data-testid="pref-language"
+                >
+                    <option value="auto">{tr('admin.languageSystem')}</option>
+                    {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
             </AdminRow>
             <AdminRow
-                name="Tool call detail"
-                hint="How much of each tool call to show in chats."
+                name={tr('admin.toolCallDetail')}
+                hint={tr('admin.howMuchOfEachToolCall')}
             >
                 <SourceBadge source={sources['toolCompactness']} isDefault={isDefaultValue('toolCompactness')} />
                 <AdminSeg<ToolCompactness>
                     value={toolCompactness}
                     onChange={setToolCompactness}
-                    aria-label="Tool call detail"
+                    aria-label={tr('admin.toolCallDetail')}
                     options={[
-                        { value: 0, label: 'Full', testId: 'tool-compactness-full' },
-                        { value: 1, label: 'Compact', testId: 'tool-compactness-compact' },
-                        { value: 2, label: 'Minimal', testId: 'tool-compactness-minimal' },
-                        { value: 3, label: 'Whisper', testId: 'tool-compactness-whisper' },
+                        { value: 0, label: tr('admin.full'), testId: 'tool-compactness-full' },
+                        { value: 1, label: tr('admin.compact'), testId: 'tool-compactness-compact' },
+                        { value: 2, label: tr('admin.minimal'), testId: 'tool-compactness-minimal' },
+                        { value: 3, label: tr('admin.whisper'), testId: 'tool-compactness-whisper' },
                     ]}
                 />
             </AdminRow>
             <AdminRow
-                name="Inline HTML previews"
-                hint={<>Render local <span className="ar-mono">.html</span> links titled <span className="ar-mono">embed</span> as sandboxed chat previews.</>}
-            >
-                <AdminToggle
-                    checked={htmlEmbedEnabled}
-                    onChange={setHtmlEmbedEnabled}
-                    data-testid="pref-html-embed-enabled"
-                />
-            </AdminRow>
-            <AdminRow
-                name="Suggest text while typing"
-                hint="Show gray autocomplete text in the message box."
+                name={tr('admin.suggestTextWhileTyping')}
+                hint={tr('admin.showGrayAutocompleteTextInThe')}
             >
                 <AdminToggle
                     checked={promptAutocompleteEnabled}
@@ -249,8 +245,8 @@ export function AppearanceCard({
                 />
             </AdminRow>
             <AdminRow
-                name="Use AI for typing suggestions"
-                hint="Write the suggestions with AI from your past messages in this workspace."
+                name={tr('admin.useAiForTypingSuggestions')}
+                hint={tr('admin.writeTheSuggestionsWithAiFrom')}
             >
                 <AdminToggle
                     checked={promptAutocompleteAiEnabled}
@@ -259,44 +255,6 @@ export function AppearanceCard({
                     data-testid="pref-prompt-autocomplete-ai-enabled"
                 />
             </AdminRow>
-            <AdminAdvanced>
-                <AdminRow
-                    name="Repos sidebar collapsed"
-                    hint="Whether the repos sidebar starts collapsed on load."
-                >
-                    <AdminToggle
-                        checked={reposSidebarCollapsed}
-                        onChange={setReposSidebarCollapsed}
-                        data-testid="pref-repos-sidebar-collapsed"
-                    />
-                </AdminRow>
-                <AdminRow
-                    name="Task card density"
-                    hint="Density of task cards in the activity tab."
-                >
-                    <SourceBadge source={sources['taskCardDensity']} isDefault={isDefaultValue('taskCardDensity')} />
-                    <AdminSeg<TaskCardDensity>
-                        value={taskCardDensity}
-                        onChange={setTaskCardDensity}
-                        aria-label="Task card density"
-                        options={[
-                            { value: 'compact', label: 'Compact', testId: 'task-card-density-compact' },
-                            { value: 'dense', label: 'Dense', testId: 'task-card-density-dense' },
-                        ]}
-                    />
-                </AdminRow>
-                <AdminRow
-                    name="Intent announcements"
-                    hint="Show a short “I'm about to…” line above each tool call."
-                >
-                    <SourceBadge source={sources['showReportIntent']} isDefault={isDefaultValue('showReportIntent')} />
-                    <AdminToggle
-                        checked={showReportIntent}
-                        onChange={setShowReportIntent}
-                        data-testid="toggle-show-report-intent"
-                    />
-                </AdminRow>
-            </AdminAdvanced>
         </SettingsCard>
     );
 }

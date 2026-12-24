@@ -1,25 +1,25 @@
-import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
-import { backgroundCommandsTracker, type BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
+import { answerDecision, DECISION_ID_PREFIX } from '../llm-tools/decision-tools';
+import type { BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
-import { projectAccessOf, type ProjectAccessApproval } from '../workspaces/project-access';
-import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
+import { projectAccessOf, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
+import { answeredCardsOf, answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AnsweredQuestion, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, latestChecklist, parseThreadResultPayload, stripAttachedFileBlocks, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor, MessageView,
-    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
+    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, ContextKind, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, listedMessage, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
     addToolMeanings, threadResultFromJson, ChecklistItemStatus, ChecklistSchema,
-    commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
-    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
+    commandCompactionPart, isCompactionResultTurn, providerCompactionPart,
+    type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
@@ -30,20 +30,17 @@ import { plainChatFailure, readRestartResumeState } from '@plusplusoneplusplus/c
 import { readAutoCompact } from '../processes/auto-compact';
 import { cancelThreadResolveRequest } from '../processes/thread-auto-resolve';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
-import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessHead, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
-import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX } from '../sandboxes/sandbox-service';
-import { serverMachineName } from '../sandboxes/machine-name';
-import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
 import type { ChatReadOps } from '../processes/chat-read-ops';
-import { createChatReadRpc } from './chat-reads';
+import { createChatContext, padOf } from './chat-context';
+import { chatSearchError, createChatReadRpc } from './chat-reads';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
 import { queueTaskFromRow } from './queue-messages';
@@ -58,6 +55,7 @@ import { sideNoteMessages } from './side-notes';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { projectChatFeedAnswer } from './project-chat-feed';
+import { readChatHistory } from '../processes/chat-history-read-model';
 import { openAskUserCount } from '../llm-tools/ask-user-resume';
 import { chatDetailToProto, chatCompactionToProto } from './chat-detail';
 import { hasStrayedSteer, steerSections } from './steer-sections';
@@ -127,7 +125,7 @@ const MODE_NAMES: Record<ChatMode, string | undefined> = {
 const MODES: Record<string, ChatMode> = { ask: ChatMode.ASK, autopilot: ChatMode.AUTOPILOT, ralph: ChatMode.RALPH };
 const modeOf = (value: unknown) => (typeof value === 'string' && MODES[value]) || ChatMode.UNSPECIFIED;
 
-/** The server's limits on files sent with one message (core/attachment-utils). */
+/** The server's limits on files sent with one message (coc-native's attachments). */
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
@@ -253,13 +251,6 @@ function noteOf(process: AIProcess | undefined) {
     return create(ChatNoteSchema, { path, title: typeof title === 'string' ? title : '' });
 }
 
-function padOf(pad: StoredPad | undefined) {
-    return pad ? create(ChatPadSchema, {
-        rows: pad.rows.map(r => ({ id: r.id, key: r.key, value: r.value, updatedAt: ts(r.updatedAt), updatedBy: r.updatedBy })),
-        note: pad.note, revision: BigInt(pad.revision),
-    }) : undefined;
-}
-
 /** REST-era status codes of the settings ops, as Connect codes. */
 function settingsError(error: unknown): unknown {
     if (error instanceof PadConflictError) {return new ConnectError(error.message, Code.Aborted);}
@@ -358,7 +349,18 @@ function questionOf(q: PendingAskUserQuestion): Question {
         recommended: q.type === 'select' || q.type === 'multi-select' ? q.recommended ?? -1 : -1,
         allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
+        optionDescriptions: q.type === 'select' || q.type === 'multi-select' ? (q.options ?? []).map(o => o.description ?? '') : [],
+        batchId: q.batchId,
         ...projectAccessPart(projectAccessOf(q)),
+    });
+}
+
+/** An answered question, read-only. */
+function answeredQuestionToProto(q: AnsweredQuestion): Question {
+    return create(QuestionSchema, {
+        id: q.questionId, text: q.question, options: q.options, optionDescriptions: q.optionDescriptions, recommended: -1,
+        allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
+        answer: q.answer, chosen: q.chosen, typed: q.typed, skipped: q.skipped, multiple: q.multiple, batchId: q.batchId ?? '', ...projectAccessPart(q.projectAccess),
     });
 }
 
@@ -522,9 +524,9 @@ export function turnToMessage(
     const toolIndex = new Map<string, number>();
     const callArgs = new Map<string, Record<string, unknown>>();
     let textCount = 0;
-    const addText = (text: string, at?: Date | string) => {
+    const addText = (text: string, at?: Date | string, separate = false) => {
         const last = parts[parts.length - 1];
-        if (last?.kind.case === 'text') {
+        if (!separate && last?.kind.case === 'text') {
             last.kind.value += text;
         } else if (text) {
             parts.push(create(PartSchema, { id: `text-${++textCount}`, kind: { case: 'text', value: text }, createdAt: producedAt(at) }));
@@ -532,9 +534,13 @@ export function turnToMessage(
     };
     const timeline = turn.role === 'assistant' ? turn.timeline ?? [] : [];
     if (timeline.length > 0) {
+        let goalBoundary = false;
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
-                addText(plainChatFailure(item.content), item.timestamp);
+                addText(plainChatFailure(item.content), item.timestamp, goalBoundary);
+                goalBoundary = false;
+            } else if (item.type === 'goal-check') {
+                goalBoundary = true;
             } else if (item.type === 'compaction' && item.compaction) {
                 const part = providerCompactionPart(item.compaction, item.timestamp);
                 const at = parts.findIndex(p => p.id === part.id);
@@ -579,11 +585,7 @@ export function turnToMessage(
             for (const q of answeredQuestionsOf({ ...call, args: args.get(call.id) ?? call.args })) {
                 if (open.has(q.questionId)) {continue;}
                 open.add(q.questionId);
-                parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: create(QuestionSchema, {
-                    id: q.questionId, text: q.question, options: q.options, recommended: -1,
-                    allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
-                    answer: q.answer, multiple: q.multiple, ...projectAccessPart(q.projectAccess),
-                }) } }));
+                parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: answeredQuestionToProto(q) } }));
             }
         }
     }
@@ -676,7 +678,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
  */
 export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> & ChatWatches {
     const { dataDir, store } = deps;
-    const backgroundCommands = deps.backgroundCommands ?? backgroundCommandsTracker;
+    const chatContext = createChatContext(deps);
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
     const liveIntervalMs = deps.liveIntervalMs ?? 100;
@@ -706,7 +708,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         if (!store.listProcessHeads || !store.getProcessSummaries) {return summaries(workspaceId);}
         const heads = await store.listProcessHeads({ workspaceId });
         const group = groupOf(workspaceId);
-        const ids = heads.filter(head => !headIsListedOut(head, group, filter, backgroundCommands.get(head.id).length > 0)).map(head => head.id);
+        const ids = heads.filter(head => !headIsListedOut(head, group, filter, chatContext.running(head.id))).map(head => head.id);
         if (ids.length === heads.length) {return summaries(workspaceId);}
         const entries: ProcessIndexEntry[] = [];
         for (let i = 0; i < ids.length; i += SUMMARY_ID_CHUNK) {
@@ -746,11 +748,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const pending = process?.pendingAskUser?.[0];
         // Questions asked together share a batch; only the first waiting batch can be answered.
         const batch = pending ? (process?.pendingAskUser ?? []).filter(q => q.batchId === pending.batchId) : [];
-        const commands = backgroundCommands.get(entry.id);
         return create(ChatSchema, {
+            ...chatContext.row(entry.id, entry.workspaceId),
             id: entry.id,
             kind,
-            state: chatState(entry, group, commands.length > 0),
+            state: chatState(entry, group, chatContext.running(entry.id)),
             title: isProjectChat && group && !entry.customTitle ? `${group.name} project chat` : chatDisplayTitle(entry) || 'Untitled chat',
             projectId,
             parentChatId: parent,
@@ -762,39 +764,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
             pendingQuestions: batch.map(questionOf),
-            pullRequests: deps.pullRequests?.forChat(entry.id) ?? [],
             archived: !!entry.archived,
             mode: modeOf((process?.metadata as { mode?: unknown } | undefined)?.mode),
             queued: queuedOf(process),
             usageLimit: usageLimitOf(process),
             contextPercent: contextPercentOf(process),
-            runLocation: runLocationOf(entry.workspaceId),
             compaction: chatCompactionToProto(compactionRecordOf(entry, process)),
             unread: isChatUnread(entry, seen ? seen.at : seenMapOf(entry.workspaceId)?.[entry.id]),
-            backgroundCommands: commands.map(command => ({ id: command.id, description: command.description ?? '', pid: command.pid })),
         });
-    }
-
-    /** Where a chat in this workspace runs: this server's folder, or a sandbox it hosts. */
-    function runLocationOf(workspaceId: string): RunLocation {
-        const machine = (deps.machineName ?? serverMachineName)();
-        if (!isSandboxWorkspaceId(workspaceId)) {return serverRunLocation(machine);}
-        const record = readSandboxRecordByWorkspace(store, workspaceId);
-        return sandboxRunLocation({
-            machine,
-            sandboxId: record?.id ?? workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length),
-            branch: record?.branch,
-            // No record left: the sandbox was deleted.
-            sandboxStatus: record?.status ?? 'removed',
-        });
-    }
-
-    /** GitService repo ids of the checkouts a chat in this workspace works in. */
-    async function workRepoIdsOf(workspaceId: string): Promise<string[]> {
-        if (isSandboxWorkspaceId(workspaceId)) {return sandboxRepoIds(store, workspaceId);}
-        if (!workspaceId || workspaceId === GLOBAL_WORKSPACE_ID || isRepoGroupWorkspaceId(workspaceId)) {return [];}
-        const known = (await store.getWorkspaces()).some(w => w.id === workspaceId);
-        return known ? [workspaceId] : [];
     }
 
     function groupOf(workspaceId: string): RepoGroupFile | undefined {
@@ -807,6 +784,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         toChat: (entry, process) => {
             const chat = toChat(entry, groupOf(entry.workspaceId), process);
             chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, entry.id) ?? '';
+            chat.answeredQuestions = answeredCardsOf(process).map(answeredQuestionToProto);
             return chat;
         },
         toChats: entries => {
@@ -910,14 +888,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         // here walked every workspace's chats and took ~35 s on a big server.
         const entry = entryOf(process);
         const chat = toChat(entry, groupOf(entry.workspaceId), process);
-        chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, process.id) ?? '';
-        chat.queue = await chatQueueOf(deps.queue, id);
+        Object.assign(chat, await chatContext.whole(id, entry.workspaceId));
         chat.metadata = metadataOf(process);
         chat.note = noteOf(process);
         chat.autoCompact = autoCompactOf(process);
         chat.restartResume = restartResumeOf(process);
-        chat.workRepoIds = await workRepoIdsOf(entry.workspaceId);
         chat.checklist = checklistOf(withLiveTurn(process.id, history.page.turns));
+        chat.answeredQuestions = answeredCardsOf(process).map(answeredQuestionToProto);
         return { chat, process };
     }
 
@@ -962,7 +939,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
      * (see `steerSections`) and the next page starts before it.
      */
     async function readTurns(chatId: string, workspaceId: string | undefined, limit: number, before?: number) {
-        const read = (n: number) => store.getProcessHistory(chatId, workspaceId, { limit: n, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const read = (n: number) => readChatHistory(store, chatId, workspaceId, { limit: n, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         let history = await read(limit);
         for (let extra = 8, n = limit; history?.page.hasMore && hasStrayedSteer(history.page.turns) && extra <= STEER_LOOKBACK; extra *= 2) {
             const wider = Math.min(limit + extra, MAX_PAGE_SIZE);
@@ -1179,10 +1156,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 const hit = snippetAround(chat.title, query);
                 if (hit) {add(chat, '', hit);}
             }
-            let hits: Awaited<ReturnType<NonNullable<ProcessStore['searchConversations']>>>['results'] = [];
-            try {
-                hits = (await store.searchConversations?.(query, { limit: limit * 5 }))?.results ?? [];
-            } catch { /* query the full-text index can't parse: titles and previews only */ }
+            const hits = (await store.searchConversations?.(query, { limit: limit * 5 })
+                .catch(error => { throw chatSearchError(error); }))?.results ?? [];
             for (const hit of hits) {
                 const chat = byId.get(hit.processId);
                 if (chat) {add(chat, `t${hit.turnIndex}`, snippetFromMarked(hit.snippet));}
@@ -1227,7 +1202,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (req.summarizeChatIds.length > 0) {
                 const { taskId } = await queueCall(() => queueOps().summarize({
                     processIds: [...req.summarizeChatIds], workspaceId: req.projectId, userPrompt: req.text || undefined,
-                    ...(req.lensChat ? { lensChat: { inherited: true, source: 'features.commitChatLens' } } : {}),
                 }));
                 return createFromQueue({ task: { id: taskId } });
             }
@@ -1378,7 +1352,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
             const { process } = await load(req.id);
             let restoredMessages: string[] = [];
-            if (process.status === 'running' || process.status === 'queued') {
+            if (process.status === 'running' || process.status === 'queued' || chatContext.running(process.id)) {
                 restoredMessages = (await settingsOrThrow(() => settings().cancel(req.id)))?.restoredMessages ?? [];
             }
             return { chat: (await load(req.id)).chat, restoredMessages };
@@ -1494,16 +1468,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 const label = req.answer || req.answers[0]?.options[0] || '';
                 const chosen = decision.options.findIndex(o => o.label === label);
                 if (chosen < 0) {throw new ConnectError(`"${label}" is not an option of decision ${decision.id}`, Code.InvalidArgument);}
+                let message: string;
                 try {
-                    await updateDecisions(deps.store, process.id, decisions => {
-                        settleDecision(decisions, decision.id, { chosen, by: 'user' }, new Date().toISOString());
-                        return { decisions, result: undefined };
-                    });
+                    message = await answerDecision({ store: deps.store, processId: process.id }, decision.id, chosen);
                 } catch (err) {
                     throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
                 }
                 // Steers a running turn, else starts the next one.
-                await send(process.id, decisionMessage(decision, chosen), { delivery: DeliveryMode.STEER });
+                await send(process.id, message, { delivery: DeliveryMode.STEER });
                 return { chat: (await load(req.chatId)).chat };
             }
             if (req.batchId) {

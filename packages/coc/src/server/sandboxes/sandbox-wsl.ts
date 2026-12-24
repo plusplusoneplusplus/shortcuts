@@ -110,15 +110,18 @@ export function wslCredentialHelper(gitExe: string): string {
         + `cd ${quote(dir)} && GIT_TERMINAL_PROMPT=0 WSLENV=GIT_TERMINAL_PROMPT ./git.exe credential $c; }; f`;
 }
 
-/** `env` plus the credential helper, as Git's own config variables. */
+/**
+ * `env` plus the credential helper, as Git's own config variables. The helper
+ * comes first, so a host with its own account in `env` still drops it.
+ */
 export function withWslCredentialHelper(env: Record<string, string> | undefined, gitExe = findHostGit()): Record<string, string> | undefined {
     if (!gitExe) {return env;}
-    const index = Number(env?.GIT_CONFIG_COUNT ?? 0);
+    const later = Object.entries(env ?? {}).map(([name, value]) => [name.replace(/^(GIT_CONFIG_(?:KEY|VALUE)_)(\d+)$/, (_, kind: string, index: string) => `${kind}${Number(index) + 1}`), value]);
     return {
-        ...env,
-        GIT_CONFIG_COUNT: String(index + 1),
-        [`GIT_CONFIG_KEY_${index}`]: 'credential.helper',
-        [`GIT_CONFIG_VALUE_${index}`]: wslCredentialHelper(gitExe),
+        ...Object.fromEntries(later) as Record<string, string>,
+        GIT_CONFIG_COUNT: String(Number(env?.GIT_CONFIG_COUNT ?? 0) + 1),
+        GIT_CONFIG_KEY_0: 'credential.helper',
+        GIT_CONFIG_VALUE_0: wslCredentialHelper(gitExe),
     };
 }
 

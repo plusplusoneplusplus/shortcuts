@@ -840,6 +840,7 @@ impl PullRequestsService for GitHubPullRequests {
             get_check_log: true,
             merge_pull_request: true,
             get_viewer: true,
+            list_pull_requests_for_commit: true,
         }
     }
 
@@ -926,6 +927,7 @@ impl PullRequestsService for GitHubPullRequests {
                     ("pull_number", Some(Self::number(pull_request_id))),
                     ("title", update.title.as_deref().map(jstr)),
                     ("body", update.description.as_deref().map(jstr)),
+                    ("base", update.target_branch.as_deref().map(jstr)),
                 ]),
             )
             .await?;
@@ -1106,6 +1108,29 @@ impl PullRequestsService for GitHubPullRequests {
             .iter()
             .map(map_pull_request_commit)
             .collect())
+    }
+
+    async fn list_pull_requests_for_commit(
+        &self,
+        _repository_id: &str,
+        sha: &str,
+    ) -> ProviderResult<Vec<PullRequest>> {
+        let data = self
+            .api
+            .json(
+                "repos.listPullRequestsAssociatedWithCommit",
+                self.params(vec![("commit_sha", Some(jstr(sha))), ("per_page", Some(jnum(100)))]),
+            )
+            .await?;
+        let mut pulls: Vec<PullRequest> = data
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+            .iter()
+            .map(|pr| map_pull_request(pr, &self.owner, &self.repo))
+            .collect();
+        pulls.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(pulls)
     }
 
     async fn get_checks(

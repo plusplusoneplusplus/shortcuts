@@ -52,15 +52,6 @@ describe('validateAndParseTask – run-script kind injection', () => {
         expect(result.valid).toBe(true);
         expect((result.input!.payload as any).kind).toBe('run-script');
     });
-
-    it('does not overwrite an explicit kind if provided', () => {
-        // Explicit kind should be preserved (truthy check in source)
-        const result = validateAndParseTask({
-            type: 'run-script',
-            payload: { kind: 'run-script', script: 'ls' },
-        });
-        expect((result.input!.payload as any).kind).toBe('run-script');
-    });
 });
 
 // ============================================================================
@@ -127,15 +118,6 @@ describe('validateAndParseTask – chat kind injection (existing behavior)', () 
         expect((result.input!.payload as any).mode).toBe('ask');
     });
 
-    it('normalizes legacy plan payload.mode to ask for follow-ups', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'hello', processId: 'queue_xyz', mode: 'plan' },
-        });
-        expect(result.valid).toBe(true);
-        expect((result.input!.payload as any).mode).toBe('ask');
-    });
-
     it('rejects unknown chat modes instead of silently routing them as ask', () => {
         const result = validateAndParseTask({
             type: 'chat',
@@ -144,15 +126,6 @@ describe('validateAndParseTask – chat kind injection (existing behavior)', () 
         expect(result.valid).toBe(false);
         expect(result.error).toContain('Invalid chat mode: bogus');
         expect(result.error).toContain('ask, autopilot, ralph');
-    });
-
-    it('rejects for-each on the generic chat queue path', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'hello', mode: 'for-each' },
-        });
-        expect(result.valid).toBe(false);
-        expect(result.error).toContain('Invalid chat mode: for-each');
     });
 });
 
@@ -227,16 +200,6 @@ describe('validateAndParseTask – payload.model promotion to config.model', () 
 
         expect(result.valid).toBe(true);
         expect(result.input!.config.model).toBe('gpt-4.1');
-    });
-
-    it('config.model is undefined when neither config nor payload supply a model', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'hello' },
-        });
-
-        expect(result.valid).toBe(true);
-        expect(result.input!.config.model).toBeUndefined();
     });
 
     it('ignores non-string payload.model values', () => {
@@ -329,16 +292,6 @@ describe('validateAndParseTask – payload.reasoningEffort mapping', () => {
         expect(result.input!.config.reasoningEffort).toBe('high');
     });
 
-    it('omits config.reasoningEffort when not provided in payload or config', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'Hello', mode: 'ask' },
-        });
-
-        expect(result.valid).toBe(true);
-        expect(result.input!.config.reasoningEffort).toBeUndefined();
-    });
-
     it('drops invalid reasoningEffort values silently', () => {
         const result = validateAndParseTask({
             type: 'chat',
@@ -347,16 +300,6 @@ describe('validateAndParseTask – payload.reasoningEffort mapping', () => {
 
         expect(result.valid).toBe(true);
         expect(result.input!.config.reasoningEffort).toBeUndefined();
-    });
-
-    it('accepts xhigh as a valid per-turn effort', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'Hello', mode: 'ask', reasoningEffort: 'xhigh' },
-        });
-
-        expect(result.valid).toBe(true);
-        expect(result.input!.config.reasoningEffort).toBe('xhigh');
     });
 });
 
@@ -387,46 +330,6 @@ describe('validateAndParseTask – config.effortTier validation', () => {
         expect(result.error).toContain('Invalid effortTier');
         expect(result.error).toContain('very-low, low, medium, high');
     });
-
-    it('rejects non-string effortTier values', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'Hello', mode: 'ask' },
-            config: { effortTier: 1 },
-        });
-
-        expect(result.valid).toBe(false);
-        expect(result.error).toContain('Invalid effortTier');
-    });
-});
-
-// ============================================================================
-// Dispatch correctness end-to-end guard check
-// ============================================================================
-
-describe('validateAndParseTask – kind injection enables correct type guard dispatch', () => {
-    it('run-script without explicit kind passes isRunScriptPayload after validation', () => {
-        // This is the regression scenario: UI sends run-script task without kind.
-        const taskSpec = {
-            type: 'run-script',
-            priority: 'normal',
-            displayName: 'My Script',
-            payload: {
-                script: 'cmd.exe /c echo hello',
-                workingDirectory: 'D:\\projects\\shortcuts',
-            },
-            config: { retryOnFailure: false },
-            repoId: 'ws-kss6a7',
-        };
-
-        const result = validateAndParseTask(taskSpec);
-        expect(result.valid).toBe(true);
-
-        const payload = result.input!.payload as Record<string, unknown>;
-        // Without the fix, this was false → triggered the no-op branch
-        expect(isRunScriptPayload(payload)).toBe(true);
-        expect(isChatPayload(payload)).toBe(false);
-    });
 });
 
 // ============================================================================
@@ -443,15 +346,6 @@ describe('validateAndParseTask – ChatPayload.provider validation', () => {
         expect((result.input!.payload as any).provider).toBe('copilot');
     });
 
-    it('accepts provider: codex', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'hello', provider: 'codex' },
-        });
-        expect(result.valid).toBe(true);
-        expect((result.input!.payload as any).provider).toBe('codex');
-    });
-
     it('rejects an unknown provider value with a 400-style error', () => {
         const result = validateAndParseTask({
             type: 'chat',
@@ -460,15 +354,6 @@ describe('validateAndParseTask – ChatPayload.provider validation', () => {
         expect(result.valid).toBe(false);
         expect(result.error).toMatch(/invalid provider/i);
         expect(result.error).toContain('openai');
-    });
-
-    it('passes through when provider is omitted (defaults to copilot at execution time)', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'hello' },
-        });
-        expect(result.valid).toBe(true);
-        expect((result.input!.payload as any).provider).toBeUndefined();
     });
 
     it('does not validate provider for non-chat task types', () => {

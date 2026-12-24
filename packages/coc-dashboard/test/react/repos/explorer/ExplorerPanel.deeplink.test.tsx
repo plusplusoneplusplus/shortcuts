@@ -13,11 +13,10 @@ import '../../language-servers/fileIdentityMock';
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 
 const treeSpy = vi.fn();
 const searchSpy = vi.fn();
+const breakpointState = vi.hoisted(() => ({ isMobile: false }));
 
 vi.mock('../../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
     explorerApi: {
@@ -29,6 +28,14 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/explorerApi', () =>
 
 vi.mock('../../../../src/react/features/repo-detail/explorer/PreviewPane', () => ({
     PreviewPane: () => null,
+}));
+vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
+    useBreakpoint: () => ({
+        isMobile: breakpointState.isMobile,
+        isTablet: false,
+        isDesktop: !breakpointState.isMobile,
+        breakpoint: breakpointState.isMobile ? 'mobile' : 'desktop',
+    }),
 }));
 
 import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explorer/ExplorerPanel';
@@ -48,6 +55,7 @@ beforeEach(() => {
     treeSpy.mockResolvedValue({ entries: ROOT_ENTRIES });
     searchSpy.mockReset();
     searchSpy.mockResolvedValue({ results: [] });
+    breakpointState.isMobile = false;
 });
 
 async function renderPanel(props: { workspaceId: string; deepLink?: boolean }) {
@@ -62,6 +70,45 @@ function clickFile(path: string) {
 }
 
 describe('ExplorerPanel deep-link ownership', () => {
+    it('shows an invalid link above the Explorer split when the phone preview hides the tree', async () => {
+        breakpointState.isMobile = true;
+        render(<ExplorerPanel mode="editor" workspaceId="repo-alpha" />);
+        await waitFor(() => expect(screen.getByTestId('tree-node-READ ME.md')).toBeInTheDocument());
+        clickFile('READ ME.md');
+        await waitFor(() => expect(screen.getByTestId('explorer-sidebar').style.display).toBe('none'));
+
+        act(() => {
+            window.history.replaceState(null, '', '#repos/repo-alpha/explorer/%ZZ');
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+
+        const alert = screen.getByRole('alert');
+        expect(alert).toHaveTextContent("This link isn't valid");
+        expect(alert.parentElement).toBe(screen.getByTestId('explorer-panel'));
+        expect(screen.getByTestId('explorer-sidebar').contains(alert)).toBe(false);
+        expect(screen.getByTestId('explorer-sidebar').style.display).toBe('none');
+    });
+
+    it.each(['100%.md', '%ZZ'])('shows a malformed link without opening a file, then recovers: %s', async path => {
+        const open = vi.fn();
+        window.history.replaceState(null, '', `#repos/repo-alpha/explorer/${path}`);
+        render(<ExplorerPanel mode="navigator" workspaceId="repo-alpha" onOpenFile={open} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent("This link isn't valid");
+        expect(open).not.toHaveBeenCalled();
+        act(() => {
+            window.history.replaceState(null, '', '#repos/repo-alpha/explorer/100%25.md');
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each(['100%.md', '%ZZ.md', 'a%20b.md', 'a#b.md', 'a?b.md'])(
+        'opens the exact encoded file name %s', async path => {
+            const open = vi.fn();
+            window.history.replaceState(null, '', `#repos/repo-alpha/explorer/${encodeURIComponent(path)}`);
+            render(<ExplorerPanel mode="navigator" workspaceId="repo-alpha" onOpenFile={open} />);
+            await waitFor(() => expect(open).toHaveBeenCalledWith({ path, name: path }, { preview: false }));
+        });
     it('writes the explorer route hash on selection by default', async () => {
         await renderPanel({ workspaceId: 'repo-alpha' });
 
@@ -96,26 +143,5 @@ describe('ExplorerPanel deep-link ownership', () => {
 
         expect(screen.getByTestId('breadcrumb-segment-0').textContent).toBe('READ ME.md');
         expect(location.hash).toBe('');
-    });
-
-    // The Quick Open (Ctrl+P) handler writes the same hash on its own path, so it
-    // has to be guarded too — asserted against the source because driving Quick
-    // Open's debounced search adds nothing to what the tree click already proves.
-    it('guards every hash write behind the deepLink flag', () => {
-        const source = readFileSync(
-            join(
-                __dirname,
-                '../../../../src/react/features/repo-detail/explorer/ExplorerPanel.tsx',
-            ),
-            'utf-8',
-        );
-        // One helper sets the hash and reports it to the host; every caller is guarded.
-        expect(source.split('\n').filter(line => line.includes('location.hash = '))).toHaveLength(1);
-        const writes = source.split('\n').filter(line => line.includes('writeRoute(`'));
-        expect(writes).toHaveLength(3);
-        for (const write of writes) {
-            const idx = source.indexOf(write);
-            expect(source.slice(0, idx)).toMatch(/if \(deepLink\) \{\s*$/);
-        }
     });
 });

@@ -30,15 +30,15 @@ import * as path from 'path';
 import type { AgentMode } from '../../agents';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { systemMessageBuilder } from './system-message-builder';
+import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import type { ChatPayload } from '../tasks/task-types';
-import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatModeAIOptions, ChatModeExecutorOptions, OwnToolsTurn } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
-import { buildChatTurnContext } from './chat-turn-context-builder';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { buildChatTurnContext, type ChatTurnContext } from './chat-turn-context-builder';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { getRalphTaskKind } from '../ralph/task-kind';
-import { buildRalphIterationPrompt } from '../ralph/portable';
-import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';
+import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-native';
+import { buildSourceLocationMarkdownLinkSystemMessage } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // RalphExecutor
@@ -57,6 +57,47 @@ export class RalphExecutor extends ChatBaseExecutor {
         return true;
     }
 
+    protected buildOwnTools(
+        processId: string, payload: ChatPayload, workingDirectory: string | undefined,
+        { query, provider, signal, timelineElsewhere }: OwnToolsTurn,
+    ): Promise<ChatTurnContext> {
+        const cronDeps = this.buildCronToolDeps(processId);
+
+        return buildChatTurnContext({
+            dataDir: this.dataDir,
+            store: this.store,
+            workspaceId: payload.workspaceId,
+            processId,
+            query,
+            followUpSuggestions: this.followUpSuggestions,
+            enqueueChat: this.runtime.getEnqueueChat?.(),
+            launchRalph: this.runtime.getLaunchRalph?.(),
+            sendMessage: this.runtime.getSendMessage?.(),
+            sendToConversationRuntime: this.runtime.getSendToConversationRuntime?.(),
+            scheduleWakeup: cronDeps.scheduleWakeup,
+            cronTools: cronDeps.cronTools,
+            systemOne: this.buildSystemOneDeps(processId, payload.workspaceId, workingDirectory),
+            kustoRuntime: this.runtime.getKustoRuntime?.(),
+            canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
+            ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
+            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
+            browserState: this.runtime.getBrowserToolState?.(),
+            browserSignal: signal,
+            // Iterations and submit write (submit opens the PR); final-check is read-only.
+            createPullRequest: getRalphTaskKind(payload.context?.ralph) === 'final-check'
+                ? undefined
+                : this.buildCreatePullRequestDeps(processId, payload.workspaceId, workingDirectory),
+            // No `askUser` wiring, and `ask_user` excluded outright: Ralph
+            // tasks run unattended, so a blocking question would stall the
+            // loop. Iterations ask through RALPH_NEEDS_INPUT instead, whatever
+            // the workspace `askUser.enabled` setting says (AC-09).
+            excludeTools: ['ask_user'],
+            includeToolScripting: provider !== 'codex',
+            ...this.timelineNotes(processId, timelineElsewhere),
+            workingDirectory,
+        });
+    }
+
     protected async buildModeOptions(
         task: QueuedTask,
         prompt: string,
@@ -73,42 +114,8 @@ export class RalphExecutor extends ChatBaseExecutor {
             ? this.resolveContextPath(payload.workspaceId, ralphCtx?.sessionId)
             : undefined;
 
-        const processId = toQueueProcessId(task.id);
-        const cronDeps = this.buildCronToolDeps(processId);
-
-        const ctx = await buildChatTurnContext({
-            dataDir: this.dataDir,
-            store: this.store,
-            workspaceId: payload.workspaceId,
-            processId,
-            query: prompt,
-            followUpSuggestions: this.followUpSuggestions,
-            enqueueChat: this.runtime.getEnqueueChat?.(),
-            launchRalph: this.runtime.getLaunchRalph?.(),
-            sendMessage: this.runtime.getSendMessage?.(),
-            sendToConversationRuntime: this.runtime.getSendToConversationRuntime?.(),
-            scheduleWakeup: cronDeps.scheduleWakeup,
-            cronTools: cronDeps.cronTools,
-            systemOne: this.buildSystemOneDeps(processId, payload.workspaceId, workingDirectory),
-            kustoRuntime: this.runtime.getKustoRuntime?.(),
-            canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
-            ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
-            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-            browserState: this.runtime.getBrowserToolState?.(),
-            browserSignal: signal,
-            // Iterations and submit write (submit opens the PR); final-check is read-only.
-            createPullRequest: kind === 'final-check'
-                ? undefined
-                : this.buildCreatePullRequestDeps(processId, payload.workspaceId, workingDirectory),
-            // No `askUser` wiring, and `ask_user` excluded outright: Ralph
-            // tasks run unattended, so a blocking question would stall the
-            // loop. Iterations ask through RALPH_NEEDS_INPUT instead, whatever
-            // the workspace `askUser.enabled` setting says (AC-09).
-            excludeTools: ['ask_user'],
-            onLlmToolApprovalDecision: (record) => this.recordLlmToolApproval(processId, record),
-            includeToolScripting: (payload.provider ?? this.provider) !== 'codex',
-            onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-            workingDirectory,
+        const ctx = await this.buildOwnTools(toQueueProcessId(task.id), payload, workingDirectory, {
+            query: prompt, provider: payload.provider ?? this.provider, signal,
         });
 
         // System message carries only generic, non-Ralph blocks. All Ralph

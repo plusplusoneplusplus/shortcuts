@@ -60,20 +60,20 @@ export {
     QueuedTask,
     CreateTaskInput,
     TaskUpdate,
+    TaskAmendment,
 
     // Events
     QueueChangeType,
     QueueChangeEvent,
-    QueueEvents,
     DrainEvent,
     DrainCompleteEvent,
     DrainTimeoutEvent,
-    QueueExecutorDrainEvents,
 
     // Executor types
     TaskExecutionResult,
     TaskExecutor,
     QueueExecutorOptions,
+    QueueDispatcher,
 
     // Queue manager types
     TaskQueueManagerOptions,
@@ -96,20 +96,12 @@ export {
 } from './types';
 
 // ============================================================================
-// Follow-Prompt Utilities
-// ============================================================================
-
-export {
-    FollowPromptPayload,
-    buildFollowPromptText,
-} from './follow-prompt';
-
-// ============================================================================
 // Task Queue Manager
 // ============================================================================
 
 export {
     TaskQueueManager,
+    applyTaskAmendment,
     createTaskQueueManager,
 } from './task-queue-manager';
 

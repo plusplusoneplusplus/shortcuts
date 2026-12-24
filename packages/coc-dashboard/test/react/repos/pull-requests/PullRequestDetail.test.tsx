@@ -9,10 +9,6 @@ vi.unmock('../../../../src/react/api/pullRequests');
 
 const panelOwner = vi.hoisted(() => ({ destination: undefined as string | undefined, workspace: undefined as string | undefined }));
 
-const configMocks = vi.hoisted(() => ({
-    isCommitChatLensEnabled: vi.fn(() => false),
-}));
-
 vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
@@ -27,8 +23,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isEffortLevelsEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isSessionContextAttachmentsEnabled: () => false,
-    isCommitChatLensEnabled: configMocks.isCommitChatLensEnabled,
-    getCommitChatLensDormantMode: () => 'ghost' as const,
 }));
 
 const prefsMocks = vi.hoisted(() => ({
@@ -186,12 +180,12 @@ const rpcPullRequest = (p: any) => ({
     ...(p.mergeability?.state ? { mergeability: `MERGEABILITY_${String(p.mergeability.state).toUpperCase()}` } : {}),
     ...(p.autoMerge?.enabled ? { autoMerge: { state: `AUTO_MERGE_STATE_${String(p.autoMerge.state ?? 'armed').toUpperCase()}`, mergeMethod: p.autoMerge.mergeMethod ?? '', blockedReason: p.autoMerge.blockedReason ?? '' } } : {}),
 });
-const RPC_CODES: Record<number, string> = { 400: 'invalid_argument', 401: 'unauthenticated', 404: 'not_found', 500: 'internal' };
+const RPC_CODES: Record<number, string> = { 400: 'invalid_argument', 401: 'unauthenticated', 404: 'not_found', 429: 'resource_exhausted', 500: 'internal' };
 
 interface DetailFetch {
     pr?: any;
     prError?: { status: number; message: string };
-    threads?: any[];
+    threads?: any[] | 'error';
     diffText?: string;
     commits?: any[] | 'error';
     checks?: any[] | 'error';
@@ -203,7 +197,7 @@ function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [
     global.fetch = vi.fn().mockImplementation(function (input: any) {
         const url = String(input);
         const rpcMethod = url.includes('/rpc/coc.v1.PullRequestService') ? url.split('/').pop() : undefined;
-        if (rpcMethod === 'ListReviewThreads') return Promise.resolve(rpcResponse({ threads: threads.map(rpcThread) }));
+        if (rpcMethod === 'ListReviewThreads') return Promise.resolve(threads === 'error' ? failed() : rpcResponse({ threads: threads.map(rpcThread) }));
         if (rpcMethod === 'ListPullRequestCommits') return Promise.resolve(commits === 'error' ? failed() : rpcResponse({ commits: commits.map(rpcCommit) }));
         if (rpcMethod === 'ListPullRequestChecks') return Promise.resolve(checks === 'error' ? failed() : rpcResponse({ checks: checks.map(rpcCheck) }));
         if (rpcMethod === 'GetPullRequest') {
@@ -295,7 +289,6 @@ beforeEach(() => {
     prefsMocks.getWorkspacePreferences.mockResolvedValue({});
     prefsMocks.patchWorkspacePreferences.mockResolvedValue(undefined);
     mockDispatch.mockReset();
-    configMocks.isCommitChatLensEnabled.mockReturnValue(false);
     localStorage.clear();
     Object.defineProperty(window, 'location', {
         writable: true,
@@ -309,27 +302,10 @@ beforeEach(() => {
     }
 });
 
-// ── Loading state ──────────────────────────────────────────────────────────────
-
-describe('loading state', () => {
-    it('shows loading spinner while fetch is pending', async () => {
-        global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
-        await act(async () => { await renderDetail(); });
-        expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
-    });
-});
 
 // ── Successful render ──────────────────────────────────────────────────────────
 
 describe('successful render', () => {
-    it('renders PR title and status badge after fetch', async () => {
-        mockFetchDetail(makePr());
-        await act(async () => { await renderDetail(); });
-        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
-        expect(screen.getByTestId('pr-title').textContent).toContain('Add retry logic for transient failures');
-        expect(screen.getByTestId('pr-status-badge').textContent).toMatch(/Open/i);
-    });
-
     it('loads provider-backed PR resources through origin APIs with selected workspace metadata', async () => {
         mockFetchDetail(makePr());
 
@@ -628,15 +604,6 @@ describe('tabs', () => {
         expect(panelOwner.workspace).toBe('repo-1');
     });
 
-    it('renders the four redesigned tabs', async () => {
-        mockFetchDetail(makePr());
-        await act(async () => { await renderDetail(); });
-        await waitFor(() => expect(screen.getByTestId('tab-overview')).toBeInTheDocument());
-        expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-        expect(screen.getByTestId('tab-commits')).toBeInTheDocument();
-        expect(screen.getByTestId('tab-checks')).toBeInTheDocument();
-    });
-
     it('embeds the thread list inside the Overview tab when threads exist', async () => {
         mockFetchDetail(makePr(), makeThreads([{}, {}]));
         await act(async () => { await renderDetail(); });
@@ -864,24 +831,7 @@ describe('tabs', () => {
 // ── AI assistant drawer / lens ─────────────────────────────────────────────────
 
 describe('AI assistant drawer', () => {
-    it('opens the legacy drawer when the chat lens flag is disabled', async () => {
-        mockFetchDetail(makePr());
-        await act(async () => { await renderDetail(); });
-        await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
-
-        const drawer = screen.getByTestId('pr-ai-assistant');
-        expect(drawer.getAttribute('aria-hidden')).toBe('true');
-
-        fireEvent.click(screen.getByTestId('pr-open-ai-assistant'));
-        expect(drawer.getAttribute('aria-hidden')).toBe('false');
-        expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByTestId('pr-ai-assistant-close'));
-        expect(drawer.getAttribute('aria-hidden')).toBe('true');
-    });
-
     it('opens PR detail chat as a desktop lens and pins back to the drawer position', async () => {
-        configMocks.isCommitChatLensEnabled.mockReturnValue(true);
         mockFetchDetail(makePr({ headSha: 'head-sha-142' }));
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
@@ -918,10 +868,9 @@ describe('AI assistant drawer', () => {
         expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
     });
 
-    it('keeps the legacy drawer on mobile even when the chat lens flag is enabled', async () => {
+    it('opens the chat in the drawer on mobile', async () => {
         const restoreViewport = mockViewport(500);
         try {
-            configMocks.isCommitChatLensEnabled.mockReturnValue(true);
             localStorage.setItem(getReviewChatPlacementStorageKey({
                 type: 'pr',
                 workspaceId: 'repo-1',
@@ -939,6 +888,9 @@ describe('AI assistant drawer', () => {
             expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
             expect(screen.queryByTestId('pr-chat-side-panel')).not.toBeInTheDocument();
             expect(screen.queryByTestId('pr-chat-unpin-btn')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('pr-ai-assistant-close'));
+            expect(screen.getByTestId('pr-ai-assistant').getAttribute('aria-hidden')).toBe('true');
         } finally {
             restoreViewport();
         }
@@ -953,5 +905,43 @@ describe('error state', () => {
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('error-message')).toBeInTheDocument());
         expect(screen.getByTestId('error-message').textContent).toContain('Internal server error');
+    });
+
+    it('keeps the previous PR visible when refresh is rate limited', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+
+        mockFetchPrError(429, "GitHub's request limit for this account is used up until 11:43 AM.");
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent("GitHub's request limit"));
+        expect(screen.getByTestId('pr-title')).toHaveTextContent('Add retry logic for transient failures');
+    });
+
+    it('keeps the previous checks when their refresh fails', async () => {
+        mockFetchDetail(makePr(), [], '', [], [{ id: 'check-1', name: 'build', status: 'success' }]);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-checks'));
+        expect(screen.getByTestId('pr-check-row')).toHaveTextContent('build');
+
+        mockDetailFetch({ pr: makePr(), checks: 'error' });
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        await waitFor(() => expect(screen.getByTestId('pr-checks-error')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-check-row')).toHaveTextContent('build');
+    });
+
+    it('keeps the previous threads and shows their refresh error', async () => {
+        mockFetchDetail(makePr(), makeThreads([{}]));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('threads-tab')).toBeInTheDocument());
+        mockDetailFetch({ pr: makePr(), threads: 'error' });
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('boom'));
+        expect(screen.getByTestId('threads-tab')).toBeInTheDocument();
     });
 });

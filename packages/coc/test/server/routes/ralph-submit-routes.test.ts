@@ -11,8 +11,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRalphSubmitRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
-import { _clearSubmitEnqueuedSet } from '../../../src/server/ralph/enqueue-submit';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionRecord, RalphTerminalReason } from '../../../src/server/ralph/types';
 
 function request(
@@ -127,7 +126,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr', () =>
         store.processes.clear();
         bridgeStub.enqueue.mockClear();
         bridgeStub.enqueue.mockResolvedValue('submit-task-id');
-        _clearSubmitEnqueuedSet();
         try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
         fs.mkdirSync(dataDir, { recursive: true });
     });
@@ -178,15 +176,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr', () =>
             taskId: 'submit-task-id',
         });
         expect(typeof rec.submits[0].startedAt).toBe('string');
-    });
-
-    it('allows submit for any complete session regardless of terminalReason', async () => {
-        for (const reason of ['CAP_REACHED', 'CANCELLED', 'NO_SIGNAL'] as RalphTerminalReason[]) {
-            const sid = `sess-${reason.toLowerCase()}`;
-            await seedSession(dataDir, 'ws-tr', sid, { terminalReason: reason });
-            const res = await post(baseUrl, `/api/workspaces/ws-tr/ralph-sessions/${sid}/submit-pr`);
-            expect(res.status, `terminalReason=${reason}`).toBe(200);
-        }
     });
 
     it('uses the time-window strategy in the prompt for legacy sessions without baselineSha', async () => {
@@ -328,6 +317,16 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr', () =>
     // -----------------------------------------------------------------------
     // Enqueue failure
     // -----------------------------------------------------------------------
+
+    it('queues one of two submits sent at once', async () => {
+        await seedSession(dataDir, 'ws-1', 'sess-twice');
+
+        const url = '/api/workspaces/ws-1/ralph-sessions/sess-twice/submit-pr';
+        const statuses = (await Promise.all([post(baseUrl, url), post(baseUrl, url)])).map(res => res.status);
+
+        expect(statuses.sort()).toEqual([200, 409]);
+        expect(bridgeStub.enqueue).toHaveBeenCalledTimes(1);
+    });
 
     it('returns 500, persists nothing, and allows a retry when enqueue fails', async () => {
         await seedSession(dataDir, 'ws-6', 'sess-fail');

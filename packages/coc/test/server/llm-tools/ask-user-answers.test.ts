@@ -1,9 +1,9 @@
 import { ContextKind } from '@plusplusoneplusplus/coc-api';
-import { PROJECT_ACCESS_OPTIONS } from '../../../src/server/workspaces/project-access';
+import { PROJECT_ACCESS_OPTIONS } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, vi } from 'vitest';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import {
-    answeredQuestionsOf, askUserAnswersOf, metadataWithAskUserAnswers, noteAskUserAnswers, notesFromAnswerRecord, withAskUserAnswers,
+    answeredCardsOf, answeredQuestionsOf, askUserAnswersOf, metadataWithAskUserAnswers, noteAskUserAnswers, notesFromAnswerRecord, withAskUserAnswers,
 } from '../../../src/server/llm-tools/ask-user-answers';
 import { turnToMessage } from '../../../src/server/rpc/chat-service';
 
@@ -52,7 +52,29 @@ describe('ask_user answers kept on the asking message', () => {
             updateProcess: vi.fn(async () => undefined),
         };
         await noteAskUserAnswers(store as never, 'p1', [{ questionId: 'q-os', answer: 'Ubuntu', inChat: true }]);
-        expect(store.updateProcess).toHaveBeenCalledWith('p1', { metadata: { mode: 'autopilot', askUserAnswers: [{ questionId: 'q-os', answer: 'Ubuntu', inChat: true }] } });
+        expect(store.updateProcess).toHaveBeenCalledWith('p1', { metadata: { mode: 'autopilot', askUserAnswers: [{ questionId: 'q-os', answer: 'Ubuntu', inChat: true }] } }, { mode: 'autopilot' });
+    });
+
+    it('keeps each question with its answer, so the card shows without its turn', () => {
+        const asked = (questionId: string, more: object) => ({ batchId: 'b1', questionId, question: `${questionId}?`, turnIndex: 1, index: 0, batchSize: 1, ...more });
+        const options = [{ value: 'pg', label: 'Postgres' }, { value: 'lite', label: 'SQLite', description: 'One file.' }];
+        const pending = [
+            asked('one', { type: 'select', options }), asked('many', { type: 'multi-select', options }),
+            asked('typed', { type: 'text' }), asked('left', { type: 'text' }), asked('chat', { type: 'select', options }), asked('key', { type: 'sensitive-input' }),
+        ] as never;
+        const metadata = metadataWithAskUserAnswers({ metadata: { askUserAnswers: [{ questionId: 'old', batchId: 'b0', answer: 'x' }] } }, [
+            { questionId: 'one', batchId: 'b1', answer: 'lite' }, { questionId: 'many', batchId: 'b1', answer: ['pg', 'lite', 'or DuckDB'] },
+            { questionId: 'typed', batchId: 'b1', answer: 'Skiff' }, { questionId: 'left', batchId: 'b1', answer: null, skipped: true },
+            { questionId: 'chat', batchId: 'b1', answer: 'SQLite', inChat: true }, { questionId: 'key', batchId: 'b1', answer: '{"ok":true,"count":3}' },
+        ], pending);
+        // The note from before questions were kept has nothing to show.
+        expect(answeredCardsOf({ metadata }).map(q => [q.questionId, q.batchId, q.answer, q.chosen, q.typed, q.skipped])).toEqual([
+            ['one', 'b1', 'SQLite', [1], '', false], ['many', 'b1', 'Postgres, SQLite, or DuckDB', [0, 1], 'or DuckDB', false],
+            ['typed', 'b1', 'Skiff', [], 'Skiff', false], ['left', 'b1', 'Skipped', [], '', true], ['chat', 'b1', 'SQLite', [1], '', false],
+            ['key', 'b1', 'Stored', [], '', false],
+        ]);
+        expect(answeredCardsOf({ metadata })[0]).toMatchObject({ question: 'one?', options: ['Postgres', 'SQLite'], optionDescriptions: ['', 'One file.'] });
+        expect(answeredCardsOf(undefined)).toEqual([]);
     });
 
     it('turns the posted result into an answered one the history card reads', () => {
@@ -63,8 +85,8 @@ describe('ask_user answers kept on the asking message', () => {
             answers: [{ questionId: 'q-os', answer: 'ubuntu' }, { questionId: 'q-run', answer: 'true' }],
         });
         expect(answeredQuestionsOf(call)).toEqual([
-            { questionId: 'q-os', question: 'Which OS?', type: 'select', options: ['Ubuntu', 'Debian'], multiple: false, answer: 'Ubuntu' },
-            { questionId: 'q-run', question: 'Run setup now?', type: 'confirm', options: ['Yes', 'No'], multiple: false, answer: 'Yes' },
+            { questionId: 'q-os', question: 'Which OS?', type: 'select', options: ['Ubuntu', 'Debian'], optionDescriptions: ['', ''], multiple: false, answer: 'Ubuntu', chosen: [0], typed: '', skipped: false },
+            { questionId: 'q-run', question: 'Run setup now?', type: 'confirm', options: ['Yes', 'No'], optionDescriptions: [], multiple: false, answer: 'Yes', chosen: [0], typed: '', skipped: false },
         ]);
         // Unanswered turns come back as they were.
         const plain = askingTurn();

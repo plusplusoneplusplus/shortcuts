@@ -3,7 +3,7 @@
  * features that extend or wrap the SDK's surface.
  */
 
-import type { DeliveryMode, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
+import type { DeliveryMode, LlmToolHost, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type { ToolCall } from './tool-call';
 import type { MidTurnTokenUsageCallback } from './mid-turn-usage';
 import type {
@@ -42,7 +42,7 @@ export type {
     ToolResultType, JsonValue, ToolBinaryResult, ToolTelemetry, ToolResultObject,
     ToolInvocation, ToolHandler, ZodSchema, Tool,
 } from '@plusplusoneplusplus/forge';
-import type { ToolHandler, ZodSchema, Tool, ToolResultObject } from '@plusplusoneplusplus/forge';
+import type { ToolHandler, ToolInvocation, ZodSchema, Tool, ToolResultObject } from '@plusplusoneplusplus/forge';
 
 /**
  * Local implementation of the SDK's `defineTool` helper.
@@ -63,6 +63,58 @@ export function defineTool<T = unknown>(
     return { name, ...config };
 }
 
+/** What `coc-server` needs to run a tool itself. */
+export interface ServedTool {
+    /** The ids the model may not choose, such as `processId`. */
+    context: () => object;
+    /** The operations it may ask this server for, bound to one call. */
+    host: (invocation: ToolInvocation) => LlmToolHost;
+}
+
+/** The tools a `run_tool_script`'s scripts may call. */
+const scripted = new WeakMap<NonNullable<Tool<any>['handler']>, Tool<any>[]>();
+
+/** Mark a `run_tool_script` whose scripts `coc-server` can run itself, with the tools they may call. */
+export function scriptsServedByCocServer<TArgs>(tool: Tool<TArgs>, tools: Tool<any>[]): Tool<TArgs> {
+    if (tool.handler) {scripted.set(tool.handler, tools);}
+    return tool;
+}
+
+/** What {@link scriptsServedByCocServer} marked the tool with; nothing once its handler is wrapped. */
+export const scriptToolsOf = (tool: Tool<any>): Tool<any>[] | undefined => tool.handler && scripted.get(tool.handler);
+
+const served = new WeakMap<NonNullable<Tool<any>['handler']>, ServedTool>();
+
+/** Mark a tool as one `coc-server` can run itself. */
+export function servedByCocServer<TArgs>(tool: Tool<TArgs>, binding: ServedTool): Tool<TArgs> {
+    if (tool.handler) {served.set(tool.handler, binding);}
+    return tool;
+}
+
+/** What {@link servedByCocServer} marked the tool with; nothing once its handler is wrapped. */
+export const servedToolOf = (tool: Tool<any>): ServedTool | undefined => tool.handler && served.get(tool.handler);
+
+/** Settles whether a call may run: nothing when it may, else the refusal. */
+export type ToolApproval = (args: unknown, invocation: ToolInvocation) => Promise<ToolResultObject | undefined>;
+
+const approvals = new WeakMap<NonNullable<Tool<any>['handler']>, ToolApproval>();
+
+/**
+ * Mark `gated`, which is `tool` with a handler that settles `approval` first:
+ * `coc-server` may still run it itself, once it has asked here ({@link approvalOf}).
+ */
+export function heldForApproval(tool: Tool<any>, gated: Tool<any>, approval: ToolApproval): Tool<any> {
+    const handler = gated.handler!;
+    const [binding, callable] = [servedToolOf(tool), scriptToolsOf(tool)];
+    if (binding) {served.set(handler, binding);}
+    if (callable) {scripted.set(handler, callable);}
+    approvals.set(handler, approval);
+    return gated;
+}
+
+/** What {@link heldForApproval} marked the tool with. */
+export const approvalOf = (tool: Tool<any>): ToolApproval | undefined => tool.handler && approvals.get(tool.handler);
+
 /**
  * Local implementation of the SDK's `approveAll` permission handler.
  * The SDK version is `const approveAll = () => ({ kind: "approved" })`.
@@ -77,11 +129,6 @@ export const approveAll: _PermissionHandler = () => ({ kind: 'approve-once' });
  */
 export type ToolResult = string | ToolResultObject;
 
-// Re-export model types for convenience
-export { AIModel, DEFAULT_MODEL_ID, getActiveModels, getAllModels, getModelCount, getModelDefinition, getModelDescription, getModelLabel, getModelsByTier, isValidModelId, MODEL_REGISTRY, ModelDefinition, VALID_MODELS } from './model-registry';
-
-// Re-export Copilot context-tier helpers
-export { CopilotContextTier, getCopilotContextTierForModel, getCopilotLongContextPromptLimit } from './model-context-tier';
 
 // ============================================================================
 // MCP Server Configuration Types
@@ -211,6 +258,12 @@ export type UserInputHandler = (
 export interface SendMessageOptions {
     /** The prompt to send */
     prompt: string;
+    /**
+     * The chat whose turn this is, set only when coc-server writes chat turns
+     * (coc-native `turn-writes.ts`). A provider whose turn runs there has the
+     * reply written there; other providers ignore it.
+     */
+    writesTurnOf?: string;
     /**
      * Pre-created CopilotClient to reuse for this request.
      * When provided, `RequestRunner` will use this client instead of spawning
@@ -403,7 +456,7 @@ export interface SendMessageOptions {
     onSessionCreated?: (sessionId: string) => void;
 
     /** Once after runtime initialization, before inference; contains only safe descriptors. */
-    onToolInventory?: (inventory: import('./tool-inventory').RuntimeToolInventory) => void | Promise<void>;
+    onToolInventory?: (inventory: import('@plusplusoneplusplus/coc-native').RuntimeToolInventory) => void | Promise<void>;
 
     /**
      * Callback invoked for each streaming chunk as it arrives from the SDK.

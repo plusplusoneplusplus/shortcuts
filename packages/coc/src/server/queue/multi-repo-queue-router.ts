@@ -15,6 +15,7 @@ import { EventEmitter } from 'events';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { autoCompactCancelledMetadata } from '../processes/auto-compact';
 import * as path from 'path';
+import { NativeRepoIdPaths } from '@plusplusoneplusplus/coc-native';
 import {
     RepoQueueRegistry,
     QueueExecutor,
@@ -39,11 +40,14 @@ import {
     type GetEffortTiersForProvider,
     type RalphSessionCompleteEvent,
 } from './queue-executor-bridge';
+import { takeUpMessages } from './take-up-messages';
+import type { QueueLink } from './queue-link';
 import { normalizeChatMode } from '../tasks/task-types';
 import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-contracts';
 import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
+import type { OpenTurnTools, TurnToolsRequest } from '../executors/chat-base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import {
     createImplementPlanPrMergeStatusFetcher,
@@ -63,6 +67,8 @@ interface RepoBridge {
 export interface MultiRepoQueueRouterOptions extends QueueExecutorBridgeOptions {
     prMergeStatusFetcher?: FetchImplementPlanPrMergeStatus;
     prMergePollIntervalMs?: number;
+    /** Set when coc-server decides what the queues start. */
+    queueLink?: QueueLink;
 }
 
 // ============================================================================
@@ -78,12 +84,12 @@ export class MultiRepoQueueRouter extends EventEmitter {
     /** normalized rootPath → { executor, bridge } */
     private readonly bridges: Map<string, RepoBridge> = new Map();
 
-    /** repoId (workspace ID) → normalized rootPath */
-    private readonly repoIdToPath: Map<string, string> = new Map();
-
-    /** normalized rootPath → repoId (workspace ID) */
-    private readonly pathToRepoId: Map<string, string> = new Map();
+    /** repoId (workspace ID) ↔ normalized rootPath. */
+    private readonly repoPaths = new NativeRepoIdPaths();
+    private readonly queueLink?: QueueLink;
     private readonly prMergeWatcher?: ImplementPlanPrMergeWatcher;
+    /** Hears of a repo's queue when its first bridge is made. */
+    onQueueCreated?: (manager: TaskQueueManager) => void;
     private workspacePreparer?: ExecutorRuntimeCapabilities['prepareChatWorkspace'];
 
     constructor(
@@ -94,6 +100,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
         super();
         this.registry = registry;
         this.store = store;
+        this.queueLink = defaultOptions.queueLink;
         this.workspacePreparer = defaultOptions.runtime?.prepareChatWorkspace;
         this.defaultOptions = {
             ...defaultOptions,
@@ -102,7 +109,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
                 prepareChatWorkspace: workspaceId => this.prepareChatWorkspace(workspaceId),
             },
         };
-        const fetchStatus = defaultOptions.prMergeStatusFetcher
+        // With a queue link, coc-server watches the pull requests (rust/server/src/plan_pr_watches.rs).
+        const fetchStatus = this.queueLink ? undefined : defaultOptions.prMergeStatusFetcher
             ?? (defaultOptions.dataDir
                 ? createImplementPlanPrMergeStatusFetcher(defaultOptions.dataDir, store)
                 : undefined);
@@ -112,6 +120,14 @@ export class MultiRepoQueueRouter extends EventEmitter {
                 defaultOptions.prMergePollIntervalMs,
                 store,
             );
+        }
+
+        // With a queue link, coc-server ends the tasks and the front queue takes up the messages.
+        if (!this.queueLink) {
+            for (const event of ['taskCompleted', 'taskFailed']) {
+                this.registry.on(event, (_repoPath: string, task: QueuedTask) =>
+                    takeUpMessages(task, this.store, (workspaceId, chat) => this.recoverPendingMessages(workspaceId, chat)));
+            }
         }
 
         // Forward queueChange events from the registry, augmenting with repoId
@@ -128,10 +144,10 @@ export class MultiRepoQueueRouter extends EventEmitter {
                         && proc.metadata.compaction.state === 'queued') {
                         await this.store.updateProcess(proc.id, { metadata: { ...autoCompactCancelledMetadata(proc.metadata, task.id), compaction: {
                             ...proc.metadata.compaction, state: 'cancelled', completedAt: new Date().toISOString(),
-                        } } });
+                        } } }, proc.metadata);
                     } else if (task.payload.kind === 'compact' && proc?.metadata) {
                         const metadata = autoCompactCancelledMetadata(proc.metadata, task.id);
-                        if (metadata !== proc.metadata) await this.store.updateProcess(proc.id, { metadata });
+                        if (metadata !== proc.metadata) await this.store.updateProcess(proc.id, { metadata }, proc.metadata);
                     }
                 }).catch(error => console.error('[Queue] Could not settle cancelled operation:', error));
             }
@@ -196,7 +212,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
         this.workspacePreparer = prepare;
     }
 
-    private async prepareChatWorkspace(workspaceId: string | undefined) {
+    /** Has a sandbox chat's checkout ready; undefined for any other chat. */
+    async prepareChatWorkspace(workspaceId: string | undefined) {
         const sandbox = await this.workspacePreparer?.(workspaceId);
         if (sandbox) {this.registerRepoId(sandbox.workspaceId, sandbox.rootPath);}
         return sandbox;
@@ -223,6 +240,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             {
                 ...this.defaultOptions,
                 workingDirectory: normalized,
+                dispatcher: this.queueLink?.dispatcher(queueManager),
                 onRalphSessionComplete: (event) => {
                     this.defaultOptions.onRalphSessionComplete?.(event);
                     this.emit('ralphSessionComplete', event);
@@ -230,6 +248,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             },
         );
 
+        this.queueLink?.runWith(queueManager, executor);
         this.bridges.set(normalized, { executor, bridge });
 
         // Forward drain events from the per-repo executor through this emitter
@@ -238,10 +257,11 @@ export class MultiRepoQueueRouter extends EventEmitter {
         }
 
         // Auto-register repoId → path mapping if known
-        const existingRepoId = this.pathToRepoId.get(normalized);
+        const existingRepoId = this.repoPaths.idAt(normalized);
         if (existingRepoId) {
             this.registerRepoId(existingRepoId, normalized);
         }
+        this.onQueueCreated?.(queueManager);
 
         return bridge;
     }
@@ -261,7 +281,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * Returns undefined if the repoId has not been registered.
      */
     getBridgeByRepoId(repoId: string): QueueExecutorBridge | undefined {
-        const rootPath = this.repoIdToPath.get(repoId);
+        const rootPath = this.repoPaths.pathFor(repoId);
         if (!rootPath) {
             return undefined;
         }
@@ -274,21 +294,16 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * Safe to call multiple times with the same pair.
      */
     registerRepoId(repoId: string, rootPath: string): void {
-        const resolved = path.resolve(rootPath);
-        const previous = this.repoIdToPath.get(repoId);
-        if (previous && previous !== resolved) {
-            this.registry.relocateRepo(previous, resolved);
+        const moved = this.repoPaths.register(repoId, rootPath, ({ previous, next }) => {
+            this.registry.relocateRepo(previous, next);
             const bridge = this.bridges.get(previous);
             if (bridge) {
-                bridge.bridge.rebindWorkingDirectory?.(resolved);
+                bridge.bridge.rebindWorkingDirectory?.(next);
                 this.bridges.delete(previous);
-                this.bridges.set(resolved, bridge);
+                this.bridges.set(next, bridge);
             }
-            this.pathToRepoId.delete(previous);
-        }
-        this.repoIdToPath.set(repoId, resolved);
-        this.pathToRepoId.set(resolved, repoId);
-        if (previous && previous !== resolved) {this.emit('repoPathChanged', repoId, resolved);}
+        });
+        if (moved) {this.emit('repoPathChanged', repoId, moved.next);}
     }
 
     /**
@@ -298,22 +313,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * returns that workspace's ID (longest-prefix match wins for nested workspaces).
      */
     getRepoIdForPath(rootPath: string): string {
-        const resolved = path.resolve(rootPath);
-        // 1. Exact match (most common — task workingDirectory IS the workspace root)
-        const exact = this.pathToRepoId.get(resolved);
-        if (exact) return exact;
-        // 2. Prefix match — task workingDirectory is a subdirectory of a registered workspace.
-        // Find the longest matching prefix (most specific workspace wins).
-        let bestId: string | undefined;
-        let bestLen = 0;
-        for (const [wsPath, wsId] of this.pathToRepoId) {
-            if (resolved.startsWith(wsPath + path.sep) && wsPath.length > bestLen) {
-                bestId = wsId;
-                bestLen = wsPath.length;
-            }
-        }
-        if (bestId) return bestId;
-        return resolved; // fallback: path not under any registered workspace
+        return this.repoPaths.idFor(rootPath);
     }
 
     /**
@@ -339,11 +339,29 @@ export class MultiRepoQueueRouter extends EventEmitter {
     }
 
     /**
+     * Stop the work of a task whose end is already recorded. `ended` resolves
+     * once the work is over and its slot free; `stopping` is false for work
+     * that can't be stopped. Undefined when nothing runs for the task.
+     */
+    stopTaskWork(task: QueuedTask): { ended: Promise<void>; stopping: boolean } | undefined {
+        for (const { executor, bridge } of this.bridges.values()) {
+            const stopping = task.config.cancelRunning !== false;
+            const ended = stopping ? executor.stopWork(task.id) : executor.workOf(task.id);
+            if (!ended) {continue;}
+            if (stopping && task.processId) {
+                bridge.abortTurn?.(task.processId).catch((error: unknown) => console.error('[Queue] Could not end the session of a force-failed task:', error));
+            }
+            return { ended, stopping };
+        }
+        return undefined;
+    }
+
+    /**
      * Get the TaskQueueManager for a given repoId (workspace ID).
      * Returns undefined if no manager has been registered for that repoId.
      */
     getManagerByRepoId(repoId: string): TaskQueueManager | undefined {
-        const rootPath = this.repoIdToPath.get(repoId);
+        const rootPath = this.repoPaths.pathFor(repoId);
         if (!rootPath) {
             // Fallback: scan all managers by path-derived repoId
             for (const [path, m] of this.registry.getAllQueues()) {
@@ -459,7 +477,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             (bridge) => bridge.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource, reasoningEffort, strictResumeSessionId, options),
         );
         if (handled) return;
-        throw new Error(`No active session found for process ${processId}`);
+        throw new Error(`Process not found: ${processId}`);
     }
 
     /**
@@ -535,6 +553,13 @@ export class MultiRepoQueueRouter extends EventEmitter {
             if (!bridge.runOwnerScript) throw new OwnerScriptUnavailableError('Script owner runtime is unavailable');
             return bridge.runOwnerScript(request);
         };
+
+    /** The tools of a turn that `coc-server` runs, on the bridge its answers go to. */
+    async openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        const open = await this.withOwnerBridge(request.chatId, async bridge => bridge.openTurnTools?.(request));
+        if (!open) {throw new Error('The folder of this chat is unknown.');}
+        return open;
+    }
 
     /** Recover buffered results on the original parent's queue, independent of topic selection. */
     async recoverPendingMessages(workspaceId: string, processId: string): Promise<void> {
@@ -820,7 +845,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
 
         const resolveManager = (input: CreateTaskInput): TaskQueueManager => {
             const repoId = (input as any).repoId as string | undefined;
-            const rootPath = (repoId && bridgeRef.repoIdToPath.get(repoId))
+            const rootPath = (repoId && bridgeRef.repoPaths.pathFor(repoId))
                 || ((input.payload as any)?.workingDirectory)
                 || process.cwd();
             bridgeRef.getOrCreateBridge(rootPath);
@@ -1009,8 +1034,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             executor.dispose();
         }
         this.bridges.clear();
-        this.repoIdToPath.clear();
-        this.pathToRepoId.clear();
+        this.repoPaths.clear();
         this.registry.dispose();
         this.removeAllListeners();
     }

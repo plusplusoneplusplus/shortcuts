@@ -4,9 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { resolveClangdRuntime } from '../../../src/server/language-servers/clangd-adapter';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
+import { resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
+import { HostSession } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Diagnostic {
@@ -32,7 +31,7 @@ const CLANGD_START_TIMEOUT_MS = 120_000;
 const discoveredRuntime = resolveClangdRuntime(languageServerPreset('clangd'));
 const describeWithClangd = discoveredRuntime.origin === 'unavailable' ? describe.skip : describe;
 let root: string;
-let session: LanguageServerSession;
+let session: HostSession;
 let diagnostics: Diagnostic[] = [];
 let receivedDiagnostics = false;
 
@@ -80,15 +79,12 @@ describeWithClangd('real clangd runtime', () => {
             ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: fallbackFlags() },
         };
-        const prepared = prepareDefinitionForRoot(enabled, root);
-        session = new LanguageServerSession({
-            definition: prepared.definition,
+        session = new HostSession({
+            definition: enabled,
             rootPath: root,
-            runtimeLabel: prepared.runtimeLabel,
-            commandLabel: prepared.commandLabel,
+            document: 'main.cpp',
             startTimeoutMs: CLANGD_START_TIMEOUT_MS,
             requestTimeoutMs: CLANGD_REQUEST_TIMEOUT_MS,
-            idleTimeoutMs: 10 * 60_000,
         });
         session.onNotification('textDocument/publishDiagnostics', params => {
             receivedDiagnostics = true;
@@ -164,12 +160,10 @@ int main() { return 0; }
             ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: ['-DFROM_FALLBACK'] },
         };
-        const prepared = prepareDefinitionForRoot(enabled, databaseRoot);
-        const databaseSession = new LanguageServerSession({
-            definition: prepared.definition,
+        const databaseSession = new HostSession({
+            definition: enabled,
             rootPath: databaseRoot,
-            runtimeLabel: prepared.runtimeLabel,
-            commandLabel: prepared.commandLabel,
+            document: 'main.cpp',
             startTimeoutMs: CLANGD_START_TIMEOUT_MS,
             requestTimeoutMs: CLANGD_REQUEST_TIMEOUT_MS,
         });

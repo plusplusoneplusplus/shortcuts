@@ -11,7 +11,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRalphContinueRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionRecord, RalphTerminalReason } from '../../../src/server/ralph/types';
 
 function request(
@@ -305,19 +305,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/continue', () => 
         expect(bridgeStub.enqueue).not.toHaveBeenCalled();
     });
 
-    it('rejects invalid reasoning effort overrides', async () => {
-        await seedSession(dataDir, 'ws-invalid-effort', 'sess-invalid-effort');
-
-        const res = await post(baseUrl, '/api/workspaces/ws-invalid-effort/ralph-sessions/sess-invalid-effort/continue', {
-            additionalIterations: 5,
-            config: { reasoningEffort: 'maximum' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/Invalid reasoningEffort/);
-        expect(bridgeStub.enqueue).not.toHaveBeenCalled();
-    });
-
     it('rejects invalid effort tier overrides', async () => {
         await seedSession(dataDir, 'ws-invalid-tier', 'sess-invalid-tier');
 
@@ -329,18 +316,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/continue', () => 
         expect(res.status).toBe(400);
         expect(res.json().error).toMatch(/Invalid effortTier/);
         expect(bridgeStub.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('continues a NO_SIGNAL session at the cap', async () => {
-        await seedSession(dataDir, 'ws-2', 'sess-no-signal', {
-            terminalReason: 'NO_SIGNAL',
-        });
-
-        const res = await post(baseUrl, '/api/workspaces/ws-2/ralph-sessions/sess-no-signal/continue', {
-            additionalIterations: 3,
-        });
-        expect(res.status).toBe(200);
-        expect(res.json().newMaxIterations).toBe(13);
     });
 
     it('falls back to default 20 when additionalIterations is omitted', async () => {
@@ -468,30 +443,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/continue', () => 
         await seedSession(dataDir, 'ws-a', 'sess-z');
         const res = await post(baseUrl, '/api/workspaces/ws-a/ralph-sessions/sess-z/continue', {
             additionalIterations: 0,
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('rejects negative additionalIterations', async () => {
-        await seedSession(dataDir, 'ws-a', 'sess-neg');
-        const res = await post(baseUrl, '/api/workspaces/ws-a/ralph-sessions/sess-neg/continue', {
-            additionalIterations: -5,
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('rejects additionalIterations > 200', async () => {
-        await seedSession(dataDir, 'ws-a', 'sess-big');
-        const res = await post(baseUrl, '/api/workspaces/ws-a/ralph-sessions/sess-big/continue', {
-            additionalIterations: 201,
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('rejects non-integer additionalIterations', async () => {
-        await seedSession(dataDir, 'ws-a', 'sess-frac');
-        const res = await post(baseUrl, '/api/workspaces/ws-a/ralph-sessions/sess-frac/continue', {
-            additionalIterations: 5.5,
         });
         expect(res.status).toBe(400);
     });

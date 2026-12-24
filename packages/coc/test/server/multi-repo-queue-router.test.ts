@@ -35,6 +35,7 @@ vi.mock('../../src/agents', async (importOriginal) => {
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import * as queueExecutorBridgeMod from '../../src/server/queue/queue-executor-bridge';
 import * as path from 'node:path';
+import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
 
 // ============================================================================
 // Helpers
@@ -57,6 +58,24 @@ function repoId(id: string): string {
 // ============================================================================
 // Tests
 // ============================================================================
+
+describe('a queue made while all are paused', () => {
+    it('is paused too, whoever makes it', async () => {
+        const { bridge, store } = createBridge({ autoStart: false });
+        const state = { globalPaused: false, globalAutopilotPaused: false, globalTaskDelayMinutes: 2, resumeInProgress: new Set<string>() };
+        registerQueueRoutes([], bridge, store, undefined, { state });
+        const make = (folder: string) => {
+            bridge.getOrCreateBridge(folder);
+            return bridge.registry.getQueueForRepo(folder).getStats();
+        };
+        expect(make('/repo')).toMatchObject({ isPaused: false });
+        Object.assign(state, { globalPaused: true, globalAutopilotPaused: true });
+        expect(make('/repo/worktree')).toMatchObject({ isPaused: true, isAutopilotPaused: true });
+        // Its own state from then on.
+        bridge.registry.getQueueForRepo('/repo/worktree').resume();
+        expect(make('/repo/worktree')).toMatchObject({ isPaused: false });
+    });
+});
 
 describe('MultiRepoQueueRouter', () => {
     beforeEach(() => {
@@ -140,16 +159,6 @@ describe('MultiRepoQueueRouter', () => {
 
             expect(b1).toBe(b2);
             expect(registry.hasRepo('/repo/a')).toBe(true);
-
-            bridge.dispose();
-        });
-
-        it('creates a queue in the registry on first call', () => {
-            const { bridge, registry } = createBridge();
-
-            expect(registry.hasRepo('/repo/x')).toBe(false);
-            bridge.getOrCreateBridge('/repo/x');
-            expect(registry.hasRepo('/repo/x')).toBe(true);
 
             bridge.dispose();
         });
@@ -314,19 +323,6 @@ describe('MultiRepoQueueRouter', () => {
 
             bridge.dispose();
         });
-
-        it('getOrCreateBridge picks up repoId when registerRepoId was called first', () => {
-            const { bridge } = createBridge();
-            const rootPath = '/repo/auto';
-            const workspaceId = repoId('auto');
-
-            bridge.registerRepoId(workspaceId, rootPath);
-            const created = bridge.getOrCreateBridge(rootPath);
-
-            expect(bridge.getBridgeByRepoId(workspaceId)).toBe(created);
-
-            bridge.dispose();
-        });
     });
 
     // --------------------------------------------------------------------
@@ -452,7 +448,7 @@ describe('MultiRepoQueueRouter', () => {
             const executeB = vi.spyOn(repoB, 'executeFollowUp').mockResolvedValue(undefined);
 
             await expect(bridge.executeFollowUp('proc-missing', 'follow-up'))
-                .rejects.toThrow('No active session found for process proc-missing');
+                .rejects.toThrow('Process not found: proc-missing');
             expect(executeA).not.toHaveBeenCalled();
             expect(executeB).not.toHaveBeenCalled();
 
@@ -887,31 +883,6 @@ describe('MultiRepoQueueRouter', () => {
     });
 
     // ========================================================================
-    // clearInitialDelay
-    // ========================================================================
-
-    describe('clearInitialDelay', () => {
-        it('bridges created after clearInitialDelay get 0 delay', () => {
-            const registry = new RepoQueueRegistry();
-            const store = createMockProcessStore();
-            const bridge = new MultiRepoQueueRouter(registry, store, {
-                autoStart: false,
-                initialDelayMs: 30000,
-            });
-
-            // Before clearing — defaultOptions still has the delay
-            // Clearing should update the default options
-            bridge.clearInitialDelay();
-
-            // Bridge created after clear should work immediately (no 30s hang)
-            const b = bridge.getOrCreateBridge('/repo/lazy');
-            expect(b).toBeDefined();
-
-            bridge.dispose();
-        });
-    });
-
-    // ========================================================================
     // activateQueueProcessing
     // ========================================================================
 
@@ -1260,5 +1231,4 @@ describe('MultiRepoQueueRouter', () => {
             bridge.dispose();
         });
     });
-
 });

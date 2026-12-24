@@ -25,7 +25,6 @@ import { isDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { openChatPopOut } from './hooks/useChatWindowActions';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
-import { useDisplaySettings } from '../../hooks/preferences/useDisplaySettings';
 import { useScopedFindShortcut, isWithinDetailPane } from '../../hooks/useScopedFindShortcut';
 import { SwipeableHistoryItem } from './SwipeableHistoryItem';
 import { SummarizeChatDialog } from './SummarizeChatDialog';
@@ -40,7 +39,7 @@ import { buildSpawnedTreeChatView, isSpawnedTreeEntry, partitionSpawnedTreesByAr
 import { SpawnedTreeRow } from './SpawnedTreeRow';
 import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedSpawnedRoot } from './spawned-tree-view-state';
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
-import { isRalphEnabled, isCronEnabled, isCommitChatLensEnabled } from '../../utils/config';
+import { isRalphEnabled, isCronEnabled } from '../../utils/config';
 import { getListModeConfig } from './list-mode-config';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
 import { useChatFolders } from './hooks/useChatFolders';
@@ -102,6 +101,8 @@ import { summarizeChats } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { chatIdOfQueueTask } from '@plusplusoneplusplus/coc-api';
 import { addPauseMarker, admitQueuedTask, cancelQueuedTask, freezeQueuedTask, moveQueuedTask, moveQueuedTaskToTop, moveQueuedTaskUp, removePauseMarker } from '../../queue/queueControls';
+import { locale, tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
 export { RALPH_SESSION_RANGE_ID_PREFIX, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
@@ -537,13 +538,13 @@ export function ChatListPane({
         if (!folder) {return [];}
         return [
             {
-                label: 'Rename…',
+                label: tr('chat.rename'),
                 icon: '✏️',
                 title: 'F2',
                 onClick: () => chatFolderMutations.startRename(folder.id),
             },
             {
-                label: 'Folder color',
+                label: tr('chat.folderColor'),
                 icon: '🎨',
                 onClick: () => { /* submenu parent */ },
                 children: CHAT_FOLDER_COLORS.map(color => ({
@@ -553,7 +554,7 @@ export function ChatListPane({
                 })),
             },
             {
-                label: 'Collapse all',
+                label: tr('chat.collapseAll'),
                 icon: '⇱',
                 onClick: collapseAllFolders,
             },
@@ -561,14 +562,14 @@ export function ChatListPane({
             {
                 // Disabled rather than hidden when there is nothing to archive:
                 // an empty folder, or one holding only archived or pinned rows.
-                label: 'Archive all chats',
+                label: tr('chat.archiveAllChats'),
                 icon: '📥',
                 disabled: !canArchiveFolder(chatFolderArchive.resolveTargets(folder.id)),
-                title: 'Moves every chat in this folder to Archived; the folder stays',
+                title: tr('chat.movesEveryChatInThisFolder'),
                 onClick: () => chatFolderArchive.requestArchiveAll(folder),
             },
             {
-                label: 'Delete folder',
+                label: tr('chat.deleteFolder'),
                 icon: '🗑️',
                 onClick: () => chatFolderMutations.requestDelete(folder.id, chatFolders),
             },
@@ -585,7 +586,7 @@ export function ChatListPane({
             })),
             ...(chatFolders.length > 0 ? [{ label: '', separator: true, onClick: () => {} }] : []),
             {
-                label: '+ New folder…',
+                label: tr('chat.newFolder2'),
                 // The escape hatch must survive any filter query, or a user who
                 // typed a name that matches nothing would have no way to make it.
                 keepOnFilter: true,
@@ -597,14 +598,14 @@ export function ChatListPane({
                 label: buildMoveToFolderLabel(ids.length),
                 icon: '🗂️',
                 filterable: shouldShowFolderFilter(chatFolders.length),
-                filterPlaceholder: 'Filter folders…',
+                filterPlaceholder: tr('chat.filterFolders'),
                 children,
                 onClick: () => { /* submenu parent */ },
             },
             // Mixed selections get the item as soon as ANY row is filed; it is a
             // plain action, not a toggle, so it never has to reflect a mix.
             ...(anySelectionFiled(ids, folderIdByProcess) ? [{
-                label: 'Remove from folder',
+                label: tr('chat.removeFromFolder'),
                 icon: '↩',
                 onClick: () => { void moveToFolder(ids, null); },
             }] : []),
@@ -625,7 +626,7 @@ export function ChatListPane({
             })),
             ...(chatFolders.length > 0 ? [{ label: '', separator: true, onClick: () => {} }] : []),
             {
-                label: '+ New folder…',
+                label: tr('chat.newFolder2'),
                 keepOnFilter: true,
                 onClick: () => startCreateFolderAndFileGroup(target),
             },
@@ -635,12 +636,12 @@ export function ChatListPane({
                 label: buildMoveToFolderLabel(1),
                 icon: '🗂️',
                 filterable: shouldShowFolderFilter(chatFolders.length),
-                filterPlaceholder: 'Filter folders…',
+                filterPlaceholder: tr('chat.filterFolders'),
                 children,
                 onClick: () => { /* submenu parent */ },
             },
             ...(currentFolderId ? [{
-                label: 'Remove from folder',
+                label: tr('chat.removeFromFolder'),
                 icon: '↩',
                 onClick: () => { void moveGroupToFolder(target.type, target.groupId, null); },
             }] : []),
@@ -780,8 +781,6 @@ export function ChatListPane({
         if (pauseMenuSessionRef.current === session) setPauseMenuScope(null);
     }, [onSkipTaskDelay]);
 
-    const { taskCardDensity } = useDisplaySettings();
-    const isDense = taskCardDensity === 'dense';
     const groupPinKeys = useMemo(
         () => new Set(groupPins.map(pin => getGroupPinKey(pin.type, pin.groupId))),
         [groupPins],
@@ -1652,7 +1651,7 @@ export function ChatListPane({
     };
 
     const handleDeleteChat = async (taskId: string) => {
-        if (!confirm('Delete this chat? This cannot be undone.')) return;
+        if (!confirm(tr('chat.deleteThisChatThisCannotBe'))) return;
         await deleteChatDirect(taskId);
     };
 
@@ -1985,7 +1984,7 @@ export function ChatListPane({
             ? (isRalphTask(task)
                 ? 'Ralph'
                 : (taskModeLabel || 'Autopilot'))
-            : task.type === 'run-script' ? 'Script' : 'Workflow';
+            : task.type === 'run-script' ? tr('chat.script') : tr('chat.workflow');
 
         // Display title for the sidebar row. Priority (per rename feature):
         //   1) User-set custom title (rename UI)
@@ -2007,7 +2006,7 @@ export function ChatListPane({
 
         const contextMenuKind: 'running' | 'queued' | 'completed' = taskStatus;
         const defaultTestid = isRunning ? 'running-task-row' : isQueued ? 'queued-task-row' : 'history-task-row';
-        const rowTitle = isAwaitingInput ? `${titleText} — waiting for your input` : titleText;
+        const rowTitle = isAwaitingInput ? tr('chat.titleTextWaitingForYourInput', { titleText }) : titleText;
         const sessionContextPayload = createSessionContextDragPayload(task, {
             activeWorkspaceId: workspaceId,
             idSource: task.processId || (!isRunning && !isQueued) ? 'process' : 'queue-task',
@@ -2064,10 +2063,10 @@ export function ChatListPane({
                     data-awaiting-input={isAwaitingInput ? 'true' : undefined}
                     data-session-context-source={sessionContextPayload ? 'true' : undefined}
                     data-session-context-status={sessionContextPayload?.status}
-                    title={sessionContextPayload ? `${rowTitle} — drag to attach as session context` : rowTitle}
+                    title={sessionContextPayload ? tr('chat.rowTitleDragToAttachAsSession', { rowTitle }) : rowTitle}
                 >
                     {options?.leadingElement ?? (
-                        <span className={dotClasses} aria-label={`status: ${isAwaitingInput ? 'awaiting input' : isRunning ? 'running' : isFailed ? 'failed' : isQueued ? 'queued' : 'done'}`} />
+                        <span className={dotClasses} aria-label={tr('chat.statusValue', { value: isAwaitingInput ? tr('chat.awaitingInput') : isRunning ? tr('chat.running') : isFailed ? tr('chat.failed') : isQueued ? tr('chat.queued') : tr('chat.done') })} />
                     )}
                     <span className={modeBadgeClasses} title={modeTitle}>{modeLabel}</span>
                     <span className="min-w-0 flex items-center gap-1 overflow-hidden">
@@ -2078,16 +2077,16 @@ export function ChatListPane({
                             <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-testid="unseen-dot" />
                         )}
                         {isPinned && !isQueued && (
-                            <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" title="Pinned" aria-hidden="true">📌</span>
+                            <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" title={tr('chat.pinned')} aria-hidden="true">📌</span>
                         )}
                         {isFrozen && (
                             frozenRemaining
-                                ? <span className="shrink-0 text-[10px] text-[#848484]" title={`Frozen ${frozenRemaining}`}>❄️ {frozenRemaining}</span>
-                                : <span className="shrink-0 text-[10px] text-[#848484]" title="Frozen" aria-hidden="true">❄️</span>
+                                ? <span className="shrink-0 text-[10px] text-[#848484]" title={tr('chat.frozenFrozenRemaining', { frozenRemaining })}>❄️ {frozenRemaining}</span>
+                                : <span className="shrink-0 text-[10px] text-[#848484]" title={tr('chat.frozen')} aria-hidden="true">❄️</span>
                         )}
                         <span
                             className={cn('chat-title truncate text-[#1e1e1e] dark:text-[#cccccc] cursor-text select-none', isUnseen && 'font-semibold', isFailed && 'text-red-700 dark:text-red-400', isFrozen && 'text-[#848484]')}
-                            title={isDesktopShell() ? 'Double-click to open in a new window' : 'Double-click to rename'}
+                            title={isDesktopShell() ? tr('chat.doubleClickToOpenInA') : tr('chat.doubleClickToRename')}
                             onDoubleClick={(e) => {
                                 e.stopPropagation();
                                 if (isDesktopShell()) {
@@ -2101,13 +2100,13 @@ export function ChatListPane({
                         </span>
                         <BotManagementBadge control={botControl} compact={isMobile || !showFullBotBadge} />
                         {isHeld && (
-                            <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-medium" data-testid="held-badge">[held]</span>
+                            <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-medium" data-testid="held-badge">{tr('chat.held')}</span>
                         )}
                         {isAdmitted && (
-                            <span className="shrink-0 text-[10px] text-green-600 dark:text-green-400 font-medium" data-testid="admitted-badge">[scheduled]</span>
+                            <span className="shrink-0 text-[10px] text-green-600 dark:text-green-400 font-medium" data-testid="admitted-badge">{tr('chat.scheduled')}</span>
                         )}
                         {hasDraft && (
-                            <span className="shrink-0 text-[10px] text-[#848484]" title="Unsent draft" data-testid="draft-badge">✏️</span>
+                            <span className="shrink-0 text-[10px] text-[#848484]" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>
                         )}
                         {(() => {
                             const cat = getSessionCategory(task);
@@ -2129,7 +2128,7 @@ export function ChatListPane({
                                             ? 'text-[#15703a] dark:text-[#4ade80]'
                                             : 'text-[#8a5a00] dark:text-[#fbbf24]',
                                     )}
-                                    title={state === 'active' ? 'Has active crons' : 'Has paused crons'}
+                                    title={state === 'active' ? tr('chat.hasActiveCrons') : tr('chat.hasPausedCrons')}
                                     data-testid="cron-indicator"
                                 >
                                     <CronIcon className="w-3.5 h-3.5" />
@@ -2148,7 +2147,7 @@ export function ChatListPane({
                                     isAwaitingInput ? (
                                         <span className="inline-flex items-center gap-1" data-testid="awaiting-input-indicator">
                                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
-                                            Needs input
+                                            {tr('chat.needsInput')}
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1" data-testid="thinking-indicator">
@@ -2163,8 +2162,8 @@ export function ChatListPane({
                                     <button
                                         type="button"
                                         className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                        title={isPinned ? 'Unpin' : 'Pin'}
-                                        aria-label={isPinned ? 'Unpin chat' : 'Pin chat'}
+                                        title={isPinned ? tr('chat.unpin') : tr('chat.pin')}
+                                        aria-label={isPinned ? tr('chat.unpinChat') : tr('chat.pinChat')}
                                         data-testid="chat-row-pin"
                                         onClick={stopAndCall(() => (isPinned ? onUnpinChat?.(task.id) : onPinChat?.(task.id)))}
                                     >
@@ -2177,8 +2176,8 @@ export function ChatListPane({
                                     <button
                                         type="button"
                                         className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                        title={isArchived ? 'Unarchive' : 'Archive'}
-                                        aria-label={isArchived ? 'Unarchive chat' : 'Archive chat'}
+                                        title={isArchived ? tr('chat.unarchive') : tr('common.archive')}
+                                        aria-label={isArchived ? tr('chat.unarchiveChat') : tr('chat.archiveChat')}
                                         data-testid="chat-row-archive"
                                         onClick={stopAndCall(() => (isArchived ? onUnarchiveChat?.(task.id) : onArchiveChat?.(task.id)))}
                                     >
@@ -2191,8 +2190,8 @@ export function ChatListPane({
                                 <button
                                     type="button"
                                     className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                    title="More"
-                                    aria-label="More actions"
+                                    title={tr('common.more')}
+                                    aria-label={tr('chat.moreActions')}
                                     data-testid="chat-row-more"
                                     onClick={(e) => { e.stopPropagation(); handleTaskContextMenu(e, task.id, contextMenuKind); }}
                                 >
@@ -2258,7 +2257,7 @@ export function ChatListPane({
             type: 'ralph-session',
             groupId: session.sessionId,
             isPinned,
-            label: 'Ralph session',
+            label: tr('chat.ralphSession'),
         };
         const ralphSessionContextPayload = createRalphSessionContextDragPayload(session, { activeWorkspaceId: workspaceId });
         // Rides the SAME gesture as the session-context drag, written second so its wider `effectAllowed` wins — a
@@ -2450,7 +2449,7 @@ export function ChatListPane({
                 {isMobile && (
                     <span
                         role="button"
-                        aria-label="Drag to reorder"
+                        aria-label={tr('chat.dragToReorder')}
                         data-testid="pinned-reorder-grip"
                         className="absolute left-0 top-0 bottom-0 w-4 flex items-center justify-center text-[10px] text-[#a0a0a0] touch-none select-none z-[3]"
                         onTouchStart={pinnedDnd.gripTouchStart(key)}
@@ -2487,13 +2486,13 @@ export function ChatListPane({
             )}
             <div className="p-4 text-center text-sm text-[#848484]" data-testid="queue-empty-state">
                 {isRefreshing && (
-                    <div className="mb-2 animate-pulse" data-testid="queue-refreshing-indicator">Refreshing…</div>
+                    <div className="mb-2 animate-pulse" data-testid="queue-refreshing-indicator">{tr('chat.refreshing')}</div>
                 )}
                 {activeTab === 'chats' ? (
-                    <div>No chats yet</div>
+                    <div>{tr('chat.noChatsYet')}</div>
                 ) : isPaused ? (
                     <>
-                        <div className="mb-2">Queue is paused</div>
+                        <div className="mb-2">{tr('chat.queueIsPaused')}</div>
                         <Button
                             variant="ghost"
                             size="sm"
@@ -2501,12 +2500,12 @@ export function ChatListPane({
                             onClick={() => onPauseResume()}
                             data-testid="repo-pause-resume-btn-empty"
                         >
-                            ▶ Resume
+                            {tr('chat.resume2')}
                         </Button>
                     </>
                 ) : (
                     <>
-                        <div className="mb-2">{workspaceId ? 'No tasks in queue for this repository' : 'No tasks in queue'}</div>
+                        <div className="mb-2">{workspaceId ? tr('chat.noTasksInQueueForThis') : tr('chat.noTasksInQueue')}</div>
                         {/* Activity-tab empty state exposes a desktop-visible "+ New" action so users can start a chat
                             without switching tabs or relying on the mobile-only FAB. */}
                         {!activeTab && onNewChat && workspaceId && (
@@ -2517,7 +2516,7 @@ export function ChatListPane({
                                 className={cn(isMobile && 'hidden')}
                                 data-testid="activity-empty-new-chat-btn"
                             >
-                                + New
+                                {tr('chat.new')}
                             </Button>
                         )}
                     </>
@@ -2528,7 +2527,7 @@ export function ChatListPane({
                     className="mobile-fab"
                     onClick={onNewChat}
                     data-testid="mobile-new-chat-fab-empty"
-                    aria-label="New chat"
+                    aria-label={tr('chat.newChat')}
                 >
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
@@ -2558,7 +2557,7 @@ export function ChatListPane({
                         >
                         <div className="flex items-center justify-between gap-2">
                             <Button variant="ghost" size="sm" onClick={onNewChat ?? onOpenDialog} className={cn("self-start", isMobile && "hidden")} data-testid="new-chat-btn">
-                                💬 New Chat
+                                {tr('chat.newChat2')}
                             </Button>
                         </div>
 
@@ -2574,12 +2573,12 @@ export function ChatListPane({
                             <input
                                 ref={searchInputRef}
                                 type="text"
-                                placeholder="Search…"
+                                placeholder={tr('chat.search')}
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
                                 data-testid="queue-search-input"
-                                aria-label="Search conversations"
+                                aria-label={tr('chat.searchConversations')}
                             />
                             {searchLoading && (
                                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[#848484] animate-pulse" data-testid="search-loading-indicator">⏳</span>
@@ -2598,7 +2597,7 @@ export function ChatListPane({
                                         className="text-[#848484] hover:text-[#333] dark:hover:text-[#ccc] leading-none text-[12px]"
                                         onClick={() => setSearchQuery('')}
                                         data-testid="chat-search-close"
-                                        aria-label="Clear search"
+                                        aria-label={tr('chat.clearSearch')}
                                     >✕</button>
                                 </div>
                             )}
@@ -2607,11 +2606,11 @@ export function ChatListPane({
 
                         {/* Filter chips: All / Running / Failed (chips with zero count auto-hide except All) */}
                         {!isServerSearchActive && (
-                            <div className="flex flex-wrap gap-[3px]" role="tablist" aria-label="Filter chats">
+                            <div className="flex flex-wrap gap-[3px]" role="tablist" aria-label={tr('chat.filterChats')}>
                                 {([
-                                    { id: 'all' as const, label: 'All', count: chatGroups.counts.all },
-                                    { id: 'running' as const, label: 'Running', count: chatGroups.counts.running, dot: 'running' as const },
-                                    { id: 'failed' as const, label: 'Failed', count: chatGroups.counts.failed, dot: 'failed' as const },
+                                    { id: 'all' as const, label: tr('common.all'), count: chatGroups.counts.all },
+                                    { id: 'running' as const, label: tr('chat.running2'), count: chatGroups.counts.running, dot: 'running' as const },
+                                    { id: 'failed' as const, label: tr('chat.failed2'), count: chatGroups.counts.failed, dot: 'failed' as const },
                                 ]).filter(c => c.id === 'all' || c.count > 0).map(chip => {
                                     const isOn = chatFilter === chip.id;
                                     return (
@@ -2650,17 +2649,17 @@ export function ChatListPane({
                         {isServerSearchActive ? (
                             <div data-testid="chat-search-results">
                                 <div className="flex items-center gap-1 text-[11px] uppercase text-[#848484] dark:text-[#a0a0a0] font-medium mb-1">
-                                    🔍 Search Results
-                                    <span className="text-[10px]">({searchResults!.length}{searchTotal != null && searchTotal > searchResults!.length ? ` of ${searchTotal}` : ''})</span>
+                                    {tr('chat.searchResults')}
+                                    <span className="text-[10px]">({searchResults!.length}{searchTotal != null && searchTotal > searchResults!.length ? ` ${tr('chat.ofSearchTotal', { searchTotal })}` : ''})</span>
                                 </div>
                                 {searchQuery.length === 1 && (
                                     <div className="text-[10px] text-[#848484] dark:text-[#bbb] italic" data-testid="chat-search-min-chars-hint">
-                                        Type 2+ characters to search all conversations
+                                        {tr('chat.type2CharactersToSearchAll')}
                                     </div>
                                 )}
                                 {searchResults!.length === 0 && !searchLoading && (
                                     <div className="text-[10px] text-[#848484] dark:text-[#bbb]" data-testid="chat-search-no-results">
-                                        No matching chats found
+                                        {tr('chat.noMatchingChatsFound')}
                                     </div>
                                 )}
                                 <div className="-mx-2 md:-mx-4 mt-1 flex flex-col">
@@ -2686,7 +2685,7 @@ export function ChatListPane({
                                             className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
                                             data-testid="chat-search-load-more-btn"
                                         >
-                                            {searchLoadingMore ? 'Loading…' : 'Load more results'}
+                                            {searchLoadingMore ? tr('common.loading') : tr('chat.loadMoreResults')}
                                         </button>
                                     </div>
                                 )}
@@ -2696,12 +2695,12 @@ export function ChatListPane({
                             <div className="-mx-2 md:-mx-4 flex flex-col">
                                 {(() => {
                                     const sections = [
-                                        { id: 'running', label: 'Running', items: chatGroups.runningChats, variant: 'running' as const },
-                                        { id: 'pinned', label: 'Pinned', items: chatGroups.pinnedChats, variant: 'pinned' as const },
+                                        { id: 'running', label: tr('chat.running2'), items: chatGroups.runningChats, variant: 'running' as const },
+                                        { id: 'pinned', label: tr('chat.pinned'), items: chatGroups.pinnedChats, variant: 'pinned' as const },
                                         // Folders sit here — after Running/Pinned, before the date buckets.
-                                        { id: 'today', label: 'Today', items: todayGrouped, variant: 'plain' as const },
-                                        { id: 'week', label: 'This week', items: weekGrouped, variant: 'plain' as const },
-                                        { id: 'older', label: 'Older', items: olderGrouped, variant: 'plain' as const },
+                                        { id: 'today', label: tr('chat.today'), items: todayGrouped, variant: 'plain' as const },
+                                        { id: 'week', label: tr('chat.thisWeek'), items: weekGrouped, variant: 'plain' as const },
+                                        { id: 'older', label: tr('chat.older'), items: olderGrouped, variant: 'plain' as const },
                                     ];
                                     const visible = sections.filter(s => s.items.length > 0);
                                     const dateBucketIds = new Set(['today', 'week', 'older']);
@@ -2765,12 +2764,12 @@ export function ChatListPane({
 
                                 {chatGroups.flatVisible.length === 0 && !searchQuery && (
                                     <div className="text-center text-xs text-[#848484] py-4 px-3">
-                                        {chatFilter === 'all' ? 'No chat sessions yet' : 'No chats match this filter'}
+                                        {chatFilter === 'all' ? tr('chat.noChatSessionsYet') : tr('chat.noChatsMatchThisFilter')}
                                     </div>
                                 )}
                                 {chatGroups.flatVisible.length === 0 && searchQuery && (
                                     <div className="text-center text-xs text-[#848484] py-4 px-3" data-testid="chat-search-empty-state">
-                                        No chats matching &ldquo;{searchQuery}&rdquo;
+                                        {tr('chat.noChatsMatchingSearchQuery', { searchQuery })}
                                     </div>
                                 )}
 
@@ -2792,7 +2791,7 @@ export function ChatListPane({
                                         >
                                             <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
                                                 <span className="text-[10px]">{showArchived ? '▼' : '▶'}</span>
-                                                Archived
+                                                {tr('chat.archived')}
                                             </span>
                                             <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{chatGroups.archivedChats.length + chatGroups.archivedSpawnedTrees.length}</span>
                                         </button>
@@ -2823,10 +2822,10 @@ export function ChatListPane({
                     <div className="rounded bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 px-3 py-1.5 text-xs flex items-center gap-2" data-testid="queue-paused-banner">
                         <span className="flex-1">
                             {pauseReason
-                                ? <>⏸ Queue paused — <strong>{pauseReason.displayName}</strong> failed at {new Date(pauseReason.failedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</>
+                                ? <><Tr k="chat.queuePausedDisplayNameFailedAtValue" vars={{ displayName: pauseReason.displayName, value: new Date(pauseReason.failedAt).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) }} tags={{ b: <strong /> }} /></>
                                 : queuePauseRemaining
-                                    ? <>⏸ Queue is paused for {queuePauseRemaining}{queuePauseResumeTime ? <> — resumes at {queuePauseResumeTime}.</> : <>.</>}</>
-                                    : <>⏸ Queue is paused — new tasks will not start.</>
+                                    ? <>{tr('chat.queueIsPausedForQueuePauseRemaining', { queuePauseRemaining })}{queuePauseResumeTime ? <>{' '}{tr('chat.resumesAtQueuePauseResumeTime', { queuePauseResumeTime })}</> : <>.</>}</>
+                                    : <>{tr('chat.queueIsPausedNewTasksWill')}</>
                             }
                         </span>
                         {pauseReason && (
@@ -2836,11 +2835,11 @@ export function ChatListPane({
                                 onClick={() => onSelectTask(pauseReason.taskId)}
                                 data-testid="queue-banner-view-task-btn"
                             >
-                                View Task
+                                {tr('chat.viewTask')}
                             </Button>
                         )}
                         <Button variant="ghost" size="sm" disabled={isPauseResumeLoading} onClick={() => onPauseResume()} data-testid="queue-banner-resume-btn">
-                            ▶ Resume
+                            {tr('chat.resume2')}
                         </Button>
                     </div>
                 )}
@@ -2858,7 +2857,7 @@ export function ChatListPane({
                     <button
                         type="button"
                         onClick={onNewChat ?? onOpenDialog}
-                        title={newChatDropActive ? 'Drop to start a new chat' : `New chat (${newChatKbdLabel})`}
+                        title={newChatDropActive ? tr('chat.dropToStartANewChat') : tr('chat.newChatNewChatKbdLabel', { newChatKbdLabel })}
                         data-testid="toolbar-new-chat-btn"
                         data-drop-active={newChatDropActive || undefined}
                         onDragEnter={handleNewChatDragEnter}
@@ -2877,7 +2876,7 @@ export function ChatListPane({
                             <path d="M7 2v10M2 7h10" />
                         </svg>
                         <span className="flex-1 text-left truncate" data-testid={newChatDropActive ? 'new-chat-drop-hint' : undefined}>
-                            {newChatDropActive ? 'Drop to start a new chat' : 'New chat'}
+                            {newChatDropActive ? tr('chat.dropToStartANewChat') : tr('chat.newChat')}
                         </span>
                         {!newChatDropActive && (
                             <kbd className="[@media(pointer:coarse)]:hidden font-mono text-[10px] tracking-wider rounded-[3px] px-1 py-px border border-[#1e1e1e]/30 dark:border-white/30 text-[#1e1e1e]/85 dark:text-white/85 select-none flex-shrink-0">{newChatKbdLabel}</kbd>
@@ -2890,7 +2889,7 @@ export function ChatListPane({
                         disabled={isRefreshing}
                         loading={isRefreshing}
                         onClick={onRefresh}
-                        title="Refresh queue"
+                        title={tr('chat.refreshQueue')}
                         data-testid="queue-refresh-btn"
                         className="!h-7 !w-7 !p-0 !min-h-0 grid place-items-center bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#474749] rounded-md !text-[#606060] dark:!text-[#9d9d9d] hover:!bg-[#f5f5f5] dark:hover:!bg-[#252526] hover:!text-[#1e1e1e] dark:hover:!text-[#cccccc]"
                     >
@@ -2916,11 +2915,11 @@ export function ChatListPane({
                                 type="button"
                                 disabled={isPauseResumeLoading}
                                 onClick={() => isPaused ? onPauseResume() : setPauseMenuScope(pauseMenuScope === 'all' ? null : 'all')}
-                                title={[isPaused ? 'Resume all tasks' : 'Pause all tasks', allDelayLabel].filter(Boolean).join('. ')}
-                                aria-label={allDelayLabel ? `${isPaused ? 'Resume all tasks' : 'Pause all tasks'}. ${allDelayLabel}` : undefined}
+                                title={[isPaused ? tr('chat.resumeAllTasks') : tr('chat.pauseAllTasks'), allDelayLabel].filter(Boolean).join('. ')}
+                                aria-label={allDelayLabel ? `${isPaused ? tr('chat.resumeAllTasks') : tr('chat.pauseAllTasks')}. ${allDelayLabel}` : undefined}
                                 data-testid="repo-pause-resume-btn"
                                 className={cn(
-                                    'inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+                                    'tap-target inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                                     isPaused
                                         ? 'hover:bg-amber-500/10'
                                         : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
@@ -2944,7 +2943,7 @@ export function ChatListPane({
                                             : 'text-emerald-700 dark:text-emerald-400',
                                     )}
                                 >
-                                    ALL
+                                    {tr('chat.all')}
                                 </span>
                                 {allDelayLabel && <SchedulerDelayHint minutes={taskDelayMinutes!} scope="all" />}
                                 {isPaused && (
@@ -2954,14 +2953,14 @@ export function ChatListPane({
                                                 className="font-mono text-[9px] font-bold tracking-widest px-1 py-px rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 whitespace-nowrap"
                                                 data-testid="pause-pill-quota-badge-all"
                                             >
-                                                QUOTA
+                                                {tr('chat.quota')}
                                             </span>
                                         )}
                                         <span
                                             className="text-[11.5px] font-semibold leading-none whitespace-nowrap text-amber-700 dark:text-amber-400"
-                                            aria-label="▶ Resume all tasks"
+                                            aria-label={tr('chat.resumeAllTasks2')}
                                         >
-                                            {queuePauseRemaining || 'PAUSED'}
+                                            {queuePauseRemaining || tr('chat.paused')}
                                         </span>
                                     </>
                                 )}
@@ -2970,7 +2969,7 @@ export function ChatListPane({
                                         className="text-[10px] font-medium leading-none whitespace-nowrap text-emerald-700 dark:text-emerald-400"
                                         data-testid="task-delay-countdown-all"
                                     >
-                                        next in {queueTaskDelayRemaining}
+                                        {tr('chat.nextInQueueTaskDelayRemaining', { queueTaskDelayRemaining })}
                                     </span>
                                 )}
                             </button>
@@ -2987,11 +2986,11 @@ export function ChatListPane({
                                         type="button"
                                         disabled={isAutopilotPauseLoading}
                                         onClick={() => isAutopilotPaused ? onPauseResumeAutopilot() : setPauseMenuScope(pauseMenuScope === 'autopilot' ? null : 'autopilot')}
-                                        title={[isAutopilotPaused ? 'Resume autopilot tasks' : 'Pause autopilot tasks', autopilotDelayLabel].filter(Boolean).join('. ')}
-                                        aria-label={autopilotDelayLabel ? `${isAutopilotPaused ? 'Resume autopilot tasks' : 'Pause autopilot tasks'}. ${autopilotDelayLabel}` : undefined}
+                                        title={[isAutopilotPaused ? tr('chat.resumeAutopilotTasks') : tr('chat.pauseAutopilotTasks'), autopilotDelayLabel].filter(Boolean).join('. ')}
+                                        aria-label={autopilotDelayLabel ? `${isAutopilotPaused ? tr('chat.resumeAutopilotTasks') : tr('chat.pauseAutopilotTasks')}. ${autopilotDelayLabel}` : undefined}
                                         data-testid="autopilot-pause-resume-btn"
                                         className={cn(
-                                            'inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+                                            'tap-target inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                                             isAutopilotPaused
                                                 ? 'hover:bg-amber-500/10'
                                                 : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
@@ -3015,7 +3014,7 @@ export function ChatListPane({
                                                     : 'text-emerald-700 dark:text-emerald-400',
                                             )}
                                         >
-                                            AP
+                                            {tr('chat.ap')}
                                         </span>
                                         {autopilotDelayLabel && <SchedulerDelayHint minutes={autopilotTaskDelayMinutes!} scope="autopilot" />}
                                         {isAutopilotPaused && (
@@ -3025,14 +3024,14 @@ export function ChatListPane({
                                                         className="font-mono text-[9px] font-bold tracking-widest px-1 py-px rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 whitespace-nowrap"
                                                         data-testid="pause-pill-quota-badge-ap"
                                                     >
-                                                        QUOTA
+                                                        {tr('chat.quota')}
                                                     </span>
                                                 )}
                                                 <span
                                                     className="text-[11.5px] font-semibold leading-none whitespace-nowrap text-amber-700 dark:text-amber-400"
-                                                    aria-label="▶ Resume autopilot"
+                                                    aria-label={tr('chat.resumeAutopilot')}
                                                 >
-                                                    {autopilotPauseRemaining || 'PAUSED'}
+                                                    {autopilotPauseRemaining || tr('chat.paused')}
                                                 </span>
                                             </>
                                         )}
@@ -3041,7 +3040,7 @@ export function ChatListPane({
                                                 className="text-[10px] font-medium leading-none whitespace-nowrap text-emerald-700 dark:text-emerald-400"
                                                 data-testid="task-delay-countdown-autopilot"
                                             >
-                                                next in {autopilotTaskDelayRemaining}
+                                                {tr('chat.nextInAutopilotTaskDelayRemaining', { autopilotTaskDelayRemaining })}
                                             </span>
                                         )}
                                     </button>
@@ -3083,13 +3082,13 @@ export function ChatListPane({
                     <div
                         className={cn('grid gap-0 p-0.5 bg-[#f5f5f5] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#474749] rounded-md', (cronEnabled || scopeCounts.hasScheduledRuns) ? 'grid-cols-4' : 'grid-cols-3')}
                         role="tablist"
-                        aria-label="Activity scope"
+                        aria-label={tr('chat.activityScope')}
                         data-testid="activity-scope-tabs"
                     >
                         {([
                             {
                                 id: 'chat' as const,
-                                label: 'Chats',
+                                label: tr('chat.chats'),
                                 count: scopeCounts.chat,
                                 icon: (
                                     <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
@@ -3102,7 +3101,7 @@ export function ChatListPane({
                                 // Internal id stays `loops` (localStorage value + test ids
                                 // unchanged); only the visible label reads "Scheduled".
                                 id: 'loops' as const,
-                                label: 'Scheduled',
+                                label: tr('chat.scheduled2'),
                                 count: scopeCounts.loops,
                                 icon: (
                                     <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
@@ -3114,7 +3113,7 @@ export function ChatListPane({
                             },
                             {
                                 id: 'auto' as const,
-                                label: 'Automations',
+                                label: tr('chat.automations'),
                                 count: scopeCounts.auto,
                                 icon: (
                                     <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
@@ -3126,7 +3125,7 @@ export function ChatListPane({
                             },
                             {
                                 id: 'all' as const,
-                                label: 'All',
+                                label: tr('common.all'),
                                 count: scopeCounts.all,
                                 icon: (
                                     <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
@@ -3150,7 +3149,7 @@ export function ChatListPane({
                                     title={scope.label}
                                     onClick={() => setActiveScope(scope.id)}
                                     className={cn(
-                                        'h-[26px] min-w-0 px-1 inline-flex items-center justify-center gap-1 text-[11.5px] leading-none font-medium rounded transition-[background-color,color,box-shadow] duration-100',
+                                        'h-[26px] [@media(pointer:coarse)]:h-9 min-w-0 px-1 inline-flex items-center justify-center gap-1 text-[11.5px] leading-none font-medium rounded transition-[background-color,color,box-shadow] duration-100',
                                         on
                                             ? 'bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-[0_1px_0_rgba(0,0,0,0.04),0_0_0_1px_rgba(224,224,224,0.7)] dark:shadow-[0_1px_0_rgba(0,0,0,0.20),0_0_0_1px_rgba(71,71,73,0.7)]'
                                             : 'text-[#606060] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
@@ -3193,12 +3192,12 @@ export function ChatListPane({
                     <input
                         ref={searchInputRef}
                         type="text"
-                        placeholder="Search all conversations…"
+                        placeholder={tr('chat.searchAllConversations')}
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
                         className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
                         data-testid="queue-search-input"
-                        aria-label="Search conversations"
+                        aria-label={tr('chat.searchConversations')}
                     />
                     {searchLoading ? (
                         <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[#848484] animate-pulse" data-testid="search-loading-indicator">⏳</span>
@@ -3216,14 +3215,13 @@ export function ChatListPane({
                                         + pinnedActivityEntries.length
                                         + activityCompletedEntries.length
                                         + visibleFilteredArchived.length
-                                        + archivedSpawnedTreeGroups.length
-                                }
+                                        + archivedSpawnedTreeGroups.length}
                             </span>
                             <button
                                 className="text-[#848484] hover:text-[#333] dark:hover:text-[#ccc] leading-none text-[12px]"
                                 onClick={() => setSearchQuery('')}
                                 data-testid="queue-search-close"
-                                aria-label="Clear search"
+                                aria-label={tr('chat.clearSearch')}
                             >✕</button>
                         </div>
                     )}
@@ -3244,7 +3242,7 @@ export function ChatListPane({
                             <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#5b4bdb] dark:text-[#8577f5]">
                                 <span className="text-[10px]">{showRunning ? '▼' : '▶'}</span>
                                 <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
-                                Running Tasks
+                                {tr('chat.runningTasks')}
                             </span>
                             <span className="text-[10px] leading-none font-mono tabular-nums text-[#5b4bdb] dark:text-[#8577f5] font-semibold">{activityRunningEntries.length}</span>
                         </button>
@@ -3270,7 +3268,7 @@ export function ChatListPane({
                         >
                             <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
                                 <span className="text-[10px]">{showQueued ? '▼' : '▶'}</span>
-                                Queued Tasks
+                                {tr('chat.queuedTasks')}
                             </span>
                             <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{activeQueued.filter((t: any) => t.kind !== 'pause-marker').length}</span>
                         </button>
@@ -3359,7 +3357,7 @@ export function ChatListPane({
                             <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
                                 <span className="text-[10px]">{showFrozen ? '▼' : '▶'}</span>
                                 <span aria-hidden="true">❄️</span>
-                                Frozen Tasks
+                                {tr('chat.frozenTasks')}
                             </span>
                             <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{frozenQueued.length}</span>
                         </button>
@@ -3380,20 +3378,20 @@ export function ChatListPane({
                     <div data-section="search-results" className="-mx-2 md:-mx-4">
                         <div className="sticky top-0 z-[2] flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
                             <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
-                                🔍 Search Results
+                                {tr('chat.searchResults')}
                             </span>
                             <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">
-                                {searchResults!.length}{searchTotal != null && searchTotal > searchResults!.length ? ` of ${searchTotal}` : ''}
+                                {searchResults!.length}{searchTotal != null && searchTotal > searchResults!.length ? ` ${tr('chat.ofSearchTotal', { searchTotal })}` : ''}
                             </span>
                         </div>
                         {searchQuery.length === 1 && (
                             <div className="text-[10px] text-[#848484] dark:text-[#bbb] italic px-3 py-1" data-testid="search-min-chars-hint">
-                                Type 2+ characters to search all conversations
+                                {tr('chat.type2CharactersToSearchAll')}
                             </div>
                         )}
                         {searchResults!.length === 0 && !searchLoading && (
                             <div className="text-[10px] text-[#848484] dark:text-[#bbb] px-3 py-1" data-testid="search-no-results">
-                                No matching conversations found
+                                {tr('chat.noMatchingConversationsFound')}
                             </div>
                         )}
                         <div className="flex flex-col">
@@ -3419,7 +3417,7 @@ export function ChatListPane({
                                     className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
                                     data-testid="search-load-more-btn"
                                 >
-                                    {searchLoadingMore ? 'Loading…' : 'Load more results'}
+                                    {searchLoadingMore ? tr('common.loading') : tr('chat.loadMoreResults')}
                                 </button>
                             </div>
                         )}
@@ -3439,7 +3437,7 @@ export function ChatListPane({
                             >
                                 <span className="text-[10px]">{showPinned ? '▼' : '▶'}</span>
                                 <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden="true" />
-                                Pinned
+                                {tr('chat.pinned')}
                                 {unseenProcessIds && (() => {
                                     const count = pinnedActivityEntries.filter(entry => entryHasUnseen(entry, unseenProcessIds)).length;
                                     return count > 0 ? (
@@ -3454,7 +3452,7 @@ export function ChatListPane({
                                     onClick={() => onMarkAllRead(pinnedActivityMarkReadTasks)}
                                     data-testid="mark-all-read-pinned-btn"
                                 >
-                                    Mark all read
+                                    {tr('chat.markAllRead')}
                                 </button>
                             )}
                         </div>
@@ -3478,7 +3476,7 @@ export function ChatListPane({
                                 aria-expanded={showHistory}
                             >
                                 <span className="text-[10px]">{showHistory ? '▼' : '▶'}</span>
-                                Completed Tasks
+                                {tr('chat.completedTasks')}
                                 {unseenProcessIds && (() => {
                                     const count = activityCompletedEntries.filter(entry => entryHasUnseen(entry, unseenProcessIds)).length;
                                     return count > 0 ? (
@@ -3493,12 +3491,12 @@ export function ChatListPane({
                                     onClick={() => onMarkAllRead(activityCompletedMarkReadTasks)}
                                     data-testid="mark-all-read-btn"
                                 >
-                                    Mark all read
+                                    {tr('chat.markAllRead')}
                                 </button>
                             )}
                             {selectedHistoryIds.size >= 2 && (
                                 <span className="inline-flex items-center gap-1 text-[10px] bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#8577f5]/15 dark:text-[#8577f5] px-2 py-0.5 rounded-full" data-testid="selection-count-pill">
-                                    {selectedHistoryIds.size} selected
+                                    {tr('chat.sizeSelected', { size: selectedHistoryIds.size })}
                                     <button className="leading-none hover:text-red-500" onClick={() => { setSelectedHistoryIds(new Set()); setAnchorHistoryId(null); }} data-testid="selection-clear-btn">✕</button>
                                 </span>
                             )}
@@ -3537,7 +3535,6 @@ export function ChatListPane({
                                                             setSelectedHistoryIds(new Set(ids));
                                                             setContextMenu({ x: e.clientX, y: e.clientY, taskId: ids[0], taskStatus: 'completed', bulkIds: ids });
                                                         }}
-                                                        isDense={isDense}
                                                     />
                                                     {expanded && (
                                                         <div
@@ -3553,9 +3550,9 @@ export function ChatListPane({
                                         return renderChatListRow(entry, activityRangeRows, { taskStatus: 'completed' });
                                     };
                                     const dateSections = [
-                                        { id: 'today' as const, label: 'Today', items: dateBucketedHistory.today },
-                                        { id: 'week' as const, label: 'This week', items: dateBucketedHistory.week },
-                                        { id: 'older' as const, label: 'Older', items: dateBucketedHistory.older },
+                                        { id: 'today' as const, label: tr('chat.today'), items: dateBucketedHistory.today },
+                                        { id: 'week' as const, label: tr('chat.thisWeek'), items: dateBucketedHistory.week },
+                                        { id: 'older' as const, label: tr('chat.older'), items: dateBucketedHistory.older },
                                     ].filter(s => s.items.length > 0);
                                     return dateSections.map(section => (
                                         <div key={section.id} data-section={`completed-${section.id}`}>
@@ -3590,7 +3587,7 @@ export function ChatListPane({
                             aria-expanded={showArchived}
                         >
                             <span className="text-[10px]">{showArchived ? '▼' : '▶'}</span>
-                            📦 Archived
+                            {tr('chat.archived2')}
                             {unseenProcessIds && (() => {
                                 const count = visibleFilteredArchived.filter(t => unseenProcessIds.has(t.id)).length;
                                 return count > 0 ? (
@@ -3605,7 +3602,7 @@ export function ChatListPane({
                             onClick={() => onMarkAllRead(visibleFilteredArchived)}
                                 data-testid="mark-all-read-archived-btn"
                             >
-                                Mark all read
+                                {tr('chat.markAllRead')}
                             </button>
                         )}
                     </div>
@@ -3625,7 +3622,7 @@ export function ChatListPane({
                         className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
                         data-testid="activity-load-more-btn"
                     >
-                        {loadingMore ? 'Loading…' : 'Load more'}
+                        {loadingMore ? tr('common.loading') : tr('chat.loadMore')}
                     </button>
                 </div>
             )}
@@ -3695,9 +3692,6 @@ export function ChatListPane({
                     processIds: summarizeDialogIds,
                     workspaceId,
                     userPrompt: userPrompt || undefined,
-                    ...(isCommitChatLensEnabled()
-                        ? { lensChat: { inherited: true, source: 'features.commitChatLens' } as const }
-                        : {}),
                 });
                 setSummarizeDialogOpen(false);
                 if (data.taskId) {
@@ -3717,7 +3711,7 @@ export function ChatListPane({
                 className="mobile-fab"
                 onClick={onNewChat}
                 data-testid="mobile-new-chat-fab"
-                aria-label="New chat"
+                aria-label={tr('chat.newChat')}
             >
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                     <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>

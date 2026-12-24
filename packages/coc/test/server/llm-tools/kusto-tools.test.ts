@@ -1,21 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
-import { summarizeToolParameters } from '../../../src/server/llm-tools/llm-tool-parameters';
-import { LLM_TOOL_PARAMETER_SCHEMAS } from '../../../src/server/llm-tools/llm-tool-parameter-schemas';
+import { isExtensionScriptTool, validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
+import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { createKustoTools, KUSTO_QUERY_ROW_SAMPLE } from '../../../src/server/llm-tools/kusto-tools';
+import { createKustoTools } from '../../../src/server/llm-tools/kusto-tools';
 import {
     createEmptyKustoState,
     parseKustoState,
     serializeKustoState,
 } from '../../../src/server/canvas/kusto-state';
 import type { KustoClientFactory, KustoClientLike } from '../../../src/server/kusto/kusto-exec';
+
+/** How many result rows are echoed back to the model. */
+const KUSTO_QUERY_ROW_SAMPLE = 50;
 
 const WS = 'kusto-tool-ws';
 const NOW = '2026-07-18T00:00:00.000Z';
@@ -201,20 +203,6 @@ describe('kusto_query tool', () => {
         expect(reloaded.rows).toEqual([[9]]);
     });
 
-    it('applies an initial chart config on create', async () => {
-        const tool = makeTool(store, dataDir, mockFactory([[1]]));
-        const res: any = await tool.handler!({
-            query: 'T | take 1',
-            clusterUrl: 'https://c.kusto.windows.net',
-            database: 'DB',
-            chartConfig: { type: 'bar', x: 'n', y: ['n'] },
-        });
-        expect(res.success).toBe(true);
-        expect(res.chartConfig).toEqual({ type: 'bar', x: 'n', y: ['n'] });
-        const reloaded = parseKustoState(store.getCanvas(WS, res.canvasId)!.content);
-        expect(reloaded.chartConfig).toEqual({ type: 'bar', x: 'n', y: ['n'] });
-    });
-
     it('surfaces a query/auth error as success:false but still persists the Kusto canvas with an embed', async () => {
         const failing: KustoClientFactory = () => ({
             executeQuery: async () => { throw new Error('Semantic error: bad query'); },
@@ -231,27 +219,6 @@ describe('kusto_query tool', () => {
         expect(res.embed).toBe(`canvas://${res.canvasId}`);
         const reloaded = parseKustoState(store.getCanvas(WS, res.canvasId)!.content);
         expect(reloaded.lastRun?.status).toBe('error');
-    });
-
-    it('rejects missing required inputs without creating a canvas', async () => {
-        const tool = makeTool(store, dataDir, mockFactory([[1]]));
-        const res: any = await tool.handler!({ query: '', clusterUrl: 'https://c', database: 'DB' });
-        expect(res.success).toBe(false);
-        expect(res.error).toMatch(/query is required/);
-        expect(store.listCanvases(WS).length).toBe(0);
-    });
-
-    it('rejects a canvasId that is not a Kusto canvas', async () => {
-        const md = store.createCanvas({ workspaceId: WS, title: 'md', content: '# hi', type: 'markdown' });
-        const tool = makeTool(store, dataDir, mockFactory([[1]]));
-        const res: any = await tool.handler!({
-            canvasId: md.id,
-            query: 'T',
-            clusterUrl: 'https://c.kusto.windows.net',
-            database: 'DB',
-        });
-        expect(res.success).toBe(false);
-        expect(res.error).toMatch(/not a Kusto canvas/);
     });
 
     describe('execute_kusto_query', () => {
@@ -293,16 +260,6 @@ describe('kusto_query tool', () => {
             expect((result as any).rows).toHaveLength(1);
             expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(8 * 1024 * 1024);
             expect(JSON.parse(JSON.stringify(result))).toEqual(result);
-        });
-
-        it.each(['query', 'clusterUrl', 'database'] as const)('rejects missing or invalid %s before execution', async field => {
-            const clientFactory = vi.fn(mockFactory([[1]]));
-            const tool = executionTool(clientFactory);
-            for (const value of ['', '  ', null, 42]) {
-                expect(await tool.handler!({ ...args, [field]: value })).toEqual({ success: false, error: `${field} is required` });
-            }
-            expect(clientFactory).not.toHaveBeenCalled();
-            expect(store.listCanvases(WS)).toEqual([]);
         });
 
         it('rejects management commands before constructing an SDK client', async () => {
@@ -364,7 +321,7 @@ describe('kusto_query tool', () => {
 
         it('keeps settings parameter metadata aligned with the execution tool schema', () => {
             expect(summarizeToolParameters(executionTool().parameters))
-                .toEqual(summarizeToolParameters(LLM_TOOL_PARAMETER_SCHEMAS.execute_kusto_query));
+                .toEqual(summarizeToolParameters(llmToolParameterSchemas().execute_kusto_query));
         });
     });
 

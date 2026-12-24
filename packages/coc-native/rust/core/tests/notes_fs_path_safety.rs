@@ -302,3 +302,18 @@ fn canonicalization_preserves_missing_trailing_components() {
     let expected = fs::canonicalize(&existing).unwrap().join("a").join("b.md");
     assert_eq!(resolved, expected);
 }
+
+/// A drive name inside a path is a name, not a drive.
+#[cfg(windows)]
+#[test]
+fn a_drive_name_inside_a_path_stays_in_the_collection() {
+    let base = tempfile::tempdir().unwrap();
+    let root = base.path().join("root");
+    fs::create_dir_all(&root).unwrap();
+    for requested in ["x/C:/Windows/win.ini", r"x\C:\Windows", "./C:/Windows"] {
+        if let Ok(resolved) = resolve_safe_notes_path(&root, requested, SafePathOptions::default())
+        {
+            assert!(resolved.absolute_path.starts_with(&root), "{requested}");
+        }
+    }
+}

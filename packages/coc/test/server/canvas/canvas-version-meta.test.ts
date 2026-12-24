@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { readVersionMeta } from '../../../src/server/canvas/canvas-record-repository';
+import { readVersionMeta } from '../../../src/server/canvas/canvas-store';
 
 const WS = 'test-workspace';
 
@@ -49,12 +49,5 @@ describe('version metadata', () => {
         fs.writeFileSync(file, raw.slice(0, raw.indexOf('"content":') + 20));
 
         expect(readVersionMeta(file)).toMatchObject({ revision: 1, title: 'Big', editor: 'ai' });
-    });
-
-    it('falls back to a full parse for a snapshot in another layout', () => {
-        const file = path.join(dataDir, 'compact.json');
-        fs.writeFileSync(file, JSON.stringify({ content: 'body', revision: 3, title: 'Compact', editor: 'ai', updatedAt: '2026-01-01T00:00:00.000Z' }));
-
-        expect(readVersionMeta(file)).toMatchObject({ revision: 3, title: 'Compact', updatedAt: '2026-01-01T00:00:00.000Z' });
     });
 });

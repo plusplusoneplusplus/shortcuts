@@ -19,9 +19,10 @@ import { isCronEnabled } from '../../utils/config';
 import { BotManagementBadge } from './BotManagementBadge';
 import { ChatArtifactsMenu } from './ChatArtifactsMenu';
 import {
-    CodeIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
+    CodeIcon, CopyIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
     PinIcon, PopOutIcon, SelectIcon, UnpinIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from './icons/ChatMenuIcons';
+import { tr } from '../../../i18n';
 
 /**
  * Shared icon-button class for the right-side chat header actions.
@@ -124,7 +125,7 @@ export interface ChatHeaderProps {
     cleanupBlocked?: boolean;
 }
 
-const CLEANUP_BLOCKED_HINT = 'Stop the chat first';
+const CLEANUP_BLOCKED_HINT = tr('chat.stopTheChatFirst');
 
 /** Build overflow menu items based on what's hidden at the current container tier */
 export function buildOverflowItems(
@@ -159,6 +160,9 @@ export function buildOverflowItems(
         onToggleArchive?: () => void;
         onDelete?: () => void;
         cleanupBlocked?: boolean;
+        /** Phones: Copy lives here instead of on the header row. */
+        onCopy?: () => void;
+        copied?: boolean;
     },
 ): OverflowMenuItem[] {
     // Rows are grouped (conversation → export → window); the menu draws a
@@ -173,7 +177,7 @@ export function buildOverflowItems(
     if (props.onTogglePin) {
         conversation.push({
             key: 'pin-conversation',
-            label: props.isPinned ? 'Unpin conversation' : 'Pin conversation',
+            label: props.isPinned ? tr('chat.unpinConversation') : tr('chat.pinConversation'),
             icon: props.isPinned ? <UnpinIcon /> : <PinIcon />,
             onClick: props.onTogglePin,
             disabled: props.pinPending,
@@ -184,7 +188,7 @@ export function buildOverflowItems(
     if (props.onShowPad) {
         conversation.push({
             key: 'show-pad',
-            label: 'Show pad',
+            label: tr('chat.showPad'),
             icon: <NoteIcon />,
             onClick: props.onShowPad,
         });
@@ -196,7 +200,7 @@ export function buildOverflowItems(
     if (props.onToggleArchive) {
         cleanup.push({
             key: 'archive-conversation',
-            label: props.isArchived ? 'Unarchive' : 'Archive',
+            label: props.isArchived ? tr('chat.unarchive') : tr('common.archive'),
             icon: props.isArchived ? <UnarchiveIcon /> : <ArchiveIcon />,
             onClick: props.onToggleArchive,
             disabled: props.archivePending || props.cleanupBlocked,
@@ -206,7 +210,7 @@ export function buildOverflowItems(
     if (props.onDelete) {
         cleanup.push({
             key: 'delete-conversation',
-            label: 'Delete…',
+            label: tr('chat.delete'),
             icon: <TrashIcon />,
             onClick: props.onDelete,
             disabled: props.cleanupBlocked,
@@ -215,10 +219,19 @@ export function buildOverflowItems(
         });
     }
 
+    if (props.onCopy && !props.loading && props.turns.length > 0) {
+        exportItems.push({
+            key: 'copy-conversation',
+            label: props.copied ? tr('common.copied') : tr('chat.copyConversation'),
+            icon: <CopyIcon />,
+            onClick: props.onCopy,
+        });
+    }
+
     // Copy HTML — always in overflow
     exportItems.push({
         key: 'copy-html',
-        label: props.copiedHtml ? 'Copied HTML' : 'Copy as HTML',
+        label: props.copiedHtml ? tr('chat.copiedHtml') : tr('chat.copyAsHtml'),
         icon: <CodeIcon />,
         onClick: props.onCopyHtml,
     });
@@ -227,7 +240,7 @@ export function buildOverflowItems(
     if (props.onToggleSelecting && props.turns.length > 0) {
         exportItems.push({
             key: 'select-turns',
-            label: props.isSelecting ? 'Cancel selection' : 'Select turns',
+            label: props.isSelecting ? tr('chat.cancelSelection') : tr('chat.selectTurns'),
             icon: <SelectIcon />,
             onClick: props.onToggleSelecting,
         });
@@ -235,7 +248,7 @@ export function buildOverflowItems(
 
     exportItems.push({
         key: 'export-pdf',
-        label: 'Export as PDF',
+        label: tr('chat.exportAsPdf'),
         icon: <ExportIcon />,
         onClick: props.onExportPdf,
     });
@@ -248,7 +261,7 @@ export function buildOverflowItems(
         if (props.onStartFreshSameContext) {
             conversation.push({
                 key: 'new-chat-same-context',
-                label: 'New chat with same context',
+                label: tr('chat.newChatWithSameContext'),
                 icon: <NewChatIcon />,
                 disabled: props.startingFreshSameContext,
                 onClick: props.startingFreshSameContext
@@ -261,7 +274,7 @@ export function buildOverflowItems(
         if (props.onFork) {
             conversation.push({
                 key: 'fork',
-                label: props.forking ? 'Forking…' : 'Fork conversation',
+                label: props.forking ? tr('chat.forking') : tr('chat.forkConversation'),
                 icon: <ForkIcon />,
                 disabled: props.forking,
                 onClick: props.forking ? () => {} : props.onFork,
@@ -273,7 +286,7 @@ export function buildOverflowItems(
             if (props.variant !== 'floating' && !props.isPopOut && !props.isMobile && !props.isFloatingChat) {
                 windowItems.push({
                     key: 'float',
-                    label: 'Float in window',
+                    label: tr('chat.floatInWindow'),
                     icon: <FloatIcon />,
                     onClick: props.onFloat,
                 });
@@ -281,7 +294,7 @@ export function buildOverflowItems(
             if (!props.isPopOut && !props.isMobile && props.variant !== 'floating') {
                 windowItems.push({
                     key: 'popout',
-                    label: 'Pop out to new window',
+                    label: tr('chat.popOutToNewWindow'),
                     icon: <PopOutIcon />,
                     onClick: props.onPopOut,
                 });
@@ -292,7 +305,7 @@ export function buildOverflowItems(
         if (props.task?.duration != null) {
             info.push({
                 key: 'duration',
-                label: `Duration ${formatDuration(props.task.duration)}`,
+                label: tr('chat.durationDuration', { duration: formatDuration(props.task.duration) }),
                 info: true,
                 onClick: () => {},
             });
@@ -387,7 +400,7 @@ export function ChatHeader({
             } else {
                 html = formatConversationAsHtml(turns, (c) => chatMarkdownToHtml(c, wsId));
             }
-            const chatTitle = title ?? turns[0]?.content?.slice(0, 60) ?? 'Chat';
+            const chatTitle = title ?? turns[0]?.content?.slice(0, 60) ?? tr('common.chat');
             openPrintPreview(html, chatTitle);
         } catch (e: any) {
             console.error('Export PDF failed:', e);
@@ -395,7 +408,16 @@ export function ChatHeader({
     };
 
     const isWide = tier === 'wide';
+    // Phones keep one row: the title yields, and Copy moves into the menu.
+    const oneRow = isMobile && variant !== 'floating';
     const isNarrow = tier === 'narrow';
+    const wrapsActions = isNarrow && !oneRow;
+    const copyConversation = () => {
+        void copyToClipboard(formatConversationAsText(turns)).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        });
+    };
     const showFloatPopout = isWide || (!isNarrow);
     const orchestrator = isProjectOrchestratorChat(task, metadataProcess);
     const providerBadgeProvider = orchestrator ? undefined : getTaskProviderBadgeProvider(task);
@@ -432,7 +454,9 @@ export function ChatHeader({
         onToggleArchive,
         onDelete,
         cleanupBlocked,
-    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+        onCopy: oneRow ? copyConversation : undefined,
+        copied,
+    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, oneRow, copied, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div
@@ -442,7 +466,7 @@ export function ChatHeader({
                 'flex justify-between gap-2',
                 // Narrow panes let the action group wrap onto a full second row (see the right group's `w-full`
                 // below) instead of overlapping the identity/title. Wider tiers stay on a single centered row.
-                isNarrow ? 'flex-wrap items-center' : 'items-center',
+                wrapsActions ? 'flex-wrap items-center' : 'items-center',
                 variant === 'floating'
                     ? 'px-2 py-1'
                     : 'px-4 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]',
@@ -460,7 +484,7 @@ export function ChatHeader({
                         onClick={onBack}
                         data-testid="activity-chat-back-btn"
                     >
-                        ← Back
+                        {tr('chat.back')}
                     </button>
                 )}
                 <span
@@ -470,10 +494,10 @@ export function ChatHeader({
                         'text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc] min-w-0 truncate',
                         onRenameTitle && 'cursor-text select-none',
                     )}
-                    title={onRenameTitle ? 'Double-click to rename' : undefined}
+                    title={onRenameTitle ? tr('chat.doubleClickToRename') : undefined}
                     onDoubleClick={onRenameTitle ? (e) => { e.stopPropagation(); onRenameTitle(); } : undefined}
                 >
-                    {title ?? 'Chat'}
+                    {title ?? tr('common.chat')}
                 </span>
                 {/* Conversation metadata ("i") — inline beside the title so it's
                     always visible instead of buried in the overflow menu. */}
@@ -501,7 +525,7 @@ export function ChatHeader({
                 {isCronEnabled() && (cronCount ?? 0) > 0 && (
                     <CronBadge count={cronCount!} hasActiveCrons={hasActiveCrons} onClick={onToggleCronPanel} />
                 )}
-                {providerBadgeProvider && (
+                {providerBadgeProvider && !oneRow && (
                     <ProviderBadge provider={providerBadgeProvider} />
                 )}
                 <BotManagementBadge control={metadataProcess?.botControl} compact={!isWide} />
@@ -516,7 +540,7 @@ export function ChatHeader({
                 data-testid="chat-header-actions"
                 className={cn(
                     'flex items-center flex-shrink-0',
-                    isNarrow && 'w-full justify-end',
+                    wrapsActions && 'w-full justify-end',
                 )}
             >
                 {/* View toggle (Thread / Agents), when provided by the host. */}
@@ -537,7 +561,7 @@ export function ChatHeader({
                 {/* Explorer toggle — persistent across header widths. */}
                 {onToggleExplorer && (
                     <button
-                        title={explorerOpen ? 'Hide file explorer' : 'Browse workspace files'}
+                        title={explorerOpen ? tr('chat.hideFileExplorer') : tr('chat.browseWorkspaceFiles')}
                         aria-pressed={explorerOpen}
                         data-testid="chat-explorer-toggle-btn"
                         onClick={onToggleExplorer}
@@ -554,7 +578,7 @@ export function ChatHeader({
                 {/* Float / Popout buttons — shown in wide + medium, hidden in narrow (moved to overflow) */}
                 {showFloatPopout && variant !== 'floating' && !isPopOut && !isMobile && !isFloating(taskId) && (
                     <button
-                        title="Float in current window"
+                        title={tr('chat.floatInCurrentWindow')}
                         data-testid="activity-chat-float-btn"
                         onClick={onFloat}
                         className={ICON_BTN_CLASS}
@@ -567,7 +591,7 @@ export function ChatHeader({
                 )}
                 {showFloatPopout && !isPopOut && !isMobile && variant !== 'floating' && (
                     <button
-                        title="Pop out to new window"
+                        title={tr('chat.popOutToNewWindow')}
                         data-testid="activity-chat-popout-btn"
                         onClick={onPopOut}
                         className={ICON_BTN_CLASS}
@@ -579,17 +603,12 @@ export function ChatHeader({
                         </svg>
                     </button>
                 )}
-                {/* Copy conversation — always visible */}
-                <button
-                    title="Copy conversation"
+                {/* Copy conversation — in the overflow menu on phones */}
+                {!oneRow && <button
+                    title={tr('chat.copyConversation')}
                     data-testid="copy-conversation-btn"
                     disabled={loading || turns.length === 0}
-                    onClick={() => {
-                        void copyToClipboard(formatConversationAsText(turns)).then(() => {
-                            setCopied(true);
-                            setTimeout(() => setCopied(false), 2000);
-                        });
-                    }}
+                    onClick={copyConversation}
                     className={ICON_BTN_CLASS}
                 >
                     {copied ? (
@@ -603,7 +622,7 @@ export function ChatHeader({
                             <path d="M3 2h7a1 1 0 011 1v10a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5"/>
                         </svg>
                     )}
-                </button>
+                </button>}
                 {/* Overflow menu — HTML, PDF, Select, and Metadata always via overflow */}
                 <ChatHeaderOverflowMenu items={overflowItems} wsId={wsId} />
                 </div>

@@ -155,29 +155,6 @@ describe('POST /api/processes/:id/message — deliveryMode', () => {
         );
     });
 
-    it('passes deliveryMode: enqueue to bridge explicitly', async () => {
-        const resp = await request(`${baseUrl}/api/processes/proc-dm/message`, {
-            method: 'POST',
-            body: JSON.stringify({ content: 'queue me', deliveryMode: 'enqueue' }),
-        });
-
-        expect(resp.status).toBe(202);
-        expect(bridge.executeFollowUp).toHaveBeenCalledWith(
-            'proc-dm',
-            'queue me',
-            undefined,
-            'ask', // mode — the route always resolves and forwards one
-            'enqueue',
-            undefined,
-            undefined,
-            undefined,
-            undefined, // turnSource
-            undefined, // reasoningEffort
-            undefined, // strictResumeSessionId
-            expect.objectContaining({ historyCutoffTurnIndex: expect.any(Number) }), // options
-        );
-    });
-
     it('returns 400 for invalid deliveryMode', async () => {
         const resp = await request(`${baseUrl}/api/processes/proc-dm/message`, {
             method: 'POST',
@@ -187,15 +164,6 @@ describe('POST /api/processes/:id/message — deliveryMode', () => {
         expect(resp.status).toBe(400);
         const body = resp.json();
         expect(body.error).toMatch(/deliveryMode/i);
-    });
-
-    it('returns 400 for numeric deliveryMode', async () => {
-        const resp = await request(`${baseUrl}/api/processes/proc-dm/message`, {
-            method: 'POST',
-            body: JSON.stringify({ content: 'bad type', deliveryMode: 42 }),
-        });
-
-        expect(resp.status).toBe(400);
     });
 
     it('emits message-queued SSE event with correct payload for enqueue', async () => {

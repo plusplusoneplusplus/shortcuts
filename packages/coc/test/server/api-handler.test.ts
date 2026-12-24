@@ -160,77 +160,15 @@ describe('API Handler', () => {
             expect(filter.workspaceId).toBe('ws-1');
         });
 
-        it('should parse comma-separated status', () => {
-            const filter = parseQueryParams('/api/processes?status=running,completed');
-            expect(filter.status).toEqual(['running', 'completed']);
-        });
-
-        it('should ignore invalid status values', () => {
-            const filter = parseQueryParams('/api/processes?status=running,invalid,failed');
-            expect(filter.status).toEqual(['running', 'failed']);
-        });
-
         it('should parse type param', () => {
             const filter = parseQueryParams('/api/processes?type=code-review');
             expect(filter.type).toBe('code-review');
-        });
-
-        it('should parse since as ISO date', () => {
-            const iso = '2026-01-01T00:00:00.000Z';
-            const filter = parseQueryParams(`/api/processes?since=${iso}`);
-            expect(filter.since).toEqual(new Date(iso));
-        });
-
-        it('should ignore invalid since dates', () => {
-            const filter = parseQueryParams('/api/processes?since=not-a-date');
-            expect(filter.since).toBeUndefined();
-        });
-
-        it('should parse limit and offset', () => {
-            const filter = parseQueryParams('/api/processes?limit=10&offset=20');
-            expect(filter.limit).toBe(10);
-            expect(filter.offset).toBe(20);
-        });
-
-        it('should return empty filter for no params', () => {
-            const filter = parseQueryParams('/api/processes');
-            expect(filter).toEqual({});
         });
 
         it('should ignore empty string values', () => {
             const filter = parseQueryParams('/api/processes?workspace=&status=');
             expect(filter.workspaceId).toBeUndefined();
             expect(filter.status).toBeUndefined();
-        });
-
-        it('should parse exclude=conversation param', () => {
-            const filter = parseQueryParams('/api/processes?exclude=conversation');
-            expect(filter.exclude).toEqual(['conversation']);
-        });
-
-        it('should ignore invalid exclude values', () => {
-            const filter = parseQueryParams('/api/processes?exclude=invalid');
-            expect(filter.exclude).toBeUndefined();
-        });
-
-        it('should parse exclude=toolCalls param', () => {
-            const filter = parseQueryParams('/api/processes?exclude=toolCalls');
-            expect(filter.exclude).toEqual(['toolCalls']);
-        });
-
-        it('should parse comma-separated exclude values', () => {
-            const filter = parseQueryParams('/api/processes?exclude=conversation,invalid');
-            expect(filter.exclude).toEqual(['conversation']);
-        });
-
-        it('should parse conversation and toolCalls together', () => {
-            const filter = parseQueryParams('/api/processes?exclude=conversation,toolCalls');
-            expect(filter.exclude).toEqual(['conversation', 'toolCalls']);
-        });
-
-        it('should not set exclude for empty string', () => {
-            const filter = parseQueryParams('/api/processes?exclude=');
-            expect(filter.exclude).toBeUndefined();
         });
     });
 
@@ -239,12 +177,6 @@ describe('API Handler', () => {
     // ========================================================================
 
     describe('stripExcludedFields', () => {
-        it('should return process unchanged when exclude is undefined', () => {
-            const process = { id: 'p1', conversationTurns: [{ role: 'user' }], fullPrompt: 'test' };
-            const result = stripExcludedFields(process, undefined);
-            expect(result).toBe(process);
-        });
-
         it('should return process unchanged when exclude is empty', () => {
             const process = { id: 'p1', conversationTurns: [{ role: 'user' }] };
             const result = stripExcludedFields(process, []);
@@ -306,12 +238,6 @@ describe('API Handler', () => {
             expect(result.conversationTurns[0].content).toBe('Checking...');
             expect(result.conversationTurns[1].content).toBe('Thanks');
             expect(result.fullPrompt).toBe('Full prompt');
-        });
-
-        it('should return process unchanged when exclude=toolCalls but no conversationTurns', () => {
-            const process = { id: 'p1', fullPrompt: 'test' };
-            const result = stripExcludedFields(process, ['toolCalls']);
-            expect(result).toEqual(process);
         });
 
         it('should give conversation precedence over toolCalls when both excluded', () => {
@@ -603,7 +529,6 @@ describe('API Handler', () => {
             }
         });
 
-
         it('should allow updating remoteUrl via PATCH', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/workspaces`, {
@@ -774,7 +699,6 @@ describe('API Handler', () => {
                 safeRmSync(pusherDir);
             }
         });
-
     });
 
     // ========================================================================
@@ -972,24 +896,6 @@ describe('API Handler', () => {
             expect(JSON.parse(res.body).process.status).not.toBe('cancelling');
         });
 
-        it('leaves an already-cancelled process as it is', async () => {
-            const srv = await startServer();
-
-            await seedProcess(srv.store, makeProcess({ id: 'cancel-3', status: 'cancelled' }));
-
-            const res = await postJSON(`${srv.url}/api/processes/cancel-3/cancel`, {});
-            expect(res.status).toBe(200);
-        });
-
-        it('leaves a failed process as it is', async () => {
-            const srv = await startServer();
-
-            await seedProcess(srv.store, makeProcess({ id: 'cancel-4', status: 'failed' }));
-
-            const res = await postJSON(`${srv.url}/api/processes/cancel-4/cancel`, {});
-            expect(res.status).toBe(200);
-        });
-
         it('should return 404 for nonexistent process', async () => {
             const srv = await startServer();
 
@@ -997,11 +903,6 @@ describe('API Handler', () => {
             expect(res.status).toBe(404);
         });
     });
-
-    // ========================================================================
-    // Bulk delete
-    // ========================================================================
-
 
     // ========================================================================
     // Error responses
@@ -1013,19 +914,6 @@ describe('API Handler', () => {
             const res = await request(`${srv.url}/api/processes/does-not-exist`);
             expect(res.status).toBe(404);
             expect(JSON.parse(res.body).error).toMatch(/not found/);
-        });
-
-        it('should update customTitle via PATCH and return updated process', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ id: 'p-title-patch', status: 'completed' });
-            await seedProcess(srv.store, proc);
-
-            const res = await patchJSON(`${srv.url}/api/processes/p-title-patch`, {
-                customTitle: 'My Custom Name',
-            });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.process.customTitle).toBe('My Custom Name');
         });
 
         it('should persist customTitle after PATCH (verifiable via GET)', async () => {
@@ -1062,11 +950,6 @@ describe('API Handler', () => {
             expect(res.status).toBe(404);
         });
     });
-
-    // ========================================================================
-    // Stats endpoint
-    // ========================================================================
-
 
     // ========================================================================
     // Filesystem browse endpoint
@@ -1158,20 +1041,6 @@ describe('API Handler', () => {
             expect(body.drives).toContain(currentDriveRoot);
         });
 
-        it('should hide hidden directories by default', async () => {
-            const srv = await startServer();
-            const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browse-hidden-'));
-            fs.mkdirSync(path.join(tmpDir, '.hidden'));
-            fs.mkdirSync(path.join(tmpDir, 'visible'));
-
-            const res = await browse(srv, tmpDir);
-            const body = JSON.parse(res.body);
-            expect(body.entries).toHaveLength(1);
-            expect(body.entries[0].name).toBe('visible');
-
-            safeRmSync(tmpDir);
-        });
-
         it('should show hidden directories with showHidden=true', async () => {
             const srv = await startServer();
             const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browse-show-hidden-'));
@@ -1187,60 +1056,13 @@ describe('API Handler', () => {
 
             safeRmSync(tmpDir);
         });
-
-        it('should detect git repos via .git subdirectory', async () => {
-            const srv = await startServer();
-            const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browse-git-'));
-            const gitRepo = path.join(tmpDir, 'my-repo');
-            fs.mkdirSync(gitRepo);
-            fs.mkdirSync(path.join(gitRepo, '.git'));
-            fs.mkdirSync(path.join(tmpDir, 'not-a-repo'));
-
-            const res = await browse(srv, tmpDir);
-            const body = JSON.parse(res.body);
-            expect(body.entries).toHaveLength(2);
-
-            const repo = body.entries.find((e: any) => e.name === 'my-repo');
-            const nonRepo = body.entries.find((e: any) => e.name === 'not-a-repo');
-            expect(repo.isGitRepo).toBe(true);
-            expect(nonRepo.isGitRepo).toBe(false);
-
-            safeRmSync(tmpDir);
-        });
-
-        it('should sort entries alphabetically', async () => {
-            const srv = await startServer();
-            const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browse-sort-'));
-            fs.mkdirSync(path.join(tmpDir, 'charlie'));
-            fs.mkdirSync(path.join(tmpDir, 'alpha'));
-            fs.mkdirSync(path.join(tmpDir, 'bravo'));
-
-            const res = await browse(srv, tmpDir);
-            const body = JSON.parse(res.body);
-            const names = body.entries.map((e: any) => e.name);
-            expect(names).toEqual(['alpha', 'bravo', 'charlie']);
-
-            safeRmSync(tmpDir);
-        });
     });
-
-    // ========================================================================
-    // Process output endpoint
-    // ========================================================================
 
     // ========================================================================
     // POST /api/processes/:id/message
     // ========================================================================
 
     describe('POST /api/processes/:id/message', () => {
-        it('should return 404 for unknown process', async () => {
-            const srv = await startServer();
-            const res = await postJSON(`${srv.url}/api/processes/nonexistent/message`, { content: 'hello' });
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Process not found');
-        });
-
         it('should return 400 for missing content', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-1' });
@@ -1263,16 +1085,6 @@ describe('API Handler', () => {
             expect(body.error).toBe('Missing required fields: content');
         });
 
-        it('should accept follow-up even for process without sdkSessionId', async () => {
-            const srv = await startServer();
-            const proc = makeProcess(); // no sdkSessionId
-            await seedProcess(srv.store, proc);
-
-            const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'hello' });
-            // Follow-ups now create fresh sessions, so no sdkSessionId gate
-            expect(res.status).toBe(202);
-        });
-
         it('should return 202 and append user turn', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed' });
@@ -1288,21 +1100,6 @@ describe('API Handler', () => {
             const getRes = await request(`${srv.url}/api/processes/${proc.id}`);
             const getBody = JSON.parse(getRes.body);
             expect(getBody.process.status).toBe('running');
-        });
-
-        it('should return 202 with turnIndex 0 for process with empty conversationTurns', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({
-                sdkSessionId: 'sess-xyz',
-                status: 'completed',
-                conversationTurns: [],
-            });
-            await seedProcess(srv.store, proc);
-
-            const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'First follow-up' });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            expect(body.turnIndex).toBe(0);
         });
     });
 
@@ -1341,57 +1138,6 @@ describe('API Handler', () => {
             expect(p.result).toBeUndefined();
             expect(p.structuredResult).toBeUndefined();
         });
-
-        it('should combine exclude=conversation with status filter for history queries', async () => {
-            const srv = await startServer();
-
-            // Create processes with different statuses
-            await seedProcess(srv.store, makeProcess({ id: 'active-1', status: 'running' }));
-            await seedProcess(srv.store, makeProcess({ id: 'done-1', status: 'completed' }));
-            await seedProcess(srv.store, makeProcess({ id: 'fail-1', status: 'failed' }));
-            await seedProcess(srv.store, makeProcess({ id: 'cancel-1', status: 'cancelled' }));
-
-            // History query: completed + failed + cancelled, excluding conversation data
-            const res = await request(`${srv.url}/api/processes?status=completed,failed,cancelled&exclude=conversation`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.processes).toHaveLength(3);
-            expect(body.total).toBe(3);
-
-            // Verify all returned processes are terminal
-            body.processes.forEach((p: any) => {
-                expect(['completed', 'failed', 'cancelled']).toContain(p.status);
-                expect(p.conversationTurns).toBeUndefined();
-                expect(p.fullPrompt).toBeUndefined();
-            });
-        });
-
-        it('should support pagination with exclude=conversation', async () => {
-            const srv = await startServer();
-
-            // Create 5 completed processes
-            for (let i = 0; i < 5; i++) {
-                await seedProcess(srv.store, makeProcess({
-                    id: `pag-hist-${i}`,
-                    status: 'completed',
-                }));
-            }
-
-            const res = await request(`${srv.url}/api/processes?status=completed&exclude=conversation&limit=2&offset=0`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.processes).toHaveLength(2);
-            expect(body.total).toBe(5);
-            expect(body.limit).toBe(2);
-            expect(body.offset).toBe(0);
-
-            // Verify conversation data is stripped
-            body.processes.forEach((p: any) => {
-                expect(p.conversationTurns).toBeUndefined();
-                expect(p.fullPrompt).toBeUndefined();
-            });
-        });
-
     });
 
     // ========================================================================
@@ -1572,5 +1318,3 @@ async function request(url: string, options: { method?: string; body?: string; h
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
-
-

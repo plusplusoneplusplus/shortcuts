@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
-import { ProcessLifecycleRunner, asPlanFilePath } from '../../../src/server/executors/process-lifecycle-runner';
+import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import type { LifecycleRunnerOptions } from '../../../src/server/executors/process-lifecycle-runner';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { rehydrateImagesIfNeeded } from '../../../src/server/executors/image-store';
@@ -725,15 +725,6 @@ describe('ProcessLifecycleRunner — pending messages drain', () => {
         expect(result.success).toBe(true);
         expect(drainFn).toHaveBeenCalledOnce();
     });
-
-    it('works without onDrainPendingMessages callback (backward compat)', async () => {
-        const task = makeTask();
-        const opts = makeOpts(); // no onDrainPendingMessages
-
-        const result = await runner.run(task, opts);
-
-        expect(result.success).toBe(true);
-    });
 });
 
 // ============================================================================
@@ -863,22 +854,6 @@ describe('ProcessLifecycleRunner — metadata.planFilePath from context.files', 
         expect(proc?.metadata?.planFilePath).toBe('/home/user/project/feature.plan.md');
     });
 
-    it('copies Windows-style paths from context.files[0]', async () => {
-        const task = makeTask({
-            payload: {
-                kind: 'chat',
-                prompt: 'Fix the bug',
-                workspaceId: 'ws-abc',
-                context: { files: ['C:\\Users\\dev\\project\\fix.plan.md'] },
-            } as any,
-        });
-        await runner.run(task, makeOpts());
-
-        const processId = `queue_${task.id}`;
-        const proc = await store.getProcess(processId);
-        expect(proc?.metadata?.planFilePath).toBe('C:\\Users\\dev\\project\\fix.plan.md');
-    });
-
     it('does not record raw instruction text from context.files[0] as planFilePath (schedule targets)', async () => {
         // Scheduled chats enqueue `context.files: [schedule.target]` where the
         // target is prompt text, not a path — it must never become the plan file.
@@ -888,54 +863,6 @@ describe('ProcessLifecycleRunner — metadata.planFilePath from context.files', 
                 prompt: 'Output folder: ~/.coc/repos/ws-1/tasks\n\nFollow the instruction git pull --rebase.',
                 workspaceId: 'ws-abc',
                 context: { files: ['git pull --rebase'], scheduleId: 'sch_1' },
-            } as any,
-        });
-        await runner.run(task, makeOpts());
-
-        const processId = `queue_${task.id}`;
-        const proc = await store.getProcess(processId);
-        expect(proc?.metadata?.planFilePath).toBeUndefined();
-    });
-
-    it('does not record multiline prompt text from context.files[0] as planFilePath', async () => {
-        const task = makeTask({
-            payload: {
-                kind: 'chat',
-                prompt: 'Run the refactoring skill',
-                workspaceId: 'ws-abc',
-                context: { files: ['Use the code-refactoring skill to find opportunities\nBefore creating any new plan, review existing plans.'] },
-            } as any,
-        });
-        await runner.run(task, makeOpts());
-
-        const processId = `queue_${task.id}`;
-        const proc = await store.getProcess(processId);
-        expect(proc?.metadata?.planFilePath).toBeUndefined();
-    });
-
-    it('does not record relative file names from context.files[0] as planFilePath', async () => {
-        const task = makeTask({
-            payload: {
-                kind: 'chat',
-                prompt: 'Hello',
-                workspaceId: 'ws-abc',
-                context: { files: ['my-prompt.md'] },
-            } as any,
-        });
-        await runner.run(task, makeOpts());
-
-        const processId = `queue_${task.id}`;
-        const proc = await store.getProcess(processId);
-        expect(proc?.metadata?.planFilePath).toBeUndefined();
-    });
-
-    it('sets planFilePath to undefined when context.files is empty', async () => {
-        const task = makeTask({
-            payload: {
-                kind: 'chat',
-                prompt: 'Hello',
-                workspaceId: 'ws-abc',
-                context: { files: [] },
             } as any,
         });
         await runner.run(task, makeOpts());
@@ -990,31 +917,6 @@ describe('ProcessLifecycleRunner — metadata.planFilePath from context.files', 
         const processId = `queue_${task.id}`;
         const proc = await store.getProcess(processId);
         expect(proc?.metadata?.planFilePath).toBe('/first/plan.md');
-    });
-});
-
-// ============================================================================
-// asPlanFilePath — path-shape guard for context.files[0]
-// ============================================================================
-
-describe('asPlanFilePath', () => {
-    it('accepts absolute POSIX paths', () => {
-        expect(asPlanFilePath('/home/user/feature.plan.md')).toBe('/home/user/feature.plan.md');
-    });
-
-    it('accepts Windows drive paths (both separators)', () => {
-        expect(asPlanFilePath('C:\\Users\\dev\\fix.plan.md')).toBe('C:\\Users\\dev\\fix.plan.md');
-        expect(asPlanFilePath('D:/projects/plan.md')).toBe('D:/projects/plan.md');
-    });
-
-    it('rejects instruction text, relative names, and non-strings', () => {
-        expect(asPlanFilePath('git pull --rebase')).toBeUndefined();
-        expect(asPlanFilePath('Use the code-refactoring skill to find opportunities\nreview existing plans')).toBeUndefined();
-        expect(asPlanFilePath('my-prompt.md')).toBeUndefined();
-        expect(asPlanFilePath('./relative/plan.md')).toBeUndefined();
-        expect(asPlanFilePath('')).toBeUndefined();
-        expect(asPlanFilePath(undefined)).toBeUndefined();
-        expect(asPlanFilePath(42)).toBeUndefined();
     });
 });
 
@@ -1103,10 +1005,26 @@ describe('ProcessLifecycleRunner — parentProcessId from context.spawnedFromPro
         expect((await store.getProcess(`queue_${task.id}`))?.metadata?.messagingOrigin).toEqual(origin);
 
         const bad = makeTask({
+            id: 'bad-origin',
             payload: { kind: 'chat', prompt: 'Job', workspaceId: 'ws-abc', context: { messagingOrigin: { connector: 'sms', chatKey: 'x' } } } as any,
         });
         await runner.run(bad, makeOpts());
         expect((await store.getProcess(`queue_${bad.id}`))?.metadata?.messagingOrigin).toBeUndefined();
+    });
+
+    it('goes on in the same chat when a task runs again after a cut-off run', async () => {
+        const task = makeTask({ payload: { kind: 'chat', prompt: 'Job', workspaceId: 'ws-abc' } as any });
+        const id = `queue_${task.id}`;
+        await runner.run(task, makeOpts());
+        const turns = (await store.getProcess(id))!.conversationTurns!.length;
+        await store.updateProcess(id, { status: 'failed', error: 'Process orphaned by server restart' });
+
+        await runner.run(task, makeOpts());
+        const again = (await store.getProcess(id))!;
+        expect(again.status).toBe('completed');
+        expect(again.error).toBeUndefined();
+        expect(again.conversationTurns!.filter(turn => turn.role === 'user')).toHaveLength(1);
+        expect(again.conversationTurns!.length).toBe(turns + 1);
     });
 
     it('keeps private desktop origin pins out of process-wide metadata', async () => {
@@ -1255,28 +1173,6 @@ describe('ProcessLifecycleRunner — metadata.notePath from context.noteChat', (
         const proc = await store.getProcess(processId);
         expect(proc?.metadata?.notePath).toBeUndefined();
         expect(proc?.metadata?.noteTitle).toBeUndefined();
-    });
-
-    it('copies inherited Lens Chat mode context to process metadata for note-producing tasks', async () => {
-        const task = makeTask({
-            payload: {
-                kind: 'chat',
-                prompt: 'Update the note',
-                workspaceId: 'ws-abc',
-                context: {
-                    noteChat: { notePath: 'my-note.md' },
-                    lensChat: { inherited: true, source: 'features.commitChatLens' },
-                },
-            } as any,
-        });
-        await runner.run(task, makeOpts());
-
-        const processId = `queue_${task.id}`;
-        const proc = await store.getProcess(processId);
-        expect(proc?.metadata?.lensChat).toEqual({
-            inherited: true,
-            source: 'features.commitChatLens',
-        });
     });
 });
 
@@ -1491,17 +1387,6 @@ describe('ProcessLifecycleRunner — ralph onRalphNext callback', () => {
         const result = await runPromise;
         expect(result.success).toBe(true);
         expect(callbackFinished).toBe(true);
-    });
-
-    it('works without onRalphNext callback (backward compat)', async () => {
-        const task = makeRalphTask({ originalGoal: 'Build a REST API' });
-
-        const result = await runner.run(task, makeOpts({
-            executeByTypeFn: vi.fn().mockResolvedValue({ response: 'RALPH_NEXT' }),
-            // no onRalphNext
-        }));
-
-        expect(result.success).toBe(true);
     });
 });
 
@@ -1882,15 +1767,6 @@ describe('ProcessLifecycleRunner — provider attribution', () => {
         expect(proc?.metadata?.provider).toBe('copilot');
     });
 
-    it('sets metadata.provider to "copilot" when explicitly constructed with copilot', async () => {
-        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'copilot');
-        const task = makeTask();
-        await runner.run(task, makeOpts());
-
-        const proc = await store.getProcess(`queue_${task.id}`);
-        expect(proc?.metadata?.provider).toBe('copilot');
-    });
-
     it('sets metadata.provider to "codex" when constructed with codex provider', async () => {
         const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'codex');
         const task = makeTask();
@@ -1945,22 +1821,6 @@ describe('ProcessLifecycleRunner — provider attribution', () => {
 
         const proc = await store.getProcess(`queue_${task.id}`);
         expect(proc?.metadata?.provider).toBe('codex');
-    });
-
-    it('payload.provider copilot wins over runner-level codex', async () => {
-        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'codex');
-        const task = makeTask({
-            payload: {
-                kind: 'chat',
-                prompt: 'Use copilot explicitly',
-                workspaceId: 'ws-abc',
-                provider: 'copilot',
-            } as any,
-        });
-        await runner.run(task, makeOpts());
-
-        const proc = await store.getProcess(`queue_${task.id}`);
-        expect(proc?.metadata?.provider).toBe('copilot');
     });
 
     it('records Auto provider routing metadata from the resolved chat payload', async () => {
@@ -2323,26 +2183,6 @@ describe('ProcessLifecycleRunner — token usage persistence', () => {
         const proc = await store.getProcess(`queue_${task.id}`);
         const assistantTurn = proc?.conversationTurns?.find(t => t.role === 'assistant');
         expect(assistantTurn).not.toHaveProperty('tokenUsage');
-    });
-
-    it('persists cumulativeTokenUsage on the process', async () => {
-        const task = makeTask();
-        const opts = makeOpts({
-            executeByTypeFn: vi.fn().mockResolvedValue({
-                response: 'done',
-                tokenUsage: sampleTokenUsage,
-            }),
-        });
-
-        await runner.run(task, opts);
-
-        const proc = await store.getProcess(`queue_${task.id}`);
-        expect(proc?.cumulativeTokenUsage).toMatchObject({
-            inputTokens: 100,
-            outputTokens: 50,
-            totalTokens: 165,
-            turnCount: 1,
-        });
     });
 
     it('accumulates cumulativeTokenUsage across multiple iterations (Ralph-style)', async () => {
@@ -2762,6 +2602,33 @@ describe('ProcessLifecycleRunner — post-response hook', () => {
         }));
         expect(hook).toHaveBeenCalledTimes(expected);
         if (expected) expect(hook).toHaveBeenCalledWith(processId);
+    });
+});
+
+describe('ProcessLifecycleRunner: pull requests looked for by coc-server', () => {
+    const existing = { kind: 'chat', prompt: 'next', processId: 'chat-1', workspaceId: 'ws-abc' } as any;
+
+    it.each([
+        { turn: 'a first turn', payload: undefined, chat: 'queue_task-1', fails: false },
+        { turn: 'a first turn that fails', payload: undefined, chat: 'queue_task-1', fails: true },
+        { turn: 'a later turn', payload: existing, chat: 'chat-1', fails: false },
+        { turn: 'a later turn that fails', payload: existing, chat: 'chat-1', fails: true },
+    ])('names the chat after $turn, with the setting as it is then', async ({ payload, chat, fails }) => {
+        const store = createMockProcessStore();
+        store.processes.set('chat-1', { id: 'chat-1', type: 'chat', promptPreview: 'p', fullPrompt: 'p', status: 'completed', startTime: new Date(), conversationTurns: [] } as any);
+        const turnEnded = vi.fn(async () => {});
+        let on = true;
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), undefined, {
+            getTriggerInfra: () => ({ manager: {} as any, frontWatches: { turnEnded }, autoRepairProjectThreads: () => on }),
+        });
+        const work = vi.fn(async () => {
+            expect(turnEnded).not.toHaveBeenCalled();
+            on = false;
+            if (fails) {throw new Error('boom');}
+            return { response: 'done' };
+        });
+        await runner.run(makeTask(payload && { payload }), makeOpts({ executeByTypeFn: work, executeFollowUpFn: work as any }));
+        expect(turnEnded).toHaveBeenCalledExactlyOnceWith(chat, false);
     });
 });
 

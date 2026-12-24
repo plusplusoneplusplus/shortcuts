@@ -30,7 +30,6 @@ import { TabFeatureSettingsCard, dataDirPath } from '../../src/react/admin/Featu
 import {
     useAdminFeatureSettings,
     getTabFeatureSettings,
-    readRuntimeFeatureValues,
 } from '../../src/react/admin/useAdminFeatureSettings';
 import type { AdminFeatureSettings } from '../../src/react/admin/useAdminFeatureSettings';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
@@ -113,26 +112,26 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.location': '/srv/sandboxes',
             'sandboxes.hostEnabled': true,
             'sandboxes.maxSandboxes': 4,
-            'sandboxes.idleDays': 7,
-            'sandboxes.maxPerRepo': 5,
-            'sandboxes.repoLimits': '',
-            'sandboxes.minFreeGb': 5,
-            'sandboxes.maxBusy': 0,
-            'sandboxes.minFreeMemoryGb': 2,
-            'sandboxes.prewarm': true,
-            'sandboxes.wslEnabled': false,
-            'sandboxes.wslDistro': '',
         });
+        for (const key of ['diskWarningsEnabled', 'diskWarningMinFreeGb', 'diskWarningMaxSandboxGb']) {
+            expect(updateConfig.mock.calls[0][0]).not.toHaveProperty(`sandboxes.${key}`);
+        }
     });
 
-    it('always shows one shared workspace without a routing toggle', async () => {
-        render(<Harness tabs={['teams']} />);
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Enable IC3 @coc own commands' }));
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Robot reaction delegation' }));
-        expect(screen.queryByRole('checkbox', { name: 'Use fixed Teams routing' })).toBeNull();
-        expect(screen.queryByLabelText('Command workspace')).toBeNull();
-        expect(screen.queryByLabelText('Execution workspace')).toBeNull();
-        await screen.findByLabelText('Mention and reaction workspace');
+    it('saves edited disk warning settings without writing other sandbox defaults', async () => {
+        render(<Harness tabs={['sandboxes']} />);
+        expect(screen.getByTestId('toggle-sandboxes-disk-warnings')).toBeChecked();
+        expect(screen.getByTestId('input-sandboxes-disk-warning-free')).toHaveValue(25);
+        expect(screen.getByTestId('input-sandboxes-disk-warning-size')).toHaveValue(30);
+        fireEvent.click(screen.getByTestId('toggle-sandboxes-disk-warnings'));
+        fireEvent.change(screen.getByTestId('input-sandboxes-disk-warning-free'), { target: { value: '20' } });
+        fireEvent.change(screen.getByTestId('input-sandboxes-disk-warning-size'), { target: { value: '40' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('settings-tab-features-sandboxes-save')); });
+        expect(updateConfig).toHaveBeenCalledWith({
+            'sandboxes.diskWarningsEnabled': false,
+            'sandboxes.diskWarningMinFreeGb': 20,
+            'sandboxes.diskWarningMaxSandboxGb': 40,
+        });
     });
 
     it.each(['', ' \n\t'])('associates an inline error with an enabled blank prompt (%j), retaining the draft on Save', async draft => {
@@ -269,28 +268,6 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.featureValues['teamsRouting.workspaceId']).toBe('group-team');
     });
 
-    it('ignores saved retired right-panel flags in Appearance', () => {
-        render(<Harness tabs={['appearance']} />);
-        act(() => controller.hydrate({ features: { panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } }));
-        for (const id of ['toggle-panel-tab-categories-enabled', 'toggle-panel-tab-groups-enabled', 'toggle-binary-file-reveal-enabled']) {
-            expect(screen.queryByTestId(id), id).toBeNull();
-        }
-        expect(controller.featureValues).not.toHaveProperty('features.panelTabGroups');
-        expect(readRuntimeFeatureValues(controller.featureValues)).not.toHaveProperty('panelTabGroupsEnabled');
-        expect(controller.isTabDirty('appearance')).toBe(false);
-    });
-
-    it('ignores saved rail Git opt-outs in Appearance and runtime updates', () => {
-        render(<Harness tabs={['appearance']} />);
-        act(() => controller.hydrate({ features: { railGitSummary: false } }));
-        expect(screen.queryByText('Git on collapsed sidebar')).toBeNull();
-        expect(screen.queryByTestId('toggle-rail-git-summary-enabled')).toBeNull();
-        expect(controller.featureValues).not.toHaveProperty('features.railGitSummary');
-        expect(readRuntimeFeatureValues(controller.featureValues)).not.toHaveProperty('railGitSummaryEnabled');
-        expect(controller.isTabDirty('appearance')).toBe(false);
-        expect(updateConfig).not.toHaveBeenCalled();
-    });
-
     it('defaults to Direct HTTP and saves an explicit SDK choice without credential fields', async () => {
         render(<Harness tabs={['ai']} />);
         const select = screen.getByTestId('select-copilot-transform-transport') as HTMLSelectElement;
@@ -321,7 +298,7 @@ describe('TabFeatureSettingsCard', () => {
         expect(advanced.open).toBe(false);
         const heads = Array.from(section.querySelectorAll('.ar-feature-group-head'))
             .filter(h => !advanced.contains(h)).map(h => h.textContent);
-        expect(heads).toEqual(['My Work', 'Layout', 'Chat list & review chat']);
+        expect(heads).toEqual(['My Work', 'Layout']);
         for (const def of getTabFeatureSettings('appearance').filter(d => !d.ui!.dependsOn)) {
             const row = section.querySelector(`[data-testid="${def.ui!.testId}"]`);
             expect(advanced.contains(row), def.key).toBe(def.ui!.advanced === true);
@@ -347,8 +324,8 @@ describe('TabFeatureSettingsCard', () => {
     });
 
     it('hides dependsOn rows until the parent toggle is on', () => {
-        render(<Harness tabs={['appearance']} />);
-        const dependent = getTabFeatureSettings('appearance').find(d => d.ui!.dependsOn)!;
+        render(<Harness tabs={['chat']} />);
+        const dependent = getTabFeatureSettings('chat').find(d => d.ui!.dependsOn)!;
         const parentOn = controller.featureValues[dependent.ui!.dependsOn!] === true;
         expect(screen.queryByTestId(dependent.ui!.testId) !== null).toBe(parentOn);
         act(() => controller.setFeatureValues(prev => ({ ...prev, [dependent.ui!.dependsOn!]: true })));
@@ -402,14 +379,5 @@ describe('TabFeatureSettingsCard', () => {
         expect(intDef.key in payload).toBe(false);
         expect(controller.isTabDirty(tab)).toBe(false);
         expect(controller.isTabDirty('integrations')).toBe(true);
-    });
-
-    it('the section Save button calls updateConfig', async () => {
-        render(<Harness tabs={['chat']} />);
-        fireEvent.click(screen.getByTestId(toggleDef('chat').ui!.testId));
-        const save = Array.from(withinSection('chat').querySelectorAll('button'))
-            .find(b => /save/i.test(b.textContent ?? ''))!;
-        await act(async () => { fireEvent.click(save); });
-        expect(updateConfig).toHaveBeenCalledTimes(1);
     });
 });

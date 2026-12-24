@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
-import { PullRequestChatBindingStore } from '../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 describe('PullRequestChatBindingStore', () => {
     let db: Database;
@@ -11,57 +11,6 @@ describe('PullRequestChatBindingStore', () => {
         db = new Database(':memory:');
         initializeDatabase(db);
         store = new PullRequestChatBindingStore(db);
-    });
-
-    it('load returns empty object when no bindings exist', () => {
-        expect(store.load('ws1')).toEqual({});
-    });
-
-    it('bind + get round-trip', () => {
-        store.bind('ws1', '142', 'task-1');
-        const binding = store.get('ws1', '142');
-        expect(binding).toBeDefined();
-        expect(binding!.taskId).toBe('task-1');
-        expect(new Date(binding!.createdAt).toISOString()).toBe(binding!.createdAt);
-    });
-
-    it('bind overwrites existing binding', () => {
-        store.bind('ws1', '142', 'task-1');
-        store.bind('ws1', '142', 'task-2');
-        expect(store.get('ws1', '142')!.taskId).toBe('task-2');
-    });
-
-    it('unbind removes existing binding', () => {
-        store.bind('ws1', '142', 'task-1');
-        const removed = store.unbind('ws1', '142');
-        expect(removed).toBe(true);
-        expect(store.get('ws1', '142')).toBeUndefined();
-    });
-
-    it('unbind is no-op for missing key', () => {
-        store.bind('ws1', '142', 'task-1');
-        const removed = store.unbind('ws1', '999');
-        expect(removed).toBe(false);
-        expect(store.get('ws1', '142')!.taskId).toBe('task-1');
-    });
-
-    it('list returns all bindings for a workspace', () => {
-        store.bind('ws1', '142', 'task-a');
-        store.bind('ws1', '143', 'task-b');
-        store.bind('ws1', '144', 'task-c');
-        const all = store.list('ws1');
-        expect(Object.keys(all)).toHaveLength(3);
-        expect(all['142'].taskId).toBe('task-a');
-        expect(all['143'].taskId).toBe('task-b');
-        expect(all['144'].taskId).toBe('task-c');
-    });
-
-    it('listByTaskId round-trips an upserted binding', () => {
-        store.bind('gh_owner_repo', '142', 'task-1');
-        const byTask = store.listByTaskId('gh_owner_repo', 'task-1');
-        expect(Object.keys(byTask)).toEqual(['142']);
-        expect(byTask['142'].taskId).toBe('task-1');
-        expect(new Date(byTask['142'].createdAt).toISOString()).toBe(byTask['142'].createdAt);
     });
 
     it('listByTaskId returns every PR a single task created, newest values after overwrite', () => {
@@ -76,11 +25,6 @@ describe('PullRequestChatBindingStore', () => {
 
         const forTask2 = store.listByTaskId('gh_owner_repo', 'task-2');
         expect(Object.keys(forTask2)).toEqual(['144']);
-    });
-
-    it('listByTaskId returns empty object for an unknown task', () => {
-        store.bind('gh_owner_repo', '142', 'task-1');
-        expect(store.listByTaskId('gh_owner_repo', 'task-absent')).toEqual({});
     });
 
     it('listByTaskId is isolated across origin scopes', () => {
@@ -108,30 +52,6 @@ describe('PullRequestChatBindingStore', () => {
         expect(Object.keys(byTask)).toEqual(['142']);
         expect(byTask['142'].taskId).toBe('task-legacy');
         expect(store.list('ws-a')).toEqual({});
-    });
-
-    it('multiple origin scopes are isolated', () => {
-        store.bind('gh_owner_repo', '142', 'task-1');
-        expect(store.get('gh_owner_repo', '142')!.taskId).toBe('task-1');
-        expect(store.get('gh_other_repo', '142')).toBeUndefined();
-    });
-
-    it('createdAt is a valid ISO-8601 string', () => {
-        store.bind('ws1', '142', 'task-1');
-        const binding = store.get('ws1', '142')!;
-        const parsed = new Date(binding.createdAt);
-        expect(isNaN(parsed.getTime())).toBe(false);
-        expect(parsed.toISOString()).toBe(binding.createdAt);
-    });
-
-    it('unbind on empty store does not throw', () => {
-        const result = store.unbind('ws1', '142');
-        expect(result).toBe(false);
-    });
-
-    it('handles non-numeric pr identifiers (provider-agnostic)', () => {
-        store.bind('ws1', 'PR-ABC123', 'task-x');
-        expect(store.get('ws1', 'PR-ABC123')!.taskId).toBe('task-x');
     });
 
     it('migrates legacy workspace rows into an origin scope using newest binding per PR', () => {

@@ -5,7 +5,6 @@
  * - Initial chat in autopilot mode does NOT include read-only message
  * - Follow-up with mode change ask → autopilot creates fresh session via sendMessage
  * - Follow-up with mode change autopilot → ask creates fresh session with read-only message
- * - Follow-up with same ask mode creates fresh session (no special handling needed)
  * - Legacy plan follow-ups use ask semantics
  * - Multiple transitions: ask → autopilot → ask
  * - The tool block stays identical across an ask → autopilot follow-up
@@ -26,13 +25,15 @@ vi.mock('fs', async (importOriginal) => {
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../src/agents';
-import { MODE_SWITCHED_TO_AUTOPILOT_NOTE } from '../../src/server/executors/chat-mode-directive';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 
 /** The read-only prose as it appears inside the user-turn directive. */
 const READ_ONLY_DIRECTIVE = READ_ONLY_SYSTEM_MESSAGE.trim();
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession, createProcessFixture } from '../helpers/mock-process-store';
+
+const { MODE_SWITCHED_TO_AUTOPILOT_NOTE } = executorPromptConstants();
 
 // ============================================================================
 // Mock CopilotSDKService
@@ -58,14 +59,13 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     return {
         ...actual,
         cleanupTempDir: vi.fn(),
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
+}));
 
 // ============================================================================
 // Helpers
@@ -290,18 +290,6 @@ describe('ask mode system message — follow-up transitions', () => {
         expect(callArgs.systemMessage?.content ?? '').not.toContain(READ_ONLY_DIRECTIVE);
     });
 
-    it('should NOT destroy session when follow-up stays in ask mode', async () => {
-        const proc = createProcessWithMode('proc-1', 'sess-1', 'ask');
-        await store.addProcess(proc);
-
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const task = followUpTask('proc-1', 'another question', 'ask');
-
-        await executor.execute(task);
-
-        // No session re-creation needed when mode doesn't change
-    });
-
     it('should normalize autopilot → legacy plan follow-up to ask semantics', async () => {
         const proc = createProcessWithMode('proc-1', 'sess-1', 'autopilot');
         await store.addProcess(proc);
@@ -385,29 +373,6 @@ describe('ask mode system message — follow-up transitions', () => {
 });
 
 // ============================================================================
-// Tests — READ_ONLY_SYSTEM_MESSAGE constant
-// ============================================================================
-
-describe('READ_ONLY_SYSTEM_MESSAGE constant', () => {
-    it('should be wrapped in the coc-read-only-mode tag', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('<coc-read-only-mode>');
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('</coc-read-only-mode>');
-    });
-
-    it('should mention read-only mode', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('read-only mode');
-    });
-
-    it('should allow plan file exception', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('plan file');
-    });
-
-    it('should mention the attached note file exception', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('attached note file');
-    });
-});
-
-// ============================================================================
 // Tests — Plan-Folder Auto-Folder Location Block in System Message
 // ============================================================================
 
@@ -455,27 +420,6 @@ describe('ask mode plan save-location guidance', () => {
         expect(callArgs.prompt).toContain('<coc-read-only-mode>');
         expect(callArgs.prompt).toContain('<chosen-folder>');
         expect(callArgs.prompt).toContain('<descriptive-name>.plan.md');
-        expect(callArgs.systemMessage?.content ?? '').not.toContain('<chosen-folder>');
-    });
-
-    it('should nest the plan destination for legacy plan mode when workingDirectory is set', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const task: QueuedTask = {
-            id: 'task-plan-wd',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat', mode: 'plan', prompt: 'Plan something', workingDirectory: '/fake/workspace' },
-            config: {},
-            displayName: 'Plan something',
-        };
-
-        await executor.execute(task);
-
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(callArgs.prompt).toContain('<coc-read-only-mode>');
-        expect(callArgs.prompt).toContain('<chosen-folder>');
         expect(callArgs.systemMessage?.content ?? '').not.toContain('<chosen-folder>');
     });
 

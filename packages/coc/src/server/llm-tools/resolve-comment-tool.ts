@@ -1,37 +1,26 @@
 /**
- * Factory that creates a per-invocation `resolve_comment` custom tool
- * and a resolution tracker. The tool is registered on the AI session
- * so AI can explicitly mark each comment it addresses.
- *
- * Per-invocation factory pattern: each AI call gets its own Map,
- * avoiding cross-request contamination.
+ * `resolve_comment` tool and its resolution tracker, made per AI call so
+ * concurrent calls never share resolutions. A turn that `coc-server` runs has
+ * its own there (`rust/server/src/agent_tools/resolved_comments.rs`).
  */
 
-import { defineTool } from '../../agents';
+import { callNativeToolSync, nativeTool } from './native-tool';
 
 interface ResolveCommentArgs {
     commentId: string;
     summary: string;
 }
 
+/** The tool of a turn that `coc-server` runs, which keeps what is resolved. */
+export const servedResolveCommentTool = () => nativeTool<ResolveCommentArgs>('resolve_comment', { served: true });
+
 export function createResolveCommentTool() {
     const resolvedIds = new Map<string, string>(); // commentId → summary
-
-    const tool = defineTool<ResolveCommentArgs>('resolve_comment', {
-        description: 'Mark a comment resolved after addressing it in the revised document. Call once per comment you actually fix.',
-        parameters: {
-            type: 'object',
-            properties: {
-                commentId: { type: 'string', description: 'The comment ID from the prompt' },
-                summary: { type: 'string', description: 'Brief description of what was changed' },
-            },
-            required: ['commentId', 'summary'],
-        },
-        handler: (args) => {
-            resolvedIds.set(args.commentId, args.summary);
-            return { resolved: true, commentId: args.commentId };
-        },
-    });
+    const binding = { host: { 'comments.resolved': (id: string, summary: string) => { resolvedIds.set(id, summary); } } };
+    const tool = {
+        ...nativeTool<ResolveCommentArgs>('resolve_comment', binding),
+        handler: (args: ResolveCommentArgs) => callNativeToolSync<{ resolved: true; commentId: string }>('resolve_comment', args, binding),
+    };
 
     return {
         tool,

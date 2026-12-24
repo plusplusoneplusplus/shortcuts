@@ -14,6 +14,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { gitService } from '../gitService';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { Branch } from '@plusplusoneplusplus/coc-api';
+import { tr } from '../../../../i18n';
 
 const PAGE_SIZE = 50;
 /** Width of the anchored dropdown variant. */
@@ -75,9 +76,9 @@ export function BranchPickerModal({
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const listRef = useRef<HTMLUListElement>(null);
     const isSelectionMode = typeof onSelected === 'function';
-    const dialogTitle = title ?? (isSelectionMode ? 'Select branch' : 'Switch branch');
-    const actionErrorLabel = errorLabel ?? (isSelectionMode ? 'Failed to select branch' : 'Failed to switch branch');
-    const actionBusyLabel = busyLabel ?? (isSelectionMode ? 'Applying…' : 'Switching branch…');
+    const dialogTitle = title ?? (isSelectionMode ? tr('git.selectBranch') : tr('git.switchBranch'));
+    const actionErrorLabel = errorLabel ?? (isSelectionMode ? tr('git.failedToSelectBranch') : tr('git.failedToSwitchBranch'));
+    const actionBusyLabel = busyLabel ?? (isSelectionMode ? tr('git.applying2') : tr('git.switchingBranch'));
 
     const fetchBranches = useCallback(
         async (search: string, newOffset: number, append = false) => {
@@ -110,7 +111,7 @@ export function BranchPickerModal({
                 setHasMore(more);
                 setOffset(newOffset + fetched.length);
             } catch (err: any) {
-                if (generation === requestGeneration.current) setError(err.message || 'Failed to load branches');
+                if (generation === requestGeneration.current) setError(err.message || tr('git.failedToLoadBranches'));
             } finally {
                 if (generation === requestGeneration.current) {
                     setIsLoading(false);
@@ -176,7 +177,7 @@ export function BranchPickerModal({
                     const result = await gitService(client ?? getCocClientForWorkspace(workspaceId))
                         .run({ repoId: workspaceId, op: { case: 'branchSwitch', value: branchName } });
                     if (!result.success) {
-                        throw new Error(result.message || 'Switch failed');
+                        throw new Error(result.message || tr('git.switchFailed'));
                     }
                     if (generation !== requestGeneration.current) return;
                     onSwitched?.(branchName);
@@ -269,17 +270,17 @@ export function BranchPickerModal({
                         aria-controls={listId}
                         aria-activedescendant={!isLoading && branches[focusedIndex] ? `${listId}-${focusedIndex}` : undefined}
                         className={`flex-1 bg-transparent text-[#1e1e1e] dark:text-[#ccc] placeholder-[#999] outline-none ${anchored ? 'text-xs' : 'text-sm'}`}
-                        placeholder="Search branches…"
+                        placeholder={tr('git.searchBranches')}
                         value={query}
                         onChange={e => { requestGeneration.current++; setIsLoading(true); setQuery(e.target.value); }}
                         disabled={isSwitching}
                         data-testid="branch-picker-search"
-                        aria-label="Search branches"
+                        aria-label={tr('git.searchBranches2')}
                     />
                     <button
                         className="text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
                         onClick={onClose}
-                        aria-label="Close"
+                        aria-label={tr('common.close')}
                         data-testid="branch-picker-close"
                     >
                         <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
@@ -295,7 +296,7 @@ export function BranchPickerModal({
                         data-testid="branch-picker-error"
                     >
                         {error}
-                        <button type="button" className="ml-2 underline" disabled={isSwitching} onClick={() => fetchBranches(query, 0)}>Retry</button>
+                        <button type="button" className="ml-2 underline" disabled={isSwitching} onClick={() => fetchBranches(query, 0)}>{tr('common.retry')}</button>
                     </div>
                 )}
 
@@ -306,17 +307,17 @@ export function BranchPickerModal({
                     className="overflow-y-auto flex-1"
                     data-testid="branch-picker-list"
                     role="listbox"
-                    aria-label="Branches"
+                    aria-label={tr('git.branches')}
                     aria-busy={isLoading || isLoadingMore || isSwitching}
                 >
                     {isLoading && (
                         <li className="px-4 py-3 text-sm text-[#999]" role="status" data-testid="branch-picker-loading">
-                            Loading branches…
+                            {tr('git.loadingBranches')}
                         </li>
                     )}
                     {!isLoading && branches.length === 0 && !error && (
                         <li className="px-4 py-3 text-sm text-[#999]" role="status" data-testid="branch-picker-empty">
-                            No branches found
+                            {tr('git.noBranchesFound')}
                         </li>
                     )}
                     {branches.map((branch, idx) => {
@@ -354,7 +355,7 @@ export function BranchPickerModal({
                                 </span>
                                 {isCurrent && (
                                     <span className="ml-auto text-xs text-[#16825d] flex-shrink-0" data-testid="branch-current-badge">
-                                        current
+                                        {tr('git.current')}
                                     </span>
                                 )}
                                 {branch.lastCommitAt && !isCurrent && (
@@ -373,7 +374,7 @@ export function BranchPickerModal({
                             disabled={isLoadingMore || isSwitching}
                             data-testid="branch-picker-load-more"
                         >
-                            {isLoadingMore ? 'Loading…' : 'Load more'}
+                            {isLoadingMore ? tr('common.loading') : tr('git.loadMore')}
                         </button>
                     </div>
                 )}

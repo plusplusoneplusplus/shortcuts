@@ -26,8 +26,14 @@ import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
-import { createMessagingWatchHandler, registerMessagingService, type MessagingServiceDeps } from './messaging-service';
+import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
+import { accountChatsOf, withAccountEvents } from './messaging-accounts';
+import { FrontAccountChats } from '../messaging/front-account-chats';
+import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
+import { registerPeerService } from './peer-service';
+import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
+import type { PeerChannel } from '../peers/peer-channel';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerPullRequestService } from './pull-request-service';
 import { createRemoteServerMethods } from './remote-server-service';
@@ -35,7 +41,8 @@ import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { registerWorkItemService } from './work-item-service';
-import { createMyWorkOps } from '../workspaces/my-work-ops';
+import { watchFrontLogs } from '../logging/front-logs';
+import { createMyWorkOps, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { createProjectSearchOps } from '../workspaces/project-search-ops';
 import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 
@@ -47,14 +54,15 @@ export interface RpcServerContext {
     dataDir: string;
     store: ChatServiceDeps['store'];
     /** Values for ServerService.GetServer. */
-    server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
+    server: ServerServiceDeps;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvases: ArtifactFilesDeps['canvases'];
     canvasExtensions: NonNullable<ArtifactFilesDeps['canvasExtensions']>;
     notes: FileServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
-    teamsChats: MessagingServiceDeps;
+    teamsChats: Parameters<typeof registerMessagingService>[1];
+    accountChats: AccountChatsRuntime[] | FrontAccountChats;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
     teamsChannels?: MessagingChannelsDeps;
     getWsServer: GitServiceDeps['getWsServer'];
@@ -63,6 +71,8 @@ export interface RpcServerContext {
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
     /** Change signals for the watch streams and the `changes` target; without it they re-list on a timer. */
     changes?: ChangeFeed;
+    /** The server-to-server event channel; absent leaves PeerService unimplemented. */
+    peers?: PeerChannel | FrontPeerChannel;
     /** Repo file watching for the `files` Watch target; absent leaves it unimplemented. */
     files?: Pick<ExplorerWatcher, 'acquire' | 'release' | 'listen'>;
     deps: RpcRouteDeps;
@@ -120,6 +130,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
             canvases: ctx.canvases,
             canvasExtensions: ctx.canvasExtensions,
             remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
+            peers: ctx.peers,
         }),
         noteChats: deps.noteChats,
         notes: ctx.notes,
@@ -143,7 +154,14 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
+    const [accountChats, connections] = ctx.accountChats instanceof FrontAccountChats
+        ? [[ctx.accountChats], { frontAccounts: ctx.accountChats }]
+        : [ctx.accountChats.map(accountChatsOf), { accounts: ctx.accountChats }];
+    registerMessagingService(router, ctx.teamsChats, { ...deps.messagingConnections, ...connections },
+        { channels: ctx.teamsChannels, accounts: accountChats });
+
+    if (ctx.peers instanceof FrontPeerChannel) registerFrontPeerService(router);
+    else if (ctx.peers) registerPeerService(router, ctx.peers);
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
 
@@ -153,16 +171,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
-    registerServerService(router, {
-        ...ctx.server,
-        dataDir: ctx.dataDir,
-        delegation: deps.delegation,
-        stats: deps.stats,
-        terminals: deps.terminals,
-        voice: deps.voice,
-        admin: deps.admin,
-    }, {
-        ...createAdminMethods({ admin: deps.admin }),
+    registerServerService(router, ctx.server, {
+        ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
         ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });
@@ -179,7 +189,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     router.service(EventService, createEventService({
         watchChat: chatRpc.watchChat,
         watchChats: chatRpc.watchChats,
-        watchMessages: createMessagingWatchHandler(ctx.teamsChats),
+        watchMessages: accountChats.reduce(withAccountEvents, createMessagingWatchHandler(ctx.teamsChats)),
         watchProjects: projectRpc.watchProjects,
         ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
         ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal, undefined, nativeChangeCursor) } : {}),

@@ -21,9 +21,10 @@ import {
     recordSandboxRepoPullRequest,
 } from '../../../src/server/sandboxes/sandbox-pr-record';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { backgroundCommandsTracker } from '../../../src/server/streaming/background-tasks-registry';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -67,6 +68,10 @@ describe('sandbox auto-release', () => {
     let now: number;
     let mergedBranches: Set<string>;
     let scheduled: Set<string>;
+    let terminals: Set<string>;
+    /** Every sandbox record the service saved, in order (what its origin server is signalled about). */
+    let saved: Array<{ id: string; status: string; repos: Array<{ pullRequest?: { state?: string } }> }>;
+    let location: string | undefined;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-release-')));
@@ -77,17 +82,25 @@ describe('sandbox auto-release', () => {
         now = Date.parse('2026-12-14T10:00:00Z');
         mergedBranches = new Set();
         scheduled = new Set();
+        terminals = new Set();
+        saved = [];
+        location = undefined;
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10, maxPerRepo: () => maxPerRepo,
-            git: runner, now: () => new Date(now).toISOString(),
+            git: runner, now: () => new Date(now).toISOString(), location: () => location,
             pullRequestState: async url => states[url] ?? 'open',
             branchMerged: async (_url, branch) => mergedBranches.has(branch),
             hasScheduledWork: ids => ids.some(id => scheduled.has(id)),
+            hasOpenTerminal: workspaceId => terminals.has(workspaceId),
+            onRecordSaved: record => saved.push(record),
         });
     });
 
-    afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    afterEach(() => {
+        backgroundCommandsTracker.dispose();
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
 
     async function make(urls: string[], title = 'Fix login') {
         const sandbox = await service.create({ title, repos: urls.map(url => ({ url })) }, { local: true });
@@ -98,6 +111,59 @@ describe('sandbox auto-release', () => {
     async function chat(id: string, workspaceId: string, extra: Record<string, unknown> = {}) {
         await store.addProcess({ id, status: 'completed', startTime: new Date(now - 60_000), endTime: new Date(now - 30_000), metadata: { workspaceId }, ...extra } as never);
     }
+
+    describe.each([
+        ['macOS', ['Users', 'alice', 'Library', 'Application Support', 'coc', 'sandboxes']],
+        ['Linux', ['home', 'alice', '.local', 'share', 'coc', 'sandboxes']],
+    ])('%s-style sandbox paths', (_platform, components) => {
+        beforeEach(() => {
+            location = path.join(tmp, ...components);
+        });
+
+        it('does not park an idle sandbox with a tracked background command', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            await chat('c1', sandbox.workspaceId);
+            backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            backgroundCommandsTracker.set('c1', []);
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('does not park a sandbox with an open terminal', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            await chat('c1', sandbox.workspaceId);
+            terminals.add(sandbox.workspaceId);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            terminals.delete(sandbox.workspaceId);
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+    });
+
+    it('tells its owner of every record save: a PR state read and the close it leads to', async () => {
+        const sandbox = await make([URL_APP]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        git(sandbox.repos[0].path, 'push', '-q', 'origin', sandbox.branch);
+        await chat('c1', sandbox.workspaceId);
+        saved.length = 0;
+        // A chat's PR tool records the PR outside the service: told too.
+        expect(recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 })).toBe(true);
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.repos[0].pullRequest).toMatchObject({ url: PR_APP });
+        saved.length = 0;
+        states[PR_APP] = 'merged';
+        await service.refreshPullRequestStates();
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.repos[0].pullRequest?.state).toBe('merged');
+        expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.status).toBe('parked');
+    });
 
     it('closes an idle sandbox once the PR its chat opened merges, keeping the branch and resolving the thread', async () => {
         const sandbox = await make([URL_APP]);

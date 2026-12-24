@@ -5,7 +5,6 @@
 
 import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTurn, TimelineItem, type SerializedAIProcess } from './ai/process-types';
 import type { ActiveProviderSession, BotControlMetadata, PendingMessage, ProcessCompactionState, GoalCheckEvent } from './ai/process-interfaces';
-import type { PipelinePhaseEvent, PipelineProgressEvent, ItemProcessEventData } from './pipeline-types';
 import type { ConversationCostEstimate, ProviderCompactionEvent, TokenUsage } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
@@ -113,6 +112,8 @@ export interface ConversationSearchResult {
     processType: string;
     workspaceId: string;
     startTime: string;
+    /** When the matching message was written (ISO). */
+    timestamp: string;
 }
 
 /**
@@ -130,6 +131,11 @@ export interface SearchFilter {
     offset?: number;
     /** Also match archived processes. Default false. */
     includeArchived?: boolean;
+    /**
+     * Search only this chat (process id), archived or not, before its latest
+     * user message. `since` and `until` then bound the messages' own times.
+     */
+    earlierIn?: string;
 }
 
 export interface PromptAutocompleteHistoryItem {
@@ -167,7 +173,7 @@ export interface HookStepEvent {
 }
 
 export interface ProcessOutputEvent {
-    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'ask-user-cleared' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
+    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'ask-user-cleared' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
     /** Binding reported by the provider executing the assistant turn at turnIndex. */
     activeProviderSession?: ActiveProviderSession;
     /** Partial output text (for 'chunk' events). */
@@ -200,12 +206,6 @@ export interface ProcessOutputEvent {
     kind?: string;
     /** Human-readable permission description (for 'permission-request' events). */
     description?: string;
-    /** Pipeline phase event data (for 'pipeline-phase' events). */
-    pipelinePhase?: PipelinePhaseEvent;
-    /** Pipeline progress event data (for 'pipeline-progress' events). */
-    pipelineProgress?: PipelineProgressEvent;
-    /** Item-level process event data (for 'item-process' events). */
-    itemProcess?: ItemProcessEventData;
     /** Follow-up message suggestions (for 'suggestions' events). */
     suggestions?: string[];
     /** Per-turn token usage data (for 'token-usage' events). */
@@ -439,17 +439,6 @@ export interface ProcessIndexEntry {
 
 export type ProcessChangeCallback = (event: ProcessEvent) => void;
 
-/**
- * Legacy on-disk shape of `repos/<workspaceId>/processes/<id>.json`, the
- * pre-SQLite process history format. Read only by the startup migration and
- * the directory importer.
- */
-export interface StoredProcessEntry {
-    workspaceId: string;
-    process: SerializedAIProcess;
-    historyRevision?: number;
-}
-
 /** An in-progress assistant turn read from the executor's buffers, not the store. */
 export interface LiveStreamingTurn {
     content: string;
@@ -474,7 +463,13 @@ export interface ProcessStore {
      */
     getDatabase(): NativeDatabase;
     addProcess(process: AIProcess): Promise<void>;
-    updateProcess(id: string, updates: Partial<AIProcess>): Promise<void>;
+    updateProcess(id: string, updates: Partial<AIProcess> & { metadata?: never }): Promise<void>;
+    /**
+     * With new `metadata`, `madeFrom` is the metadata it was made from, as it was
+     * read. Only the fields that differ between the two are written: coc-server
+     * changes others while a turn runs there.
+     */
+    updateProcess(id: string, updates: Partial<AIProcess>, madeFrom: AIProcess['metadata']): Promise<void>;
     getProcess(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
     /**
      * The process without its conversation turns, full prompt or result: one
@@ -496,6 +491,12 @@ export interface ProcessStore {
      * page of them. No JSON is parsed per row. Optional.
      */
     listProcessHeads?(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]>;
+    /**
+     * The same rows as one JSON text, for native code to read: an array of
+     * `[id, type, status, archived, pinnedAt, startTime, endTime, lastEventAt,
+     * hasDreamStep, hasOpenMarks]`. Optional.
+     */
+    processHeadsJson?(filter: { workspaceId: string; status?: AIProcessStatus[] }): string;
     /** Exact workspace ownership when supplied; exclusive cursor, chronological page. */
     getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined>;
     getAllProcesses(filter?: ProcessFilter): Promise<AIProcess[]>;
@@ -638,6 +639,15 @@ export interface ProcessStore {
      * newer than the stored streaming turn. Undefined when no turn is streaming.
      */
     getLiveStreamingTurn?(id: string): LiveStreamingTurn | undefined;
+    /**
+     * How the approval gate settled a gated tool call, for a turn another
+     * writer keeps the live rows of (see `SqliteProcessStore.writeTurnsWith`).
+     */
+    noteToolApproval?(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): void;
+    /** A call a tool script made (a `ToolEvent`), for such a turn. */
+    noteNestedToolEvent?(id: string, event: object): void;
+    /** When each process still producing output last did, as ISO times by id. */
+    lastOutputTimes?(): Record<string, string>;
 
 
     /**

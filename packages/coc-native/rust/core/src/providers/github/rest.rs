@@ -6,8 +6,8 @@
 use serde_json::Value;
 
 use crate::github::{
-    GitHubClient, GitHubClientOptions, GitHubError, GitHubResponse, GraphqlError, Json,
-    ResponseData,
+    response::rate_limit_message, ErrorKind, GitHubClient, GitHubClientOptions, GitHubError,
+    GitHubResponse, GraphqlError, Json, ResponseData,
 };
 use crate::providers::error::{ProviderError, ProviderResult};
 
@@ -25,6 +25,14 @@ pub(crate) struct Api {
 }
 
 pub(crate) fn http_error(error: GitHubError) -> ProviderError {
+    if error.kind == ErrorKind::RateLimited {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let retry_at = error.rate_limit.as_ref().and_then(|limit| limit.retry_at_ms(now));
+        return ProviderError::RateLimited { message: rate_limit_message(retry_at), retry_at };
+    }
     ProviderError::Http {
         status: error.status,
         message: error.message,
@@ -134,6 +142,21 @@ impl Api {
                     Some(Value::Array(items)) => items,
                     _ => Vec::new(),
                 };
+                if errors
+                    .iter()
+                    .any(|entry| entry.get("type").and_then(Value::as_str) == Some("RATE_LIMITED"))
+                {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as u64;
+                    let retry_at = crate::github::RateLimit::from_headers(&error.headers)
+                        .and_then(|limit| limit.retry_at_ms(now));
+                    return Err(ProviderError::RateLimited {
+                        message: rate_limit_message(retry_at),
+                        retry_at,
+                    });
+                }
                 let message = Some(graphql_errors_message(&errors))
                     .filter(|m| !m.is_empty())
                     .unwrap_or(error.message);

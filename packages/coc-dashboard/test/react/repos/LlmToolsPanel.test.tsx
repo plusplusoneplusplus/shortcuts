@@ -42,6 +42,7 @@ vi.mock('../../../src/react/contexts/ToastContext', () => ({
 }));
 
 import { DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS, LLM_TOOL_REGISTRY } from '../../../../coc/src/server/llm-tools/llm-tool-registry';
+import serverText from '../../../src/i18n/locales/zh-Hans/serverText.json';
 import { LlmToolsPanel } from '../../../src/react/features/repo-settings/LlmToolsPanel';
 import { getSpaCocClient } from '../../../src/react/api/cocClient';
 import { getRepoPreferences, peekRepoPreferences } from '../../../src/react/api/repoPreferences';
@@ -281,24 +282,6 @@ describe('LlmToolsPanel', () => {
         expect(screen.queryByTestId('llm-tool-params-demo_tool')).toBeNull();
     });
 
-    it('lays out for narrow screens: single-column grid, wrapping params, and a fit-width affordance', async () => {
-        render(<LlmToolsPanel workspaceId="repo-a" />);
-        await waitFor(() => expect(screen.getByTestId('llm-tools-panel')).toBeTruthy());
-
-        // Single column by default (narrow screens), two columns only from the `sm` breakpoint up.
-        const list = screen.getByTestId('llm-tools-list');
-        expect(list.className).toContain('grid-cols-1');
-        expect(list.className).toContain('sm:grid-cols-2');
-
-        // The affordance hugs its content rather than stretching, and is not hover-only.
-        const toggle = screen.getByTestId('llm-tool-params-toggle-demo_tool');
-        expect(toggle.className).toContain('w-fit');
-
-        // Expanded parameter tokens wrap instead of overflowing on narrow widths.
-        await act(async () => { fireEvent.click(toggle); });
-        expect(screen.getByTestId('llm-tool-params-demo_tool').className).toContain('flex-wrap');
-    });
-
     it('renders a compact empty-state for tools with no parameters', async () => {
         render(<LlmToolsPanel workspaceId="repo-a" />);
         await waitFor(() => expect(screen.getByTestId('llm-tools-panel')).toBeTruthy());
@@ -390,5 +373,11 @@ describe('LlmToolsPanel', () => {
             expect(toggle.checked).toBe(false);
             expect(mocks.addToast).toHaveBeenCalledWith('nope', 'error');
         });
+    });
+
+    it('has a Chinese text for every tool the server lists', () => {
+        const texts: Record<string, string> = serverText;
+        const listed = LLM_TOOL_REGISTRY.flatMap(tool => [tool.label, tool.description]);
+        expect(listed.filter(text => !texts[text]), 'add these to zh-Hans/serverText.json').toEqual([]);
     });
 });

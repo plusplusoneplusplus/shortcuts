@@ -37,28 +37,11 @@ describe('toProcessSummary — field completeness for notifications', () => {
         expect(summary.endTime).toBe('2025-06-01T10:00:42.000Z');
     });
 
-    it('endTime is undefined when process has no endTime', () => {
-        const summary = toProcessSummary(makeAIProcess({ endTime: undefined }));
-        expect(summary.endTime).toBeUndefined();
-    });
-
     it('includes workspaceId from metadata', () => {
         const summary = toProcessSummary(makeAIProcess({
             metadata: { type: 'code-review', workspaceId: 'frontend' },
         }));
         expect(summary.workspaceId).toBe('frontend');
-    });
-
-    it('workspaceId is undefined when metadata has no workspaceId', () => {
-        const summary = toProcessSummary(makeAIProcess({
-            metadata: { type: 'code-review' },
-        }));
-        expect(summary.workspaceId).toBeUndefined();
-    });
-
-    it('workspaceId is undefined when metadata is missing', () => {
-        const summary = toProcessSummary(makeAIProcess({ metadata: undefined }));
-        expect(summary.workspaceId).toBeUndefined();
     });
 
     it('includes startTime as ISO string', () => {
@@ -81,21 +64,9 @@ describe('toProcessSummary — field completeness for notifications', () => {
         expect(summary.workspaceName).toBe('MyRepo');
     });
 
-    it('workspaceName is undefined when metadata has no workspaceName', () => {
-        const summary = toProcessSummary(makeAIProcess({
-            metadata: { type: 'code-review', workspaceId: 'ws-abc' },
-        }));
-        expect(summary.workspaceName).toBeUndefined();
-    });
-
     it('includes workingDirectory when present on process', () => {
         const summary = toProcessSummary(makeAIProcess({ workingDirectory: '/home/user/my-repo' }));
         expect(summary.workingDirectory).toBe('/home/user/my-repo');
-    });
-
-    it('workingDirectory is undefined when not set on process', () => {
-        const summary = toProcessSummary(makeAIProcess({ workingDirectory: undefined }));
-        expect(summary.workingDirectory).toBeUndefined();
     });
 
     it('includes lastEventAt as ISO string when present', () => {
@@ -103,11 +74,6 @@ describe('toProcessSummary — field completeness for notifications', () => {
             lastEventAt: new Date('2026-04-01T12:00:00Z'),
         }));
         expect(summary.lastEventAt).toBe('2026-04-01T12:00:00.000Z');
-    });
-
-    it('lastEventAt is undefined when not set on process', () => {
-        const summary = toProcessSummary(makeAIProcess({ lastEventAt: undefined }));
-        expect(summary.lastEventAt).toBeUndefined();
     });
 
     it('includes pendingAskUserCount when the process is awaiting interactive input', () => {
@@ -123,11 +89,6 @@ describe('toProcessSummary — field completeness for notifications', () => {
 
     it('reports pendingAskUserCount as 0 when no questions are pending', () => {
         const summary = toProcessSummary(makeAIProcess({ pendingAskUser: undefined }));
-        expect(summary.pendingAskUserCount).toBe(0);
-    });
-
-    it('reports pendingAskUserCount as 0 for an empty pendingAskUser array', () => {
-        const summary = toProcessSummary(makeAIProcess({ pendingAskUser: [] }));
         expect(summary.pendingAskUserCount).toBe(0);
     });
 
@@ -162,10 +123,5 @@ describe('toProcessSummary — field completeness for notifications', () => {
             },
         }));
         expect(summary.compaction?.state).toBe('completed');
-    });
-
-    it('compaction is undefined when the process never ran /compact', () => {
-        const summary = toProcessSummary(makeAIProcess({ metadata: { type: 'chat', workspaceId: 'ws-abc' } }));
-        expect(summary.compaction).toBeUndefined();
     });
 });

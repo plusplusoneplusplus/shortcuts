@@ -7,53 +7,23 @@
  * only on turns in a sandbox that still has repos to add.
  */
 
-import { defineTool, type Tool } from '../../agents';
 import type { SandboxAvailableRepo, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
-
-export const ADD_SANDBOX_REPO_TOOL_NAME = 'add_sandbox_repo';
+import { nativeTool } from './native-tool';
 
 /** Server-bound capability: add a repo to the sandbox behind a hidden workspace id. */
 export interface SandboxReposCapability {
     add(workspaceId: string, repo: string): Promise<{ repo: SandboxRepo; added: boolean }>;
 }
 
-export interface AddSandboxRepoResult {
-    name: string;
-    path: string;
-    added: boolean;
-    readOnly: boolean;
-    setup?: { command: string; ok: boolean; output?: string };
-}
-
 export function createAddSandboxRepoTool(deps: {
     workspaceId: string;
     available: SandboxAvailableRepo[];
     sandboxRepos: SandboxReposCapability;
-}): Tool<{ repo: string }> {
-    const names = deps.available.map(repo => repo.name);
-    return defineTool<{ repo: string }>(ADD_SANDBOX_REPO_TOOL_NAME, {
-        description: 'Check out another of this project\'s repos into the sandbox, next to the ones already here, '
-            + 'on the same branch (read-only repos are checked out detached), and run its setup command. '
-            + 'Call it only when the task needs to read or change that repo; it then gets a pull request like the others. '
-            + `Repos you can add: ${names.join(', ')}.`,
-        parameters: {
-            type: 'object',
-            properties: { repo: { type: 'string', enum: names, description: 'Folder name of the repo to add.' } },
-            required: ['repo'],
-        },
-        handler: async ({ repo }): Promise<AddSandboxRepoResult | { error: string }> => {
-            try {
-                const result = await deps.sandboxRepos.add(deps.workspaceId, repo);
-                return {
-                    name: result.repo.name,
-                    path: result.repo.path,
-                    added: result.added,
-                    readOnly: result.repo.readOnly,
-                    ...(result.repo.setup ? { setup: result.repo.setup } : {}),
-                };
-            } catch (err) {
-                return { error: err instanceof Error ? err.message : String(err) };
-            }
-        },
+}) {
+    return nativeTool<{ repo: string }>('add_sandbox_repo', {
+        served: true,
+        context: () => ({ workspaceId: deps.workspaceId }),
+        options: { repos: deps.available.map(repo => repo.name) },
+        host: { 'sandboxes.addRepo': (repo: string) => deps.sandboxRepos.add(deps.workspaceId, repo) },
     });
 }

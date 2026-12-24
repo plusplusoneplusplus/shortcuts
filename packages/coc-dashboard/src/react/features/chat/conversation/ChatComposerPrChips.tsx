@@ -12,6 +12,7 @@ import { partitionComposerPrChips, summarizeFoldedPrChips } from './composerPrCh
 import { usePrChatStatusItems, type UsePrChatStatusItemsOptions } from './usePrChatStatusItems';
 import type { PrStatusCardItem } from './prStatusItem';
 import { prReads } from '../../../api/pullRequests';
+import { tr } from '../../../../i18n';
 
 export interface ChatComposerPrChipsProps extends UsePrChatStatusItemsOptions {
     /** The conversation's process id — the target of the CI auto-fix action. */
@@ -76,7 +77,7 @@ export function ChatComposerPrChips(options: ChatComposerPrChipsProps) {
     );
 
     return (
-        <div className="composer-pr-container min-w-0 shrink-0 max-h-[35%] overflow-y-auto" role="region" aria-label="Pull requests" data-testid="composer-pr-chips">
+        <div className="composer-pr-container min-w-0 shrink-0 max-h-[35%] overflow-y-auto" role="region" aria-label={tr('chat.pullRequests')} data-testid="composer-pr-chips">
             {head.map(renderChip)}
             {folded.length > 0 && (
                 <>

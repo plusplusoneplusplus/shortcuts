@@ -2,11 +2,10 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { MessagingService, MessagingState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { channelConversationId, MessagingService, MessagingState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { GraphHttpError, type GraphChannel, type GraphListResponse, type GraphMessage, type GraphTeam } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerMessagingService, type MessagingServiceDeps } from '../../src/server/rpc/messaging-service';
-import { channelConversationId } from '../../src/server/rpc/messaging-channels';
 import {
     channelText, MAX_CHANNEL_TEXT, TeamsChannelsRuntime, type TeamsChannelsCredential, type TeamsChannelsGraph,
 } from '../../src/server/messaging/teams-channels-runtime';

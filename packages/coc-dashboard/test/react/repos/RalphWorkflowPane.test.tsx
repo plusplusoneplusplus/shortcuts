@@ -480,22 +480,6 @@ describe('RalphWorkflowPane', () => {
         expect(screen.getByTestId('ralph-workflow-continue')).toBeInTheDocument();
     });
 
-    it('shows the Continue loop button when NO_SIGNAL hits the cap', () => {
-        const view: RalphSessionView = {
-            record: makeRecord({
-                phase: 'complete',
-                currentIteration: 10,
-                maxIterations: 10,
-                completedAt: new Date().toISOString(),
-                terminalReason: 'NO_SIGNAL',
-                iterations: [makeIter(10)],
-            }),
-            sections: [makeSection(10)],
-        };
-        render(<RalphWorkflowPane workspaceId="ws-1" sessionId="sess-1" view={view} />);
-        expect(screen.getByTestId('ralph-workflow-continue')).toBeInTheDocument();
-    });
-
     it('hides the Continue loop button when terminalReason is RALPH_COMPLETE', () => {
         const view: RalphSessionView = {
             record: makeRecord({
@@ -1387,41 +1371,6 @@ describe('RalphWorkflowPane — container-driven layout', () => {
     function renderLayout() {
         return render(<RalphWorkflowPane workspaceId="ws-1" sessionId="sess-1" view={layoutView()} />);
     }
-
-    it('makes the pane its own named inline-size container', () => {
-        renderLayout();
-        const pane = screen.getByTestId('ralph-workflow-pane');
-        expect(pane.className).toContain('[container-type:inline-size]');
-        expect(pane.className).toContain('[container-name:ralph-pane]');
-    });
-
-    it('splits the body on the pane container, not the viewport', () => {
-        renderLayout();
-        const body = screen.getByTestId('ralph-workflow-body');
-        expect(body.className).toContain('[@container_ralph-pane_(min-width:900px)]:flex-row');
-        expect(body.className).not.toMatch(/\bxl:/);
-    });
-
-    it('gives the stacked file browser a height budget and drops the viewport breakpoints', () => {
-        renderLayout();
-        const files = screen.getByTestId('ralph-session-files');
-        expect(files.className).toContain('max-h-[45%]');
-        expect(files.className).toContain('[@container_ralph-pane_(min-width:900px)]:w-[58%]');
-        expect(files.className).toContain('[@container_ralph-pane_(min-width:900px)]:max-h-none');
-        expect(files.className).not.toMatch(/\bxl:/);
-    });
-
-    it('turns the file nav into a horizontal strip below the medium tier', () => {
-        renderLayout();
-        const nav = screen.getByTestId('ralph-session-file-list');
-        expect(nav.className).toContain('overflow-x-auto');
-        expect(nav.className).toContain('[@container_ralph-pane_(min-width:560px)]:w-40');
-        expect(nav.className).toContain('[@container_ralph-pane_(min-width:900px)]:w-48');
-        expect(nav.className).not.toMatch(/\bmd:/);
-        const list = nav.querySelector('ul');
-        expect(list?.className).toContain('flex-row');
-        expect(list?.className).toContain('[@container_ralph-pane_(min-width:560px)]:flex-col');
-    });
 
     it('collapses the file browser body only while stacked, and reports it via aria-expanded', async () => {
         const user = userEvent.setup();

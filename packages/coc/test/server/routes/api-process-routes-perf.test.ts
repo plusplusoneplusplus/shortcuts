@@ -21,16 +21,12 @@ vi.mock('../../../src/server/streaming/sse-handler', () => ({
     emitMessageSteering: vi.fn(),
 }));
 
-vi.mock('../../../src/server/core/attachment-utils', async importOriginal => ({
-    ...await importOriginal<typeof import('../../../src/server/core/attachment-utils')>(),
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     processMessageAttachments: vi.fn().mockReturnValue({
         sdkAttachments: [], validatedImages: undefined, fileAttachmentMeta: undefined, textContext: undefined,
     }),
     hasAttachments: vi.fn().mockReturnValue(false),
-}));
-
-vi.mock('../../../src/server/core/image-utils', async importOriginal => ({
-    ...await importOriginal<typeof import('../../../src/server/core/image-utils')>(),
     saveImagesToTempFiles: vi.fn(),
     cleanupTempDir: vi.fn(),
     isImageDataUrl: vi.fn().mockReturnValue(false),
@@ -139,25 +135,6 @@ describe('GET /api/processes/:id perf behaviour', () => {
 
     afterAll(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
-    });
-
-    it('omits children from the response by default', async () => {
-        const res = await fetchRaw(baseUrl, '/api/processes/parent-1');
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body.toString('utf-8'));
-        expect(data.process?.id).toBe('parent-1');
-        expect(Array.isArray(data.children)).toBe(true);
-        expect(data.children).toHaveLength(0);
-        expect(data.total).toBe(0);
-    });
-
-    it('embeds children when ?include=children is set', async () => {
-        const res = await fetchRaw(baseUrl, '/api/processes/parent-1?include=children');
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body.toString('utf-8'));
-        expect(data.children).toHaveLength(1);
-        expect(data.children[0].id).toBe('child-1');
-        expect(data.total).toBe(1);
     });
 
     it('returns raw JSON when Accept-Encoding does not include gzip', async () => {

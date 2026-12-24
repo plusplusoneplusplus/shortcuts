@@ -7,7 +7,17 @@ import { Ic3CredentialStore } from './ic3-credential';
 import type { Ic3DirectMessageOptions } from './ic3-direct-message-config';
 import { TeamsOperationError } from '../operations';
 
-export type Ic3ChatContent = { text: string; html?: boolean };
+type SendRequest = Extract<TeamsIc3Request, { kind: 'sendMessage' }>;
+export type Ic3ChatMention = NonNullable<SendRequest['mentions']>[number];
+export type Ic3ChatQuote = NonNullable<SendRequest['quote']>;
+export type Ic3ChatImage = NonNullable<SendRequest['images']>[number];
+/** Mentions link the first `@displayName` in the text, or go in front of it. */
+export type Ic3ChatContent = { text: string; html?: boolean; mentions?: Ic3ChatMention[] };
+/** What a chat message can carry besides text: a quoted message and inline images. */
+export type Ic3ChatExtras = { quote?: Ic3ChatQuote; images?: Ic3ChatImage[] };
+
+/** Sends with images upload them first: allow more time. */
+const IMAGE_TIMEOUT_MS = 180_000;
 
 /**
  * The signed-in user's Teams chats over IC3, with live events and
@@ -44,13 +54,25 @@ export class Ic3ChatClient {
         return this.request({ kind: 'readMessages', conversationId: chatId, ...options }, signal).then(result => result.page);
     }
 
-    send(chatId: string, content: Ic3ChatContent, threadRootId?: string, signal?: AbortSignal): Promise<string> {
-        return this.request({ kind: 'sendMessage', conversationId: chatId, threadRootId, content: body(content) }, signal)
-            .then(result => result.messageId);
+    send(chatId: string, content: Ic3ChatContent, threadRootId?: string, signal?: AbortSignal,
+        extras: Ic3ChatExtras = {}): Promise<string> {
+        const images = extras.images?.length ? extras.images : undefined;
+        return this.request({
+            kind: 'sendMessage', conversationId: chatId, threadRootId, content: body(content),
+            mentions: content.mentions?.length ? content.mentions : undefined, quote: extras.quote, images,
+        }, signal, images ? IMAGE_TIMEOUT_MS : undefined).then(result => result.messageId);
     }
 
     async edit(chatId: string, messageId: string, content: Ic3ChatContent, signal?: AbortSignal): Promise<void> {
-        await this.request({ kind: 'editMessage', conversationId: chatId, messageId, content: body(content) }, signal);
+        await this.request({
+            kind: 'editMessage', conversationId: chatId, messageId, content: body(content),
+            mentions: content.mentions?.length ? content.mentions : undefined,
+        }, signal);
+    }
+
+    /** One inline image of a chat message, by the message attachment's `attachmentId`. */
+    downloadImage(attachmentId: string, signal?: AbortSignal): Promise<Buffer> {
+        return this.request({ kind: 'downloadImage', attachmentId }, signal).then(result => result.data);
     }
 
     async delete(chatId: string, messageId: string, signal?: AbortSignal): Promise<void> {
@@ -175,11 +197,11 @@ export class Ic3ChatClient {
     }
 
     private request<K extends TeamsIc3Request['kind']>(request: Extract<TeamsIc3Request, { kind: K }>,
-        signal?: AbortSignal): Promise<TeamsIc3Result<K>> {
+        signal?: AbortSignal, timeoutMs = 60_000): Promise<TeamsIc3Result<K>> {
         return this.credentials.run(async attempt => {
             const session = this.current = await this.credentials.nativeSession(attempt.signal);
             if (ic3RequestWrites(request.kind)) {attempt.startWrite();}
-            return session.request<K>(request, { signal: attempt.signal, timeoutMs: 60_000 });
+            return session.request<K>(request, { signal: attempt.signal, timeoutMs });
         }, signal);
     }
 }

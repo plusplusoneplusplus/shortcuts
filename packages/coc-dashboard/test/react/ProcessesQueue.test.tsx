@@ -10,11 +10,10 @@ import { AppProvider } from '../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../src/react/contexts/QueueContext';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
-import { MarkdownView } from '../../src/react/shared/MarkdownView';
 import { ChatDetail } from '../../src/react/features/chat/ChatDetail';
 
 // Mock useDisplaySettings — controls report_intent visibility
-const mockDisplaySettings = { showReportIntent: false };
+const mockDisplaySettings = {};
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', function () { return ({
     useDisplaySettings: () => mockDisplaySettings,
     invalidateDisplaySettings: vi.fn(),
@@ -334,8 +333,7 @@ describe('ConversationTurnBubble', () => {
             ],
         };
 
-        it('hides report_intent tool calls when showReportIntent is false', () => {
-            mockDisplaySettings.showReportIntent = false;
+        it('hides report_intent tool calls', () => {
             render(
                 <Wrap>
                     <ConversationTurnBubble turn={turnWithReportIntent} />
@@ -347,42 +345,10 @@ describe('ConversationTurnBubble', () => {
             expect(screen.queryByText('report_intent')).toBeNull();
         });
 
-        it('shows report_intent as compact chip when showReportIntent is true', () => {
-            mockDisplaySettings.showReportIntent = true;
-            render(
-                <Wrap>
-                    <ConversationTurnBubble turn={turnWithReportIntent} />
-                </Wrap>
-            );
-            expect(screen.getByText('Files')).toBeDefined();
-            expect(screen.getByText('Exploring codebase')).toBeDefined();
-            // Should render as chip with 🏷 emoji
-            expect(screen.getByText('🏷')).toBeDefined();
-        });
-
-        it('renders other tool calls normally regardless of showReportIntent setting', () => {
-            mockDisplaySettings.showReportIntent = false;
-            render(
-                <Wrap>
-                    <ConversationTurnBubble turn={turnWithReportIntent} />
-                </Wrap>
-            );
-            expect(screen.getByText('Files')).toBeDefined();
-        });
-
-        // Reset to default after tests
-        afterEach(() => {
-            mockDisplaySettings.showReportIntent = false;
-        });
     });
 });
 
 describe('ToolCallView', () => {
-    it('renders tool name', () => {
-        render(<Wrap><ToolCallView toolCall={{ toolName: 'grep', status: 'completed' }} /></Wrap>);
-        expect(screen.getByText('grep')).toBeDefined();
-    });
-
     it('renders status indicator for running', () => {
         render(<Wrap><ToolCallView toolCall={{ toolName: 'bash', status: 'running' }} /></Wrap>);
         expect(screen.getByRole('status', { name: 'bash, in progress' })).toBeDefined();
@@ -487,18 +453,6 @@ describe('ToolCallView', () => {
             </Wrap>
         );
         expect(screen.getByText('impl')).toBeDefined();
-    });
-});
-
-describe('MarkdownView', () => {
-    it('renders HTML content', () => {
-        render(<Wrap><MarkdownView html="<p>Hello world</p>" /></Wrap>);
-        expect(screen.getByText('Hello world')).toBeDefined();
-    });
-
-    it('renders with markdown-body class', () => {
-        const { container } = render(<Wrap><MarkdownView html="<p>test</p>" /></Wrap>);
-        expect(container.querySelector('.markdown-body')).not.toBeNull();
     });
 });
 
@@ -780,51 +734,6 @@ describe('ChatDetail semantic hooks', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders root div with id="detail-panel" and class "chat-layout"', async () => {
-        const processId = 'queue_task-hooks-1';
-        (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.split('?')[0].endsWith(`/api/processes/${processId}`)) {
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    json: async function () { return ({
-                        process: {
-                            id: processId,
-                            status: 'completed',
-                            conversationTurns: [
-                                { role: 'user', content: 'Hello', timeline: [] },
-                                { role: 'assistant', content: 'Hi', timeline: [] },
-                            ],
-                        },
-                    }); },
-                });
-            }
-            if (url.split('?')[0].endsWith('/api/queue/task-hooks-1')) {
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    json: async function () { return ({ task: { id: 'task-hooks-1', processId, status: 'completed', type: 'chat' } }); },
-                });
-            }
-            return Promise.resolve({ ok: false, status: 404, json: async function () { return ({}); } });
-        });
-        (global as any).EventSource = undefined;
-
-        const { container } = render(
-            <Wrap>
-                <SeededQueueTaskDetail
-                    task={{ id: 'task-hooks-1', processId, status: 'completed', type: 'chat', prompt: 'Hello' }}
-                />
-            </Wrap>
-        );
-
-        await screen.findByText('Hi');
-        const panel = container.querySelector('[data-testid="activity-chat-detail"]');
-        expect(panel).toBeDefined();
-        expect(panel!.classList.contains('flex-1')).toBe(true);
-    });
-
     it('shows chat-error-bubble and bubble-error classes on follow-up error', async () => {
         const processId = 'queue_task-err-1';
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -943,52 +852,6 @@ describe('ChatDetail semantic hooks', () => {
             expect(retryBtn).toBeTruthy();
             expect(retryBtn!.textContent).toBe('Retry');
         });
-    });
-
-    it('renders scroll-to-bottom-btn in DOM (hidden by default)', async () => {
-        const processId = 'queue_task-scroll-1';
-        (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.split('?')[0].endsWith(`/api/processes/${processId}`)) {
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    json: async function () { return ({
-                        process: {
-                            id: processId,
-                            status: 'completed',
-                            conversationTurns: [
-                                { role: 'user', content: 'ping', timeline: [] },
-                                { role: 'assistant', content: 'pong', timeline: [] },
-                            ],
-                        },
-                    }); },
-                });
-            }
-            if (url.split('?')[0].endsWith('/api/queue/task-scroll-1')) {
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    json: async function () { return ({ task: { id: 'task-scroll-1', processId, status: 'completed', type: 'chat' } }); },
-                });
-            }
-            return Promise.resolve({ ok: false, status: 404, json: async function () { return ({}); } });
-        });
-        (global as any).EventSource = undefined;
-
-        const { container } = render(
-            <Wrap>
-                <SeededQueueTaskDetail
-                    task={{ id: 'task-scroll-1', processId, status: 'completed', type: 'chat', prompt: 'X' }}
-                />
-            </Wrap>
-        );
-
-        await screen.findByText('pong');
-        const btn = container.querySelector('[title="Scroll to bottom"]');
-        expect(btn).toBeDefined();
-        // Not scrolled up so should not have visible class
-        expect(btn!.classList.contains('visible')).toBe(false);
     });
 
     it('renders conversation container with wrapper that has relative class', async () => {

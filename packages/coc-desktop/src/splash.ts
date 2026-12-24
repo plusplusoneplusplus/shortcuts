@@ -10,10 +10,15 @@
  * under plain Node/vitest.
  */
 
+import { tr, desktopLanguage } from './i18n';
+
 /** What the splash is currently communicating. */
 export type SplashState =
     | { phase: 'loading'; message?: string }
-    | { phase: 'error'; message: string };
+    | { phase: 'error'; message: string; oldServer?: boolean };
+
+/** Where the error's "Open with the old server" button goes; the main process catches it. */
+export const OLD_SERVER_URL = 'coc-splash://old-server';
 
 /** Escape a string for safe interpolation into HTML text content. */
 function escapeHtml(value: string): string {
@@ -29,20 +34,22 @@ const APP_NAME = 'CoC';
 
 /**
  * Build the full HTML document for the splash window in a given state.
- * `loading` shows an animated spinner; `error` shows the failure message.
+ * `loading` shows an animated spinner; `error` shows the failure message, with
+ * a button to start the old server when `oldServer` is set.
  */
 export function renderSplashHtml(state: SplashState): string {
     const appName = APP_NAME;
     const isError = state.phase === 'error';
-    const heading = isError ? `${appName} failed to start` : appName;
+    const heading = isError ? tr('app.failedToStart') : appName;
     const detail =
         state.phase === 'error'
             ? escapeHtml(state.message)
-            : escapeHtml(state.message ?? 'Starting the local server…');
+            : escapeHtml(state.message ?? tr('app.startingServer'));
+    const button = isError && state.oldServer ? `<a class="button" href="${OLD_SERVER_URL}">${escapeHtml(tr('app.openWithOldServer'))}</a>` : '';
     const spinner = isError ? '' : '<div class="spinner" aria-hidden="true"></div>';
 
     return `<!doctype html>
-<html lang="en">
+<html lang="${desktopLanguage()}">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
@@ -64,6 +71,11 @@ export function renderSplashHtml(state: SplashState): string {
   }
   .brand { font-size: 28px; font-weight: 600; letter-spacing: 0.5px; }
   .detail { font-size: 13px; color: ${isError ? '#ff7b72' : '#8b949e'}; max-width: 360px; text-align: center; padding: 0 16px; }
+  .button {
+    font-size: 13px; padding: 6px 14px; border-radius: 6px;
+    border: 1px solid #30363d; background: #21262d; color: #e6edf3; text-decoration: none;
+  }
+  .button:hover, .button:focus-visible { background: #30363d; }
   .spinner {
     width: 28px; height: 28px;
     border: 3px solid #30363d;
@@ -78,6 +90,7 @@ export function renderSplashHtml(state: SplashState): string {
   ${spinner}
   <div class="brand">${escapeHtml(heading)}</div>
   <div class="detail">${detail}</div>
+  ${button}
 </body>
 </html>`;
 }

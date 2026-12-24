@@ -71,6 +71,37 @@ const WAL_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_s
 /// `processes`) is refused with [`Error::SchemaTooOld`] before anything is
 /// written. Everything after the PRAGMAs runs in one transaction.
 pub fn initialize(database: &Database) -> Result<()> {
+    initialize_with(database, |version| migrate(database, version))
+}
+
+/// [`initialize`], but an upgrade that adds or loses a chat, message, repo or
+/// queued task is rolled back and refused.
+pub fn initialize_keeping_rows(database: &Database) -> Result<()> {
+    initialize_with(database, |version| {
+        let before = row_counts(database)?;
+        migrate(database, version)?;
+        let after = row_counts(database)?;
+        match before.iter().find(|row| !after.contains(row)) {
+            Some((table, _)) => Err(Error::RowsChanged(table)),
+            None => Ok(()),
+        }
+    })
+}
+
+fn row_counts(database: &Database) -> Result<Vec<(&'static str, Option<Value>)>> {
+    let mut counts = Vec::new();
+    for table in ["processes", "conversation_turns", "workspaces", "queue_tasks"] {
+        if has_table(database, table)? {
+            let row = database
+                .prepare(format!("SELECT count(*) AS n FROM {table}"))
+                .get(&Parameters::None)?;
+            counts.push((table, row.and_then(|row| row.get("n").cloned())));
+        }
+    }
+    Ok(counts)
+}
+
+fn initialize_with(database: &Database, upgrade: impl FnOnce(i64) -> Result<()>) -> Result<()> {
     // PRAGMAs must run outside the transaction.
     database.pragma("journal_mode = WAL")?;
     database.pragma("synchronous = NORMAL")?;
@@ -89,7 +120,22 @@ pub fn initialize(database: &Database) -> Result<()> {
         return Err(Error::SchemaTooOld(version_before));
     }
 
-    database.transaction(|| migrate(database, version_before))
+    database.transaction(|| upgrade(version_before))
+}
+
+/// Use a process database that another process owns: it ran [`initialize`] and
+/// does the checkpoints. Refuses a database it has not upgraded to
+/// [`SCHEMA_VERSION`], and never changes the schema or checkpoints here.
+pub fn join(database: &Database) -> Result<()> {
+    let version = schema_version(database)?;
+    if version != SCHEMA_VERSION {
+        return Err(Error::NotUpgraded(version));
+    }
+    database.pragma("synchronous = NORMAL")?;
+    database.pragma("foreign_keys = ON")?;
+    database.pragma("wal_autocheckpoint = 0")?;
+    database.share();
+    Ok(())
 }
 
 fn migrate(database: &Database, version_before: i64) -> Result<()> {
@@ -241,7 +287,7 @@ fn create_relay_and_mirror_schema(database: &Database) -> Result<()> {
     database.exec(sql::RELAY_AND_MIRROR_SCHEMA)
 }
 
-fn has_table(database: &Database, name: &str) -> Result<bool> {
+pub(super) fn has_table(database: &Database, name: &str) -> Result<bool> {
     Ok(database
         .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
         .get(&Parameters::Positional(vec![Value::Text(name.to_owned())]))?

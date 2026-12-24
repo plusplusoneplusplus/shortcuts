@@ -1,22 +1,23 @@
 /**
- * CronCard — explain a 5-field cron expression and list its next 5 runs.
- *
- * `logic/cron.ts` takes the clock as an argument; this card is the only place that reads it, sampled on mount and on
- * "Refresh" rather than per render so the run list does not shuffle while typing.
+ * CronCard — check a 5-field cron expression with the server's own validator, so this card, the schedule form and
+ * the API all give the same answer.
  */
 
 import { useState } from 'react';
 import { CopyButton } from './CopyButton';
-import { explainCron } from './logic/cron';
 import { cardBodyClass, errorClass, inputClass, mutedClass, readoutClass } from './styles';
+import { getSpaCocClient } from '../../api/cocClient';
+import { useCronCheck } from '../schedules/useCronCheck';
+import { tr } from '../../../i18n';
 
 const EXAMPLES = ['0 9 * * 1-5', '*/15 * * * *', '30 3 1 * *'];
 
 export function CronCard() {
-    const [nowMs, setNowMs] = useState(() => Date.now());
     const [text, setText] = useState(EXAMPLES[0]!);
-
-    const result = explainCron(text, nowMs, 5);
+    const result = useCronCheck(getSpaCocClient(), text, true);
+    const nextRun = result.state === 'ok' && result.nextRun
+        ? new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(result.nextRun))
+        : '';
 
     return (
         <div className={cardBodyClass}>
@@ -26,24 +27,15 @@ export function CronCard() {
                     value={text}
                     onChange={e => setText(e.target.value)}
                     spellCheck={false}
-                    placeholder="minute hour day-of-month month day-of-week"
-                    aria-label="Cron expression"
+                    placeholder={tr('devTools.minuteHourDayOfMonthMonth')}
+                    aria-label={tr('devTools.cronExpression')}
                     data-testid="cron-input"
                     className={`${inputClass} flex-1 min-w-[220px] font-mono`}
                 />
-                <button
-                    type="button"
-                    onClick={() => setNowMs(Date.now())}
-                    aria-label="Recompute next runs from the current time"
-                    data-testid="cron-refresh"
-                    className={`${inputClass} px-2 cursor-pointer`}
-                >
-                    Refresh
-                </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-                <span className={mutedClass}>Examples</span>
+                <span className={mutedClass}>{tr('devTools.examples')}</span>
                 {EXAMPLES.map(example => (
                     <button
                         key={example}
@@ -57,41 +49,39 @@ export function CronCard() {
                 ))}
             </div>
 
-            {!result.ok ? (
+            {result.state === 'invalid' && (
                 <p className={errorClass} data-testid="cron-error">
                     {result.error}
                 </p>
-            ) : (
+            )}
+            {result.state === 'failed' && (
+                <p className={errorClass} data-testid="cron-error">
+                    {tr('schedules.cronCheckUnavailable')}
+                </p>
+            )}
+            {result.state === 'ok' && (
                 <>
                     <div className="flex items-center gap-2">
                         <code className={readoutClass} data-testid="cron-description">
-                            {result.value.description}
+                            {result.text}
                         </code>
                         <CopyButton
-                            text={result.value.description}
-                            label="Copy cron description"
+                            text={result.text}
+                            label={tr('devTools.copyCronDescription')}
                             testId="cron-copy-description"
                         />
                     </div>
-                    <div className="flex flex-col gap-1" data-testid="cron-runs">
-                        <span className={mutedClass}>Next 5 runs (local time)</span>
-                        {result.value.runs.length === 0 ? (
-                            <span className={mutedClass} data-testid="cron-runs-empty">
-                                This expression never fires
-                            </span>
-                        ) : (
-                            result.value.runs.map((run, index) => (
-                                <code key={run.epochMs} className={readoutClass} data-testid={`cron-run-${index}`}>
-                                    {run.local}
-                                </code>
-                            ))
-                        )}
-                    </div>
+                    {nextRun && (
+                        <div className="flex flex-col gap-1" data-testid="cron-runs">
+                            <span className={mutedClass}>{tr('devTools.nextRunLocalTime')}</span>
+                            <code className={readoutClass} data-testid="cron-run-0">{nextRun}</code>
+                        </div>
+                    )}
                 </>
             )}
 
             <p className={mutedClass}>
-                Five fields only — seconds and Quartz-style sixth fields are not supported.
+                {tr('devTools.fiveFieldsOnlySecondsAndQuartz')}
             </p>
         </div>
     );

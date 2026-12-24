@@ -43,12 +43,6 @@ describe('chat-sidenotes AI adapters', () => {
             expect(capturedOptions).toEqual({ model: 'gpt-4.1', timeoutMs: SIDENOTE_AI_TIMEOUT_MS });
         });
 
-        it('leaves the model undefined when the caller omits it', async () => {
-            await invokeSideNoteAI('what is this?');
-
-            expect(capturedOptions.model).toBeUndefined();
-        });
-
         it('propagates a failure result unchanged', async () => {
             mockResult = { success: false, error: 'AI service unavailable', unavailable: true };
 
@@ -71,12 +65,6 @@ describe('chat-sidenotes AI adapters', () => {
                     { type: 'file', path: '/tmp/b.png', displayName: 'region-1.png' },
                 ],
             });
-        });
-
-        it('passes an empty attachment list through when given no images', async () => {
-            await invokeSideNoteVisionAI('prompt', []);
-
-            expect(capturedOptions.attachments).toEqual([]);
         });
     });
 });

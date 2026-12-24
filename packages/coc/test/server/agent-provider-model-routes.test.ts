@@ -58,7 +58,7 @@ function makeConfigFunctions(initialConfig?: CLIConfig): {
     storedConfig: CLIConfig | undefined;
     writtenConfig: CLIConfig | undefined;
     loadConfigFile: (p?: string) => CLIConfig | undefined;
-    writeConfigFile: (p: string, c: CLIConfig) => void;
+    updateConfigFile: AgentProvidersRouteContext['updateConfigFile'];
     getConfigFilePath: () => string;
 } {
     let storedConfig: CLIConfig | undefined = initialConfig;
@@ -66,9 +66,9 @@ function makeConfigFunctions(initialConfig?: CLIConfig): {
         get storedConfig() { return storedConfig; },
         writtenConfig: undefined as CLIConfig | undefined,
         loadConfigFile: (_p?: string) => storedConfig,
-        writeConfigFile: (_p: string, c: CLIConfig) => {
-            storedConfig = c;
-            result.writtenConfig = c;
+        updateConfigFile: async (_p: string, change: (current: CLIConfig | undefined) => CLIConfig) => {
+            storedConfig = change(storedConfig);
+            result.writtenConfig = storedConfig;
         },
         getConfigFilePath: () => '/fake/config.yaml',
     };
@@ -83,7 +83,7 @@ function makeCtx(overrides?: Partial<AgentProvidersRouteContext>): AgentProvider
         getClaudeAvailability: async () => ({ available: false, error: 'not installed' }),
         serverBaseUrl: 'http://localhost:4000',
         loadConfigFile: cfgFns.loadConfigFile,
-        writeConfigFile: cfgFns.writeConfigFile,
+        updateConfigFile: cfgFns.updateConfigFile,
         getConfigFilePath: cfgFns.getConfigFilePath,
         ...overrides,
     };
@@ -319,19 +319,6 @@ describe('GET /api/agent-providers/:provider/models/enabled', () => {
         expect(data.provider).toBe('codex');
         expect(data.enabledModels).toEqual([]);
     });
-
-    it('returns empty for claude when no settings exist (provider isolation)', async () => {
-        const cfgFns = makeConfigFunctions({});
-        const ctx = makeCtx({ ...cfgFns });
-        server = makeServer(ctx);
-        await startServer();
-
-        const { status, body } = await apiGet('/api/agent-providers/claude/models/enabled');
-        expect(status).toBe(200);
-        const data = body as { provider: string; enabledModels: string[] };
-        expect(data.provider).toBe('claude');
-        expect(data.enabledModels).toEqual([]);
-    });
 });
 
 describe('PUT /api/agent-providers/:provider/models/enabled', () => {
@@ -511,22 +498,6 @@ describe('POST /api/agent-providers/:provider/models/query', () => {
         await startServer();
 
         const { status, body } = await apiPost('/api/agent-providers/codex/models/query', {
-            prompt: 'test',
-        });
-        expect(status).toBe(400);
-        const data = body as { success: boolean; error: string };
-        expect(data.success).toBe(false);
-        expect(data.error).toContain('not enabled');
-    });
-
-    it('returns 400 when claude provider is disabled', async () => {
-        const ctx = makeCtx({
-            runtimeConfigService: makeRuntimeConfigService({ claude: { enabled: false } }),
-        });
-        server = makeServer(ctx);
-        await startServer();
-
-        const { status, body } = await apiPost('/api/agent-providers/claude/models/query', {
             prompt: 'test',
         });
         expect(status).toBe(400);

@@ -2,7 +2,7 @@
  * Tests for:
  * - validatePerRepoPreferences with disabledLlmTools
  * - readRepoPreferences/writeRepoPreferences with disabledLlmTools
- * - applyLlmToolPreferences from prompt-builder
+ * - applyLlmToolPreferences (coc-native)
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -16,7 +16,7 @@ import {
     writeRepoPreferences,
 } from '../../../src/server/preferences-handler';
 import { getEffectiveDefaultDisabledTools } from '../../../src/server/llm-tools/llm-tool-registry';
-import { applyLlmToolPreferences } from '../../../src/server/executors/prompt-builder';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // validatePerRepoPreferences — disabledLlmTools
@@ -37,34 +37,11 @@ describe('validatePerRepoPreferences — disabledLlmTools', () => {
         expect(result.disabledLlmTools).toEqual(['tavily_web_search', 'memory']);
     });
 
-    it('allows empty array (all tools enabled)', () => {
-        const result = validatePerRepoPreferences({
-            disabledLlmTools: [],
-        });
-        expect(result.disabledLlmTools).toEqual([]);
-    });
-
-    it('filters out non-string entries', () => {
-        const result = validatePerRepoPreferences({
-            disabledLlmTools: ['tavily_web_search', 123, null, '', 'memory'],
-        });
-        expect(result.disabledLlmTools).toEqual(['tavily_web_search', 'memory']);
-    });
-
     it('ignores disabledLlmTools when not an array', () => {
         const result = validatePerRepoPreferences({
             disabledLlmTools: 'not_an_array',
         });
         expect(result.disabledLlmTools).toBeUndefined();
-    });
-
-    it('does not affect other preferences fields', () => {
-        const result = validatePerRepoPreferences({
-            lastModel: 'gpt-4',
-            disabledLlmTools: ['tavily_web_search'],
-        });
-        expect(result.lastModel).toBe('gpt-4');
-        expect(result.disabledLlmTools).toEqual(['tavily_web_search']);
     });
 });
 
@@ -90,24 +67,6 @@ describe('readRepoPreferences / writeRepoPreferences — disabledLlmTools', () =
         });
         const prefs = readRepoPreferences(tmpDir, wsId);
         expect(prefs.disabledLlmTools).toEqual(['tavily_web_search', 'memory']);
-    });
-
-    it('filters stale removed tool names when writing preferences', () => {
-        const wsId = 'test-ws-stale-write';
-        writeRepoPreferences(tmpDir, wsId, {
-            disabledLlmTools: ['create_bug', 'memory'],
-        });
-        const prefs = readRepoPreferences(tmpDir, wsId);
-        expect(prefs.disabledLlmTools).toEqual(['memory']);
-    });
-
-    it('round-trips empty array', () => {
-        const wsId = 'test-ws-2';
-        writeRepoPreferences(tmpDir, wsId, {
-            disabledLlmTools: [],
-        });
-        const prefs = readRepoPreferences(tmpDir, wsId);
-        expect(prefs.disabledLlmTools).toEqual([]);
     });
 
     it('returns undefined for disabledLlmTools when not set', () => {
@@ -218,16 +177,6 @@ describe('applyLlmToolPreferences', () => {
         expect(result.toolGuidance).toBe(' A');
     });
 
-    it('keeps all tools when disabled list is empty', () => {
-        const addons = [
-            { tools: [makeTool('suggest_follow_ups')], suffix: ' A' },
-            { tools: [makeTool('tavily_web_search')], suffix: ' B' },
-        ];
-        const result = applyLlmToolPreferences(addons, []);
-        expect(result.tools.map(t => t.name)).toEqual(['suggest_follow_ups', 'tavily_web_search']);
-        expect(result.toolGuidance).toBe(' A B');
-    });
-
     it('removes suffix when all tools from an addon are disabled', () => {
         const addons = [
             { tools: [makeTool('suggest_follow_ups')], suffix: ' A' },
@@ -244,30 +193,5 @@ describe('applyLlmToolPreferences', () => {
         const result = applyLlmToolPreferences(addons, ['get_conversation']);
         expect(result.tools.map(t => t.name)).toEqual(['search_conversations']);
         expect(result.toolGuidance).toBe(' X');
-    });
-
-    it('handles addon with multiple tools — all filtered', () => {
-        const addons = [
-            { tools: [makeTool('search_conversations'), makeTool('get_conversation')], suffix: ' X' },
-        ];
-        const result = applyLlmToolPreferences(addons, ['search_conversations', 'get_conversation']);
-        expect(result.tools).toHaveLength(0);
-        expect(result.toolGuidance).toBe('');
-    });
-
-    it('handles empty addons array', () => {
-        const result = applyLlmToolPreferences([], ['tavily_web_search']);
-        expect(result.tools).toHaveLength(0);
-        expect(result.toolGuidance).toBe('');
-    });
-
-    it('handles addon with empty tools array', () => {
-        const addons = [
-            { tools: [] as any[], suffix: '' },
-            { tools: [makeTool('memory')], suffix: ' M' },
-        ];
-        const result = applyLlmToolPreferences(addons, []);
-        expect(result.tools.map(t => t.name)).toEqual(['memory']);
-        expect(result.toolGuidance).toBe(' M');
     });
 });

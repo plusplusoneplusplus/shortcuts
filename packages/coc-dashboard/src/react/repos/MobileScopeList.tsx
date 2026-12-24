@@ -49,6 +49,7 @@ import { ReposEmptyState } from './ReposEmptyState';
 import { loadGroupExpandedState, saveGroupExpandedState } from './ReposGrid';
 import { getGlobalPreferences } from './repositoryService';
 import { FooterActionIcon, ScopeSearchIcon, useMobileScopePicker } from '../features/remote-shell/mobileScopePicker';
+import { tr } from '../../i18n';
 
 /** Fired by the desktop tab strip's customize mode; surfaced here in the `+` sheet. */
 function openRepoTabCustomizeMode(): void {
@@ -65,15 +66,15 @@ export function buildScopeListFooterText(
     groupCount: number,
     runningCount: number,
 ): string {
-    const parts = [`${repoCount} repo${repoCount !== 1 ? 's' : ''}`];
+    const parts = [tr('repos.countRepos', { count: repoCount })];
     if (cloneGroups.length > 0) {
         const clones = cloneGroups.reduce((sum, g) => sum + g.repos.length, 0);
-        parts.push(`${clones} clone${clones !== 1 ? 's' : ''} in ${cloneGroups.length} remote${cloneGroups.length !== 1 ? 's' : ''}`);
+        parts.push(tr('repos.clonesInGroups', { clones: tr('repos.countClones', { count: clones }), groups: tr('repos.countRemotes', { count: cloneGroups.length }) }));
     }
     if (groupCount > 0) {
-        parts.push(`${groupCount} group${groupCount !== 1 ? 's' : ''}`);
+        parts.push(tr('repos.countGroups', { count: groupCount }));
     }
-    parts.push(`${runningCount} running`);
+    parts.push(tr('repos.runningCountRunning', { runningCount }));
     return parts.join(' · ');
 }
 
@@ -139,7 +140,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
         const isRemote = isRemoteRepo(clone);
         const isOffline = isRemote && status === 'offline';
         const serverLabel = isRemote
-            ? String((clone.workspace as { remote?: { serverLabel?: unknown } }).remote?.serverLabel ?? 'remote')
+            ? String((clone.workspace as { remote?: { serverLabel?: unknown } }).remote?.serverLabel ?? tr('layout.remoteLower'))
             : null;
         const unseen = unseenCounts[selectionId] ?? 0;
         const selected = isRepoSelected(clone, repos, state.selectedRepoId);
@@ -152,7 +153,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                     data-offline={isOffline ? 'true' : 'false'}
                     disabled={isOffline}
                     aria-disabled={isOffline}
-                    title={isOffline ? `${clone.workspace.name} · offline (server unreachable)` : undefined}
+                    title={isOffline ? tr('repos.nameOfflineServerUnreachable', { name: clone.workspace.name }) : undefined}
                     onClick={() => { if (!isOffline) model.selectScope(selectionId); }}
                     className={
                         'repo-item flex-1 min-w-0 flex items-center gap-2 px-2 min-h-[44px] rounded-md text-left '
@@ -174,7 +175,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                             {serverLabel && (
                                 <span
                                     data-testid="clone-remote-badge"
-                                    title={`Remote · ${serverLabel}`}
+                                    title={tr('repos.remoteServerLabel', { serverLabel })}
                                     style={{ color: getServerHashColor(serverLabel), backgroundColor: `${getServerHashColor(serverLabel)}1f` }}
                                     className="inline-flex items-center max-w-[96px] truncate text-[9px] font-bold uppercase tracking-[0.04em] px-1.5 py-px rounded"
                                 >
@@ -184,15 +185,15 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                             {isOffline && (
                                 <span
                                     data-testid="clone-offline-badge"
-                                    title="Server offline - showing last-known state"
+                                    title={tr('repos.serverOfflineShowingLastKnownState')}
                                     className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.04em] px-1.5 py-px rounded bg-[#8c959f]/15 text-[#6e7781] dark:text-[#8c959f]"
                                 >
                                     <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#8c959f]" aria-hidden />
-                                    offline
+                                    {tr('repos.offline')}
                                 </span>
                             )}
                             {unseen > 0 && (
-                                <span className={`${unreadBadgeClass} flex-shrink-0`} data-testid="clone-row-unseen-badge" aria-label={`${unseen} unread`}>
+                                <span className={`${unreadBadgeClass} flex-shrink-0`} data-testid="clone-row-unseen-badge" aria-label={tr('repos.unseenUnread', { unseen })}>
                                     {formatUnreadCount(unseen)}
                                 </span>
                             )}
@@ -204,7 +205,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                 </button>
                 <button
                     data-testid="scope-list-clone-menu"
-                    aria-label={`More actions for ${clone.workspace.name}`}
+                    aria-label={tr('repos.moreActionsForName', { name: clone.workspace.name })}
                     onClick={e => {
                         e.stopPropagation();
                         openRepoMenu(clone, e.currentTarget);
@@ -226,7 +227,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
             <button
                 data-testid="scope-list-cluster-menu"
                 data-remote-key={row.key}
-                aria-label={`More actions for ${row.summary.name}`}
+                aria-label={tr('repos.moreActionsForName', { name: row.summary.name })}
                 onClick={e => {
                     e.stopPropagation();
                     openRepoMenu(row.soleClone!, e.currentTarget);
@@ -275,21 +276,21 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
         <div className="flex flex-col h-full" data-testid="mobile-scope-list">
             {/* Header — title, search, and the `+` sheet holding every add action. */}
             <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] flex-shrink-0">Workspaces</span>
+                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] flex-shrink-0">{tr('repos.workspaces')}</span>
                 <div className="flex items-center gap-1.5 flex-1 min-w-0 px-2 py-1 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]">
                     <ScopeSearchIcon />
                     <input
                         data-testid="scope-list-search"
                         value={query}
                         onChange={e => setQuery(e.target.value)}
-                        placeholder="Search"
-                        aria-label="Search workspaces and projects"
-                        className="min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
+                        placeholder={tr('common.search')}
+                        aria-label={tr('repos.searchWorkspacesAndProjects')}
+                        className="tap-target min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
                     />
                 </div>
                 <button
                     data-testid="scope-list-add-btn"
-                    aria-label="Add"
+                    aria-label={tr('common.add')}
                     onClick={() => setAddSheetOpen(true)}
                     className="flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md bg-[#5b4bdb] text-white"
                 >
@@ -300,7 +301,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
             <div className="flex-1 overflow-y-auto px-1 pb-2">
                 {renderSections('scope-list')}
 
-                <PickerSection label="Repositories" />
+                <PickerSection label={tr('repos.repositories')} />
                 {visibleGroups.length > 0 ? (
                     visibleGroups.map(group => renderClusterRow(buildRemoteRow(group)))
                 ) : repos.length === 0 ? (
@@ -311,7 +312,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         onCloneRepo={() => footerActions.find(a => a.key === 'clone-repo')?.onClick()}
                     />
                 ) : (
-                    <PickerEmpty>No repositories found</PickerEmpty>
+                    <PickerEmpty>{tr('repos.noRepositoriesFound')}</PickerEmpty>
                 )}
             </div>
 
@@ -319,7 +320,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                 {footerText}
             </div>
 
-            <BottomSheet isOpen={addSheetOpen} onClose={() => setAddSheetOpen(false)} title="Add" height={50}>
+            <BottomSheet isOpen={addSheetOpen} onClose={() => setAddSheetOpen(false)} title={tr('common.add')} height={50}>
                 <div data-testid="scope-list-add-sheet" className="pb-4">
                     {footerActions.map(action => (
                         <button
@@ -340,7 +341,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-[#1e1e1e] dark:text-[#cccccc]"
                         onClick={() => { setAddSheetOpen(false); openRepoTabCustomizeMode(); }}
                     >
-                        Reorder repo tabs
+                        {tr('repos.reorderRepoTabs')}
                     </button>
                 </div>
             </BottomSheet>

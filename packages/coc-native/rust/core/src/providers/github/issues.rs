@@ -9,7 +9,7 @@ use crate::github::{GitHubClient, Json};
 use crate::providers::error::ProviderResult;
 use crate::providers::service::WorkItemsService;
 use crate::providers::types::*;
-use crate::providers::util::iso;
+use crate::providers::util::{iso, join_all};
 
 fn map_user(user: Option<&Value>) -> Identity {
     let user = user.filter(|u| u.is_object());
@@ -56,40 +56,6 @@ fn map_comment(c: &Value) -> Comment {
         updated_at: Some(date(c, "updated_at")),
         url: fstr(c, "html_url").map(str::to_string),
     }
-}
-
-/// `Promise.all` over a dynamic list: every future runs together, results
-/// keep input order, and the first failure (by completion) is returned.
-async fn join_all<T>(
-    futures: Vec<impl std::future::Future<Output = ProviderResult<T>>>,
-) -> ProviderResult<Vec<T>> {
-    let mut slots: Vec<Option<std::pin::Pin<Box<_>>>> =
-        futures.into_iter().map(|f| Some(Box::pin(f))).collect();
-    let mut results: Vec<Option<T>> = (0..slots.len()).map(|_| None).collect();
-    std::future::poll_fn(|cx| {
-        let mut pending = false;
-        for (slot, result) in slots.iter_mut().zip(results.iter_mut()) {
-            if let Some(future) = slot {
-                match future.as_mut().poll(cx) {
-                    std::task::Poll::Ready(Ok(value)) => {
-                        *result = Some(value);
-                        *slot = None;
-                    }
-                    std::task::Poll::Ready(Err(error)) => {
-                        return std::task::Poll::Ready(Err(error))
-                    }
-                    std::task::Poll::Pending => pending = true,
-                }
-            }
-        }
-        if pending {
-            std::task::Poll::Pending
-        } else {
-            std::task::Poll::Ready(Ok(()))
-        }
-    })
-    .await?;
-    Ok(results.into_iter().flatten().collect())
 }
 
 /// GitHub Issues treated as work items over the REST API.
