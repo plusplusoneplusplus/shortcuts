@@ -7,9 +7,8 @@
 use std::sync::Arc;
 
 use coc_base::workspace::{translate_for_execution, ExecutionContext, Host};
-use coc_native_core::executors::chat_image::{
-    failure_text_json, is_image_attachment, AttachmentRef,
-};
+use coc_native_core::executors::chat_image::{failure_text, is_image_attachment, AttachmentRef};
+use coc_native_core::messaging::incoming_images::intact;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 
@@ -69,11 +68,6 @@ async fn context(
     (repo, folder): (&str, &str),
     body: &Value,
 ) -> Result<Value, String> {
-    if !body["images"].is_null() {
-        return Err(
-            "this CoC server runs without Node, which images from a chat app still need".into()
-        );
-    }
     let folder = places.folders.before_turn(repo, folder).await?;
     let default = config.prop("defaultProvider");
     let provider = match (body["provider"].as_str(), &default) {
@@ -93,6 +87,7 @@ async fn context(
             "{name} provider is currently disabled. Enable {name} in Admin settings to use it."
         ));
     }
+    check_saved(body, data_dir, repo).await?;
     check_images(body, &folder)?;
     let chat = body["chatId"].as_str().unwrap_or_default();
     let plugins = places.plugins.enabled(repo, chat).await?;
@@ -139,6 +134,34 @@ pub fn orchestrator_tokens(config: &Js) -> f64 {
     }
 }
 
+/// The images a chat app sent must still be as they were saved. Only its
+/// turns name `images` here.
+async fn check_saved(body: &Value, data_dir: &str, repo: &str) -> Result<(), String> {
+    if body["images"].is_null() {
+        return Ok(());
+    }
+    let (body, data_dir, repo) = (body.clone(), data_dir.to_owned(), repo.to_owned());
+    let check = tokio::task::spawn_blocking(move || {
+        let files = strings(&body["attachments"], |file| match file["type"] == "file" {
+            true => file["path"].as_str(),
+            false => None,
+        });
+        let images = strings(&body["images"], Value::as_str);
+        let dir = body["attachmentsDir"].as_str().unwrap_or_default();
+        matches!((files, images), (Some(files), Some(images))
+            if intact(&data_dir, &repo, dir, &files, &images))
+    });
+    match check.await {
+        Ok(true) => Ok(()),
+        _ => Err(failure_text("storage").to_owned()),
+    }
+}
+
+/// What `of` finds in each item of a list; `None` when one has nothing.
+fn strings(list: &Value, of: fn(&Value) -> Option<&str>) -> Option<Vec<&str>> {
+    list.as_array()?.iter().map(of).collect()
+}
+
 /// A chat in WSL reads only images of its own distribution.
 fn check_images(body: &Value, folder: &str) -> Result<(), String> {
     let context = Host::current().resolve_context(Some(folder));
@@ -153,8 +176,7 @@ fn check_images(body: &Value, folder: &str) -> Result<(), String> {
     });
     for path in images {
         if translate_for_execution(path, &context).is_err() {
-            let texts: Value = serde_json::from_str(&failure_text_json()).unwrap_or_default();
-            return Err(texts["wsl"].as_str().unwrap_or_default().to_owned());
+            return Err(failure_text("wsl").to_owned());
         }
     }
     Ok(())
@@ -206,8 +228,8 @@ mod tests {
         let claude = ask(off, json!({ "provider": "claude" })).await;
         let error = claude["error"].as_str().unwrap();
         assert!(error.starts_with("Claude provider is currently disabled."), "{error}");
-        let images = ask(off, json!({ "images": [] })).await;
-        assert!(images["error"].as_str().unwrap().contains("images from a chat app"));
+        let images = ask("{}", json!({ "images": [] })).await;
+        assert_eq!(images["error"], failure_text("storage"));
         let sandbox = ask(off, json!({ "repoId": "sandbox-1" })).await;
         let error = "Could not prepare this chat's sandbox: the chat database is not open";
         assert_eq!(sandbox["error"], error);
