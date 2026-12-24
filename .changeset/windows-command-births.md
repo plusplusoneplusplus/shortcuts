@@ -1,5 +1,6 @@
 ---
+'@plusplusoneplusplus/coc': patch
 '@plusplusoneplusplus/coc-native': patch
 ---
 
-On Windows, coc-server reads when a chat's left-over command started from Windows itself, so a slow start of PowerShell no longer keeps it from being stopped.
+On Windows, stopping a chat's programs no longer waits for PowerShell to list the running ones, so Stop is quicker and works on a busy PC too.

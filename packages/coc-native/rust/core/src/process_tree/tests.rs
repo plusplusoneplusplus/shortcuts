@@ -135,17 +135,20 @@ fn parses_ps_rows_with_spaces_in_the_name_and_drops_zombies() {
 }
 
 #[test]
-fn parses_windows_rows() {
-    assert_eq!(
-        parse_windows_process_list(
-            "4,0,System\r\n1234,4,claude.exe\r\n\r\n\"7\",\"4\",\"a,b.exe\"\n"
-        ),
-        vec![
-            row(4, 0, None, "System"),
-            row(1234, 4, None, "claude.exe"),
-            row(7, 4, None, "a,b.exe")
-        ]
-    );
+fn lists_a_real_process_with_its_parent_and_name() {
+    // Waits for its stdin, which stays open until `kill`.
+    let program = if cfg!(windows) { "sort" } else { "cat" };
+    let mut command = std::process::Command::new(program);
+    command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
+    let mut child = command.spawn().unwrap();
+    let find = |pid| SystemHost.list().unwrap().into_iter().find(|row| row.pid == pid);
+    let found = find(child.id());
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let found = found.unwrap();
+    assert_eq!(found.ppid, std::process::id());
+    assert!(found.name.to_lowercase().contains(program), "{found:?}");
+    assert_eq!(find(child.id()), None);
 }
 
 #[test]
