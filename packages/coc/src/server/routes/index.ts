@@ -1269,7 +1269,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 found: async () => !!bridge.getTask(taskId) || !!await store.getProcess(toQueueProcessId(taskId)),
                 queue: async () => {
                     await prepareEnqueueTask(input);
-                    await enqueueViaBridge(input, bridge, queueGlobalState, globalWorkspaceRootPath, store);
+                    await queueOps.add(input);
                 },
             });
             return toQueueProcessId(taskId);

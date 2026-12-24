@@ -21,7 +21,7 @@ import {
     type ResolveDefaultProviderOptions,
     type SummarizeConversation,
 } from './queue-shared';
-import { NoteChatBindingStore, normalizeRelativeNotePath, noteSectionPath, isWireAttachmentArray, processMessageAttachments, validateAttachments } from '@plusplusoneplusplus/coc-native';
+import { NoteChatBindingStore, normalizeRelativeNotePath, noteSectionPath, isWireAttachmentArray, processMessageAttachments, validateAttachments, computeMessagePreview } from '@plusplusoneplusplus/coc-native';
 import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
@@ -69,6 +69,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
                         title: undefined,
                         customTitle: payload.customTitle,
                         promptPreview: prompt.slice(0, 200),
+                        lastMessagePreview: computeMessagePreview(prompt),
                         fullPrompt: prompt,
                         parentProcessId: payload.context?.spawnedFromProcessId,
                         metadata: {

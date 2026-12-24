@@ -391,9 +391,14 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const plainChat = (await ask('plain', { content: 'Go', effortTier: 'low', attachmentsJson: '{' })).sandbox!;
         told.set(plainChat.id, 'PLAIN');
         seen.firstChatPlain = await firstChatOf(plainChat.id);
+        const chatId = `queue_first-${plainChat.id}`;
+        const process = links.prepare('SELECT workspace_id, status FROM processes WHERE id = ?').get(chatId);
+        expect(process).toEqual({ workspace_id: plainChat.workspaceId, status: 'queued' });
+        await chatApi.sendMessage({ chatId, text: 'Next message' });
+        expect((await chatApi.getChat({ id: chatId })).chat?.queued.map(message => message.text)).toEqual(['Next message']);
         expect(await refusal(client.deleteSandbox({ id: plainChat.id, force: true })))
             .toEqual([Code.FailedPrecondition, 'A chat in this sandbox is still running']);
-        await chatApi.stopChat({ id: `queue_first-${plainChat.id}` });
+        await chatApi.stopChat({ id: chatId });
         await client.deleteSandbox({ id: plainChat.id, force: true });
         const broken = (await ask('broken', { content: 'Go' }, { baseRef: 'nowhere' })).sandbox!;
         told.set(broken.id, 'BROKEN');

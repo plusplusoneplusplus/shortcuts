@@ -140,6 +140,7 @@ describe('CreateChat readiness over HTTP', () => {
                 const ownList = await client.listChats({ ...request, includeDetail: true });
                 expect(ownList.chats.map(row => row.id)).toEqual([id]);
                 expect(ownList.chats[0].detail?.status).toBe('queued');
+                expect(ownList.chats[0].preview).toBe(prompt);
                 const detail = await client.getChat({ id, view: ChatView.FULL, turnsLimit: 50 });
                 expect(detail.chat?.detail?.fullPrompt).toBe(prompt);
                 for (const view of [MessageView.UNSPECIFIED, MessageView.FULL]) {

@@ -244,8 +244,8 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
     }, 60_000);
 
     /** A chat made by coc-server in one place and by Node in another: the same answer, and the same task stored. */
-    async function create(request: (repo: string, at: number) => object): Promise<Loose> {
-        const made = await Promise.all([OURS, NODES].map(async (repo, at) => {
+    async function create(request: (repo: string, at: number) => object, sharedQueue = false): Promise<Loose> {
+        const make = async (repo: string, at: number) => {
             const { status, body, byFront } = await oneAnswer(front.url, 'createChat', request(repo, at), at === 1);
             expect(status, JSON.stringify(body)).toBe(200);
             expect(byFront).toBe(at === 0);
@@ -262,10 +262,21 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             for (const file of task.payload.attachments ?? []) {expect(fs.existsSync(file.path)).toBe(true);}
             const text = JSON.stringify({ chat, message, task }, (_, part) => (typeof part === 'number' && part > 1.79e12) || (typeof part === 'string' && /^\d{4}-\d\d-\d\dT/.test(part)) ? 'time' : part);
             const same = [[chat.id.replace('queue_', ''), 'TASK'], ...chats[repo].map((id, n) => [id.replace('queue_', ''), `EARLIER ${n}`]), [repo, 'REPO'], [path.basename(root), 'ROOT'], ...(projects.length ? [[projects[at], 'PROJECT']] : [])];
-            return { chat, row, alike: JSON.parse(same.reduce((shown, [own, name]) => shown.replaceAll(own, name), text)
+            const result = { chat, row, alike: JSON.parse(same.reduce((shown, [own, name]) => shown.replaceAll(own, name), text)
                 .replace(/coc-attach-\w+/g, 'FOLDER').replace(/"chainId":"[^"]+"/g, '"chainId":"CHAIN"').replace(/"repo_id":"[0-9a-f]{16,}"/, '"repo_id":"PATH"')
                 .replace(/"repoId":"[0-9a-f]{16,}"/g, '"repoId":"PATH"')) };
-        }));
+            if (sharedQueue) {
+                expect(chat.queue.position ?? 0).toBe(0);
+                const stopped = await call('ChatService', 'StopChat', { id: chat.id }, at === 1);
+                expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+                const deleted = await call('ChatService', 'DeleteChat', { id: chat.id }, at === 1);
+                expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+            }
+            return result;
+        };
+        const made = sharedQueue
+            ? [await make(OURS, 0), await make(NODES, 1)]
+            : await Promise.all([OURS, NODES].map(make));
         expect(made[0].alike).toEqual(made[1].alike);
         for (const key of ['payload', 'config']) {
             expect(JSON.stringify(made[0].alike.task[key]), 'the same order of keys').toBe(JSON.stringify(made[1].alike.task[key]));
@@ -312,7 +323,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         // More than an ordinary call may send.
         await create(repoId => ({ repoId, text: 'Big', attachments: [{ name: 'big.txt', mimeType: 'text/plain', data: Buffer.alloc(3_000_000, 'a').toString('base64') }] }));
         // Outside any project.
-        await create(() => ({ text: 'Anywhere' }));
+        await create(() => ({ text: 'Anywhere' }), true);
     }, 60_000);
 
     it('gives a project one orchestrator, and threads after it', async () => {
