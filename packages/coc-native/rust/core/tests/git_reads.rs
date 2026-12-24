@@ -77,7 +77,7 @@ fn working_tree_renames_keep_both_paths_and_content_bytes() {
                     &input,
                 )
                 .0
-                .unwrap()
+                .unwrap_or_else(|_| panic!("{op}"))
             };
             let status = read("changes", Json::parse(r#"{"refresh":true}"#).unwrap());
             let change = status

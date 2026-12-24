@@ -432,7 +432,7 @@ fn residual_usage(
     if !has_residual {
         return None;
     }
-    residual.displayed_usd_cost_source = total.displayed_usd_cost_source.clone();
+    residual.displayed_usd_cost_source = total.displayed_usd_cost_source;
     residual.pricing_source = total.pricing_source.clone();
     residual.pricing_unavailable = total.pricing_unavailable;
     Some(residual)

@@ -204,12 +204,12 @@ fn records(input: &[UsageRecordInput]) -> Vec<UsageRecord> {
                         .model
                         .as_deref()
                         .filter(|model| !model.trim().is_empty())
-                        .or_else(|| r.model.as_deref());
+                        .or(r.model.as_deref());
                     let provider = turn
                         .provider
                         .as_deref()
                         .filter(|provider| !provider.trim().is_empty())
-                        .or_else(|| r.provider.as_deref());
+                        .or(r.provider.as_deref());
                     UsageTurn {
                         timestamp_ms: turn.timestamp_ms,
                         model_key: usage_cost::usage_model_key(model, provider),

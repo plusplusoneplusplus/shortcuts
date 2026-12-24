@@ -12044,16 +12044,8 @@ export interface UsageRecordInput {
   model?: string
   /** `metadata.provider` when a string. */
   provider?: string
-  usage?: PartialTokenUsage | undefined | null
-  turns?: Array<UsageTurnInput> | undefined | null
-}
-
-/** One stored turn's usage and attribution fields. */
-export interface UsageTurnInput {
-  timestampMs: number
-  model?: string | undefined | null
-  provider?: string | undefined | null
-  usage: PartialTokenUsage
+  usage?: PartialTokenUsage
+  turns?: Array<UsageTurnInput>
 }
 
 /**
@@ -12085,6 +12077,14 @@ export interface UsageStatsTotals {
   models: Array<string>
   /** The zone the days are in, when the request named a valid one. */
   timeZone?: string
+}
+
+/** One stored turn's usage and attribution fields. */
+export interface UsageTurnInput {
+  timestampMs: number
+  model?: string
+  provider?: string
+  usage: PartialTokenUsage
 }
 
 /** The controller a claim names, or why it is invalid. */

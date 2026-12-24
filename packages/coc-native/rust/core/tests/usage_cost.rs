@@ -249,7 +249,7 @@ fn usage_stats_match() {
     let got: Vec<String> = chats.by_model.iter().map(|(m, _)| m.clone()).collect();
     assert_eq!(got, keys(ordered_stats.get("chats").and_then(|c| c.get("byModel"))));
 
-    let all: Vec<PartialTokenUsage> = records.iter().map(|r| r.usage.clone()).collect();
+    let all: Vec<PartialTokenUsage> = records.iter().filter_map(|r| r.usage.clone()).collect();
     same!(usage_json(&sum_token_usage(&all)), stats["sum"]);
     same!(usage_json(&sum_token_usage(&[])), stats["sumEmpty"]);
 }
