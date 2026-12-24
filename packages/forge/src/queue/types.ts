@@ -233,6 +233,8 @@ export type TaskUpdate = Partial<
 
 /** What a run learns about its own task. */
 export interface TaskAmendment {
+    /** Execution output to retain even when the task fails. */
+    result?: unknown;
     /** The conversation the task runs in. */
     processId?: string;
     /** Payload fields to set; `undefined` removes one. */

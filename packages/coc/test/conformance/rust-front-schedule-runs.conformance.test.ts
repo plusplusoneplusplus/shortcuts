@@ -145,9 +145,18 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
 
     it.each([false, true])('records exit 3 and stop on failure %s', async stop => {
         const seen = await onBoth(async side => {
-            const script = `"${process.execPath}" -e "console.log('hello'); process.exit(3)"`;
+            const script = `"${process.execPath}" -e "console.log('hello'); console.error('details'); process.exit(3)"`;
             const { id } = await create(side, `exit-${stop}`, 0, { onFailureStop: stop }, {}, script);
             const { run } = await call(side, 'RunAutomation', { id });
+            const db = new NativeDatabase(path.join(side.front.dataDir, 'processes.db'));
+            try {
+                const task = db.prepare('SELECT result FROM queue_tasks WHERE id = ?').get(run.chatId.replace(/^queue_/, '')) as { result: string };
+                expect(JSON.parse(task.result)).toMatchObject({
+                    success: false, result: { stdout: 'hello\n', stderr: 'details\n', exitCode: 3 },
+                });
+            } finally {
+                db.close();
+            }
             const { runs } = await call(side, 'ListAutomationRuns', { id });
             const { automations } = await call(side, 'ListAutomations', { repoId: REPO });
             const { chat } = await call(side, 'GetChat', { id: run.chatId, view: 'CHAT_VIEW_FULL' });

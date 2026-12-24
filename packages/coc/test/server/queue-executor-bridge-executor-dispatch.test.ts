@@ -264,6 +264,8 @@ describe('CLITaskExecutor executor dispatch', () => {
             const process = store.processes.get('queue_sh-task-1');
             expect(result.success).toBe(false);
             expect(result.error?.message).toBe(error);
+            expect(result.result).toMatchObject({ success: false, result: { stdout: 'hello', stderr: '', exitCode } });
+            expect(task.result).toEqual(result.result);
             expect(process).toMatchObject({ status: 'failed', error });
             expect(process?.conversationTurns?.at(-1)?.content).toBe('Script output');
         });

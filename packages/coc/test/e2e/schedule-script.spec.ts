@@ -184,7 +184,7 @@ test.describe('Schedule Script', () => {
         await seedWorkspace(serverUrl, 'ws-sched-api3', 'sched-api3', '/ws/sched-api3');
         const schedule = await seedSchedule(serverUrl, {
             name: 'Failure Test',
-            target: 'node -e "process.exit(1)"',
+            target: 'node -e "console.log(\'partial output\'); console.error(\'failure details\'); process.exit(1)"',
             workspaceId: 'ws-sched-api3',
         });
 
@@ -205,6 +205,8 @@ test.describe('Schedule Script', () => {
         expect(result.success).toBe(false);
         const inner = result.result as Record<string, unknown>;
         expect(inner.exitCode).toBe(1);
+        expect(inner.stdout).toContain('partial output');
+        expect(inner.stderr).toContain('failure details');
     });
 
     test('API: script schedule captures stderr separately from stdout', async ({ serverUrl }) => {

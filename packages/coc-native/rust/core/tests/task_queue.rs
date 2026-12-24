@@ -392,6 +392,27 @@ fn an_amendment_is_stored_with_the_next_change() {
 }
 
 #[test]
+fn a_failed_task_keeps_its_amended_script_result_in_the_store() {
+    let mut store = store();
+    let mut queue = TaskQueue::new(Options::default());
+    queue.enqueue(chat("a"), false, 1.0).unwrap();
+    queue.start("a", 1.0);
+    let result = json!({
+        "success": false,
+        "result": { "stdout": "partial", "stderr": "details", "exitCode": 3 }
+    });
+    let args = [Js::str("a"), js(&json!({ "result": result }))];
+    queue.apply("amendTask", &args, None, 2.0).unwrap();
+    queue.apply("markFailed", &[Js::str("a"), Js::str("Exit code 3")], None, 3.0).unwrap();
+    queue.save(&mut store, REPO, ROOT).unwrap();
+    let (back, _) = stored(&mut store, 3.0);
+    let task = back.task("a").unwrap();
+    assert_eq!(task.prop("status"), Js::str("failed"));
+    assert_eq!(task.prop("error"), Js::str("Exit code 3"));
+    assert_eq!(task.prop("result"), js(&result));
+}
+
+#[test]
 fn only_autopilot_ralph_and_unshared_types_run_alone() {
     let task = |kind: &str, payload: Value| js(&json!({ "type": kind, "payload": payload }));
     let chat = |mode: &str| task("chat", json!({ "kind": "chat", "mode": mode }));

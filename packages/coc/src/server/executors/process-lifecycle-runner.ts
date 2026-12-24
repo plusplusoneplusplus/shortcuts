@@ -1109,7 +1109,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             }
 
             if (scriptError && !userStopped) {
-                return { success: false, error: new Error(scriptError), durationMs: Date.now() - startTime };
+                amendTask(opts, task, { result });
+                return { success: false, result, error: new Error(scriptError), durationMs: Date.now() - startTime };
             }
             return { success: true, result, durationMs: Date.now() - startTime };
         } catch (error) {
