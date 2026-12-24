@@ -1,0 +1,183 @@
+//! A message that waits in its chat (`pendingMessages`), and the task that
+//! gives it a turn: coc's `processes/queued-pending-message.ts`, which Node
+//! still uses for its own messages: change both.
+//!
+//! The task has the message's own id in its id, and the turn the message's
+//! receipt, so neither is made twice for one message.
+
+use super::chat_rules::active_session;
+use crate::devtunnel::js::utf16_prefix;
+use crate::forge_utils::js_trim;
+use crate::queue_ops::create::chat_mode;
+use crate::ralph::json::Js;
+
+/// How much of a message names its task (coc's `slice(0, 60)`).
+const NAME_LENGTH: usize = 60;
+
+/// A message of the server's own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note<'a> {
+    /// The same whenever the same message is sent again.
+    pub receipt: &'a str,
+    pub text: &'a str,
+    /// The chat's own model when `None`.
+    pub model: Option<&'a str>,
+    /// What sent it (`turnSource`): `{source: "cron", cronId}`.
+    pub source: Js,
+}
+
+/// `note` as it waits in `chat`: it runs in the chat's mode, with its provider.
+pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
+    let metadata = chat.prop("metadata");
+    let session = active_session(&Js::obj(vec![
+        ("stored", chat.prop("activeProviderSession")),
+        ("provider", metadata.prop("provider")),
+        ("sessionId", chat.prop("sdkSessionId")),
+    ]));
+    let mut message = Js::obj(vec![
+        ("id", Js::str(note.receipt)),
+        ("relayRequestId", Js::str(note.receipt)),
+        ("content", Js::str(note.text)),
+        ("createdAt", Js::str(now)),
+        ("mode", Js::str(chat_mode(&metadata.prop("mode")).unwrap_or("ask"))),
+        ("provider", session.prop("provider")),
+        ("context", note.source.clone()),
+    ]);
+    if let Some(model) = note.model {
+        message.set("model", Js::str(model));
+    }
+    message
+}
+
+fn text(value: &Js) -> &str {
+    match value {
+        Js::Str(text) => text,
+        _ => "",
+    }
+}
+
+/// The first `length` UTF-16 units of `text` (`text.slice(0, length)`).
+pub fn start_of(text: &str, length: usize) -> String {
+    utf16_prefix(text, length)
+}
+
+/// The id of the task for a waiting message of `chat`.
+pub fn task_id(chat: &str, message: &str) -> String {
+    format!("pending-{chat}-{message}")
+}
+
+/// The task that gives `message` its turn, in the queue of `repo`; `name` is
+/// what the queue calls it, its text when `None`.
+pub fn task(chat: &Js, message: &Js, repo: &str, name: Option<&str>) -> Js {
+    let own = chat.prop("id");
+    let id = task_id(text(&own), text(&message.prop("id")));
+    let mut payload = vec![
+        ("kind", Js::str("chat")),
+        ("processId", own.clone()),
+        ("prompt", message.prop("content")),
+        ("workingDirectory", chat.prop("workingDirectory")),
+        ("workspaceId", chat.prop("metadata").prop("workspaceId")),
+        ("deferredMessage", message.clone()),
+    ];
+    for key in [
+        "resumeSessionId",
+        "relayRequestId",
+        "provider",
+        "chatStyle",
+        "model",
+        "mode",
+        "reasoningEffort",
+        "attachments",
+        "images",
+        "imageTempDir",
+        "fileAttachmentMeta",
+    ] {
+        payload.push((key, message.prop(key)));
+    }
+    let mut context = Js::obj(vec![]);
+    for (key, value) in message.prop("context").spread_entries() {
+        context.set(&key, value);
+    }
+    if matches!(message.prop("skillNames"), Js::Arr(names) if !names.is_empty()) {
+        context.set("skills", message.prop("skillNames"));
+    }
+    payload.push(("context", context));
+    payload.retain(|(_, value)| !matches!(value, Js::Undef | Js::Null));
+
+    let mut config = Js::obj(vec![]);
+    if message.prop("respectQueueBarriers").truthy() {
+        config.set("respectQueueBarriers", Js::Bool(true));
+    }
+    let effort = message.prop("reasoningEffort");
+    if effort.truthy() {
+        config.set("reasoningEffort", effort);
+    }
+    let priority = Some(message.prop("queuePriority")).filter(|priority| !priority.is_nullish());
+    let content = message.prop("content");
+    let name = match name {
+        Some(name) => name.to_owned(),
+        None => start_of(js_trim(text(&content)), NAME_LENGTH),
+    };
+    Js::obj(vec![
+        ("id", Js::str(id)),
+        ("processId", own),
+        ("type", Js::str("chat")),
+        ("priority", priority.unwrap_or_else(|| Js::str("normal"))),
+        ("repoId", Js::str(repo)),
+        ("payload", Js::obj(payload)),
+        ("config", config),
+        ("displayName", Js::str(name)),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chat() -> Js {
+        Js::parse(
+            r#"{"id":"queue_a","workingDirectory":"/repo",
+                "metadata":{"mode":"autopilot","provider":"codex","workspaceId":"ws"}}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_note_waits_as_its_chat_runs() {
+        let source = Js::obj(vec![("source", Js::str("cron")), ("cronId", Js::str("c"))]);
+        let note = Note { receipt: "cron:c:1", text: "Look", model: Some("m"), source };
+        let message = waiting(&chat(), &note, "now");
+        assert_eq!(
+            message.to_json(),
+            r#"{"id":"cron:c:1","relayRequestId":"cron:c:1","content":"Look","createdAt":"now","mode":"autopilot","provider":"codex","context":{"source":"cron","cronId":"c"},"model":"m"}"#
+        );
+        let task = task(&chat(), &message, "ws", Some("[Cron] Look"));
+        assert_eq!(task.prop("id"), Js::str("pending-queue_a-cron:c:1"));
+        assert_eq!(task.prop("displayName"), Js::str("[Cron] Look"));
+        let payload = task.prop("payload");
+        assert_eq!(payload.prop("deferredMessage"), message);
+        assert_eq!(payload.prop("context").prop("cronId"), Js::str("c"));
+        assert_eq!(payload.prop("relayRequestId"), Js::str("cron:c:1"));
+        assert_eq!(payload.get("images"), None);
+    }
+
+    /// What coc's `pendingMessageTask` makes of the same message.
+    #[test]
+    fn a_task_is_the_one_node_makes() {
+        let message = Js::parse(
+            r#"{"id":"m","content":"  Do it  ","createdAt":"now","skillNames":["impl"],
+                "reasoningEffort":"high","queuePriority":"high","respectQueueBarriers":true}"#,
+        )
+        .unwrap();
+        let task = task(&chat(), &message, "ws", None);
+        let deferred = message.to_json();
+        assert_eq!(
+            task.to_json(),
+            format!(
+                "{}{deferred}{}",
+                r#"{"id":"pending-queue_a-m","processId":"queue_a","type":"chat","priority":"high","repoId":"ws","payload":{"kind":"chat","processId":"queue_a","prompt":"  Do it  ","workingDirectory":"/repo","workspaceId":"ws","deferredMessage":"#,
+                r#","reasoningEffort":"high","context":{"skills":["impl"]}},"config":{"respectQueueBarriers":true,"reasoningEffort":"high"},"displayName":"Do it"}"#
+            )
+        );
+    }
+}

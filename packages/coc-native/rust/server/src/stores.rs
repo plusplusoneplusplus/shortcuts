@@ -21,6 +21,7 @@ use crate::agent_catalog::AgentCatalog;
 use crate::agent_tools::{AgentTools, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::ChatDelivery;
 use crate::chat_skills::ChatSkills;
 use crate::chat_timers::ChatTimers;
 use crate::file_store::FileStore;
@@ -111,6 +112,7 @@ pub struct Stores {
     /// Those of the queue's tasks.
     pub shell_scripts: ShellScripts,
     pub chat_timers: Option<ChatTimers>,
+    pub chat_delivery: Option<ChatDelivery>,
     pub pr_watches: Option<PrWatches>,
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
@@ -141,7 +143,14 @@ impl Stores {
             }
             _ => None,
         };
-        let chat_timers = chats.clone().filter(|_| owned(StoreId::ChatTimers)).map(ChatTimers::new);
+        let chat_delivery = match (&chats, &queue) {
+            (Some(chats), Some(queue)) if owned(StoreId::ChatDelivery) => {
+                Some(ChatDelivery::new(chats.clone(), queue.clone()))
+            }
+            _ => None,
+        };
+        let chat_timers = (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
+            .map(|chats| ChatTimers::new(chats, chat_delivery.clone()));
         let pr_watches = chats.clone().filter(|_| owned(StoreId::PrWatches)).map(PrWatches::new);
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
@@ -207,6 +216,7 @@ impl Stores {
             pull_requests: Arc::default(),
             kusto,
             chat_timers,
+            chat_delivery,
             pr_watches,
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
@@ -337,6 +347,9 @@ impl Stores {
         }
         if let Some(timers) = &self.chat_timers {
             timers.register(&mut registry);
+        }
+        if let Some(delivery) = &self.chat_delivery {
+            delivery.register(&mut registry);
         }
         if let Some(watches) = &self.pr_watches {
             watches.register(&mut registry);

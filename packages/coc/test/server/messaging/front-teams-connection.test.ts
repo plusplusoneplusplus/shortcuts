@@ -1,7 +1,8 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { ImageDownloadError, TeamsOperationError, type InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
+import { AuthError, ImageDownloadError, TeamsOperationError, type InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
+import { APIError } from '../../../src/server/errors';
 import { FrontTeamsConnection, teamsConnectionFrontRegistration } from '../../../src/server/messaging/front-teams-connection';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
 import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
@@ -168,6 +169,34 @@ describe('a Teams connection that coc-server owns', () => {
         expect(await queries['teams-connection-connect']({})).toEqual({});
         expect(answers.reconnected).toHaveBeenCalledOnce();
         expect(await queries['teams-connection-connect']({})).toEqual({ error: 'Teams integration is disabled' });
+    });
+
+    it('signs in through coc-server', async () => {
+        const answers: Record<string, object> = {
+            'sign-in': { value: { id: 's1', authorizationUrl: 'https://login' } }, 'sign-in-done': { value: { code: null } },
+        };
+        const { teams, calls } = setup(op => answers[op] ?? { value: null });
+        const signIn = teams.getMessagingSignIn();
+        signIn.cancelSignIn();
+        expect(await signIn.beginBrowser()).toEqual({ authorizationUrl: 'https://login' });
+        await signIn.wait();
+        answers['sign-in-done'] = { value: { code: 'AccountMismatch' } };
+        await expect(signIn.wait()).rejects.toEqual(new AuthError('AccountMismatch'));
+        signIn.cancelSignIn();
+        await vi.waitFor(() => expect(calls.at(-1)).toEqual(['cancel-sign-in', { id: 's1' }]));
+        expect(calls.slice(1).map(([op, body]) => [op, body.id])).toEqual(
+            [['sign-in', undefined], ['sign-in-done', 's1'], ['sign-in-done', 's1'], ['cancel-sign-in', 's1']]);
+    });
+
+    it('starts a sign-in for coc-server, or says why not', async () => {
+        const { teams } = setup();
+        const ask = (startSignIn?: () => Promise<unknown>) => teamsConnectionFrontRegistration({
+            teamsConnection: teams, messagingConnections: { teams: { startSignIn } } as unknown as MessagingConnectionOps,
+        }).queries!['teams-connection-sign-in']({});
+        expect(await ask()).toEqual({ error: 'Teams sign-in is unavailable', kind: 'unavailable' });
+        expect(await ask(async () => ({ requestId: 'r' }))).toEqual({ signIn: { requestId: 'r' } });
+        expect(await ask(async () => { throw new APIError(400, 'no tenant'); })).toEqual({ error: 'no tenant', kind: 'invalid' });
+        expect(await ask(async () => { throw new APIError(500, 'busy'); })).toEqual({ error: 'busy', kind: 'failed' });
     });
 
     it('answers nothing while Node owns the connection', async () => {

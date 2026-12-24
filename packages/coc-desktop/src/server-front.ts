@@ -63,6 +63,28 @@ export const DATABASE_MOVE_LIMIT_MS = 15 * 60_000;
 const MOVING_LINE = '[coc-server] moving the chat database: ';
 const REASON_LINE = "[coc-server] CoC can't start: ";
 
+/** The end of coc-server's reason when the old server can still open the chats (`chat_database/taking_over.rs`). */
+const OLD_SERVER_HINT = ' To open CoC with the old server, start it with COC_STORE_OWNER_SQLITE=node.';
+
+/** coc-server could not take over the chat database; the old server can still open it. */
+export class ChatDatabaseError extends Error {
+    override readonly name = 'ChatDatabaseError';
+}
+
+/** The error for the reason coc-server stopped with. */
+export function frontStopError(reason: string): Error {
+    return reason.endsWith(OLD_SERVER_HINT) ? new ChatDatabaseError(reason.slice(0, -OLD_SERVER_HINT.length)) : new Error(reason);
+}
+
+/**
+ * What to add to `env` to run everything on the old (Node) server: a part that
+ * coc-server owns may need the chat database there too, so all of them go back.
+ */
+export function oldServerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    const owners = Object.keys(env).filter(name => /^COC_(STORE|SERVICE|TURN)_OWNER_/i.test(name));
+    return Object.fromEntries([...owners, 'COC_STORE_OWNER_SQLITE'].map(name => [name, 'node']));
+}
+
 /**
  * Read what coc-server says about its start: `onMoving` once when it moves the
  * chat database, which can take minutes. The function it answers gives the
