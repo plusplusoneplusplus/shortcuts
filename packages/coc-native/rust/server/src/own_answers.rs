@@ -1,19 +1,27 @@
 //! The questions of this process that it answers itself when no Node server
-//! runs (`without_node`): where the data is, what the settings page needs to
-//! know, and what this server is. Node's words for them are in coc's
-//! `server/preferences/front-registration.ts`, `server/rpc/work-item-front.ts`
-//! and `server/rpc/server-info-front.ts`.
+//! runs (`without_node`): where the data and the repos are, what the settings
+//! page needs to know, and what this server is. Node's words for them are in
+//! coc's `server/preferences/front-registration.ts`,
+//! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
+//! `server/git/front-registration.ts`.
+//!
+//! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
+//! form this process asks them in is answered: for the rest a client asks,
+//! their service has handlers of its own.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use chrono::{SecondsFormat, Utc};
-use coc_native_core::ralph::json::Js;
+use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
+use coc_base::logging::hostname;
 use coc_native_core::remote_servers::identity;
-use coc_native_core::store::process_ops::get_workspaces_json;
 use serde_json::{json, Value};
 
-use crate::services::Registry;
+use crate::chat_database::ChatDatabase;
+use crate::services::git_service::own_status;
+use crate::services::project_service::{registered_repos, LIST_REPOS};
+use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
@@ -22,6 +30,8 @@ const API_VERSION: i32 = 55;
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
     stores: Stores,
+    /// The API calls answered here.
+    calls: Registry,
     /// The calls this process serves, known once it does.
     served: Arc<OnceLock<Registry>>,
     data_dir: String,
@@ -45,6 +55,7 @@ impl OwnAnswers {
             identity: identity::get_or_create(&data_dir)?,
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             build: Build::read(dist)?,
+            calls: calls(&stores, &data_dir),
             stores,
             served,
             data_dir,
@@ -59,15 +70,27 @@ impl OwnAnswers {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
+            // Node does the cloning, so nothing is being cloned.
+            "project-clones" => Ok(json!({ "hostname": hostname(), "clones": [] })),
+            "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
+                let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
+                let repos: Vec<Value> = repos.iter().map(repo).collect();
+                json!({ "dataDir": self.data_dir, "repos": repos })
+            }),
             _ => return None,
         })
+    }
+
+    /// The handler of the API call `method`, when it is answered here.
+    pub fn call(&self, method: &str) -> Option<Handler> {
+        self.calls.handler(method)
     }
 
     async fn settings(&self, repo_id: &str) -> Result<Value, String> {
         let live = self.stores.settings.as_ref().and_then(|live| live.snapshot());
         let repo_root = match repo_id {
             "" => None,
-            id => self.repo_root(id).await?,
+            id => self.repos(vec![id.to_owned()]).await?.pop().map(|repo| repo.root_path),
         };
         let home = coc_base::paths::home_dir().unwrap_or_default();
         Ok(json!({
@@ -81,14 +104,12 @@ impl OwnAnswers {
         }))
     }
 
-    async fn repo_root(&self, id: &str) -> Result<Option<String>, String> {
+    async fn repos(&self, ids: Vec<String>) -> Result<Vec<Repo>, String> {
         let chats = self.stores.chats.as_ref().ok_or("the repos are in the chat database")?;
-        let repos = chats.transaction(get_workspaces_json).await?;
-        let Some(Js::Arr(repos)) = Js::parse(&repos) else {
-            return Err("the repos in the chat database are not readable".into());
-        };
-        let repo = repos.iter().find(|repo| repo.prop("id") == Js::str(id));
-        Ok(repo.map(|repo| repo.prop("rootPath").js_string()))
+        registered_repos(chats, ids).await.map_err(|answer| match answer {
+            Answer::Error(error) => error.message,
+            _ => "the chat database is not open".into(),
+        })
     }
 
     /// The parts of `Server` that the caller has no store for.
@@ -123,6 +144,42 @@ impl OwnAnswers {
             "timeZone": time_zone(),
         }))
     }
+}
+
+fn calls(stores: &Stores, data_dir: &str) -> Registry {
+    let mut calls = Registry::default();
+    let Some(chats) = stores.chats.clone() else { return calls };
+    let of = chats.clone();
+    calls.register_unary(LIST_REPOS, move |request: ListReposRequest| {
+        let of = of.clone();
+        async move { list_repos(&of, request).await }
+    });
+    let (auto_pull, data_dir) = (stores.auto_pull.clone(), data_dir.to_owned());
+    calls.register_unary("coc.v1.GitService/GetStatus", move |request: GetStatusRequest| {
+        let (chats, auto_pull, data_dir) = (chats.clone(), auto_pull.clone(), data_dir.clone());
+        async move {
+            let asked = request.skip_branch && request.skip_changes;
+            if !asked || request.notes || request.notes_mirror {
+                return Err(Answer::Decline);
+            }
+            own_status(&chats, auto_pull.as_ref(), &data_dir, request.repo_id).await
+        }
+    });
+    calls
+}
+
+/// Which repos there are, with none of the parts a page asks for.
+async fn list_repos(
+    chats: &ChatDatabase,
+    request: ListReposRequest,
+) -> Result<ListReposResponse, Answer> {
+    let ListReposRequest { ids, all, .. } = request.clone();
+    if (ids.is_empty() && !all) || request != (ListReposRequest { ids, all, ..Default::default() })
+    {
+        return Err(Answer::Decline);
+    }
+    let repos = registered_repos(chats, request.ids).await?;
+    Ok(ListReposResponse { repos, exclusive_writer: false })
 }
 
 /// Which build of coc this is: its `server/core/build-info.js`, written by the

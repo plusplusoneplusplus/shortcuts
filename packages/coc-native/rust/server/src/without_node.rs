@@ -28,7 +28,7 @@ use tokio::net::TcpListener;
 
 use crate::internal;
 use crate::own_answers::OwnAnswers;
-use crate::services::{Code, ConnectError, SERVED};
+use crate::services::{Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
 /// What no switch moves: the work of the Node server that has no Rust yet.
@@ -121,7 +121,20 @@ async fn own_answer(
     req: &Request<()>,
     body: Incoming,
 ) -> Option<Response<Full<Bytes>>> {
-    let path = req.uri().path().strip_prefix(internal::PATH_PREFIX)?;
+    let path = req.uri().path();
+    if let Some(method) = path.strip_prefix("/rpc/") {
+        let codec = Codec::of(req.headers().get(header::CONTENT_TYPE)?.to_str().ok()?)?;
+        let call = answers.call(method)?;
+        let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+        return match call(codec, body).await {
+            Answer::Message(message) => {
+                Some(answered(StatusCode::OK, codec.content_type(), message))
+            }
+            Answer::Error(error) => Some(json_answer(error.code.status(), error.json())),
+            Answer::Decline => None,
+        };
+    }
+    let path = path.strip_prefix(internal::PATH_PREFIX)?;
     let name = path.strip_prefix("query/")?;
     let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
     let body = serde_json::from_slice(&body).unwrap_or_default();
@@ -174,9 +187,13 @@ fn refusal(req: &Request<()>, message: &str) -> Response<Full<Bytes>> {
 }
 
 fn json_answer(status: StatusCode, body: String) -> Response<Full<Bytes>> {
-    let mut answer = Response::new(Full::new(body.into()));
+    answered(status, "application/json", body.into())
+}
+
+fn answered(status: StatusCode, kind: &'static str, body: Bytes) -> Response<Full<Bytes>> {
+    let mut answer = Response::new(Full::new(body));
     *answer.status_mut() = status;
-    let kind = HeaderValue::from_static("application/json");
+    let kind = HeaderValue::from_static(kind);
     answer.headers_mut().insert(header::CONTENT_TYPE, kind);
     answer
 }

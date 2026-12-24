@@ -342,6 +342,9 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_FILE_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_GIT_SERVICE", "server"),
         ],
     );
     let port = front.port();
@@ -367,6 +370,19 @@ fn opens_its_data_folder_without_node() {
     let settings =
         ask("SettingService/GetSettings", r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"}}"#);
     assert_eq!(settings["values"]["serve"]["serverName"], "Lab", "{settings}");
+
+    let folder = dir.path().join("repo");
+    let init = Command::new("git").args(["init", "-q"]).arg(&folder).status();
+    assert!(init.unwrap().success());
+    std::fs::write(folder.join("a.txt"), "hi").unwrap();
+    let create = serde_json::json!({ "rootPath": folder });
+    let repo = ask("ProjectService/CreateRepo", &create.to_string())["repo"].take();
+    let status = ask("GitService/GetStatus", &format!(r#"{{"repoId":{}}}"#, repo["id"]));
+    assert_eq!(status["changes"][0]["path"], "a.txt", "{status}");
+    assert_eq!(status["rootPath"], repo["rootPath"]);
+    let root = serde_json::json!({ "kind": "ROOT_KIND_REPO", "id": repo["id"] });
+    let file = serde_json::json!({ "root": root, "path": "a.txt" });
+    assert_eq!(ask("FileService/GetFile", &file.to_string())["content"], "hi");
 }
 
 #[test]

@@ -60,7 +60,7 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 
 /// Node's query for this computer's name and the clones it runs
 /// (`server/front-events.ts`).
-pub(super) const CLONES_QUERY: &str = "project-clones";
+const CLONES_QUERY: &str = "project-clones";
 /// Node's query for the git status of repos (`workspaces/front-projects.ts`).
 const GIT_QUERY: &str = "repo-git-status";
 
@@ -388,6 +388,15 @@ fn changed_at(data_dir: &str, id: &str) -> Option<prost_types::Timestamp> {
 
 /// The most ids one call with `badges` may name.
 const MAX_BADGE_SCOPES: usize = 500;
+
+/// The repos of `ids` as registered now, or every one, projects included.
+pub(crate) async fn registered_repos(chats: &ChatDatabase, ids: Vec<String>) -> Read<Vec<Repo>> {
+    let request = ListReposRequest { ids, all: true, ..Default::default() };
+    let listed = with_database(chats, move |database, data_dir| {
+        list_repos(database, &Known::read(database, data_dir)?, &request, false)
+    });
+    Ok(listed.await?.0.repos)
+}
 
 /// How a request wants the repos' git status read.
 struct GitAsk {
