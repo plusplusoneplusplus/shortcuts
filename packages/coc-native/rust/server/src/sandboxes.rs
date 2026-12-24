@@ -7,7 +7,8 @@
 //! `sandboxes/call`. Here the engine reaches the records in the chat database
 //! and runs Git itself. Everything else it needs, such as the settings, what
 //! the chats do and the setup commands, it asks Node for (`sandbox-host`,
-//! answered by `sandboxFrontRegistration` in coc's `server/rpc/sandbox-service.ts`).
+//! answered by `sandboxFrontRegistration` in coc's `server/rpc/sandbox-service.ts`,
+//! or by `own_sandboxes` when no Node server runs).
 //!
 //! No token crosses the channel: the sign-in for a clone or fetch is found
 //! here ([`Credentials`]), as coc's `sandbox-git-credentials.ts` does in Node.
@@ -56,7 +57,8 @@ struct Opened {
 /// The engine of this process.
 pub type SandboxEngine = Engine<EngineHost>;
 
-/// The one engine of this process, opened by Node's first call.
+/// The one engine of this process, opened by Node's first call or, without
+/// Node, by [`Sandboxes::recover`].
 #[derive(Clone)]
 pub struct Sandboxes {
     chats: ChatDatabase,
@@ -127,10 +129,34 @@ impl Sandboxes {
         });
     }
 
-    async fn reads(&self) -> Result<Reads, ChannelError> {
+    pub(crate) async fn reads(&self) -> Result<Reads, ChannelError> {
         let node = connected(&self.node.subscribe()).await;
         let node = node.map_err(|error| ChannelError::new(ErrorCode::Internal, error.message))?;
         Ok(Reads::new(self.chats.clone(), node, Some(self.clone())))
+    }
+
+    /// Opens the engine and recovers the sandboxes, as Node's first call does
+    /// when there is a Node server.
+    pub(crate) async fn recover(&self, data_dir: &str) -> Result<(), String> {
+        let engine = self.engine(data_dir).map_err(|error| error.message)?;
+        let recovered = engine.call("recover", Js::obj(vec![])).await;
+        recovered.map(drop).map_err(|refusal| refusal.message)
+    }
+
+    /// Whether this server can sign in to the Git `host`, and how:
+    /// `{host, ok, how}` (`checkNow` in `sandbox-git-credentials.ts`).
+    pub(crate) async fn sign_in(&self, scope: &AccountScope, host: &str) -> Js {
+        let context =
+            AccountContext { remote_url: format!("https://{host}/"), ..AccountContext::default() };
+        let (ok, how) = match self.credentials.find(scope, &context).await {
+            Ok(Some(_)) => (true, "account"),
+            Err(_) => (false, "account"),
+            Ok(None) if is_ado(host) => {
+                (self.credentials.ado_token(&scope.data_dir, None).await.is_ok(), "az")
+            }
+            Ok(None) => (true, "git"),
+        };
+        Js::obj(vec![("host", Js::str(host)), ("ok", Js::Bool(ok)), ("how", Js::str(how))])
     }
 
     async fn call(&self, body: &Value) -> Result<String, ChannelError> {
@@ -304,6 +330,10 @@ impl EngineHost {
     }
 }
 
+fn is_ado(host: &str) -> bool {
+    host == "dev.azure.com" || host.ends_with(".visualstudio.com")
+}
+
 /// `headerFor` in `sandbox-git-credentials.ts`: the connected account's header,
 /// else for Azure DevOps the active Azure CLI account's. `None`: this
 /// machine's own Git sign-in.
@@ -317,7 +347,7 @@ async fn header_for(
     if let Some(credential) = credentials.find(scope, &context).await? {
         return Ok(Some(credential.header()));
     }
-    if host != "dev.azure.com" && !host.ends_with(".visualstudio.com") {
+    if !is_ado(host) {
         return Ok(None);
     }
     let token = credentials.ado_token(&scope.data_dir, None).await?;

@@ -8,7 +8,7 @@
 //! the calling thread ([`run_ready`]).
 
 mod attachments;
-pub(crate) mod chats;
+pub mod chats;
 pub mod engine;
 mod execution_path;
 mod hosting;

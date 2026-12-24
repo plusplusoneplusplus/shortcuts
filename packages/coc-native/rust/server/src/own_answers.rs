@@ -23,6 +23,7 @@ use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::count_processes;
+use futures_util::future::{BoxFuture, FutureExt};
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
@@ -34,6 +35,7 @@ use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
+use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
@@ -52,13 +54,8 @@ use crate::without_node::json_answer;
 const API_VERSION: i32 = 55;
 
 /// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 5] = [
-    "config-saved",
-    "project-changed",
-    "repo-changed",
-    "sandbox-thread-changed",
-    "schedule-changed",
-];
+const MORE_IN_NODE: [&str; 4] =
+    ["config-saved", "project-changed", "repo-changed", "schedule-changed"];
 
 /// The time an answer gets to reach its caller before a restart.
 const FLUSH: Duration = Duration::from_millis(200);
@@ -86,6 +83,7 @@ pub struct OwnAnswers {
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
     skills: Option<OwnSkills>,
+    sandboxes: Option<OwnSandboxes>,
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
@@ -115,7 +113,6 @@ impl OwnAnswers {
             providers.clone(),
         );
         Ok(Self {
-            identity,
             started: Instant::now(),
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
@@ -128,10 +125,17 @@ impl OwnAnswers {
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
+            sandboxes: OwnSandboxes::new(
+                &stores,
+                served.clone(),
+                changes.clone(),
+                (data_dir.clone(), identity.clone()),
+            ),
             turns: TurnStarts::new(&stores, &data_dir),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             providers,
+            identity,
             restart: Notify::new(),
             stores,
             served,
@@ -262,8 +266,24 @@ impl OwnAnswers {
             "turn-context" | "turn-event" | "turn-ended" => {
                 return self.turns.as_ref()?.answer(name, body).await?.transpose();
             }
+            _ if name.starts_with("sandbox-") => {
+                let stop = |chat| self.stop_chat(chat);
+                return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
+            }
             _ => return self.queue(name, body).await,
         })
+    }
+
+    /// Stop `chat` as its Stop button does.
+    fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
+        let body = json!({ "chatId": chat, "act": "stop", "args": null });
+        async move {
+            let stopped = self.answer("chat-act", &body).await.unwrap_or_else(|| {
+                Err("this CoC server runs without Node, which stopping a chat still needs".into())
+            })?;
+            stopped["refused"]["message"].as_str().map_or(Ok(()), |why| Err(why.to_owned()))
+        }
+        .boxed()
     }
 
     /// The lines of the stream `run-task`: a task that its queue started runs
@@ -351,6 +371,9 @@ impl OwnAnswers {
             }
             if let Some(limits) = &self.limits {
                 limits.changed(chat).await;
+            }
+            if let Some(sandboxes) = &self.sandboxes {
+                sandboxes.changed(chat);
             }
         }
         let told = self.changes.tell(name, body);
