@@ -23,8 +23,8 @@
 
   --ar-text: #ececf1;
   --ar-text-2: #b5b5c0;
-  --ar-text-mute: #80808d;
-  --ar-text-dim: #92929e;
+  --ar-text-mute: #92929e;
+  --ar-text-dim: var(--ar-text-mute);
 
   --ar-accent: #8577f5;
   --ar-accent-hover: #9d8fff;
