@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { captureProcessTree, loadNativeProcessTree, terminateProcessTree } from '../src/process-tree';
+import { captureProcessTree, loadNativeProcessTree, processBirths, terminateProcessTree } from '../src/process-tree';
 
 describe('process tree capability', () => {
     it('loads', () => {
@@ -23,6 +23,28 @@ describe('process tree capability', () => {
 
     it('does nothing with an empty snapshot', async () => {
         expect(await terminateProcessTree({ rootPid: 1, members: [] })).toEqual({ signalled: [], survivors: [] });
+    });
+
+    // Stop compares these before it ends a command a chat left running, so a
+    // PID that another program got meanwhile is left alone.
+    it('reads when running processes started, the same each time, and leaves out ended ones', async () => {
+        const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+        try {
+            await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+            const pid = child.pid!;
+            const first = await processBirths([pid, process.pid, 0x7ffffff0]);
+            expect(Object.keys(first).sort()).toEqual([String(pid), String(process.pid)].sort());
+            expect(first[String(pid)]).toMatch(/\S/);
+            expect(first[String(pid)]).not.toBe(first[String(process.pid)]);
+            expect((await processBirths([pid]))[String(pid)]).toBe(first[String(pid)]);
+            const exited = new Promise(resolve => child.once('exit', resolve));
+            child.kill('SIGKILL');
+            await exited;
+            // Asked alone, an ended process may also fail the read (`ps` finds nothing).
+            expect(await processBirths([pid, process.pid])).toEqual({ [String(process.pid)]: first[String(process.pid)] });
+        } finally {
+            child.kill('SIGKILL');
+        }
     });
 });
 

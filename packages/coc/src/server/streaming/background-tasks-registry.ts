@@ -18,20 +18,16 @@
  */
 
 import type { BackgroundTasksInfo } from '../../agents';
-import { captureProcessTree, terminateProcessTree, type InternalChannelClient, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import { captureProcessTree, processBirths, terminateProcessTree, type InternalChannelClient, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
 
-/** A recycled PID can have the same executable name, so retain its birth time too. */
+/**
+ * A recycled PID can have the same executable name, so retain its birth time
+ * too. Read natively, as coc-server does: Windows asks the process itself,
+ * where PowerShell took over its 5 second limit on a busy PC.
+ */
 async function readProcessIdentity(pid: number): Promise<string | undefined> {
     try {
-        const execFileAsync = promisify(execFile);
-        const { stdout } = process.platform === 'win32'
-            ? await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-                `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; if ($p) { $p.CreationDate.ToUniversalTime().Ticks }`,
-            ], { timeout: 5000, windowsHide: true })
-            : await execFileAsync('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 5000 });
-        return stdout.trim() || undefined;
+        return (await processBirths([pid]))[String(pid)];
     } catch (error) {
         if (isPidAlive(pid)) throw error;
         return undefined;

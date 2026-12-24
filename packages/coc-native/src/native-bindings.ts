@@ -9350,6 +9350,14 @@ export interface PreviewRequest {
  */
 export declare function previewWorkspaceFile(workspace: PreviewRequest, path: string, lines?: number | undefined | null): Promise<NativeFilePreview>
 
+/**
+ * When each of these processes started, as text to compare, keyed by PID.
+ * Ended processes are left out. Windows asks the process itself
+ * (`GetProcessTimes`), which answers at once; elsewhere `ps -o lstart`. The
+ * same reading coc-server uses for the commands a chat left running.
+ */
+export declare function processBirths(pids: Array<number>): Promise<Record<string, string>>
+
 /** Whether a process has the process database at `path` open. */
 export declare function processDatabaseInUse(path: string): boolean
 

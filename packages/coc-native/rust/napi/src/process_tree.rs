@@ -1,12 +1,16 @@
 //! N-API binding for process-tree cleanup (`coc_native_core::process_tree`).
 //!
 //! `captureProcessTree` snapshots a provider CLI and its descendants while it
-//! is alive; `terminateProcessTree` later ends what is left of that set. Both
-//! list processes and sleep, so they run on a blocking worker.
+//! is alive; `terminateProcessTree` later ends what is left of that set.
+//! `processBirths` reads when processes started, to tell a PID that another
+//! program got meanwhile. All list or read processes and may sleep, so they run
+//! on a blocking worker.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use coc_native_core::process_tree::{self, ProcessRow, Snapshot, SystemHost, DEFAULT_GRACE};
+use coc_native_core::processes::background_commands::CommandHost;
 use napi::{Error, Result};
 use napi_derive::napi;
 
@@ -82,4 +86,16 @@ pub async fn terminate_process_tree(
     let grace = grace_ms.map_or(DEFAULT_GRACE, |ms| Duration::from_millis(u64::from(ms)));
     let result = blocking(move || process_tree::terminate(&snapshot, grace, &SystemHost)).await?;
     Ok(ProcessTreeTermination { signalled: result.signalled, survivors: result.survivors })
+}
+
+/// When each of these processes started, as text to compare, keyed by PID.
+/// Ended processes are left out. Windows asks the process itself
+/// (`GetProcessTimes`), which answers at once; elsewhere `ps -o lstart`. The
+/// same reading coc-server uses for the commands a chat left running.
+#[napi]
+pub async fn process_births(pids: Vec<u32>) -> Result<HashMap<String, String>> {
+    let births = blocking(move || SystemHost.births(&pids)).await?.map_err(|error| {
+        Error::from_reason(format!("Could not read when the processes started: {error}"))
+    })?;
+    Ok(births.into_iter().map(|(pid, birth)| (pid.to_string(), birth)).collect())
 }

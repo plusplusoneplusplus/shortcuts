@@ -26,12 +26,14 @@ export interface TerminateProcessTreeOptions {
 export interface NativeProcessTreeAddon {
     captureProcessTree: typeof Bindings.captureProcessTree;
     terminateProcessTree: typeof Bindings.terminateProcessTree;
+    processBirths: typeof Bindings.processBirths;
 }
 
 function isProcessTreeAddon(addon: unknown): addon is NativeProcessTreeAddon {
     const candidate = addon as Partial<NativeProcessTreeAddon> | null;
     return typeof candidate?.captureProcessTree === 'function'
-        && typeof candidate.terminateProcessTree === 'function';
+        && typeof candidate.terminateProcessTree === 'function'
+        && typeof candidate.processBirths === 'function';
 }
 
 let cached: NativeProcessTreeAddon | undefined;
@@ -61,4 +63,13 @@ export function terminateProcessTree(
     options: TerminateProcessTreeOptions = {},
 ): Promise<ProcessTreeTermination> {
     return loadNativeProcessTree().terminateProcessTree(snapshot, options.graceMs);
+}
+
+/**
+ * When each of these processes started, as text to compare, keyed by PID;
+ * ended processes are left out. Windows asks the process itself, elsewhere
+ * `ps -o lstart`.
+ */
+export function processBirths(pids: readonly number[]): Promise<Record<string, string>> {
+    return loadNativeProcessTree().processBirths([...pids]);
 }
