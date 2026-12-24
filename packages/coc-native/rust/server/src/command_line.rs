@@ -8,8 +8,8 @@
 //! a command prints what the TypeScript one prints, on the same stream, and
 //! ends with the same exit code.
 //!
-//! In Rust: everything but `coc serve`, which the script never sends. There is no
-//! way back to the TypeScript command: one that is not here is an error.
+//! There is no way back to the TypeScript command. The script sends `coc serve`
+//! only while `COC_SERVE_RUST_FRONT=1` starts servers through coc-server.
 
 mod admin;
 mod api;
@@ -17,24 +17,32 @@ mod console;
 mod git_credential;
 mod help;
 mod parser;
+mod place;
 mod plugins;
 mod program;
 mod queue;
+mod serve;
 mod skills;
 
 use std::io::Write;
+use std::path::PathBuf;
 
 use parser::{Outcome, Parsed};
 
 /// What the `coc` script knows about itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Place {
+struct Script {
     /// forge's `resources/bundled-skills`.
     bundled_skills: String,
     version: String,
     /// Columns of the terminal; `None` when the stream is not one.
     stdout_columns: Option<usize>,
     stderr_columns: Option<usize>,
+    /// The Node that runs the script, and the script: what `coc serve` starts.
+    node: Option<String>,
+    entry: Option<String>,
+    /// Made once `coc serve` answers, for the script.
+    ready_file: Option<PathBuf>,
 }
 
 /// Whether coc-server was started as the `coc` command line.
@@ -45,28 +53,29 @@ pub fn is_command_line(first: Option<&std::ffi::OsStr>) -> bool {
 /// Run the command line after `coc-server coc` and answer its exit code.
 pub fn run(args: impl Iterator<Item = std::ffi::OsString>) -> u8 {
     let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    let (place, words) = match place(&args) {
+    let (script, words) = match script(&args) {
         Ok(found) => found,
         Err(message) => {
             err(&format!("coc-server coc: {message}"));
             return 2;
         }
     };
-    let program = program::program(&place.version);
-    let widths = (place.stdout_columns, place.stderr_columns);
+    let program = program::program(&script.version);
+    let widths = (script.stdout_columns, script.stderr_columns);
     match parser::parse(&program, words, widths) {
         Outcome::Ended { stdout, stderr, code } => {
             write(&mut std::io::stdout(), &stdout);
             write(&mut std::io::stderr(), &stderr);
             code
         }
-        Outcome::Run(parsed) => dispatch(&parsed, &place),
+        Outcome::Run(parsed) => dispatch(&parsed, words, &script),
     }
 }
 
-fn dispatch(parsed: &Parsed, place: &Place) -> u8 {
+fn dispatch(parsed: &Parsed, words: &[String], script: &Script) -> u8 {
     match parsed.path.as_slice() {
-        ["skills", command] => skills::run(command, parsed, &place.bundled_skills),
+        ["serve"] => serve::run(words, parsed, script),
+        ["skills", command] => skills::run(command, parsed, &script.bundled_skills),
         ["plugin", command @ ..] => plugins::run(command, parsed),
         ["queue", command] => queue::run(command, parsed),
         ["admin", command] => admin::run(command, parsed),
@@ -79,19 +88,22 @@ fn dispatch(parsed: &Parsed, place: &Place) -> u8 {
 }
 
 /// The leading `--name value` pairs up to `--`, and the `coc` arguments after it.
-fn place(args: &[String]) -> Result<(Place, &[String]), String> {
-    let mut place = Place::default();
+fn script(args: &[String]) -> Result<(Script, &[String]), String> {
+    let mut script = Script::default();
     let mut rest = args;
     loop {
         match rest {
-            [end, words @ ..] if end == "--" => return Ok((place, words)),
+            [end, words @ ..] if end == "--" => return Ok((script, words)),
             [name, value, more @ ..] => {
                 let columns = || value.parse().map_err(|_| format!("invalid {name}: {value}"));
                 match name.as_str() {
-                    "--bundled-skills" => place.bundled_skills.clone_from(value),
-                    "--coc-version" => place.version.clone_from(value),
-                    "--stdout-columns" => place.stdout_columns = Some(columns()?),
-                    "--stderr-columns" => place.stderr_columns = Some(columns()?),
+                    "--bundled-skills" => script.bundled_skills.clone_from(value),
+                    "--coc-version" => script.version.clone_from(value),
+                    "--stdout-columns" => script.stdout_columns = Some(columns()?),
+                    "--stderr-columns" => script.stderr_columns = Some(columns()?),
+                    "--node" => script.node = Some(value.clone()),
+                    "--entry" => script.entry = Some(value.clone()),
+                    "--ready-file" => script.ready_file = Some(value.into()),
                     _ => return Err(format!("unknown option {name}")),
                 }
                 rest = more;
@@ -140,16 +152,16 @@ mod tests {
     fn reads_where_it_runs_before_the_command() {
         let args =
             words(&["--bundled-skills", "/s", "--stderr-columns", "90", "--", "skills", "--x"]);
-        let (place, rest) = place(&args).unwrap();
-        assert_eq!((place.bundled_skills.as_str(), place.stderr_columns), ("/s", Some(90)));
+        let (script, rest) = script(&args).unwrap();
+        assert_eq!((script.bundled_skills.as_str(), script.stderr_columns), ("/s", Some(90)));
         assert_eq!(rest, words(&["skills", "--x"]));
     }
 
     #[test]
     fn refuses_what_it_does_not_know() {
-        assert_eq!(place(&words(&["skills"])).unwrap_err(), "expected -- before the command");
-        assert_eq!(place(&words(&["--x", "1", "--"])).unwrap_err(), "unknown option --x");
-        assert!(place(&words(&["--stdout-columns", "wide", "--"])).is_err());
+        assert_eq!(script(&words(&["skills"])).unwrap_err(), "expected -- before the command");
+        assert_eq!(script(&words(&["--x", "1", "--"])).unwrap_err(), "unknown option --x");
+        assert!(script(&words(&["--stdout-columns", "wide", "--"])).is_err());
     }
 
     #[test]

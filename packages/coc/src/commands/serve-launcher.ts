@@ -17,11 +17,19 @@
  * its exit code (bad flags, a broken config file, `--help`) are the
  * launcher's. Then the launcher makes the same `serveStart` decision and runs
  * {@link serveThroughFront} as before.
+ *
+ * With `COC_CLI_OWNER=server` too there is no helper: coc-server reads the
+ * command line and the config file itself ({@link serveWithRustCli}).
  */
 
 import { spawn, type ChildProcess } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { rustCliIsOn } from '../cli-owner';
+import { rustCliArgs, scriptPlace } from './rust-cli';
 import {
-    BEHIND_FRONT_ENV, SERVE_RUST_FRONT_ENV, serveStart, serveThroughFront, signalExitCode,
+    BEHIND_FRONT_ENV, SERVE_RUST_FRONT_ENV, serveStart, serveThroughFront, signalExitCode, waitForFront,
 } from './serve-front';
 
 /** Set on the helper: resolve `serve`'s address, send it to the launcher and exit. */
@@ -131,13 +139,45 @@ export function resolveFrontAddress(options: ResolveFrontAddressOptions = {}): P
 }
 
 /**
+ * `coc serve` read and started by coc-server (`command_line/serve.rs`), which
+ * makes a file once the server answers and otherwise says why it cannot start.
+ */
+export async function serveWithRustCli(options: ServeLauncherOptions = {}): Promise<number | undefined> {
+    const argv = options.argv ?? process.argv;
+    const env = options.env ?? process.env;
+    const start = serveStart(env);
+    if (!start) {return undefined;}
+    if ('exitCode' in start) {return start.exitCode;}
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-serve-'));
+    const readyFile = path.join(folder, 'ready');
+    try {
+        return await waitForFront({
+            binary: start.binary,
+            args: rustCliArgs(argv.slice(2), scriptPlace(), { node: process.execPath, entry: argv[1], readyFile }),
+            env,
+            isReady: async () => fs.existsSync(readyFile),
+            explainsItself: true,
+            spawnFront: options.spawnFront,
+        });
+    } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+}
+
+export interface ServeLauncherOptions extends ResolveFrontAddressOptions {
+    /** Start coc-server (tests). */
+    spawnFront?: (binary: string, args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
+}
+
+/**
  * `coc serve` through coc-server, on the light path: resolve the address in
  * the helper, then start the front and wait. Answers the exit code; undefined
  * when `serveStart` says to serve in this process after all (the caller then
  * runs the full CLI).
  */
-export async function runServeLauncher(options: ResolveFrontAddressOptions = {}): Promise<number | undefined> {
+export async function runServeLauncher(options: ServeLauncherOptions = {}): Promise<number | undefined> {
     const env = options.env ?? process.env;
+    if (rustCliIsOn(env)) {return serveWithRustCli(options);}
     const resolved = await resolveFrontAddress(options);
     if ('exitCode' in resolved) {return resolved.exitCode;}
     const start = serveStart(env);
@@ -147,6 +187,7 @@ export async function runServeLauncher(options: ResolveFrontAddressOptions = {})
         binary: start.binary,
         host: resolved.address.host ?? '127.0.0.1',
         port: resolved.address.port ?? 4000,
+        spawnFront: options.spawnFront,
         argv: options.argv,
         env,
     });

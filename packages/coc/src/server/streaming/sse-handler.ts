@@ -15,7 +15,7 @@ import { readActiveProviderSession } from '../processes/active-provider-session'
 import { projectBotControl } from '../processes/bot-control-read-model';
 import { readChatHistory } from '../processes/chat-history-read-model';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import type { ChatPad, PadEditor } from '../pad/pad-store';
+import type { ChatPad, PadEditor } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // SSE Event Payload Types
