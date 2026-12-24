@@ -14,7 +14,9 @@
 //! changes to them are Node's while it owns those stores.
 
 use std::collections::HashSet;
+use std::fs;
 use std::future::Future;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use coc_api::v1::{
@@ -29,7 +31,7 @@ use coc_native_core::executors::skill_config::{
     default_onedrive_skill_dirs, effective_skill_paths, expand_home_path,
     expand_skill_folder_candidates, unified_skills, SkillPathsArgs, REPO_SKILLS_INSTALL_PATH,
 };
-use coc_native_core::executors::skill_sources::unified_layers;
+use coc_native_core::executors::skill_sources::{global_disabled_skills, unified_layers};
 use coc_native_core::forge_skills::bundled::{bundled_skills, perform_installation, Conflict};
 use coc_native_core::forge_skills::installer::install_skills;
 use coc_native_core::forge_skills::node_fs::{
@@ -37,6 +39,7 @@ use coc_native_core::forge_skills::node_fs::{
 };
 use coc_native_core::forge_skills::node_path::{basename, dirname, is_absolute, join, resolve};
 use coc_native_core::forge_skills::remote::NodeRemote;
+use coc_native_core::forge_skills::resolver::resolve_skill;
 use coc_native_core::forge_skills::scanner::{scan_for_skills, DiscoveredSkill};
 use coc_native_core::forge_skills::source::{
     detect_source, resolve_clawhub_to_github, ParsedSource,
@@ -47,6 +50,7 @@ use coc_native_core::plugins::state::{is_enabled, read_state};
 use coc_native_core::preferences::store::update_preferences;
 use coc_native_core::preferences::Val;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::file;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::settings_files;
@@ -404,11 +408,21 @@ impl Context {
     /// The folders a chat in `folder` reads skills from, that exist: those of
     /// `resolveSkillConfig` in coc's `skill-config-resolver.ts`.
     fn folders_read(&self, folder: &str) -> FoldersRead {
-        let host = Host::current();
         let existing = |mut dirs: Vec<String>| {
             dirs.retain(|dir| exists(dir));
             dirs
         };
+        let read = self.folders_named(folder);
+        FoldersRead {
+            all: existing(read.all),
+            project: existing(read.project),
+            global: existing(read.global),
+        }
+    }
+
+    /// [`Self::folders_read`], whether they exist or not.
+    fn folders_named(&self, folder: &str) -> FoldersRead {
+        let host = Host::current();
         let mut read = FoldersRead::default();
         let mut extra = Vec::new();
         let roots = self.repo.iter().flat_map(|repo| &repo.members);
@@ -430,13 +444,10 @@ impl Context {
                 extra.extend(path.iter().flat_map(|path| expand_skill_folder_candidates(path)));
             }
         }
-        read.project = existing(read.project);
-        let extra = existing(extra);
         let (global, last) = match &self.sandbox_plugins {
             Some(sandbox) => (vec![sandbox.global_skills_dir.clone()], Vec::new()),
             None => (self.chosen_dirs(), self.default_dirs()),
         };
-        let (global, last) = (existing(global), existing(last));
         read.all = [&read.project, &global, &extra, &last].into_iter().flatten().cloned().collect();
         read.project.extend(extra);
         read.global = global;
@@ -618,6 +629,51 @@ impl Context {
         // Without any skill there is no such folder.
         let directories = found.staged.map_or(layers.unified_dirs, |folder| vec![folder]);
         Ok(PutTogether { directories, shadowed: found.shadowed })
+    }
+
+    /// The file of the skill `name` for a chat in the repo's own folder `root`,
+    /// from the first folder that has one: the `strict` rules of
+    /// `resolveSkillConfig` and those of coc's
+    /// `server/messaging/teams-reaction-dispatcher.ts`. Where a chat goes on
+    /// without a folder or a setting that can't be read, this fails.
+    fn find_strictly(&self, root: &str, name: &str) -> Result<String, String> {
+        let repo = self.repo.as_ref().filter(|repo| repo.root_path == root);
+        let repo = repo.ok_or("Skill execution workspace is unavailable or changed.")?;
+        if is_group_id(&repo.id) && file::read(&self.data_dir, &repo.id, true).is_none() {
+            return Err("Project membership is unavailable.".into());
+        }
+        let global = match fs::read_to_string(self.preferences_file()) {
+            Ok(saved) => {
+                let saved = serde_json::from_str(&saved).map_err(|error| error.to_string())?;
+                global_disabled_skills(&saved, true)?
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error.to_string()),
+        };
+        let off = repo.disabled_skills.iter().chain(&repo.project_skills_off);
+        if off.into_iter().any(|off| off == name) || global.iter().any(|off| off == name) {
+            return Err("Teams reaction dispatcher skill is disabled.".into());
+        }
+        // All of them have to be readable, also those after the skill's.
+        let mut dirs = Vec::new();
+        for dir in self.folders_named(root).all {
+            match fs::metadata(&dir) {
+                Ok(found) if found.is_dir() => dirs.push(dir),
+                Ok(_) => return Err("Skill source is not a directory.".into()),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("{dir}: {error}")),
+            }
+        }
+        for dir in dirs {
+            match fs::metadata(join(&[&dir, name])) {
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => return Err(format!("{dir}: {error}")),
+            }
+            let found = resolve_skill(&self.cwd, name, root, Some(&dir));
+            return found.map(|found| found.resolved_path).map_err(|error| error.message);
+        }
+        Err("Teams reaction dispatcher skill is unavailable.".into())
     }
 
     fn pick(&self, place: &Place) -> Result<Picked, Answer> {
@@ -877,6 +933,21 @@ pub async fn for_chat(node: &Upstream, place: Place) -> Result<Picked, Answer> {
     let context: Context =
         serde_json::from_value(context).map_err(|error| failed(ASKING, error))?;
     blocking(move || context.pick(&place)).await
+}
+
+/// The file of the skill `name` for a chat of `repo_id` in its folder `root`.
+/// Fails when any setting or folder it depends on can't be read.
+pub async fn find_strictly(
+    node: &Upstream,
+    repo_id: &str,
+    root: String,
+    name: String,
+) -> Result<String, String> {
+    let query = json!({ "repoId": repo_id, "project": true });
+    let context: Context =
+        rpc::query_as(node, CONTEXT_QUERY, &query).await.map_err(|error| error.to_string())?;
+    let found = tokio::task::spawn_blocking(move || context.find_strictly(&root, &name)).await;
+    found.map_err(|error| error.to_string())?
 }
 
 /// The skills of a repo, or the Global ones without its id, and the names turned off.

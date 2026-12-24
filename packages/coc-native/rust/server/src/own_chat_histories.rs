@@ -8,7 +8,8 @@
 //! A chat that does nothing is compacted at once, one that is busy by a task
 //! behind what it has queued. [`crate::compaction`] does the work and tells the
 //! chat. A chat's session has one user at a time: its task, or a compaction
-//! that is no task.
+//! that is no task. A chat app can ask for one too, and hears when a queued one
+//! is done.
 //!
 //! A rewind takes the provider's session back first. Only then the chat's turns
 //! go, all at once with the way back to a chat that does nothing.
@@ -33,6 +34,7 @@ use crate::chat_messages::values::text;
 use crate::chat_runner::ChatTurns;
 use crate::chat_turns::{CompactError, Rewind};
 use crate::compaction::Request;
+use crate::messaging::Messaging;
 use crate::own_chat_edits::{
     answered, bad, change_held, found, metadata_of, refused, rule, save_metadata, Done, Fail,
 };
@@ -56,11 +58,22 @@ struct Inner {
     tasks: TaskQueues,
     queues: OwnQueues,
     providers: Arc<OwnProviders>,
+    /// The chat apps, which hear how a queued compaction ends.
+    messaging: Option<Messaging>,
     /// Held by whoever uses the chat's session. Taken before the chat's lock,
     /// which a turn needs too.
     sessions: ChatLocks,
     /// The turns this process runs, once it does.
     turns: OnceLock<ChatTurns>,
+}
+
+/// What a wish to compact a chat came to.
+enum Compacted {
+    /// `{state, taskId?}` of the one that waits or runs.
+    Open(Value),
+    /// It is done: what the provider said, and the chat's tokens before and
+    /// after, as far as they are known.
+    Done { result: Value, before: Js, after: Value },
 }
 
 fn or_empty(value: &Js) -> Js {
@@ -235,6 +248,7 @@ impl ChatHistories {
             tasks: stores.queue.clone()?,
             queues: queues?,
             providers,
+            messaging: stores.messaging.clone(),
             sessions: ChatLocks::default(),
             turns: OnceLock::new(),
         })))
@@ -255,7 +269,12 @@ impl ChatHistories {
             "compact" => {
                 let asked = args["instructions"].as_str().filter(|text| !text.trim().is_empty());
                 let asked = asked.map(str::to_owned);
-                tokio::spawn(async move { this.compact(&chat, asked).await })
+                tokio::spawn(async move {
+                    this.compact(&chat, asked, None).await.map(|compacted| match compacted {
+                        Compacted::Open(open) => open,
+                        Compacted::Done { result, .. } => result,
+                    })
+                })
             }
             "cancel-compaction" => tokio::spawn(async move { this.cancel(&chat).await }),
             "rewind" => {
@@ -265,6 +284,29 @@ impl ChatHistories {
             _ => return None,
         };
         Some(done.await.map_err(|error| error.to_string()).and_then(answered))
+    }
+
+    /// `messaging-compact` `{chatId, instructions, origin}`: compact a chat for
+    /// a chat app. The app of `origin` hears when one that is queued now is done.
+    pub async fn compact_for_app(&self, body: &Value) -> Option<Result<Value, String>> {
+        let chat = body["chatId"].as_str()?.to_owned();
+        let asked = body["instructions"].as_str().filter(|text| !text.trim().is_empty());
+        let asked = asked.map(str::to_owned);
+        let origin = body.get("origin").filter(|origin| !origin.is_null()).map(Js::from_value);
+        let this = self.0.clone();
+        // On its own, as in `act`.
+        let done = tokio::spawn(async move { this.compact(&chat, asked, origin).await }).await;
+        Some(match done.map_err(|error| error.to_string()) {
+            Ok(Ok(Compacted::Open(open))) => Ok(json!({ "outcome": open["state"] })),
+            Ok(Ok(Compacted::Done { before, after, .. })) => Ok(json!({
+                "outcome": "done", "tokensBefore": to_value(&before), "tokensAfter": after,
+            })),
+            Ok(Err(Fail::Refused { status: 400, .. })) => Ok(json!({ "outcome": "noSession" })),
+            Ok(Err(Fail::Refused { status: 409, .. })) => Ok(json!({ "outcome": "busy" })),
+            Ok(Err(Fail::Refused { status: 422, .. })) => Ok(json!({ "outcome": "unsupported" })),
+            Ok(Err(Fail::Refused { message, .. })) => Err(message),
+            Ok(Err(Fail::Failed(error))) | Err(error) => Err(error),
+        })
     }
 
     /// The session of the chat that the task of `run-task` works in, once
@@ -339,24 +381,33 @@ impl Inner {
         chat.ok_or_else(|| refused(404, Some("NOT_FOUND"), "Process not found"))
     }
 
-    async fn compact(&self, chat: &str, instructions: Option<String>) -> Done {
+    /// Compact `chat`, or queue it. The app of `origin` hears when one that is
+    /// queued now is done.
+    async fn compact(
+        &self,
+        chat: &str,
+        instructions: Option<String>,
+        origin: Option<Js>,
+    ) -> Result<Compacted, Fail> {
         let mut session = None;
         let (now, prior_status) = loop {
             let _held = self.locks.hold(chat).await;
             let now = self.read(chat).await?;
             if let Some((_, task)) = self.open(chat, is_compaction) {
-                return Ok(json!({ "state": text(&task, "status"), "taskId": text(&task, "id") }));
+                let open = json!({ "state": text(&task, "status"), "taskId": text(&task, "id") });
+                return Ok(Compacted::Open(open));
             }
             let open = self.open(chat, |_| true);
             let status = text(&now, "status");
             let compacts = text(&now.prop("metadata").prop("compaction"), "state") == "running";
             if open.is_none() && compacts && !is_terminal_status(status) {
-                return Ok(json!({ "state": "running" }));
+                return Ok(Compacted::Open(json!({ "state": "running" })));
             }
             let pending = waiting(&now).len();
             if open.is_some() || pending > 0 || !is_terminal_status(status) {
                 let queue = open.map(|(queue, _)| queue);
-                return self.queue_compaction(&now, queue, instructions).await;
+                let queued = self.queue_compaction(&now, queue, instructions, origin).await;
+                return queued.map(Compacted::Open);
             }
             let prior = compactable(&now, pending)?;
             if session.is_some() {
@@ -366,10 +417,15 @@ impl Inner {
             drop(_held);
             session = Some(self.sessions.hold(chat).await);
         };
-        self.compact_now(&now, prior_status, instructions).await
+        let mut compacted = self.compact_now(&now, prior_status, instructions).await?;
+        Ok(Compacted::Done {
+            result: compacted["result"].take(),
+            before: now.prop("currentTokens"),
+            after: compacted["usage"]["currentTokens"].take(),
+        })
     }
 
-    /// Compact the chat `now`, whose session the caller holds.
+    /// Compact the chat `now`, whose session the caller holds: `{result, usage}`.
     async fn compact_now(
         &self,
         now: &Js,
@@ -389,7 +445,7 @@ impl Inner {
                 Err(refused(422, Some(UNSUPPORTED), error))
             }
             Some(error) => Err(failed(error)),
-            None => Ok(compacted["result"].clone()),
+            None => Ok(compacted),
         }
     }
 
@@ -400,6 +456,7 @@ impl Inner {
         now: &Js,
         queue: Option<u64>,
         instructions: Option<String>,
+        origin: Option<Js>,
     ) -> Done {
         // A chat's first turn may not have said yet what its session is.
         if queue.is_none() && !active_session(now)?.prop("sessionId").truthy() {
@@ -455,11 +512,28 @@ impl Inner {
             save_metadata(database, chat, with_compaction(&metadata, Js::obj(compaction)))?;
             Ok(Value::Null)
         });
-        if let Err(error) = noted.await {
+        let tracked = match (noted.await, origin) {
+            (Ok(_), Some(origin)) => self.track(now, &id, origin).await.map_err(Fail::from),
+            (noted, _) => noted.map(drop),
+        };
+        if let Err(error) = tracked {
             self.cancel_task(&id)?;
             return Err(error);
         }
         Ok(json!({ "state": "queued", "taskId": id }))
+    }
+
+    /// Tell the chat app of `origin` when the compaction `task` of the chat `now`
+    /// is done.
+    async fn track(&self, now: &Js, task: &str, origin: Js) -> Result<(), String> {
+        let messaging = self.messaging.as_ref().ok_or("the chat apps are not this server's")?;
+        let job = Js::obj(vec![
+            ("processId", now.prop("id")),
+            ("workspaceId", now.prop("metadata").prop("workspaceId")),
+            ("origin", origin),
+            ("taskId", Js::str(task)),
+        ]);
+        messaging.track(&job).await
     }
 
     /// Add `task` to `queue`, or to the one of its folder.
@@ -517,6 +591,7 @@ impl Inner {
             Ok(prior) => self.compact_now(&now, prior, instructions).await,
             Err(fail) => Err(fail),
         };
+        let done = done.map(|mut compacted| compacted["result"].take());
         let mut end = SettleResult::default();
         let done = done.map_err(|fail| match fail {
             Fail::Refused { code, message, .. } => {
