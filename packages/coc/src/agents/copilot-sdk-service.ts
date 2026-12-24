@@ -478,6 +478,14 @@ export class CopilotSDKService implements ISDKService {
         return this.warmEngine.getStatus(options.warmKey);
     }
 
+    public hasWarmClient(options: WarmClientRef): boolean {
+        return this.warmRegistry.has(makeWarmKey(COPILOT_PROVIDER, options.warmKey));
+    }
+
+    public warmClientKeys(): string[] {
+        return this.warmEngine.keys();
+    }
+
     /**
      * Subscribe to warm-client state transitions for this service's registry.
      * The listener receives `(key, status)` on every change, where `key` is

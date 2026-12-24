@@ -62,6 +62,7 @@ const server = http.createServer((req, res) => {
                 marked: secret !== '' && req.headers['x-coc-front'] === secret,
                 host: process.env.COC_FRONT_HOST, port: process.env.COC_FRONT_PORT,
                 internalPort: process.env.COC_FRONT_INTERNAL_PORT,
+                serveLoop: process.env.COC_SERVE_LOOP_PID_VIA_FRONT,
             },
         }));
     } else if (url.pathname === '/internal') {

@@ -10,7 +10,13 @@
 //! `server/admin/stats-ops.ts`. `ListTurnPerformance` checks `group_by` first,
 //! with Node's `InvalidArgument` text. Every request shape is answered.
 //!
-//! The export and import of all data go with this service (`data_transfer`).
+//! `WipeData`, and the export and import of all data, are in `data_transfer`,
+//! while this process owns the chat database, the settings and the schedules.
+//!
+//! `RestartServer` asks the serve loop to build first (`serve_loop`). Without
+//! one Node's `restart` query notes the runs that the restart cuts off, whose
+//! queue and turns it has, and ends that server with the restart code, which
+//! this process passes on.
 //!
 //! Left to Node, and why:
 //! - `GetServer`, unless this process holds the live config (`server_info`,
@@ -29,19 +35,36 @@
 //!   `COC_STORE_OWNER_VOICE=server`).
 //! - Every other method that changes something, and delegation.
 
-use coc_api::v1::{ListTokenUsageRequest, ListTurnPerformanceRequest};
+use coc_api::v1::{
+    ListTokenUsageRequest, ListTurnPerformanceRequest, RestartServerRequest, RestartServerResponse,
+};
+use serde_json::json;
 
 use super::server_stats::{self, Answered, TurnQuery};
-use super::{failed, server_info, Answer, Registry, ServiceContext};
-use crate::{data_transfer, pairings, remote_servers, server_logs, terminals, voice};
+use super::{failed, node_query_failed, server_info, Answer, Registry, ServiceContext};
+use crate::{
+    data_transfer, pairings, remote_servers, rpc, serve_loop, server_logs, terminals, voice,
+};
 
 pub const SERVICE: &str = "ServerService";
 pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 pub const LIST_TURN_PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
+pub const RESTART_SERVER: &str = "coc.v1.ServerService/RestartServer";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     server_info::register(registry, context);
     data_transfer::register(registry, context);
+    let node = context.node.clone();
+    registry.register_unary(RESTART_SERVER, move |_: RestartServerRequest| {
+        let node = node.clone();
+        async move {
+            if !serve_loop::ask_to_update() {
+                let asked = rpc::query(&node, "restart", &json!({})).await;
+                asked.map_err(|error| node_query_failed("restarting the server", error))?;
+            }
+            Ok::<_, Answer>(RestartServerResponse {})
+        }
+    });
     if let Some(pairings) = &context.stores.pairings {
         pairings::register(registry, &context.node, pairings);
     }

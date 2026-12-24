@@ -76,7 +76,7 @@ pub(super) fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDat
 
 /// The remotes found in checkouts, by folder, and when each was looked for.
 #[derive(Default)]
-struct Remotes(Mutex<HashMap<String, (Option<String>, Instant)>>);
+pub(super) struct Remotes(Mutex<HashMap<String, (Option<String>, Instant)>>);
 
 impl Remotes {
     fn of(&self, root: &str) -> Option<String> {
@@ -352,7 +352,7 @@ pub(super) fn archive_bound_chat(
 }
 
 /// A registered repo's origin (`resolveWorkspaceOriginId`).
-fn origin_id(database: &Database, remotes: &Remotes, repo: &Js) -> Read<String> {
+pub(super) fn origin_id(database: &Database, remotes: &Remotes, repo: &Js) -> Read<String> {
     let id = text(repo, "id");
     let mut remote = js_trim(&text(repo, "remoteUrl")).to_owned();
     let root = text(repo, "rootPath");

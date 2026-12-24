@@ -1,7 +1,9 @@
 //! With `COC_SERVICE_OWNER_SERVER_SERVICE=server` the front answers the
 //! usage aggregates (`ListTokenUsage`, `ListTurnPerformance`) from the chat
 //! database it owns, and the phone pairing methods while it owns the pairings.
-//! Every other `ServerService` method is left to Node.
+//! `RestartServer` without a serve loop is asked of Node, and `WipeData`
+//! deletes only once Node has closed the canvases. Every other `ServerService`
+//! method is left to Node.
 //! That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-server.conformance.test.ts`.
 
@@ -18,16 +20,18 @@ use coc_native_core::store::process_ops::insert_process_json;
 use coc_native_core::store::turn_performance::{
     ensure_turn_performance_table, record_turn, TurnPerformanceRecord,
 };
+use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
-use common::Front;
+use common::{Answers, Front};
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 const USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 const PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
+const RESTART: &str = "coc.v1.ServerService/RestartServer";
 
 fn registry(stores: &Stores, owner: &str) -> Registry {
     let owners = [("COC_SERVICE_OWNER_SERVER_SERVICE".to_owned(), owner.to_owned())];
@@ -127,7 +131,7 @@ async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
     // The chat database stays in Node.
     assert!(registry(&Stores::default(), "server").handler(USAGE).is_none());
     let registry = registry(&stores, "server");
-    assert_eq!(registry.methods(), [USAGE, PERFORMANCE], "every other method is Node's");
+    assert_eq!(registry.methods(), [USAGE, PERFORMANCE, RESTART], "every other method is Node's");
     // Node has not opened the database yet.
     assert_eq!(ask(&registry, USAGE, json!({})).await, Answer::Decline);
     assert_eq!(ask(&registry, PERFORMANCE, json!({})).await, Answer::Decline);
@@ -533,4 +537,53 @@ async fn refuses_what_it_cannot_pair() {
     );
     let open = pairing.front.store("pairings/has-open-windows", json!({})).await;
     assert_eq!(open, json!({ "result": { "value": false } }));
+}
+
+#[tokio::test]
+async fn a_restart_without_a_serve_loop_is_node_s_to_do() {
+    let answers = Answers::from([("restart", json!({}).into())]);
+    let front = Front::start_with("SERVER_SERVICE", Stores::default(), answers, None).await;
+    assert_eq!(front.rpc("ServerService/RestartServer", json!({})).await, json!({}));
+    let asked: Vec<String> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert!(asked.iter().any(|path| path.ends_with("/query/restart")), "{asked:?}");
+}
+
+#[tokio::test]
+async fn a_wipe_waits_for_node_and_deletes_nothing_without_it() {
+    const WIPE: &str = "ServerService/WipeData";
+    let outer = tempfile::tempdir().unwrap();
+    let dir = outer.path().join("data");
+    std::fs::create_dir(&dir).unwrap();
+    let live = LiveConfig::default();
+    live.open(dir.join("config.yaml").to_str().unwrap(), None).unwrap();
+    let owned = |key: &str| {
+        ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_SCHEDULES"]
+            .contains(&key)
+            .then(|| "server".to_owned())
+    };
+    let owned = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    let stores = Stores { settings: Some(live), ..owned };
+    let answers = Answers::from([("wipe-begin", json!({}).into()), ("wipe-end", json!({}).into())]);
+    let front = Front::start_with("SERVER_SERVICE", stores, answers, None).await;
+    assert_eq!(front.rpc(WIPE, json!({})).await["code"], "internal", "the chats are not open");
+    front.store("sqlite/open", json!({ "dataDir": dir })).await;
+
+    let [backup, kept, outside] =
+        [dir.join("processes.db.before-rust"), dir.join("config.yaml"), outer.path().join("a")];
+    for file in [&backup, &kept, &outside] {
+        std::fs::write(file, "x: 1").unwrap();
+    }
+    front.set_node_down(true);
+    let refused = front.rpc(WIPE, json!({})).await;
+    assert_eq!(refused["code"], "internal", "{refused}");
+    assert!(backup.exists(), "nothing is deleted while Node may still write");
+    front.set_node_down(false);
+    front.node_got();
+
+    let deleted = front.rpc(WIPE, json!({})).await["deleted"].take();
+    assert_eq!((&deleted["errors"], &deleted["preservedFiles"]), (&Value::Null, &json!([kept])));
+    assert_eq!((backup.exists(), kept.exists(), outside.exists()), (false, true, true));
+    let told = front.node_got().into_iter().filter(|(path, _)| path.contains("/query/wipe-"));
+    let told: Vec<String> = told.map(|(_, body)| body).collect();
+    assert_eq!(told, ["{}", r#"{"wiped":true}"#]);
 }

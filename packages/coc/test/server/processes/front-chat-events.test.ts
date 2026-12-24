@@ -36,6 +36,15 @@ describe('changes the Rust front made to a chat', () => {
         expect(onProcessChange).not.toHaveBeenCalled();
     });
 
+    it('announces a deleted batch without per-chat events', async () => {
+        const { events, onProcessChange, broadcastProcessEvent } = setup();
+        const ids = Array.from({ length: 50 }, (_, i) => `chat-${i}`);
+        await events['chats-deleted']({ ids: JSON.stringify(ids) });
+        expect(onProcessChange).toHaveBeenCalledOnce();
+        expect(onProcessChange).toHaveBeenCalledWith({ type: 'processes-removed', processIds: ids });
+        expect(broadcastProcessEvent).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['pinned', { type: 'turn-pinned', pinnedAt: 'T' }], ['unpinned', { type: 'turn-pinned', pinnedAt: null }],
         ['archived', { type: 'turn-archived', archived: true }], ['unarchived', { type: 'turn-archived', archived: false }],
