@@ -64,6 +64,7 @@ pub mod pr_watches;
 pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
+mod proxy_check;
 mod pull_request_lookup;
 mod pull_request_opener;
 pub mod question_relay;

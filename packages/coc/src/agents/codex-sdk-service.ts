@@ -48,6 +48,7 @@ import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutConte
 import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
+import { codexProxyArgs, codexProxyError, getCodexBaseUrl } from './codex-base-url';
 import { resolveCodexExecutablePath } from './codex-exec-path';
 import { agentCatalogInServer, agentLaunch, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { findEffectiveSkillsFolder } from './effective-skills';
@@ -469,6 +470,9 @@ export class CodexSDKService implements ISDKService {
      */
     private readonly warmThreadKeys = new Map<string, string>();
 
+    /** Warm key -> the `codex.baseUrl` its process was started with. */
+    private readonly warmBaseUrls = new Map<string, string>();
+
     /** Bridge routes owned by warm clients; released when the warm client stops. */
     private readonly warmBridgeRegistrations = new WeakMap<object, CocToolBridgeRegistration>();
 
@@ -527,7 +531,8 @@ export class CodexSDKService implements ISDKService {
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
         const { command, prefixArgs } = this.cliSpawn();
-        return agentLaunch(command, prefixArgs);
+        const proxy = getCodexBaseUrl();
+        return { ...agentLaunch(command, prefixArgs), ...(proxy ? { proxy } : {}) };
     }
 
     private async loadModelCatalog(): Promise<IModelInfo[]> {
@@ -597,17 +602,19 @@ export class CodexSDKService implements ISDKService {
      * Falls back to `<node> codex.js` for a normal CLI / global install and for
      * dev-from-source, where `resolveCodexExecutablePath()` returns `undefined`
      * or a plain on-disk path.
+     *
+     * The `codex.baseUrl` proxy, if any, is part of the arguments.
      */
     private resolveCodexSpawn(wsl?: WslAgent, env?: Record<string, string>): { command: string; prefixArgs: string[]; env?: Record<string, string> } {
         if (wsl) {
             const launch = wsl.launch([], env ?? process.env);
-            return { command: launch.command, prefixArgs: launch.args, env: launch.env };
+            return { command: launch.command, prefixArgs: [...launch.args, ...codexProxyArgs()], env: launch.env };
         }
         const nativeBinary = resolveCodexExecutablePath();
         if (nativeBinary) {
-            return { command: nativeBinary, prefixArgs: [] };
+            return { command: nativeBinary, prefixArgs: codexProxyArgs() };
         }
-        return { command: process.execPath, prefixArgs: [this.resolveCodexBinPath()] };
+        return { command: process.execPath, prefixArgs: [this.resolveCodexBinPath(), ...codexProxyArgs()] };
     }
 
     /** How {@link runCodexCli} launches the CLI: in this process's environment. */
@@ -706,6 +713,11 @@ export class CodexSDKService implements ISDKService {
             return { success: false, error: avail.error };
         }
 
+        const proxyError = await codexProxyError();
+        if (proxyError) {
+            return { success: false, error: proxyError, sessionId: options.sessionId };
+        }
+
         // Cold path: one-shot/transform turns (no keepWarm) or warming disabled
         // (TTL <= 0) run a fresh turn directly. Chat turns set keepWarm and route
         // through the shared warm-client abstraction so the app-server process is reused.
@@ -732,6 +744,12 @@ export class CodexSDKService implements ISDKService {
         const log = getSDKLogger();
         const key = makeWarmKey(CODEX_PROVIDER, options.warmKey);
 
+        // A parked process keeps the proxy address it was started with.
+        const baseUrl = getCodexBaseUrl();
+        if ((this.warmBaseUrls.get(key) ?? baseUrl) !== baseUrl && !this.warmRegistry.isActive(key)) {
+            await this.warmRegistry.evict(key);
+        }
+
         return this.warmEngine.run<IInvocationResult>({
             key,
             pin: options.pinWarm === true,
@@ -743,6 +761,7 @@ export class CodexSDKService implements ISDKService {
                     { key, provider: CODEX_PROVIDER, warmKey: options.warmKey, workingDirectory: options.workingDirectory, warmHit },
                     warmHit ? 'Warm client hit — reusing live process' : 'Warm client miss — cold start',
                 );
+                if (!warmHit) this.warmBaseUrls.set(key, baseUrl);
                 const result = await this.runTurn(options, handle.client as TurnClient);
                 // Keep warm only on a clean, un-aborted success; abort/error tears
                 // the entry down.
@@ -1365,6 +1384,9 @@ export class CodexSDKService implements ISDKService {
 
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+
+        const proxyError = await codexProxyError();
+        if (proxyError) throw new Error(proxyError);
 
         // Compaction runs on its own app-server, which must resume the thread.
         // A warm app-server that still has it loaded is the thread's writer and

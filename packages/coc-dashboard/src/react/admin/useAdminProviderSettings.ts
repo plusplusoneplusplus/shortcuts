@@ -26,6 +26,8 @@ export interface ProviderSettings {
     autoConfig: NormalizedAutoProviderRoutingConfig;
     /** Claude's proxy address, '' for Anthropic directly; undefined when the server has no such setting. */
     claudeBaseUrl: string | undefined;
+    /** Codex's, '' for OpenAI directly. */
+    codexBaseUrl: string | undefined;
 }
 
 const INITIAL: ProviderSettings = {
@@ -34,6 +36,7 @@ const INITIAL: ProviderSettings = {
     autoRouting: false,
     autoConfig: normalizeAutoProviderRoutingConfig(undefined),
     claudeBaseUrl: undefined,
+    codexBaseUrl: undefined,
 };
 
 function readSettings(resolved: any): ProviderSettings {
@@ -47,6 +50,7 @@ function readSettings(resolved: any): ProviderSettings {
         autoRouting: resolved.features?.autoAgentProviderRouting ?? false,
         autoConfig: normalizeAutoProviderRoutingConfig(resolved.agentProviderRouting?.auto as AdminAutoProviderRoutingConfig | undefined),
         claudeBaseUrl: resolved.claude?.baseUrl,
+        codexBaseUrl: resolved.codex?.baseUrl,
     };
 }
 
@@ -60,6 +64,7 @@ function configChanges(from: ProviderSettings, to: ProviderSettings): Record<str
     if (to.autoRouting !== from.autoRouting) changes['features.autoAgentProviderRouting'] = to.autoRouting;
     if (to.autoConfig !== from.autoConfig) changes['agentProviderRouting.auto'] = to.autoConfig;
     if (to.claudeBaseUrl !== from.claudeBaseUrl) changes['claude.baseUrl'] = to.claudeBaseUrl;
+    if (to.codexBaseUrl !== from.codexBaseUrl) changes['codex.baseUrl'] = to.codexBaseUrl;
     return changes;
 }
 

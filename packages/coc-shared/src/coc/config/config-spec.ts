@@ -72,5 +72,8 @@ export function customValidator(key: string): (value: unknown) => string | undef
             ? undefined : 'Select a local workspace ID registered on this server.';
     if (key === 'claude.baseUrl') return value => typeof value === 'string' && CLAUDE_BASE_URL.test(value)
         ? undefined : 'Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1).';
+    // Codex sends its OpenAI sign-in with every request, so only to this computer.
+    if (key === 'codex.baseUrl') return value => typeof value === 'string' && CLAUDE_BASE_URL.test(value) && !value.startsWith('https:')
+        ? undefined : 'Enter an http:// address on this computer (localhost or 127.0.0.1).';
     throw new Error(`Unknown custom config validator: ${key}`);
 }
