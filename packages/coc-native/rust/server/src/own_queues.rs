@@ -63,6 +63,11 @@ pub struct QueueOptions {
     pub restart_delay: f64,
 }
 
+fn allows_browser(config: &Js, data_dir: &str, repo: &str) -> bool {
+    config.prop("browserControl").prop("enabled") == Js::Bool(true)
+        && !disabled_tools(data_dir, repo).iter().any(|tool| tool == "browser")
+}
+
 impl Default for QueueOptions {
     fn default() -> Self {
         let restart_policy = RestartPolicy::RequeueIfRetriable;
@@ -195,6 +200,12 @@ impl OwnQueues {
         };
         let of = |queue: RepoQueue| queue.tasks.items().filter_map(chat).collect::<Vec<_>>();
         self.0.queues.read(None, of).into_iter().flatten().collect()
+    }
+
+    /// Whether `/browser` in a message gives a chat of `repo` a browser.
+    pub fn allows_browser(&self, repo: &str) -> Result<bool, String> {
+        let config = self.0.settings.snapshot().ok_or("the settings are not open")?.config;
+        Ok(allows_browser(&config, &self.0.data_dir, repo))
     }
 
     /// Show the new title of `chat` on its task.
@@ -456,10 +467,10 @@ impl Inner {
         let default = config.prop("defaultProvider");
         let named = provider(&named).or_else(|| provider(&default)).unwrap_or("copilot");
         let tiers = config.prop("models").prop("providers").prop(named).prop("effortTiers");
-        let browser = config.prop("browserControl").prop("enabled") == Js::Bool(true)
-            && body["workspaceId"].as_str().is_some_and(|repo| {
-                !disabled_tools(&self.data_dir, repo).iter().any(|tool| tool == "browser")
-            });
+        let browser = match body["workspaceId"].as_str() {
+            Some(repo) => allows_browser(&config, &self.data_dir, repo),
+            None => false,
+        };
         Ok(Some(json!({
             "autoRouting": self.settings.feature("autoAgentProviderRouting"),
             "defaultProvider": named,

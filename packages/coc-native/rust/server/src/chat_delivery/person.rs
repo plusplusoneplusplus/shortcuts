@@ -3,9 +3,9 @@
 //! `processes/process-message-delivery-service.ts`, which Node still uses for
 //! its own senders: change both.
 //!
-//! A chat whose turn runs is left to Node, which knows whether the turn takes
-//! the message, and names it as here (`messageId`). Any other one gets it here, in three steps, all with the chat's
-//! lock:
+//! A turn that runs in this process takes the message if it can (`steer`). One
+//! that runs in Node is left to Node, which names the message as here
+//! (`messageId`). Otherwise the chat gets it in three steps, all with its lock:
 //! 1. the message and its receipt are stored in the chat (`pendingMessages`);
 //! 2. its task is queued, unless something still has to end before it;
 //! 3. it becomes the chat's next turn, so everybody sees it at once.
@@ -21,6 +21,7 @@ use coc_api_core::chat_delivery::{route_follow_up, FollowUpFacts, Route};
 use coc_native_core::attachments::remove_temp;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::processes::waiting_message::{self, session, turn_receipt};
+use coc_native_core::queue_ops::create::chat_mode;
 use coc_native_core::queue_ops::message::mode_refusal;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error};
@@ -34,9 +35,11 @@ use coc_native_core::store::relay::relay_turn_index;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use super::steer::tell_joined;
 use super::{
     head, tell_changed, waiting_messages, workspace, ChatDelivery, Waiting, COLLECTION, KEEP_MS,
 };
+use crate::chat_runner::ChatTurns;
 use crate::rpc::{self, Upstream};
 use crate::services::chat_delete::chat_of;
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -52,8 +55,8 @@ const WORKING: [&str; 4] = ["created", "queued", "running", "cancelling"];
 pub enum Delivered {
     /// The chat has it: `{processId, turnIndex, delivery, …}`.
     Taken(Js),
-    /// A turn of the chat runs, so nothing was done with it: Node gives it to
-    /// the chat, under this name.
+    /// Node runs a turn of the chat, so nothing was done with it: Node gives it
+    /// to the chat, under this name.
     Runs(String),
     /// The chat does not take it: the status and code apps know, and why.
     Refused(u16, &'static str, String),
@@ -61,17 +64,19 @@ pub enum Delivered {
 
 /// What the queues have for a chat.
 #[derive(Clone, Copy, Default)]
-struct Work {
+pub(super) struct Work {
     running: bool,
     queued: bool,
     ended: bool,
     /// A compaction runs or waits.
-    compacts: bool,
+    pub(super) compacts: bool,
 }
 
 /// What came of storing a message.
 enum Stored {
     Refused(u16, &'static str, String),
+    /// Nothing yet: the turn that runs in this chat is to take it.
+    Joins(Js),
     /// It waits in the chat, which is this now.
     New {
         chat: Js,
@@ -114,21 +119,34 @@ impl ChatDelivery {
         // Every change of the queues is here once this answers.
         let queue = self.queue_of(node, &repo).await?;
         let work = self.work_of(chat);
-        if work.running {
+        let turns = self.turns_of(chat);
+        if work.running && turns.is_none() {
             return Ok(Delivered::Runs(receipt));
         }
 
-        let stored = {
-            let (chat, receipt, input) = (chat.to_owned(), receipt.clone(), input.clone());
-            self.chats.transaction(move |database| {
-                store(database, &chat, &receipt, &input, work, contended)
-            })
-        };
-        let (chat_now, message, next) = match stored.await? {
-            Stored::Refused(status, code, why) => {
-                return Ok(Delivered::Refused(status, code, why));
+        let mut joins = turns.and_then(|turns| Some((turns, turns.joinable(chat)?)));
+        let (chat_now, message, next) = loop {
+            let idle = joins.as_ref().map(|(_, turn)| turn.idle);
+            let stored = {
+                let (chat, receipt, input) = (chat.to_owned(), receipt.clone(), input.clone());
+                self.chats.transaction(move |database| {
+                    store(database, &chat, &receipt, &input, work, contended, idle)
+                })
+            };
+            match stored.await? {
+                Stored::Refused(status, code, why) => {
+                    return Ok(Delivered::Refused(status, code, why));
+                }
+                Stored::Joins(chat_now) => {
+                    if let Some((turns, _)) = joins.take() {
+                        let joined = self.join_turn(node, turns, &chat_now, &receipt, input);
+                        if let Some(answer) = joined.await? {
+                            return Ok(Delivered::Taken(answer));
+                        }
+                    }
+                }
+                Stored::New { chat, message, next } => break (chat, message, next),
             }
-            Stored::New { chat, message, next } => (chat, message, next),
         };
 
         let mut turn = None;
@@ -157,8 +175,41 @@ impl ChatDelivery {
         Ok(Delivered::Taken(answer(chat, turn, input)))
     }
 
+    /// Give the message to the running turn of `chat`, and answer its delivery;
+    /// `None` when the turn does not take it.
+    async fn join_turn(
+        &self,
+        node: &Upstream,
+        turns: &ChatTurns,
+        chat: &Js,
+        receipt: &str,
+        input: &Js,
+    ) -> Result<Option<Js>, String> {
+        let now = iso_from_millis(now_millis());
+        let message = waiting_message::sent(input, receipt, &now, false);
+        let sent_as = match input.prop("optimisticId") {
+            Js::Str(id) => Some(id),
+            _ => None,
+        };
+        let text = Some(input.prop("contentWithContext")).filter(|text| !text.is_nullish());
+        let text = text.unwrap_or_else(|| input.prop("content"));
+        let text = if text.is_nullish() { String::new() } else { text.js_string() };
+        let steering_id = sent_as.as_deref().unwrap_or(receipt);
+        let joined = self.steer(turns, chat, &message, steering_id, &text).await?;
+        let Some(joined) = joined else { return Ok(None) };
+        let id = chat.prop("id").js_string();
+        let mode = input.prop("deliveryMode").js_string();
+        tell_changed(node, &id).await;
+        tell_joined(node, &id, &joined, &mode, sent_as.as_deref()).await;
+        let mut answer = answer(&id, Some(joined.index), input);
+        answer.set("delivery", Js::str("steered"));
+        answer.set("boundary", joined.boundary);
+        answer.set("userTurn", joined.turn);
+        Ok(Some(answer))
+    }
+
     /// What the queues have for `chat`.
-    fn work_of(&self, chat: &str) -> Work {
+    pub(super) fn work_of(&self, chat: &str) -> Work {
         let mut work = Work::default();
         let own = |task: &&Js| {
             let first = || format!("{QUEUE_PREFIX}{}", task.prop("id").js_string());
@@ -191,11 +242,11 @@ fn receipt(chat: &str, key: &str) -> String {
     uuid::Builder::from_random_bytes(bytes).into_uuid().to_string()
 }
 
-fn is_text(value: &Js, any: &[&str]) -> bool {
+pub(super) fn is_text(value: &Js, any: &[&str]) -> bool {
     matches!(value, Js::Str(text) if any.contains(&text.as_str()))
 }
 
-fn compacting(chat: &Js) -> bool {
+pub(super) fn compacting(chat: &Js) -> bool {
     let state = chat.prop("metadata").prop("compaction").prop("state");
     is_text(&state, &["queued", "running"])
 }
@@ -213,7 +264,9 @@ fn known(database: &Database, chat: &Js, receipt: &str) -> Result<Option<Option<
     Ok((waits || receipts.get(&workspace(chat), receipt)?.is_some()).then_some(None))
 }
 
-/// Store the message with its receipt.
+/// Store the message with its receipt, unless the running turn is to take it.
+/// `idle` is there when that can take messages: whether only background work
+/// keeps it open.
 fn store(
     database: &Database,
     chat: &str,
@@ -221,6 +274,7 @@ fn store(
     input: &Js,
     work: Work,
     contended: bool,
+    idle: Option<bool>,
 ) -> Result<Stored, Error> {
     let Some(chat_now) = head(database, chat)? else {
         return Ok(Stored::Refused(404, "NOT_FOUND", "Process not found".into()));
@@ -235,34 +289,46 @@ fn store(
             return Ok(Stored::Refused(400, "UNSUPPORTED_MODE_TRANSITION", why.into()));
         }
     }
+    let provider = input.prop("provider");
+    let switches = provider.truthy() && provider != session(&chat_now).prop("provider");
+    let mode = |of: &Js| chat_mode(&of.prop("mode")).unwrap_or("ask");
+    let any = |key: &str| input.prop(key).prop("length").truthy();
     let facts = FollowUpFacts {
         has_queue: true,
         compaction_pending: work.compacts || compacting(&chat_now),
-        task_exists: work.queued || work.ended,
-        task_running: false,
+        task_exists: work.running || work.queued || work.ended,
+        task_running: work.running,
         task_queued: work.queued,
         process_live: is_text(&chat_now.prop("status"), &WORKING),
-        changes_mode: false,
+        // Only a real change of mode needs a turn of its own.
+        changes_mode: input.prop("modeBoundary").truthy()
+            && mode(input) != mode(&chat_now.prop("metadata")),
         browser_demo: input.prop("browserDemo").truthy(),
-        can_steer: false,
-        immediate: false,
-        plain_while_idle: false,
+        can_steer: idle.is_some(),
+        immediate: input.prop("deliveryMode") == Js::str("immediate"),
+        // The agent's reply is there, so waiting gains nothing.
+        plain_while_idle: idle == Some(true)
+            && !any("images")
+            && !any("attachments")
+            && !any("selectedSkillNames")
+            && !input.prop("resumeSessionId").truthy()
+            && !switches,
         review: false,
         waiting_input: false,
     };
-    let provider = input.prop("provider");
-    if provider.truthy() && provider != session(&chat_now).prop("provider") {
+    if switches {
         let asks = match chat_now.prop("pendingAskUser") {
             Js::Arr(questions) => questions.iter().any(|asked| !asked.prop("detached").truthy()),
             _ => false,
         };
-        let live = work.queued || (!facts.task_exists && facts.process_live);
+        let live = work.running || work.queued || (!facts.task_exists && facts.process_live);
         if contended || live || asks {
             return Ok(Stored::Refused(409, "PROVIDER_SWITCH_REQUIRES_IDLE", BUSY.into()));
         }
     }
 
-    let starts = matches!(route_follow_up(&facts), Route::Enqueue);
+    let route = route_follow_up(&facts);
+    let starts = matches!(route, Route::Enqueue);
     if let update @ Js::Obj(_) = input.prop("metadataUpdate") {
         let mut metadata = chat_now.prop("metadata");
         for key in METADATA {
@@ -271,6 +337,9 @@ fn store(
             }
         }
         write(database, chat, "metadata", metadata)?;
+    }
+    if matches!(route, Route::Steer) {
+        return Ok(Stored::Joins(head(database, chat)?.unwrap_or(chat_now)));
     }
     let message = waiting_message::sent(input, receipt, &iso_from_millis(now), starts);
     let json = message.stringify().unwrap_or_default();

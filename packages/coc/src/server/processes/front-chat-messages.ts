@@ -1,8 +1,8 @@
 /**
  * The queries of `coc-server`'s SendMessage (`rust/server/src/services/chat_send.rs`):
  * it checks a message and prepares its files, this server delivers it to a chat
- * whose turn runs, and to any chat unless coc-server delivers messages. Those coc-server
- * sends itself (`chat_delivery.rs`) only come here to join a running turn.
+ * whose turn runs here, and to any chat unless coc-server delivers messages. Those coc-server
+ * sends itself (`chat_delivery.rs`) only come here to join a turn that runs here.
  */
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 import { APIError } from '../errors';
