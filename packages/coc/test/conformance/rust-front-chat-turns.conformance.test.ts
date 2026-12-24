@@ -14,7 +14,9 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { NativeCronStore, NativeDatabase, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
+import type { CronEntry } from '../../src/server/cron/cron-types';
+import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -43,7 +45,8 @@ class Host {
     dir!: string;
     front!: RustFront;
 
-    constructor(readonly owner: 'server' | 'node') {}
+    /** `extra` is added to the environment. */
+    constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}) {}
 
     async restart(): Promise<void> {
         await this.front.kill();
@@ -81,12 +84,13 @@ Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-a
 require(${JSON.stringify(COC_ENTRY)});
 `);
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
-            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n');
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
     }
 
-    private async serve(): Promise<void> {
+    /** Start the servers, once they are not running. */
+    async serve(): Promise<void> {
         this.front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server',
             COC_STORE_OWNER_QUEUE: 'server',
@@ -103,6 +107,7 @@ require(${JSON.stringify(COC_ENTRY)});
             FAKE_CLAUDE_LAST_LINE: '1',
             FAKE_LOG_PARAMS: '1',
             FAKE_CODEX_LAST_LINE: '1',
+            ...this.extra,
         }, false, path.join(this.dir, 'data'), [], path.join(this.dir, 'entry.cjs'));
     }
 
@@ -916,4 +921,81 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             });
         }, 60_000);
     });
+});
+
+describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages coc-server sends itself, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+    const host = new Host(owner, { COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' });
+
+    beforeAll(() => host.start(), 180_000);
+    afterAll(() => host.close());
+
+    /** Rows for the server to find at its next start. */
+    function timers(add: (crons: NativeCronStore<CronEntry>, wakeups: NativeWakeupStore<WakeupEntry>) => void): void {
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            add(new NativeCronStore<CronEntry>(db), new NativeWakeupStore<WakeupEntry>(db));
+        } finally {
+            db.close();
+        }
+    }
+    const wakeup = (id: string, processId: string, due: number): WakeupEntry => ({
+        id, processId, prompt: `wake ${id}`, model: null, status: 'pending', createdAt: new Date().toISOString(),
+        firesAt: new Date(Date.now() + due).toISOString(), firedAt: null, failureReason: null, workspaceId: REPO,
+    });
+    const said = (id: string) => host.turns(id).filter(({ role }) => role === 'user').map(({ content }) => String(content));
+
+    it('runs a cron and a wake-up as turns of their chat', async () => {
+        const id = await host.create('hello');
+        await host.settled(id, 'completed', 2);
+        await host.front.kill();
+        timers((crons, wakeups) => {
+            crons.insert({
+                id: 'look', processId: id, description: 'Look', intervalMs: 3_600_000, status: 'active', createdAt: new Date().toISOString(), lastTickAt: null,
+                nextTickAt: new Date(Date.now() - 1000).toISOString(), tickCount: 0, consecutiveFailures: 0, expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+                pausedReason: null, prompt: 'cron says', model: null, workspaceId: REPO,
+            });
+            wakeups.insert(wakeup('soon', id, 2_000));
+        });
+        await host.serve();
+        await host.settled(id, 'completed', 6);
+        expect(said(id)).toEqual(['hello', 'cron says', 'wake soon']);
+        expect(host.turns(id).filter(({ role }) => role === 'user').map(turn => JSON.parse(String(turn.turn_source ?? 'null')) as unknown))
+            .toEqual([null, { source: 'cron', cronId: 'look' }, { source: 'wakeup', wakeupId: 'soon' }]);
+        await until(() => {
+            expect(host.query('SELECT tick_count, consecutive_failures FROM crons')).toEqual([{ tick_count: 1, consecutive_failures: 0 }]);
+            expect(host.query('SELECT status FROM wakeups')).toEqual([{ status: 'fired' }]);
+        });
+        expect(host.query("SELECT display_name FROM queue_tasks WHERE display_name LIKE '[Cron]%'")).toEqual([{ display_name: '[Cron] Look' }]);
+    }, 60_000);
+
+    it('delivers each message once however often the servers are killed', async () => {
+        const chats: string[] = [];
+        for (let n = 0; n < 3; n++) {
+            const id = await host.create(`chat ${n}`);
+            await host.settled(id, 'completed', 2);
+            chats.push(id);
+        }
+        await host.front.kill();
+        const names = chats.map((_, n) => [`first${n}`, `second${n}`]);
+        timers((_, wakeups) => chats.forEach((id, n) => names[n].forEach(name => wakeups.insert(wakeup(name, id, 0)))));
+        // Longer and longer, so that each kill finds the messages further on their way.
+        const steps = new Set<string>();
+        for (const ms of [0, 20, 40, 80, 120, 200, 400, 800]) {
+            await host.serve();
+            await new Promise(resolve => setTimeout(resolve, ms));
+            await host.front.kill();
+            const [{ n }] = host.query("SELECT COUNT(*) AS n FROM queue_tasks WHERE id LIKE 'pending-%'");
+            steps.add(`${String(n)} tasks, ${chats.flatMap(said).length - chats.length} turns`);
+        }
+        await host.serve();
+        await until(() => expect(host.query("SELECT id FROM wakeups WHERE status = 'pending'")).toEqual([]));
+        await until(() => expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]));
+        for (const [n, id] of chats.entries()) {
+            // A turn that was cut off goes on with a message of its own.
+            const messages = said(id).slice(1).filter(text => !text.startsWith('Continue where you left off'));
+            expect(messages.sort(), [...steps].join('; ')).toEqual(names[n].map(name => `wake ${name}`));
+            expect(JSON.parse(String(host.chat(id).metadata)).__pendingMessages ?? []).toEqual([]);
+        }
+        expect(steps.size).toBeGreaterThan(1);
+    }, 180_000);
 });
