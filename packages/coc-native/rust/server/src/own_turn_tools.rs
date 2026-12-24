@@ -13,20 +13,21 @@
 //! Tool scripts and the tools of canvas extensions need Node.js itself. The
 //! chats of projects and sandboxes are refused.
 //!
-//! No card waits for an answer here yet. So a tool that the user has to
-//! approve, and a dangerous command, are refused, and `ask_user` takes no
-//! secrets.
+//! A tool that the user has to approve and a dangerous command wait for the
+//! answer on a card ([`crate::own_cards`]). `ask_user` takes no secrets: the
+//! page that hands one over still needs Node.
 //!
 //! Nothing a turn's end took away can be approved later: an unknown turn is
 //! refused, and so is anything this module does not know.
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use coc_base::logging::hostname;
 use coc_native_core::executors::tool_approval::{
-    gated_tools, DENIED_MESSAGE, KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE, KUSTO_COMMAND_TOOL,
+    card_args, gated_tools, label, DENIED_MESSAGE, KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
+    KUSTO_COMMAND_TOOL,
 };
 use coc_native_core::executors::tool_preferences::{self, web_search_guidance_suffix, Addon};
 use coc_native_core::executors::turn_context::{
@@ -50,11 +51,15 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::agent_git::comparable;
+use crate::agent_tools::questions::list;
 use crate::agent_tools::tool_result;
 use crate::chat_database::ChatDatabase;
+use crate::own_cards::Cards;
+use crate::own_changes::OwnChanges;
 use crate::services::extension_service::tool_policy;
 use crate::stores::Stores;
 use crate::turn_end::to_value;
+use crate::turn_guard::{Approvals, Decision};
 use crate::turn_prompt::Kind;
 
 /// `browserGuidance` of coc's `server-browser-runtime.ts`.
@@ -68,6 +73,9 @@ pub struct OwnTurnTools {
     /// Tells this process's browsers from those of earlier ones.
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
+    cards: Cards,
+    /// The tools each chat approved for its session.
+    approved: Approvals,
 }
 
 /// What a turn's calls are answered from.
@@ -121,8 +129,15 @@ fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 impl OwnTurnTools {
-    pub fn new(stores: Stores, data_dir: String) -> Self {
-        Self { stores, data_dir, browsers: Uuid::new_v4().to_string(), turns: Mutex::default() }
+    pub fn new(stores: Stores, data_dir: String, changes: Arc<OwnChanges>) -> Self {
+        Self {
+            cards: Cards::new(stores.chats.clone(), changes),
+            stores,
+            data_dir,
+            browsers: Uuid::new_v4().to_string(),
+            turns: Mutex::default(),
+            approved: Approvals::default(),
+        }
     }
 
     /// `turn-tools`: the turn's tools, or the `error` that stops it.
@@ -137,33 +152,92 @@ impl OwnTurnTools {
         }
     }
 
-    /// `turn-tools-ended`.
-    pub fn ended(&self, body: &Value) {
-        self.turns().remove(body["turn"].as_str().unwrap_or_default());
+    /// `turn-tools-ended`: the turn's open cards go away, and what waited for
+    /// them is refused.
+    pub async fn ended(&self, body: &Value) {
+        let name = body["turn"].as_str().unwrap_or_default();
+        let turn = self.turns().remove(name);
+        if let Some(turn) = turn {
+            self.cards.end(name, &turn.chat).await;
+        }
     }
 
-    /// `turn-approval`: nobody can say yes to a dangerous command here yet.
-    pub fn approve_command(&self) -> Value {
-        json!("deny")
+    /// `turn-approval`: what the user says of a dangerous command.
+    pub async fn approve_command(&self, body: &Value) -> Value {
+        json!(self.ask(body, &body["request"]).await.as_str())
+    }
+
+    /// Waits for the user's answer to `request`. Only a yes is one.
+    async fn ask(&self, body: &Value, request: &Value) -> Decision {
+        let name = body["turn"].as_str().unwrap_or_default();
+        let asked = {
+            // Locked, so that the turn can't end between: its end takes the
+            // cards there are.
+            let turns = self.turns();
+            let Some(turn) = turns.get(name).filter(|turn| turn.attended) else {
+                return Decision::Deny;
+            };
+            self.cards.hold(name, &turn.chat, turn.turn_index, request)
+        };
+        match asked {
+            Ok(card) => self.cards.answer(card).await,
+            Err(error) => {
+                eprintln!("[coc-server] an approval card was not made: {error}");
+                Decision::Deny
+            }
+        }
+    }
+
+    /// `chat-act` for the answer to a card that a call waits for. `None`: it is
+    /// about something else.
+    pub async fn answer_card(&self, body: &Value) -> Option<Result<Value, String>> {
+        if body["act"] != "answer" {
+            return None;
+        }
+        let (chat, args) = (body["chatId"].as_str()?, &body["args"]);
+        let settled = self.cards.settle(chat, args["batch"].as_str()?, &args["answers"]).await?;
+        Some(Ok(match settled {
+            true => json!({ "done": null }),
+            false => json!({ "refused": {
+                "status": 404,
+                "message": "Question batch not found or already answered",
+                "code": "NOT_FOUND",
+            } }),
+        }))
     }
 
     /// `agent-tool-approval`: `{ allowed: true }`, or the result the agent gets
     /// instead (coc's `llm-tool-approval-gate.ts`).
-    pub fn approve_tool(&self, body: &Value) -> Value {
+    pub async fn approve_tool(&self, body: &Value) -> Value {
         let name = body["name"].as_str().unwrap_or_default();
         let turn = self.turn(body).filter(|turn| turn.gated.iter().any(|gated| gated == name));
         let Some(turn) = turn else { return ended(name) };
-        let refused = match (turn.attended, name == KUSTO_COMMAND_TOOL) {
-            (true, _) => Some(DENIED_MESSAGE),
-            (false, true) => Some(KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE),
-            (false, false) => None,
+        let command = name == KUSTO_COMMAND_TOOL;
+        let (outcome, refused) = match (turn.attended, command) {
+            (false, true) => {
+                (Decision::Deny.as_str(), Some(KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE))
+            }
+            (false, false) => ("auto-allowed", None),
+            // The user is asked about every command.
+            (true, false) if self.approved.has(&turn.chat, name) => {
+                (Decision::ApproveSession.as_str(), None)
+            }
+            (true, _) => {
+                let decision = self.ask(body, &tool_request(name, &body["arguments"])).await;
+                if decision == Decision::ApproveSession && !command {
+                    self.approved.add(&turn.chat, name);
+                }
+                let refused = (decision == Decision::Deny).then_some(DENIED_MESSAGE);
+                (decision.as_str(), refused)
+            }
         };
-        let outcome = if refused.is_some() { "deny" } else { "auto-allowed" };
         let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(&turn.chat));
         if let Some(live) = live {
             live.approval(body["id"].as_str(), name, Js::str(outcome));
         }
         match refused {
+            // Stopped just after the yes.
+            None if self.turn(body).is_none() => ended(name),
             None => json!({ "allowed": true }),
             Some(message) => tool_result(&Js::obj(vec![
                 ("textResultForLlm", Js::str(message)),
@@ -174,21 +248,20 @@ impl OwnTurnTools {
     }
 
     /// `agent-tool-op`: the operations of the tools above that no store answers.
-    pub fn operation(&self, body: &Value) -> Value {
+    pub async fn operation(&self, body: &Value) -> Value {
         let tool = body["tool"].as_str().unwrap_or_default();
-        let answer =
-            self.turn(body).ok_or_else(|| "The turn has ended".to_owned()).and_then(|turn| {
-                let request = Js::parse(body["request"].as_str().unwrap_or_default());
-                let request = request.unwrap_or(Js::Undef);
-                let op = request.prop("op").js_string();
-                let first = match request.prop("args") {
-                    Js::Arr(args) => args.into_iter().next().unwrap_or(Js::Undef),
-                    _ => Js::Undef,
-                };
-                self.answer(&turn, &op, first).unwrap_or_else(|| {
-                    Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
-                })
-            });
+        let request = Js::parse(body["request"].as_str().unwrap_or_default()).unwrap_or(Js::Undef);
+        let op = request.prop("op").js_string();
+        let first = match request.prop("args") {
+            Js::Arr(args) => args.into_iter().next().unwrap_or(Js::Undef),
+            _ => Js::Undef,
+        };
+        let answer = match self.turn(body) {
+            Some(turn) => self.answer(&turn, &op, first).await.unwrap_or_else(|| {
+                Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
+            }),
+            None => Err("The turn has ended".to_owned()),
+        };
         let answer = match answer {
             Ok(value) => Js::obj(vec![("ok", value)]),
             Err(message) => {
@@ -221,16 +294,7 @@ impl OwnTurnTools {
     }
 
     /// `None`: only Node knows the operation.
-    fn answer(&self, turn: &Turn, op: &str, first: Js) -> Option<Result<Js, String>> {
-        let publish = |event: Js| {
-            let chats = self.stores.chats.as_ref();
-            if let Some(live) = chats.and_then(|chats| chats.live_turns().get(&turn.chat)) {
-                live.publish(event);
-            }
-        };
-        let show = |question: &Js| {
-            publish(Js::obj(vec![("type", Js::str("ask-user")), ("askUser", question.clone())]));
-        };
+    async fn answer(&self, turn: &Turn, op: &str, first: Js) -> Option<Result<Js, String>> {
         match (op, first) {
             ("askUser.turn", _) => {
                 return Some(Ok(Js::obj(vec![
@@ -240,15 +304,10 @@ impl OwnTurnTools {
                     ("turnIndex", Js::Num(turn.turn_index as f64)),
                 ])))
             }
-            ("askUser.posted", Js::Arr(questions)) => questions.iter().for_each(show),
-            // One card shows at a time.
-            ("askUser.closed", Js::Arr(open)) if !open.is_empty() => {
-                let next = open[0].prop("batchId");
-                open.iter().filter(|question| question.prop("batchId") == next).for_each(show);
+            ("askUser.posted", Js::Arr(questions)) => {
+                self.cards.posted(&turn.chat, &questions).await;
             }
-            ("askUser.closed", _) => {
-                publish(Js::obj(vec![("type", Js::str("ask-user-cleared"))]));
-            }
+            ("askUser.closed", open) => self.cards.show_open(&turn.chat, &list(open)),
             _ => return None,
         }
         Some(Ok(Js::Null))
@@ -315,6 +374,22 @@ impl OwnTurnTools {
 
 fn plain(error: impl ToString) -> String {
     error.to_string()
+}
+
+/// What the card says of a tool call (`AskUserLlmToolApproval`).
+fn tool_request(name: &str, arguments: &Value) -> Value {
+    let args = match arguments {
+        Value::Null => Js::Obj(Vec::new()),
+        given => Js::from_value(given),
+    };
+    let (args, cut) = card_args(&args.to_pretty_json().unwrap_or_default());
+    json!({
+        "kind": "llm-tool",
+        "toolName": name,
+        "label": label(name),
+        "argsJson": args,
+        "argsTruncated": cut,
+    })
 }
 
 fn ended(tool: &str) -> Value {
