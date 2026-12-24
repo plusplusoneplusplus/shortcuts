@@ -1,6 +1,7 @@
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcessStatus, type PendingMessage, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { APIError, badRequest, notFound } from '../errors';
+import { serverTurns } from '../executors/server-turns';
 import { backgroundCommandsTracker, isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { processOperationAdmission } from './process-operation-admission';
 
@@ -131,6 +132,7 @@ export async function cancelConversation(
         if (updated && !TERMINAL_STATUSES.has(updated.status)) {
             await store.updateProcess(canonicalId, { status: 'cancelled', endTime: new Date() });
         }
+        await serverTurns().stopped(canonicalId);
         const finalProcess = await getProcessInfo(store, canonicalId);
         const finalTask = queueTaskId === undefined ? undefined : bridge.getTask?.(queueTaskId);
         const remainingTask = bridge.findTaskByProcessId?.(canonicalId);
