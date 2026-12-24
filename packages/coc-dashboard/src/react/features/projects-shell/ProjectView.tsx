@@ -1310,7 +1310,7 @@ export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
     return (
         <button type="button" onClick={onOpen} aria-label={label} title={label} data-testid="projects-narrow-threads-open"
             className="flex h-8 flex-none items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 text-[12px] text-[#333] hover:border-[#a0a0a0] lg:hidden dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#d0d0d0]">
-            <span>{tr('projects.threads')}</span>
+            <span className={working > 0 || needsYou > 0 ? 'max-[400px]:sr-only' : undefined}>{tr('projects.threads')}</span>
             {working > 0 && (
                 <span className="flex items-center gap-1" data-testid="projects-narrow-threads-working">
                     <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#5b4bdb]" />{working}
@@ -1326,12 +1326,12 @@ export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
 }
 
 /** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
-function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry }) {
+export function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry }) {
     const navMenu = useHostedNavMenu();
     return (
         <div className={cn('flex h-[52px] flex-none items-center border-b border-[#e5e5e5] dark:border-[#2b2b2b]', navMenu ? 'gap-1.5 pl-1 pr-2' : 'gap-2.5 px-3.5')} data-testid="projects-orchestrator-header">
             {navMenu && <NavMenuButton menu={navMenu} />}
-            <ProjectIcon icon={project.icon} color={project.color} size="lg" />
+            <ProjectIcon icon={project.icon} color={project.color} size="lg" className="max-[400px]:!hidden" />
             <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
             {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" extra={extra} />}
             <RunLocationIcon location={projectRunLocation(project)} size={14} focusable testId="projects-orchestrator-location" />
