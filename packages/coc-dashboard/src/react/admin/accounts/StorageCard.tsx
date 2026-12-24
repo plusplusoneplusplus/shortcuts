@@ -1,12 +1,13 @@
 /** The cloud storage accounts that artifacts can be shared with, of any provider the server offers; hidden where the server can't share. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ListStorageAccountsResponse, StorageAccount } from '@plusplusoneplusplus/coc-api';
+import { StorageLinks, type ListStorageAccountsResponse, type StorageAccount, type StorageProvider } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { sharesRpc, sharingUnavailable, storageSignIns, type StorageSignInSession } from '../../api/shares';
 import { SettingsCard } from '../SettingsCard';
 import { useAdminServer } from '../adminTarget';
 import { DeviceCodePanel } from './DeviceCodePanel';
+import { StorageForm } from './StorageForm';
 import { tr } from '../../../i18n';
 
 export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => void; onSuccess: (msg: string) => void }) {
@@ -15,6 +16,7 @@ export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => 
     const signIns = useMemo(() => storageSignIns(rpc), [rpc]);
     const [known, setKnown] = useState<ListStorageAccountsResponse | null>(null);
     const [session, setSession] = useState<StorageSignInSession | null>(null);
+    const [form, setForm] = useState<StorageProvider | null>(null);
     const [busy, setBusy] = useState(false);
     const [removing, setRemoving] = useState('');
 
@@ -38,12 +40,15 @@ export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => 
             setBusy(false);
         }
     };
+    const added = (account: StorageAccount) => {
+        setForm(null);
+        onSuccess(tr('admin.addedName', { name: account.login }));
+        void refresh();
+    };
     const connected = ({ status }: StorageSignInSession) => {
         setSession(null);
         if (status.state === 'failed') onError(status.error);
-        if (status.state !== 'done') return;
-        onSuccess(tr('admin.addedName', { name: status.account.login }));
-        void refresh();
+        if (status.state === 'done') added(status.account);
     };
     const remove = (account: StorageAccount) => run(async () => {
         setRemoving('');
@@ -63,6 +68,7 @@ export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => 
                             {account.login}
                             <span className="ar-muted">
                                 {account.displayName && account.displayName !== account.login && ` · ${account.displayName}`} · {nameOf(account)}
+                                {account.links === StorageLinks.EXPIRING && ` · ${tr('admin.storageLinksExpiring')}`}
                             </span>
                         </div>
                     </div>
@@ -77,12 +83,14 @@ export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => 
                     </div>
                 </div>
             ))}
+            {form && <StorageForm key={form.id} rpc={rpc} provider={form} onDone={added} onCancel={() => setForm(null)} />}
             {session
                 ? <DeviceCodePanel key={session.id} api={signIns} session={session} onDone={connected} onCancel={() => setSession(null)} onError={onError} />
-                : <div className="ar-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {known.providers.map(({ id, name }) => (
-                        <button key={id} type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} data-testid={`storage-connect-${id}`}
-                            onClick={() => void run(async () => setSession(await signIns.start(id)))}>{tr('admin.connectName', { name })}</button>
+                : !form && <div className="ar-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {known.providers.map(provider => (
+                        <button key={provider.id} type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} data-testid={`storage-connect-${provider.id}`}
+                            onClick={() => provider.fields.length ? setForm(provider) : void run(async () => setSession(await signIns.start(provider.id)))}>
+                            {tr('admin.connectName', { name: provider.name })}</button>
                     ))}
                 </div>}
         </SettingsCard>

@@ -62,6 +62,12 @@ impl Projects {
         started.map_err(reason)
     }
 
+    /// A sandbox of no project with a first chat: its record with the chat in it.
+    pub(crate) async fn start_in_sandbox(&self, request: Js) -> Result<Js, String> {
+        let starts = self.stores.thread_starts.as_ref();
+        starts.ok_or("This server does not host sandboxes.")?.make_for_agent(request).await
+    }
+
     /// `origin.send`: queues a message of the turn's chat for the server that
     /// its sandbox was made for.
     pub(crate) async fn to_origin(

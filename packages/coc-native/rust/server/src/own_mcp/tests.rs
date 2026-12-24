@@ -16,7 +16,7 @@ const PROTOCOL: &str = include_str!("protocol.json");
 fn tools(served: Registry) -> ChatTools {
     let known = OnceLock::new();
     let _ = known.set(served);
-    ChatTools { served: Arc::new(known), agent_tools: None, remotes: None }
+    ChatTools { served: Arc::new(known), agent_tools: None, remotes: None, projects: None }
 }
 
 fn headers(of: &[(&'static str, &str)]) -> HeaderMap {
@@ -285,15 +285,6 @@ async fn says_what_it_cannot_do() {
     };
     assert_eq!(why("get_chat", json!({ "chatId": "c" })).await, "no such chat");
     assert_eq!(why("get_chat", json!({ "chatId": "queue_t" })).await, "Task not found");
-    let node = "this CoC server runs without Node, which";
-    for place in
-        [json!({ "project": "p" }), json!({ "repos": [{ "url": "https://github.com/a/b" }] })]
-    {
-        let mut args = place;
-        args["content"] = json!("Hi");
-        let sandbox = format!("{node} starting a thread in a sandbox still needs");
-        assert_eq!(why("send_message", args).await, sandbox);
-    }
-    let list = format!("{node} coc.v1.ChatService/ListChats still needs");
+    let list = "this CoC server runs without Node, which coc.v1.ChatService/ListChats still needs";
     assert_eq!(why("list_chats", json!({})).await, list);
 }

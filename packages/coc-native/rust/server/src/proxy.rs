@@ -253,7 +253,13 @@ async fn handle(
         };
         return match answer {
             services::Answer::Decline => forward(shared, upstream, parts, full(bytes), peer).await,
-            answer => services::respond(answer, codec, &parts.headers).await,
+            answer => {
+                let mut res = services::respond(answer, codec, &parts.headers).await;
+                for &(name, value) in services::method_headers(parts.uri.path()) {
+                    res.headers_mut().insert(name, hyper::header::HeaderValue::from_static(value));
+                }
+                res
+            }
         };
     }
     let stream = shared

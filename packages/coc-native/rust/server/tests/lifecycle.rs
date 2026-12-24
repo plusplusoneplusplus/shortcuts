@@ -372,6 +372,42 @@ fn runs_without_node_and_says_what_is_missing() {
     assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
 }
 
+/// Other CoC servers reach this one without Node: the event channel opens at
+/// the start, and what they send is handled here.
+#[test]
+fn takes_other_servers_events_without_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().to_str().unwrap();
+    let env =
+        [("COC_STORE_OWNER_PEER_CHANNEL", "server"), ("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
+    let front =
+        Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &env);
+    let port = front.port();
+    front.line("[coc-server] ready, without Node, so these are missing:");
+    let missing = front.line("[coc-server]   - opening what phones");
+    assert!(!missing.contains("other CoC servers"), "{missing}");
+    assert!(dir.path().join("peer-channel.db").is_file());
+
+    let event = |id: &str, kind: &str, payload: &str, seq: u32| serde_json::json!({ "id": id, "type": kind, "payloadJson": payload, "seq": seq.to_string(), "epoch": "e" });
+    let deliver = serde_json::json!({
+        "from": "there",
+        "events": [
+            event("1", "project.message.check", r#"{"project":"no-such-project"}"#, 1),
+            event("2", "project.message", r#"{"project":"p"}"#, 2),
+            event("3", "something.newer", "{}", 3),
+        ],
+    });
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    let path = "/rpc/coc.v1.PeerService/Deliver";
+    let (status, body) = post_json(localhost, port, path, &deliver.to_string());
+    assert_eq!(status, 200, "{body}");
+    // Refusals are answers, so the sender sends none of them again.
+    assert_eq!(body.matches(r#""accepted":true"#).count(), 3, "{body}");
+    assert!(body.contains("The project has no project chat that can take messages."), "{body}");
+    assert!(body.contains("malformed project message"), "{body}");
+    assert!(!body.contains("without Node"), "{body}");
+}
+
 /// What follows a turn is this process's when nobody else could do it, once
 /// the parts it needs are here.
 #[test]

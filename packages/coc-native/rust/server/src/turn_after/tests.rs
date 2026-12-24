@@ -117,3 +117,25 @@ fn a_turn_is_read_for_the_compaction_check_by_its_flags() {
     assert!(read[1].streaming && read[1].display_only);
     assert_eq!(read[1].turn_index, 1.0);
 }
+
+#[test]
+fn waiting_messages_are_taken_up_only_from_a_chat_that_does_nothing_else() {
+    let chat = |more: serde_json::Value| {
+        let mut chat = json!({ "status": "completed", "pendingMessages": [{ "id": "m" }] });
+        for (key, value) in more.as_object().unwrap() {
+            chat[key] = value.clone();
+        }
+        super::takes_up(&js(chat))
+    };
+    assert!(chat(json!({})));
+    assert!(chat(json!({ "status": "failed", "pendingAskUser": [{ "detached": true }] })));
+    for busy in [
+        json!({ "pendingMessages": [] }),
+        json!({ "status": "cancelled" }),
+        json!({ "status": "running" }),
+        json!({ "pendingAskUser": [{ "questionId": "q" }] }),
+        json!({ "pendingAskUserAnswer": { "answers": [] } }),
+    ] {
+        assert!(!chat(busy.clone()), "{busy}");
+    }
+}

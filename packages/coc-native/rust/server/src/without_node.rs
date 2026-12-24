@@ -34,7 +34,7 @@ use crate::streams;
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening what phones, terminals and other CoC servers keep, which Node's first calls do",
+    "opening what phones and terminals keep, which Node's first calls do",
     "tasks that are no chats",
     "what chats that hang or leave commands running need, dreams",
 ];
@@ -114,8 +114,9 @@ fn refuse(
 /// for [`own_answer`].
 fn own_stream(req: &Request<()>) -> Option<&str> {
     let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?.strip_prefix("stream/")?;
-    let own = matches!(name, "changes" | "run-task" | "page-updates" | "browser-updates")
-        || name.starts_with("canvas-");
+    let own =
+        matches!(name, "changes" | "run-task" | "page-updates" | "browser-updates" | "chat-hold")
+            || name.starts_with("canvas-");
     (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
 }
 
@@ -131,6 +132,7 @@ async fn answer_stream(
         let body = serde_json::from_slice(&body).unwrap_or_default();
         let lines = match name {
             "run-task" => answers.run_task(body)?,
+            "chat-hold" => answers.hold_chat(&body)?,
             "page-updates" | "browser-updates" => answers.browser.follow(name)?,
             _ => answers.canvases.as_ref()?.follow(name, &body)?,
         };

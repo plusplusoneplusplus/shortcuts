@@ -251,6 +251,13 @@ impl ChatTurns {
         }
     }
 
+    /// End what any provider keeps ready for the chat's next turn.
+    pub(crate) async fn close(&self, chat: &str) {
+        for (_, provider) in self.0.providers() {
+            provider.leave_many(&[chat]).await;
+        }
+    }
+
     /// Do what follows each turn here, before Node hears that it ended.
     pub fn after_turns(&self, after: TurnAfter) {
         let _ = self.0.after.set(after);
@@ -361,6 +368,14 @@ impl ChatTurns {
     pub(crate) async fn hand_on(&self, queue: u64, chat: &str) {
         if let (Some(after), Some((node, _))) = (self.0.after.get(), self.0.node.get()) {
             after.hand_on(node, queue, chat).await;
+        }
+    }
+
+    /// Give messages that wait in `chat` their turn, now that its task in
+    /// `queue` is over.
+    pub(crate) async fn take_up(&self, queue: u64, chat: &str) {
+        if let (Some(after), Some((node, _))) = (self.0.after.get(), self.0.node.get()) {
+            after.take_up(node, queue, chat).await;
         }
     }
 

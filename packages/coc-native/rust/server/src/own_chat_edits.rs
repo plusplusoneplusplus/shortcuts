@@ -110,11 +110,11 @@ pub(crate) fn rule(op: Vec<(&str, Js)>) -> Result<Js, Fail> {
 }
 
 /// `work` on `chat` in one transaction. The caller has the chat's lock.
-pub(crate) async fn change_held(
+pub(crate) async fn change_held<T: Send + 'static>(
     chats: &ChatDatabase,
     chat: &str,
-    work: impl FnOnce(&Database, &str) -> Done + Send + 'static,
-) -> Done {
+    work: impl FnOnce(&Database, &str) -> Result<T, Fail> + Send + 'static,
+) -> Result<T, Fail> {
     let database = chats.get().ok_or_else(|| "the chat database is not open".to_owned())?;
     let chat = chat.to_owned();
     let work = move || database.transaction_with(|| work(&database, &chat));
