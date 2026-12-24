@@ -96,7 +96,7 @@ describe('ProjectService artifacts folder', () => {
         expect((await projects().getArtifactsFolder({ projectId })).folder?.missingReason).toBe(missing);
         await expect(projects().moveArtifactsFolder({ projectId, path: '' })).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: missing });
         const raw = await fetch(`${baseUrl}/api/raw?root=artifact&id=${projectId}&name=${plan}`);
-        expect([raw.status, await raw.text()]).toEqual([503, expect.stringContaining(missing)]);
+        expect([raw.status, await raw.json()]).toEqual([503, { error: missing }]);
         let error: unknown;
         try { canvases().createCanvas({ workspaceId: projectId, title: 'New', type: 'markdown', content: 'x', editor: 'ai' }); } catch (caught) { error = caught; }
         expect(isArtifactsFolderMissing(error)).toBe(true);
