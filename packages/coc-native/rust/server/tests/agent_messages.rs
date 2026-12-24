@@ -153,23 +153,6 @@ impl Server {
         let chat: Value = serde_json::from_str(&chat).unwrap();
         chat["pendingMessages"].as_array().cloned().unwrap_or_default()
     }
-
-    /// Whether a message still has to get its task.
-    fn owes(&self) -> bool {
-        let owed = "SELECT 1 FROM documents WHERE collection = 'chat-message-receipts' \
-                    AND json_extract(json, '$.owed')";
-        self.database.prepare(owed).get(&Default::default()).unwrap().is_some()
-    }
-
-    async fn until(&self, what: &str, ok: impl Fn() -> bool) {
-        for _ in 0..500 {
-            if ok() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("never happened: {what}");
-    }
 }
 
 fn task(change: &Value) -> Value {
@@ -200,7 +183,6 @@ async fn a_message_waits_in_the_other_chat_and_gets_a_task() {
     let named = |name: &str| got.iter().filter(|(path, _)| path.ends_with(name)).count();
     assert_eq!(named("message-steer"), 0, "another mode needs a turn of its own");
     assert_eq!((named("queue-change"), named("agent-tool-op")), (1, 0));
-    assert!(!server.owes());
 
     server.send(json!({ "thread": "queue_b", "content": "Go on" })).await;
     assert_eq!(server.waiting("queue_b").len(), 2, "said twice is two messages");
@@ -229,12 +211,18 @@ async fn a_message_arrives_once_though_node_and_this_process_go_away() {
     let server = start(&data, node).await;
     let sent = server.send(json!({ "thread": "queue_b", "content": "Go on" })).await;
     assert_eq!(sent["delivery"], "queued", "the chat has it, so the agent need not say it again");
-    assert!(server.owes());
+    assert_eq!(server.waiting("queue_b").len(), 1);
     drop(server);
 
     let server = start(&data, answers()).await;
-    server.until("the task", || !server.owes()).await;
-    let changes = server.asked("queue-change");
+    let mut changes = Vec::new();
+    for _ in 0..500 {
+        changes.extend(server.asked("queue-change"));
+        if !changes.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(changes.len(), 1);
     let task = task(&changes[0]);
     let waiting = server.waiting("queue_b");

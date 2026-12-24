@@ -212,8 +212,14 @@ impl ProjectReplies {
                 }
             }
         };
+        let (own, since) = (self.delivery.is_some(), self.since.clone());
         self.ledger(workspace, move |ledger| {
-            next.into_iter().try_for_each(|next| ledger.deliver(&id, next))
+            next.into_iter().try_for_each(|next| ledger.deliver(&id, next))?;
+            // Its turn may be over from before a restart: no task ends then.
+            if own {
+                ledger.step(&id, &since)?;
+            }
+            Ok(())
         })
         .await
     }
