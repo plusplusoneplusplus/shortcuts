@@ -270,6 +270,17 @@ pub struct UsageRecord {
     pub start_ms: f64,
     /// From [`usage_model_key`].
     pub model_key: String,
+    /// The chat's retained cumulative total, if it has one.
+    pub usage: Option<PartialTokenUsage>,
+    /// Usage retained on individual turns.
+    pub turns: Vec<UsageTurn>,
+}
+
+/// One stored turn's usage, already resolved to its effective model key.
+#[derive(Clone, Debug)]
+pub struct UsageTurn {
+    pub timestamp_ms: f64,
+    pub model_key: String,
     pub usage: PartialTokenUsage,
 }
 
@@ -293,9 +304,166 @@ pub struct UsageStats {
     pub time_zone: Option<String>,
 }
 
-/// Per day and model, for processes started in the last `days` (all when
-/// `None`), in `time_zone`'s calendar. Each day-model total is priced on its
-/// model; the day total sums those.
+fn positive_difference(total: Option<f64>, used: f64) -> Option<f64> {
+    total
+        .filter(|value| value.is_finite())
+        .map(|value| (value - used).max(0.0))
+        .filter(|value| *value > 0.0)
+}
+
+fn known_sum(turns: &[UsageTurn], get: impl Fn(&PartialTokenUsage) -> Option<f64>) -> f64 {
+    turns.iter().map(|turn| get(&turn.usage).filter(|n| n.is_finite()).unwrap_or(0.0)).sum()
+}
+
+/// The part of the chat total not represented by retained turns. Legacy
+/// cache accounting is normalized before comparing token counts.
+fn residual_usage(
+    total: Option<&PartialTokenUsage>,
+    turns: &[UsageTurn],
+) -> Option<PartialTokenUsage> {
+    let total = total?;
+    if turns.is_empty() {
+        return Some(total.clone());
+    }
+
+    let total_counts = normalize_stored(total);
+    let used_counts = turns.iter().fold(
+        Counts { input: 0.0, output: 0.0, cache_read: 0.0, cache_write: 0.0, total: 0.0 },
+        |mut sum, turn| {
+            let counts = normalize_stored(&turn.usage);
+            sum.input += counts.input.filter_finite_or_zero();
+            sum.output += counts.output.filter_finite_or_zero();
+            sum.cache_read += counts.cache_read.filter_finite_or_zero();
+            sum.cache_write += counts.cache_write.filter_finite_or_zero();
+            sum.total += counts.total.filter_finite_or_zero();
+            sum
+        },
+    );
+    let mut residual = PartialTokenUsage {
+        input_tokens: positive_difference(total_counts.input.some_if_finite(), used_counts.input),
+        output_tokens: positive_difference(
+            total_counts.output.some_if_finite(),
+            used_counts.output,
+        ),
+        cache_read_tokens: positive_difference(
+            total_counts.cache_read.some_if_finite(),
+            used_counts.cache_read,
+        ),
+        cache_write_tokens: positive_difference(
+            total_counts.cache_write.some_if_finite(),
+            used_counts.cache_write,
+        ),
+        total_tokens: positive_difference(total_counts.total.some_if_finite(), used_counts.total),
+        cost: positive_difference(total.cost, known_sum(turns, |u| u.cost)),
+        actual_usd_cost: positive_difference(
+            total.actual_usd_cost,
+            known_sum(turns, |u| u.actual_usd_cost),
+        ),
+        estimated_usd_cost: positive_difference(
+            total.estimated_usd_cost,
+            known_sum(turns, |u| u.estimated_usd_cost),
+        ),
+        displayed_usd_cost: positive_difference(
+            total.displayed_usd_cost,
+            known_sum(turns, |u| u.displayed_usd_cost),
+        ),
+        duration: positive_difference(total.duration, known_sum(turns, |u| u.duration)),
+        turn_count: positive_difference(total.turn_count, known_sum(turns, |u| u.turn_count)),
+        ..PartialTokenUsage::default()
+    };
+    if let Some(breakdown) = &total.cost_breakdown {
+        let used = |get: fn(&TokenCostBreakdown) -> f64| {
+            turns.iter().filter_map(|turn| turn.usage.cost_breakdown.as_ref()).map(get).sum()
+        };
+        let rest = TokenCostBreakdown {
+            input_usd: (breakdown.input_usd - used(|b| b.input_usd)).max(0.0),
+            cached_input_usd: (breakdown.cached_input_usd - used(|b| b.cached_input_usd)).max(0.0),
+            cache_write_usd: (breakdown.cache_write_usd - used(|b| b.cache_write_usd)).max(0.0),
+            output_usd: (breakdown.output_usd - used(|b| b.output_usd)).max(0.0),
+        };
+        if rest.input_usd > 0.0
+            || rest.cached_input_usd > 0.0
+            || rest.cache_write_usd > 0.0
+            || rest.output_usd > 0.0
+        {
+            residual.cost_breakdown = Some(rest);
+        }
+    }
+    let has_residual = [
+        residual.input_tokens,
+        residual.output_tokens,
+        residual.cache_read_tokens,
+        residual.cache_write_tokens,
+        residual.total_tokens,
+        residual.cost,
+        residual.actual_usd_cost,
+        residual.estimated_usd_cost,
+        residual.displayed_usd_cost,
+        residual.duration,
+        residual.turn_count,
+    ]
+    .into_iter()
+    .any(|value| value.is_some())
+        || residual.cost_breakdown.is_some();
+    if !has_residual {
+        return None;
+    }
+    residual.displayed_usd_cost_source = total.displayed_usd_cost_source.clone();
+    residual.pricing_source = total.pricing_source.clone();
+    residual.pricing_unavailable = total.pricing_unavailable;
+    Some(residual)
+}
+
+trait FiniteValue {
+    fn filter_finite_or_zero(self) -> f64;
+    fn some_if_finite(self) -> Option<f64>;
+}
+
+impl FiniteValue for f64 {
+    fn filter_finite_or_zero(self) -> f64 {
+        if self.is_finite() {
+            self
+        } else {
+            0.0
+        }
+    }
+
+    fn some_if_finite(self) -> Option<f64> {
+        self.is_finite().then_some(self)
+    }
+}
+
+fn add_usage(
+    by_date: &mut Vec<(String, Vec<(String, Accumulator)>)>,
+    models: &mut Vec<String>,
+    date: String,
+    model: &str,
+    usage: &PartialTokenUsage,
+) {
+    if !models.iter().any(|seen| seen == model) {
+        models.push(model.to_owned());
+    }
+    let day_index = match by_date.iter().position(|(d, _)| *d == date) {
+        Some(index) => index,
+        None => {
+            by_date.push((date, Vec::new()));
+            by_date.len() - 1
+        }
+    };
+    let model_map = &mut by_date[day_index].1;
+    let model_index = match model_map.iter().position(|(m, _)| m == model) {
+        Some(index) => index,
+        None => {
+            model_map.push((model.to_owned(), Accumulator::new()));
+            model_map.len() - 1
+        }
+    };
+    model_map[model_index].1.add(usage);
+}
+
+/// Per day and model, for turn timestamps in the last `days` (all when
+/// `None`), in `time_zone`'s calendar. Unretained cumulative usage is placed
+/// at the chat's start time. Each day-model total is priced on its model.
 pub fn aggregate_token_usage_stats(
     records: &[UsageRecord],
     days: Option<f64>,
@@ -307,29 +475,29 @@ pub fn aggregate_token_usage_stats(
     let mut models: Vec<String> = Vec::new();
 
     for record in records {
-        if cutoff.is_some_and(|cutoff| record.start_ms < cutoff) {
-            continue;
-        }
-        let date = usage_day(record.start_ms, time_zone)?;
-        if !models.contains(&record.model_key) {
-            models.push(record.model_key.clone());
-        }
-        let day_index = match by_date.iter().position(|(d, _)| *d == date) {
-            Some(index) => index,
-            None => {
-                by_date.push((date, Vec::new()));
-                by_date.len() - 1
+        for turn in &record.turns {
+            if cutoff.is_some_and(|cutoff| turn.timestamp_ms < cutoff) {
+                continue;
             }
-        };
-        let model_map = &mut by_date[day_index].1;
-        let model_index = match model_map.iter().position(|(m, _)| *m == record.model_key) {
-            Some(index) => index,
-            None => {
-                model_map.push((record.model_key.clone(), Accumulator::new()));
-                model_map.len() - 1
+            add_usage(
+                &mut by_date,
+                &mut models,
+                usage_day(turn.timestamp_ms, time_zone)?,
+                &turn.model_key,
+                &turn.usage,
+            );
+        }
+        if let Some(usage) = residual_usage(record.usage.as_ref(), &record.turns) {
+            if cutoff.is_none_or(|cutoff| record.start_ms >= cutoff) {
+                add_usage(
+                    &mut by_date,
+                    &mut models,
+                    usage_day(record.start_ms, time_zone)?,
+                    &record.model_key,
+                    &usage,
+                );
             }
-        };
-        model_map[model_index].1.add(&record.usage);
+        }
     }
 
     let mut entries: Vec<UsageDay> = by_date
@@ -374,20 +542,38 @@ pub struct ChatUsageAggregate {
     pub chats: Vec<ChatTokenUsage>,
 }
 
-/// Usage of a set of chats (one project's): each chat priced on its own
-/// model, then summed per model and overall.
+/// Usage of a set of chats (one project's): retained turns and any residual
+/// chat total are priced on their effective models, then summed per chat.
 pub fn aggregate_chat_usage(records: &[UsageRecord]) -> ChatUsageAggregate {
     let mut chats = Vec::new();
     let mut by_model: Vec<(String, Vec<PartialTokenUsage>)> = Vec::new();
     for record in records {
-        let usage = add_estimated_token_cost(
-            &record.model_key,
-            sum_token_usage(std::slice::from_ref(&record.usage)),
-        );
-        match by_model.iter_mut().find(|(m, _)| *m == record.model_key) {
-            Some((_, usages)) => usages.push(to_partial(&usage)),
-            None => by_model.push((record.model_key.clone(), vec![to_partial(&usage)])),
+        let mut per_model: Vec<(String, Vec<PartialTokenUsage>)> = Vec::new();
+        for turn in &record.turns {
+            match per_model.iter_mut().find(|(model, _)| *model == turn.model_key) {
+                Some((_, usages)) => usages.push(turn.usage.clone()),
+                None => per_model.push((turn.model_key.clone(), vec![turn.usage.clone()])),
+            }
         }
+        if let Some(residual) = residual_usage(record.usage.as_ref(), &record.turns) {
+            match per_model.iter_mut().find(|(model, _)| *model == record.model_key) {
+                Some((_, usages)) => usages.push(residual),
+                None => per_model.push((record.model_key.clone(), vec![residual])),
+            }
+        }
+        if per_model.is_empty() {
+            continue;
+        }
+        let mut chat_usages = Vec::with_capacity(per_model.len());
+        for (model, usages) in per_model {
+            let priced = add_estimated_token_cost(&model, sum_token_usage(&usages));
+            match by_model.iter_mut().find(|(existing, _)| *existing == model) {
+                Some((_, all)) => all.push(to_partial(&priced)),
+                None => by_model.push((model.clone(), vec![to_partial(&priced)])),
+            }
+            chat_usages.push(to_partial(&priced));
+        }
+        let usage = sum_token_usage(&chat_usages);
         chats.push(ChatTokenUsage {
             id: record.id.clone(),
             model: record.model_key.clone(),

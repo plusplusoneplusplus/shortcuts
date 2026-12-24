@@ -841,6 +841,7 @@ export declare class NativeDatabaseHandle {
   searchConversations(query: string, filter?: NativeConversationSearchFilter | undefined | null): Promise<NativeConversationSearchPage>
   getConversationTurns(processId: string): Promise<Array<Record<string, number | string | Buffer | null>>>
   getConversationTurnsJson(processId: string): Promise<string>
+  getTokenUsageTurns(processIds?: Array<string> | undefined | null): Promise<Array<Record<string, number | string | Buffer | null>>>
   getAllProcesses(filter?: NativeProcessReadFilter | undefined | null): Promise<Array<NativeProcessWithTurns>>
   getAllProcessesJson(filter?: NativeProcessReadFilter | undefined | null): Promise<string>
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
@@ -2738,8 +2739,9 @@ export declare function agentRule(op: string, argsJson: string): string | null
 export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): ChatUsageTotals
 
 /**
- * Usage per day and model for processes started in the last `days` (all
- * when undefined), days in `timeZone` (UTC when absent or unknown). Throws
+ * Usage per day and model for turns in the last `days` (all
+ * when undefined), days in `timeZone` (UTC when absent or unknown). Chat-total
+ * usage not represented by retained turns stays on the chat's start day. Throws
  * `Invalid time value` for an unparsable start time.
  */
 export declare function aggregateTokenUsageStats(recordsIn: Array<UsageRecordInput>, days: number | undefined | null, timeZone: string | undefined | null, nowMs: number): UsageStatsTotals
@@ -12042,6 +12044,15 @@ export interface UsageRecordInput {
   model?: string
   /** `metadata.provider` when a string. */
   provider?: string
+  usage?: PartialTokenUsage | undefined | null
+  turns?: Array<UsageTurnInput> | undefined | null
+}
+
+/** One stored turn's usage and attribution fields. */
+export interface UsageTurnInput {
+  timestampMs: number
+  model?: string | undefined | null
+  provider?: string | undefined | null
   usage: PartialTokenUsage
 }
 

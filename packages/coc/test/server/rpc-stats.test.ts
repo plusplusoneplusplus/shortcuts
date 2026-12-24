@@ -10,7 +10,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import type { TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
+import type { NativeDatabase, StoredTokenUsageTurn, TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerServerService } from '../../src/server/rpc/server-service';
 import { createStatsOps } from '../../src/server/admin/stats-ops';
@@ -37,6 +37,15 @@ function processWithUsage(id: string, model: string, startTime: Date): AIProcess
     } as unknown as AIProcess;
 }
 
+function processStore(getAllProcesses: ReturnType<typeof vi.fn>, turns: StoredTokenUsageTurn[] = []) {
+    const getTokenUsageTurns = vi.fn().mockResolvedValue(turns);
+    return {
+        getAllProcesses,
+        getDatabase: () => ({ getTokenUsageTurns }) as unknown as NativeDatabase,
+        getTokenUsageTurns,
+    };
+}
+
 describe('Connect RPC: ServerService usage stats', () => {
     let server: http.Server | undefined;
 
@@ -60,9 +69,11 @@ describe('Connect RPC: ServerService usage stats', () => {
             processWithUsage('p1', 'gpt-5', new Date()),
             processWithUsage('p2', 'claude-sonnet-5', new Date()),
         ]);
-        const client = await start(createStatsOps({ getAllProcesses }));
+        const store = processStore(getAllProcesses);
+        const client = await start(createStatsOps(store));
         const res = await client.listTokenUsage({ days: 7 });
         expect(getAllProcesses).toHaveBeenCalledWith({ exclude: ['conversation'] });
+        expect(store.getTokenUsageTurns).toHaveBeenCalledWith(['p1', 'p2']);
         expect(res.models.length).toBeGreaterThan(0);
         expect(res.days).toHaveLength(1);
         const day = res.days[0];
@@ -74,14 +85,41 @@ describe('Connect RPC: ServerService usage stats', () => {
         expect(res.generatedAt && timestampDate(res.generatedAt).getTime()).toBeGreaterThan(0);
     });
 
+    it('attributes retained usage by turn day and model, with the unretained remainder on the chat start day', async () => {
+        const chat = processWithUsage('p1', 'gpt-5.5', new Date('2026-12-11T07:30:00Z'));
+        chat.cumulativeTokenUsage = {
+            inputTokens: 50, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0,
+            totalTokens: 55, turnCount: 4,
+        };
+        const turns: StoredTokenUsageTurn[] = [
+            { processId: 'p1', timestamp: '2026-12-11T07:30:00Z', tokenUsage: { inputTokens: 10, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 11, turnCount: 1 }, model: 'gpt-5.5' },
+            { processId: 'p1', timestamp: '2026-12-11T08:30:00Z', tokenUsage: { inputTokens: 20, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 22, turnCount: 1 }, model: 'claude-sonnet-4.6' },
+            { processId: 'p1', timestamp: '2026-12-13T07:30:00Z', tokenUsage: { inputTokens: 10, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 11, turnCount: 1 } },
+        ];
+        const client = await start(createStatsOps(processStore(vi.fn().mockResolvedValue([chat]), turns)));
+        const result = await client.listTokenUsage({ timeZone: 'America/Los_Angeles' });
+
+        expect(result.days.map(day => [day.date, day.total?.inputTokens, day.total?.turnCount])).toEqual([
+            ['2026-12-12', 10n, 1],
+            ['2026-12-11', 20n, 1],
+            ['2026-12-10', 20n, 2],
+        ]);
+        expect(Object.keys(result.days[0].byModel)).toEqual(['gpt-5.5']);
+        expect(Object.keys(result.days[1].byModel)).toEqual(['claude-sonnet-4.6']);
+        expect(result.days[2].byModel['gpt-5.5'].inputTokens).toBe(20n);
+        expect(result.days.reduce((sum, day) => sum + (day.total?.inputTokens ?? 0n), 0n)).toBe(50n);
+        expect(result.days.reduce((sum, day) => sum + (day.total?.totalTokens ?? 0n), 0n)).toBe(55n);
+        expect(result.days.every(day => Object.values(day.byModel).every(usage => (usage.estimatedUsdCost ?? 0) > 0))).toBe(true);
+    });
+
     it('passes the viewer time zone through and echoes it', async () => {
-        const client = await start(createStatsOps({ getAllProcesses: vi.fn().mockResolvedValue([processWithUsage('p1', 'm', new Date())]) }));
+        const client = await start(createStatsOps(processStore(vi.fn().mockResolvedValue([processWithUsage('p1', 'm', new Date())]))));
         const res = await client.listTokenUsage({ timeZone: 'America/Los_Angeles' });
         expect(res.timeZone).toBe('America/Los_Angeles');
     });
 
     it('answers empty usage when there are no chats', async () => {
-        const client = await start(createStatsOps({ getAllProcesses: vi.fn().mockResolvedValue([]) }));
+        const client = await start(createStatsOps(processStore(vi.fn().mockResolvedValue([]))));
         const res = await client.listTokenUsage({});
         expect(res.days).toEqual([]);
         expect(res.models).toEqual([]);
@@ -92,7 +130,7 @@ describe('Connect RPC: ServerService usage stats', () => {
             makeTurnEvent(),
             makeTurnEvent({ id: 'p2:0', processId: 'p2', provider: 'copilot', ttftMs: 4000 }),
         ]);
-        const client = await start(createStatsOps({ getAllProcesses: vi.fn() }, () => ({ queryEvents }) as unknown as TurnPerformanceStore));
+        const client = await start(createStatsOps(processStore(vi.fn()), () => ({ queryEvents }) as unknown as TurnPerformanceStore));
         const res = await client.listTurnPerformance({});
         expect(res.groupBy).toEqual(['provider']);
         expect(res.days).toBeUndefined();
@@ -106,7 +144,7 @@ describe('Connect RPC: ServerService usage stats', () => {
 
     it('forwards days, first-turn-only and the chat id; numeric keys stay numbers', async () => {
         const queryEvents = vi.fn().mockReturnValue([makeTurnEvent({ turnIndex: 3 })]);
-        const client = await start(createStatsOps({ getAllProcesses: vi.fn() }, () => ({ queryEvents }) as unknown as TurnPerformanceStore));
+        const client = await start(createStatsOps(processStore(vi.fn()), () => ({ queryEvents }) as unknown as TurnPerformanceStore));
         const res = await client.listTurnPerformance({ days: 7, firstTurnOnly: true, chatId: 'p42', groupBy: ['provider,turnIndex'] });
         expect(queryEvents).toHaveBeenCalledWith({ days: 7, processId: 'p42', firstTurnOnly: true });
         expect(res.days).toBe(7);
@@ -116,7 +154,7 @@ describe('Connect RPC: ServerService usage stats', () => {
 
     it('rejects an unknown group_by with InvalidArgument naming the valid ones', async () => {
         const queryEvents = vi.fn();
-        const client = await start(createStatsOps({ getAllProcesses: vi.fn() }, () => ({ queryEvents }) as unknown as TurnPerformanceStore));
+        const client = await start(createStatsOps(processStore(vi.fn()), () => ({ queryEvents }) as unknown as TurnPerformanceStore));
         const err = await client.listTurnPerformance({ groupBy: ['bogus'] }).catch(e => e as ConnectError);
         expect(err).toBeInstanceOf(ConnectError);
         expect((err as ConnectError).code).toBe(Code.InvalidArgument);
@@ -126,7 +164,7 @@ describe('Connect RPC: ServerService usage stats', () => {
     });
 
     it('answers an empty aggregate when no turn-performance store is wired', async () => {
-        const client = await start(createStatsOps({ getAllProcesses: vi.fn() }));
+        const client = await start(createStatsOps(processStore(vi.fn())));
         const res = await client.listTurnPerformance({});
         expect(res.groups).toEqual([]);
         expect(res.totalEvents).toBe(0);

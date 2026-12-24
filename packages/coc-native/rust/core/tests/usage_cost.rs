@@ -192,7 +192,8 @@ fn records(stats: &Value) -> Vec<UsageRecord> {
                 p["metadata"]["model"].as_str(),
                 p["metadata"]["provider"].as_str(),
             ),
-            usage: partial(&p["cumulativeTokenUsage"]),
+            usage: Some(partial(&p["cumulativeTokenUsage"])),
+            turns: Vec::new(),
         })
         .collect()
 }

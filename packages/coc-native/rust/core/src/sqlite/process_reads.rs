@@ -121,6 +121,46 @@ pub fn get_conversation_turns_json(database: &Database, process_id: &str) -> Res
     })
 }
 
+/// Turn usage fields for the requested processes; transcript and tool payloads
+/// are deliberately not selected.
+pub fn get_token_usage_turns(
+    database: &Database,
+    process_ids: Option<&[String]>,
+) -> Result<Vec<Row>> {
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
+        if process_ids.is_some_and(|ids| ids.is_empty()) {
+            return Ok(Vec::new());
+        }
+        let mut rows = Vec::new();
+        if let Some(ids) = process_ids.filter(|ids| !ids.is_empty()) {
+            for batch in ids.chunks(500) {
+                let placeholders = vec!["?"; batch.len()].join(", ");
+                let sql = format!(
+                    "SELECT process_id, timestamp, token_usage, model, provider \
+                     FROM conversation_turns \
+                     WHERE deleted_at IS NULL AND token_usage IS NOT NULL \
+                       AND process_id IN ({placeholders}) \
+                     ORDER BY id"
+                );
+                let parameters = Parameters::Positional(
+                    batch.iter().map(|id| Value::Text(id.clone())).collect(),
+                );
+                rows.extend(reader.all(&sql, &parameters)?);
+            }
+        } else if process_ids.is_none() {
+            rows = reader.all(
+                "SELECT process_id, timestamp, token_usage, model, provider \
+                 FROM conversation_turns \
+                 WHERE deleted_at IS NULL AND token_usage IS NOT NULL \
+                 ORDER BY id",
+                &Parameters::None,
+            )?;
+        }
+        Ok(rows)
+    })
+}
+
 /// Every `processes` column plus the result columns kept in
 /// `process_results`. The joined columns come last and share the row's names,
 /// so they replace the row's own copies (NULL since schema v43, whose

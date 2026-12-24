@@ -1,4 +1,5 @@
 use crate::agent_contract::{AgentCostSource, PartialTokenUsage};
+use crate::repo_groups::values::date_parse;
 
 use super::*;
 
@@ -46,12 +47,94 @@ fn usage_days_follow_the_zone() {
 }
 
 #[test]
+fn usage_is_attributed_to_turn_days_and_models_with_a_start_day_residual() {
+    let usage = |input, output| PartialTokenUsage {
+        input_tokens: Some(input),
+        output_tokens: Some(output),
+        cache_read_tokens: Some(0.0),
+        cache_write_tokens: Some(0.0),
+        total_tokens: Some(input + output),
+        turn_count: Some(1.0),
+        ..Default::default()
+    };
+    let record = UsageRecord {
+        id: "chat".into(),
+        start_ms: date_parse("2026-12-11T07:30:00Z"),
+        model_key: "gpt-5.5".into(),
+        usage: Some(PartialTokenUsage {
+            input_tokens: Some(50.0),
+            output_tokens: Some(5.0),
+            cache_read_tokens: Some(0.0),
+            cache_write_tokens: Some(0.0),
+            total_tokens: Some(55.0),
+            turn_count: Some(4.0),
+            ..Default::default()
+        }),
+        turns: vec![
+            UsageTurn {
+                timestamp_ms: date_parse("2026-12-11T07:30:00Z"),
+                model_key: "gpt-5.5".into(),
+                usage: usage(10.0, 1.0),
+            },
+            UsageTurn {
+                timestamp_ms: date_parse("2026-12-11T08:30:00Z"),
+                model_key: "claude-sonnet-4.6".into(),
+                usage: usage(20.0, 2.0),
+            },
+            UsageTurn {
+                timestamp_ms: date_parse("2026-12-13T07:30:00Z"),
+                model_key: "gpt-5.5".into(),
+                usage: usage(10.0, 1.0),
+            },
+        ],
+    };
+
+    let stats = aggregate_token_usage_stats(
+        std::slice::from_ref(&record),
+        None,
+        Some("America/Los_Angeles"),
+        date_parse("2026-12-24T12:00:00Z"),
+    )
+    .unwrap();
+    assert_eq!(
+        stats.entries.iter().map(|day| day.date.as_str()).collect::<Vec<_>>(),
+        ["2026-12-12", "2026-12-11", "2026-12-10"]
+    );
+    assert_eq!(stats.entries[0].by_model[0].0, "gpt-5.5");
+    assert_eq!(stats.entries[0].day_total.input_tokens, 10.0);
+    assert_eq!(stats.entries[1].by_model[0].0, "claude-sonnet-4.6");
+    assert_eq!(stats.entries[1].day_total.input_tokens, 20.0);
+    assert_eq!(stats.entries[2].day_total.input_tokens, 20.0);
+    assert_eq!(stats.entries.iter().map(|day| day.day_total.input_tokens).sum::<f64>(), 50.0);
+    assert_eq!(stats.entries.iter().map(|day| day.day_total.total_tokens).sum::<f64>(), 55.0);
+    assert_eq!(stats.entries.iter().map(|day| day.day_total.turn_count).sum::<f64>(), 4.0);
+
+    let project = aggregate_chat_usage(&[record]);
+    assert_eq!(
+        project
+            .by_model
+            .iter()
+            .map(|(model, usage)| (model.as_str(), usage.input_tokens))
+            .collect::<Vec<_>>(),
+        [("gpt-5.5", 30.0), ("claude-sonnet-4.6", 20.0)]
+    );
+    assert_eq!(project.total.input_tokens, 50.0);
+    assert_eq!(project.total.turn_count, 4.0);
+    assert!(project.by_model.iter().all(|(_, usage)| usage.estimated_usd_cost.unwrap() > 0.0));
+    assert_eq!(
+        project.total.estimated_usd_cost,
+        Some(project.by_model.iter().map(|(_, usage)| usage.estimated_usd_cost.unwrap()).sum())
+    );
+}
+
+#[test]
 fn an_invalid_start_time_fails_the_stats() {
     let record = UsageRecord {
         id: "a".into(),
         start_ms: f64::NAN,
         model_key: "gpt-5.5".into(),
-        usage: PartialTokenUsage::default(),
+        usage: Some(PartialTokenUsage::default()),
+        turns: Vec::new(),
     };
     assert_eq!(
         aggregate_token_usage_stats(&[record], None, None, 0.0).unwrap_err(),
