@@ -135,6 +135,10 @@ function turn(sessionId, prompt) {
         event(sessionId, 'session.error', { errorType: 'model', message: 'the model failed' });
         return;
     }
+    if (prompt === 'hit the limit') {
+        event(sessionId, 'session.error', { errorType: 'quota', message: "You've hit your usage limit." });
+        return;
+    }
     if (prompt === 'use a tool') {
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
         event(sessionId, 'tool.execution_start', { toolCallId: 't-1', toolName: 'bash', arguments: { command: 'ls' } });
