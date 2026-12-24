@@ -945,10 +945,10 @@ jobs:
           retention-days: 7
 
   # The same comparisons with every part that coc-server can own switched on.
-  # The other jobs turn on only what a test is about.
+  # The other jobs turn on only what a test is about. Nightly, or by hand.
   everything-in-rust:
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name == 'schedule' }}
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: [native-ready, build-server]
     timeout-minutes: 30
     steps:

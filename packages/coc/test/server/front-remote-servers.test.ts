@@ -22,6 +22,12 @@ describe('remote servers that coc-server owns', () => {
         expect(servers.list()).toEqual([box]);
         expect(servers.list()).toEqual([box]);
         expect(call.mock.calls.map(([, op]) => op)).toEqual(['open', 'list']);
+        // coc-server knows which probes are due, so it hears of the next reader soon.
+        const later = Date.now() + 1_000;
+        const now = vi.spyOn(Date, 'now').mockReturnValue(later);
+        servers.list();
+        now.mockRestore();
+        expect(call.mock.calls.map(([, op]) => op)).toEqual(['open', 'list', 'list']);
 
         const onRemoteServerChanged = vi.fn();
         const events = remoteServersFrontRegistration({ remoteServers: servers, onRemoteServerChanged }).events!;
