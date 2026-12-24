@@ -129,6 +129,12 @@ impl OwnQueues {
         self.blocking(move |inner| inner.add(task)).await
     }
 
+    /// Show the new title of `chat` on its task.
+    pub async fn renamed(&self, chat: &str) -> Result<(), String> {
+        let chat = chat.to_owned();
+        self.blocking(move |inner| inner.renamed(&chat)).await
+    }
+
     async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Inner) -> Result<T, String> + Send + 'static,
@@ -327,11 +333,28 @@ impl Inner {
         Ok(Some(json!({ "started": started })))
     }
 
+    fn queue_of(&self, task: &str) -> Option<u64> {
+        let of = self.queues.read(None, |queue| queue.tasks.task(task).map(|_| queue.id));
+        of.into_iter().flatten().next()
+    }
+
+    fn renamed(&self, chat: &str) -> Result<(), String> {
+        let Some(task) = chat.strip_prefix(QUEUE_PREFIX) else { return Ok(()) };
+        let Some(queue) = self.queue_of(task) else { return Ok(()) };
+        let stored = get_process_head_json(&self.database()?, chat, false);
+        let stored = stored.map_err(|error| error.to_string())?.as_deref().and_then(Js::parse);
+        let Some(stored) = stored else { return Ok(()) };
+        let names = ["customTitle", "title", "promptPreview"].map(|key| text(&stored, key));
+        let shown = names.into_iter().find(|name| !name.is_empty()).unwrap_or(chat);
+        let changed =
+            Js::obj(vec![("displayName", Js::str(shown)), ("customTitle", Js::str(names[0]))]);
+        self.queues.make(queue, "updateTask", &[Js::str(task), changed]).map(drop)
+    }
+
     /// `queue-cancel` `{task}`
     fn cancel(&self, body: &Value) -> Answer {
         let Some(task) = body["task"].as_str() else { return Ok(None) };
-        let of = self.queues.read(None, |queue| queue.tasks.task(task).map(|_| queue.id));
-        let cancelled = match of.into_iter().flatten().next() {
+        let cancelled = match self.queue_of(task) {
             Some(queue) => {
                 self.queues.make(queue, "cancelTask", &[Js::str(task)])? == Js::Bool(true)
             }
@@ -344,8 +367,7 @@ impl Inner {
     }
 
     /// `queue-new-chat` `{workspaceId, provider}`: what a new chat's provider,
-    /// model and effort depend on. The provider's models are left out: the turn
-    /// finds out what the provider has.
+    /// model and effort depend on. [`crate::own_answers`] adds the provider's models.
     fn new_chat(&self, body: &Value) -> Answer {
         let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
         let named = body["provider"].as_str().map_or(Js::Undef, Js::str);

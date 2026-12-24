@@ -18,6 +18,7 @@ use std::time::Instant;
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
 use coc_base::logging::hostname;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
@@ -25,6 +26,7 @@ use coc_native_core::store::process::count_processes;
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
+use tokio::sync::mpsc;
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
@@ -32,6 +34,7 @@ use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_providers::OwnProviders;
 use crate::own_queues::OwnQueues;
+use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
@@ -39,14 +42,15 @@ use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::turn_end::to_value;
+use crate::turn_start::TurnStarts;
 use crate::without_node::json_answer;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
 
 /// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 6] = [
-    "chat-changed",
+const MORE_IN_NODE: [&str; 5] = [
     "config-saved",
     "project-changed",
     "repo-changed",
@@ -76,6 +80,8 @@ pub struct OwnAnswers {
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: OwnProviders,
+    skills: Option<OwnSkills>,
+    turns: Option<TurnStarts>,
     /// What the live pages hear.
     pub(crate) changes: OwnChanges,
 }
@@ -104,6 +110,9 @@ impl OwnAnswers {
             turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone()),
             chat_context: ChatContext::new(&stores),
             providers: OwnProviders::new(&stores, data_dir.clone(), dist),
+            skills: (stores.chats.clone())
+                .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
+            turns: TurnStarts::new(&stores, &data_dir),
             stores,
             served,
             changes: OwnChanges::new(data_dir.clone()),
@@ -144,19 +153,45 @@ impl OwnAnswers {
             "queue-provider" => {
                 self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
             }
+            "skill-context" => {
+                let config = self.stores.settings.as_ref()?.snapshot()?.config;
+                let plugins = config.prop("plugins").prop("enabled") == Js::Bool(true);
+                return self.skills.as_ref()?.answer(body, plugins).await.transpose();
+            }
             "wipe-end" => {
                 self.hear(name, body).await;
                 Ok(json!({}))
+            }
+            "turn-context" | "turn-event" | "turn-ended" => {
+                return self.turns.as_ref()?.answer(name, body).await?.transpose();
             }
             _ => return self.queue(name, body).await,
         })
     }
 
+    /// The lines of the stream `run-task`: a task that its queue started runs
+    /// to its end.
+    pub fn run_task(self: &Arc<Self>, body: Value) -> Option<mpsc::UnboundedReceiver<Value>> {
+        let turns = self.turns.clone()?;
+        let (to, lines) = mpsc::unbounded_channel();
+        let answers = Arc::clone(self);
+        tokio::spawn(async move {
+            let changed = |chat: &str| {
+                answers.changes.tell("chat-changed", &json!({ "chatId": chat }));
+            };
+            turns.run(&body, to, changed).await;
+        });
+        Some(lines)
+    }
+
     /// The answer to a query about the task queues, which the pages hear of
     /// when it changed one.
     async fn queue(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
-        let answer = self.queues.as_ref()?.answer(name, body).await?.transpose()?;
-        if let Ok(answer) = &answer {
+        let mut answer = self.queues.as_ref()?.answer(name, body).await?.transpose()?;
+        if let Ok(answer) = &mut answer {
+            if name == "queue-new-chat" && body["models"] == true {
+                answer["models"] = self.new_chat_models(answer, body).await;
+            }
             if name == "queue-add" {
                 if let Some(id) = answer["id"].as_str() {
                     let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
@@ -168,6 +203,20 @@ impl OwnAnswers {
             }
         }
         Some(answer)
+    }
+
+    /// The models of a new chat's provider, or null when they aren't known or
+    /// the provider is picked later: then the turn finds out what it has.
+    async fn new_chat_models(&self, settings: &Value, body: &Value) -> Value {
+        let named = body["provider"].as_str().is_some_and(|provider| !provider.is_empty());
+        if body["starts"] == true && !named && settings["autoRouting"] == true {
+            return Value::Null;
+        }
+        let provider = settings["defaultProvider"].as_str().unwrap_or_default();
+        match self.providers.models(provider).await {
+            Ok(models) if !models.is_empty() => models.iter().map(to_value).collect(),
+            _ => Value::Null,
+        }
     }
 
     /// Hear the event `name`; false when only Node can do all it asks for.
@@ -188,6 +237,16 @@ impl OwnAnswers {
         }
         if folders {
             self.watch_folders().await;
+        }
+        if let ("chat-changed", "renamed", Some(chat), Some(queues)) = (
+            name,
+            body["change"].as_str().unwrap_or_default(),
+            body["chatId"].as_str(),
+            &self.queues,
+        ) {
+            if let Err(error) = queues.renamed(chat).await {
+                eprintln!("[Queue] could not rename the task of a chat: {error}");
+            }
         }
         let told = self.changes.tell(name, body);
         accounts || (told && !MORE_IN_NODE.contains(&name))

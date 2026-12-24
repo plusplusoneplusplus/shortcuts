@@ -1,6 +1,8 @@
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::repo_groups::ops;
-use coc_native_core::store::process_ops::{get_process_json, register_workspace_json};
+use coc_native_core::store::process_ops::{
+    get_process_json, register_workspace_json, update_process_json,
+};
 
 use super::*;
 
@@ -134,6 +136,27 @@ async fn only_a_new_chat_gets_a_record() {
     let global = (3, GLOBAL_WORKSPACE.into(), folder("global"), vec![anywhere.clone()]);
     assert_eq!(server.queued()[2], global);
     assert_eq!(server.chat(&anywhere).unwrap()["metadata"]["workspaceId"], GLOBAL_WORKSPACE);
+}
+
+#[tokio::test]
+async fn a_renamed_chat_renames_its_task() {
+    let server = Server::new("{}");
+    let id = server.add(chat_task(json!({ "prompt": "Fix the build" }))).await;
+    let chat = format!("queue_{id}");
+    let shown = || {
+        let name =
+            server.queues.0.queues.read(Some(1), |queue| {
+                text(queue.tasks.task(&id).unwrap(), "displayName").to_owned()
+            });
+        name.concat()
+    };
+    for (title, name) in [("Build", "Build"), ("", "Fix the build")] {
+        let updates = json!({ "customTitle": title }).to_string();
+        update_process_json(&server.database(), &chat, &updates, &["customTitle".into()]).unwrap();
+        server.queues.renamed(&chat).await.unwrap();
+        assert_eq!(shown(), name);
+    }
+    server.queues.renamed("queue_other").await.unwrap();
 }
 
 #[tokio::test]

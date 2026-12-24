@@ -247,7 +247,7 @@ fn chat_images(database: &Database, parent: &str, ids: &Js) -> Result<Vec<Js>, S
 }
 
 /// Who started the thread, shown over its first message (`resolveRelaySender`).
-fn relay_sender(database: &Database, parent: &str) -> Result<Js, String> {
+pub(crate) fn relay_sender(database: &Database, parent: &str) -> Result<Js, String> {
     let chat = get_process_head_json(database, parent, true).map_err(|error| error.to_string())?;
     let Some(chat) = chat.as_deref().and_then(Js::parse) else { return Ok(Js::Undef) };
     let titles = ["customTitle", "title", "promptPreview"].map(|key| text(&chat.prop(key)));

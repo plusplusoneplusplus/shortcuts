@@ -211,6 +211,13 @@ impl RunningWork {
         changed
     }
 
+    /// Take over the `shells` that keep running once the turn of `chat` ends,
+    /// as its provider names them; one without a PID can't be followed.
+    pub fn left(&self, chat: &str, shells: &Value) {
+        let shells = shells.as_array().into_iter().flatten();
+        self.set(chat, shells.filter_map(|shell| Named::deserialize(shell).ok()).collect());
+    }
+
     fn set(&self, chat: &str, commands: Vec<Named>) {
         let command = |named: Named| {
             Arc::new(Command { named, tree: OnceCell::new(), unstoppable: AtomicBool::new(false) })
