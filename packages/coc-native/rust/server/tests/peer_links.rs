@@ -150,3 +150,96 @@ async fn a_call_for_another_server_changes_nothing() {
         front.store("peer_channel/rpc", json!({ "method": "Deliver", "request": missing })).await;
     assert_eq!(answer["result"]["error"]["message"], "from is required");
 }
+
+fn rpc_call(path: &str, body: &str) -> String {
+    use base64::Engine;
+    let body = base64::engine::general_purpose::STANDARD.encode(body);
+    json!({ "path": path, "header": { "content-type": "application/json" }, "body": body })
+        .to_string()
+}
+
+fn decoded(answer: &Value) -> Value {
+    use base64::Engine;
+    let body = answer["body"].as_str().unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(body).unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_from_another_server_are_checked_here_and_answered_here_or_by_node() {
+    use coc_api::v1::{Extension, GetExtensionRequest, GetExtensionResponse};
+    use coc_server::services::{Answer, Code, ConnectError, Registry};
+
+    let links = PeerLinks::default();
+    links.open_at("here", None, Some(Duration::from_millis(200))).unwrap();
+    // This front answers GetExtension; every other method is Node's.
+    let mut registry = Registry::default();
+    registry.register_unary(
+        "coc.v1.ExtensionService/GetExtension",
+        |request: GetExtensionRequest| async move {
+            if request.id == "missing" {
+                return Err(Answer::Error(ConnectError::new(Code::NotFound, "no such extension")));
+            }
+            let extension = Extension { id: request.id, ..Default::default() };
+            Ok(GetExtensionResponse { extension: Some(extension), ..Default::default() })
+        },
+    );
+    links.answer_calls(&registry);
+    let mut answers = node_handlers();
+    answers.insert(
+        "peer-rpc",
+        NodeAnswer::reply(|body| {
+            let body: Value = serde_json::from_str(body).unwrap();
+            let answer = json!({
+                "status": 200,
+                "header": { "content-type": "application/json" },
+                "trailer": {},
+                "body": body["call"]["body"],
+                "from": body["from"],
+                "path": body["call"]["path"],
+                "headers": body["call"]["header"],
+            });
+            json!({ "result": answer }).to_string()
+        }),
+    );
+    let front = Front::with_peer_links(links.clone(), answers).await;
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let other = PeerChannel::open(options, Arc::new(Got::default())).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: front.url() }]);
+    let call = |path: &str, body: &str| {
+        let payload = rpc_call(path, body);
+        let other = &other;
+        async move {
+            let answer = other.request("here", "rpc.call", &payload, Duration::from_secs(5)).await;
+            answer.map(|answer| serde_json::from_str::<Value>(&answer.unwrap()).unwrap())
+        }
+    };
+
+    let here = call("/coc.v1.ExtensionService/GetExtension", r#"{"id":"skill-a"}"#).await.unwrap();
+    assert_eq!(here["status"], 200);
+    assert_eq!(here["header"]["content-type"], "application/json");
+    assert_eq!(decoded(&here), json!({ "extension": { "id": "skill-a" } }));
+    let missing =
+        call("/coc.v1.ExtensionService/GetExtension", r#"{"id":"missing"}"#).await.unwrap();
+    assert_eq!(missing["status"], 404);
+    assert_eq!(decoded(&missing), json!({ "code": "not_found", "message": "no such extension" }));
+
+    let node = call("/coc.v1.ChatService/GetChat", r#"{"id":"c1"}"#).await.unwrap();
+    assert_eq!(node["from"], "there");
+    assert_eq!(node["path"], "/coc.v1.ChatService/GetChat");
+    assert_eq!(node["headers"], json!({ "content-type": "application/json" }));
+    assert_eq!(decoded(&node), json!({ "id": "c1" }));
+
+    // Refused here, in the words a caller shows as "update CoC there".
+    let refused = call("/coc.v1.ChatService/DeleteChat", "{}").await.unwrap_err();
+    assert_eq!(refused, "/coc.v1.ChatService/DeleteChat cannot be called from another server");
+    let parked = r#"{"updateMask":"state","sandbox":{"state":"SANDBOX_STATE_RUNNING"}}"#;
+    let refused = call("/coc.v1.SandboxService/UpdateSandbox", parked).await.unwrap_err();
+    assert!(refused.ends_with("cannot be called from another server"));
+    let to_node = front.node_got();
+    let ran: Vec<_> =
+        to_node.iter().filter(|(path, _)| path.ends_with("/query/peer-rpc")).collect();
+    assert_eq!(ran.len(), 1);
+    assert!(to_node.iter().all(|(path, _)| !path.ends_with("/query/peer-event")));
+}
