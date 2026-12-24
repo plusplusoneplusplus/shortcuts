@@ -123,7 +123,7 @@ fn texts(list: &Js) -> Vec<String> {
 
 /// The repos of project `id` whose folders are there. A project whose file
 /// can't be read has none.
-fn members(data_dir: &str, id: &str, workspaces: Js) -> Vec<Value> {
+pub(crate) fn members(data_dir: &str, id: &str, workspaces: Js) -> Vec<Value> {
     if !is_group_id(id) {
         return Vec::new();
     }

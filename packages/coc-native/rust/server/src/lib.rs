@@ -73,6 +73,7 @@ pub mod notes_sync;
 pub mod one_shot;
 pub mod own_answers;
 mod own_browser;
+mod own_canvases;
 mod own_cards;
 mod own_changes;
 mod own_chat_edits;
@@ -865,6 +866,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                     }
                     if let Some(answers) = own_answers {
+                        answers.start_extensions(&command.node).await;
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node, so these are missing:");

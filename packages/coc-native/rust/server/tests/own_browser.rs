@@ -57,7 +57,8 @@ impl Setup {
     /// Change the chat's record, and say so.
     async fn change(&self, change: Value) {
         let database = self.stores.chats.as_ref().unwrap().get().unwrap();
-        update_process_json(&database, "c1", &change.to_string(), &[]).unwrap();
+        let keys: Vec<String> = change.as_object().unwrap().keys().cloned().collect();
+        update_process_json(&database, "c1", &change.to_string(), &keys).unwrap();
         assert!(self.own.hear("chat-changed", &json!({ "chatId": "c1" })).await);
     }
 

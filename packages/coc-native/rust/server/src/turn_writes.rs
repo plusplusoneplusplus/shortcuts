@@ -85,7 +85,7 @@ use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::{conversation, domain, process_ops};
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
@@ -124,12 +124,18 @@ pub enum Line {
 #[derive(Clone, Default)]
 pub struct LiveTurns {
     turns: Arc<Mutex<HashMap<String, Arc<LiveTurn>>>>,
+    begun: Arc<watch::Sender<()>>,
 }
 
 impl LiveTurns {
     /// `process`'s live turn, if its turn is written here.
     pub fn get(&self, process: &str) -> Option<Arc<LiveTurn>> {
         self.lock().get(process).cloned()
+    }
+
+    /// Changes whenever a turn begins.
+    pub fn begun(&self) -> watch::Receiver<()> {
+        self.begun.subscribe()
     }
 
     /// Whoever follows the running turn of `process` hears that `editor`
@@ -158,6 +164,7 @@ impl LiveTurns {
         let turn = Arc::new(LiveTurn::new(process));
         turn.set_waiting(waiting);
         turns.insert(process.to_owned(), Arc::clone(&turn));
+        self.begun.send_replace(());
         turn
     }
 
