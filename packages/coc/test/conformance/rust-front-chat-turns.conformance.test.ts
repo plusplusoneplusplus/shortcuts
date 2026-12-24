@@ -665,6 +665,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             /** The run with its journal, once it is in `phase` and nothing runs any more. */
             const run = (host: Host, session: string, phase: string) => until(async () => {
                 expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+                expect(host.query('SELECT process_id FROM conversation_turns WHERE streaming = 1')).toEqual([]);
                 const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
                 const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
                 const { automation } = await host.client(AutomationService).getAutomation({ id });
@@ -679,7 +680,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const seen = await play(host);
                 return {
                     seen,
-                    tasks: tasks().filter(({ id }) => !known.has(id)),
+                    // Its fields may come in another order.
+                    tasks: tasks().filter(({ id }) => !known.has(id)).map(task => ({ ...task, payload: JSON.parse(String(task.payload)) as unknown })),
                     groups: groups().filter(({ group_id }) => !known.has(group_id)).map(group => ({
                         group, members: host.query(`SELECT role, task_id, process_id, item_key, member_index FROM task_group_members WHERE group_id = '${String(group.group_id)}' ORDER BY id`),
                     })),
