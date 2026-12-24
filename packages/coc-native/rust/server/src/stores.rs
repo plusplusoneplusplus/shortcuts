@@ -48,6 +48,7 @@ use crate::schedule_runs::ScheduleRuns;
 use crate::server_browser::ServerBrowser;
 use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
+use crate::services::linked_plans::{self, LinkedPlans};
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
@@ -136,6 +137,8 @@ pub struct Stores {
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
     pub thread_starts: Option<ThreadStarts>,
+    /// Carries linked pull requests forward; there with all it uses.
+    pub linked_plans: Option<LinkedPlans>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -234,6 +237,19 @@ impl Stores {
             }
             _ => None,
         };
+        let linked_plans = match (&chats, &sandboxes, &thread_starts, &chat_delivery, &settings) {
+            (Some(chats), Some(sandboxes), Some(starts), Some(delivery), Some(settings)) => {
+                Some(LinkedPlans {
+                    chats: chats.clone(),
+                    sandboxes: sandboxes.clone(),
+                    starts: starts.clone(),
+                    delivery: delivery.clone(),
+                    settings: settings.clone(),
+                    every: linked_plans::EVERY,
+                })
+            }
+            _ => None,
+        };
         let machines = Machines {
             sandboxes: sandboxes.clone(),
             servers: remote_servers.clone(),
@@ -311,6 +327,7 @@ impl Stores {
             running_work,
             thread_results,
             thread_starts,
+            linked_plans,
             messaging,
         }
     }

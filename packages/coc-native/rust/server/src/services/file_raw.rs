@@ -21,9 +21,9 @@ use std::path::Path;
 
 use bytes::{Bytes, BytesMut};
 use coc_base::workspace::Host;
-use coc_native_core::canvas::ids::{is_artifact_canvas_type, is_valid_canvas_id};
+use coc_native_core::canvas::file::{artifact_file, artifact_kind};
+use coc_native_core::canvas::ids::is_valid_canvas_id;
 use coc_native_core::canvas::CanvasStore;
-use coc_native_core::comments::page::node_base64_decode;
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::language_servers::uri_mapping::encode_uri_component;
 use coc_native_core::notes_files::attachments::attachment_file;
@@ -310,43 +310,25 @@ impl Raw {
             Ok(match record {
                 None => Err(Refused::new(404, "Artifact not found")),
                 Some(record) if thumbnail => artifact_thumbnail(&record, seen.as_ref()),
-                Some(record) => artifact_file(&record, download),
+                Some(record) => artifact_response(&record, download),
             })
         })
         .await?
     }
 }
 
-/// The artifact as a file of its kind.
-fn artifact_file(record: &Json, download: bool) -> Sent {
-    let missing = || Refused::new(404, "Artifact not found");
-    let (kind, content) = (artifact_kind(record).ok_or_else(missing)?, field(record, "content"));
-    let mime_type = field(record, "mimeType");
-    let (content_type, end) = match (kind, mime_type) {
-        ("markdown", _) => ("text/markdown; charset=utf-8", "md"),
-        ("code", _) => ("text/plain; charset=utf-8", "txt"),
-        ("svg", _) => ("image/svg+xml; charset=utf-8", "svg"),
-        ("excalidraw", _) => ("application/json; charset=utf-8", "excalidraw"),
-        ("html", _) => ("text/html; charset=utf-8", "html"),
-        ("image", "image/png") => (mime_type, "png"),
-        ("image", "image/jpeg") => (mime_type, "jpg"),
-        ("image", "image/gif") => (mime_type, "gif"),
-        ("image", "image/webp") => (mime_type, "webp"),
-        _ => return Err(missing()),
-    };
-    let body = match kind {
-        "image" => node_base64_decode(&content.encode_utf16().collect::<Vec<_>>()),
-        _ => content.as_bytes().to_vec(),
-    };
-    let mut res = bytes_answer(body.into());
-    set(&mut res, header::CONTENT_TYPE, content_type);
+fn artifact_response(record: &Json, download: bool) -> Sent {
+    let file = artifact_file(record).ok_or_else(|| Refused::new(404, "Artifact not found"))?;
+    let mut res = bytes_answer(file.bytes.into());
+    set(&mut res, header::CONTENT_TYPE, file.content_type);
     set(&mut res, header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     set(&mut res, header::CACHE_CONTROL, "no-store");
-    if matches!(kind, "html" | "svg") {
+    if matches!(file.kind, "html" | "svg") {
         set(&mut res, header::CONTENT_SECURITY_POLICY, ACTIVE_POLICY);
     }
     if download {
-        let name = format!("attachment; filename=\"{}.{end}\"", field(record, "id"));
+        let id = field(record, "id");
+        let name = format!("attachment; filename=\"{id}.{}\"", file.extension);
         set(&mut res, header::CONTENT_DISPOSITION, &name);
     }
     Ok(res)
@@ -368,18 +350,11 @@ fn artifact_thumbnail(record: &Json, seen: Option<&HeaderValue>) -> Sent {
         *res.status_mut() = StatusCode::NOT_MODIFIED;
         res
     } else {
-        artifact_file(record, false)?
+        artifact_response(record, false)?
     };
     set(&mut res, header::ETAG, &etag);
     set(&mut res, header::CACHE_CONTROL, "private, no-cache");
     Ok(res)
-}
-
-/// The kind of an artifact; `None` of a canvas.
-fn artifact_kind(record: &Json) -> Option<&str> {
-    let kind = field(record, "type");
-    let is_svg = kind == "code" && field(record, "language") == "svg";
-    is_artifact_canvas_type(kind).then_some(if is_svg { "svg" } else { kind })
 }
 
 /// A regular file, open to be sent.

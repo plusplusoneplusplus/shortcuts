@@ -129,15 +129,3 @@ export function createServerList(options: ServerListOptions): () => Promise<Serv
         ]);
     };
 }
-
-/** Tool description shared by the chat tool and the `/mcp` tool. */
-export const LIST_REMOTE_SERVERS_DESCRIPTION =
-    'List the machines a thread can run on: this one (`id: "local"`) and each registered remote CoC server. '
-    + 'Each row has `id`, `name`, `kind`, `connection` (`online` | `connecting` | `not-connected` | `offline`) and, when the server answered, '
-    + '`sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), '
-    + '`perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host '
-    + '(a server that is not signed in to a repo\'s host cannot clone it), and `machine`: `cpus`, `loadAvg1m`, `memGb`, `busySandboxes` (preparing or running a chat) of `maxBusy`, '
-    + 'and `busy` when it has no room for another thread now. Prefer a machine without `busy` and with spare CPUs and memory for heavy (build/compile) work; '
-    + 'do not stack heavy threads on a small machine. `error` says why `sandboxes` is missing. '
-    + 'From a project chat, `projectDefault: true` marks the server the project\'s threads run on by default. '
-    + 'A remote that is `offline` or `not-connected` can be reconnected with update_remote_server. Read-only.';

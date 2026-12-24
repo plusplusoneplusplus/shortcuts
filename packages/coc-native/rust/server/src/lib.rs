@@ -74,6 +74,7 @@ mod one_shot;
 pub mod own_answers;
 mod own_cards;
 mod own_changes;
+mod own_projects;
 mod own_providers;
 mod own_queues;
 mod own_skills;
@@ -798,6 +799,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
+                    }
+                    if let Some(plans) = stores.linked_plans.clone() {
+                        tokio::spawn(plans.start(node.clone()));
                     }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());

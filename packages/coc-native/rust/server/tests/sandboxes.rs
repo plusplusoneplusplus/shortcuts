@@ -126,14 +126,17 @@ async fn lists_the_overview_from_the_chat_database() {
         "sb2",
         &record(
             "sb2",
-            json!({ "origin": { "server": "srv-a", "project": "p1" }, "repos": repos, "startup": startup, "available": [{ "name": "lib", "url": "l" }] }),
+            json!({ "origin": { "server": "srv-a", "project": "p1", "label": "Old name" }, "repos": repos, "startup": startup, "available": [{ "name": "lib", "url": "l" }] }),
         ),
     );
     put(&db, "sb3", &record("sb3", json!({ "status": "removed" })));
     put(
         &db,
         "sb4",
-        &record("sb4", json!({ "status": "parked", "parkedAt": at(5), "updatedAt": at(40) })),
+        &record(
+            "sb4",
+            json!({ "status": "parked", "parkedAt": at(5), "updatedAt": at(40), "origin": { "server": "srv-b", "label": "Mac" } }),
+        ),
     );
     chat(
         &db,
@@ -157,10 +160,13 @@ async fn lists_the_overview_from_the_chat_database() {
     let (parked, remote, local) = (&sandboxes[0], &sandboxes[1], &sandboxes[2]);
     assert_eq!(parked["state"], "SANDBOX_STATE_PARKED");
     assert_eq!(parked["parkedAt"], "2026-01-01T00:00:05Z");
+    // A server this one saved no label for goes by the name it gave.
+    assert_eq!(parked["serverLabel"], "Mac");
     assert_eq!(local["projectName"], "Mine");
     assert_eq!(local["local"], true);
     assert_eq!(local["sizeBytes"], "10");
     assert_eq!(remote["serverId"], "srv-a");
+    // The label saved here comes first.
     assert_eq!(remote["serverLabel"], "Laptop");
     assert_eq!(remote["projectId"], "p1");
     // This process owns the sandboxes and has not measured them: not Node's numbers.
@@ -184,7 +190,7 @@ async fn lists_the_overview_from_the_chat_database() {
     assert_eq!(second["parentChatId"], "c1");
     let asked = front.node_got();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].1, r#"{"servers":["srv-a"]}"#);
+    assert_eq!(asked[0].1, r#"{"servers":["srv-a","srv-b"]}"#);
 }
 
 const CREATE: &str = "SandboxService/CreateSandbox";
@@ -705,7 +711,9 @@ fn unpushed_checkout(data: &Path, id: &str) -> Value {
     git(&clone, &["update-ref", "refs/remotes/origin/main", &base]);
     let branch = format!("coc/{id}");
     git(&clone, &["worktree", "add", "-q", "-b", &branch, repo.to_str().unwrap(), "main"]);
-    git(&repo, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    std::fs::write(repo.join("two.txt"), "two").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "two"]);
     json!([{
         "name": "app", "url": "https://github.com/o/app", "path": repo, "readOnly": false,
         "baseSha": base,
@@ -794,6 +802,44 @@ async fn opens_a_pull_request_with_the_text_and_account_of_node() {
     }]);
     assert_eq!(answer["results"], refused, "{answer}");
     assert_eq!(answer["sandbox"].get("pullRequests"), None);
+}
+
+const APPLY: &str = "SandboxService/ApplySandboxThread";
+
+#[tokio::test]
+async fn work_a_folder_has_already_is_no_change() {
+    let (front, data, db) = writing_front(true).await;
+    let repos = unpushed_checkout(data.path(), "sb1");
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "repos": repos, "local": true })));
+    let folder = data.path().join("from");
+    for (key, value) in
+        [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")]
+    {
+        let mut run = std::process::Command::new("git");
+        let done = run.current_dir(&folder).args(["config", key, value]).status().unwrap();
+        assert!(done.success());
+    }
+    let project = data.path().join("repos").join("group-one");
+    std::fs::create_dir_all(&project).unwrap();
+    let file = json!({ "name": "One", "members": ["ws"] }).to_string();
+    std::fs::write(project.join("group.json"), file).unwrap();
+    let url = "https://github.com/o/app";
+    let workspace = json!({ "id": "ws", "name": "app", "rootPath": folder, "remoteUrl": url });
+    register_workspace_json(&db, &workspace.to_string()).unwrap();
+    let thread = link("rc1", "local", "sb1", json!({})).to_string();
+    threads(&db).put("group-one", "rc1", &thread, 0).unwrap();
+
+    let mut outcomes = Vec::new();
+    for mode in ["SQUASH", "SQUASH", "MERGE", "MERGE"] {
+        let mode = format!("SANDBOX_APPLY_MODE_{mode}");
+        let ask = json!({ "projectId": "group-one", "id": "rc1", "mode": mode });
+        let answer = front.rpc(APPLY, ask).await;
+        let outcome = answer["results"][0]["outcome"].as_str();
+        outcomes.push(outcome.unwrap_or_else(|| panic!("{answer}")).to_owned());
+    }
+    let wanted = ["APPLIED", "NO_CHANGES", "APPLIED", "NO_CHANGES"];
+    assert_eq!(outcomes, wanted.map(|outcome| format!("SANDBOX_APPLY_OUTCOME_{outcome}")));
+    assert!(folder.join("two.txt").exists());
 }
 
 const THREADS: &str = "SandboxService/ListSandboxThreads";
@@ -1046,7 +1092,7 @@ async fn a_thread_on_another_server_takes_its_files_skills_and_first_message_alo
             "repos": [{ "url": "https://github.com/o/app" }],
             "available": [{ "url": "https://github.com/o/lib", "readOnly": true }],
             "title": "Do it",
-            "origin": { "server": "me", "project": "group-p1", "instructions": "Be kind" },
+            "origin": { "server": "me", "project": "group-p1", "instructions": "Be kind", "label": "Desk" },
             "projectExtensions": { "mcpOff": ["m"] },
             "pluginSnapshot": { "globalEnabled": true },
             "firstChat": {
