@@ -32,6 +32,9 @@ use crate::agent_git;
 use crate::chat_database::ChatDatabase;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 
+#[cfg(windows)]
+mod job;
+
 const AREA: &str = "shell_scripts";
 /// How long the scripts get to end when this process does.
 const CLOSING: Duration = Duration::from_secs(5);
@@ -141,7 +144,7 @@ impl ShellScripts {
         let mut child = tokio::process::Command::from(command)
             .spawn()
             .map_err(|error| spawn_error_message(&shell, &error))?;
-        let pid = child.id();
+        let started_by = Started::by(&child);
         let (out, err) = (child.stdout.take(), child.stderr.take());
         let ended = async {
             let (stdout, stderr) = tokio::join!(read(out), read(err));
@@ -159,15 +162,15 @@ impl ShellScripts {
             whole = &mut ended => whole,
             () = limit => {
                 timed_out = true;
-                end(pid).await;
+                started_by.end().await;
                 ended.await
             }
             () = stop.cancelled() => {
-                end(pid).await;
+                started_by.end().await;
                 ended.await
             }
             () = self.0.closing.cancelled() => {
-                end(pid).await;
+                started_by.end().await;
                 drop(_running);
                 // What it was for goes on after the restart, so it must not
                 // hear of a script that failed.
@@ -220,18 +223,67 @@ async fn read(stream: Option<impl AsyncRead + Unpin>) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// Ends the script and every process it started.
-async fn end(pid: Option<u32>) {
-    let Some(pid) = pid else { return };
-    let ended = tokio::task::spawn_blocking(move || {
-        terminate(&capture(pid, &SystemHost), DEFAULT_GRACE, &SystemHost)
-    });
-    match ended.await {
-        Ok(ended) if ended.survivors.is_empty() => {}
-        Ok(ended) => {
-            eprintln!("[coc-server] processes of a stopped script still run: {:?}", ended.survivors)
+/// The processes of a script.
+struct Started {
+    pid: Option<u32>,
+    #[cfg(windows)]
+    job: Option<job::Job>,
+}
+
+impl Started {
+    /// What `child`, which began just now, starts.
+    fn by(child: &tokio::process::Child) -> Self {
+        Self {
+            pid: child.id(),
+            // One that has ended has no job, and nothing to end.
+            #[cfg(windows)]
+            job: child.raw_handle().and_then(|handle| {
+                let job = job::Job::of(handle);
+                job.inspect_err(|error| eprintln!("[coc-server] a script has no job: {error}")).ok()
+            }),
         }
-        Err(error) => eprintln!("[coc-server] could not stop a script: {error}"),
+    }
+
+    /// Ends the script and every process it started.
+    async fn end(&self) {
+        let Some(pid) = self.pid else { return };
+        let ended = tokio::task::spawn_blocking(move || {
+            terminate(&capture(pid, &SystemHost), DEFAULT_GRACE, &SystemHost)
+        });
+        match ended.await {
+            Ok(ended) if ended.survivors.is_empty() => {}
+            Ok(ended) => {
+                eprintln!(
+                    "[coc-server] processes of a stopped script still run: {:?}",
+                    ended.survivors
+                )
+            }
+            Err(error) => eprintln!("[coc-server] could not stop a script: {error}"),
+        }
+        #[cfg(windows)]
+        if let Some(Err(error)) = self.job.as_ref().map(job::Job::end) {
+            eprintln!("[coc-server] could not end a script's job: {error}");
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// Git's shell starts `sleep` without a parent that still runs.
+    #[tokio::test]
+    async fn a_stop_ends_what_git_s_shell_started() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("wait.sh"), "echo begun; sleep 600; echo no").unwrap();
+        let stop = CancellationToken::new();
+        let scripts = ShellScripts::default();
+        let run = scripts.run("sh wait.sh", folder.path().to_str(), None, &stop);
+        let mut run = std::pin::pin!(run);
+        assert!(tokio::time::timeout(Duration::from_secs(3), &mut run).await.is_err());
+        stop.cancel();
+        let ran = tokio::time::timeout(Duration::from_secs(60), run).await.unwrap().unwrap();
+        assert_eq!(ran.stdout, "begun\n");
     }
 }
 
