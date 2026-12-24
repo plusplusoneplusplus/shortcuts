@@ -1,7 +1,7 @@
 //! The TypeScript `describeCron`: a short English summary for the common
 //! shapes, the expression itself for everything else.
 
-use super::check::{check_cron, with_names};
+use super::check::{check_fields, with_names};
 use super::parse::{is_digits, split_fields};
 use crate::transcripts::json::write_js_number;
 
@@ -79,7 +79,7 @@ fn even_step(field: &str, cycle: f64) -> Option<&str> {
 pub fn describe_cron(expr: &str) -> String {
     let parts = split_fields(expr);
     // A reading of an expression that never runs would not be true.
-    if parts.len() != 5 || check_cron(expr).is_err() {
+    if parts.len() != 5 || check_fields(expr).is_err() {
         return expr.to_owned();
     }
     let dow_names = with_names(parts[4], false);

@@ -50,7 +50,7 @@ describe('cron capability', () => {
     });
 
     it('accepts names in any case, in ranges and lists, and ranges that end on Sunday', () => {
-        for (const expr of ['0 9 * * MON', '0 9 * * mon-fri', '0 9 * * SAT,sun', '0 9 * * FRI-SUN', '0 9 * * 5-7', '0 9 1 jan-MAR *', '0 9 29 2 *']) {
+        for (const expr of ['0 9 * * MON', '0 9 * * mon-fri', '0 9 * * SAT,sun', '0 9 * * FRI-SUN', '0 9 * * 5-7', '0 9 1 jan-MAR *']) {
             expect(validateCronExpression(expr), expr).toBeUndefined();
             expect(inspectCron(expr).error, expr).toBeNull();
         }
@@ -66,10 +66,16 @@ describe('cron capability', () => {
         }
     });
 
-    it('allows 29 February (some year has it) and refuses days no year has', () => {
-        expect(inspectCron('0 9 29 2 *').error).toBeNull();
-        expect(inspectCron('0 9 30 2 *').error).toContain('never exists');
-        expect(inspectCron('0 9 31 2 *').error).toContain('never exists');
+    it('needs a run within a year of the given time: 29 February only when one is in that year', () => {
+        const at = (expr: string, iso: string) => inspectCron(expr, new Date(iso)).error;
+        // 29 February 2028 is 14 months after Dec 2026, 361 days after 5 Mar 2027, and past by 5 Mar 2028.
+        expect(at('0 9 29 2 *', '2026-12-24T12:00:00Z')).toContain('within the next year');
+        expect(at('0 9 29 2 *', '2027-03-05T12:00:00Z')).toBeNull();
+        expect(at('0 9 29 2 *', '2028-03-05T12:00:00Z')).toContain('within the next year');
+        for (const iso of ['2026-12-24T12:00:00Z', '2027-03-05T12:00:00Z']) {
+            expect(at('0 9 30 2 *', iso)).toContain('never exists');
+            expect(at('0 9 31 2 *', iso)).toContain('never exists');
+        }
     });
 
     it('inspects without throwing: a wrong expression keeps its text and has no next run', () => {

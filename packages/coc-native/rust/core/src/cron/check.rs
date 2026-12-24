@@ -5,8 +5,8 @@
 //! Unlike [`super::parse_cron`], which reads what is already stored as the
 //! TypeScript did, this refuses what would never run: values out of range,
 //! unknown words, backwards ranges, a zero step, and days that do not exist
-//! (31 February). A date counts as existing when some year has it, so 29
-//! February is accepted (see [`some_date_matches`]). `MON`-`SUN` and `JAN`-`DEC` are names, in any case.
+//! (31 February). A new expression needs a run in the year after the check
+//! ([`check_cron_at`]); 29 February passes only when one falls in that year. `MON`-`SUN` and `JAN`-`DEC` are names, in any case.
 
 use super::parse::{is_digits, split_fields, CronFields};
 use super::CronError;
@@ -187,12 +187,41 @@ fn has(mask: u64, value: i64) -> bool {
     mask & (1 << value) != 0
 }
 
-/// Whether some date matches all three day fields. The calendar and its
-/// weekdays repeat every 28 years from 2001 to 2099, so 2001-2028 holds them all.
-/// This is the rule for "never runs": it does not depend on today's date, so an
-/// expression valid today stays valid. 29 February passes (it comes in leap
-/// years); 30 or 31 February, and 31 April, do not.
-fn some_date_matches(fields: &CronFields) -> Option<&'static str> {
+/// How far ahead a new expression must have a run, in days.
+const HORIZON_DAYS: i64 = 366;
+
+/// `(year, month 1-based, day)` of a day count since 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+fn day_matches(fields: &CronFields, days: i64) -> bool {
+    let (year, month, day) = civil_from_days(days);
+    has(fields.months, month)
+        && has(fields.days_of_month, day)
+        && has(fields.days_of_week, weekday(year, month, day))
+}
+
+/// Whether some date in the year after `now_ms` matches all three day fields.
+/// The window starts a day early and ends a day late, so it holds that year in
+/// every time zone.
+fn runs_within_a_year(fields: &CronFields, now_ms: i64) -> bool {
+    let today = now_ms.div_euclid(86_400_000);
+    (today - 1..=today + HORIZON_DAYS).any(|days| day_matches(fields, days))
+}
+
+/// Why no date in any year matches the three day fields, or `None` when some
+/// does. The calendar and its weekdays repeat every 28 years from 2001 to 2099,
+/// so 2001-2028 holds them all. Only tells the reasons apart.
+fn never_matches(fields: &CronFields) -> Option<&'static str> {
     let mut month_and_day = false;
     for year in 2001..=2028 {
         for month in (1..=12).filter(|m| has(fields.months, *m)) {
@@ -211,8 +240,24 @@ fn some_date_matches(fields: &CronFields) -> Option<&'static str> {
     })
 }
 
-/// The fields of `expr`, or why it would never run.
+/// The fields of `expr` checked against the clock, or why it would never run.
 pub fn check_cron(expr: &str) -> Result<CronFields, CronError> {
+    check_cron_at(expr, crate::dreams::now_millis())
+}
+
+/// [`check_cron`] as of `now_ms`: an expression with no run in the following
+/// year is refused, so 29 February passes only when one falls inside that year.
+pub fn check_cron_at(expr: &str, now_ms: i64) -> Result<CronFields, CronError> {
+    let fields = check_fields(expr)?;
+    if runs_within_a_year(&fields, now_ms) {
+        return Ok(fields);
+    }
+    Err(invalid("It does not run within the next year (29 February comes only in leap years)"))
+}
+
+/// The fields of `expr` when it is well formed and some date in some year
+/// matches, whatever today is; what the description reads.
+pub fn check_fields(expr: &str) -> Result<CronFields, CronError> {
     let parts = split_fields(expr);
     if parts.len() != 5 {
         let first = parts[0];
@@ -236,7 +281,7 @@ pub fn check_cron(expr: &str) -> Result<CronFields, CronError> {
         months: masks[3],
         days_of_week: masks[4],
     };
-    match some_date_matches(&fields) {
+    match never_matches(&fields) {
         Some(reason) => Err(invalid(reason)),
         None => Ok(fields),
     }
@@ -346,8 +391,33 @@ mod tests {
         assert!(reason("0 9 31 2 *").contains("never exists"));
         assert!(reason("0 9 30 2 *").contains("never exists"));
         assert!(reason("0 9 31 4,6,9,11 *").contains("never exists"));
-        ok("0 9 29 2 *");
         ok("0 9 31 1,3 *");
+    }
+
+    // Noon UTC on 2026-12-24, 2027-02-25, 2027-03-05 and 2028-03-05.
+    const DEC_2026: i64 = 1_798_113_600_000;
+    const FEB_2027: i64 = 1_803_556_800_000;
+    const MAR_2027: i64 = 1_804_248_000_000;
+    const MAR_2028: i64 = 1_835_870_400_000;
+
+    #[test]
+    fn a_run_is_needed_within_a_year_of_the_check() {
+        let at = |expr: &str, now: i64| check_cron_at(expr, now).map(|_| ());
+        // 29 February 2028 is 14 months after 24 December 2026, and 370 days
+        // after 25 February 2027: outside the year.
+        for now in [DEC_2026, FEB_2027] {
+            let late = at("0 9 29 2 *", now).unwrap_err();
+            assert!(matches!(&late, CronError::Invalid(r) if r.contains("within the next year")), "{late:?}");
+        }
+        // From 5 March 2027 it is 361 days away: inside.
+        assert!(at("0 9 29 2 *", MAR_2027).is_ok());
+        // Once it has passed, the next one is four years off.
+        assert!(at("0 9 29 2 *", MAR_2028).is_err());
+        // 31 February never exists, whatever the clock says.
+        for now in [DEC_2026, MAR_2027, MAR_2028] {
+            assert!(at("0 9 1 2 *", now).is_ok());
+            assert!(at("0 9 31 2 *", now).unwrap_err().to_string().contains("never exists"));
+        }
     }
 
     #[test]

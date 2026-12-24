@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::cron::{
-    check_cron, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron, resolve_time_zone,
+    check_cron, check_fields, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron, resolve_time_zone,
     validate_cron, CronError,
 };
 use serde_json::Value;
@@ -52,7 +52,7 @@ fn descriptions_match_typescript() {
     for case in cases {
         let expr = case["expr"].as_str().unwrap();
         // A wrong expression is shown as typed; the old text for it was not true.
-        if check_cron(expr).is_err() {
+        if check_fields(expr).is_err() {
             assert_eq!(describe_cron(expr), expr.trim_matches(|c: char| c.is_whitespace()), "{expr:?}");
             continue;
         }
@@ -180,6 +180,25 @@ fn inspect_never_fails_and_says_what_a_saved_wrong_expression_is() {
     assert!(fine.next_ms.is_some());
     // Shapes the old reader threw on are reported too.
     assert!(inspect_cron("", 0, &tz).error.is_some());
+}
+
+#[test]
+fn a_run_is_needed_within_a_year_of_the_given_time() {
+    let tz = resolve_time_zone("UTC");
+    // Noon UTC on 2026-12-24, 2027-03-05 and 2028-03-05; 29 February 2028 is
+    // 14 months, 361 days and past.
+    let (dec_2026, mar_2027, mar_2028) = (1_798_113_600_000, 1_804_248_000_000, 1_835_870_400_000);
+    let late = inspect_cron("0 9 29 2 *", dec_2026, &tz);
+    assert!(late.error.unwrap().contains("within the next year"));
+    assert_eq!(late.description, "0 9 29 2 *");
+    assert_eq!(late.next_ms, None);
+    let soon = inspect_cron("0 9 29 2 *", mar_2027, &tz);
+    assert_eq!(soon.error, None);
+    assert!(soon.next_ms.is_some());
+    assert!(inspect_cron("0 9 29 2 *", mar_2028, &tz).error.is_some());
+    assert!(inspect_cron("0 9 31 2 *", mar_2027, &tz).error.unwrap().contains("never exists"));
+    // The same expression is still described, so a saved one reads true.
+    assert_ne!(describe_cron("0 9 29 2 *"), "0 9 29 2 *");
 }
 
 #[test]
