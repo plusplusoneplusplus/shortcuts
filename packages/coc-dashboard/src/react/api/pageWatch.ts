@@ -19,11 +19,21 @@ interface Slot {
     source?: Attempt;
     synced?: boolean;
 }
-interface Attempt { abort: AbortController; slots: Slot[]; seamless: Set<Slot>; ready: Set<Slot> }
+interface Attempt {
+    abort: AbortController;
+    slots: Slot[];
+    seamless: Set<Slot>;
+    ready: Set<Slot>;
+    startedAt: number;
+    lastResponseAt?: number;
+}
 const servers = new Set<PageWatch>();
 export const HIDDEN_WATCH_GRACE_MS = 30_000;
+export const WATCH_FIRST_RESPONSE_TIMEOUT_MS = 90_000;
 /** EventService.Watch heartbeats arrive every 15 s, with 10 s allowed for a missed one. */
 export const WATCH_RESPONSE_TIMEOUT_MS = 25_000;
+const WATCH_FRESH_MS = 20_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
 /**
  * How long a replaced stream stays open for its `changes` subscription. The server holds back a topic's signal for up
  * to a second after sending one (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may still be on
@@ -64,8 +74,12 @@ function visibilityChanged(initial = false): void {
             for (const server of servers) server.suspend();
         }, HIDDEN_WATCH_GRACE_MS);
     } else {
-        if (suspended) suspended = false;
-        if (!initial) for (const server of servers) server.checkConnection();
+        const wasSuspended = suspended;
+        suspended = false;
+        if (!initial) for (const server of servers) {
+            server.checkConnection();
+            if (wasSuspended) server.schedule();
+        }
     }
 }
 const handleVisibilityChange = () => visibilityChanged();
@@ -78,6 +92,7 @@ class PageWatch {
     private scheduled = false;
     private retryMs = 3_000;
     private failures = 0;
+    private timeouts = 0;
     /** The registry says the server is down: no attempts until it is back or the user retries. */
     private held = false;
     private forced = false;
@@ -97,9 +112,11 @@ class PageWatch {
 
     checkConnection(): void {
         if (this.held) return;
-        if (this.retry !== undefined) {
-            clearTimeout(this.retry);
-            this.retry = undefined;
+        const attempt = this.current ?? this.pending;
+        if (this.retry === undefined && attempt) {
+            const last = attempt.lastResponseAt;
+            const limit = last === undefined ? this.timeoutMs(WATCH_FIRST_RESPONSE_TIMEOUT_MS) : WATCH_FRESH_MS;
+            if (Date.now() - (last ?? attempt.startedAt) <= limit) return;
         }
         this.retryMs = 3_000;
         this.failures = 0;
@@ -127,6 +144,7 @@ class PageWatch {
 
     stop(error: unknown): void {
         clearTimeout(this.retry);
+        this.retry = undefined;
         const connected = !!this.current;
         if (this.pending) {
             for (const slot of this.pending.slots) if (slot.source === this.pending) {
@@ -161,6 +179,7 @@ class PageWatch {
                 this.pending.abort.abort();
             }
             clearTimeout(this.retry);
+            this.retry = undefined;
             const forced = this.forced;
             this.forced = false;
             if (!forced && !this.current && !this.held && remoteServerStateForApiBase(this.target.apiBase) === 'down') this.held = true;
@@ -171,7 +190,8 @@ class PageWatch {
 
     private async connect(slots: Slot[]): Promise<void> {
         const attempt: Attempt = { abort: new AbortController(), slots,
-            seamless: new Set(slots.filter(slot => slot.source && !slot.source.abort.signal.aborted)), ready: new Set() };
+            seamless: new Set(slots.filter(slot => slot.source && !slot.source.abort.signal.aborted)),
+            ready: new Set(), startedAt: Date.now() };
         this.pending = attempt;
         const { abort } = attempt;
         const ids = new Map(slots.map(slot => [slot.id, slot]));
@@ -180,10 +200,12 @@ class PageWatch {
                 subscriptions: slots.map(slot => ({ id: slot.id, target: slot.target })),
             }, abort.signal)[Symbol.asyncIterator]();
             while (true) {
-                const next = await nextWatchResponse(responses);
+                const limit = attempt.lastResponseAt === undefined ? WATCH_FIRST_RESPONSE_TIMEOUT_MS : WATCH_RESPONSE_TIMEOUT_MS;
+                const next = await nextWatchResponse(responses, this.timeoutMs(limit));
                 if (next.done) break;
                 const response = next.value;
                 if (abort.signal.aborted) return;
+                attempt.lastResponseAt = Date.now();
                 this.retryMs = 3_000;
                 this.failures = 0;
                 const slot = ids.get(response.subscriptionId);
@@ -245,6 +267,7 @@ class PageWatch {
             if (!abort.signal.aborted) throw new Error('Watch response ended');
         } catch (error) {
             if (abort.signal.aborted) return;
+            if (error instanceof WatchTimeoutError) this.timeouts++;
             if (this.pending === attempt) this.pending = undefined;
             if (this.current === attempt) this.current = undefined;
             for (const slot of slots) if (slot.source === attempt || !slot.source) {
@@ -259,13 +282,21 @@ class PageWatch {
                     this.held = true;
                 } else {
                     this.failures++;
-                    this.retry = setTimeout(() => this.schedule(), this.retryMs);
+                    this.retry = setTimeout(() => {
+                        this.retry = undefined;
+                        this.schedule();
+                    }, this.retryMs);
                     this.retryMs = nextWatchRetryMs(this.retryMs, this.failures);
                 }
             }
         } finally {
             abort.abort();
         }
+    }
+
+    private timeoutMs(base: number): number {
+        // A heartbeat can precede a large snapshot, so it must not reset the longer limit after a timeout.
+        return Math.min(base * 2 ** this.timeouts, MAX_TIMEOUT_MS);
     }
 }
 
@@ -344,15 +375,19 @@ export async function* watchPageEvents(
     } finally { dispose(); }
 }
 
-async function nextWatchResponse(iterator: AsyncIterator<WatchResponse>): Promise<IteratorResult<WatchResponse>> {
+class WatchTimeoutError extends Error {
+    constructor() { super('Watch response timed out'); }
+}
+
+async function nextWatchResponse(iterator: AsyncIterator<WatchResponse>, timeoutMs: number): Promise<IteratorResult<WatchResponse>> {
     const next = iterator.next();
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return next;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
             if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-            reject(new Error('Watch response timed out'));
-        }, WATCH_RESPONSE_TIMEOUT_MS);
+            reject(new WatchTimeoutError());
+        }, timeoutMs);
     });
     try {
         return await Promise.race([next, timeout]);
