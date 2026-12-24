@@ -34,6 +34,8 @@ async function openButton(container: HTMLElement): Promise<HTMLButtonElement> {
 describe('MarkdownView Mermaid "Open in panel"', () => {
     beforeEach(() => {
         localStorage.clear();
+        // jsdom has no matchMedia, which the diagram theme asks when the page names no theme.
+        document.documentElement.setAttribute('data-theme', 'light');
         (globalThis as any).mermaid = {
             initialize: vi.fn(),
             run: vi.fn(async ({ nodes }: { nodes: NodeListOf<Element> }) => {
