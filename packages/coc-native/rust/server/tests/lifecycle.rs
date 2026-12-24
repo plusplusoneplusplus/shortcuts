@@ -367,6 +367,20 @@ fn runs_without_node_and_says_what_is_missing() {
     assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
 }
 
+/// The settings say whether `/mcp` is on, and `--mcp` has it on without them.
+#[test]
+fn serves_mcp_without_node() {
+    let data = concat!(env!("CARGO_TARGET_TMPDIR"), "/without-node-mcp");
+    for (option, status) in [(None, 404), (Some("--mcp"), 405)] {
+        let options: Vec<&str> = ["--data-dir", data].into_iter().chain(option).collect();
+        let front = Front::start_with_env("no-such-node", &options, &["--without-node"], &[]);
+        let port = front.port();
+        front.line("[coc-server] ready, without Node");
+        let (given, body) = get(port, "/mcp");
+        assert_eq!(given, status, "{option:?}: {body}");
+    }
+}
+
 /// The settings, the chats and the dashboard come from the data folder with no
 /// first call of Node's.
 #[test]

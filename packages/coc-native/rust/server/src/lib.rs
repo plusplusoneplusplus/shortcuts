@@ -76,6 +76,7 @@ mod own_cards;
 mod own_changes;
 mod own_chat_edits;
 mod own_chat_ends;
+mod own_mcp;
 mod own_projects;
 mod own_providers;
 mod own_queues;
@@ -495,8 +496,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
-    let missing = |options: &[String]| match (process_store_owners(), process_turn_owners()) {
-        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns, options),
+    let missing = || match (process_store_owners(), process_turn_owners()) {
+        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns),
         // A bad switch has stopped the start above.
         _ => Vec::new(),
     };
@@ -591,7 +592,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     } else {
         None
     };
-    let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
+    let mcp = home.as_ref().is_some_and(own_start::Home::mcp);
     let drain = home.as_ref().and_then(own_start::Home::drain);
 
     if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
@@ -775,6 +776,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         let mut services = services::Registry::for_owners(&owners, &node, &stores);
                         if let Some(answers) = &own_answers {
                             answers.serve_health(&mut services);
+                            answers.serve_mcp(&mut services, mcp);
                         }
                         services
                     });
@@ -853,7 +855,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing(&left) {
+                        for line in missing() {
                             eprintln!("[coc-server]   - {line}");
                         }
                         continue;
