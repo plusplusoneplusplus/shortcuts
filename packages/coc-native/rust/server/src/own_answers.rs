@@ -38,6 +38,7 @@ use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::agent_tools::Machines;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
+use crate::clocks::time_zone;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_browser::OwnBrowser;
 use crate::own_canvases::OwnCanvases;
@@ -72,8 +73,7 @@ use crate::without_node::json_answer;
 const API_VERSION: i32 = 55;
 
 /// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 4] =
-    ["config-saved", "project-changed", "repo-changed", "schedule-changed"];
+const MORE_IN_NODE: [&str; 3] = ["config-saved", "project-changed", "repo-changed"];
 
 /// The time an answer gets to reach its caller before a restart.
 const FLUSH: Duration = Duration::from_millis(200);
@@ -638,6 +638,12 @@ impl OwnAnswers {
                 notes.changed(repo, body["sync"] == "changed").await;
             }
         }
+        if let ("schedule-changed", Some(workspace)) = (name, body["workspaceId"].as_str()) {
+            match &self.stores.schedule_runs {
+                Some(runs) => runs.changed(workspace).await,
+                None => return false,
+            }
+        }
         let accounts = name == "accounts-changed";
         let folders = ["repo-changed", "project-changed", "wipe-end"].contains(&name);
         if accounts || folders {
@@ -946,13 +952,6 @@ fn temp_dir() -> String {
     } else {
         trimmed.to_owned()
     }
-}
-
-/// The zone this computer is in, `TZ` first.
-fn time_zone() -> String {
-    let named =
-        std::env::var("TZ").ok().filter(|zone| zone.contains('/') && !zone.starts_with([':', '/']));
-    named.or_else(|| iana_time_zone::get_timezone().ok()).unwrap_or_else(|| "UTC".into())
 }
 
 #[cfg(test)]

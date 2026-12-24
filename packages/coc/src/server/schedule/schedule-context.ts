@@ -4,6 +4,7 @@
  * the `schedule-changed` event it sends after a write: which
  * workspaces a request covers and their folders, which schedules run now,
  * their latest runs, and the time zone crons are read in.
+ * coc-server asks only while this server starts the schedules.
  */
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';

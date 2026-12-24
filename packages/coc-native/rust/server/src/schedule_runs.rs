@@ -4,9 +4,9 @@
 //!
 //! This process keeps the clocks, builds each run's task (`schedules::tasks`),
 //! hears from the task queue how it ended ([`TaskQueues::listen`]) and writes
-//! the run rows. A schedule is read from its file each time it matters: Node
-//! says that a workspace's schedules changed (`schedule_runs/changed`), and
-//! that something other than a clock fires one (`schedule_runs/fire`: by hand,
+//! the run rows. A schedule is read from its file each time it matters: all of
+//! them at the start and once a minute, a workspace's when Node says that they
+//! changed (`schedule_runs/changed`). Node also says that something other than a clock fires one (`schedule_runs/fire`: by hand,
 //! its API trigger, a repo event). A schedule runs once at a time, except by
 //! hand: a clock that comes due meanwhile is recorded as missed, and a few
 //! fires wait their turn.
@@ -44,7 +44,7 @@ use coc_native_core::schedules::tasks::{
 };
 use coc_native_core::sqlite::{Database, Value as SqlValue};
 use coc_native_core::storage_snapshot::layout::repo_data_path;
-use coc_native_core::store::process_ops::get_process_head_json;
+use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
 use coc_native_core::store::queue::get_queue_task_row;
 use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
 use coc_native_core::store::schedule_run::{
@@ -56,7 +56,7 @@ use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
 use crate::chat_database::ChatDatabase;
-use crate::clocks::Clocks;
+use crate::clocks::{time_zone, Clocks};
 use crate::file_store::FileStore;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::repo_events::{RepoEvents, POLL_EVERY};
@@ -105,7 +105,7 @@ struct Key {
 }
 
 struct State {
-    /// The workspaces Node named, with their folders.
+    /// The workspaces there are and those Node named, with their folders.
     workspaces: HashMap<String, Option<String>>,
     /// The schedules that wait for repo events, by workspace.
     watched: HashMap<String, Vec<Js>>,
@@ -227,7 +227,7 @@ impl ScheduleRuns {
                 workspaces: HashMap::new(),
                 watched: HashMap::new(),
                 event_sources: HashMap::new(),
-                time_zone: "UTC".to_owned(),
+                time_zone: time_zone(),
                 armed: HashMap::new(),
                 running: HashMap::new(),
                 waiting: HashMap::new(),
@@ -274,10 +274,7 @@ impl ScheduleRuns {
                     let root = root_path.filter(|root| !root.is_empty());
                     state.workspaces.insert(workspace_id.clone(), root);
                 }
-                // `start` reads every workspace.
-                if runs.0.node.get().is_some() {
-                    runs.read(&workspace_id).await;
-                }
+                runs.changed(&workspace_id).await;
                 Ok(Value::Null)
             }
         });
@@ -309,7 +306,7 @@ impl ScheduleRuns {
         });
     }
 
-    /// Set the clocks of every workspace Node named, and follow the queue.
+    /// Set the clocks of every workspace, and follow the queue.
     pub async fn start(self, node: Upstream) {
         let mut ended = self.0.queues.listen();
         // Before the files are read: a change from now on reads them again.
@@ -324,17 +321,52 @@ impl ScheduleRuns {
         if let Err(error) = self.take_over().await {
             eprintln!("[coc-server] schedule runs from before the start not read: {error}");
         }
-        let workspaces: Vec<String> = self.state().workspaces.keys().cloned().collect();
-        for workspace in &workspaces {
-            self.read(workspace).await;
-        }
+        self.read_all().await;
         eprintln!("[coc-server] schedules: {} with a time set", self.state().armed.len());
         loop {
             tokio::time::sleep(POLL_EVERY).await;
             if self.0.clocks.stopped() {
                 return;
             }
+            // Files change without a word too, such as by a pull.
+            self.read_all().await;
             self.poll_repo_events().await;
+        }
+    }
+
+    /// Set the clocks of every workspace by its schedules' files.
+    async fn read_all(&self) {
+        if let Some(database) = self.0.chats.get() {
+            let read = move || get_workspaces_json(&database).map_err(|error| error.to_string());
+            match blocking(read).await {
+                Ok(listed) => self.name(&Js::parse(&listed).unwrap_or(Js::Undef)),
+                Err(error) => eprintln!("[coc-server] workspaces' schedules not found: {error}"),
+            }
+        }
+        let workspaces: Vec<String> = self.state().workspaces.keys().cloned().collect();
+        for workspace in &workspaces {
+            self.read(workspace).await;
+        }
+    }
+
+    /// Note the workspaces the chat database lists, with their folders.
+    fn name(&self, listed: &Js) {
+        let Js::Arr(listed) = listed else { return };
+        let mut state = self.state();
+        for workspace in listed {
+            let id = workspace.prop("id").js_string();
+            match workspace.prop("rootPath") {
+                Js::Str(root) if !root.is_empty() => _ = state.workspaces.insert(id, Some(root)),
+                _ => _ = state.workspaces.entry(id).or_default(),
+            }
+        }
+    }
+
+    /// A schedule of a workspace changed: read them again.
+    pub async fn changed(&self, workspace: &str) {
+        // `start` reads every workspace.
+        if self.0.node.get().is_some() {
+            self.read(workspace).await;
         }
     }
 
@@ -517,6 +549,13 @@ impl ScheduleRuns {
         }
         *state.running.entry(key.clone()).or_default() += 1;
         true
+    }
+
+    /// The schedules of a workspace that have a run in progress.
+    pub fn running(&self, workspace: &str) -> Vec<String> {
+        let state = self.state();
+        let here = state.running.keys().filter(|key| key.workspace == workspace);
+        here.map(|key| key.schedule.clone()).collect()
     }
 
     /// Where a workspace's repo events come from.

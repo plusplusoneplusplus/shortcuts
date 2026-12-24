@@ -13,6 +13,7 @@ import { decodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleRunRecord } from '../../src/server/schedule/schedule-manager-types';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
 const REPO = 'ws-schedule-runs';
@@ -24,7 +25,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
 
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
     async function call({ front }: Side, method: string, request: object): Promise<any> {
-        const service = method === 'CreateRepo' ? 'ProjectService' : 'AutomationService';
+        const service = method.startsWith('Create') && method !== 'CreateAutomation' ? 'ProjectService' : 'AutomationService';
         const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) });
         const text = await answer.text();
         if (!answer.ok) {throw new Error(`${method} ${answer.status}: ${text}`);}
@@ -91,6 +92,30 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         expect(seen).toMatchObject({ trigger: 'manual', said: ['hand'], rows: [{ status: 'completed', chat: true, ended: true }] });
     }, 60_000);
 
+    it('says what runs now and how the last run went, for a repo, its project and all repos', async () => {
+        const seen = await onBoth(async side => {
+            const { project } = await call(side, 'CreateProject', { name: 'Runs', repoIds: [REPO] });
+            await create(side, 'never', 0);
+            const { id } = await create(side, 'slow', 3000);
+            const states = async () => {
+                const lists = [{ repoId: REPO }, { projectId: project.id }, { projectId: project.id, projectOnly: true }, {}, { repoId: REPO, skipLastRun: true }].map(async scope => {
+                    const { automations = [] } = await call(side, 'ListAutomations', scope);
+                    return automations.filter(({ name }: { name: string }) => name === 'slow' || name === 'never')
+                        .map(({ name, running, lastRun }: { name: string; running?: boolean; lastRun?: { status: string; trigger: string } }) => ({ name, running, status: lastRun?.status, trigger: lastRun?.trigger }));
+                });
+                return Promise.all(lists);
+            };
+            const run = call(side, 'RunAutomation', { id });
+            await until(async () => expect((await states())[0]).toContainEqual(expect.objectContaining({ name: 'slow', running: true, status: 'AUTOMATION_RUN_STATUS_RUNNING' })));
+            const during = await states();
+            const { automation } = await run;
+            return { during, after: await states(), answered: [automation.running, automation.lastRun.status] };
+        });
+        expect(seen.during.map(list => list.length)).toEqual([2, 2, 0, 2, 2]);
+        expect(seen.after[0]).toContainEqual({ name: 'slow', running: undefined, status: 'AUTOMATION_RUN_STATUS_SUCCEEDED', trigger: 'manual' });
+        expect(seen.answered).toEqual([undefined, 'AUTOMATION_RUN_STATUS_SUCCEEDED']);
+    }, 60_000);
+
     it('stops a schedule that failed and asks for it', async () => {
         const seen = await onBoth(async side => {
             // A script that ends with an error code is a finished run; one that can't start is a failed one.
@@ -145,4 +170,26 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         });
         expect(seen).toMatchObject({ rows: [{ status: 'completed', trigger: 'cron' }], paused: [], said: ['clock'] });
     }, 120_000);
+
+    it('starts runs without Node, also after a restart', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-schedules-without-node-')));
+        const side: Side = { owner: 'without-node', front: await startWithoutNode(dir, REPO), root: path.join(dir, 'repo') };
+        try {
+            await call(side, 'CreateRepo', { id: REPO, rootPath: side.root, name: 'runs' });
+            const clock = { triggers: [{ cron: { expression: '* * * * *' } }], action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'hello', provider: 'copilot' } };
+            const first = await create(side, 'before', 0, clock);
+            await until(() => expect(rows(side, first.id)[0]).toMatchObject({ status: 'completed', trigger: 'cron' }), 90_000);
+            await call(side, 'DeleteAutomation', { id: first.id });
+            const second = await create(side, 'after', 0, clock);
+            await side.front.kill();
+            side.front = await startWithoutNode(dir, REPO);
+            const earlier = rows(side, second.id).length;
+            await until(() => expect(rows(side, second.id).filter(run => run.ended).length).toBeGreaterThan(earlier), 90_000);
+            const { automations } = await call(side, 'ListAutomations', { repoId: REPO });
+            expect(automations).toMatchObject([{ id: second.id, lastRun: { status: 'AUTOMATION_RUN_STATUS_SUCCEEDED', trigger: 'cron' } }]);
+        } finally {
+            await side.front.close();
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        }
+    }, 240_000);
 });

@@ -6,6 +6,14 @@ use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+/// The zone this computer is in, `TZ` first.
+pub fn time_zone() -> String {
+    let named = std::env::var("TZ").ok();
+    let named =
+        named.filter(|zone| zone == "UTC" || (zone.contains('/') && !zone.starts_with([':', '/'])));
+    named.or_else(|| iana_time_zone::get_timezone().ok()).unwrap_or_else(|| "UTC".into())
+}
+
 /// The longest sleep before the wall clock is read again: a computer that was
 /// suspended or had its clock set still fires in time.
 const LONGEST_SLEEP_MS: f64 = 30_000.0;

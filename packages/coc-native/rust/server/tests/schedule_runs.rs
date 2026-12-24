@@ -478,10 +478,7 @@ async fn runs_on_the_same_item_go_on_in_one_chat() {
 
 #[tokio::test]
 async fn a_person_runs_a_schedule_and_reads_its_events() {
-    let mut answers = answers();
-    let context = json!({ "timeZone": "UTC", "workspaces": [{ "id": "ws", "rootPath": "/repo" }] });
-    answers.insert("schedule-context", context.into());
-    let server = start(answers, now_ms).await;
+    let server = start(answers(), now_ms).await;
     let schedule = server.schedule(json!({})).await;
     let id = automation_id("ws", &schedule);
     let run = json!({ "id": id, "text": "only the docs" });
@@ -490,6 +487,9 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
         server.until("a task", || !server.tasks().is_empty()).await;
         let task = server.tasks().remove(0);
         assert_eq!(task["repoId"], "ws");
+        let got = server.front.rpc("AutomationService/GetAutomation", json!({ "id": id })).await;
+        assert_eq!(got["automation"]["running"], true);
+        assert_eq!(got["automation"]["lastRun"]["status"], "AUTOMATION_RUN_STATUS_RUNNING");
         server.end(&task, "markCompleted", json!([task["id"], null])).await;
     };
     let (ran, ()) = tokio::join!(run, work);
@@ -497,6 +497,13 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
     let summary = json!([ran["run"]["trigger"], ran["run"]["status"], ran["run"]["summary"]]);
     assert_eq!(summary, json!(["manual", "AUTOMATION_RUN_STATUS_SUCCEEDED", "only the docs"]));
     assert_eq!(server.runs(&schedule).len(), 1);
+    assert_eq!(ran["automation"]["running"], Value::Null);
+    assert_eq!(ran["automation"]["lastRun"], ran["run"]);
+    let list = json!({ "repoId": "ws", "skipLastRun": true });
+    let listed = server.front.rpc("AutomationService/ListAutomations", list).await;
+    assert_eq!(listed["automations"][0]["id"], json!(id));
+    assert_eq!(listed["automations"][0]["lastRun"], Value::Null);
+    assert!(server.asked("query/schedule-context").is_empty());
 
     let get = json!({ "id": id, "includeEvents": true });
     let got = server.front.rpc("AutomationService/GetAutomation", get).await;
@@ -510,4 +517,29 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
     // Ralph and dreams start in Node.
     let dreams = json!({ "id": automation_id("ws", "dreams") });
     assert_eq!(server.front.rpc("AutomationService/RunAutomation", dreams).await, "node");
+}
+
+/// `before_ten` for one test, however late it starts.
+fn soon_due() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    1_767_261_600_000.0 - 500.0 + START.get_or_init(Instant::now).elapsed().as_millis() as f64
+}
+
+/// Nobody names the workspaces here: the chat database lists them.
+#[tokio::test]
+async fn the_clocks_of_every_listed_workspace_are_set() {
+    let daily = |database: &Database, schedules: &RepoSchedules| {
+        let row = "INSERT INTO workspaces (id, name, root_path) VALUES ('ws', 'ws', '/repo')";
+        database.exec(row).unwrap();
+        let entry = json!({
+            "name": "Daily", "cron": "*/15 * * * *", "target": "/repo/do.md", "params": {},
+            "onFailure": "notify", "status": "active",
+        });
+        schedules.create(&Json::parse(&entry.to_string()).unwrap(), soon_due()).unwrap();
+    };
+    let server = start_after(answers(), soon_due, daily).await;
+    server.until("a task", || server.tasks().len() == 1).await;
+    let listed = server.front.rpc("AutomationService/ListAutomations", json!({})).await;
+    assert_eq!(listed["automations"][0]["running"], true, "{listed}");
+    assert!(server.asked("query/schedule-context").is_empty());
 }
