@@ -182,7 +182,8 @@ message SandboxOrigin {
   string server = 1;
   // The requesting project's id on that server.
   string project = 2;
-  // The project's instructions, added to every chat in the sandbox.
+  // The project's instructions, added to every chat in the sandbox. Kept on
+  // GetSandbox, omitted from ListSandboxes.
   string instructions = 3;
   // The requesting server's machine name, for people to read. A label this
   // server saved for that server comes first.
@@ -293,8 +294,9 @@ message Sandbox {
 }
 
 message ListSandboxesRequest {
-  // When set: only the sandboxes made for this origin key, in full, from a
-  // server that hosts sandboxes. Empty: every sandbox here with who uses it.
+  // When set: only the sandboxes made for this origin key, with their chats,
+  // from a server that hosts sandboxes. origin.instructions is omitted.
+  // Empty: every sandbox here with who uses it.
   string origin = 1;
 }
 
