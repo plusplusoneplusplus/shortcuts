@@ -8,35 +8,48 @@ mod common;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::delete_process;
-use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
+use coc_native_core::store::process_ops::{
+    edit_pending_messages, get_process_json, insert_process_json, update_process_json,
+    PendingMessageEdit,
+};
+use coc_native_core::store::queue::{get_queue_task_rows, open_tasks_of};
 use coc_native_core::thread_moves::parcel::Homes;
 use coc_native_core::thread_moves::records::{Move, Phase};
 use coc_native_core::thread_moves::sides::holds;
 use coc_server::chat_database::ChatDatabase;
+use coc_server::chat_delivery::ChatDelivery;
 use coc_server::chat_timers::ChatTimers;
 use coc_server::live_config::LiveConfig;
 use coc_server::peer_links::PeerLinks;
 use coc_server::remote_servers::RemoteServers;
+use coc_server::running_work::RunningWork;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::services::sandbox_thread_asks::{Parts as StartParts, ThreadStarts};
 use coc_server::services::thread_moves::{Parts, ThreadMoves};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
+use coc_server::turns::{Outcome, Runner, Turn};
 use common::remote::Remote;
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio_util::sync::CancellationToken;
 
 const REPO: &str = "https://github.com/acme/app";
 const PROJECT: &str = "group-p";
+const FILES: &str = "SandboxService/ListThreadLocalFiles";
+const CREATE: &str = "SandboxService/CreateThreadMove";
+const LIST: &str = "SandboxService/ListThreadMoves";
+const DELETE: &str = "SandboxService/DeleteThreadMove";
 const AT: &str = "2026-01-01T00:00:00.000Z";
 const EVERY: Duration = Duration::from_millis(100);
 
@@ -69,6 +82,106 @@ fn host(data: String) -> NodeAnswer {
     })
 }
 
+/// Node's side of the queues: it makes each change and sends it on.
+#[derive(Default)]
+struct Queues {
+    front: OnceLock<Weak<Front>>,
+    /// By repo, the queue's number, and how many changes it has had.
+    sent: tokio::sync::Mutex<HashMap<String, (u64, u64)>>,
+}
+
+impl Queues {
+    async fn send(&self, repo: &str, op: &str, args: Value) {
+        let mut sent = self.sent.lock().await;
+        let next = sent.len() as u64 + 1;
+        let (queue, seq) = sent.entry(repo.to_owned()).or_insert((next, 0));
+        *seq += 1;
+        let op = json!({
+            "queue": *queue, "seq": *seq, "repoId": repo, "rootPath": "/repo", "op": op,
+            "args": args.to_string(), "made": Value::Null, "now": 1_767_225_600_000_i64,
+        });
+        let Some(front) = self.front.get().and_then(Weak::upgrade) else { return };
+        let applied = front.store("queue/apply", json!({ "ops": [op] })).await;
+        assert_eq!(applied, json!({ "result": null }), "{op}");
+    }
+
+    async fn open(&self, repo: &str) -> u64 {
+        if !self.sent.lock().await.contains_key(repo) {
+            self.send(repo, "open", json!([100])).await;
+            self.send(repo, "startProcessing", json!([0, 1, 1])).await;
+        }
+        self.sent.lock().await[repo].0
+    }
+
+    async fn answer(&self, query: &str, body: Value) -> Value {
+        if query == "queue-context" {
+            let queue = self.open(body["repoId"].as_str().unwrap()).await;
+            return json!({ "queue": queue, "global": {}, "commands": [], "botControl": false });
+        }
+        let known = self.sent.lock().await.clone();
+        let (repo, (_, seq)) =
+            known.into_iter().find(|(_, (queue, _))| *queue == body["queue"]).unwrap();
+        if query == "queue-change" {
+            let args = serde_json::from_str(body["args"].as_str().unwrap()).unwrap();
+            self.send(&repo, body["op"].as_str().unwrap(), args).await;
+            return json!({ "results": [null] });
+        }
+        let starts = body["seen"] == seq && body["item"].is_string();
+        if starts {
+            self.send(&repo, "markStarted", json!([body["item"]])).await;
+        }
+        json!({ "started": starts })
+    }
+
+    fn answers(self: &Arc<Self>, query: &'static str) -> (&'static str, NodeAnswer) {
+        let queues = Arc::clone(self);
+        let answer = NodeAnswer::reply(move |body| {
+            let body = serde_json::from_str(body).unwrap();
+            let answer = queues.answer(query, body);
+            let answer =
+                tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(answer));
+            json!({ "result": answer }).to_string()
+        });
+        (query, answer)
+    }
+}
+
+/// The AI: it works on "Work" until it is stopped, and is done with anything
+/// else at once.
+struct Ai {
+    database: Database,
+    told: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl Runner for Ai {
+    fn takes(&self, _turn: &Turn) -> bool {
+        true
+    }
+
+    async fn run(&self, turn: Turn, cancel: CancellationToken) -> Outcome {
+        let payload: Value = serde_json::from_str(&turn.payload).unwrap();
+        let prompt = payload["prompt"].as_str().unwrap().to_owned();
+        if let Some(message) = payload["deferredMessage"]["id"].as_str() {
+            let gone = PendingMessageEdit::Remove(message);
+            edit_pending_messages(&self.database, &turn.process_id, gone).unwrap();
+        }
+        let status = |status: &str| {
+            let change = json!({ "status": status }).to_string();
+            update_process_json(&self.database, &turn.process_id, &change, &["status".into()])
+                .unwrap();
+        };
+        status("running");
+        self.told.lock().unwrap().push(prompt.clone());
+        if prompt == "Work" {
+            cancel.cancelled().await;
+            return Outcome::Cancelled;
+        }
+        status("completed");
+        Outcome::Done(None)
+    }
+}
+
 /// The tests change this process's environment.
 static ALONE: Mutex<()> = Mutex::new(());
 
@@ -98,7 +211,9 @@ impl World {
 }
 
 struct Server {
-    front: Front,
+    front: Arc<Front>,
+    queues: Arc<Queues>,
+    told: Arc<Mutex<Vec<String>>>,
     data: PathBuf,
     database: Database,
     moves: ThreadMoves,
@@ -131,7 +246,9 @@ impl Server {
         let sandboxes = Sandboxes::new(chats.clone());
         let servers = RemoteServers::new(chats.clone(), Default::default());
         let queues = TaskQueues::new(chats.clone());
-        let timers = ChatTimers::new(chats.clone(), None);
+        let delivery = ChatDelivery::new(chats.clone(), queues.clone());
+        let running_work = RunningWork::new(chats.clone(), queues.clone());
+        let timers = ChatTimers::new(chats.clone(), Some(delivery.clone()));
         let settings = LiveConfig::default();
         let starts = ThreadStarts::new(StartParts {
             chats: chats.clone(),
@@ -148,6 +265,8 @@ impl Server {
             sandboxes: sandboxes.clone(),
             starts: starts.clone(),
             timers: timers.clone(),
+            delivery: delivery.clone(),
+            running_work: running_work.clone(),
             servers: servers.clone(),
             links: links.clone(),
             settings: settings.clone(),
@@ -156,7 +275,9 @@ impl Server {
         });
         let stores = Stores {
             chats: Some(chats),
-            queue: Some(queues),
+            queue: Some(queues.clone()),
+            chat_delivery: Some(delivery),
+            running_work: Some(running_work.clone()),
             sandboxes: Some(sandboxes),
             remote_servers: Some(servers),
             peer_channel: Some(links),
@@ -167,7 +288,12 @@ impl Server {
         };
         let known = json!({ "label": name, "reachable": true, "origin": name, "reports": true });
         let known = json!({ "threads": true, "machine": "Box", "host": known.to_string() });
+        let node = Arc::<Queues>::default();
         let answers = Answers::from([
+            node.answers("queue-context"),
+            node.answers("queue-change"),
+            node.answers("queue-start"),
+            ("queue-stop-work", json!({}).into()),
             ("chat-timers-on", json!(false).into()),
             ("sandbox-context", json!({ "host": true, "enabled": true }).into()),
             ("sandbox-host", host(data.to_string_lossy().into_owned())),
@@ -175,7 +301,13 @@ impl Server {
             ("sandbox-thread-extras", json!({ "extras": "{}" }).into()),
         ]);
         let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
-        let server = Self { front, data, database, moves, settings, homes };
+        let front = Arc::new(front);
+        let _ = node.front.set(Arc::downgrade(&front));
+        let told = Arc::<Mutex<Vec<String>>>::default();
+        let ai = Ai { database: database.clone(), told: Arc::clone(&told) };
+        queues.start(front.node.clone(), vec![Arc::new(ai)]);
+        tokio::spawn(running_work.watch(front.node.clone()));
+        let server = Self { front, queues: node, told, data, database, moves, settings, homes };
         server.switch(true);
         // Node opens the engine.
         server.engine("recover", json!({})).await;
@@ -250,6 +382,36 @@ impl Server {
             "role": "assistant", "content": "Done", "turnIndex": 0, "timestamp": AT, "timeline": [],
         });
         insert_process_json(&self.database, &chat.to_string(), &json!([turn]).to_string()).unwrap();
+    }
+
+    /// The AI gets to work in the chat, with `waiting` for its next turn.
+    async fn work(&self, sandbox: &str, waiting: &[&str]) {
+        let repo = format!("sandbox-{sandbox}");
+        self.queues.open(&repo).await;
+        self.say(&repo, "t", "Work", None).await;
+        until("the AI works", || self.told.lock().unwrap().contains(&"Work".to_owned())).await;
+        for text in waiting {
+            let message = json!({ "id": text, "content": text, "createdAt": AT });
+            let waits = PendingMessageEdit::Append(&message.to_string());
+            edit_pending_messages(&self.database, "queue_1", waits).unwrap();
+            self.say(&repo, &format!("pending-queue_1-{text}"), text, Some(message)).await;
+        }
+    }
+
+    async fn say(&self, repo: &str, id: &str, text: &str, message: Option<Value>) {
+        let mut payload = json!({ "kind": "chat", "processId": "queue_1", "prompt": text });
+        if let Some(message) = message {
+            payload["deferredMessage"] = message;
+        }
+        let task = json!({
+            "id": id, "processId": "queue_1", "type": "chat", "priority": "normal",
+            "repoId": repo, "payload": payload, "config": {},
+        });
+        self.queues.send(repo, "enqueue", json!([task])).await;
+    }
+
+    fn told(&self) -> Vec<String> {
+        self.told.lock().unwrap().clone()
     }
 
     fn app(&self, sandbox: &str) -> PathBuf {
@@ -496,6 +658,7 @@ async fn a_server_killed_at_any_step_goes_on_with_the_move() {
     let mut there = Process::start(dir(), "there").await;
     let far = here.server().knows(there.server(), "there").await;
     let first = here.server().thread().await;
+    here.server().work(&first, &["And then"]).await;
     let address = Arc::new(Mutex::new(there.server().front.url()));
     let (line, seen) = bad_line(&address).await;
     here.server().links_to(&[("there", &line)]).await;
@@ -538,6 +701,9 @@ async fn a_server_killed_at_any_step_goes_on_with_the_move() {
     assert_eq!(read(&there.app(&done.to.sandbox), "a.txt"), "changed\n");
     assert_eq!(here.record(&first)["status"], "parked");
     assert!(holds(&here.database, &format!("sandbox-{first}")).unwrap());
+    // Each message has its one task, whichever run of the server it was made in.
+    let tasks = there.database.clone();
+    until("the tasks", || get_queue_task_rows(&tasks, None, &[], true).unwrap().len() == 2).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -564,27 +730,121 @@ async fn a_move_that_is_refused_or_cancelled_leaves_the_thread_as_it_was() {
     assert_eq!((done.phase, why), (Phase::Cancelled, Some("Moving threads is turned off there")));
     assert!(there.records().is_empty());
     as_it_was(&here);
+    // The user sees why, until they put it away.
+    let project = json!({ "projectId": PROJECT });
+    let failed = json!({
+        "id": begun.id, "sandboxId": first, "serverId": far, "state": "THREAD_MOVE_STATE_FAILED",
+        "error": "Moving threads is turned off there",
+    });
+    assert_eq!(
+        here.front.rpc(LIST, project.clone()).await,
+        json!({ "moves": [failed], "enabled": true })
+    );
+    let this = json!({ "projectId": PROJECT, "id": begun.id });
+    assert_eq!(here.front.rpc(DELETE, this).await, json!({}));
+    assert_eq!(here.front.rpc(LIST, project.clone()).await, json!({ "enabled": true }));
     there.switch(true);
 
-    // A chat that works is waited for, until the user gives up.
-    here.chat(&first, "running");
-    let begun = here.moves.begin(PROJECT, "rc1", &far, vec![]).await.unwrap();
+    // A file that is too big can only stay.
+    let app = here.app(&first);
+    std::fs::write(app.join("big"), vec![b'x'; 6 * 1024 * 1024]).unwrap();
+    let thread = json!({ "projectId": PROJECT, "threadId": "rc1" });
+    let files = json!({ "files": [
+        { "path": "app/.env", "sizeBytes": "5" },
+        { "path": "app/big", "sizeBytes": "6291456", "tooBig": true },
+    ] });
+    assert_eq!(here.front.rpc(FILES, thread.clone()).await, files);
+    let too_big = here.moves.begin(PROJECT, "rc1", &far, vec![]).await.unwrap_err();
+    assert_eq!(too_big, "The local files are too big to move. Leave some out");
+    std::fs::write(app.join("big"), "stays").unwrap();
+
+    // A chat that is being compacted is waited for, until the user gives up.
+    let compacting = json!({ "metadata": {
+        "type": "chat", "workspaceId": format!("sandbox-{first}"), "mode": "autopilot",
+        "provider": "copilot", "compaction": { "state": "running" },
+    } });
+    update_process_json(&here.database, "queue_1", &compacting.to_string(), &["metadata".into()])
+        .unwrap();
+    let create = json!({ "projectId": PROJECT, "threadId": "rc1", "serverId": far });
+    let begun = here.front.rpc(CREATE, create).await["move"].clone();
+    assert_eq!(begun["state"], "THREAD_MOVE_STATE_PREPARING");
+    let id = begun["id"].as_str().unwrap();
     let mut seen = None;
     for _ in 0..600 {
         seen = here.moves.list(PROJECT).await.unwrap().into_iter().find(|known| {
-            known.id == begun.id && known.phase == Phase::Pausing && known.failing.is_some()
+            known.id == id && known.phase == Phase::Pausing && known.failing.is_some()
         });
         if seen.is_some() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(seen.unwrap().failing.unwrap().error, "Its chats are still working");
+    assert_eq!(seen.unwrap().failing.unwrap().error, "A chat there is being compacted");
     assert!(!holds(&here.database, &format!("sandbox-{first}")).unwrap());
-    assert!(here.moves.cancel(PROJECT, &begun.id).await.unwrap());
-    let done = here.moved(&begun.id).await;
+    assert!(here.moves.cancel(PROJECT, id).await.unwrap());
+    let done = here.moved(id).await;
     assert_eq!((done.phase, done.gave_up), (Phase::Cancelled, None));
     assert_eq!(there.record(&done.to.sandbox)["status"], "removed");
     assert!(there.has_chat().is_none());
     as_it_was(&here);
+}
+
+const MOVED: &str = "Continue where you left off. This thread moved to another computer during your last turn, so it stopped partway.";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_that_is_cut_off_goes_on_there_before_what_waits() {
+    let world = World::new();
+    let (here, there) = (Server::start(&world, "here").await, Server::start(&world, "there").await);
+    let far = here.knows(&there, "there").await;
+    let first = here.thread().await;
+    here.work(&first, &["And then", "And last"]).await;
+    let (line, _) = bad_line(&Arc::new(Mutex::new(there.front.url()))).await;
+    here.links_to(&[("there", &line)]).await;
+
+    let begun = here.moves.begin(PROJECT, "rc1", &far, vec![]).await.unwrap();
+    // One more message, once all is packed.
+    until("the parcel", || {
+        let parcels = here.data.join("thread-moves/parcels").join(&begun.id);
+        let files = std::fs::read_dir(parcels).into_iter().flatten().flatten();
+        files.map(|file| file.path()).any(|path| path.extension().is_some_and(|it| it == "parcel"))
+    })
+    .await;
+    let message = json!({ "id": "late", "content": "Too late?", "createdAt": AT });
+    let waits = PendingMessageEdit::Append(&message.to_string());
+    edit_pending_messages(&here.database, "queue_1", waits).unwrap();
+
+    let done = here.moved(&begun.id).await;
+    assert_eq!((done.phase, &done.gave_up), (Phase::Moved, &None), "{done:?}");
+    until("all of it", || there.told().len() == 4).await;
+    let told = there.told();
+    assert!(told[0].starts_with(MOVED), "{told:?}");
+    assert_eq!(told[1..], ["And then", "And last", "Too late?"]);
+    assert_eq!(here.told(), ["Work"]);
+    let chat = there.has_chat().unwrap();
+    assert!(chat["pendingMessages"].as_array().is_none_or(Vec::is_empty), "{chat}");
+    assert!(open_tasks_of(&here.database, "queue_1").unwrap().is_empty());
+    let from = &there.record(&done.to.sandbox)["movedFrom"];
+    assert_eq!(from["rootPath"], here.record(&first)["rootPath"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_that_is_cut_off_goes_on_here_when_the_move_is_given_up() {
+    let world = World::new();
+    let (here, there) = (Server::start(&world, "here").await, Server::start(&world, "there").await);
+    let far = here.knows(&there, "there").await;
+    let first = here.thread().await;
+    here.work(&first, &["And then"]).await;
+    let begun = here.moves.begin(PROJECT, "rc1", &far, vec![]).await.unwrap();
+    until("the other server's sandbox", || !there.records().is_empty()).await;
+    until("the hold", || holds(&here.database, &format!("sandbox-{first}")).unwrap()).await;
+    // Unreachable from now on.
+    here.links_to(&[("there", "http://127.0.0.1:1")]).await;
+    assert!(here.moves.cancel(PROJECT, &begun.id).await.unwrap());
+
+    until("all of it", || here.told().len() == 3).await;
+    let told = here.told();
+    assert!(told[1..].contains(&"And then".to_owned()), "{told:?}");
+    let given_up = "the move was given up and you are still on the same one";
+    assert!(told[1..].iter().any(|text| text.contains(given_up)), "{told:?}");
+    assert!(there.told().is_empty() && there.has_chat().is_none());
 }

@@ -74,7 +74,7 @@ async function makeHarness(opts?: { withDataDir?: boolean; seedEnabled?: boolean
         getBestPromptCompletion: ReturnType<typeof vi.fn>;
         getPromptAutocompleteContext: ReturnType<typeof vi.fn>;
     };
-    const aiService = { sendMessage: vi.fn() };
+    const aiService = { listModels: vi.fn(async () => [{ id: 'available-model', name: 'Available' }]), sendMessage: vi.fn() };
     const ops = createPromptSuggestionOps(store as any, opts?.withDataDir ? dataDir : undefined, aiService as any);
     return { base: opsBase(ops), store, dataDir, aiService };
 }

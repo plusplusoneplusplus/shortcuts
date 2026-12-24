@@ -269,13 +269,16 @@ impl Stores {
             }
             _ => None,
         };
-        // What `thread_starts` needs, and the timers and settings of this process.
+        // What `thread_starts` needs, and the messages, running work, timers and
+        // settings of this process.
         let thread_moves = thread_starts.as_ref().and_then(|starts| {
             Some(ThreadMoves::new(thread_moves::Parts {
                 chats: chats.clone()?,
                 sandboxes: sandboxes.clone()?,
                 starts: starts.clone(),
                 timers: chat_timers.clone()?,
+                delivery: chat_delivery.clone()?,
+                running_work: running_work.clone()?,
                 servers: remote_servers.clone()?,
                 links: peer_channel.clone()?,
                 settings: settings.clone()?,
@@ -322,9 +325,11 @@ impl Stores {
             server_browser,
             canvas_extensions: canvas_extensions.clone(),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
+            prompt_completion: chats
+                .clone()
+                .zip(agent_catalog.clone())
+                .map(|(chats, catalog)| PromptCompletion::new(chats, catalog)),
             agent_catalog,
-            prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
-                .map(PromptCompletion::new),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             remote_servers,
             mcp_sign_ins: owned(StoreId::McpSignIns).then(McpSignIns::default),
@@ -425,6 +430,9 @@ impl Stores {
         }
         if let Some(catalog) = &self.agent_catalog {
             catalog.register(&mut registry);
+        }
+        if let Some(completion) = &self.prompt_completion {
+            completion.register(&mut registry);
         }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);

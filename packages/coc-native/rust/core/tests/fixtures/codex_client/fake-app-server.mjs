@@ -17,6 +17,11 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import loops from '../loop-replies.cjs';
 
+if (process.argv.slice(2).join(' ') === 'debug models') {
+    console.log(JSON.stringify({ models: [{ slug: 'my-model', display_name: 'My model', visibility: 'list' }] }));
+    process.exit(0);
+}
+
 const log = (line) => { if (process.env.FAKE_CODEX_LOG) fs.appendFileSync(process.env.FAKE_CODEX_LOG, line + '\n'); };
 log('spawn');
 const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');

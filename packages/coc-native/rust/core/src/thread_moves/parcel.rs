@@ -1,6 +1,6 @@
 //! Everything that moves with a thread's sandbox, in one file: its repos and
-//! ignored files, and of each of its chats the rows, the pad and the AI
-//! session.
+//! ignored files, its chats' artifacts, and of each chat the rows, the pad and
+//! the AI session.
 //!
 //! In order: [`Side::record`] on the source, `known_commits` of the target's
 //! engine, [`Side::pack`] on the source, and [`Side::unpack`] on the target,
@@ -14,7 +14,9 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::halts::{Halted, Halts};
 use super::sessions::Store;
+use crate::canvas::CanvasStore;
 use crate::dreams::now_millis;
 use crate::llm_tools::Host;
 use crate::processes::chat_rules::active_session;
@@ -25,6 +27,7 @@ use crate::store::chat_move::{self, Rename};
 use crate::store::chat_pads::CHAT_PADS;
 use crate::store::documents::Documents;
 use crate::store::process_ops::get_process_head_json;
+use crate::store::queue::remove_finished_tasks_of;
 
 /// Moves whose chats are stored here, by the workspace they are in.
 const ADOPTED: &str = "thread-moves-adopted";
@@ -32,6 +35,7 @@ const LIST: &str = "parcel.json";
 const ENGINE: &str = "sandbox";
 const CHATS: &str = "chats";
 const SESSIONS: &str = "sessions";
+const ARTIFACTS: &str = "artifacts";
 
 /// Where the providers keep their sessions on this computer.
 #[derive(Clone, Debug)]
@@ -54,6 +58,8 @@ pub struct Side<H> {
 #[serde(rename_all = "camelCase")]
 struct Parcel {
     root: String,
+    /// As Rust names it (`macos`).
+    os: String,
     workspace: String,
     branch: String,
     repos: Vec<MovingRepo>,
@@ -69,6 +75,8 @@ struct Chat {
     session: Option<Session>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pad: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    halted: Option<Halted>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +115,7 @@ impl<H: Host + Send + Sync + 'static> Side<H> {
     }
 
     /// Writes the parcel to `file`, given what the target said it knows. No
-    /// chat of the sandbox may be running.
+    /// chat of the sandbox may be running; what waits there comes along.
     pub async fn pack(
         &self,
         sandbox: &str,
@@ -124,15 +132,23 @@ impl<H: Host + Send + Sync + 'static> Side<H> {
         let packed = self.engine.pack_move(sandbox, of, known, leave_out, &into).await;
         let record = packed.map_err(|error| error.message)?;
         let (database, homes) = (self.database.clone(), self.homes.clone());
-        let file = file.to_owned();
+        let (file, of) = (file.to_owned(), of.to_owned());
+        let artifacts = self.artifacts();
         blocking(move || {
             let workspace = need(&record, "workspaceId")?;
-            let chats = pack_chats(&database, &homes, &workspace, &folder)?;
+            let halts = Halts::new(database.clone())?;
+            // First: one that comes meanwhile is sent after the parcel.
+            let waiting = halts.waiting(&workspace)?;
+            let chats = pack_chats(&database, &homes, (&workspace, &of), &folder)?;
+            let packed = artifacts.pack_records(&workspace, &utf8(&folder.join(ARTIFACTS)));
+            packed.map_err(|error| error.message)?;
             let (root, branch) = (need(&record, "rootPath")?, need(&record, "branch")?);
-            let parcel = Parcel { root, workspace, branch, repos, chats };
+            let os = std::env::consts::OS.to_owned();
+            let parcel = Parcel { root, os, workspace, branch, repos, chats };
             let list = serde_json::to_vec(&parcel).map_err(shown)?;
             fs::write(folder.join(LIST), list).map_err(shown)?;
             write_archive(&folder, &file).map_err(shown)?;
+            halts.packed(&parcel.workspace, &of, waiting)?;
             remove(&folder)
         })
         .await
@@ -150,11 +166,14 @@ impl<H: Host + Send + Sync + 'static> Side<H> {
         })
         .await?;
         let from = utf8(&folder.join(ENGINE));
-        let Parcel { branch, repos, .. } = &parcel;
-        let record = self.engine.unpack_move(sandbox, of, branch, repos, &from).await;
+        let Parcel { branch, repos, root, os, .. } = &parcel;
+        let moved = Js::obj(vec![("rootPath", Js::str(root)), ("os", Js::str(os))]);
+        let record = self.engine.unpack_move(sandbox, of, branch, repos, moved, &from).await;
         let rename = rename(&parcel, &record.map_err(|error| error.message)?)?;
         let (database, homes) = (self.database.clone(), self.homes.clone());
+        let artifacts = self.artifacts();
         blocking(move || {
+            artifacts.check_place(&rename.workspace.1).map_err(|error| error.message)?;
             for (index, chat) in parcel.chats.iter().enumerate() {
                 if let Some(Session { provider, id, cwd }) = &chat.session {
                     let cwd = rename.path(cwd).ok_or("A chat works outside its sandbox")?;
@@ -175,6 +194,7 @@ impl<H: Host + Send + Sync + 'static> Side<H> {
         let folder = self.folder(of)?;
         let record = self.engine.sandbox(sandbox).await.map_err(|error| error.message)?;
         let (database, of) = (self.database.clone(), of.to_owned());
+        let artifacts = self.artifacts();
         blocking(move || {
             let workspace = need(&record, "workspaceId")?;
             let adopted = Documents::new(database.clone(), ADOPTED).map_err(shown)?;
@@ -185,15 +205,22 @@ impl<H: Host + Send + Sync + 'static> Side<H> {
                 }
                 let parcel = read_parcel(&folder)?;
                 let rename = rename(&parcel, &record)?;
-                let mut ids = Vec::new();
+                // Again after a failure further down, it finds none left to move.
+                let placed = artifacts.unpack_records(&utf8(&folder.join(ARTIFACTS)), &workspace);
+                placed.map_err(|error| error.message)?;
+                let (mut ids, mut halted) = (Vec::new(), Vec::new());
                 for (index, chat) in parcel.chats.into_iter().enumerate() {
                     chat_move::read(&database, &chat.id, &rename, rows(&folder, index)?)
                         .map_err(shown)?;
                     if let Some(pad) = &chat.pad {
                         pads.put(&workspace, &chat.id, pad, now_millis()).map_err(shown)?;
                     }
+                    // Of a time before, when it was here: its messages run anew.
+                    remove_finished_tasks_of(&database, &chat.id).map_err(shown)?;
+                    halted.extend(chat.halted);
                     ids.push(chat.id);
                 }
+                Halts::new(database.clone())?.arrived(&workspace, &of, halted)?;
                 let known = serde_json::to_string(&ids).map_err(shown)?;
                 adopted.put(&workspace, &of, &known, now_millis()).map_err(shown)?;
                 Ok(ids)
@@ -207,6 +234,10 @@ impl<H: Host + Send + Sync + 'static> Side<H> {
     pub async fn forget(&self, sandbox: &str, of: &str) -> Done<()> {
         self.engine.forget_move(sandbox, of).await.map_err(|error| error.message)?;
         remove(&self.folder(of)?)
+    }
+
+    fn artifacts(&self) -> CanvasStore {
+        CanvasStore::new(self.engine.data_dir())
     }
 
     fn folder(&self, of: &str) -> Done<PathBuf> {
@@ -232,11 +263,12 @@ impl Homes {
 fn pack_chats(
     database: &Database,
     homes: &Homes,
-    workspace: &str,
+    (workspace, of): (&str, &str),
     folder: &Path,
 ) -> Done<Vec<Chat>> {
     fs::create_dir_all(folder.join(CHATS)).map_err(shown)?;
     let pads = Documents::new(database.clone(), CHAT_PADS).map_err(shown)?;
+    let halts = Halts::new(database.clone())?;
     let ids = chat_move::chats_of(database, workspace).map_err(shown)?;
     let mut chats = Vec::new();
     for (index, id) in ids.into_iter().enumerate() {
@@ -259,7 +291,8 @@ fn pack_chats(
         let out = File::create(folder.join(CHATS).join(index.to_string())).map_err(shown)?;
         chat_move::write(database, &id, &mut BufWriter::new(out)).map_err(shown)?;
         let pad = pads.get(workspace, &id).map_err(shown)?;
-        chats.push(Chat { id, session, pad });
+        let halted = halts.pack(workspace, of, &id)?;
+        chats.push(Chat { id, session, pad, halted });
     }
     Ok(chats)
 }
@@ -363,6 +396,7 @@ fn read_archive(file: &Path, folder: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::js;
     use crate::sandboxes::engine::moving::tests::{git, remote, Computer, TestHost};
     use crate::sqlite::{Parameters, Value};
 
@@ -421,6 +455,17 @@ mod tests {
         pads.put("sandbox-sb1", "c1", "{\"note\":\"n\"}", 1).unwrap();
         fs::write(dir.join("from/sb1/app/a.txt"), "changed").unwrap();
 
+        let create = |side: &Side<TestHost>, id: &str, workspace: &str, chat: &str| {
+            let input = format!(
+                r#"{{"id":"{id}","title":"T","type":"markdown","content":"by {chat}",
+                    "workspaceId":"{workspace}","processId":"{chat}"}}"#
+            );
+            side.artifacts().create_canvas(&js::parse(&input).unwrap(), "now").unwrap();
+        };
+        create(&from, "plan", "sandbox-sb1", "c1");
+        // The thread was here before, and another chat has one with its name.
+        create(&to, "plan", "sandbox-before", "c1");
+        create(&to, "plan", "sandbox-other", "c9");
         let file = dir.join("parcel");
         for _ in 0..2 {
             send(&from, &to, &file).await.unwrap();
@@ -431,7 +476,16 @@ mod tests {
         // Before the switch nothing shows, and no timer can fire.
         assert!(column(&to, "SELECT id FROM processes").is_empty());
 
+        assert_eq!(to.artifacts().find_workspace_ids("plan").unwrap().len(), 2);
+
         assert_eq!(to.adopt("sb2", "m1").await.unwrap(), ["c1", "c2"]);
+        let mut places = to.artifacts().find_workspace_ids("plan").unwrap();
+        places.sort();
+        assert_eq!(places, ["sandbox-other", "sandbox-sb2"]);
+        let artifact = to.artifacts().get_canvas("sandbox-sb2", "plan").unwrap().unwrap();
+        assert_eq!(js::str_of(js::get(&artifact, "content")), Some("by c1"));
+        assert_eq!(js::str_of(js::get(&artifact, "workspaceId")), Some("sandbox-sb2"));
+        assert_eq!(from.artifacts().find_workspace_ids("plan").unwrap(), ["sandbox-sb1"]);
         to.database.exec("UPDATE processes SET status = 'running' WHERE id = 'c1'").unwrap();
         // Asked again after the chats went on, it changes nothing.
         assert_eq!(to.adopt("sb2", "m1").await.unwrap(), ["c1", "c2"]);

@@ -284,7 +284,7 @@ impl AccountChats {
         register_calls(registry, self);
     }
 
-    fn configure(&self, body: &Value) -> Result<(), ChannelError> {
+    pub(crate) fn configure(&self, body: &Value) -> Result<(), ChannelError> {
         let invalid = |message: &str| ChannelError::new(ErrorCode::InvalidArgument, message);
         let text = |name: &str| body[name].as_str().filter(|text| !text.is_empty());
         let data_dir = text("dataDir").map(PathBuf::from).filter(|dir| dir.is_absolute());

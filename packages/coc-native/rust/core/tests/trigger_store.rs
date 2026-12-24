@@ -2,6 +2,9 @@
 //! creates itself, older tables gain the to-do columns, the active limit,
 //! revision-guarded writes and the row mapping coc's `TriggerStore` relied on.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Parameters};
 use coc_native_core::store::trigger::{self, TriggerRecord, MAX_ACTIVE_TRIGGERS};
 
@@ -28,7 +31,7 @@ fn record(id: &str, status: &str, created_at: &str) -> TriggerRecord {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     trigger::ensure_table(&database).unwrap();
     database
 }
@@ -96,7 +99,7 @@ fn revision_guarded_update() {
 
 #[test]
 fn adds_the_todo_columns_to_an_old_table() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     database
         .exec(
             "CREATE TABLE triggers (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, process_id TEXT NOT NULL,
@@ -113,14 +116,13 @@ fn adds_the_todo_columns_to_an_old_table() {
     assert_eq!(old.revision, 1.0);
     assert_eq!(old.expires_at, None);
     assert_eq!(old.binding, None);
-    let columns =
-        database.prepare("PRAGMA table_info(triggers)").all(&Parameters::None).unwrap().len();
+    let columns = database.columns("triggers").unwrap().len();
     assert_eq!(columns, 16);
 }
 
 #[test]
 fn pr_auto_repair_ledger_records_each_pr_and_task_once() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     trigger::ensure_auto_repair_table(&database).unwrap();
     trigger::ensure_auto_repair_table(&database).unwrap();
     assert!(!trigger::auto_repair_armed(&database, "o", "1", "t").unwrap());

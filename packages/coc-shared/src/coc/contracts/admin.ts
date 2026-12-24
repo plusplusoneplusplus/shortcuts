@@ -186,6 +186,8 @@ export interface RuntimeDashboardConfig {
     chatPadEnabled: boolean;
     /** Big tasks as linked pull requests (`features.linkedPullRequests`), default off. */
     linkedPullRequestsEnabled?: boolean;
+    /** Moving threads to another computer (`features.moveThreads`), default off. */
+    moveThreadsEnabled?: boolean;
     effortLevelsEnabled: boolean;
     /** Ask-mode dangerous shell command approval gate (feature flag, default off). */
     dangerousCommandGuardEnabled: boolean;
