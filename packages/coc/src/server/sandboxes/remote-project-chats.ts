@@ -220,8 +220,11 @@ export interface RemoteProjectChatsOptions {
     /** Queue a ChatService.CreateChat (`task`) chat body on this server, once per task id; resolves to the process id. */
     enqueueLocalChat?: (taskSpec: Record<string, unknown>, taskId: string) => Promise<string>;
     scheduler?: BackgroundScheduler;
-    /** Set when coc-server asks for the sandboxes and queues the first messages. */
-    starts?: Pick<FrontThreadStarts, 'ask'>;
+    /**
+     * Set when coc-server asks for the sandboxes and queues the first messages.
+     * It then also runs the report pass: this process runs none.
+     */
+    starts?: Pick<FrontThreadStarts, 'ask'> & Partial<Pick<FrontThreadStarts, 'hostChanged' | 'report'>>;
     /**
      * Hands a thread's finished run back to the chat that started it. Without
      * it, threads are not watched for results.
@@ -441,6 +444,7 @@ export class RemoteProjectChats {
                 run: () => this.advance(),
             });
         }
+        if (options.starts) return;
         options.scheduler?.register({
             id: REPORT_JOB_ID,
             when: { every: REPORT_EVERY_MS },
@@ -846,7 +850,25 @@ export class RemoteProjectChats {
      * identified itself since this one started.
      */
     runEnded(projectId: string, run: EndedRun, from?: string): boolean {
-        return !this.options.reportRun || this.atomically(() => this.placeRun(projectId, run, from));
+        const placed = !this.options.reportRun || this.atomically(() => this.placeRun(projectId, run, from));
+        // coc-server runs the report pass: it hands the run back now.
+        if (placed && this.options.reportRun) void this.options.starts?.report?.().catch(() => undefined);
+        return placed;
+    }
+
+    /** coc-server's report pass found a run or event for a chat (`sandbox_thread_reports.rs`). */
+    frontReport(report: ThreadRunReport): Promise<ThreadRunReportOutcome> {
+        return this.offer(report);
+    }
+
+    /** coc-server's report pass ended; `running` are the parent chats (`threadParentKey`) with a thread still at work. */
+    async frontEndPass(running: string[]): Promise<void> {
+        await this.options.endReportPass?.(new Set(running));
+    }
+
+    /** coc-server's report pass listed a remote thread's chat. */
+    frontChat(link: Pick<RemoteProjectChat, 'projectId' | 'id' | 'serverId'>, chat: SandboxChat): void {
+        this.noteRemoteChat(link as StoredLink, chat);
     }
 
     private placeRun(projectId: string, { sandbox, result }: EndedRun, from?: string): boolean {
@@ -989,6 +1011,8 @@ export class RemoteProjectChats {
      * identity): mark it to be read and read now.
      */
     hostChanged(from: string): Promise<void> {
+        const front = this.options.starts;
+        if (front) return front.hostChanged?.(from) ?? Promise.resolve();
         for (const server of this.options.remoteServers.list()) {
             if (server.serverIdentity === from) this.markToRead(server.id);
         }
