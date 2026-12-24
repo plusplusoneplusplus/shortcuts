@@ -120,27 +120,20 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         expect(seen.error).toBeTruthy();
     }, 60_000);
 
-    it('stops a failing repo schedule through its local override without changing its file', async () => {
-        const seen = await onBoth(async side => {
-            const { automations } = await call(side, 'ListAutomations', { repoId: REPO });
-            const repo = automations.find((a: { id: string }) => decodeAutomationId(a.id)?.scheduleId === 'repo:repo-failure');
-            expect(repo).toBeDefined();
-            await call(side, 'UpdateAutomation', { automation: { id: repo.id, state: 'AUTOMATION_STATE_ACTIVE' }, updateMask: 'state' });
-            const { run } = await call(side, 'RunAutomation', { id: repo.id });
-            const overrides = new NativeRepoScheduleOverrideStore(side.front.dataDir);
-            await until(() => expect(overrides.load(REPO)['repo:repo-failure']?.status).toBe('stopped'));
-            const { automations: after } = await call(side, 'ListAutomations', { repoId: REPO });
-            return {
-                status: run.status, error: run.error,
-                state: after.find((a: { id: string }) => a.id === repo.id).state,
-                override: overrides.load(REPO)['repo:repo-failure']?.status,
-                file: fs.readFileSync(path.join(side.root, '.github', 'schedules', 'repo-failure.yaml'), 'utf8'),
-            };
-        });
-        expect(seen).toEqual({
-            status: 'AUTOMATION_RUN_STATUS_FAILED', error: 'Exit code 3',
-            state: 'AUTOMATION_STATE_STOPPED', override: 'stopped', file: repoSchedule,
-        });
+    it.each(['node', 'server'])('stops a failing repo schedule through its local override without changing its file (%s)', async owner => {
+        const side = sides.find(side => side.owner === owner)!;
+        const { automations } = await call(side, 'ListAutomations', { repoId: REPO });
+        const repo = automations.find((a: { id: string }) => decodeAutomationId(a.id)?.scheduleId === 'repo:repo-failure');
+        expect(repo).toBeDefined();
+        await call(side, 'UpdateAutomation', { automation: { id: repo.id, state: 'AUTOMATION_STATE_ACTIVE' }, updateMask: 'state' });
+        const overrides = new NativeRepoScheduleOverrideStore(side.front.dataDir);
+        expect(overrides.load(REPO)['repo:repo-failure']?.status).toBe('active');
+        const { run } = await call(side, 'RunAutomation', { id: repo.id });
+        expect(run).toMatchObject({ status: 'AUTOMATION_RUN_STATUS_FAILED', error: 'Exit code 3' });
+        await until(() => expect(overrides.load(REPO)['repo:repo-failure']?.status).toBe('stopped'));
+        const { automations: after } = await call(side, 'ListAutomations', { repoId: REPO });
+        expect(after.find((a: { id: string }) => a.id === repo.id).state).toBe('AUTOMATION_STATE_STOPPED');
+        expect(fs.readFileSync(path.join(side.root, '.github', 'schedules', 'repo-failure.yaml'), 'utf8')).toBe(repoSchedule);
     }, 60_000);
 
     it.each([false, true])('records exit 3 and stop on failure %s', async stop => {

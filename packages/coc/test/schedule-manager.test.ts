@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { NativeRepoScheduleOverrideStore } from '@plusplusoneplusplus/coc-native';
 import { ScheduleManager } from '../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../src/server/schedule/schedule-yaml-persistence';
 
@@ -294,6 +295,31 @@ describe('ScheduleManager', () => {
             )).toBe(true);
 
             mgr.dispose();
+        });
+
+        it('stops an activated repo schedule after a failed manual run', async () => {
+            const root = path.join(dataDir, 'repo');
+            const dir = path.join(root, '.github', 'schedules');
+            fs.mkdirSync(dir, { recursive: true });
+            const file = path.join(dir, 'failure.yaml');
+            const yaml = 'name: Failure\ntarget: exit 3\ntargetType: script\nonFailure: stop\n';
+            fs.writeFileSync(file, yaml);
+            const overrides = new NativeRepoScheduleOverrideStore(dataDir);
+            const queue = createDeferredQueueManager();
+            const mgr = new ScheduleManager(persistence, queue as any, overrides);
+            try {
+                await mgr.registerWorkspacePath(REPO_ID, root);
+                await mgr.updateSchedule(REPO_ID, 'repo:failure', { status: 'active' });
+                expect(overrides.load(REPO_ID)['repo:failure']?.status).toBe('active');
+                const pending = mgr.triggerRun(REPO_ID, 'repo:failure');
+                queue.fail(await waitForQueuedTask(queue), new Error('Exit code 3'));
+                expect(await pending).toMatchObject({ status: 'failed', error: 'Exit code 3' });
+                expect(mgr.getSchedule(REPO_ID, 'repo:failure')?.status).toBe('stopped');
+                await vi.waitFor(() => expect(overrides.load(REPO_ID)['repo:failure']?.status).toBe('stopped'));
+                expect(fs.readFileSync(file, 'utf8')).toBe(yaml);
+            } finally {
+                mgr.dispose();
+            }
         });
 
         it('keeps a cancelled run cancelled without stopping the schedule', async () => {
