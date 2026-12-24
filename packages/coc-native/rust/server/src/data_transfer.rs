@@ -26,7 +26,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use coc_api::v1::{DataStats, WipeDataRequest, WipeDataResponse};
+use coc_api::v1::{WipeDataRequest, WipeDataResponse};
 use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::sqlite::Database;
 use coc_native_core::storage_snapshot::import::{self, Imported, Mode};
@@ -46,6 +46,7 @@ use crate::chat_database::ChatDatabase;
 use crate::live_config;
 use crate::proxy::ProxyBody;
 use crate::rpc::{self, Upstream};
+use crate::services::server_info::wipe_stats;
 use crate::services::{failed as call_failed, Answer, HttpCall, Registry, ServiceContext};
 
 pub const EXPORT: &str = "/api/admin/export";
@@ -76,7 +77,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         async move {
             let done = running.await.map_err(|error| error.to_string()).and_then(|done| done);
             let deleted = done.map_err(|error| call_failed("wiping the data", error))?;
-            Ok::<_, Answer>(WipeDataResponse { deleted: Some(data_stats(deleted)) })
+            Ok::<_, Answer>(WipeDataResponse { deleted: Some(wipe_stats(deleted)) })
         }
     });
     registry.register_http(Method::POST, IMPORT, move |call| {
@@ -219,20 +220,6 @@ impl DataTransfer {
     async fn tell(&self, query: &str, body: &Value) -> Result<Value, String> {
         let told = rpc::query_and_wait(&self.node, query, body).await;
         told.map_err(|error| format!("the Node server did not take {query}: {error}"))
-    }
-}
-
-fn data_stats(wiped: WipeSummary) -> DataStats {
-    DataStats {
-        processes: wiped.processes,
-        workspaces: wiped.workspaces,
-        queues: wiped.queues,
-        schedules: wiped.schedules,
-        git_ops: wiped.git_ops,
-        repo_preferences: wiped.repo_preferences,
-        preferences: wiped.preferences,
-        preserved_files: wiped.preserved_files,
-        errors: wiped.errors,
     }
 }
 

@@ -423,6 +423,15 @@ impl Database {
         })
     }
 
+    /// How often callers waited for a Postgres server so far; 0 with SQLite.
+    /// On a server some milliseconds away this is what makes an operation slow.
+    pub fn round_trips(&self) -> u64 {
+        match &self.engine {
+            Engine::Sqlite(_) => 0,
+            Engine::Postgres(server) => server.trips(),
+        }
+    }
+
     /// Run statements written for Postgres as they are.
     pub(crate) fn define(&self, sql: &str) -> Result<()> {
         match &self.engine {
@@ -468,7 +477,7 @@ impl Database {
             Engine::Sqlite(inner) => inner,
             Engine::Postgres(server) => {
                 return match server.writer_is_free() {
-                    Some(_guard) => server.transaction_with(callback)?,
+                    Some(_guard) => server.snapshot_with(callback)?,
                     None => callback(),
                 }
             }

@@ -151,7 +151,7 @@ function Assert-Admin {
 
 function Get-CocProcesses {
     Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -match 'coc-serve-loop|coc serve|devtunnel host .*-coc' } |
+        Where-Object { $_.CommandLine -match 'coc-serve-loop|coc serve|coc-server.*--ready-file|devtunnel host .*-coc' } |
         Select-Object ProcessId, Name, CommandLine
 }
 

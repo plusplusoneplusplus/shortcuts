@@ -663,19 +663,26 @@ describe('Connect RPC: ChatService', () => {
     });
 
     it('shows a chat whose turn left a command running as working, with the command on the row', async () => {
-        backgroundCommandsTracker.set('g1', [{ id: 'sh1', description: 'Uninstall .NET', pid: process.pid }]);
-        backgroundCommandsTracker.set('t1', [{ id: 'sh2', pid: process.pid }]);
+        // One that Stop could end: the server's own process is marked "(cannot be stopped here)" once it is looked up.
+        const command = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], { stdio: 'ignore' });
+        const exited = once(command, 'exit');
         try {
+            await once(command, 'spawn');
+            const pid = command.pid!;
+            backgroundCommandsTracker.set('g1', [{ id: 'sh1', description: 'Uninstall .NET', pid }]);
+            backgroundCommandsTracker.set('t1', [{ id: 'sh2', pid }]);
             const { chats: list } = await chats().listChats({});
             const g1 = list.find(c => c.id === 'g1');
             expect(g1?.state).toBe(ChatState.WORKING);
-            expect(g1?.backgroundCommands.map(c => [c.id, c.description, c.pid])).toEqual([['sh1', 'Uninstall .NET', process.pid]]);
+            expect(g1?.backgroundCommands.map(c => [c.id, c.description, c.pid])).toEqual([['sh1', 'Uninstall .NET', pid]]);
             // A question still wins: the user is needed, and the command shows beside it.
             const t1 = (await chats().getChat({ id: 't1' })).chat;
             expect(t1?.state).toBe(ChatState.NEEDS_YOU);
             expect(t1?.backgroundCommands.map(c => c.id)).toEqual(['sh2']);
         } finally {
             backgroundCommandsTracker.dispose();
+            command.kill('SIGKILL');
+            await exited;
         }
         expect((await chats().getChat({ id: 'g1' })).chat?.backgroundCommands).toEqual([]);
     });

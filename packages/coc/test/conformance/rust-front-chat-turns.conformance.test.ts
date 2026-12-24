@@ -385,11 +385,18 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** The chat's turn is over, and so is the task it was: what Node does after it is done too. */
     async settled(id: string, status: string, turns: number): Promise<void> {
-        await until(() => {
-            expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
-            expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
-            expect(this.chat(id).status).toBe(status);
-        });
+        try {
+            await until(() => {
+                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
+                expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
+                expect(this.chat(id).status).toBe(status);
+            });
+        } catch (error) {
+            const found = { owner: this.owner, chat: this.chat(id), turns: this.turns(id), claude: this.claude().slice(-6) };
+            // A turn that never ends would hold up the chats of every later test.
+            await this.client(ChatService).stopChat({ id }).catch(() => undefined);
+            throw new Error(`the chat did not settle: ${JSON.stringify(found)}`, { cause: error });
+        }
     }
 
     /** `value` without what differs from run to run. */
@@ -429,13 +436,14 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm proje
         const projects = host.client(ProjectService);
         const chats = host.client(ChatService);
         const { project } = await projects.createProject({ name: 'Warm', repoIds: [REPO] });
-        const previous = new Set(host.claudeTurnPids());
+        // Windows soon gives the id of a process that ended to another.
+        const before = host.claudeTurnPids().length;
         const { chat } = await chats.createChat({ projectId: project!.id, text: 'hello', mode: ChatMode.ASK, model: { provider: 'claude' } });
         await host.settled(chat!.id, 'completed', 2);
         const pid = await until(() => {
-            const found = host.claudeTurnPids().find(value => !previous.has(value));
+            const found = host.claudeTurnPids()[before];
             expect(found).toBeDefined();
-            return found!;
+            return found;
         });
         expect(() => process.kill(pid, 0)).not.toThrow();
         return { project: project!.id, chat: chat!.id, pid };

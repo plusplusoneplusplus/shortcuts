@@ -46,6 +46,7 @@ describe('coc serve JSON profile startup', () => {
         process.removeAllListeners('SIGINT');
         process.removeAllListeners('SIGTERM');
         vi.stubEnv('SHORTCUTS_PROFILE', '');
+        vi.stubEnv('COC_SERVE_RUST_FRONT', '0');
         vi.clearAllMocks();
         mocks.createServer.mockImplementation(async () => {
             setImmediate(() => process.emit('SIGINT', 'SIGINT'));
