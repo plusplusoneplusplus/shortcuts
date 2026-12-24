@@ -7,9 +7,10 @@
 //! - what it knows of the server the thread runs on (`sandbox-thread-host`);
 //! - what another server gets along: plugins, Global skills and the project's
 //!   own MCP servers and skills (`sandbox-thread-extras`);
-//! - the ask for the sandbox (`sandbox-thread-ask`). Node repeats an ask that
-//!   got no answer and queues the first message once the sandbox is ready, so
-//!   only one process works on a waiting link.
+//! - the ask for the sandbox (`sandbox-thread-ask`), unless
+//!   `sandbox_thread_asks` runs here. Whoever asks also repeats an ask that got
+//!   no answer and queues the first message once the sandbox is ready, so only
+//!   one process works on a waiting link.
 
 use coc_api::v1::{
     CreateSandboxThreadRequest, CreateSandboxThreadResponse, DeleteSandboxThreadRequest,
@@ -211,12 +212,7 @@ impl Reads {
         // On disk before the server hears of it: a stop at any point after
         // this leaves a thread to ask about again.
         self.put_thread(project, &id, &link).await?;
-        let asked = json!({ "projectId": project, "id": id });
-        let refused = self.ask_threads("sandbox-thread-ask", asked).await?;
-        if let Some(status) = refused["status"].as_u64() {
-            let message = refused["message"].as_str().unwrap_or_default();
-            return Err(refusal(status as u16, message));
-        }
+        self.ask_for(project, &id).await?;
         let link = match self.thread(project, &id).await? {
             Js::Undef => link,
             stored => stored,
@@ -225,6 +221,23 @@ impl Reads {
         let row = rule("threads.publicLink", shown).map_err(|error| failed(STARTING, error))?;
         let machine = known["machine"].as_str().unwrap_or_default();
         thread_message(&row, machine).map_err(unreadable)
+    }
+
+    /// Has the thread's server asked for its sandbox; an error is its refusal.
+    async fn ask_for(&self, project: &str, id: &str) -> Result<(), Answer> {
+        if let Some(starts) = &self.starts {
+            let refused = starts.ask_first(project, id).await;
+            let refused = refused.map_err(|error| failed("asking for the sandbox", error))?;
+            return refused.map_or(Ok(()), |refused| Err(refused.answer()));
+        }
+        let asked = json!({ "projectId": project, "id": id });
+        let refused = self.ask_threads("sandbox-thread-ask", asked).await?;
+        match refused["status"].as_u64() {
+            Some(status) => {
+                Err(refusal(status as u16, refused["message"].as_str().unwrap_or_default()))
+            }
+            None => Ok(()),
+        }
     }
 
     async fn plan(

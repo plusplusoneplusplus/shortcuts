@@ -58,10 +58,12 @@ export function cannotStartLine(reason: string): string {
     return `coc serve: coc-server can't start: ${reason}. ${STOP_HINT}`;
 }
 
-/** Every `COC_STORE_OWNER_*` and `COC_SERVICE_OWNER_*` in `env` set to `server`, sorted. */
+/** Every switch in `env` that only coc-server can follow: `COC_STORE_OWNER_*` and `COC_SERVICE_OWNER_*` set to `server`, and `COC_SERVER_WITHOUT_NODE=1`; sorted. */
 export function serverOwnedSwitches(env: NodeJS.ProcessEnv): string[] {
     return Object.keys(env)
-        .filter(name => /^COC_(STORE|SERVICE)_OWNER_/i.test(name) && env[name]?.trim().toLowerCase() === 'server')
+        .filter(name => name === 'COC_SERVER_WITHOUT_NODE'
+            ? env[name] === '1'
+            : /^COC_(STORE|SERVICE)_OWNER_/i.test(name) && env[name]?.trim().toLowerCase() === 'server')
         .sort();
 }
 
