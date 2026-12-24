@@ -12,7 +12,7 @@ use coc_native_core::github::{GitHubClient, GitHubClientOptions, Json};
 use coc_native_core::providers::accounts::AccountContext;
 use coc_native_core::providers::token::{AccessToken, AdoCliAccount};
 use coc_native_core::providers::ProviderError;
-use coc_server::credentials::{AccountScope, CredentialError, Credentials};
+use coc_server::credentials::{read_accounts, AccountScope, CredentialError, Credentials};
 use coc_server::rpc::Upstream;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
@@ -225,9 +225,16 @@ async fn azure_devops_asks_for_exactly_the_chosen_account() {
     assert_eq!(*asked.lock().unwrap(), vec![Some(account)]);
 
     // Without a tenant `az` would answer for whichever account is active.
-    let error = ado("").env(&tokens, context).await.unwrap_err();
+    let incomplete = ado("");
+    let error = incomplete.env(&tokens, context).await.unwrap_err();
+    assert!(matches!(error, CredentialError::NotSignedIn { .. }), "{error}");
+    let accounts = read_accounts(incomplete.path()).await.unwrap();
+    let error = tokens.ado_token(incomplete.path(), accounts.accounts.first()).await.err().unwrap();
     assert!(matches!(error, CredentialError::NotSignedIn { .. }), "{error}");
     assert_eq!(asked.lock().unwrap().len(), 1);
+    // Only a remote that no account is picked for may ask for that one.
+    assert!(tokens.ado_token(incomplete.path(), None).await.is_err());
+    assert_eq!(asked.lock().unwrap()[1..], [None]);
 }
 
 #[tokio::test]

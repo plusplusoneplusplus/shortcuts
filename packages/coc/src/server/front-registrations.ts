@@ -42,7 +42,6 @@ import { chatTerminalFrontRegistration, type ResumeProvider } from './processes/
 import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
-import { createImplementPlanPrMergeStatusFetcher } from './queue/implement-plan-pr-merge-watcher';
 import type { QueueLink } from './queue/queue-link';
 import { ralphFrontRegistration, type FrontRalphDeps } from './ralph/front-ralph';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -217,7 +216,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front, planPullRequest: createImplementPlanPrMergeStatusFetcher(dataDir, store) }),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         ralphFrontRegistration(deps),
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),

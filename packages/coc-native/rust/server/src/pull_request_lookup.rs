@@ -3,8 +3,7 @@
 //! `server_git::query_pull_requests`.
 //!
 //! A failure answers `{ success: false, code, error }`, as the tool words it.
-//! As in [`crate::pull_request_opener`], only the picked account signs in, and
-//! an Azure DevOps repository without a connected account is left to Node.
+//! Who signs in is as in [`crate::pull_request_opener`].
 
 use coc_native_core::llm_tools::ToolError;
 use coc_native_core::preferences::Val;
@@ -46,9 +45,9 @@ fn unusable(_: impl Sized) -> PrQueryError {
 }
 
 impl Lookup {
-    /// The tool's answer to `args` as JSON text; `None` when Node has to look.
-    /// Dropping the future ends the lookup.
-    pub async fn query(&self, node: &Upstream, args: &Js) -> Result<Option<String>, ToolError> {
+    /// The tool's answer to `args` as JSON text. Dropping the future ends the
+    /// lookup.
+    pub async fn query(&self, node: &Upstream, args: &Js) -> Result<String, ToolError> {
         let args = args.stringify().and_then(|text| Val::parse(&text)).unwrap_or(Val::Undef);
         let answer = match parse_pr_query_request(&args) {
             Ok(request) => {
@@ -57,23 +56,17 @@ impl Lookup {
             }
             Err(error) => Err(error),
         };
-        let answer = match answer {
-            Ok(None) => return Ok(None),
-            Ok(Some(answer)) => answer,
-            Err(error) => Out::obj(vec![
+        let answer = answer.unwrap_or_else(|error| {
+            Out::obj(vec![
                 ("success", Out::Bool(false)),
                 ("code", Out::str(error.code)),
                 ("error", Out::str(&error.message)),
-            ]),
-        };
-        Ok(Some(answer.stringify()))
+            ])
+        });
+        Ok(answer.stringify())
     }
 
-    async fn answer(
-        &self,
-        request: &Val,
-        scope: &AccountScope,
-    ) -> Result<Option<Out>, PrQueryError> {
+    async fn answer(&self, request: &Val, scope: &AccountScope) -> Result<Out, PrQueryError> {
         let named = |key: &str| {
             let identity = request.get("identity");
             identity.and_then(|of| of.get(key)).and_then(Val::as_str).unwrap_or_default().to_owned()
@@ -95,7 +88,7 @@ impl Lookup {
                 repo,
                 base_url: test_api(std::env::var(TEST_GITHUB_API).ok()),
             };
-            return run(request, &GitHubSource::new(config).map_err(unusable)?).await.map(Some);
+            return run(request, &GitHubSource::new(config).map_err(unusable)?).await;
         }
         let (organization, project, repo) =
             (named("organization"), named("project"), named("repo"));
@@ -104,14 +97,13 @@ impl Lookup {
         let accounts = read_accounts(&scope.data_dir).await;
         let account = accounts.and_then(|accounts| picked_account(&accounts, &context));
         let account = account.map_err(|error| not_signed_in(error.to_string()))?;
-        let Some(account) = account else { return Ok(None) };
-        let token = self.credentials.ado_token(&scope.data_dir, &account).await;
+        let token = self.credentials.ado_token(&scope.data_dir, account.as_ref()).await;
         let token = token.map_err(|_| {
             not_signed_in("Azure DevOps is not signed in on this server (no Azure CLI account).")
         })?;
         let at = AdoRepo::new(&organization, &project, &repo);
         let source = AdoSource::new(at, token.expose().to_owned(), self.identity.clone());
-        run(request, &source.map_err(|_: Failure| unusable(()))?).await.map(Some)
+        run(request, &source.map_err(|_: Failure| unusable(()))?).await
     }
 }
 

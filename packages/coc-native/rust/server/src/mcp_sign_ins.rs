@@ -1,15 +1,17 @@
 //! The sign-ins to MCP servers that somebody still has to finish, in memory
 //! (`COC_STORE_OWNER_MCP_SIGN_INS=server`); for `node` they are in coc's
 //! `server/mcp-oauth`. ExtensionService's sign-in calls (`services/mcp_auth.rs`)
-//! work on them, and [`login`] starts one through Copilot's CLI.
+//! work on them. [`login`] starts one through Copilot's CLI, and [`teams`] one
+//! to the Microsoft Teams server with CoC's own account.
 //!
 //! Node works on them too (`mcp_sign_ins/add`, `get`, `list`, `resolve`,
 //! `remove`, `clear`): a chat turn it runs reports that a server wants a
-//! sign-in, and its Teams sign-in says how it ended. An entry has the page to
+//! sign-in, and the sign-in of its Teams messaging says how it ended. An entry has the page to
 //! open and the message to send again, never a token.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use auth::microsoft::Dependencies;
 use coc_base::store_owner::StoreId;
 use coc_native_core::mcp_oauth::{
     now_ms, McpOauthManager, PendingMcpOAuth, PendingMcpOAuthStatus as Status,
@@ -22,13 +24,17 @@ use serde_json::{json, Value};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 
 pub mod login;
+pub mod teams;
 
 #[derive(Clone)]
-pub struct McpSignIns(Arc<Mutex<McpOauthManager>>);
+pub struct McpSignIns {
+    entries: Arc<Mutex<McpOauthManager>>,
+    teams: Arc<teams::Teams>,
+}
 
 impl Default for McpSignIns {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(McpOauthManager::new(None, now_ms()))))
+        Self::new(None)
     }
 }
 
@@ -54,8 +60,16 @@ struct Resolved {
 }
 
 impl McpSignIns {
+    /// `network` replaces Microsoft and the credential store in tests.
+    pub fn new(network: Option<Arc<Dependencies>>) -> Self {
+        Self {
+            entries: Arc::new(Mutex::new(McpOauthManager::new(None, now_ms()))),
+            teams: Arc::new(teams::Teams::new(network)),
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, McpOauthManager> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn add(&self, sign_in: RegisterMcpOAuthInput) -> PendingMcpOAuth {
@@ -94,6 +108,7 @@ impl McpSignIns {
         });
         self.on(registry, "remove", |all, ById { id }| json!(all.remove(&id)));
         self.on(registry, "clear", |all, _: Value| {
+            all.stop_teams();
             all.lock().clear();
             Value::Null
         });
