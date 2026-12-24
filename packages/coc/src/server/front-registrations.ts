@@ -14,11 +14,11 @@ import { agentProvidersFrontRegistration } from './agent-providers/front-agent-p
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import type { CanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
+import type { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import { chatTimersFrontRegistration, type FrontChatTimers } from './cron/front-chat-timers';
-import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
@@ -41,7 +41,6 @@ import { chatTerminalFrontRegistration, type ResumeProvider } from './processes/
 import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
-import { createImplementPlanPrMergeStatusFetcher } from './queue/implement-plan-pr-merge-watcher';
 import type { QueueLink } from './queue/queue-link';
 import { ralphFrontRegistration, type FrontRalphDeps } from './ralph/front-ralph';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -99,6 +98,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** What coc-server asks and tells about dreams. */
+    dreams: FrontRegistration;
     /** What coc-server asks and tells while it keeps projects tidy. */
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
@@ -149,6 +150,7 @@ export interface FrontRegistrationDeps {
     queueLink: QueueLink | undefined;
     /** The Ralph sessions' queue and listeners. */
     ralphSessions: FrontRalphDeps['ralphSessions'];
+    queueConfig: FrontRalphDeps['queueConfig'];
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
     /** The pull request watches when `coc-server` owns them. */
@@ -159,6 +161,8 @@ export interface FrontRegistrationDeps {
     canvases: Pick<CanvasMutationService, 'announceSaved' | 'kustoOwnerRefusal'>;
     /** The canvas extensions of the chats. */
     canvasExtensions: Pick<CanvasExtensionOps, 'runCommand'>;
+    /** The canvas extensions when `coc-server` runs them. */
+    frontCanvasExtensions: FrontCanvasExtensions | undefined;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ResumeProvider>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -182,6 +186,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
+        deps.frontCanvasExtensions?.registration() ?? {},
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
         chatActsFrontRegistration(deps),
@@ -192,7 +197,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatTimersFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
-        dreamsFrontRegistration(deps),
+        deps.dreams,
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         importFrontRegistration(deps),
@@ -213,7 +218,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front, planPullRequest: createImplementPlanPrMergeStatusFetcher(dataDir, store) }),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         ralphFrontRegistration(deps),
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),

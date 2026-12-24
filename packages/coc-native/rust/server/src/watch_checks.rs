@@ -5,8 +5,7 @@
 //! `coc_native_core::triggers::evaluator`.
 //!
 //! Node says which repo a watch means (`pr-watch-repo`: a sandbox's repo is not
-//! a registered one). An Azure DevOps repo without a connected account uses the
-//! Azure CLI's active one, which only Node may do: Node reads it.
+//! a registered one).
 
 use coc_native_core::providers::accounts::types::AccountContext;
 use coc_native_core::ralph::json::Js;
@@ -30,8 +29,6 @@ use crate::services::pull_request_actions::{Actions, PullRequestScope};
 
 /// Why a pull request was not judged.
 pub enum NotRead {
-    /// Only Node may read this repo.
-    Node,
     /// The provider or the repo's sign-in said no; the watch shows it.
     Provider(String),
     /// Node did not answer.
@@ -90,9 +87,6 @@ impl WatchChecks {
         });
         let snapshot = self.pull_requests.current_checks(ask).await;
         let snapshot = snapshot.map_err(|error| NotRead::Provider(error.message))?;
-        if snapshot.is_null() {
-            return Err(NotRead::Node);
-        }
 
         let mut input = evaluation_input(watch, &Js::from_value(&snapshot), manual, now);
         loop {

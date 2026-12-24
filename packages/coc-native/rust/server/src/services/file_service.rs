@@ -21,7 +21,9 @@
 //!   what a path names, an HTML check and a file's own spelling
 //!   (`file_previews`);
 //! - `ListRoots`, and `CreateRoot` and `DeleteRoot` while this process owns
-//!   the settings files (`file_roots`).
+//!   the settings files (`file_roots`);
+//! - `GET /api/raw`, a file's bytes by address (`file_raw`), while this process
+//!   owns the chat database.
 //!
 //! The file work is `coc_native_core`'s, the code the Node server runs through
 //! the addon, so both processes refuse the same paths. A repo's folder comes
@@ -113,6 +115,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let of = files.artifacts.clone();
     registry.register_unary(RUN_CANVAS, move |req| of.clone().run(req));
     super::file_writes::register(registry, &files);
+    super::file_raw::register(registry, context, files.previews);
     super::file_roots::register(registry, context, roots);
 }
 

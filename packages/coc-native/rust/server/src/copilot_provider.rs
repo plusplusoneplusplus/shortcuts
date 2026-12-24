@@ -5,7 +5,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
@@ -20,15 +19,16 @@ use tokio::time::Instant;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
-    Reply, Settings, Steer,
+    Reply, Steer,
 };
 use crate::copilot_clis::{CliRequest, CopilotClis};
 use crate::copilot_request::{self, cli_request, run_request};
 use crate::copilot_run::{Run, Shared, Writes};
 use crate::copilot_turns::Conn;
-use crate::one_shot::{OneShots, Question, STUCK};
+use crate::one_shot::{OneShots, Question, Reply as Answer, STUCK};
 use crate::turn_guard::Guard;
 use crate::turn_writes::TurnWrites;
+use crate::wsl_agent::{copilot_files, host_images, WslAgent, WslAgents};
 
 /// The server of Microsoft Teams, which CoC signs in to itself (Node's
 /// `TEAMS_NATIVE_MCP_NAME`).
@@ -45,6 +45,7 @@ pub struct CopilotProvider {
     home: PathBuf,
     shared: Shared,
     questions: OneShots,
+    wsl: WslAgents,
 }
 
 /// CoC's tools as the CLI takes them.
@@ -170,13 +171,51 @@ impl Answers {
     }
 }
 
-async fn steer(run: &Arc<Run>, steer: Steer) {
+async fn steer(run: &Arc<Run>, steer: Steer, wsl: Option<&WslAgent>) {
     let mut message = json!({ "prompt": steer.text });
     if !steer.attachments.is_empty() {
-        message["attachments"] = steer.attachments.into();
+        let attachments = Value::Array(steer.attachments);
+        message["attachments"] = match wsl {
+            Some(wsl) => wsl.to_linux(&attachments),
+            None => attachments,
+        };
     }
     let taken = run.steer(&Js::from_value(&message)).await;
     let _ = steer.taken.send(taken);
+}
+
+/// `request` with this computer's paths and MCP servers as the CLI in WSL uses
+/// them.
+fn move_to_wsl(request: &mut Js, wsl: &WslAgent) -> Result<(), String> {
+    let value = |request: &Js, key: &str| {
+        request
+            .get(key)
+            .filter(|value| **value != Js::Undef)
+            .and_then(|value| serde_json::from_str::<Value>(&value.stringify()?).ok())
+    };
+    let paths = [
+        "workingDirectory",
+        "additionalDirectories",
+        "readOnlyDirectories",
+        "skillDirectories",
+        "pluginDirectories",
+        "attachments",
+        "cocHome",
+    ];
+    for key in paths {
+        if let Some(paths) = value(request, key) {
+            request.set(key, Js::from_value(&wsl.to_linux(&paths)));
+        }
+    }
+    if let Some(servers) = value(request, "mcpServers") {
+        request.set("mcpServers", Js::from_value(&wsl.mcp_servers(&servers)?));
+    }
+    let message = wsl.with_note(value(request, "systemMessage").as_ref());
+    request.set("systemMessage", Js::from_value(&message));
+    request.set("cwd", Js::str(wsl.cwd()));
+    request.set("tempDir", Js::str("/tmp"));
+    request.set("inWsl", Js::Bool(true));
+    Ok(())
 }
 
 /// Shorten the session's history on `conn`. What the CLI asks meanwhile is
@@ -208,12 +247,22 @@ async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
 }
 
 impl CopilotProvider {
-    pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf) -> Self {
-        Self { clis, chats, home, shared: Shared::default(), questions: OneShots::default() }
+    pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf, wsl: WslAgents) -> Self {
+        let (shared, questions) = (Shared::default(), OneShots::default());
+        Self { clis, chats, home, shared, questions, wsl }
     }
 
-    fn request(&self, turn: &Prepared) -> Js {
-        let options = Value::Object(send_options(&turn.ask, &turn.settings, &turn.prompt));
+    /// The turn's request, and the CLI it asks for.
+    fn request(
+        &self,
+        turn: &Prepared,
+        wsl: Option<Arc<WslAgent>>,
+    ) -> Result<(Js, CliRequest), String> {
+        let mut settings = turn.settings.clone();
+        // A CLI in WSL opens any file of this computer.
+        let files = if wsl.is_some() { host_images } else { copilot_files };
+        settings.attachments = files(&settings.working_directory, &settings.attachments)?;
+        let options = Value::Object(send_options(&turn.ask, &settings, &turn.prompt));
         let options = Js::from_value(&options);
         let tools = turn.tools.as_ref().map(coc_tools);
         let mut request = run_request(&options, tools.as_ref(), &self.home);
@@ -226,7 +275,12 @@ impl CopilotProvider {
             request.set("wantsMcpAuth", Js::Bool(true));
             request.set("managedMcpAuthServers", managed);
         }
-        request
+        let mut cli = cli_request(&request);
+        if let Some(wsl) = &wsl {
+            move_to_wsl(&mut request, wsl)?;
+        }
+        cli.wsl = wsl;
+        Ok((request, cli))
     }
 
     /// The turn's end, from a run's lines.
@@ -235,6 +289,7 @@ impl CopilotProvider {
         lines: &mut mpsc::UnboundedReceiver<Vec<Value>>,
         links: Links,
         approve: bool,
+        wsl: Option<Arc<WslAgent>>,
     ) -> Option<Reply> {
         let Links { events, mut steers, cancel, guard, mcp_tokens } = links;
         let answers = Answers { approve, guard, mcp_tokens, events: events.clone() };
@@ -253,8 +308,8 @@ impl CopilotProvider {
                 message = steers.recv(), if steerable => {
                     match message {
                         Some(message) => {
-                            let run = Arc::clone(run);
-                            tasks.spawn(async move { steer(&run, message).await });
+                            let (run, wsl) = (Arc::clone(run), wsl.clone());
+                            tasks.spawn(async move { steer(&run, message, wsl.as_deref()).await });
                         }
                         None => steerable = false,
                     }
@@ -313,8 +368,15 @@ impl Provider for CopilotProvider {
             Err(message) => return failed(message),
         };
         let live = self.chats.live_turns().begin(&turn.ask.turn.process_id);
-        let request = self.request(turn);
-        let cli = match self.clis.acquire(&cli_request(&request)).await {
+        let wsl = match self.wsl.find("copilot", &turn.settings.working_directory).await {
+            Ok(wsl) => wsl,
+            Err(message) => return failed(message),
+        };
+        let (request, asked) = match self.request(turn, wsl.clone()) {
+            Ok(request) => request,
+            Err(message) => return failed(message),
+        };
+        let cli = match self.clis.acquire(&asked).await {
             Ok(cli) => cli,
             // A CLI that cannot start cannot resume either.
             Err(message) if turn.settings.strict_resume && turn.settings.session_id.is_some() => {
@@ -326,7 +388,7 @@ impl Provider for CopilotProvider {
         let (run, mut lines) = copilot_request::start(&cli, &self.shared, request, Some(writes));
         let cancel = links.cancel.clone();
         let approve = turn.settings.approve_permissions;
-        let reply = Self::follow(&run, &mut lines, links, approve).await;
+        let reply = Self::follow(&run, &mut lines, links, approve, wsl).await;
         let mut reply =
             reply.unwrap_or_else(|| failed("Copilot SDK error: the turn ended early".into()));
         if reply.error.is_some() && reply.text.is_empty() {
@@ -343,8 +405,10 @@ impl Provider for CopilotProvider {
         let cli = match self.clis.parked(&compaction.chat) {
             Some(cli) => cli,
             None => {
-                let folder = Some(compaction.working_directory.clone());
-                let request = CliRequest { working_directory: folder, ..CliRequest::default() };
+                let folder = compaction.working_directory.clone();
+                let wsl = self.wsl.find("copilot", &folder).await?;
+                let request =
+                    CliRequest { working_directory: Some(folder), wsl, ..CliRequest::default() };
                 self.clis.acquire(&request).await?
             }
         };
@@ -353,18 +417,8 @@ impl Provider for CopilotProvider {
         Ok(compacted?)
     }
 
-    async fn answer(
-        &self,
-        prompt: &str,
-        settings: &Settings,
-        limit: Duration,
-    ) -> Result<String, String> {
-        let question = Question {
-            prompt: prompt.to_owned(),
-            model: settings.model.clone(),
-            limit,
-            ..Question::default()
-        };
+    async fn answer(&self, question: Question, _codex_base_url: &str) -> Result<Answer, String> {
+        let limit = question.limit;
         let cli = self.clis.acquire(&CliRequest::default()).await?;
         let questions = self.questions.clone();
         let (mut told, asked) = oneshot::channel();
@@ -380,7 +434,7 @@ impl Provider for CopilotProvider {
             cli.release(false).await;
         });
         let late = || format!("Request timed out after {}ms", limit.as_millis());
-        asked.await.ok().flatten().ok_or_else(late)?.map(|reply| reply.text)
+        asked.await.ok().flatten().ok_or_else(late)?
     }
 
     async fn leave(&self, chat: &str) {

@@ -18,7 +18,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use coc_base::store_owner::StoreId;
@@ -47,6 +47,7 @@ use crate::task_queues::{Ended, RepoQueue, TaskEvent, TaskQueues};
 use crate::teams_answers::requests::{self as teams_requests, TeamsRequests};
 use crate::teams_answers::{Enabled, Target, TeamsAnswers};
 use crate::teams_connection::graph::Message;
+use crate::workspace_directory::Directory;
 
 use crate::teams_connection::{ChannelReader, Known, NewMessage, TeamsConnection, Threads};
 use crate::teams_own_commands::{self as own_commands, OwnCommands, OwnCommandsStatus};
@@ -84,6 +85,8 @@ struct Shared {
     own_commands: OwnCommandsStatus,
     /// How following the Robot reactions goes.
     reactions: ReactionsStatus,
+    /// The other servers, when this process keeps them and the channel.
+    remotes: OnceLock<Directory>,
 }
 
 /// What is saved: the requests that wait for their answer, and the jobs whose
@@ -177,10 +180,17 @@ impl Messaging {
             started,
             own_commands: OwnCommandsStatus::default(),
             reactions: ReactionsStatus::default(),
+            remotes: OnceLock::new(),
         }));
         let channel = TeamsFeed { messaging: messaging.clone(), answers: AtomicBool::default() };
         messaging.0.apps.teams.read_by(Arc::new(channel));
         messaging
+    }
+
+    /// Lists and reads the other servers in this process (`/remotes`), set
+    /// before it starts; without it Node does.
+    pub fn use_remotes(&self, remotes: Directory) {
+        let _ = self.0.remotes.set(remotes);
     }
 
     /// Settles what an earlier run left; the first call counts.
@@ -258,7 +268,8 @@ impl Messaging {
         let transports: Vec<Arc<dyn QuestionTransport>> =
             vec![Arc::new(past.whatsapp.clone()), Arc::new(past.teams.clone())];
         let questions = QuestionRelay::new(transports, of_whatsapp.clone());
-        let sources = OwnSources { chats, queues, catalog, node: node.clone() };
+        let remotes = self.0.remotes.get().cloned();
+        let sources = OwnSources { chats, queues, catalog, node: node.clone(), remotes };
         let commands = Arc::new(Commands::new(Arc::new(sources)));
         let data_dir = self.data_dir()?;
         let whatsapp = WhatsAppRequests::new(

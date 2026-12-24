@@ -15,6 +15,7 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
@@ -51,8 +52,8 @@ class Host {
     dir!: string;
     front!: RustFront;
 
-    /** `extra` is added to the environment. */
-    constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}) {}
+    /** `extra` is added to the environment, and `config` to the settings. */
+    constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}, private readonly config = '') {}
 
     async restart(): Promise<void> {
         await this.front.kill();
@@ -89,8 +90,8 @@ Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-a
     : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
 `);
-        fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
-            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n');
+        fs.writeFileSync(path.join(this.dir, 'data/config.yaml'), 'ralph:\n  enabled: true\n' +
+            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n' + this.config);
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
     }
@@ -143,6 +144,13 @@ require(${JSON.stringify(COC_ENTRY)});
 
     turns(id: string): Record<string, unknown>[] {
         return this.query('SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index', id);
+    }
+
+    /** What the CLI of `provider` was told from now on, as text. */
+    listen(provider: string): () => string {
+        const all = { claude: () => this.claude(), codex: () => [...this.codex().values()].flat() }[provider] ?? (() => this.sent());
+        const before = all().length;
+        return () => JSON.stringify(all().slice(before));
     }
 
     chats(): string[] {
@@ -319,6 +327,9 @@ require(${JSON.stringify(COC_ENTRY)});
             .replaceAll(this.dir, '<dir>')
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
+            .replace(/coc-attach-\w+/g, 'coc-attach-<x>')
+            // Each server has its parser's words.
+            .replace(/Malformed JSON: (?:expected \w+ at line \d+ column \d+|Unexpected token .*? is not valid JSON)/g, 'Malformed JSON: <why>')
             .replace(/127\.0\.0\.1:\d+/g, '<address>')
             .replace(/(\*\*Duration:\*\*) \d+ms/g, '$1 0ms')
             .replace(/restart-resume_[0-9a-f]+/g, '<wakeup>')
@@ -344,8 +355,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
      * the chats it made and what the CLI was sent (of the methods in `about`)
      * must match.
      */
-    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false): Promise<T> {
-        const [node, server] = await Promise.all(hosts.map(async host => {
+    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false, pair = hosts): Promise<T> {
+        const [node, server] = await Promise.all(pair.map(async host => {
             const [copilot, claude, codex] = [host.sent().length, host.claude().length, host.codex()];
             const known = new Set(host.chats());
             const seen = await play(host);
@@ -508,13 +519,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('stops while it is checked', async () => {
             const seen = await same(async host => {
-                const all = () => ({ claude: host.claude(), codex: [...host.codex().values()].flat() })[provider] ?? host.sent();
-                const before = all().length;
+                const told = host.listen(provider);
                 const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
-                const sent = () => JSON.stringify(all().slice(before));
-                await until(() => expect(sent()).toContain(GOAL_CHECK));
+                await until(() => expect(told()).toContain(GOAL_CHECK));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
+                // The stop frees the queue first; the chat's output is saved a little later.
+                await until(() => expect(host.chat(id).raw_stdout_file_path).toBeTruthy());
                 return [words(host, id), timeline(host, id)];
                 // Node lets the check go on.
             }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
@@ -522,79 +533,147 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, 60_000);
     });
 
-    describe.each(['copilot', 'claude', 'codex'])('a Ralph run in %s chats', provider => {
-        const about = provider === 'copilot' ? /^session\./ : /./;
-        const start = async (host: Host, goalSpec: string) => {
-            const { ralph } = await host.client(AutomationService).createAutomation({
-                ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
+    describe('Ralph runs', () => {
+        // With its own queue too, which decides what follows each step of a run.
+        const alone = new Host('node', { COC_STORE_OWNER_QUEUE: 'node', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' });
+        beforeAll(() => alone.start(), 180_000);
+        afterAll(() => alone.close());
+
+        describe.each(['copilot', 'claude', 'codex'])('in %s chats', provider => {
+            const about = provider === 'copilot' ? /^session\./ : /./;
+            const start = async (host: Host, goalSpec: string) => {
+                const { ralph } = await host.client(AutomationService).createAutomation({
+                    ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
+                });
+                return ralph!.sessionId;
+            };
+            /** The run with its journal, once it is in `phase` and nothing runs any more. */
+            const run = (host: Host, session: string, phase: string) => until(async () => {
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+                const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
+                const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
+                const { automation } = await host.client(AutomationService).getAutomation({ id });
+                expect(automation!.ralph!.phase).toBe(phase);
+                return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
             });
-            return ralph!.sessionId;
-        };
-        /** The run with its journal, once it is in `phase` and nothing runs any more. */
-        const run = (host: Host, session: string, phase: string) => until(async () => {
-            expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
-            const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
-            const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
-            const { automation } = await host.client(AutomationService).getAutomation({ id });
-            expect(automation!.ralph!.phase).toBe(phase);
-            return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
+            /** As {@link same}, with the tasks that were queued and how the chat list groups the chats. */
+            const sameRun = <T>(play: (host: Host) => Promise<T>, sent: RegExp) => same(async host => {
+                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY rowid');
+                const groups = () => host.query('SELECT group_id, type, title, status, hidden, extra, completed_at IS NOT NULL AS ended FROM task_groups ORDER BY rowid');
+                const known = new Set([...tasks(), ...groups()].map(({ id, group_id }) => id ?? group_id));
+                const seen = await play(host);
+                return {
+                    seen,
+                    tasks: tasks().filter(({ id }) => !known.has(id)),
+                    groups: groups().filter(({ group_id }) => !known.has(group_id)).map(group => ({
+                        group, members: host.query(`SELECT role, task_id, process_id, item_key, member_index FROM task_group_members WHERE group_id = '${String(group.group_id)}' ORDER BY id`),
+                    })),
+                };
+            }, sent, false, [alone, hosts[1]]);
+            const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
+
+            it.each([
+                ['to its end', 'Say hello', 3],
+                ['with a second loop for a gap', 'Say hello without a gap', 5],
+                ['with a final check that has to say it again', 'Say hello, garbled', 3],
+                ['with a final check whose result is no JSON at first', 'Say hello, mangled', 3],
+            ])('goes %s', async (_name, goal, chats) => {
+                await sameRun(async host => {
+                    const before = host.chats().length;
+                    const session = await start(host, goal);
+                    const ended = await run(host, session, 'complete');
+                    expect(host.chats()).toHaveLength(before + chats);
+                    return shown(ended);
+                }, about);
+            }, 90_000);
+
+            it('waits for an answer, goes on with it and opens the pull request', async () => {
+                await sameRun(async host => {
+                    const session = await start(host, 'Paint it, unclear');
+                    const asked = await run(host, session, 'awaiting-input');
+                    await host.client(AutomationService).runAutomation({
+                        id: asked.id, ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } },
+                    });
+                    const ended = await run(host, session, 'complete');
+                    await host.client(AutomationService).runAutomation({ id: asked.id, ralphAction: { case: 'ralphSubmitPr', value: {} } });
+                    const submitted = await run(host, session, 'complete');
+                    expect(JSON.stringify(submitted.record)).toContain('https://github.com/a/b/pull/1');
+                    return [asked, ended, submitted].map(shown);
+                }, about);
+            }, 90_000);
+
+            it('says why it broke', async () => {
+                await sameRun(async host => shown(await run(host, await start(host, 'Be broken'), 'executing')), about);
+            }, 90_000);
+
+            it.each([
+                ['an iteration', 'Be endless', 1, '<coc-ralph-instructions>', 'executing'],
+                ['the final check', 'Be patient', 3, '`final-check` section', 'complete'],
+            ])('ends when the user stops %s', async (_name, goal, chats, prompt, phase) => {
+                await sameRun(async host => {
+                    const before = host.chats().length;
+                    const told = host.listen(provider);
+                    const session = await start(host, goal);
+                    // It has its prompt, so the stop meets a turn that runs.
+                    const id = await until(() => {
+                        const made = host.chats().slice(before);
+                        expect(made).toHaveLength(chats);
+                        expect(told()).toContain(prompt);
+                        return made.at(-1)!;
+                    });
+                    await host.client(ChatService).stopChat({ id });
+                    const ended = await until(async () => {
+                        const seen = await run(host, session, phase);
+                        expect(seen.record!.completion).toMatchObject({ reason: 'user-stopped' });
+                        expect(JSON.stringify(seen.record!.finalChecks ?? [])).not.toMatch(/"status":"(queued|running)"/);
+                        return seen;
+                    });
+                    return shown(ended);
+                }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
+            }, 90_000);
+
+            it('grows out of a chat', async () => {
+                await sameRun(async host => {
+                    const id = await host.open('hello', {}, provider);
+                    await host.settled(id, 'completed', 2);
+                    await host.client(AutomationService).createAutomation({
+                        ralph: { kind: { case: 'promote', value: { chatId: id, repoId: REPO, extraGuidance: 'Be short.' } } },
+                    });
+                    await host.settled(id, 'completed', 4);
+                    return words(host, id);
+                }, about);
+            }, 60_000);
+
+            it('starts with a talk about its goal', async () => {
+                await sameRun(async host => {
+                    const id = await host.open('hello', { context: { ralph: { phase: 'grilling', originalGoal: 'hello' } } }, provider);
+                    await host.settled(id, 'completed', 2);
+                    await host.send(id, 'and then?');
+                    await host.settled(id, 'completed', 4);
+                    return words(host, id);
+                }, about);
+            }, 60_000);
+
+            it('keeps the goal that an interview wrote, until the talk goes on', async () => {
+                await sameRun(async host => {
+                    const { ralph } = await host.client(AutomationService).createAutomation({
+                        ralph: { kind: { case: 'launch', value: { goalSpec: 'hello', repoId: REPO, entryPoint: 'grill', ai: { provider } } } },
+                    });
+                    const id = ralph!.chatId;
+                    const goal = async (turns: number) => {
+                        await host.settled(id, 'completed', turns);
+                        const { ralphGoal: kept, goalFilePath: file } = JSON.parse(String(host.chat(id).metadata));
+                        return { kept, text: file && fs.readFileSync(file, 'utf8') };
+                    };
+                    const asked = await goal(2);
+                    await host.send(id, 'write the goal');
+                    const written = await goal(4);
+                    expect(written).toMatchObject({ kept: { turnIndex: 3 }, text: expect.stringContaining('Say hello') });
+                    await host.send(id, 'and then?');
+                    return [asked, written, await goal(6), words(host, id)];
+                }, about);
+            }, 60_000);
         });
-        const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
-
-        it.each([
-            ['to its end', 'Say hello', 3],
-            ['with a second loop for a gap', 'Say hello without a gap', 5],
-            ['with a final check that has to say it again', 'Say hello, garbled', 3],
-        ])('goes %s', async (_name, goal, chats) => {
-            await same(async host => {
-                const before = host.chats().length;
-                const session = await start(host, goal);
-                const ended = await run(host, session, 'complete');
-                expect(host.chats()).toHaveLength(before + chats);
-                return shown(ended);
-            }, about);
-        }, 90_000);
-
-        it('waits for an answer, goes on with it and opens the pull request', async () => {
-            await same(async host => {
-                const session = await start(host, 'Paint it, unclear');
-                const asked = await run(host, session, 'awaiting-input');
-                await host.client(AutomationService).runAutomation({
-                    id: asked.id, ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } },
-                });
-                const ended = await run(host, session, 'complete');
-                await host.client(AutomationService).runAutomation({ id: asked.id, ralphAction: { case: 'ralphSubmitPr', value: {} } });
-                const submitted = await run(host, session, 'complete');
-                expect(JSON.stringify(submitted.record)).toContain('https://github.com/a/b/pull/1');
-                return [asked, ended, submitted].map(shown);
-            }, about);
-        }, 90_000);
-
-        it('says why it broke', async () => {
-            await same(async host => shown(await run(host, await start(host, 'Be broken'), 'executing')), about);
-        }, 90_000);
-
-        it('grows out of a chat', async () => {
-            await same(async host => {
-                const id = await host.open('hello', {}, provider);
-                await host.settled(id, 'completed', 2);
-                await host.client(AutomationService).createAutomation({
-                    ralph: { kind: { case: 'promote', value: { chatId: id, repoId: REPO, extraGuidance: 'Be short.' } } },
-                });
-                await host.settled(id, 'completed', 4);
-                return words(host, id);
-            }, about);
-        }, 60_000);
-
-        it('starts with a talk about its goal', async () => {
-            await same(async host => {
-                const id = await host.open('hello', { context: { ralph: { phase: 'grilling', originalGoal: 'hello' } } }, provider);
-                await host.settled(id, 'completed', 2);
-                await host.send(id, 'and then?');
-                await host.settled(id, 'completed', 4);
-                return words(host, id);
-            }, about);
-        }, 60_000);
     });
 
     const NOTE = { context: { noteChat: { notePath: 'Plans/a.md', noteTitle: 'A' } } };
@@ -1034,8 +1113,11 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
 });
 
 describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** A chat whose pull request fails, watched by coc-server; `sender` sends it the fix. */
-    async function fixed(sender: 'node' | 'server', kills: readonly number[]) {
+    /**
+     * A chat whose pull request fails, watched by coc-server; `sender` sends it the fix.
+     * `kills`: after how many ms each run is cut off, or by which query once it finds a row.
+     */
+    async function fixed(sender: 'node' | 'server', kills: readonly (number | string)[]) {
         const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
         const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
         try {
@@ -1061,9 +1143,10 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
             } finally {
                 db.close();
             }
-            for (const ms of kills) {
+            for (const when of kills) {
                 await host.serve();
-                await new Promise(resolve => setTimeout(resolve, ms));
+                if (typeof when === 'number') {await new Promise(resolve => setTimeout(resolve, when));}
+                else {await vi.waitFor(() => expect(host.query(when)).not.toEqual([]), { timeout: 60_000, interval: 1 });}
                 await host.front.kill();
             }
             await host.serve();
@@ -1096,8 +1179,12 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
     }, 120_000);
 
-    it('come once however often the servers are killed', async () => {
-        const { said } = await fixed('server', [50, 200, 400, 600, 900]);
+    it.each([
+        { cutOff: 'however often the servers are killed', kills: [50, 200, 400, 600, 900] },
+        // The watch looks again only in an hour.
+        { cutOff: 'when the servers are killed before the chat has it', kills: [`SELECT 1 FROM triggers WHERE event LIKE '%"state":"pending"%'`] },
+    ])('come once $cutOff', async ({ kills }) => {
+        const { said } = await fixed('server', kills);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
 });
@@ -1272,4 +1359,117 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
             await host.close();
         }
     }, 240_000);
+});
+
+describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** What both steps get as their answer: the analyzer reads the candidates, the critic the decisions. */
+    const FOUND = JSON.stringify({
+        candidates: [{
+            category: 'skill-or-prompt-improvement',
+            sourceRanges: [{ processId: 'queue_talk', startTurnIndex: 0, endTurnIndex: 1 }],
+            observedPattern: 'The user repeatedly restates code review constraints before asking for reviews.',
+            whyItMatters: 'Repeated setup increases review friction and makes automated review behavior less consistent.',
+            recommendation: 'Harden the code-review skill to include the recurring review constraints by default.',
+            expectedImpact: 'Review requests become shorter while preserving high-signal review behavior.',
+            confidence: 0.94,
+            notAlreadyCoveredRationale: 'Existing review guidance does not encode this recurring setup pattern.',
+        }],
+        decisions: [{ candidateIndex: 0, verdict: 'accept', rationale: 'Repeated, source-linked and actionable.' }],
+    });
+    const hosts = (['node', 'server'] as const).map(owner => new Host(owner, {
+        COC_STORE_OWNER_DREAMS: owner, FAKE_COPILOT_SAYS: FOUND,
+    }, 'dreams:\n  enabled: true\n  minIdleMs: 1\n'));
+
+    beforeAll(async () => {
+        await Promise.all(hosts.map(async host => {
+            await host.start();
+            const data = path.join(host.dir, 'data');
+            fs.cpSync(path.resolve(__dirname, '../../../forge/resources/bundled-skills/dream'), path.join(data, 'skills/dream'), { recursive: true });
+            fs.mkdirSync(path.join(data, 'repos', REPO), { recursive: true });
+            fs.writeFileSync(path.join(data, 'repos', REPO, 'preferences.json'), JSON.stringify({ dreams: { enabled: true } }));
+        }));
+    }, 180_000);
+    afterAll(async () => { await Promise.all(hosts.map(host => host.close())); });
+
+    /** A finished chat to dream about. */
+    async function talk(host: Host, id: string, answer = 'I will focus only on material defects.', on = '2026-06-10'): Promise<void> {
+        const store = new SqliteProcessStore({ dbPath: path.join(host.dir, 'data/processes.db') });
+        const at = new Date(`${on}T00:00:00.000Z`);
+        try {
+            await store.addProcess({
+                id, type: 'chat', promptPreview: 'Review it', fullPrompt: 'Review it', status: 'completed', startTime: at, endTime: at,
+                metadata: { type: 'chat', workspaceId: REPO },
+                conversationTurns: [
+                    { role: 'user', content: 'Review this with the strict no-style-comments policy again.', timestamp: at, turnIndex: 0, timeline: [] },
+                    { role: 'assistant', content: answer, timestamp: at, turnIndex: 1, timeline: [] },
+                ],
+            });
+        } finally {
+            store.close();
+        }
+    }
+
+    const plain = <T>(host: Host, value: T): T => host.plain(JSON.parse(JSON.stringify(value)
+        .replace(/dream-(run|card)-\d+-[a-z0-9]+(-[0-9a-f]{8})?/g, '<$1>')) as T);
+
+    /** Wait for the dream that `start` starts on both servers, and compare all it left. */
+    async function dreams(start: (host: Host) => Promise<unknown>, status: string): Promise<{ chats: Record<string, unknown>[][]; documents: string[] }> {
+        const [node, server] = await Promise.all(hosts.map(async host => {
+            const known = new Set(host.chats());
+            const asked = host.sent().length;
+            await start(host);
+            const made = () => host.chats().filter(id => !known.has(id));
+            await until(() => {
+                expect(made().map(id => host.chat(id)).filter(({ type }) => type === 'dream-run').map(chat => [chat.status, status === 'completed' ? chat.error : null])).toEqual([[status, null]]);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
+                // Node ends the chat of a stopped step after the dream's own.
+                expect(made().map(id => host.chat(id)?.status)).not.toContain('running');
+            });
+            return plain(host, {
+                chats: made().map(id => host.stored(id) as Record<string, unknown>[]),
+                documents: host.query("SELECT json FROM documents WHERE collection = 'dreams' ORDER BY id").map(({ json }) => String(json)),
+                sent: host.sent().slice(asked).filter(({ method }) => /^session\.(create|send)$/.test(method ?? '')),
+            });
+        }));
+        expect(server.chats).toEqual(node.chats);
+        expect(server.documents).toEqual(node.documents);
+        expect(server.sent).toEqual(node.sent);
+        return node;
+    }
+
+    const run = (provider: string) => (host: Host) => host.client(ChatService).createChat({ task: {
+        type: 'dream-run', repoId: REPO, payload: { kind: 'dream-run', workspaceId: REPO, trigger: 'manual', provider, reasoningEffort: 'high' }, config: { reasoningEffort: 'high' },
+    } });
+
+    it('fail when the model gives no answer that can be read', async () => {
+        for (const provider of ['claude', 'codex']) {
+            await Promise.all(hosts.map(host => talk(host, `queue_${provider}`)));
+            const { chats } = await dreams(run(provider), 'failed');
+            expect(chats.map(([chat]) => [chat.type, chat.status])).toEqual([['dream-run', 'failed'], ['dream-analyzer', 'completed']]);
+        }
+    }, 90_000);
+
+    it('ask an analyzer and a critic, and leave a card', async () => {
+        await Promise.all(hosts.map(host => talk(host, 'queue_talk')));
+        const { chats, documents } = await dreams(run('copilot'), 'completed');
+        expect(chats.map(([chat]) => chat.type)).toEqual(['dream-run', 'dream-analyzer', 'dream-critic']);
+        expect(documents.join()).toContain('visible');
+    }, 60_000);
+
+    it('start by themselves in a repo that is idle', async () => {
+        const { chats } = await dreams(host => host.restart(), 'completed');
+        expect(JSON.stringify(chats)).toContain('"trigger":"idle"');
+    }, 90_000);
+
+    it('stop', async () => {
+        // The oldest chat ends the analyzer's prompt, whose last line has the fake CLI wait.
+        await Promise.all(hosts.map(host => talk(host, 'queue_wait', 'Sure.\nplease wait', '2026-01-01')));
+        const { chats } = await dreams(async host => {
+            const asked = host.sent().length;
+            const { chat } = await run('copilot')(host);
+            await until(() => expect(host.sent().slice(asked).at(-1)?.method).toBe('session.send'));
+            await host.client(ChatService).stopChat({ id: chat!.id });
+        }, 'cancelled');
+        expect(chats.map(([chat]) => [chat.type, chat.status])).toEqual([['dream-run', 'cancelled'], ['dream-analyzer', 'cancelled']]);
+    }, 60_000);
 });

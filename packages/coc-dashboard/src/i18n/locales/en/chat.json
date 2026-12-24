@@ -1,4 +1,5 @@
 {
+    "thisChatIsNotAvailable": "This chat is not available. It may have been deleted.",
     "auto": "Auto",
     "loadingAgentProviders": "Loading agent providers",
     "agentSelectedLabelClickToSwitch": "Agent: {{selectedLabel}} (click to switch)",
@@ -1192,6 +1193,10 @@
     "eof": "EOF",
     "errorPreviewTruncated": "{{error}}\n... (preview truncated)",
     "description": "Description",
+    "loadingFullOutput": "Loading the full output…",
+    "fullOutputFailed": "Could not load the full output.",
+    "fullOutputRetry": "Try again",
+    "responseSizeAtLeast": "at least {{size}}",
     "showAvailableCommandOutput": "Show available command output",
     "query": "Query",
     "toolResultImage": "Tool result image",

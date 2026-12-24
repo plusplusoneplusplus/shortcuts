@@ -125,6 +125,7 @@ import { createCocClient, createCocTransport, ProjectService } from '@pluspluson
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
+import { frontThreadStarts } from '../sandboxes/front-thread-starts';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
@@ -349,7 +350,9 @@ export interface RegisteredRoutes {
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
     activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
-    dreamIdleScheduler: DreamIdleScheduler;
+    dreamIdleScheduler: DreamIdleScheduler | undefined;
+    /** What coc-server asks and tells about dreams. */
+    dreamsFront: FrontRegistration;
     repoTreeService: RepoTreeService;
     startupReady: Promise<void>;
     teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
@@ -1204,7 +1207,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             distro: sandboxesConfig()?.wslDistro,
             location: sandboxesConfig()?.location,
         }));
+        // Set when coc-server starts the sandbox threads, here and for other servers.
+        const threadStarts = frontThreadStarts();
         const sandboxService = new SandboxService({
+            starts: threadStarts,
             dataDir,
             store,
             // A sandbox hosted for another server signals it (peers/sandbox-changes.ts).
@@ -1277,7 +1283,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         // Other servers start their project threads here over the event channel.
-        if (opts.peerChannel) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
+        if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
@@ -1363,6 +1369,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
+            starts: threadStarts,
             peerThreads: peerChannel ? {
                 start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
             } : undefined,
@@ -1507,7 +1514,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
-    const { dreamIdleScheduler, dreamOps } = registerDreamArea({
+    const { dreamIdleScheduler, dreamOps, dreamsFront } = registerDreamArea({
         config: opts,
         store,
         bridge,
@@ -1519,6 +1526,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         taskGroupService,
         prepareEnqueueTask,
         backgroundScheduler: opts.backgroundScheduler,
+        queueStored: opts.queueStored,
     });
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
@@ -1549,7 +1557,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     );
 
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
-    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
+    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.

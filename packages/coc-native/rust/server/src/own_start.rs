@@ -1,0 +1,205 @@
+//! A start without Node (`without_node`): find the data folder and the config
+//! file, and open the stores there, which Node's first calls do otherwise.
+//!
+//! Stores that need more than the folder (the phones' ports, the chat apps,
+//! the queue, ...) stay closed, and each call to them says so. The questions
+//! that only need the folder are answered by [`OwnAnswers`].
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use coc_native_core::ralph::json::Js;
+
+use crate::command_line::{self, Parsed};
+use crate::live_config::Snapshot;
+use crate::log_lines::LogPlace;
+use crate::own_answers::OwnAnswers;
+use crate::services::Registry;
+use crate::start_chores;
+use crate::stores::Stores;
+
+/// Where the built dashboard is in the coc package.
+const DASHBOARD: [&str; 4] = ["server", "spa", "client", "dist"];
+
+/// Where this server's data is.
+pub struct Home {
+    data_dir: PathBuf,
+    config_file: String,
+    config: Js,
+    log: LogPlace,
+    options_left: Vec<String>,
+}
+
+impl Home {
+    /// `options`: those of `coc serve`; `desktop`: the desktop app is the
+    /// parent, which names the folder in `COC_DESKTOP_DATA_DIR`.
+    pub fn find(options: &[OsString], desktop: bool) -> Result<Self, String> {
+        let chosen = std::env::var("COC_DESKTOP_DATA_DIR").ok();
+        let chosen = chosen.filter(|dir| desktop && !dir.is_empty());
+        let mut words = vec!["serve".to_owned()];
+        words.extend(options.iter().map(|word| word.to_string_lossy().into_owned()));
+        if let Some(dir) = chosen {
+            words.extend(["--data-dir".to_owned(), dir]);
+        }
+        let command_line::ServePlace { data_dir, config_file, config, options } =
+            command_line::serve_place(&words)?;
+        let data_dir = PathBuf::from(data_dir);
+        // The desktop app's level has a variable of its own.
+        let level = match desktop {
+            true => std::env::var("COC_DESKTOP_LOG_LEVEL").ok().filter(|level| !level.is_empty()),
+            false => options.text("log-level").map(str::to_owned),
+        };
+        let folder = options.text("log-dir").map_or_else(|| data_dir.join("logs"), PathBuf::from);
+        let log = LogPlace::of(level.as_deref(), folder, &config);
+        Ok(Self { log, options_left: options_left(&options), data_dir, config_file, config })
+    }
+
+    pub fn log(&self) -> &LogPlace {
+        &self.log
+    }
+
+    /// The given options that nothing here reads yet.
+    pub fn options_left(&self) -> Vec<String> {
+        self.options_left.clone()
+    }
+}
+
+fn options_left(options: &Parsed) -> Vec<String> {
+    let values =
+        ["drain-timeout", "queue-restart-policy", "queue-history-limit", "queue-restart-delay"];
+    let values = values.into_iter().filter(|name| options.text(name).is_some());
+    let mut left: Vec<String> = values.map(|name| format!("--{name}")).collect();
+    left.extend(options.turned_off("drain").then(|| "--no-drain".to_owned()));
+    left.extend(options.flag("mcp").then(|| "--mcp".to_owned()));
+    left
+}
+
+/// Open what this process owns in `home`. `entry` is the script that would
+/// have started Node, `host` and `port` where this server listens, `served` the
+/// calls it answers.
+pub async fn open(
+    stores: Stores,
+    home: Home,
+    entry: PathBuf,
+    (host, port): (String, u16),
+    served: Arc<OnceLock<Registry>>,
+) -> Result<OwnAnswers, String> {
+    let live = stores.settings.clone();
+    let (with_accounts, tokens_of) = (stores.accounts.is_some(), home.data_dir.clone());
+    let pasted = tokens_of.clone();
+    tokio::task::spawn_blocking(move || start_chores::old_pastes(&pasted));
+    let (folder, dist) = (home.data_dir.clone(), coc_dist(&entry));
+    let work = move || {
+        open_all(&stores, &home, &entry, &host, port)?;
+        let Home { data_dir, config_file, .. } = home;
+        start_chores::workspaces(&stores, &data_dir)?;
+        let place = (data_dir.to_string_lossy().into_owned(), config_file);
+        OwnAnswers::new(stores, served, place, host, &coc_dist(&entry))
+    };
+    let opened = tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())??;
+    if let Some(live) = live {
+        if let Some(Snapshot { config, .. }) = live.snapshot() {
+            let folder = folder.clone();
+            tokio::task::spawn_blocking(move || start_chores::skills(&config, &folder, &dist));
+        }
+        tokio::spawn(start_chores::my_work_notes(live, folder));
+    }
+    opened.refresh_git_roots().await;
+    if with_accounts {
+        tokio::spawn(start_chores::tokens(tokens_of));
+    }
+    Ok(opened)
+}
+
+fn open_all(
+    stores: &Stores,
+    home: &Home,
+    entry: &Path,
+    host: &str,
+    port: u16,
+) -> Result<(), String> {
+    let Home { data_dir, config_file, config, .. } = home;
+    let shown = data_dir.display();
+    std::fs::create_dir_all(data_dir).map_err(|error| format!("cannot make {shown}: {error}"))?;
+    let folder = data_dir.to_str().ok_or_else(|| format!("{shown} is not valid Unicode"))?;
+    if let Some(live) = &stores.settings {
+        let config = (!config.is_nullish()).then(|| config.clone());
+        live.open(config_file, config)?;
+        live.set_address(host, port.into());
+    }
+    for files in [&stores.comments, &stores.schedules, &stores.accounts].into_iter().flatten() {
+        files.open(folder);
+    }
+    if let Some(chats) = &stores.chats {
+        chats.open(folder).map_err(|error| error.message)?;
+    }
+    if let Some(git_ops) = &stores.git_ops {
+        git_ops.open_in(folder).map_err(|error| error.message)?;
+    }
+    if let Some(pages) = &stores.web_pages {
+        let entry = coc_base::paths::real_entry(entry);
+        pages.open(data_dir.clone(), dashboard(&entry), host)?;
+    }
+    eprintln!("[coc-server] data folder: {shown}");
+    Ok(())
+}
+
+/// The coc package's `dist`: `entry`'s folder, or in the desktop app, which has
+/// its own `entry`, that of the package beside it. What a program outside the
+/// app's archive reads is unpacked next to it.
+fn coc_dist(entry: &Path) -> PathBuf {
+    let dist = entry.parent().unwrap_or(entry);
+    let coc = Path::new("node_modules").join("@plusplusoneplusplus").join("coc").join("dist");
+    let installed = dist.ancestors().map(|dir| unpacked(&dir.join(&coc)));
+    let mut places = [unpacked(dist)].into_iter().chain(installed);
+    places.find(|dist| dist.join("server").is_dir()).unwrap_or_else(|| unpacked(dist))
+}
+
+/// The built dashboard: of the repository's dashboard package, else the copy in
+/// the coc package (coc's `spa/dashboard-dist.ts`).
+fn dashboard(entry: &Path) -> PathBuf {
+    let dist = coc_dist(entry);
+    let packages = dist.ancestors().nth(2);
+    let of_the_repository = packages.map(|dir| dir.join("coc-dashboard").join("dist"));
+    of_the_repository
+        .filter(|dir| dir.join("bundle.js").is_file())
+        .unwrap_or_else(|| dist.join(DASHBOARD.iter().collect::<PathBuf>()))
+}
+
+fn unpacked(path: &Path) -> PathBuf {
+    let parts = path.components().map(|part| match part.as_os_str() {
+        name if name == "app.asar" => Path::new("app.asar.unpacked").as_os_str(),
+        name => name,
+    });
+    parts.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn built(root: &Path, place: &str) -> PathBuf {
+        let place: PathBuf = root.join(place.split('/').collect::<PathBuf>());
+        std::fs::create_dir_all(&place).unwrap();
+        std::fs::write(place.join("bundle.js"), "").unwrap();
+        place
+    }
+
+    #[test]
+    fn finds_the_dashboard_of_every_kind_of_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let copy = "server/spa/client/dist";
+        let entry = root.join("packages").join("coc").join("dist").join("index.js");
+        let published = built(root, &format!("packages/coc/dist/{copy}"));
+        assert_eq!(dashboard(&entry), published);
+        let repository = built(root, "packages/coc-dashboard/dist");
+        assert_eq!(dashboard(&entry), repository);
+
+        let coc = "node_modules/@plusplusoneplusplus/coc/dist";
+        let desktop = built(root, &format!("app/app.asar.unpacked/{coc}/{copy}"));
+        let entry = root.join("app").join("app.asar").join("dist").join("server-entry.js");
+        assert_eq!(dashboard(&entry), desktop);
+    }
+}

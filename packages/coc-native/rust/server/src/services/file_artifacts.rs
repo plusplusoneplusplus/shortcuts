@@ -453,7 +453,7 @@ fn not_found(message: String) -> Answer {
     ConnectError::new(Code::NotFound, message).into()
 }
 
-fn field<'a>(record: &'a Json, key: &str) -> &'a str {
+pub(super) fn field<'a>(record: &'a Json, key: &str) -> &'a str {
     js::str_of(js::get(record, key)).unwrap_or_default()
 }
 
@@ -471,7 +471,7 @@ fn document_id(workspace: &str, artifact: &str) -> String {
     URL_SAFE_NO_PAD.encode(json!(["a", workspace, artifact]).to_string())
 }
 
-fn revision(record: &Json) -> String {
+pub(super) fn revision(record: &Json) -> String {
     js::get(record, "revision").map_or_else(|| "undefined".to_owned(), js::to_js_string)
 }
 

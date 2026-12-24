@@ -852,11 +852,12 @@ export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, c
     );
 }
 
-export function RemoteChatPane({ project, linkId, processId, embedded = false, headerActions, onHeaderMetadataChange, onRemoved, onOpenProcess }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, headerActions, onHeaderMetadataChange, onRemoved, onOpenProcess, onUnavailable }: {
     project: ShellProject;
     /** After Remove from project: the host closes the thread. Default: go to the project. */
     onRemoved?: () => void;
     onOpenProcess?: (processId: string) => void;
+    onUnavailable?: () => void;
     linkId: string;
     /** Another chat in the link's sandbox (a thread the linked chat started); default the linked chat. */
     processId?: string | null;
@@ -871,6 +872,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
 }) {
     const chatProps = {
         onOpenProcess: onOpenProcess ?? ((id: string) => { window.location.hash = remoteChatHash(project.selectionId, linkId, id); }),
+        ...(onUnavailable ? { unavailableAction: { kind: 'close' as const, onClick: onUnavailable } } : {}),
         ...(embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {}),
     };
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);

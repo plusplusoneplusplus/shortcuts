@@ -5,7 +5,8 @@
 //! call and never kept); this module reads `accounts.json`, applies the
 //! resolver's rules and gets the token itself: a GitHub token from auth-sdk's
 //! store, which locks each record across processes, an Azure DevOps one from
-//! the Azure CLI for exactly the chosen account.
+//! the Azure CLI for exactly the chosen account, or for its active one when no
+//! account is connected for the remote ([`Credentials::ado_token`]).
 //!
 //! A chosen account that has no token here is an error, and so is an
 //! `accounts.json` that can't be read. `None` means that no account is
@@ -33,13 +34,13 @@ use coc_native_core::providers::token::{
 };
 use coc_native_core::providers::ProviderError;
 use coc_native_core::ralph::json::Js;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::rpc::{self, RpcError, Upstream};
 
 /// What the Node server answers for a repo folder.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountScope {
     pub data_dir: PathBuf,
@@ -56,7 +57,7 @@ pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, 
 
 /// The options Node opens the GitHub token store with. Both processes must use
 /// the same ones, or they would not see each other's tokens and locks.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenStoreScope {
     pub namespace: String,
@@ -66,8 +67,7 @@ pub struct TokenStoreScope {
 }
 
 impl TokenStoreScope {
-    /// Where the tokens of `data_dir` are, for a command that runs without the
-    /// server: coc's `server/accounts/github-tokens.ts`, with the folder of
+    /// Where the tokens of `data_dir` are, when no Node server says it: coc's `server/accounts/github-tokens.ts`, with the folder of
     /// the locks made. `COC_SECRET_STORE=file` keeps tokens out of the
     /// system's own secret store, and so does Linux without a desktop.
     pub fn of(data_dir: &Path) -> std::io::Result<Self> {
@@ -216,7 +216,7 @@ impl Credentials {
         let Some(account) = picked_account(&file, context)? else { return Ok(None) };
         let token = match account.provider {
             AccountProvider::Github => github_token(&scope.token_store, &account).await?,
-            AccountProvider::Ado => self.ado_token(&scope.data_dir, &account).await?,
+            AccountProvider::Ado => self.ado_token(&scope.data_dir, Some(&account)).await?,
         };
         Ok(Some(Credential { account, token }))
     }
@@ -248,30 +248,20 @@ impl Credentials {
         Ok(token.map(|token| GitHubCredential { host, login: None, token: Secret::new(token) }))
     }
 
+    /// An Azure DevOps token of `account`, the one [`picked_account`] gives.
+    /// `None` is for a remote that no account is connected for: its token is
+    /// the one of the account `az account set` points at. An account that is
+    /// picked but can't sign in is an error, and never becomes `None`.
     pub async fn ado_token(
         &self,
         data_dir: &Path,
-        account: &ConnectedAccount,
+        account: Option<&ConnectedAccount>,
     ) -> Result<Secret, CredentialError> {
         let options = ResolveAdoAccessTokenOptions {
             data_dir: Some(data_dir.to_owned()),
-            account: Some(azure_cli_account(account)?),
+            account: account.map(azure_cli_account).transpose()?,
         };
-        self.resolve_ado(&options).await
-    }
-
-    /// A token of the account `az account set` points at. Only sandbox clones
-    /// may use it, for a remote that no connected account is picked for.
-    pub async fn active_ado_token(&self, data_dir: &Path) -> Result<Secret, CredentialError> {
-        let data_dir = Some(data_dir.to_owned());
-        self.resolve_ado(&ResolveAdoAccessTokenOptions { data_dir, account: None }).await
-    }
-
-    async fn resolve_ado(
-        &self,
-        options: &ResolveAdoAccessTokenOptions,
-    ) -> Result<Secret, CredentialError> {
-        let token = self.ado.resolve_value(options).await;
+        let token = self.ado.resolve_value(&options).await;
         token.map(Secret::new).map_err(|error| match error {
             ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
             error => CredentialError::Failed(error.to_string()),

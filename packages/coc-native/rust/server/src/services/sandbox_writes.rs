@@ -1,6 +1,6 @@
 //! `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox` for `sandbox_service`,
 //! when this process owns the sandboxes; `sandbox_first_chats` starts the chat
-//! a create asks for. Was `create`, `park`, `restore`,
+//! a create asks for. `sandbox_thread_asks` makes them for project threads. Was `create`, `park`, `restore`,
 //! `addRepo` and `remove` of coc's `server/sandboxes/sandbox-service.ts`, which
 //! Node still uses for its own work.
 //!
@@ -33,7 +33,7 @@ use coc_native_core::store::process_ops::{get_process_head_json, update_process_
 use serde_json::{json, Value};
 
 use super::chat_queue::ChatQueue;
-use super::sandbox_extras::Extras;
+use super::sandbox_extras::{extensions_of, Extras};
 use super::sandbox_first_chats as first_chats;
 use super::sandbox_messages::{items, sandbox_message, text};
 use super::sandbox_reads::{refused, rule, unreadable, Reads, Rules};
@@ -99,6 +99,51 @@ fn with_setup(mut repo: Js, environment: Option<&Js>) -> Js {
     repo
 }
 
+/// A sandbox asked for, by a call, another server or this server's own project.
+pub(super) struct Asked {
+    pub repos: Js,
+    pub available: Js,
+    /// Its `title` and `requestId`, those that were given.
+    pub named: Js,
+    pub environment: String,
+    pub origin: Js,
+    pub extras: Extras,
+    /// Its first chat as it was sent, not checked yet.
+    pub first_chat: Option<Js>,
+    /// For this server's own project, which needs no hosting switch: the
+    /// ignored files to copy in, one entry per repo.
+    pub copy: Option<Js>,
+}
+
+/// Why there is no answer about a sandbox. With a `status` it was refused and
+/// nothing was made; without one it may have been made.
+pub(super) struct NotMade {
+    pub answer: Answer,
+    pub status: Option<u16>,
+}
+
+impl NotMade {
+    fn refused(status: u16, message: impl Into<String>) -> Self {
+        Self { answer: refusal(status, message), status: Some(status) }
+    }
+
+    fn invalid(answer: Answer) -> Self {
+        Self { answer, status: Some(400) }
+    }
+}
+
+impl From<Answer> for NotMade {
+    fn from(answer: Answer) -> Self {
+        Self { answer, status: None }
+    }
+}
+
+impl From<Refusal> for NotMade {
+    fn from(refusal: Refusal) -> Self {
+        Self { status: refusal.status, answer: refused(refusal) }
+    }
+}
+
 impl Reads {
     /// Whether this process makes the changes; decided before any work.
     pub fn writable(&self) -> Result<(), Answer> {
@@ -115,66 +160,112 @@ impl Reads {
         queue: Option<Arc<ChatQueue>>,
     ) -> Result<CreateSandboxResponse, Answer> {
         self.writable()?;
-        let first_chat = match (request.first_chat, queue) {
-            (None, _) => None,
-            (Some(asked), Some(queue)) => Some((asked, queue)),
-            (Some(_), None) => return Err(Answer::Decline),
-        };
-        let extras = Extras::read(&request.plugin_snapshot_json, request.project_extensions)?;
-        detached(async move {
-            let context = Context::ask(&self.node, &Default::default()).await?;
-            extras.check()?;
-            assert_enabled(&Js::Undef, &context)?;
-            let first_chat = match first_chat {
-                Some((asked, queue)) => Some((first_chats::read(asked)?, queue)),
-                None => None,
-            };
-            let mut options = vec![];
-            if let Some(origin) = request.origin {
-                let mut asked = vec![("server", Js::Str(origin.server))];
-                asked.extend(given(vec![
-                    ("project", origin.project),
-                    ("instructions", origin.instructions),
-                ]));
-                let args = Js::obj(vec![
-                    ("origin", Js::obj(asked)),
-                    ("maxInstructions", Js::Num(INSTRUCTIONS_MAX as f64)),
-                ]);
-                let origin = run("host.origin", &args, &Js::obj(vec![]), &self.rules()?).await;
-                options.push(("origin", origin.map_err(|error| refusal(400, error.message))?));
-            }
-            let environment = self.environment(&request.environment_id).await?;
-            let specs = |repos: Vec<SandboxRepoSpec>| -> Js {
-                let repos = repos.into_iter().map(repo_spec);
-                Js::Arr(repos.map(|repo| with_setup(repo, environment.as_ref())).collect())
-            };
-            let repos = specs(request.repos);
-            let mut asked = vec![("repos", repos.clone())];
-            if !request.available.is_empty() {
-                asked.push(("available", specs(request.available)));
-            }
+        if request.first_chat.is_some() && queue.is_none() {
+            return Err(Answer::Decline);
+        }
+        let extensions = request.project_extensions.map(extensions_of);
+        let extras = Extras::read(&request.plugin_snapshot_json, extensions)?;
+        let origin = request.origin.map(|origin| {
+            let mut asked = vec![("server", Js::Str(origin.server))];
             asked.extend(given(vec![
+                ("project", origin.project),
+                ("instructions", origin.instructions),
+            ]));
+            Js::obj(asked)
+        });
+        let specs = |repos: Vec<SandboxRepoSpec>| repos.into_iter().map(repo_spec).collect();
+        let asked = Asked {
+            repos: Js::Arr(specs(request.repos)),
+            available: Js::Arr(specs(request.available)),
+            named: Js::obj(given(vec![
                 ("title", request.title),
                 ("requestId", request.request_id),
-                ("environmentId", js_trim(&request.environment_id).to_owned()),
-            ]));
-            let args = Js::obj(vec![("request", Js::obj(asked)), ("options", Js::obj(options))]);
-            let record = self.acquire(args, repos).await?;
-            extras.save(self.data_dir(), text(&record.prop("workspaceId"))).await?;
-            if let Some((asked, queue)) = first_chat {
-                self.keep_first_chat(queue, text(&record.prop("id")), asked).await?;
-            }
-            let store = self.store()?;
-            let sandbox = blocking(move || {
-                let mut record = record;
-                if let Some(chat) = store.first_chat(&text(&record.prop("id")))? {
-                    record.set("firstChat", chat);
-                }
-                sandbox_message(&record)
-            });
-            Ok(CreateSandboxResponse { sandbox: Some(sandbox.await.map_err(unreadable)?) })
+            ])),
+            environment: request.environment_id,
+            origin: origin.unwrap_or(Js::Undef),
+            extras,
+            first_chat: request.first_chat.map(first_chats::sent),
+            copy: None,
+        };
+        detached(async move {
+            let record = self.make(asked, queue).await.map_err(|not_made| not_made.answer)?;
+            let sandbox = sandbox_message(&record).map_err(unreadable)?;
+            Ok(CreateSandboxResponse { sandbox: Some(sandbox) })
         })
         .await
+    }
+
+    /// Makes the sandbox and keeps its first chat; answers its record with the
+    /// chat in it. Asked again with the same `requestId` it finds both.
+    pub(super) async fn make(
+        &self,
+        asked: Asked,
+        queue: Option<Arc<ChatQueue>>,
+    ) -> Result<Js, NotMade> {
+        if asked.copy.is_none() {
+            let context = Context::ask(&self.node, &Default::default()).await?;
+            asked.extras.check().map_err(NotMade::invalid)?;
+            assert_enabled(&Js::Undef, &context)
+                .map_err(|answer| NotMade { answer, status: Some(403) })?;
+        }
+        let first_chat = match (asked.first_chat, queue) {
+            (Some(chat), Some(queue)) => {
+                Some((first_chats::read(chat).map_err(NotMade::invalid)?, queue))
+            }
+            (Some(_), None) => {
+                return Err(NotMade::refused(400, "This server cannot start chats in sandboxes"))
+            }
+            (None, _) => None,
+        };
+        let mut options = vec![];
+        if asked.origin.truthy() {
+            let args = Js::obj(vec![
+                ("origin", asked.origin),
+                ("maxInstructions", Js::Num(INSTRUCTIONS_MAX as f64)),
+            ]);
+            let origin = run("host.origin", &args, &Js::obj(vec![]), &self.rules()?).await;
+            options.push(("origin", origin.map_err(|e| NotMade::refused(400, e.message))?));
+        }
+        // This server's own project brings in its ignored files.
+        if let Some(copy) = asked.copy {
+            options.extend([("local", Js::Bool(true)), ("copy", copy)]);
+        }
+        let named = js_trim(&asked.environment).to_owned();
+        let environment = self.environment(&named).await?;
+        if environment.is_none() && !named.is_empty() {
+            let message = format!("Environment '{named}' does not exist on this server");
+            return Err(NotMade::refused(400, message));
+        }
+        let with_setups = |repos: Js| match repos {
+            Js::Arr(repos) => Js::Arr(
+                repos.into_iter().map(|repo| with_setup(repo, environment.as_ref())).collect(),
+            ),
+            other => other,
+        };
+        let repos = with_setups(asked.repos);
+        let mut request = asked.named;
+        request.set("repos", repos.clone());
+        if !items(&asked.available).is_empty() {
+            request.set("available", with_setups(asked.available));
+        }
+        if !named.is_empty() {
+            request.set("environmentId", Js::Str(named));
+        }
+        let args = Js::obj(vec![("request", request), ("options", Js::obj(options))]);
+        let mut record = self.acquire(args, repos).await?;
+        asked.extras.save(self.data_dir(), text(&record.prop("workspaceId"))).await?;
+        let id = text(&record.prop("id"));
+        if let Some((chat, queue)) = first_chat {
+            self.keep_first_chat(queue, id.clone(), chat).await?;
+        }
+        let store = self.store()?;
+        let chat = blocking(move || store.first_chat(&id)).await.map_err(unreadable)?;
+        if let Some(mut chat) = chat {
+            chat.remove("request");
+            chat.remove("sandboxId");
+            record.set("firstChat", chat);
+        }
+        Ok(record)
     }
 
     pub fn data_dir(&self) -> String {
@@ -183,27 +274,23 @@ impl Reads {
 
     /// This server's saved environment `id`, when one is named.
     async fn environment(&self, id: &str) -> Result<Option<Js>, Answer> {
-        let id = js_trim(id).to_owned();
         if id.is_empty() {
             return Ok(None);
         }
-        let (data_dir, wanted) = (self.data_dir(), id.clone());
+        let (data_dir, wanted) = (self.data_dir(), id.to_owned());
         let found = blocking(move || {
             saved_environments::get(&data_dir, &wanted).map_err(|error| error.message)
         });
-        match found.await.map_err(|error| failed("the saved environments", error))? {
-            Some(environment) => Ok(Some(environment)),
-            None => Err(refusal(400, format!("Environment '{id}' does not exist on this server"))),
-        }
+        found.await.map_err(|error| failed("the saved environments", error))
     }
 
     /// Make the sandbox. At a limit, first close the ones whose work is done
     /// and try once more; still at it, say who holds the slots.
-    async fn acquire(&self, args: Js, repos: Js) -> Result<Js, Answer> {
+    async fn acquire(&self, args: Js, repos: Js) -> Result<Js, NotMade> {
         let (engine, _) = self.engine()?;
         let mut limit = match engine.call("acquire", args.clone()).await {
             Err(refusal) if refusal.status == Some(429) => refusal,
-            answer => return answer.map_err(refused),
+            answer => return Ok(answer?),
         };
         let done = self.ask_node("sandbox-release-finished", json!({})).await?;
         let released = done["released"].as_array().map(Vec::len);
@@ -212,7 +299,7 @@ impl Reads {
         if released > 0 {
             limit = match engine.call("acquire", args).await {
                 Err(refusal) if refusal.status == Some(429) => refusal,
-                answer => return answer.map_err(refused),
+                answer => return Ok(answer?),
             };
         }
         let rules = self.rules()?;
@@ -227,7 +314,7 @@ impl Reads {
         let message = run("host.explainCapacity", &args, &context, &rules).await;
         let message =
             message.map_err(|error| failed("listing who holds the slots", error.message))?;
-        Err(refusal(429, message.js_string()))
+        Err(NotMade::refused(429, message.js_string()))
     }
 
     pub async fn update(

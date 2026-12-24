@@ -95,6 +95,7 @@ pub trait Host {
 /// ids the model may not choose and `nowMs`, the time of the call.
 pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     match tool {
+        "ask_user" => ask_user::call(args, host).await,
         "react" => chat::react(args),
         "suggest_follow_ups" => Ok(chat::suggest_follow_ups(args)),
         "update_checklist" => chat::update_checklist(args),

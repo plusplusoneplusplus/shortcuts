@@ -1446,8 +1446,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     // Shared with nested chat-markdown renderers (e.g. the expanded task_complete
     // body) so they resolve the same workspace and embed options as this turn.
     const chatRenderContext = useMemo<ChatRenderContextValue>(
-        () => ({ wsId, chatId: taskId, conversationOwnerKey, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),
-        [wsId, taskId, conversationOwnerKey, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
+        () => ({ wsId, chatId: taskId, conversationOwnerKey, turnIndex: turn.turnIndex ?? turnIndex, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),
+        [wsId, taskId, conversationOwnerKey, turn.turnIndex, turnIndex, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
     );
     const assistantRender = useMemo(
         () => isUser ? null : buildAssistantRender(turn, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),

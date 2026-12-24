@@ -30,7 +30,7 @@ pub const LIST: &str = "coc.v1.WorkItemService/ListWorkItems";
 pub const GET: &str = "coc.v1.WorkItemService/GetWorkItem";
 
 /// The only repo id that has work items.
-const MY_WORK: &str = "my_work";
+pub(crate) const MY_WORK: &str = "my_work";
 /// Fields UpdateWorkItem may write.
 const UPDATABLE: [&str; 4] = ["title", "status", "due", "archived"];
 /// The default page size, and the largest.

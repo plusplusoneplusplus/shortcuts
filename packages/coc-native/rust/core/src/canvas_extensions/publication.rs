@@ -115,7 +115,7 @@ fn prune_revisions(store: &CanvasStore, owner: &Owner, committed: &Json) -> Resu
 }
 
 /// Save `instance` over the record `existing`, at the revision it was read.
-fn update_record(
+pub fn update_record(
     store: &CanvasStore,
     owner: &Owner,
     existing: &Json,

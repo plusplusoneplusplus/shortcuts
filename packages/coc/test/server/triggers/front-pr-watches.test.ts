@@ -26,7 +26,6 @@ describe('pull request watches kept by coc-server', () => {
         const call = vi.fn(async (): Promise<unknown> => null);
         const deps = {
             store,
-            resolveEvaluator: () => ({ evaluate: vi.fn(async (trigger: Trigger) => ({ fire: true, event: trigger.event })) }),
             actionExecutor: { execute: vi.fn(async () => {}) },
             emit: vi.fn(), steer: vi.fn(async () => true), notify: vi.fn(async () => false), onPrSettled: vi.fn(),
             readPrHead: async () => ({ prStatus: 'merged' }),
@@ -65,11 +64,10 @@ describe('pull request watches kept by coc-server', () => {
         expect(await setUp().watches.findStaleRepairReason('trigger_1', 'r1')).toBe('the PR is merged');
     });
 
-    it('reads the pull request and reaches the chat for coc-server', async () => {
+    it('reaches the chat for coc-server', async () => {
         const { deps, front } = setUp();
         const queries = front.queries!;
         const trigger = JSON.stringify(WATCH);
-        expect(await queries['pr-watch-evaluate']({ trigger, manualCi: false })).toEqual({ outcome: JSON.stringify({ fire: true, event: EVENT }) });
         expect(await queries['pr-watch-deliver']({ trigger })).toEqual({});
         expect(deps.actionExecutor.execute).toHaveBeenCalledWith(WATCH, WATCH.action, 'Fix CI', { kind: 'ci', prNumber: '7' });
         expect(await queries['pr-watch-steer']({ trigger, receiptId: 'n1', text: 'Conflict' })).toBe(true);
@@ -84,12 +82,10 @@ describe('pull request watches kept by coc-server', () => {
 
     it('answers a failure, and refuses a call without a watch', async () => {
         const { front } = setUp({
-            resolveEvaluator: () => ({ evaluate: async () => { throw new Error('not signed in'); } }),
             actionExecutor: { execute: async () => { throw new Error('no such chat'); } },
         });
         const queries = front.queries!;
         const trigger = JSON.stringify(WATCH);
-        expect(await queries['pr-watch-evaluate']({ trigger })).toEqual({ error: 'not signed in' });
         expect(await queries['pr-watch-deliver']({ trigger })).toEqual({ error: 'no such chat' });
         expect(await queries['pr-watch-deliver']({})).toBeUndefined();
         await expect(prWatchesFrontRegistration({ prWatches: undefined }).queries!['pr-watch-deliver']({ trigger })).resolves.toEqual({ error: 'coc-server does not own the pull request watches' });

@@ -91,7 +91,7 @@ impl Host {
         }]);
         let database: Database = chats.get().unwrap();
         insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
-        let provider = CodexProvider::new(launch, chats.clone());
+        let provider = CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap());
         Self { chats, provider, data }
     }
 
@@ -378,17 +378,28 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
 #[tokio::test]
 async fn a_question_outside_a_chat_is_answered_or_ends_in_time() {
     let host = host!();
-    let mut settings = Settings { model: Some("gpt-5".into()), ..Settings::default() };
-    let ask = |prompt, limit| host.provider.answer(prompt, &settings, limit);
-    assert_eq!(ask("Is it met?", Duration::from_secs(30)).await, Ok("echo: Is it met?".into()));
-    let failed = ask("please fail", Duration::from_secs(30)).await;
-    assert!(failed.unwrap_err().contains("model refused"));
-    let late = ask("please wait", Duration::from_millis(300)).await;
+    let question = |prompt: &str, limit| Question {
+        prompt: prompt.into(),
+        model: Some("gpt-5".into()),
+        limit,
+        ..Question::default()
+    };
+    let ask = async |question| {
+        host.provider.answer(question, "").await.map(|reply| (reply.text, reply.usage.to_json()))
+    };
+    let long = Duration::from_secs(30);
+    let (text, usage) = ask(question("Is it met?", long)).await.unwrap();
+    assert_eq!(text, "echo: Is it met?");
+    assert!(usage.contains("\"totalTokens\""), "{usage}");
+    let told = Question { instructions: Some("Be brief.".into()), ..question("Now?", long) };
+    let (text, _) = ask(told).await.unwrap();
+    assert_eq!(text, "echo: [System instructions]:\nBe brief.\n\nNow?");
+    assert!(ask(question("please fail", long)).await.unwrap_err().contains("model refused"));
+    let late = ask(question("please wait", Duration::from_millis(300))).await;
     assert_eq!(late, Err("Request timed out after 300ms".into()));
 
-    settings.codex_base_url = "http://127.0.0.1:9".into();
-    let around = host.provider.answer("Is it met?", &settings, Duration::from_secs(30)).await;
-    assert!(around.unwrap_err().starts_with("Nothing answered at http://127.0.0.1:9."));
+    let around = host.provider.answer(question("Is it met?", long), "http://127.0.0.1:9").await;
+    assert!(around.err().unwrap().starts_with("Nothing answered at http://127.0.0.1:9."));
 }
 
 /// A proxy that answers `/health`, and its address.
@@ -443,16 +454,16 @@ fn processes_never_get_the_owner_switches_and_get_the_chats_variables() {
             .collect(),
     };
     let extra = json!({ "PATH": "/x", "N": 1 });
-    let spawn = launch.spawn("", extra.as_object()).unwrap();
+    let spawn = launch.spawn("", extra.as_object(), None).unwrap();
     let env = spawn.env.unwrap();
     assert_eq!(env, [("N".to_owned(), "1".to_owned()), ("PATH".to_owned(), "/x".to_owned())]);
     assert!(spawn.prefix_args.is_empty());
-    let proxied = launch.spawn("http://127.0.0.1:8080/", None).unwrap();
+    let proxied = launch.spawn("http://127.0.0.1:8080/", None, None).unwrap();
     let base_url = "openai_base_url=\"http://127.0.0.1:8080/codex\"";
     assert_eq!(proxied.prefix_args, ["-c", base_url]);
     assert_eq!(launch.sessions_root(), PathBuf::from("/home/.codex/sessions"));
     let missing = CodexLaunch { program: None, ..launch };
-    assert!(missing.spawn("", None).unwrap_err().starts_with("Codex CLI not found"));
+    assert!(missing.spawn("", None, None).unwrap_err().starts_with("Codex CLI not found"));
 }
 
 #[test]
@@ -480,12 +491,31 @@ fn a_native_codex_is_found_above_the_entry() {
     panic!("found {missing:?} in an empty folder");
 }
 
+/// An installed `coc` is a link in a `bin` folder: the search starts where the
+/// link leads, as Node's does.
+#[cfg(unix)]
+#[test]
+fn the_search_starts_in_the_real_folder_of_a_linked_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let (dist, bin) = (root.join("lib/coc/dist"), root.join("bin"));
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(dist.join("index.js"), "").unwrap();
+    std::os::unix::fs::symlink("../lib/coc/dist/index.js", bin.join("coc")).unwrap();
+    assert_eq!(CodexLaunch::for_process(&bin.join("coc")).unwrap().start_dir, dist);
+    // An entry inside an `app.asar` is no file on disk.
+    let packed = root.join("app.asar/dist/index.js");
+    assert_eq!(CodexLaunch::for_process(&packed).unwrap().start_dir, root.join("app.asar/dist"));
+}
+
 #[test]
 fn input_is_text_or_text_and_images() {
-    assert_eq!(input("hi", None, &[]), "\"hi\"");
+    assert_eq!(input("hi", None, &[], None), "\"hi\"");
     let image = json!({ "type": "file", "path": "/tmp/a.png" });
     let other = json!({ "type": "file", "path": "/tmp/a.txt" });
-    let parts: Value = serde_json::from_str(&input("hi", Some("S"), &[image, other])).unwrap();
+    let parts: Value =
+        serde_json::from_str(&input("hi", Some("S"), &[image, other], None)).unwrap();
     assert_eq!(
         parts,
         json!([

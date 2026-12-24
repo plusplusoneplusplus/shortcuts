@@ -51,6 +51,8 @@ import { usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-
 import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/currentChatSend';
 import { useServerBrowserChat } from '../repo-detail/unified-right-panel/useServerBrowserChat';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
+import { ToolOutputLoaderProvider, createToolOutputLoader } from './conversation/ToolOutputLoader';
+import { chatReads } from '../../api/chatReads';
 import { ChatCommitOpenerContext } from './conversation/chatCommitOpener';
 import { hydrateAskUserBatch } from './hooks/hydrateAskUserBatch';
 import { useSendMessage } from './hooks/useSendMessage';
@@ -220,6 +222,7 @@ export interface ChatDetailProps {
      * dead end to show or a stale route to leave; without it the read error stays on screen with a reload button.
      */
     onNotFound?: (taskId: string) => void;
+    unavailableAction?: { kind: 'new' | 'close'; onClick: () => void };
     /**
      * Leaves the chat after the header's Delete removed it (clear the selection,
      * route to the list or landing page). Delete is offered only when set.
@@ -232,7 +235,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, unavailableAction, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client: a remote clone's chat reads/writes go to its own server; a local clone keeps the default
     // origin client. All process/queue/notes/canvas/skill calls below are scoped to this chat's workspace.
     const routedClient = useCocClient(workspaceId);
@@ -295,7 +298,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return () => { readScope.active = false; };
     }, [readScope]);
     const [readError, setReadError] = useState<{
-        scope: typeof readScope; message: string; recovery: 'load' | 'refresh'; processId?: string;
+        scope: typeof readScope; message: string; recovery: 'load' | 'refresh'; processId?: string; notFound?: boolean;
     } | null>(null);
     const [readPending, setReadPending] = useState(false);
     const [loadVersion, setLoadVersion] = useState(0);
@@ -808,6 +811,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         isInitialLoadRef.current = true;
         setIsScrolledUp(false);
     }, []);
+    // History reads cut tool output; an opened call reads its turn whole, once. Without paging nothing is cut.
+    const toolOutputLoader = useMemo(
+        () => pagingEnabled
+            ? createToolOutputLoader(turnIndex => chatReads(client).turn(processId, turnIndex).then(turn => turn as { toolCalls?: Array<{ id?: string; result?: unknown; error?: unknown }> } | undefined))
+            : undefined,
+        // A new chat or owner starts with an empty cache.
+        [pagingEnabled, client, processId, conversationStateKey],
+    );
     const historyPaging = useChatHistoryPaging({
         enabled: pagingEnabled,
         scopeKey: `${conversationStateKey}|${historyOwner ?? ''}|${historyBaseUrl ?? ''}`,
@@ -1356,6 +1367,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
 
         (async () => {
+            let queueFound = false;
             try {
                 // If taskId is already a processId (history item or processId-keyed selection),
                 // try loading from /processes/ first.
@@ -1396,7 +1408,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         return;
                     }
 
-                    const processData = await getOwnerProcess(pid);
+                    let processData;
+                    try {
+                        processData = await getOwnerProcess(pid);
+                    } catch (err) {
+                        if (!isNotFoundError(err)) throw err;
+                    }
                     if (loadCounterRef.current !== loadId) return;
                     const loadedProcess = processData?.process ?? null;
 
@@ -1420,6 +1437,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 const queueData = await readQueueTask(client, bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
+                queueFound = !!loadedTask;
+                if (queueFound) setReadError(null);
 
                 if (!loadedTask?.processId && loadedTask?.status === 'queued') {
                     setTask(loadedTask);
@@ -1509,8 +1528,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
             } catch (err: any) {
                 if (loadCounterRef.current !== loadId || err instanceof ObsoleteChatReadError) return;
-                setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? tr('chat.failedToLoadChat') });
-                if (isNotFoundError(err)) onNotFoundRef.current?.(taskId);
+                const notFound = !queueFound && isNotFoundError(err);
+                setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? tr('chat.failedToLoadChat'), notFound });
+                if (notFound) onNotFoundRef.current?.(taskId);
             } finally {
                 if (loadCounterRef.current === loadId) {
                     setLoading(false);
@@ -1965,7 +1985,19 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     const showMiniMap = !loading && variant !== 'floating' && !isMobile;
 
+    if (currentReadError?.notFound && unavailableAction) {
+        return (
+            <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="chat-unavailable">
+                <div>{tr('chat.thisChatIsNotAvailable')}</div>
+                <button type="button" onClick={unavailableAction.onClick} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white">
+                    {unavailableAction.kind === 'new' ? tr('projects.startANewChat') : tr('common.close')}
+                </button>
+            </div>
+        );
+    }
+
     return (
+        <ToolOutputLoaderProvider value={toolOutputLoader}>
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
@@ -2384,6 +2416,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             />
             <ToastContainer toasts={toasts} removeToast={removeToast} />
         </div>
+        </ToolOutputLoaderProvider>
     );
 }
 

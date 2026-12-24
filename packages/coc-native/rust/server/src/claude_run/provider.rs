@@ -6,13 +6,10 @@
 //!
 //! Node is asked one thing, `claude-cli`: where the Claude Code CLI it
 //! installed is, and the settings that go with it.
-//!
-//! A chat in a WSL folder is refused: its CLI has to run in the distribution,
-//! which only a turn Node prepares does so far.
+//! A sandbox in WSL has its CLI in the distribution ([`crate::wsl_agent`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
@@ -24,22 +21,22 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
-use super::prepare::{content, in_wsl, ready, Asker, Cli, Host, Ready};
+use super::prepare::{content, ready, Asker, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
-use crate::chat_turns::{
-    CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Settings, Steer,
-};
-use crate::one_shot::Question;
+use crate::chat_turns::{CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Steer};
+use crate::one_shot::{Question, Reply as Answer};
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
+use crate::wsl_agent::{host_images, WslAgent, WslAgents};
 
 /// Runs prepared chat turns on the Claude Code CLI.
 #[derive(Clone)]
 pub struct ClaudeProvider {
     runs: Runs,
     node: Upstream,
+    wsl: WslAgents,
 }
 
 /// The run of a chat's turn in [`Runs`], for the operations on it
@@ -126,32 +123,34 @@ fn parsed(text: &str) -> Value {
 }
 
 impl ClaudeProvider {
-    pub(crate) fn new(runs: Runs, node: Upstream) -> Self {
-        Self { runs, node }
+    pub(crate) fn new(runs: Runs, node: Upstream, wsl: WslAgents) -> Self {
+        Self { runs, node, wsl }
     }
 
-    /// The CLI to run in `folder`, as Node says.
-    pub(super) async fn cli(&self, folder: &str) -> Result<Cli, String> {
-        if in_wsl(folder) {
-            return Err("Claude chats in a WSL folder can't run in coc-server yet \
-                        (COC_TURN_OWNER_CLAUDE=server)."
-                .to_owned());
-        }
+    /// The CLI to run in `folder`, as Node says, and what runs it in WSL.
+    pub(super) async fn cli(&self, folder: &str) -> Result<(Cli, Option<Arc<WslAgent>>), String> {
         let cli = rpc::query_and_wait(&self.node, "claude-cli", &json!({}))
             .await
             .map_err(|error| format!("The Node server did not say where Claude is: {error}"))?;
         let mut cli: Cli = serde_json::from_value(cli)
             .map_err(|error| format!("The Node server did not say where Claude is: {error}"))?;
-        cli.error.take().map_or(Ok(cli), Err)
+        if let Some(error) = cli.error.take() {
+            return Err(error);
+        }
+        Ok((cli, self.wsl.find("claude", folder).await?))
     }
 
     async fn prepare(&self, turn: &Prepared) -> Result<Ready, String> {
-        let cli = self.cli(&turn.settings.working_directory).await?;
+        let (cli, wsl) = self.cli(&turn.settings.working_directory).await?;
         let reply = turn_writes::Reply::of(&turn.ask.turn.process_id, self.runs.chats.as_ref())?;
-        let turn = turn.clone();
-        tokio::task::spawn_blocking(move || ready(&turn, &cli, &Host::this(), Some(reply)))
-            .await
-            .map_err(|error| error.to_string())?
+        let mut turn = turn.clone();
+        tokio::task::spawn_blocking(move || {
+            let settings = &mut turn.settings;
+            settings.attachments = host_images(&settings.working_directory, &settings.attachments)?;
+            ready(&turn, &cli, &Host::this(), wsl, Some(reply))
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     /// One try at the turn. `true` when the CLI ended without taking the
@@ -205,23 +204,13 @@ impl Provider for ClaudeProvider {
         self.compact_session(compaction).await
     }
 
-    async fn answer(
-        &self,
-        prompt: &str,
-        settings: &Settings,
-        limit: Duration,
-    ) -> Result<String, String> {
-        let cli = self.cli("").await?;
-        let question = Question {
-            prompt: prompt.to_owned(),
-            model: settings.model.clone(),
-            limit,
-            ..Question::default()
-        };
+    async fn answer(&self, question: Question, _codex_base_url: &str) -> Result<Answer, String> {
+        let (cli, _) = self.cli("").await?;
+        let limit = question.limit;
         let asker = Asker::Turns(&cli);
         let answer = timeout(limit, self.runs.ask_with(&asker, &question)).await;
         let late = |_| Err(format!("Request timed out after {}ms", limit.as_millis()));
-        answer.unwrap_or_else(late).map(|reply| reply.text)
+        answer.unwrap_or_else(late)
     }
 
     async fn leave(&self, chat: &str) {

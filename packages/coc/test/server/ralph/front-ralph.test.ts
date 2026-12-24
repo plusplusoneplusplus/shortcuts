@@ -1,26 +1,25 @@
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RalphSessionStore, registerRalphSessionChangeListener, unregisterRalphSessionChangeListener } from '@plusplusoneplusplus/coc-native';
+import { describe, expect, it, vi } from 'vitest';
 import { ralphFrontRegistration } from '../../../src/server/ralph/front-ralph';
 import type { QueueLink } from '../../../src/server/queue/queue-link';
 import { createRalphInputOps } from '../../../src/server/routes/ralph-input-ops';
 
 describe('what coc-server asks for a Ralph session', () => {
-    let dataDir: string;
     const steps: string[] = [];
     const ralphSessions = {
         enqueueTask: vi.fn(async () => { steps.push('queued'); return 'task-1'; }),
-        publishStopped: vi.fn(),
+        publishChanged: vi.fn(),
+        publishEnded: vi.fn(),
+        publishAwaitingInput: vi.fn(),
         executionAdmitted: vi.fn(async () => undefined),
         capabilities: () => ({ grilling: true, version: 1, approvedStart: true }),
     };
-    const queueLink = { stored: async () => { steps.push('stored'); } } as unknown as QueueLink;
-    const front = () => ralphFrontRegistration({ dataDir, ralphSessions, queueLink });
-
-    beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'front-ralph-')); });
-    afterEach(() => { fs.rmSync(dataDir, { recursive: true, force: true }); });
+    const manager = { enqueue: vi.fn(() => { steps.push('queued'); return 'task-2'; }) };
+    const queueLink = {
+        stored: async () => { steps.push('stored'); },
+        managerOf: (id: number) => id === 7 ? manager : undefined,
+    } as unknown as QueueLink;
+    const queueConfig = { getRalphFinalCheckPolicy: () => ({ maxGapFixLoops: 4 }) };
+    const front = () => ralphFrontRegistration({ ralphSessions, queueConfig, queueLink });
 
     it('answers a queued task once it is stored', async () => {
         const task = { type: 'chat', payload: { kind: 'chat' } };
@@ -32,18 +31,25 @@ describe('what coc-server asks for a Ralph session', () => {
         expect(await front().queries!['ralph-enqueue']({ task: '{}' })).toEqual({ refused: 'no provider' });
     });
 
-    it('tells the listener of a session that changed, and of none that is gone', async () => {
-        const heard = vi.fn();
-        await new RalphSessionStore({ dataDir }).initSession('ws', 'a', { originalGoal: 'g', maxIterations: 3 });
-        registerRalphSessionChangeListener(dataDir, heard);
-        try {
-            const { handle } = front().events!['ralph-session-changed'];
-            await handle({ workspaceId: 'ws', sessionId: 'a' });
-            await handle({ workspaceId: 'ws', sessionId: 'gone' });
-        } finally {
-            unregisterRalphSessionChangeListener(dataDir);
-        }
-        expect(heard.mock.calls.map(([record]) => record.sessionId)).toEqual(['a']);
+    it('puts what follows a task in the queue of that task', async () => {
+        steps.length = 0;
+        expect(await front().queries!['ralph-enqueue']({ task: '{"type":"chat"}', queue: 7 })).toEqual({ id: 'task-2' });
+        expect(manager.enqueue).toHaveBeenCalledWith({ type: 'chat' });
+        expect(steps).toEqual(['queued', 'stored']);
+        expect(await front().queries!['ralph-enqueue']({ task: '{}', queue: 8 })).toBeUndefined();
+        expect(await front().queries!['ralph-policy']({})).toEqual({ maxGapFixLoops: 4 });
+    });
+
+    it('passes on that a session asks', async () => {
+        const asking = { workspaceId: 'ws', sessionId: 'a', processId: 'p', iteration: 2 };
+        expect(await front().queries!['ralph-awaiting-input'](asking)).toBe(true);
+        expect(ralphSessions.publishAwaitingInput).toHaveBeenCalledWith(asking);
+        expect(await front().queries!['ralph-awaiting-input']({ ...asking, iteration: '2' })).toBeUndefined();
+    });
+
+    it('tells the pages of a session that changed', async () => {
+        await front().events!['ralph-session-changed'].handle({ workspaceId: 'ws', sessionId: 'a' });
+        expect(ralphSessions.publishChanged).toHaveBeenCalledWith({ workspaceId: 'ws', sessionId: 'a' });
     });
 
     it('says whether Ralph is on, and passes on where an approved goal runs', async () => {
@@ -53,16 +59,16 @@ describe('what coc-server asks for a Ralph session', () => {
         expect(await front().queries!['ralph-admitted']({ workspaceId: 'ws' })).toBeUndefined();
     });
 
-    it('passes on that the user stopped a session', async () => {
-        const stopped = { workspaceId: 'ws', sessionId: 'a', processId: '', totalIterations: 2 };
-        expect(await front().queries!['ralph-stopped'](stopped)).toBe(true);
-        expect(ralphSessions.publishStopped).toHaveBeenCalledWith(stopped);
-        expect(await front().queries!['ralph-stopped']({ ...stopped, totalIterations: '2' })).toBeUndefined();
+    it('passes on that a session ended', async () => {
+        const ended = { workspaceId: 'ws', sessionId: 'a', processId: '', totalIterations: 2, reason: 'user-stopped' };
+        expect(await front().queries!['ralph-ended'](ended)).toBe(true);
+        expect(ralphSessions.publishEnded).toHaveBeenCalledWith(ended);
+        expect(await front().queries!['ralph-ended']({ ...ended, totalIterations: '2' })).toBeUndefined();
 
         const publishRalphSessionComplete = vi.fn();
         const broadcastProcessEvent = vi.fn();
-        createRalphInputOps({ dataDir, store: {}, bridge: { publishRalphSessionComplete }, getWsServer: () => ({ broadcastProcessEvent }) } as never).publishStopped(stopped);
-        expect(publishRalphSessionComplete).toHaveBeenCalledWith({ type: 'ralphSessionComplete', ...stopped, reason: 'user-stopped' });
-        expect(broadcastProcessEvent).toHaveBeenCalledWith({ type: 'ralph-session-complete', ...stopped, reason: 'user-stopped' });
+        createRalphInputOps({ dataDir: '', store: {}, bridge: { publishRalphSessionComplete }, getWsServer: () => ({ broadcastProcessEvent }) } as never).publishEnded(ended);
+        expect(publishRalphSessionComplete).toHaveBeenCalledWith({ type: 'ralphSessionComplete', ...ended });
+        expect(broadcastProcessEvent).toHaveBeenCalledWith({ type: 'ralph-session-complete', ...ended });
     });
 });

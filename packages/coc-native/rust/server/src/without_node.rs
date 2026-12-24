@@ -4,11 +4,10 @@
 //! Handlers know the Node server by an address ([`Upstream`](crate::rpc::Upstream)).
 //! Here that address is this module's own loopback port, which refuses every
 //! request in the form its caller reads and names in the log, once, what was
-//! asked of Node. Nothing is answered in Node's place.
+//! asked of Node. Only what [`OwnAnswers`] knows gets an answer.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
-use std::ffi::OsString;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,7 +16,7 @@ use bytes::{Bytes, BytesMut};
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{StoreOwner, StoreOwners};
 use coc_base::turn_owner::TurnOwners;
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
@@ -27,19 +26,18 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 use tokio::net::TcpListener;
 
 use crate::internal;
-use crate::services::{Code, ConnectError, SERVED};
+use crate::own_answers::OwnAnswers;
+use crate::services::{Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening the stores in the data folder, which Node's first calls name",
-    "the start chores: this server's identity, the Global and My Work workspaces, bundled skills, the Git credential helper's repos",
+    "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "bringing back the chats a restart cut off",
-    "/api/health, /api/raw, CoC's own MCP server at /mcp and schedules fired from outside",
+    "CoC's own MCP server at /mcp",
     "callers that are not on this computer, and calls in encodings only Node reads",
     "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
-    "log files",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -47,7 +45,7 @@ pub fn missing(
     stores: &StoreOwners,
     services: &ServiceOwners,
     turns: &TurnOwners,
-    options: &[OsString],
+    options: &[String],
 ) -> Vec<String> {
     let node = StoreOwner::Node;
     let mut switches: Vec<String> = stores
@@ -62,21 +60,20 @@ pub fn missing(
         lines.push(format!("what these leave to Node: {}", switches.join(", ")));
     }
     if !options.is_empty() {
-        let options: Vec<_> = options.iter().map(|option| option.to_string_lossy()).collect();
-        lines.push(format!("these options, which only Node reads: {}", options.join(" ")));
+        lines.push(format!("these options, which only Node reads: {}", options.join(", ")));
     }
     lines
 }
 
 /// Take the Node server's place on a loopback port, until the runtime ends.
-pub async fn stand_in() -> io::Result<SocketAddr> {
+pub async fn stand_in(answers: Arc<OwnAnswers>) -> io::Result<SocketAddr> {
     let listener = internal::bind_loopback().await?;
     let addr = listener.local_addr()?;
-    tokio::spawn(serve(listener));
+    tokio::spawn(serve(listener, answers));
     Ok(addr)
 }
 
-async fn serve(listener: TcpListener) {
+async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
     let asked: Arc<Mutex<BTreeSet<String>>> = Arc::default();
     loop {
         let Ok((stream, _)) = listener.accept().await else {
@@ -84,18 +81,28 @@ async fn serve(listener: TcpListener) {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             continue;
         };
-        let asked = Arc::clone(&asked);
+        let (asked, answers) = (Arc::clone(&asked), Arc::clone(&answers));
         tokio::spawn(async move {
-            let service = service_fn(|req| {
-                let what = asked_for(&req);
-                if asked.lock().unwrap_or_else(PoisonError::into_inner).insert(what.clone()) {
-                    eprintln!("[coc-server] missing without Node: {what}");
-                }
-                let answer = refusal(
-                    &req,
-                    &format!("this CoC server runs without Node, which {what} still needs"),
-                );
-                async move { Ok::<_, Infallible>(answer) }
+            let service = service_fn(|req: Request<Incoming>| async {
+                let (parts, body) = req.into_parts();
+                let req = Request::from_parts(parts, ());
+                Ok::<_, Infallible>(match own_answer(&answers, &req, body).await {
+                    Some(answer) => answer,
+                    None => {
+                        let what = asked_for(&req);
+                        let news = asked
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .insert(what.clone());
+                        if news {
+                            eprintln!("[coc-server] missing without Node: {what}");
+                        }
+                        refusal(
+                            &req,
+                            &format!("this CoC server runs without Node, which {what} still needs"),
+                        )
+                    }
+                })
             });
             let connection = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service);
@@ -104,9 +111,50 @@ async fn serve(listener: TcpListener) {
     }
 }
 
+/// The answer to a question this process knows. Only this process may ask: a
+/// client's request, passed on by the front, always says where it came from.
+async fn own_answer(
+    answers: &OwnAnswers,
+    req: &Request<()>,
+    body: Incoming,
+) -> Option<Response<Full<Bytes>>> {
+    if req.headers().contains_key("x-forwarded-for") {
+        return None;
+    }
+    let path = req.uri().path();
+    if let Some(method) = path.strip_prefix("/rpc/") {
+        let codec = Codec::of(req.headers().get(header::CONTENT_TYPE)?.to_str().ok()?)?;
+        let call = answers.call(method)?;
+        let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+        return match call(codec, body).await {
+            Answer::Message(message) => {
+                Some(answered(StatusCode::OK, codec.content_type(), message))
+            }
+            Answer::Error(error) => Some(json_answer(error.code.status(), error.json())),
+            Answer::Decline => None,
+        };
+    }
+    let path = path.strip_prefix(internal::PATH_PREFIX)?;
+    if let Some(name) = path.strip_prefix("event/") {
+        let answer = serde_json::json!({ "result": null });
+        return answers.hear(name).await.then(|| json_answer(StatusCode::OK, answer.to_string()));
+    }
+    let name = path.strip_prefix("query/")?;
+    let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+    let body = serde_json::from_slice(&body).unwrap_or_default();
+    let (status, body) = match answers.answer(name, &body).await? {
+        Ok(result) => (StatusCode::OK, serde_json::json!({ "result": result })),
+        Err(error) => {
+            eprintln!("[coc-server] answering the query {name} failed: {error}");
+            (StatusCode::INTERNAL_SERVER_ERROR, serde_json::json!({ "error": error }))
+        }
+    };
+    Some(json_answer(status, body.to_string()))
+}
+
 /// The request as the log and the errors name it. A path may hold ids and
 /// file names, so only its first two parts are told.
-fn asked_for(req: &Request<Incoming>) -> String {
+fn asked_for(req: &Request<()>) -> String {
     let path = req.uri().path();
     if let Some(call) = path.strip_prefix(internal::PATH_PREFIX) {
         return match call.split_once('/') {
@@ -122,25 +170,34 @@ fn asked_for(req: &Request<Incoming>) -> String {
 }
 
 /// Connect's error for a call or a stream, plain JSON for the rest.
-fn refusal(req: &Request<Incoming>, message: &str) -> Response<Full<Bytes>> {
+fn refusal(req: &Request<()>, message: &str) -> Response<Full<Bytes>> {
     let error = ConnectError::new(Code::Unimplemented, message);
     let content_type = req.headers().get(header::CONTENT_TYPE).cloned();
     let stream = content_type
         .filter(|kind| kind.to_str().is_ok_and(|kind| kind.starts_with("application/connect+")));
-    let (status, kind, body) = if let Some(kind) = stream {
+    if let Some(kind) = stream {
         let mut body = BytesMut::new();
         streams::put_envelope(&mut body, streams::END_STREAM, &streams::end_with(&error));
-        (StatusCode::OK, kind, body.freeze())
+        let mut answer = Response::new(Full::new(body.freeze()));
+        answer.headers_mut().insert(header::CONTENT_TYPE, kind);
+        return answer;
+    }
+    let body = if req.uri().path().starts_with("/rpc/") {
+        error.json()
     } else {
-        let body = if req.uri().path().starts_with("/rpc/") {
-            error.json()
-        } else {
-            serde_json::json!({ "error": message }).to_string()
-        };
-        (StatusCode::NOT_IMPLEMENTED, HeaderValue::from_static("application/json"), body.into())
+        serde_json::json!({ "error": message }).to_string()
     };
+    json_answer(StatusCode::NOT_IMPLEMENTED, body)
+}
+
+pub(crate) fn json_answer(status: StatusCode, body: String) -> Response<Full<Bytes>> {
+    answered(status, "application/json", body.into())
+}
+
+fn answered(status: StatusCode, kind: &'static str, body: Bytes) -> Response<Full<Bytes>> {
     let mut answer = Response::new(Full::new(body));
     *answer.status_mut() = status;
+    let kind = HeaderValue::from_static(kind);
     answer.headers_mut().insert(header::CONTENT_TYPE, kind);
     answer
 }
@@ -165,7 +222,7 @@ mod tests {
     fn names_the_switches_and_options_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let options = ["--log-level".into(), "debug".into()];
+        let options = ["--mcp".into(), "--no-drain".into()];
         let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
         let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
         assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
@@ -174,7 +231,7 @@ mod tests {
         assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
         assert_eq!(
             lines.last().unwrap(),
-            "these options, which only Node reads: --log-level debug"
+            "these options, which only Node reads: --mcp, --no-drain"
         );
     }
 

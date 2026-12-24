@@ -6,8 +6,8 @@
 //!   the rules the TypeScript server applies to `--data-dir`, `COC_DATA_DIR`
 //!   and `~` (`packages/coc/src/commands/serve.ts`, `cli.ts`,
 //!   `executors/skill-config-resolver.ts`). Results are lexically normalized
-//!   the way Node's `path.join` / `path.resolve` normalize; nothing touches
-//!   the filesystem.
+//!   the way Node's `path.join` / `path.resolve` normalize; only
+//!   [`real_entry`] touches the filesystem.
 //! - Path strings ([`to_forward_slashes`] .. [`to_wsl_unc_path`]): exact ports
 //!   shared with `coc-shared/src/path-utils.ts`, which are platform-independent
 //!   string transforms.
@@ -29,6 +29,20 @@ pub const COC_DESKTOP_DATA_DIR_ENV: &str = "COC_DESKTOP_DATA_DIR";
 // ---------------------------------------------------------------------------
 // Host paths
 // ---------------------------------------------------------------------------
+
+/// CoC's Node entry with links resolved, the way Node resolves its main
+/// module: an installed `coc` is a link in a `bin` folder, far from the
+/// package's files and its `node_modules`. An entry that can't be resolved,
+/// such as one inside an `app.asar`, is taken as given.
+pub fn real_entry(entry: &Path) -> PathBuf {
+    let Ok(real) = std::fs::canonicalize(entry) else { return entry.to_owned() };
+    // Windows answers with a `\\?\` path; programs are started with plain ones.
+    match real.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        Some(_) => entry.to_owned(),
+        None => real,
+    }
+}
 
 /// Lexically normalize like Node's `path.normalize`: drop `.`, fold `..`
 /// into the preceding normal component, never climb above a root. A path that

@@ -1,5 +1,6 @@
 {
     "attachmentNoLongerAvailable": "此文件已不可用",
+    "thisChatIsNotAvailable": "此对话不可用，可能已被删除。",
     "auto": "自动",
     "loadingAgentProviders": "正在加载智能体提供商",
     "agentSelectedLabelClickToSwitch": "智能体：{{selectedLabel}}（点击切换）",
@@ -1179,6 +1180,10 @@
     "eof": "文件末尾",
     "errorPreviewTruncated": "{{error}}\n...（预览已截断）",
     "description": "描述",
+    "loadingFullOutput": "正在加载完整输出…",
+    "fullOutputFailed": "无法加载完整输出。",
+    "fullOutputRetry": "重试",
+    "responseSizeAtLeast": "至少 {{size}}",
     "showAvailableCommandOutput": "显示可用的命令输出",
     "query": "查询",
     "toolResultImage": "工具结果图片",

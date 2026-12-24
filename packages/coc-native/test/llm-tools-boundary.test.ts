@@ -48,7 +48,9 @@ describe('native LLM tools', () => {
             let result: unknown;
             let error: string | undefined;
             try {
-                result = await run(entry.tool, entry.args, { ...context, ...entry.context }, operations);
+                // The plan of a question, which coc then carried out.
+                const op = entry.tool === 'ask_user' ? 'askUser.plan' : entry.tool;
+                result = await run(op, entry.args, { ...context, ...entry.context }, operations);
             } catch (err) {
                 error = (err as Error).message;
             }

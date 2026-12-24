@@ -1155,6 +1155,48 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(onNotFound).toHaveBeenCalledTimes(1);
     });
 
+    it('replaces a missing chat with a start-new action', async () => {
+        const fixture = ownerFixture();
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': { status: 404, body: { error: 'Process not found' } },
+            '/queue/': { status: 404, body: { error: 'Task not found' } },
+        });
+        const start = vi.fn();
+        render(fixture.tree(fixture.owner, { unavailableAction: { kind: 'new', onClick: start } }));
+        expect(await screen.findByText('This chat is not available. It may have been deleted.')).toBeTruthy();
+        expect(screen.queryByText('No conversation data available.')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Reload chat' })).toBeNull();
+        expect(screen.queryByTestId('activity-chat-detail')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Start a new chat' }));
+        expect(start).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['server unreachable', undefined, () => { throw new TypeError('Failed to fetch'); }],
+        ['remote computer offline', 'https://owner.example.test', { status: 503, body: { error: 'Server offline' } }],
+    ])('keeps reload when the %s', async (_label, baseUrl, failure) => {
+        const fixture = ownerFixture(baseUrl as string | undefined);
+        setupFetch({ '/turns/pinned': { body: { turns: [] } }, '/processes/': failure });
+        render(fixture.tree(fixture.owner, { unavailableAction: { kind: 'new', onClick: vi.fn() } }));
+        expect(await screen.findByRole('button', { name: 'Reload chat' })).toBeTruthy();
+        expect(screen.queryByTestId('chat-unavailable')).toBeNull();
+    });
+
+    it('keeps a just-created queued chat when its process is not ready', async () => {
+        const fixture = ownerFixture();
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': { status: 404, body: { error: 'Process not found' } },
+            '/queue/': { body: { task: makePendingTask({ type: 'chat' }) } },
+        });
+        const onNotFound = vi.fn();
+        render(fixture.tree(fixture.owner, { onNotFound, unavailableAction: { kind: 'new', onClick: vi.fn() } }));
+        await screen.findByText('Hello world');
+        expect(screen.queryByTestId('chat-unavailable')).toBeNull();
+        expect(onNotFound).not.toHaveBeenCalled();
+    });
+
     it('does not report a chat whose initial read fails for another reason as not found', async () => {
         const fixture = ownerFixture();
         setupFetch({

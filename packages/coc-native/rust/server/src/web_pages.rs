@@ -8,6 +8,8 @@
 //! go out compressed, each compressed once. Node names the folder of the built
 //! dashboard with `open` before it takes requests.
 //!
+//! What browsers may send to this server (preflights) is answered here too.
+//!
 //! `/api/health` stays Node's while there is a Node server: it says that both
 //! are up.
 
@@ -40,7 +42,7 @@ pub const EVERY_PAGE: &str = "/*";
 const ICON: &str = "/icon.svg";
 /// What other parts of the server answer.
 const APIS: [&str; 4] = ["/api/", "/rpc/", "/remote/", "/__coc_internal/"];
-const MCP: &str = "/mcp";
+pub const MCP: &str = "/mcp";
 
 const FOR_GOOD: &str = "public, max-age=31536000, immutable";
 /// Smaller bodies go out as they are.
@@ -125,24 +127,33 @@ impl WebPages {
         Self { live, options: Arc::default(), files: Arc::default(), start }
     }
 
+    /// `dist` is the built dashboard, `host` the address that the server
+    /// listens on; the language is saved in `data_dir`.
+    pub fn open(&self, data_dir: PathBuf, dist: PathBuf, host: &str) -> Result<(), String> {
+        let options = Options { data_dir, dist, host: host.to_owned() };
+        match *self.options.get_or_init(|| options.clone()) == options {
+            true => Ok(()),
+            false => Err("the dashboard is open with other settings".into()),
+        }
+    }
+
     /// Serve `open`.
     pub fn register(&self, registry: &mut internal::Registry) {
         let pages = self.clone();
         registry.register(StoreId::WebPages.as_str(), "open", move |body| {
             let pages = pages.clone();
             async move {
-                let options: Options = internal::argument(body)?;
-                if *pages.options.get_or_init(|| options.clone()) != options {
-                    let message = "the dashboard is open with other settings";
-                    return Err(ChannelError::new(ErrorCode::Internal, message));
-                }
-                Ok(Value::Null)
+                let Options { data_dir, dist, host } = internal::argument(body)?;
+                let opened = pages.open(data_dir, dist, &host);
+                let failed = |message| ChannelError::new(ErrorCode::Internal, message);
+                opened.map(|()| Value::Null).map_err(failed)
             }
         });
     }
 
-    /// Answer the requests for the dashboard.
+    /// Answer the requests for the dashboard, and the preflights.
     pub fn serve(&self, registry: &mut Registry) {
+        registry.answer_preflights();
         let pages = self.clone();
         registry.register_http(Method::GET, EVERY_PAGE, move |call| {
             let pages = pages.clone();
@@ -248,7 +259,7 @@ impl WebPages {
                 js: js.hash(),
                 version: &version(""),
                 // `/api/health` tells an open page the same id.
-                build: &short_hash(&[css.hash().as_bytes(), js.hash().as_bytes()]),
+                build: &build_of(&css, &js),
             };
             let mut res = Response::new(full(html.html().into()));
             set(&mut res, header::CONTENT_TYPE, "text/html; charset=utf-8");
@@ -260,6 +271,14 @@ impl WebPages {
         set(&mut res, header::CONTENT_SECURITY_POLICY, "frame-ancestors 'self'");
         set(&mut res, header::X_FRAME_OPTIONS, "SAMEORIGIN");
         Ok(res)
+    }
+
+    /// The id of the built dashboard, which an open page compares with its own.
+    pub async fn build_id(&self) -> Result<String, String> {
+        let options = self.options.get().ok_or("the dashboard is not open yet")?;
+        let css = self.bundle(options, "css").await?;
+        let js = self.bundle(options, "js").await?;
+        Ok(build_of(&css, &js))
     }
 
     /// The dashboard's script (`js`) or style (`css`).
@@ -319,6 +338,12 @@ fn set(res: &mut Response<ProxyBody>, name: HeaderName, value: &str) {
     res.headers_mut().insert(name, value);
 }
 
+/// The type a file is served with, by its extension in lower case.
+pub fn content_type(end: &str) -> &'static str {
+    let is_text = TEXT_TYPES.iter().any(|(text, _)| *text == end);
+    type_of(end, if is_text { &TEXT_TYPES } else { &OTHER_TYPES })
+}
+
 fn type_of(end: &str, types: &[(&str, &'static str)]) -> &'static str {
     let known = types.iter().find(|(name, _)| *name == end);
     known.map_or("application/octet-stream", |(_, content_type)| content_type)
@@ -333,6 +358,10 @@ fn short_hash(parts: &[&[u8]]) -> String {
 
 fn has_seen(request: &HeaderMap, etag: &str) -> bool {
     request.get(header::IF_NONE_MATCH).is_some_and(|seen| seen.as_bytes() == etag.as_bytes())
+}
+
+fn build_of(css: &TextFile, js: &TextFile) -> String {
+    short_hash(&[css.hash().as_bytes(), js.hash().as_bytes()])
 }
 
 /// The hash and the kind in `/assets/bundle.<hash>.css|js`.

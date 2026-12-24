@@ -18,12 +18,13 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::{AgentTools, Machines, Messages, Timers};
+use crate::agent_tools::{AgentTools, Browsers, Machines, Messages, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
 use crate::chat_skills::ChatSkills;
 use crate::chat_timers::ChatTimers;
+use crate::dreams::Dreams;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::kusto::Kusto;
@@ -48,6 +49,7 @@ use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
+use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::shell_scripts::ShellScripts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
@@ -123,8 +125,11 @@ pub struct Stores {
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
+    pub dreams: Option<Dreams>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
+    /// Starts the threads in sandboxes, here and on other servers.
+    pub thread_starts: Option<ThreadStarts>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -168,6 +173,12 @@ impl Stores {
             }
             _ => None,
         };
+        let dreams = match (&chats, &queue) {
+            (Some(chats), Some(queue)) if owned(StoreId::Dreams) => {
+                Some(Dreams::new(chats.clone(), queue.clone()))
+            }
+            _ => None,
+        };
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
@@ -193,12 +204,37 @@ impl Stores {
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
+        // `lib.rs` refuses this one without the database, which says whose a chat is.
+        let canvas_extensions =
+            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
+        // All of them, or Node starts the threads.
+        let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
+            (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
+                Some(ThreadStarts::new(Parts {
+                    chats: chats.clone(),
+                    sandboxes: sandboxes.clone(),
+                    queues: queues.clone(),
+                    transforms: transforms.clone(),
+                    servers: servers.clone(),
+                    links: links.clone(),
+                }))
+            }
+            _ => None,
+        };
         let machines = Machines {
             sandboxes: sandboxes.clone(),
             servers: remote_servers.clone(),
             peers: peer_channel.clone(),
             ..Default::default()
         };
+        if let (Some(messaging), Some(remotes)) = (&messaging, machines.remotes()) {
+            messaging.use_remotes(remotes);
+        }
+        let page_sockets = owned(StoreId::PageSockets).then(PageSockets::default);
+        let server_browser = owned(StoreId::ServerBrowser).then(ServerBrowser::default);
+        // Both, or Node runs the agents' `browser` tool.
+        let browsers = page_sockets.clone().zip(server_browser.clone());
+        let browsers = browsers.map(|(desktop, server)| Browsers { desktop, server });
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules,
@@ -219,9 +255,9 @@ impl Stores {
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
-            page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
-            server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
-            canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
+            page_sockets,
+            server_browser,
+            canvas_extensions: canvas_extensions.clone(),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog,
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
@@ -237,7 +273,9 @@ impl Stores {
                 let messages = Messages { delivery: chat_delivery.clone(), queues: queue.clone() };
                 AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
                     .with_machines(machines)
+                    .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_browsers(browsers)
             }),
             mcp_client,
             transforms,
@@ -248,14 +286,16 @@ impl Stores {
             chat_delivery,
             pr_watches,
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
+            shell_scripts: ShellScripts::new(chats.clone()),
             chats,
             sandboxes,
             settings,
             queue,
-            shell_scripts: ShellScripts::default(),
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
+            dreams,
             thread_results,
+            thread_starts,
             messaging,
         }
     }
@@ -356,7 +396,7 @@ impl Stores {
             async move {
                 let repo = body["repoId"].as_str().unwrap_or_default();
                 match actions {
-                    Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
+                    Some(actions) => actions.refresh_list(repo).await.map(|()| Value::Bool(true)),
                     None => Ok(Value::Bool(false)),
                 }
             }
@@ -376,6 +416,9 @@ impl Stores {
         }
         if let Some(sandboxes) = &self.sandboxes {
             sandboxes.register(&mut registry);
+        }
+        if let Some(starts) = &self.thread_starts {
+            starts.register(&mut registry);
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
@@ -442,6 +485,12 @@ impl GitOps {
     pub fn store(&self) -> Option<Arc<GitOpsStore>> {
         let open = self.open.lock().unwrap_or_else(|p| p.into_inner());
         open.as_ref().map(|(_, store)| Arc::clone(store))
+    }
+
+    /// Open the store without Node, with as many jobs as Node keeps (coc-native's
+    /// `GitOpsStore`).
+    pub fn open_in(&self, data_dir: &str) -> Result<(), ChannelError> {
+        self.open(&serde_json::json!({ "dataDir": data_dir, "maxJobs": 10 })).map(drop)
     }
 
     fn open(&self, body: &Value) -> Result<Arc<GitOpsStore>, ChannelError> {

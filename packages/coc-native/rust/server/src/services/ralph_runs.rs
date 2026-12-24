@@ -7,10 +7,10 @@
 //! The list needs only the session files. The rest also needs the task queues
 //! and the chat database, so it is declined while Node owns those. Node still
 //! puts a task in its queue first (`ralph-enqueue`), updates the open pages
-//! (`ralph-session-changed`) and tells whatever waits for a session that the
-//! user stopped it (`ralph-stopped`); see coc's `server/ralph/front-ralph.ts`.
+//! (`ralph-session-changed`) and tells whatever waits for a session that it
+//! ended (`ralph-ended`); see coc's `server/ralph/front-ralph.ts`.
 //!
-//! `ralph_starts` starts a session. Left to Node: what follows a finished task.
+//! `ralph_starts` starts a session, `ralph_follow` does what follows a task.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -24,6 +24,7 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::preferences::{read_repo_preferences, ToolPolicy, Val, RALPH_DEFAULT_MAX_ITERATIONS};
 use coc_native_core::queue_ops::create::PROVIDERS;
+use coc_native_core::ralph::groups;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::ralph::progress::parse_progress_sections;
 use coc_native_core::ralph::session_store::{self, session_paths, StoreError, StoreErrorKind};
@@ -259,7 +260,7 @@ fn last_run(database: &Database, record: &Js, repo: &str) -> Read<LastRun> {
 
 /// Shows `phase` on the chat that asked, so the chat list drops its marker.
 /// Answers whether it changed.
-fn show_phase(database: &Database, chat: &str, phase: &str) -> Read<bool> {
+pub(super) fn show_phase(database: &Database, chat: &str, phase: &str) -> Read<bool> {
     let write_failed = |error: SqliteError| failed("updating the chat that asked", error);
     let step = || {
         let Some(stored) = head(database, chat)? else { return Ok(false) };
@@ -275,6 +276,38 @@ fn show_phase(database: &Database, chat: &str, phase: &str) -> Read<bool> {
             .map_err(write_failed)
     };
     database.transaction_with(step).map_err(write_failed)?
+}
+
+/// Groups the session's chats in the chat list. The session goes on without
+/// it, so a failure is only logged.
+pub(super) fn group_chats(database: &Database, data_dir: &str, repo: &str, session: &str) {
+    let op = Js::obj(vec![
+        ("op", Js::str("readSessionRecord")),
+        ("ws", Js::str(repo)),
+        ("sid", Js::str(session)),
+    ]);
+    let grouped = match session_store::run(data_dir, &op, &now()) {
+        Ok(record) if record.truthy() => {
+            groups::sync(database, &record, &now()).map_err(|error| error.to_string())
+        }
+        Ok(_) => Ok(()),
+        Err(error) => Err(error.message),
+    };
+    if let Err(error) = grouped {
+        eprintln!("[Ralph] grouping the chats of {session} failed: {error}");
+    }
+}
+
+/// How many iterations a loop in `repo` may have.
+pub(super) fn repo_limit(data_dir: &str, repo: &str) -> f64 {
+    let default = f64::from(RALPH_DEFAULT_MAX_ITERATIONS);
+    if repo.is_empty() {
+        return default;
+    }
+    let file = repo_data_path(data_dir, repo, "preferences.json");
+    let preferences = read_repo_preferences(&file, &ToolPolicy::current());
+    let own = preferences.get("maxRalphIterations").and_then(Val::stringify);
+    own.and_then(|own| own.parse().ok()).unwrap_or(default)
 }
 
 /// One session of one repo.
@@ -527,17 +560,8 @@ impl RalphRuns {
 
     /// How many iterations a session of the repo has by default.
     pub(super) async fn own_limit(&self, repo: &str) -> Read<f64> {
-        let default = f64::from(RALPH_DEFAULT_MAX_ITERATIONS);
-        if repo.is_empty() {
-            return Ok(default);
-        }
-        let file = repo_data_path(&self.data_dir()?, repo, "preferences.json");
-        blocking(move || {
-            let preferences = read_repo_preferences(&file, &ToolPolicy::current());
-            let own = preferences.get("maxRalphIterations").and_then(Val::stringify);
-            Ok(own.and_then(|own| own.parse().ok()).unwrap_or(default))
-        })
-        .await
+        let (data_dir, repo) = (self.data_dir()?, repo.to_owned());
+        blocking(move || Ok(repo_limit(&data_dir, &repo))).await
     }
 
     /// The session's limit with `add` more iterations, or the repo's number.
@@ -556,6 +580,14 @@ impl RalphRuns {
     }
 
     pub(super) async fn changed(&self, session: &Session) {
+        if let Ok(database) = self.database() {
+            let of = session.clone();
+            let _ = blocking(move || {
+                group_chats(&database, &of.data_dir, &of.repo, &of.id);
+                Ok(())
+            })
+            .await;
+        }
         let body = json!({ "workspaceId": session.repo, "sessionId": session.id });
         send_event(&self.node, "ralph-session-changed", &body).await;
     }
@@ -868,9 +900,10 @@ impl RalphRuns {
             "sessionId": session.id,
             "processId": asking.or(last).unwrap_or_default(),
             "totalIterations": count(&updated, "currentIteration")?,
+            "reason": "user-stopped",
         });
         // What waits for the session would wait forever.
-        query_and_wait(&self.node, "ralph-stopped", &body)
+        query_and_wait(&self.node, "ralph-ended", &body)
             .await
             .map_err(|error| node_query_failed("telling Node that the session stopped", error))?;
         Ok(Done::default())

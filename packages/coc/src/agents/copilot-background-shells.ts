@@ -19,6 +19,8 @@ import { getAIServiceLogger } from './logger';
 
 /** The slice of a Copilot session this needs. */
 export interface CopilotTasksSession {
+    /** Its shells' process ids are a WSL distribution's, and mean nothing on this computer. */
+    readonly inWsl?: boolean;
     rpc?: { tasks?: { list?: () => Promise<{ tasks?: unknown[] }> } };
 }
 
@@ -56,6 +58,8 @@ export const COPILOT_SHELL_EXIT_GRACE_MS = 1000;
  * Never throws.
  */
 export async function captureCopilotShellTrees(session: CopilotTasksSession, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ProcessTreeSnapshot[]> {
+    // They end with their CLI ({@link WslAgent.stop}).
+    if (session.inWsl) return [];
     const shells = await listRunningCopilotShells(session, timeoutMs);
     const pids = shells.flatMap(shell => (shell.pid ? [shell.pid] : []));
     const snapshots = await Promise.all(pids.map(pid => captureProcessTree(pid).catch(() => undefined)));

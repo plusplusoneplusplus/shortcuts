@@ -211,8 +211,6 @@ async fn a_start_that_cannot_work_says_why_and_leaves_nothing() {
     let missing = setup.home.path().join("missing").to_string_lossy().into_owned();
     let error = setup.clis.acquire(&request(&missing)).await.err().unwrap();
     assert!(error.contains("does not exist or is not a directory"), "{error}");
-    let error = setup.clis.acquire(&request(r"\\wsl$\Ubuntu\home\me")).await.err().unwrap();
-    assert!(error.contains("COC_TURN_OWNER_COPILOT=server"), "{error}");
     setup.warm("chat").await.release(false).await;
 
     let none = CopilotClis::new(CliSettings {
@@ -248,6 +246,18 @@ fn the_runtime_is_found_above_the_entry_also_beside_an_asar() {
         std::fs::write(&program, "").unwrap();
         assert_eq!(find_runtime(&start), Some(program));
     }
+}
+
+/// An installed `coc` is a link in a `bin` folder.
+#[cfg(unix)]
+#[test]
+fn the_search_starts_in_the_real_folder_of_a_linked_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::write(root.join("index.js"), "").unwrap();
+    std::fs::create_dir(root.join("bin")).unwrap();
+    std::os::unix::fs::symlink("../index.js", root.join("bin/coc")).unwrap();
+    assert_eq!(CliSettings::for_process(&root.join("bin/coc")).unwrap().start_dir, root);
 }
 
 #[test]

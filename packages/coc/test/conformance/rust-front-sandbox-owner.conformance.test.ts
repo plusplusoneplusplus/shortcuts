@@ -412,8 +412,10 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
 
     it('makes, parks, restores and deletes a sandbox as Node does', async () => {
         const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
-        const [node, rust, answered] = await Promise.all([
-            transcript({}), transcript(owner), transcript({ ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' }),
+        const answering = { ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' };
+        const [node, rust, answered, starting] = await Promise.all([
+            transcript({}), transcript(owner), transcript(answering),
+            transcript({ ...answering, COC_STORE_OWNER_REMOTE_SERVERS: 'server', COC_STORE_OWNER_PEER_CHANNEL: 'server' }),
         ]);
         expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(node.parkedFiles).toEqual([]);
@@ -457,5 +459,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(node.leftThreads).toEqual([]);
         // The same with coc-server answering the calls it can.
         expect(answered).toEqual(node);
+        // And with it starting the threads too.
+        expect(starting).toEqual(node);
     }, 120_000);
 });

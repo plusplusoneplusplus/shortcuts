@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use coc_native_core::store::process_ops::{
-    get_turns_json, insert_process_json, register_workspace_json,
+    get_process_head_json, get_turns_json, insert_process_json, register_workspace_json,
 };
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
@@ -25,6 +25,7 @@ use coc_server::internal::Registry;
 use coc_server::rpc::Upstream;
 use coc_server::turn_prompt::TurnPrompt;
 use coc_server::turns::{Outcome, Turn};
+use coc_server::wsl_agent::WslAgents;
 use http_body_util::channel::{Channel, Sender};
 use http_body_util::{BodyExt, Either, Full};
 use hyper::body::Incoming;
@@ -224,7 +225,8 @@ impl Setup {
             home: home.clone(),
             env,
         };
-        let provider: Arc<dyn Provider> = Arc::new(CodexProvider::new(launch, chats.clone()));
+        let provider: Arc<dyn Provider> =
+            Arc::new(CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap()));
         let agent_tools = AgentTools::new(
             chats.clone(),
             Default::default(),
@@ -362,6 +364,26 @@ async fn a_stopped_codex_turn_is_cancelled() {
     let end = setup.end();
     assert_eq!(end["outcome"], "cancelled", "{end}");
     assert!(setup.log().contains("turn/interrupt"));
+}
+
+#[tokio::test]
+async fn a_turn_the_end_of_the_server_cuts_off_is_left_running_for_the_next_start() {
+    let setup = setup!("please wait");
+    let setup = &setup;
+    let stop = async {
+        setup.session().await;
+        setup.turns.stop().await;
+        // Its Codex is gone, which without the stop is a failure.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    };
+    tokio::select! {
+        outcome = setup.run(|_| async {}) => panic!("the turn ended: {outcome:?}"),
+        () = stop => {}
+    }
+    assert_eq!(setup.asked("turn-ended"), Vec::<Value>::new());
+    let chat = get_process_head_json(&setup.chats.get().unwrap(), "chat", true).unwrap().unwrap();
+    let chat: Value = serde_json::from_str(&chat).unwrap();
+    assert_eq!((&chat["status"], &chat["error"]), (&json!("running"), &Value::Null));
 }
 
 #[tokio::test]

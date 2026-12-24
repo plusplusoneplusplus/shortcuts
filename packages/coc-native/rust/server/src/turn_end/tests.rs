@@ -926,6 +926,26 @@ async fn compaction_reaches_the_live_turn_and_what_node_handles_is_left_alone() 
     assert!(inventories.is_empty(), "the tool inventory is Node's");
 }
 
+/// A reply that is done but for a command left running is stored at once: the
+/// final turn waits for the command.
+#[tokio::test]
+async fn a_finished_reply_is_stored_while_its_tasks_go_on() {
+    let setup = follow_up_chat();
+    let ask = ask(Start::FollowUp, "More");
+    let end = TurnEnd::begin(&setup.chats, &Node::default().serve().await, &ask, None).await;
+    let turn = Prepared { ask, settings: settings(true), prompt: Prompt::default(), tools: None };
+    let tasks = |idle: bool| {
+        Event::BackgroundTasks(json!({ "backgroundTotalActive": 1, "agentIdle": idle }))
+    };
+    end.event(&turn, tasks(true)).await;
+    end.live().chunk("LEFT RUNNING.");
+    end.event(&turn, tasks(false)).await;
+    assert_ne!(setup.last()["content"], "LEFT RUNNING.", "the agent still works");
+    end.event(&turn, tasks(true)).await;
+    let last = setup.last();
+    assert_eq!((&last["content"], &last["streaming"]), (&json!("LEFT RUNNING."), &json!(true)));
+}
+
 #[tokio::test]
 async fn the_style_is_recorded_once_the_model_answered() {
     let setup = follow_up_chat();

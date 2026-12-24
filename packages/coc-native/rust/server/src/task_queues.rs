@@ -41,7 +41,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::chat_delete::chat_of;
 use crate::services::queue_rows::QUEUE_PREFIX;
-use crate::turns::{NodeRunner, Outcome, Runner, Turn};
+use crate::turns::{Outcome, Runner, Turn};
 
 /// How often timed pauses, freezes and delays are looked at.
 const TICK: Duration = Duration::from_millis(100);
@@ -369,9 +369,8 @@ impl TaskQueues {
     }
 
     /// Decide what starts from now on, and have the first of `runners` that
-    /// takes a turn run it, or else `node`.
-    pub fn start(&self, node: Upstream, mut runners: Vec<Arc<dyn Runner>>) {
-        runners.push(Arc::new(NodeRunner { node: node.clone() }));
+    /// takes a turn run it.
+    pub fn start(&self, node: Upstream, runners: Vec<Arc<dyn Runner>>) {
         let (queues, runners) = (self.clone(), Arc::new(runners));
         tokio::spawn(async move {
             loop {
@@ -641,8 +640,6 @@ pub(crate) mod tests {
         pub queues: TaskQueues,
         /// What was asked of it and told it, a change of a queue by its name.
         pub asked: Vec<(String, Value)>,
-        /// Its answers about the pull request a plan waits for; the last one stays.
-        pub pull_requests: std::collections::VecDeque<Value>,
         seq: u64,
         _directory: tempfile::TempDir,
     }
@@ -655,7 +652,6 @@ pub(crate) mod tests {
             let mut node = Self {
                 queues: TaskQueues::new(chats),
                 asked: Vec::new(),
-                pull_requests: Default::default(),
                 seq: 0,
                 _directory: directory,
             };
@@ -1031,22 +1027,9 @@ pub(crate) mod tests {
                                     node.send(op, args);
                                     json!({ "results": [null] })
                                 }
-                                name @ ("plan-pr-checks" | "chat-changed") => {
-                                    node.asked.push((name.to_owned(), body));
-                                    match node.pull_requests.len() {
-                                        _ if name == "chat-changed" => json!({}),
-                                        0 | 1 => node.pull_requests[0].clone(),
-                                        _ => node.pull_requests.pop_front().unwrap(),
-                                    }
-                                }
-                                // An Azure DevOps repo without an account: Node reads it.
-                                "pull-request-scope" => {
-                                    let none = std::env::temp_dir().join("coc-no-accounts");
-                                    json!({
-                                        "dataDir": none, "localPath": "", "storageOriginId": "o",
-                                        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
-                                        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "repo" },
-                                    })
+                                "chat-changed" => {
+                                    node.asked.push(("chat-changed".to_owned(), body));
+                                    json!({})
                                 }
                                 _ => Value::Null,
                             };
@@ -1085,7 +1068,9 @@ pub(crate) mod tests {
         let node = Arc::new(Mutex::new(Node::new()));
         let queues = node.lock().unwrap().queues.clone();
         let runner = Arc::new(Scripted(Mutex::default()));
-        queues.start(serve(Arc::clone(&node)).await, vec![runner.clone()]);
+        let upstream = serve(Arc::clone(&node)).await;
+        let of_node = Arc::new(crate::turns::NodeRunner { node: upstream.clone() });
+        queues.start(upstream, vec![runner.clone(), of_node]);
         let enqueue = |id: &str, provider: &str, script: Value, config: Value| {
             let payload =
                 json!({ "kind": "chat", "mode": "ask", "provider": provider, "script": script });

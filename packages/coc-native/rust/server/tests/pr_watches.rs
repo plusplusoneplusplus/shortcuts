@@ -17,10 +17,10 @@ use coc_native_core::triggers::evaluator::{
     evaluate_ci_failure, CiEvaluationStep, CiFailedJob, CiFailureLogs, CiRunRef,
 };
 use coc_server::chat_database::ChatDatabase;
-use coc_server::pr_watches::PrWatches;
+use coc_server::pr_watches::{Judge, PrWatches};
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
-use coc_server::watch_checks::{evaluation_input, outcome_json};
+use coc_server::watch_checks::{evaluation_input, outcome_json, NotRead};
 use common::{node_answering, Answers, Front, NodeAnswer};
 use http_body_util::Full;
 use hyper::body::Incoming;
@@ -42,18 +42,6 @@ fn open() -> (tempfile::TempDir, ChatDatabase, Database) {
     let database = chats.get().unwrap();
     trigger::ensure_table(&database).unwrap();
     (data, chats, database)
-}
-
-/// An Azure DevOps repo without a connected account: only Node may read its
-/// pull requests, so what they say is each test's answer to `pr-watch-evaluate`.
-fn read_by_node() -> (&'static str, NodeAnswer) {
-    let none = std::env::temp_dir().join("coc-no-accounts");
-    let scope = json!({
-        "dataDir": none, "localPath": "", "storageOriginId": "o",
-        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
-        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "ws" },
-    });
-    ("pr-watch-repo", json!({ "repoId": "ws", "scope": scope }).into())
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -150,26 +138,23 @@ async fn every_recorded_look_leaves_the_same_rows() {
     let writes = Mutex::new(database.clone());
     let note =
         |name: &'static str| scripted(&now, move |scenario| json!(scenario["deps"][name] == true));
+    let scenario = Arc::clone(&now);
+    // What the pull request says is in the scenario.
+    let judge: Judge = Arc::new(move |watch, _, _| {
+        let scenario = scenario.lock().unwrap();
+        if let Some(mutation) = scenario["mutation"].as_str() {
+            mutate(&writes.lock().unwrap(), mutation);
+        }
+        let outcome = match &scenario["outcome"] {
+            Value::String(_) => Err(NotRead::Provider("evaluator boom".into())),
+            Value::Null => {
+                Ok(Js::obj(vec![("fire", Js::Bool(false)), ("event", watch.prop("event"))]))
+            }
+            outcome => Ok(Js::parse(&outcome.to_string()).unwrap()),
+        };
+        Box::pin(async move { outcome })
+    });
     let (node, seen) = node_answering([
-        read_by_node(),
-        (
-            "pr-watch-evaluate",
-            scripted(&now, move |scenario| {
-                if let Some(mutation) = scenario["mutation"].as_str() {
-                    mutate(&writes.lock().unwrap(), mutation);
-                }
-                match &scenario["outcome"] {
-                    Value::String(_) => json!({ "error": "evaluator boom" }),
-                    Value::Null => {
-                        let watch: Value =
-                            serde_json::from_str(scenario["seed"][0].as_str().unwrap()).unwrap();
-                        let outcome = json!({ "fire": false, "event": watch["event"] });
-                        json!({ "outcome": outcome.to_string() })
-                    }
-                    outcome => json!({ "outcome": outcome.to_string() }),
-                }
-            }),
-        ),
         (
             "pr-watch-deliver",
             scripted(&now, |scenario| match scenario["deps"]["execute"] == "throw" {
@@ -183,7 +168,7 @@ async fn every_recorded_look_leaves_the_same_rows() {
     ])
     .await;
     let watches = PrWatches::with_clock(chats, None, || BASE);
-    watches.clone().start(node).await;
+    watches.clone().start_with(node, judge).await;
 
     let (mut looked, mut different) = (0, Vec::new());
     for (index, scenario) in scenarios.iter().enumerate() {
@@ -249,7 +234,7 @@ fn watch(id: &str, due: f64, over: Value) -> TriggerRecord {
     let mut watch = json!({
         "id": id, "workspaceId": "ws", "processId": format!("chat-{id}"), "status": "active",
         "event": {
-            "type": "condition-monitor", "monitor": "ci-failure", "originId": "o", "prId": id,
+            "type": "condition-monitor", "monitor": "ci-failure", "originId": id, "prId": id,
             "pollIntervalMs": 60_000, "lastSeenChecks": {},
         },
         "action": { "type": "send-message", "processId": format!("chat-{id}"), "prompt": "Fix it", "mode": "autopilot" },
@@ -279,16 +264,15 @@ impl Server {
         Self { front, database, got: Mutex::default(), _data: data }
     }
 
-    /// The ids of the watches Node was asked to look at.
+    /// The ids of the watches whose repo Node was asked for, to look at them.
     fn looked_at(&self) -> Vec<String> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
         let mut ids: Vec<String> = (got.iter())
-            .filter(|(path, _)| path.ends_with("query/pr-watch-evaluate"))
+            .filter(|(path, _)| path.ends_with("query/pr-watch-repo"))
             .map(|(_, body)| {
                 let body: Value = serde_json::from_str(body).unwrap();
-                let watch: Value = serde_json::from_str(body["trigger"].as_str().unwrap()).unwrap();
-                watch["id"].as_str().unwrap().to_owned()
+                body["originId"].as_str().unwrap().to_owned()
             })
             .collect();
         ids.sort();
@@ -315,8 +299,7 @@ impl Server {
 }
 
 fn unreadable() -> Answers {
-    let refused = json!({ "error": "not signed in" });
-    Answers::from([read_by_node(), ("pr-watch-evaluate", refused.into())])
+    Answers::from([("pr-watch-repo", json!({ "error": "not signed in" }).into())])
 }
 
 #[tokio::test]
@@ -345,6 +328,39 @@ async fn clocks_follow_the_rows() {
     server.call("changed", json!({ "id": "last" })).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(server.looked_at(), ["late", "new", "soon"]);
+}
+
+#[tokio::test]
+async fn a_fix_a_restart_kept_from_its_chat_goes_out_at_once() {
+    let held = |id: &str, receipt: Value| {
+        let mut watch = watch(id, 600_000.0, json!({ "inFlight": true }));
+        let mut event: Value = serde_json::from_str(&watch.event).unwrap();
+        event["repairDelivery"] = receipt;
+        watch.event = event.to_string();
+        watch
+    };
+    let receipt = |state: &str, attempts: u8| json!({ "id": "r", "prompt": "Fix", "state": state, "attempts": attempts });
+    let mut failed = receipt("pending", 2);
+    failed["retryAt"] = json!(now_ms() - 1000.0);
+    let mut waits = receipt("pending", 1);
+    waits["retryAt"] = json!(now_ms() + 600_000.0);
+    let rows = [
+        held("cut-off", receipt("pending", 2)),
+        held("failed-once", failed),
+        held("backs-off", waits),
+        held("runs", receipt("admitted", 1)),
+        watch("holds-none", 600_000.0, json!({})),
+    ];
+    let server = Server::start(unreadable(), &rows).await;
+    server.until_looked_at(&["cut-off", "failed-once"]).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(server.looked_at(), ["cut-off", "failed-once"]);
+    let attempts = |id: &str| {
+        let event: Value = serde_json::from_str(&server.row(id).event).unwrap();
+        event["repairDelivery"]["attempts"].clone()
+    };
+    // Only a try that failed counts.
+    assert_eq!([attempts("cut-off"), attempts("failed-once")], [json!(0), json!(1)]);
 }
 
 #[tokio::test]
@@ -517,10 +533,10 @@ async fn reads_the_pull_request_here_and_runs_jobs_the_network_broke_again() {
     let rerun = "POST /repos/acme/app/actions/runs/7/rerun-failed-jobs".to_owned();
     assert!(calls.lock().unwrap().contains(&rerun));
     // Node only names the repo, never reads the pull request.
-    assert_eq!(server.looked_at(), Vec::<String>::new());
+    server.looked_at();
     let asked: Vec<Value> = (server.got.lock().unwrap().iter())
         .filter(|(path, _)| path.contains("/query/"))
         .map(|(_, body)| serde_json::from_str(body).unwrap())
         .collect();
-    assert_eq!(asked, [json!({ "workspaceId": "ws", "originId": "o" })]);
+    assert_eq!(asked, [json!({ "workspaceId": "ws", "originId": "7" })]);
 }

@@ -944,6 +944,38 @@ jobs:
           path: packages/coc/playwright-report/
           retention-days: 7
 
+  # The same comparisons with every part that coc-server can own switched on.
+  # The other jobs turn on only what a test is about.
+  everything-in-rust:
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name == 'schedule' }}
+    needs: [native-ready, build-server]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-build
+      - name: Unpack the server build output
+        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      - uses: ./.github/actions/native-artifact
+        with:
+          os: ubuntu-latest
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
+      - name: Compile the coc-server Rust front
+        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+      - name: Run the conformance suite with everything in Rust
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+          COC_CONFORMANCE_OWNERS: all
+        run: npx vitest run test/conformance
+
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
     if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
@@ -1202,7 +1234,7 @@ jobs:
           docker run --rm --entrypoint gh coc:ci --version
 
   # Sandboxes and agents inside a real WSL distribution, driven from Windows.
-  # Both suites skip themselves where COC_WSL_DISTRO is not set.
+  # The suites skip themselves where COC_WSL_DISTRO is not set.
   wsl-sandbox-test:
     runs-on: windows-latest
     if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
@@ -1244,7 +1276,7 @@ jobs:
         shell: bash
         env:
           COC_LLM_TOOLS_BRIDGE_PATH: ${{ github.workspace }}\packages\coc\dist\agents\llm-tools\bridge.js
-        run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts
+        run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts test/agents/wsl/wsl-agent-turns.test.ts
 
   # The single required check.
   ci:

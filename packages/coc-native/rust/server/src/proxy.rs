@@ -200,6 +200,14 @@ async fn handle(
         }
         return upgrade(shared, upstream, req, peer).await;
     }
+    let preflight = shared
+        .local
+        .get()
+        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), peer));
+    if let Some(answer) = preflight {
+        drain_refused(req).await;
+        return answer;
+    }
     let here = shared
         .local
         .get()

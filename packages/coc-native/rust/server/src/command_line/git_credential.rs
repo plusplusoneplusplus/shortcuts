@@ -1,22 +1,18 @@
 //! `coc git-credential`: the credential helper that Git run by agents asks, as
-//! `packages/coc/src/server/accounts/git-credential-helper.ts` does. The server
-//! puts it into its agents' environment, and writes which repo each folder is
-//! to `accounts-git-roots.json`.
+//! `packages/coc/src/server/accounts/git-credential-helper.ts` does. [`agent_git`](crate::agent_git)
+//! puts it into their environment.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use coc_native_core::accounts::{credential_remote, credential_request};
-use coc_native_core::forge_skills::node_path::resolve;
 use coc_native_core::git::repo::discover_workdir;
 use coc_native_core::providers::accounts::AccountContext;
-use serde::Deserialize;
 
 use super::parser::Parsed;
 use super::{err, write};
+use crate::agent_git::{comparable, read_roots, GitRoot};
 use crate::credentials::github_sign_in;
-
-const GIT_ROOTS_FILE: &str = "accounts-git-roots.json";
 
 pub fn run(parsed: &Parsed) -> u8 {
     match answer(parsed) {
@@ -62,39 +58,19 @@ fn answer(parsed: &Parsed) -> Result<String, String> {
     })
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Root {
-    root: String,
-    repo_id: String,
-    project_id: Option<String>,
-}
-
 /// The repo whose work tree `cwd` is in, when the server knows it.
-fn repo_of(data_dir: &Path, cwd: &Path) -> Option<Root> {
+fn repo_of(data_dir: &Path, cwd: &Path) -> Option<GitRoot> {
     let top = discover_workdir(cwd).ok()??;
-    let roots = std::fs::read(data_dir.join(GIT_ROOTS_FILE)).ok()?;
-    let roots: Vec<Root> = serde_json::from_slice(&roots).ok()?;
+    let roots = read_roots(data_dir)?;
     let same = |spelled: fn(&str) -> String| {
         let top = spelled(&top);
         roots.iter().find(|entry| spelled(&entry.root) == top)
     };
-    same(compared).or_else(|| same(real)).cloned()
-}
-
-fn compared(path: &str) -> String {
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let path = resolve(&cwd.to_string_lossy(), &[path]);
-    let path = path.trim_end_matches(['/', '\\']);
-    if cfg!(any(windows, target_os = "macos")) {
-        path.to_lowercase()
-    } else {
-        path.to_owned()
-    }
+    same(comparable).or_else(|| same(real)).cloned()
 }
 
 /// Git names a folder without the links or Windows short names in it.
 fn real(path: &str) -> String {
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-    compared(&real.to_string_lossy())
+    comparable(&real.to_string_lossy())
 }

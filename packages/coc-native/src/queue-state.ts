@@ -527,9 +527,9 @@ export class NativeTaskQueueState {
         return this.handle.skipQueuedTaskDelay(scope, now);
     }
 
-    /** The dependency links for a task joining conversation `processId`; heads are keys. */
-    public planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): NativeQueueOrderAdmission {
-        return this.handle.planQueuedAdmission(processId, hasPredecessorKey, beforeQueued);
+    /** The dependency links for the task `taskId` joining conversation `processId`; heads are keys. */
+    public planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean, taskId: string): NativeQueueOrderAdmission {
+        return this.handle.planQueuedAdmission(processId, hasPredecessorKey, beforeQueued, taskId);
     }
 
     /** The key of the queued task whose chain takes the released gate. */

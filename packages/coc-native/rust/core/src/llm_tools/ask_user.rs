@@ -4,8 +4,9 @@
 //! settle, in the server's in-memory map: approval prompts, and
 //! `sensitive-input` questions, whose receipt the model needs to go on.
 //!
-//! All pure decisions over JSON (no host): the server keeps the map, the
-//! event stream and the process store. `ask_user` itself answers a plan:
+//! Pure decisions over JSON: the server keeps the map, the event stream and
+//! the process store. `ask_user` run by `coc-server` calls it ([`call`]); the
+//! Node server carries out the plan of `askUser.plan` itself:
 //! - `{ close }`: close these posted questions;
 //! - `{ result }`: nobody can answer, return this;
 //! - `{ payloads, result }`: post the card, then return the result;
@@ -16,7 +17,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{is, items, trimmed, ToolError, ToolResult};
+use super::{is, items, trimmed, Host, ToolError, ToolResult};
 use crate::devtunnel::js::is_integer;
 use crate::ralph::json::Js;
 use crate::shared_chat::ASK_USER_RESUME_BLOCK_TAG;
@@ -39,7 +40,7 @@ const RESUME_NEEDS_CONTEXT_GUIDANCE: &str = "the user needs more context before 
 
 pub(super) fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
     match op {
-        "ask_user" => ask(args, ctx),
+        "askUser.plan" => ask(args, ctx),
         "askUser.approval" => Ok(approval_payload(args, ctx)),
         "askUser.validate" => Ok(validate(&args.prop("questions"), &args.prop("answers"))),
         "askUser.response" => Ok(response(args)),
@@ -55,6 +56,24 @@ pub(super) fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "askUser.answeredCards" => Ok(answered_cards(args)),
         _ => Err(ToolError::new(format!("unknown LLM tool: {op}"))),
     }
+}
+
+/// Host: `askUser.turn()` → the plan's `ctx`, as the turn is now;
+/// `askUser.close(requests)` → the result; `askUser.post(payloads)`;
+/// `askUser.wait(payloads)` → the answers.
+pub(super) async fn call(args: &Js, host: &impl Host) -> ToolResult {
+    let ctx = host.call("askUser.turn", vec![]).await?;
+    let plan = ask(args, &ctx)?;
+    if let Some(requests) = plan.get("close") {
+        return host.call("askUser.close", vec![requests.clone()]).await;
+    }
+    let result = plan.prop("result");
+    let Some(payloads) = plan.get("payloads") else { return Ok(result) };
+    if result == Js::Undef {
+        return host.call("askUser.wait", vec![payloads.clone()]).await;
+    }
+    host.call("askUser.post", vec![payloads.clone()]).await?;
+    Ok(result)
 }
 
 fn yes() -> Js {
