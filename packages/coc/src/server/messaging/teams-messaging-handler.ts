@@ -60,6 +60,8 @@ export interface TeamsMessagingOptions {
     projectOrchestrator?: ProjectOrchestratorLookup;
     dataDir: string;
     getObservabilityEnabled?: () => boolean;
+    /** `coc-server` answers the channel's messages (messaging/front-messaging.ts), so nothing here reads them. */
+    answeredByFront?: boolean;
     /** ProcessStore for querying workspaces and processes. */
     store?: ProcessStore;
     /** Enqueue a new chat task. Returns the task ID. */
@@ -144,7 +146,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
     if (oauthFlow) manager.setOAuthFlow(oauthFlow);
 
     // Wire the command router if store + queue deps are provided
-    if (opts.store && opts.enqueueChat && opts.executeFollowUp) {
+    if (!opts.answeredByFront && opts.store && opts.enqueueChat && opts.executeFollowUp) {
         const initialControl = () => opts.getBotManagedConversationsEnabled?.() === true
             ? createBotControlMetadata('teams') : undefined;
         const enqueueOrdinaryChat = async (workspaceId: string, message: string, mode?: MessagingChatMode): Promise<string> => {

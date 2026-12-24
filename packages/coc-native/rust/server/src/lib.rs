@@ -63,6 +63,7 @@ pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
 pub mod phone_ports;
+pub mod plan_pr_watches;
 pub mod pr_watches;
 pub mod project_replies;
 pub mod prompt_completion;
@@ -124,6 +125,7 @@ use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
 use crate::phone_ports::PhonePorts;
+use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::{Front, Readiness};
 use crate::rpc::Upstream;
 use crate::stores::Stores;
@@ -152,6 +154,7 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
         (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
         (StoreId::Messaging, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::Messaging, StoreId::Settings, "it follows the settings there"),
         (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
     ];
     for (store, needs, why) in needed {
@@ -559,6 +562,10 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(queue) = &stores.queue {
                             let turns = turns_here.iter().map(|here| here.runner(&node));
                             queue.start(node.clone(), turns.collect());
+                            if let Some(chats) = stores.chats.clone() {
+                                let watches = PlanPrWatches::new(queue.clone(), chats);
+                                tokio::spawn(watches.run(node.clone()));
+                            }
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);

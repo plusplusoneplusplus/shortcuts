@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::AgentTools;
+use crate::agent_tools::{AgentTools, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
@@ -29,7 +29,7 @@ use crate::kusto::Kusto;
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
-use crate::messaging::Messaging;
+use crate::messaging::{Apps, Messaging};
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -142,6 +142,8 @@ impl Stores {
             }
             _ => None,
         };
+        let chat_timers = chats.clone().filter(|_| owned(StoreId::ChatTimers)).map(ChatTimers::new);
+        let pr_watches = chats.clone().filter(|_| owned(StoreId::PrWatches)).map(PrWatches::new);
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
@@ -152,12 +154,15 @@ impl Stores {
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
-        let messaging = match (&whatsapp, &chats, &queue, &agent_catalog) {
-            (Some(whatsapp), Some(chats), Some(queue), Some(catalog))
+        let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
+            .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
+        let apps = whatsapp.clone().zip(teams_connection.clone()).zip(settings.clone());
+        let messaging = match (apps, &chats, &queue, &agent_catalog) {
+            (Some(((whatsapp, teams), settings)), Some(chats), Some(queue), Some(catalog))
                 if owned(StoreId::Messaging) =>
             {
-                let (whatsapp, chats) = (whatsapp.clone(), chats.clone());
-                Some(Messaging::new(whatsapp, chats, queue.clone(), catalog.clone()))
+                let apps = Apps { whatsapp, teams, settings };
+                Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,
         };
@@ -168,8 +173,7 @@ impl Stores {
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
-            teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
-                .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
+            teams_connection,
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
@@ -194,16 +198,17 @@ impl Stores {
             peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
-                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone())
+                let timers =
+                    Timers { chats: chat_timers.clone(), pull_requests: pr_watches.clone() };
+                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
             }),
             mcp_client,
             transforms,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             kusto,
-            chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
-                .map(ChatTimers::new),
-            pr_watches: (chats.clone().filter(|_| owned(StoreId::PrWatches))).map(PrWatches::new),
+            chat_timers,
+            pr_watches,
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,

@@ -45,6 +45,7 @@ const CASES: Case[] = [
     { name: 'network failure again', event: { attemptSha: HEAD, infraReruns: { sha: HEAD, runs: { 'github.com/acme/app/7': 1 }, note: 'n' } }, snapshot: { checks: [failure] }, logs: { jobs: [job({ infraReason: 'network timeout', run: { ...job().run, attempt: 2 } })] }, rerun: true },
     { name: 'conflict not authorized', snapshot: conflicting },
     { name: 'conflict', event: conflicts, snapshot: { ...conflicting, prUrl: 'https://github.com/acme/app/pull/5' } },
+    { name: 'conflict repaired with a newer target commit', event: { ...conflicts, conflictAwaitingHead: 'c'.repeat(40), conflictAttempts: { k: 1 }, conflictAttemptKey: 'k' }, snapshot: { baseSha: 'd'.repeat(40), checks: [{ id: 'check-70', name: 'build', status: 'success' }] } },
     { name: 'conflict in a busy chat', inFlight: true, event: conflicts, snapshot: conflicting },
     { name: 'conflict given up', event: { ...conflicts, conflictAttempts: { a: 10, b: 10 }, conflictAttemptKey: 'k' }, snapshot: conflicting },
     { name: 'blocked', event: conflicts, snapshot: { mergeability: { state: 'blocked', blockedReason: 'fork' } } },

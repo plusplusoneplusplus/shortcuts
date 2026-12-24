@@ -3,12 +3,10 @@
 //! chats they started, and tells how their jobs ended. For `node` all of this
 //! is coc's `server/messaging`; `front-messaging.ts` there is what Node keeps.
 //!
-//! The parts are WhatsApp's [`requests`](crate::whatsapp_answers::requests) and
-//! [`answers`](crate::whatsapp_answers), and one [`QuestionRelay`] and one
-//! [`JobNotices`] for every bridge, since the bridges share the saved notices.
-//! A bridge joins those two as a transport in [`Messaging::open`]. Only
-//! WhatsApp has so far: while Teams has not, its messages are not read here, so
-//! the store must stay Node's on a server that uses Teams.
+//! Each bridge has its requests and its answers, WhatsApp in
+//! [`whatsapp_answers`](crate::whatsapp_answers) and the Teams channel in
+//! [`teams_answers`](crate::teams_answers). One [`QuestionRelay`] and one
+//! [`JobNotices`] serve them all, since they share the saved notices.
 //!
 //! Node still queues what somebody asks for (`messaging-request`), because it
 //! knows a chat's settings and lets one thing at a time happen to a chat. It
@@ -19,11 +17,13 @@
 //! earlier run left ([`Past`]). The rest needs Node to be up ([`Parts`]).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use coc_base::store_owner::StoreId;
 use coc_native_core::messaging::job_notices::JobResult;
+use coc_native_core::messaging::teams_receipts::TeamsReceipts;
 use coc_native_core::messaging::whatsapp_receipts::Receipts;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
@@ -34,6 +34,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::text;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::job_notices::{JobChats, JobNotices, NoticeTransport, Owner};
+use crate::live_config::LiveConfig;
 use crate::messaging_commands::{Commands, OwnSources};
 use crate::project_replies;
 use crate::question_relay::{
@@ -43,6 +44,11 @@ use crate::question_relay::{
 use crate::rpc::{self, Upstream};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::task_queues::{Ended, RepoQueue, TaskEvent, TaskQueues};
+use crate::teams_answers::requests::{self as teams_requests, TeamsRequests};
+use crate::teams_answers::{Enabled, Target, TeamsAnswers};
+use crate::teams_connection::graph::Message;
+
+use crate::teams_connection::{ChannelReader, Known, NewMessage, TeamsConnection, Threads};
 use crate::whatsapp_answers::requests::{ChatRequest, NotAdded, RequestQueue, WhatsAppRequests};
 use crate::whatsapp_answers::{Chats, OwnChats, WhatsAppAnswers};
 use crate::whatsapp_connection::{Inbound, WhatsAppConnection};
@@ -50,8 +56,15 @@ use crate::whatsapp_connection::{Inbound, WhatsAppConnection};
 #[derive(Clone)]
 pub struct Messaging(Arc<Shared>);
 
+/// The bridges, and the settings they follow.
+pub struct Apps {
+    pub whatsapp: WhatsAppConnection,
+    pub teams: TeamsConnection,
+    pub settings: LiveConfig,
+}
+
 struct Shared {
-    whatsapp: WhatsAppConnection,
+    apps: Apps,
     chats: ChatDatabase,
     queues: TaskQueues,
     catalog: AgentCatalog,
@@ -67,14 +80,15 @@ struct Shared {
 /// end is still to be told.
 #[derive(Clone)]
 struct Past {
-    answers: WhatsAppAnswers,
+    whatsapp: WhatsAppAnswers,
+    teams: TeamsAnswers,
     notices: JobNotices,
 }
 
 /// What happens elsewhere, from the moment this was made.
 struct Feeds {
     tasks: mpsc::UnboundedReceiver<TaskEvent>,
-    ended: mpsc::UnboundedReceiver<Ended>,
+    ended: [mpsc::UnboundedReceiver<Ended>; 2],
     whatsapp: mpsc::UnboundedReceiver<Inbound>,
     /// Tries to send an answer that are over.
     answered: mpsc::UnboundedReceiver<()>,
@@ -84,7 +98,8 @@ struct Feeds {
 struct Parts {
     past: Past,
     node: Upstream,
-    requests: WhatsAppRequests,
+    whatsapp: WhatsAppRequests,
+    teams: TeamsRequests,
     questions: QuestionRelay,
     /// The questions that Node's turns wait for, by the name Node gave them.
     held: Arc<Mutex<HashMap<String, Held>>>,
@@ -94,6 +109,9 @@ struct Held {
     turn: Arc<HeldTurn>,
     batch: BatchKey,
 }
+
+/// The feature switch for answers in the Teams channel.
+const TEAMS_ANSWERS: &str = "teamsAiAnswerRelay";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -126,23 +144,21 @@ const OPERATIONS: [&str; 8] = [
 ];
 
 impl Messaging {
-    pub fn new(
-        whatsapp: WhatsAppConnection,
-        chats: ChatDatabase,
-        queues: TaskQueues,
-        catalog: AgentCatalog,
-    ) -> Self {
+    pub fn new(apps: Apps, chats: ChatDatabase, queues: TaskQueues, catalog: AgentCatalog) -> Self {
         let (answered, tries) = mpsc::unbounded_channel();
         let feeds = Feeds {
             tasks: queues.follow(),
-            ended: queues.listen(),
-            whatsapp: whatsapp.hear(),
+            ended: [queues.listen(), queues.listen()],
+            whatsapp: apps.whatsapp.hear(),
             answered: tries,
         };
         let (past, started) = (watch::Sender::new(None), watch::Sender::new(None));
         let feeds = Mutex::new(Some(feeds));
-        let shared = Shared { whatsapp, chats, queues, catalog, answered, feeds, past, started };
-        Self(Arc::new(shared))
+        let shared = Shared { apps, chats, queues, catalog, answered, feeds, past, started };
+        let messaging = Self(Arc::new(shared));
+        let channel = TeamsFeed { messaging: messaging.clone(), answers: AtomicBool::default() };
+        messaging.0.apps.teams.read_by(Arc::new(channel));
+        messaging
     }
 
     /// Settles what an earlier run left; the first call counts.
@@ -150,7 +166,8 @@ impl Messaging {
         if self.0.past.borrow().is_none() {
             let past = self.open();
             if let Ok(past) = &past {
-                log("Could not restore answers", past.answers.restore().await);
+                log("Could not restore WhatsApp answers", past.whatsapp.restore().await);
+                log("Could not restore Teams answers", past.teams.restore().await);
                 // Before anything new is sent: a notice cut off while it was
                 // sent is never sent again.
                 log("Could not restore notices", past.notices.settle_past().await);
@@ -161,14 +178,24 @@ impl Messaging {
     }
 
     fn open(&self) -> Result<Past, String> {
-        let Shared { whatsapp, chats, queues, answered, .. } = &*self.0;
+        let Shared { apps, chats, queues, answered, .. } = &*self.0;
         let data_dir = self.data_dir()?;
         let own = Arc::new(OwnChats { chats: chats.clone(), queues: queues.clone() });
-        let (receipts, channel) = (Receipts::open(&data_dir)?, Arc::new(whatsapp.clone()));
-        let answers = WhatsAppAnswers::new(receipts, channel, own.clone(), answered.clone());
-        let transports: Vec<Arc<dyn NoticeTransport>> = vec![Arc::new(answers.clone())];
+        let channel = Arc::new(apps.whatsapp.clone());
+        let receipts = Receipts::open(&data_dir)?;
+        let whatsapp = WhatsAppAnswers::new(receipts, channel, own.clone(), answered.clone());
+        let (receipts, channel) = (TeamsReceipts::new(&data_dir), Arc::new(apps.teams.clone()));
+        let teams = TeamsAnswers::new(receipts, channel, own.clone(), self.feature(TEAMS_ANSWERS));
+        let transports: Vec<Arc<dyn NoticeTransport>> =
+            vec![Arc::new(whatsapp.clone()), Arc::new(teams.clone())];
         let notices = JobNotices::new(&data_dir, transports, own);
-        Ok(Past { answers, notices })
+        Ok(Past { whatsapp, teams, notices })
+    }
+
+    /// Whether a feature switch is on, each time it is asked.
+    fn feature(&self, name: &'static str) -> Enabled {
+        let settings = self.0.apps.settings.clone();
+        Box::new(move || settings.feature(name))
     }
 
     fn data_dir(&self) -> Result<String, String> {
@@ -184,8 +211,10 @@ impl Messaging {
             Err(error) => return eprintln!("[messaging] Could not start: {error}"),
         };
         self.0.started.send_replace(Some(parts.clone()));
-        let Past { answers, notices } = parts.past.clone();
-        tokio::spawn(answers.follow(feeds.ended));
+        let Past { whatsapp, teams, notices } = parts.past.clone();
+        let [of_whatsapp, of_teams] = feeds.ended;
+        tokio::spawn(whatsapp.follow(of_whatsapp));
+        tokio::spawn(teams.follow(of_teams));
         tokio::spawn(parts.past.clone().follow_answers(feeds.answered));
         tokio::spawn(parts.past.clone().follow_tasks(feeds.tasks));
         tokio::spawn(async move {
@@ -195,18 +224,37 @@ impl Messaging {
     }
 
     fn connect(&self, past: Past, node: Upstream) -> Result<Parts, String> {
-        let Shared { chats, queues, catalog, .. } = &*self.0;
+        let Shared { apps, chats, queues, catalog, .. } = &*self.0;
         let (chats, queues, catalog) = (chats.clone(), queues.clone(), catalog.clone());
-        let own = OwnChats { chats: chats.clone(), queues: queues.clone() };
-        let asks = Arc::new(NodeChats { node: node.clone(), chats: own });
-        let answers = past.answers.clone();
-        let transports: Vec<Arc<dyn QuestionTransport>> = vec![Arc::new(answers.clone())];
-        let questions = QuestionRelay::new(transports, asks.clone());
+        let asks = |source| {
+            let chats = OwnChats { chats: chats.clone(), queues: queues.clone() };
+            Arc::new(NodeChats { source, node: node.clone(), chats })
+        };
+        let (of_whatsapp, of_teams) = (asks("whatsapp"), asks("teams"));
+        let transports: Vec<Arc<dyn QuestionTransport>> =
+            vec![Arc::new(past.whatsapp.clone()), Arc::new(past.teams.clone())];
+        let questions = QuestionRelay::new(transports, of_whatsapp.clone());
         let sources = OwnSources { chats, queues, catalog, node: node.clone() };
         let commands = Arc::new(Commands::new(Arc::new(sources)));
-        let requests =
-            WhatsAppRequests::new(&self.data_dir()?, answers, questions.clone(), commands, asks);
-        Ok(Parts { past, node, requests, questions, held: Arc::default() })
+        let data_dir = self.data_dir()?;
+        let whatsapp = WhatsAppRequests::new(
+            &data_dir,
+            past.whatsapp.clone(),
+            questions.clone(),
+            commands.clone(),
+            of_whatsapp,
+        );
+        let teams = TeamsRequests::new(teams_requests::Parts {
+            data_dir,
+            answers: past.teams.clone(),
+            questions: questions.clone(),
+            commands,
+            queue: of_teams,
+            connection: Arc::new(apps.teams.clone()),
+            bindings: apps.teams.bindings()?,
+            reacts: self.feature("teamsMessageReaction"),
+        });
+        Ok(Parts { past, node, whatsapp, teams, questions, held: Arc::default() })
     }
 
     /// How many questions wait for a reply in a chat app.
@@ -377,7 +425,7 @@ impl Parts {
     async fn follow_whatsapp(self, mut inbound: mpsc::UnboundedReceiver<Inbound>) {
         while let Some(event) = inbound.recv().await {
             match event {
-                Inbound::Reset => self.requests.reset(),
+                Inbound::Reset => self.whatsapp.reset(),
                 Inbound::Connected => {
                     let parts = self.clone();
                     tokio::spawn(async move {
@@ -386,8 +434,8 @@ impl Parts {
                 }
                 Inbound::Message(message, stop) => {
                     // Its place among the others is that of this call.
-                    let handled = self.requests.handle(message, stop);
-                    let answers = self.past.answers.clone();
+                    let handled = self.whatsapp.handle(message, stop);
+                    let answers = self.past.whatsapp.clone();
                     tokio::spawn(async move {
                         let done = match answers.restore().await {
                             Ok(()) => handled.await,
@@ -401,10 +449,120 @@ impl Parts {
     }
 
     async fn connected(&self) -> Result<(), String> {
-        let Past { answers, notices } = &self.past;
-        answers.restore().await?;
-        answers.reconnected().await?;
+        let Past { whatsapp, notices, .. } = &self.past;
+        whatsapp.restore().await?;
+        whatsapp.reconnected().await?;
         notices.reconcile(Some("whatsapp")).await
+    }
+}
+
+/// The Teams channel's messages.
+struct TeamsFeed {
+    messaging: Messaging,
+    /// Whether answers could go to the channel when it was last read.
+    answers: AtomicBool,
+}
+
+impl TeamsFeed {
+    /// Sends what waited for the channel, or for answers to be turned on.
+    fn catch_up(&self) {
+        let messaging = self.messaging.clone();
+        tokio::spawn(async move {
+            let done = async {
+                let Past { teams, notices, .. } = messaging.past().await?;
+                teams.restore().await?;
+                teams.reconnected().await?;
+                notices.reconcile(Some("teams")).await
+            };
+            log("Could not catch up with Teams", done.await);
+        });
+    }
+
+    fn answers(&self) -> bool {
+        self.messaging.0.apps.settings.feature(TEAMS_ANSWERS)
+    }
+}
+
+#[async_trait]
+impl ChannelReader for TeamsFeed {
+    async fn threads(
+        &self,
+        Target { team, channel }: &Target,
+        found: &[Message],
+    ) -> Result<Threads, String> {
+        let past = self.messaging.past().await?;
+        let read_replies = self.answers();
+        if !self.answers.swap(read_replies, Ordering::Relaxed) && read_replies {
+            self.catch_up();
+        }
+        let observe = self.messaging.0.apps.settings.feature("teamsBridgeObservability");
+        let mut roots = Vec::new();
+        if read_replies {
+            let mut receipts = past.teams.receipts();
+            for post in found {
+                receipts.found_root(team, channel, &post.message_id)?;
+            }
+            roots = receipts.thread_roots(team, channel);
+        }
+        Ok(Threads { read_replies, observe, roots })
+    }
+
+    fn known(&self, Target { team, channel }: &Target, messages: &[Message]) -> Vec<Option<Known>> {
+        let past = self.messaging.0.past.borrow();
+        let Some(Ok(past)) = past.as_ref().filter(|_| self.answers()) else {
+            return vec![None; messages.len()];
+        };
+        let receipts = past.teams.receipts();
+        let known = |message: &Message| {
+            let id = &*message.message_id;
+            let thread = message.reply_to_message_id.as_ref().map(|root| [&**team, channel, root]);
+            if thread.is_some_and(|thread| receipts.is_own_reply(thread, id, &message.text)) {
+                return Some(Known::Own);
+            }
+            let seen = receipts.has_message([team, channel, id], false)
+                || thread
+                    .zip(message.at())
+                    .is_some_and(|(thread, at)| receipts.has_seen(thread, id, at as f64));
+            seen.then_some(Known::Seen)
+        };
+        messages.iter().map(known).collect()
+    }
+
+    async fn received(
+        &self,
+        Target { team, channel }: &Target,
+        NewMessage { message, images }: NewMessage,
+    ) -> Result<(), String> {
+        let parts = self.messaging.parts().await?;
+        let at = message.at().map(|at| at as f64);
+        let message = teams_requests::Message {
+            channel: message.channel_id,
+            id: message.message_id,
+            thread: message.reply_to_message_id,
+            text: message.text,
+            sender_id: message.sender_aad_id,
+            sender_name: message.sender_name,
+            by_bot: message.bot_authored,
+            at,
+            is_replay: message.initialization_replay,
+            is_selection_replay: message.historical_selection_replay,
+            images,
+        };
+        parts.teams.handle(&message).await?;
+        if let Some((root, at)) = message.thread.as_ref().zip(at).filter(|_| self.answers()) {
+            let mut receipts = parts.past.teams.receipts();
+            if receipts.has_message([team, channel, &message.id], false) {
+                receipts.record_seen([team, channel, root], &message.id, at)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn ended(&self) {
+        self.answers.store(false, Ordering::Relaxed);
+        if let Some(parts) = &*self.messaging.0.started.borrow() {
+            parts.teams.reset();
+        }
     }
 }
 
@@ -464,6 +622,8 @@ impl HeldQuestions for HeldTurn {
 
 /// Node's side of the chats: it queues requests and hands in answers.
 struct NodeChats {
+    /// The bridge whose requests these are.
+    source: &'static str,
     node: Upstream,
     chats: OwnChats,
 }
@@ -491,7 +651,7 @@ impl RequestQueue for NodeChats {
     async fn add(&self, request: &ChatRequest) -> Result<(), NotAdded> {
         let input = Js::obj(vec![
             ("kind", Js::str("admit")),
-            ("source", Js::str("whatsapp")),
+            ("source", Js::str(self.source)),
             ("taskId", Js::str(&request.id)),
             ("workspaceId", Js::str(&request.workspace_id)),
             ("processId", Js::str(&request.chat_id)),

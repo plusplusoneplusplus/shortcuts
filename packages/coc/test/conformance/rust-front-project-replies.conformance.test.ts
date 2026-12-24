@@ -66,7 +66,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         const server = { COC_STORE_OWNER_PROJECT_REPLIES: 'server' };
         sides = await Promise.all([{ COC_STORE_OWNER_PROJECT_REPLIES: 'node' }, server, {
             ...server, COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_WHATSAPP: 'server',
-            COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_MESSAGING: 'server',
+            COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_MESSAGING: 'server',
         }].map(start));
     }, 180_000);
     afterAll(async () => {
