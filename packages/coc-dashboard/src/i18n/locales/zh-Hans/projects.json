@@ -711,6 +711,7 @@
     "scheduleStopped": "已停止",
     "scheduleRunning": "运行中",
     "runFailedTime": "{{time}}失败",
+    "runCancelledTime": "{{time}}取消",
     "runMissedTime": "{{time}}错过",
     "runRunningTime": "{{time}}开始运行",
     "runRanTime": "{{time}}运行"

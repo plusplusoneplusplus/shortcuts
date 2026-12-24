@@ -53,6 +53,7 @@ const RUN_STATUS: Record<number, ScheduleRunRecord['status']> = {
     [AutomationRunStatus.RUNNING]: 'running',
     [AutomationRunStatus.SUCCEEDED]: 'completed',
     [AutomationRunStatus.FAILED]: 'failed',
+    [AutomationRunStatus.CANCELLED]: 'cancelled',
     [AutomationRunStatus.MISSED]: 'missed',
 };
 

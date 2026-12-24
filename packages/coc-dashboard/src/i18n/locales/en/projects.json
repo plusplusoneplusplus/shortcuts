@@ -724,6 +724,7 @@
     "scheduleStopped": "stopped",
     "scheduleRunning": "running",
     "runFailedTime": "failed {{time}}",
+    "runCancelledTime": "cancelled {{time}}",
     "runMissedTime": "missed {{time}}",
     "runRunningTime": "running {{time}}",
     "runRanTime": "ran {{time}}"

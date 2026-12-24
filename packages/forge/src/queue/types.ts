@@ -326,6 +326,9 @@ export interface TaskExecutor<TResult = unknown> {
      */
     execute(task: QueuedTask): Promise<TaskExecutionResult<TResult>>;
 
+    /** Whether the executor enforces this task's time limit and waits for cleanup. */
+    handlesTimeout?(task: QueuedTask): boolean;
+
     /**
      * Cancel a running task (optional)
      * @param taskId ID of the task to cancel

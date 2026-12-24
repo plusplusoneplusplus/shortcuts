@@ -67,6 +67,11 @@ function createDeferredQueueManager() {
             task.error = error.message;
             emitter.emit('taskFailed', task, error);
         },
+        cancel(taskId: string) {
+            const task = tasks.get(taskId);
+            task.status = 'cancelled';
+            emitter.emit('taskCancelled', task);
+        },
         ralphComplete(event: Record<string, unknown>) {
             emitter.emit('ralphSessionComplete', {
                 type: 'ralphSessionComplete',
@@ -288,6 +293,22 @@ describe('ScheduleManager', () => {
                 && String(e.run?.error).includes('queued task failed')
             )).toBe(true);
 
+            mgr.dispose();
+        });
+
+        it('keeps a cancelled run cancelled without stopping the schedule', async () => {
+            const queue = createDeferredQueueManager();
+            const mgr = new ScheduleManager(persistence, queue as any);
+            const schedule = await mgr.addSchedule(REPO_ID, {
+                name: 'Cancelled', target: 'echo hi', cron: '0 9 * * *', params: {},
+                targetType: 'script', onFailure: 'stop', status: 'active',
+            });
+            const runPromise = mgr.triggerRun(REPO_ID, schedule.id);
+            await waitForQueuedTask(queue);
+            queue.cancel(queue.taskIds()[0]);
+            expect(await runPromise).toMatchObject({ status: 'cancelled' });
+            expect(mgr.getRunHistory(REPO_ID, schedule.id)[0].status).toBe('cancelled');
+            expect(mgr.getSchedule(REPO_ID, schedule.id)?.status).toBe('active');
             mgr.dispose();
         });
 

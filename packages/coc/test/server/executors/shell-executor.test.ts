@@ -241,6 +241,14 @@ describe('ShellExecutor', () => {
             expect(mockSpawn).not.toHaveBeenCalled();
         });
 
+        it('keeps the queue default timeout unless explicitly disabled', async () => {
+            server.call.mockResolvedValue(ran);
+            await new ShellExecutor(store).execute(makeTask());
+            expect(server.call.mock.calls[0][2].timeoutMs).toBe(8 * 60 * 60 * 1000);
+            await new ShellExecutor(store).execute(makeTask({ config: { timeoutMs: 0 } }));
+            expect(server.call.mock.calls[1][2].timeoutMs).toBeUndefined();
+        });
+
         it.each([
             ['failed', { ...ran, exitCode: 3 }],
             ['took too long', { ...ran, exitCode: null, timedOut: true }],

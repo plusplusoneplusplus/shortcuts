@@ -5,6 +5,7 @@ import type { ChatPayload, ChatMode, ChatProvider } from '../tasks/task-types';
 import {
     isChatFollowUp,
     isChatPayload,
+    isRunScriptPayload,
     isRalphFinalCheckRepairTurn,
     normalizeChatMode,
     resolveChatProvider,
@@ -234,6 +235,10 @@ function isUnder(root: string, candidate: string): boolean {
 }
 
 export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
+    handlesTimeout(task: QueuedTask): boolean {
+        return isRunScriptPayload(task.payload);
+    }
+
     private readonly approvePermissions: boolean;
     private defaultWorkingDirectory?: string;
     private readonly aiService: ISDKService;
