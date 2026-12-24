@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AskUserEmitControl, AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
+import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 import { FrontMessaging, type FrontMessagingDeps } from '../../../src/server/messaging/front-messaging';
 
 const ORIGIN = { connector: 'whatsapp' as const, chatKey: '1@g.us' };
@@ -150,7 +151,7 @@ describe('requests', () => {
         expect(chats.free.metadata.botControl).toMatchObject({ source: 'whatsapp' });
         expect(enqueue).toHaveBeenLastCalledWith(expect.objectContaining({ processId: 'free', botControl: undefined }), true);
 
-        chats.taken.metadata.botControl = { ...chats.free.metadata.botControl, source: 'teams', controllerKey: 'teams', controllerLabel: 'Teams' };
+        chats.taken.metadata.botControl = createBotControlMetadata('teams');
         expect(await ask('messaging-request', { ...REQUEST, processId: 'taken', followUp: true })).toEqual({ outcome: 'refused', error: expect.stringContaining('controlled') });
         // Its first task still waits, so there is no chat to claim.
         expect(await ask('messaging-request', { ...REQUEST, processId: 'queue_t0', followUp: true })).toEqual({ outcome: 'admitted' });

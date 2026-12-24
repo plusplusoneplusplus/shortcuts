@@ -209,6 +209,11 @@ impl Messaging {
         Ok(Parts { past, node, requests, questions, held: Arc::default() })
     }
 
+    /// How many questions wait for a reply in a chat app.
+    pub fn questions_waiting(&self) -> usize {
+        self.0.started.borrow().as_ref().map_or(0, |parts| parts.questions.waiting())
+    }
+
     pub fn register(&self, registry: &mut Registry) {
         for op in OPERATIONS {
             let messaging = self.clone();

@@ -27,6 +27,7 @@ struct Server {
     front: Front,
     database: Database,
     phone: Arc<Mutex<Phone>>,
+    messaging: Messaging,
     queue: Queue,
     got: Mutex<Vec<(String, Value)>>,
     data: tempfile::TempDir,
@@ -121,11 +122,11 @@ async fn start(admitting: Option<Value>) -> Server {
         whatsapp: Some(whatsapp),
         chats: Some(chats),
         queue: Some(queues),
-        messaging: Some(messaging),
+        messaging: Some(messaging.clone()),
         ..Stores::default()
     };
     let front = Front::start_with("CHAT_SERVICE", stores, node(&queue, admitting), None).await;
-    let server = Server { front, database, phone, queue, got: Mutex::default(), data };
+    let server = Server { front, database, phone, messaging, queue, got: Mutex::default(), data };
     server.queue.change("open", json!([100])).await;
     let data_dir = server.data.path().to_str().unwrap();
     server.front.store("whatsapp/configure", json!({ "dataDir": data_dir })).await;
@@ -163,6 +164,18 @@ impl Server {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("no {what}: {:#?}", self.phone.lock().unwrap().calls);
+    }
+
+    /// Waits until a question is in the group and a reply can answer it.
+    async fn question(&self, what: &str) {
+        self.seen(what).await;
+        for _ in 0..500 {
+            if self.messaging.questions_waiting() == 1 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{what} does not wait for a reply");
     }
 
     fn count(&self, what: &str) -> usize {
@@ -286,7 +299,7 @@ async fn questions_go_to_the_group_and_answers_to_node() {
     });
     insert_process_json(&server.database, &posted.to_string(), "[]").unwrap();
     assert_eq!(server.call("ask", ask(json!([question("q1")]), Value::Null)).await, true);
-    server.seen("Which q1?").await;
+    server.question("Which q1?").await;
     server.say("M2", "2", None).await;
     let answers = server.asked("messaging-answers", 1).await;
     assert_eq!(answers[0]["processId"], *chat);
@@ -299,12 +312,12 @@ async fn questions_go_to_the_group_and_answers_to_node() {
     // Two a turn waits for: one answered here, one in the dashboard.
     let both = ask(json!([question("q2"), question("q3")]), json!("held"));
     assert_eq!(server.call("ask", both).await, true);
-    server.seen("Which q2?").await;
+    server.question("Which q2?").await;
     server.say("M3", "1", None).await;
     let held = server.asked("messaging-held-answer", 1).await;
     let expected = json!({ "held": "held", "questionId": "q2", "outcome": { "answer": "pg" } });
     assert_eq!(held, [expected]);
-    server.seen("Which q3?").await;
+    server.question("Which q3?").await;
     let sent = format!("S{}", server.count("send "));
     server.call("question-settled", json!({ "held": "held", "questionId": "q3" })).await;
     server.say("M4", "1", Some(&sent)).await;
