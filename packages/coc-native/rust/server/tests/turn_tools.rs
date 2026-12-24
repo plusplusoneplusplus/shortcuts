@@ -4,6 +4,7 @@
 
 mod common;
 
+use coc_base::CancellationToken;
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;
 use coc_native_core::ralph::json::Js;
@@ -102,7 +103,15 @@ fn settings() -> Settings {
 
 impl Setup {
     async fn open(&self, settings: &Settings) -> Result<TurnTools, String> {
-        turn_tools::open(&self.node, &self.agent, &ask(), settings).await
+        self.open_until(settings, &CancellationToken::new()).await
+    }
+
+    async fn open_until(
+        &self,
+        settings: &Settings,
+        stop: &CancellationToken,
+    ) -> Result<TurnTools, String> {
+        turn_tools::open(&self.node, &self.agent, &ask(), settings, stop).await
     }
 
     /// A turn that resolves the comments `context` names; its agent marks
@@ -111,7 +120,9 @@ impl Setup {
         let before = self.seen.lock().unwrap().len();
         let mut ask = ask();
         ask.payload["context"] = context.clone();
-        let open = turn_tools::open(&self.node, &self.agent, &ask, &settings()).await.unwrap();
+        let (settings, stop) = (settings(), CancellationToken::new());
+        let open = turn_tools::open(&self.node, &self.agent, &ask, &settings, &stop).await;
+        let open = open.unwrap();
         for id in marks {
             let arguments = json!({ "commentId": id, "summary": "Done" });
             let tools = open.tools.as_ref().unwrap();
@@ -344,22 +355,28 @@ async fn a_script_and_its_calls_wait_for_the_users_yes() {
 }
 
 #[tokio::test]
-async fn a_script_ends_with_its_turn() {
-    let setup = setup(built_with_scripts(), Value::Null).await;
-    // The agent stays, so its endpoint answers after the turn too.
-    let warm = Settings { keep_warm: true, ..settings() };
-    let open = setup.open(&warm).await.unwrap();
-    let tools = open.tools.clone().unwrap();
-    let code = "await tools.echo({}); for (;;) {}";
-    let running =
-        tokio::spawn(
-            async move { call_tool(&tools, "run_tool_script", json!({ "code": code })).await },
-        );
-    setup.got("agent-script-call", 1).await;
-    drop(open);
-    let answer = tokio::time::timeout(std::time::Duration::from_secs(20), running).await;
-    let answer = answer.expect("the script ends").unwrap().unwrap();
-    assert!(answer.contains("The script was aborted"), "{answer}");
+async fn a_script_ends_with_its_turn_or_when_the_user_stops_it() {
+    for stopped in [false, true] {
+        let setup = setup(built_with_scripts(), Value::Null).await;
+        // The agent stays, so its endpoint answers after the turn too.
+        let warm = Settings { keep_warm: true, ..settings() };
+        let stop = CancellationToken::new();
+        let mut open = Some(setup.open_until(&warm, &stop).await.unwrap());
+        let tools = open.as_ref().unwrap().tools.clone().unwrap();
+        let code = json!({ "code": "await tools.echo({}); for (;;) {}" });
+        let running = tokio::spawn(async move { call_tool(&tools, "run_tool_script", code).await });
+        setup.got("agent-script-call", 1).await;
+        // A stopped agent may keep the turn open a while longer.
+        if stopped {
+            stop.cancel();
+        } else {
+            open = None;
+        }
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(20), running).await;
+        let answer = answer.expect("the script ends").unwrap().unwrap();
+        assert!(answer.contains("The script was aborted"), "{answer}");
+        drop(open);
+    }
 }
 
 /// `slow` never answers and notes its cancelling; `called` answers once `slow`
