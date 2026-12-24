@@ -342,6 +342,28 @@ describe('RemoteServerRuntimeService', () => {
         });
     });
 
+    it('ends the ssh of an SSH check, so the server added next can forward its port', async () => {
+        const children: FakeChild[] = [];
+        const sshConnector = new SshConnector({
+            requireForwardConfirmation: false,
+            processStarter: () => {
+                const child = new FakeChild();
+                children.push(child);
+                return child;
+            },
+            healthChecker: async () => true,
+            readinessPollMs: 1,
+            initialReconnectBackoffMs: 100_000,
+        });
+        const { store, service } = createService({ sshConnector });
+
+        await service.test({ kind: 'ssh', label: 'Box', host: 'ubuntu-arm', localPort: 4000 });
+
+        expect(children).toHaveLength(1);
+        expect(children[0].killed).toBe(true);
+        expect(store.list()).toEqual([]);
+    });
+
     it('fails restart with a typed 502 when a managed server has no effective endpoint', async () => {
         const { store, service } = createService();
         const server = store.create({ kind: 'devtunnel', label: 'VM', tunnelId: 'missing-endpoint' });

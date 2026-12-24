@@ -4,7 +4,7 @@
  * A panel view is bound to the chat whose browser it shows, so it stays on that chat while the main pane moves on.
  */
 
-import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamCookie, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
+import { BROWSER_STREAM_OFF, type BrowserStreamApp, type BrowserStreamAppView, type BrowserStreamClientMessage, type BrowserStreamCookie, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
@@ -26,6 +26,10 @@ export interface ServerBrowserSnapshot {
     tabs: readonly BrowserStreamTab[] | null;
     /** The server lets users comment on its pages. */
     comments: boolean;
+    /** The server runs the app a chat works on. */
+    apps: boolean;
+    /** The chat's app; null until the server knows one. */
+    app: BrowserStreamApp | null;
 }
 
 export interface ServerBrowserWatch {
@@ -37,7 +41,7 @@ export interface ServerBrowserWatch {
     draw(jpeg: Blob): Promise<void>;
 }
 
-type ServerBrowserMessage = Exclude<BrowserStreamServerMessage, { type: 'tabs' }>;
+type ServerBrowserMessage = Exclude<BrowserStreamServerMessage, { type: 'tabs' | 'app' }>;
 
 const MAX_RETRY_MS = 15_000;
 /** The server may first have to start its browser. */
@@ -50,7 +54,7 @@ const SHARE_MS = 60_000;
 const signInKeys = new Map<string, string>();
 
 export class ServerBrowserConnection {
-    private snapshot: ServerBrowserSnapshot = { connected: false, off: false, tabs: null, comments: false };
+    private snapshot: ServerBrowserSnapshot = { connected: false, off: false, tabs: null, comments: false, apps: false, app: null };
     private readonly listeners = new Set<() => void>();
     private readonly messageListeners = new Set<(message: ServerBrowserMessage) => void>();
     private socket?: WebSocket;
@@ -72,7 +76,7 @@ export class ServerBrowserConnection {
         return () => { this.listeners.delete(listener); };
     };
 
-    /** Everything the server reports beside the tab list. */
+    /** Everything the server reports beside the tab list and the app. */
     onMessage(listener: (message: ServerBrowserMessage) => void): () => void {
         this.messageListeners.add(listener);
         return () => { this.messageListeners.delete(listener); };
@@ -97,7 +101,7 @@ export class ServerBrowserConnection {
                 act();
             };
             const stopListening = this.onMessage(reply => {
-                if (reply.tab !== viewId) return;
+                if (!('tab' in reply) || reply.tab !== viewId) return;
                 if (reply.type === 'shared') settle(resolve);
                 else if (reply.type === 'error') settle(() => reject(new Error(reply.message)));
             });
@@ -166,7 +170,10 @@ export class ServerBrowserConnection {
             const message = JSON.parse(event.data as string) as BrowserStreamServerMessage;
             if (message.type === 'tabs') {
                 this.retryMs = 1000;
-                this.update({ connected: true, off: false, tabs: message.tabs, comments: message.comments === true });
+                this.update({ connected: true, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true });
+            } else if (message.type === 'app') {
+                const { type: _type, ...app } = message;
+                this.update({ app });
             } else for (const listener of [...this.messageListeners]) listener(message);
         };
         socket.onclose = event => {
@@ -217,6 +224,9 @@ export function acquireServerBrowser(chat: ServerBrowserChat): { connection: Ser
     };
 }
 
+/** The panel view of a chat's app; its page answers to the same id on the server. */
+export const appViewId = (processId: string): BrowserStreamAppView => `app:${processId}`;
+
 /** Panel view id -> the chat whose browser holds its page. */
 const boundChats = new Map<string, ServerBrowserChat>();
 
@@ -238,6 +248,8 @@ interface ShownChat {
     state: 'unknown' | 'on';
     /** The server accepts shared sign-ins. */
     signIns?: boolean;
+    /** The server runs its chats' apps. */
+    apps?: boolean;
 }
 let shownChats: readonly ShownChat[] = [];
 const shownListeners = new Set<() => void>();

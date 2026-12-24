@@ -22,9 +22,8 @@ function seedTree(): NoteTreeNode[] {
     ];
 }
 
-async function enableNotesChatLensWithEffortTiers(serverUrl: string): Promise<void> {
+async function enableEffortTiers(serverUrl: string): Promise<void> {
     const response = await updateServerSettings(serverUrl, {
-        'features.commitChatLens': true,
         'effortLevels.enabled': true,
     });
     expect(response.status).toBe(200);
@@ -38,7 +37,7 @@ test('Notes Chat shows every effort tier outside the anchored settings popover',
     try {
         const repoDir = createRepoFixture(tmpDir);
         await seedWorkspace(serverUrl, WORKSPACE_ID, 'Notes Chat Effort', repoDir);
-        await enableNotesChatLensWithEffortTiers(serverUrl);
+        await enableEffortTiers(serverUrl);
 
         const store = createNotesStore({
             tree: seedTree(),

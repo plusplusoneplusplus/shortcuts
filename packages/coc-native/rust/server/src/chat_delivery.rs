@@ -31,6 +31,9 @@
 //! waits in its chat its task ([`ChatDelivery::start`]), whoever sent it. The
 //! cut-off task itself is gone by then, or failed when a request still needs it.
 //!
+//! What a person sends ([`ChatDelivery::deliver`], in `person`) waits in the
+//! chat the same way for a moment, until its task is queued.
+//!
 //! What changes a chat's messages or its work does so with the chat's lock
 //! ([`ChatLocks`]). Both processes take it: Node's `ProcessOperationAdmission`
 //! holds `chat_delivery/lock`, a stream whose first line says that the lock is
@@ -39,7 +42,9 @@
 //! call anything in the other process that takes it.
 //!
 //! Node still queues the task (`queue-change`), as it makes every change of a
-//! queue first, and a message a person sends still goes through Node.
+//! queue first, and delivers what a person sends while a turn of the chat runs.
+
+mod person;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -47,16 +52,16 @@ use std::time::Duration;
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
-use coc_native_core::processes::waiting_message::{self, peer_refusal, Kind, Note};
+use coc_native_core::processes::waiting_message::{self, peer_refusal, task_id, Kind, Note};
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::{Database, Error, Parameters, Row, Value as SqlValue};
+use coc_native_core::sqlite::{Database, Error, Row, Value as SqlValue};
 use coc_native_core::store::conversation::{claim_turn_index, touch_process};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_head_json, get_process_json, insert_turn_json,
     PendingMessageEdit,
 };
-use coc_native_core::store::queue::{get_request_task_row, has_open_task};
+use coc_native_core::store::queue::{get_request_task_row, has_open_task, has_task_of_message};
 use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
 use coc_native_core::store::relay::{has_relay_receipt_turn, has_relay_user_turn};
 use serde::Deserialize;
@@ -67,6 +72,8 @@ use crate::chat_database::ChatDatabase;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
+
+pub use person::Delivered;
 
 /// The receipts, by the workspace of their chat.
 const COLLECTION: &str = "chat-message-receipts";
@@ -340,7 +347,12 @@ impl ChatDelivery {
     /// See to the messages a restart left without a task.
     pub async fn start(self, node: Upstream) {
         let _ = self.node.set(node.clone());
-        match self.chats.transaction(left_waiting).await {
+        let left = |database: &Database| {
+            let left = left_waiting(database)?;
+            left.iter().try_for_each(|message| person::finish(database, message))?;
+            Ok(left)
+        };
+        match self.chats.transaction(left).await {
             Ok(left) => {
                 for message in left {
                     tokio::spawn(self.clone().pay(node.clone(), message));
@@ -502,25 +514,50 @@ impl ChatDelivery {
         if !message.note.kind.wakes_stopped() && is_stopped(&chat_now) {
             return Ok(Place::Waits(chat_now));
         }
-        let queue = queue.ok_or_else(|| format!("no queue for the repo of chat {chat}"))?;
-        // Those that came before it go first.
-        for waiting in waiting_messages(&chat_now) {
-            let own = waiting.prop("id") == Js::str(message.note.receipt);
-            let name = message.name.filter(|_| own);
-            let task = waiting_message::task(&chat_now, &waiting, &repo, name);
-            let id = task.prop("id").js_string();
-            if !self.chats.transaction(move |database| has_task(database, &id)).await? {
+        let last = message.note.receipt;
+        let named = message.name.and_then(|name| {
+            let waiting = waiting_messages(&chat_now);
+            let own = waiting.iter().find(|waiting| waiting.prop("id") == Js::str(last))?;
+            Some(waiting_message::task(&chat_now, own, &repo, Some(name)))
+        });
+        self.queue_waiting(node, queue, &chat_now, last, named).await?;
+        place(message.note.receipt).await
+    }
+
+    /// Give the message `last` of `chat` its task in `queue`, and those that
+    /// wait before it theirs first. `own` is its task, if not the usual one.
+    async fn queue_waiting(
+        &self,
+        node: &Upstream,
+        queue: Option<u64>,
+        chat: &Js,
+        last: &str,
+        mut own: Option<Js>,
+    ) -> Result<(), String> {
+        let repo = workspace(chat);
+        let queue = queue.ok_or_else(|| {
+            format!("no queue for the repo of chat {}", chat.prop("id").js_string())
+        })?;
+        for waiting in waiting_messages(chat) {
+            let is_last = waiting.prop("id") == Js::str(last);
+            let task = own.take_if(|_| is_last);
+            let task = task.unwrap_or_else(|| waiting_message::task(chat, &waiting, &repo, None));
+            let of = (chat.prop("id").js_string(), waiting.prop("id").js_string());
+            let queued = self.chats.transaction(move |database| {
+                has_task_of_message(database, &task_id(&of.0, &of.1), &of.0, &of.1)
+            });
+            if !queued.await? {
                 let args = Js::Arr(vec![task]).stringify();
                 let body = json!({ "queue": queue, "op": "enqueue", "args": args });
                 rpc::query_and_wait(node, "queue-change", &body)
                     .await
                     .map_err(|error| error.to_string())?;
             }
-            if own {
+            if is_last {
                 break;
             }
         }
-        place(message.note.receipt).await
+        Ok(())
     }
 }
 
@@ -610,13 +647,6 @@ fn left_waiting(database: &Database) -> Result<Vec<Waiting>, Error> {
         }
     }
     Ok(left)
-}
-
-/// Whether the task exists, other than cut off by a restart.
-fn has_task(database: &Database, id: &str) -> Result<bool, Error> {
-    let known = [id, INTERRUPTED_BY_RESTART].map(|text| SqlValue::Text(text.to_owned()));
-    let task = database.prepare("SELECT 1 FROM queue_tasks WHERE id = ? AND error IS NOT ?");
-    Ok(task.get(&Parameters::Positional(known.into()))?.is_some())
 }
 
 /// Where the message with `receipt` is, by what is stored.

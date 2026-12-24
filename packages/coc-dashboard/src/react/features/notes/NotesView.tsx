@@ -68,10 +68,6 @@ interface NavHistory {
     pointer: number;
 }
 
-function getNotesChatLegacyOpenStorageKey(workspaceId: string): string {
-    return `coc-notes-chat-panel-open-${workspaceId}`;
-}
-
 /**
  * True on pointer/desktop devices (mouse/trackpad with hover). Gates the hover-to-float peek of the collapsed notes
  * rail so touch devices don't float the sidebar out on an accidental tap. Defaults to true when matchMedia is
@@ -143,7 +139,6 @@ export function NotesView({
         type: 'notes',
         workspaceId,
     }), [workspaceId]);
-    const legacyChatOpenStorageKey = useMemo(() => getNotesChatLegacyOpenStorageKey(workspaceId), [workspaceId]);
     const {
         chatOpen: persistedChatOpen,
         toggleChat: togglePersistedChat,
@@ -155,12 +150,8 @@ export function NotesView({
         isPinned: noteChatPinned,
         isMinimized: noteChatMinimized,
         presentation: noteChatPresentation,
-        lensEnabled: noteChatLensEnabled,
         isDesktop: noteChatIsDesktop,
-    } = useReviewChatPresentation({
-        target: notesChatTarget,
-        legacyOpenStorageKey: legacyChatOpenStorageKey,
-    });
+    } = useReviewChatPresentation({ target: notesChatTarget });
 
     // A compact container starts with the chat collapsed without touching the
     // persisted open state, which is shared with the main Notes sub-tab.
@@ -558,10 +549,10 @@ export function NotesView({
     const chatVisible = chatPanelOpen && isDefaultRoot;
     // The compact Notes Chat header (rendered inside NoteChatPanel) needs to know which window actions apply:
     // minimize/pin when floating as a Lens, unpin when pinned to the side panel via the shared frame, or neither when
-    // embedded directly (mobile, or Lens disabled).
+    // embedded directly (mobile).
     const noteChatWindowMode: NotesChatWindowMode = noteChatPresentation === 'lens'
         ? 'lens'
-        : (noteChatLensEnabled && noteChatPinned && noteChatIsDesktop ? 'side-panel' : 'embedded');
+        : (noteChatPinned && noteChatIsDesktop ? 'side-panel' : 'embedded');
     const railButtonLabel = isCompact
         ? (compactSidebarOpen ? tr('notes.hideNotesSidebar') : tr('notes.showNotesSidebar'))
         : (sidebarPeeking ? tr('notes.keepNotesSidebarOpen') : tr('notes.expandNotesSidebar'));
@@ -829,7 +820,7 @@ export function NotesView({
                         className="flex-shrink-0 overflow-hidden bg-white dark:bg-[#1e1e1e]"
                         data-testid="note-chat-panel-container"
                     >
-                        {noteChatLensEnabled && noteChatPinned && noteChatIsDesktop ? (
+                        {noteChatPinned && noteChatIsDesktop ? (
                             <ReviewChatPlacementFrame
                                 title={tr('notes.notesChat')}
                                 identifier={selectedPath?.split('/').pop()?.replace(/\.md$/, '')}

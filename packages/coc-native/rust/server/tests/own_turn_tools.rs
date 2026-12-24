@@ -8,15 +8,21 @@ use std::process::Command;
 use std::sync::Arc;
 
 use coc_base::store_owner::StoreOwners;
-use coc_native_core::store::process_ops::insert_process_json;
+use coc_native_core::remote_servers::identity::get_or_create;
+use coc_native_core::store::documents::Documents;
+use coc_native_core::store::process::delete_process;
+use coc_native_core::store::process_ops::{
+    get_process_head_json, insert_process_json, update_process_json,
+};
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
-use coc_server::turn_writes::Line;
+use coc_server::turn_writes::{Line, LiveTurn};
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 
 const CHAT: &str = "queue_task";
 /// The tools of these turns that need Node.
@@ -32,7 +38,8 @@ struct Setup {
 async fn setup(case: &Value) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().to_str().unwrap().to_owned();
-    let repo = dir.path().join("repos").join("ws");
+    let workspace = case["request"]["payload"]["workspaceId"].as_str().unwrap_or("ws");
+    let repo = dir.path().join("repos").join(workspace);
     std::fs::create_dir_all(&repo).unwrap();
     let config = dir.path().join("config.yaml");
     std::fs::write(&config, case["config"].to_string()).unwrap();
@@ -40,28 +47,29 @@ async fn setup(case: &Value) -> Setup {
         let file = repo.join("preferences.json");
         std::fs::write(file, case["preferences"].to_string()).unwrap();
     }
-    let stores = Stores::for_owners(
-        &StoreOwners::from_env(|name| {
-            // The one that needs all the others.
-            (name != "COC_STORE_OWNER_REMOTE_SERVERS").then(|| "server".to_owned())
-        })
-        .unwrap(),
-    );
+    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
     let live = stores.settings.as_ref().unwrap();
     live.open(config.to_str().unwrap(), None).unwrap();
     let chats = stores.chats.as_ref().unwrap();
     chats.open(&data).unwrap();
-    let chat = json!({
+    let mut chat = json!({
         "id": CHAT, "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi", "status": "running",
         "startTime": "2026-01-01T00:00:00.000Z", "workingDirectory": data,
         "metadata": { "type": "chat", "mode": "ask", "workspaceId": "ws" },
     });
+    if let Some(more) = case["chat"].as_object() {
+        chat.as_object_mut().unwrap().extend(more.clone());
+    }
     let turns = json!([{
         "role": "user", "content": "Hi", "timestamp": "2026-01-01T00:00:00.000Z",
         "turnIndex": 0, "timeline": [],
     }]);
     let database = chats.get().unwrap();
     insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+    if case["sandbox"].is_object() {
+        let sandboxes = Documents::new(database, "sandboxes").unwrap();
+        sandboxes.put("_server", "s1", &case["sandbox"].to_string(), 0).unwrap();
+    }
     if case["browser"] == true {
         let pages = stores.page_sockets.clone().unwrap();
         pages.connect(&allowing_browsers().await);
@@ -71,7 +79,15 @@ async fn setup(case: &Value) -> Setup {
     }
     let place = (data, config.to_str().unwrap().to_owned());
     let host = "127.0.0.1".to_owned();
-    let own = OwnAnswers::new(stores.clone(), Arc::default(), place, host, dir.path()).unwrap();
+    let own = OwnAnswers::new(
+        stores.clone(),
+        Arc::default(),
+        place,
+        host,
+        dir.path(),
+        Default::default(),
+    )
+    .unwrap();
     Setup { own, dir, stores }
 }
 
@@ -106,7 +122,7 @@ impl Setup {
     }
 
     async fn call(&self, turn: &str, tool: &str) -> Value {
-        let call = json!({ "turn": turn, "name": tool, "arguments": {} });
+        let call = json!({ "turn": turn, "name": tool, "arguments": { "a": [1], "b": {} } });
         self.ask("agent-tool-approval", call).await
     }
 
@@ -161,6 +177,12 @@ async fn offers_what_node_offers() {
                 context.insert("browserKey".into(), key);
                 context.insert("turnId".into(), json!("turn"));
             }
+            for (own, node) in [("serverIdentity", "this"), ("serverName", "Lab")] {
+                if let Some(value) = context.get_mut(own) {
+                    assert!(!value.as_str().unwrap().is_empty(), "{name}");
+                    *value = json!(node);
+                }
+            }
             if context.get("workingDirectory") == Some(&json!(folder)) {
                 context.insert("workingDirectory".into(), json!("$DIR"));
             }
@@ -177,34 +199,202 @@ async fn offers_what_node_offers() {
     }
 }
 
-/// No card can wait for the user here yet.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_call_that_asks_first_never_runs_without_a_yes() {
+/// The open questions in the chat's record.
+fn open_questions(server: &Setup) -> Vec<Value> {
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let head = get_process_head_json(&database, CHAT, true).unwrap().unwrap();
+    let head: Value = serde_json::from_str(&head).unwrap();
+    head["pendingAskUser"].as_array().cloned().unwrap_or_default()
+}
+
+impl Setup {
+    fn live(&self) -> Arc<LiveTurn> {
+        self.stores.chats.as_ref().unwrap().live_turns().begin(CHAT)
+    }
+
+    /// `None`: no call waits for this card.
+    async fn answer(&self, batch: &Value, answer: Value) -> Option<Value> {
+        let args = json!({ "batch": batch, "answers": [answer] });
+        let body = json!({ "chatId": CHAT, "act": "answer", "args": args });
+        self.own.answer("chat-act", &body).await.map(Result::unwrap)
+    }
+
+    /// The next card on the live turn.
+    async fn card(&self, lines: &mut mpsc::UnboundedReceiver<Line>) -> Value {
+        loop {
+            let Some(Line::Event { event, .. }) = lines.recv().await else { continue };
+            if event.prop("type").js_string() == "ask-user" {
+                return serde_json::from_str(&event.prop("askUser").stringify().unwrap()).unwrap();
+            }
+        }
+    }
+
+    /// What becomes of a call that the user answers with `said`.
+    async fn answered(&self, tool: &str, said: Value) -> Value {
+        let live = self.live();
+        let (_, mut lines) = live.follow();
+        let user = async {
+            let card = self.card(&mut lines).await;
+            assert_eq!(open_questions(self), std::slice::from_ref(&card));
+            let approval = &card["approval"];
+            assert_eq!(
+                (&approval["kind"], &approval["toolName"]),
+                (&json!("llm-tool"), &json!(tool))
+            );
+            let shown = "{\n  \"a\": [\n    1\n  ],\n  \"b\": {}\n}";
+            assert_eq!(
+                (&approval["argsJson"], &approval["argsTruncated"]),
+                (&json!(shown), &json!(false))
+            );
+            let mut answer = said.clone();
+            answer["questionId"] = card["questionId"].clone();
+            let answered = self.answer(&card["batchId"], answer).await;
+            assert_eq!(answered, Some(json!({ "done": null })));
+        };
+        let (answer, ()) = tokio::join!(self.call("t", tool), user);
+        assert!(open_questions(self).is_empty());
+        let event = lines.recv().await;
+        assert!(matches!(&event, Some(Line::Event { event, .. })
+                if event.prop("type").js_string() == "ask-user-cleared"));
+        answer
+    }
+}
+
+const ENDED: &str = "The turn has ended; cannot call tool \"get_conversation\"";
+const DENIED: &str = "User denied this tool call.";
+
+async fn guarded() -> Setup {
     let mut case = asks(&["get_conversation"]);
     case["config"] = json!({ "kusto": { "enabled": true } });
     let server = setup(&case).await;
     server.open("t", &request(json!({}))).await;
-    let live = server.stores.chats.as_ref().unwrap().live_turns().begin(CHAT);
-    for tool in ["get_conversation", "execute_kusto_command"] {
-        assert_eq!(refusal(&server.call("t", tool).await), "User denied this tool call.");
+    server
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_runs_only_after_a_yes() {
+    let server = guarded().await;
+    let allowed = json!({ "allowed": true });
+    for no in [
+        json!({ "answer": "deny" }),
+        json!({ "answer": "yes" }),
+        json!({ "answer": true }),
+        json!({ "answer": null }),
+        json!({ "answer": ["approve-once"] }),
+        json!({ "skipped": true }),
+        json!({ "deferred": true, "note": "why?" }),
+    ] {
+        assert_eq!(refusal(&server.answered("get_conversation", no).await), DENIED);
     }
-    drop(live);
-    assert_eq!(server.ask("turn-approval", json!({ "turn": "t", "request": {} })).await, "deny");
-    let ended = "The turn has ended; cannot call tool \"get_conversation\"";
-    assert_eq!(refusal(&server.call("other", "get_conversation").await), ended);
+    let once = json!({ "answer": "approve-once" });
+    let session = json!({ "answer": "approve-session" });
+    // Each is asked about again, until it is for the session.
+    for yes in [&once, &once, &session] {
+        assert_eq!(server.answered("get_conversation", yes.clone()).await, allowed);
+    }
+    assert_eq!(server.call("t", "get_conversation").await, allowed);
+    // Every one of these commands is.
+    for yes in [&session, &once] {
+        assert_eq!(server.answered("execute_kusto_command", yes.clone()).await, allowed);
+    }
     // One that nobody marked is a call this module knows nothing of.
     assert!(refusal(&server.call("t", "react").await).contains("cannot call tool"));
+    assert_eq!(refusal(&server.call("other", "get_conversation").await), ENDED);
+}
 
-    // Nobody watches a turn that a timer started.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dangerous_command_waits_on_a_card() {
+    let server = guarded().await;
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let request = json!({
+        "kind": "dangerous-command", "command": "rm -rf /", "ruleId": "r", "description": "d",
+        "matchedSegment": "rm -rf /",
+    });
+    for said in ["approve-once", "approve-session", "deny"] {
+        let user = async {
+            let card = server.card(&mut lines).await;
+            assert_eq!(card["approval"], request);
+            assert_eq!(card["turnIndex"], 1);
+            let id = &card["questionId"];
+            // Not an answer to this card, so it still waits.
+            let other = json!({ "questionId": "other", "answer": "approve-once" });
+            let refused = server.answer(&card["batchId"], other).await.unwrap();
+            assert_eq!(refused["refused"]["status"], 404, "{refused}");
+            let answer = json!({ "questionId": id, "answer": said });
+            assert_eq!(server.answer(&json!("other"), answer.clone()).await, None);
+            assert!(server.answer(&card["batchId"], answer.clone()).await.is_some());
+            assert_eq!(server.answer(&card["batchId"], answer).await, None);
+        };
+        let ask = server.ask("turn-approval", json!({ "turn": "t", "request": request }));
+        assert_eq!(tokio::join!(ask, user).0, said);
+    }
+    // An act of a chat that is not an answer is for others.
+    let stop = json!({ "chatId": CHAT, "act": "stop", "args": null });
+    assert!(server.own.answer("chat-act", &stop).await.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_end_of_the_turn_refuses_what_waits() {
+    let server = guarded().await;
+    server.open("next", &request(json!({}))).await;
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let ids = |questions: &[Value]| -> Vec<Value> {
+        questions.iter().map(|question| question["questionId"].clone()).collect()
+    };
+    let user = async {
+        let first = server.card(&mut lines).await;
+        let approval = json!({ "turn": "next", "request": { "kind": "dangerous-command" } });
+        let meanwhile = async {
+            let second = server.card(&mut lines).await;
+            let both = [first["questionId"].clone(), second["questionId"].clone()];
+            assert_eq!(ids(&open_questions(&server)), both);
+            // `ask_user` keeps only the posted cards beside its own.
+            let posted = json!([{ "questionId": "p", "batchId": "p", "detached": true }]);
+            let kept = json!({ "pendingAskUser": posted }).to_string();
+            update_process_json(&database, CHAT, &kept, &["pendingAskUser".into()]).unwrap();
+            server.operation("t", "askUser.posted", json!([posted])).await;
+            assert_eq!(server.card(&mut lines).await["questionId"], "p");
+            let all = [json!("p"), both[0].clone(), both[1].clone()];
+            assert_eq!(ids(&open_questions(&server)), all);
+
+            assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "t" })).await);
+            assert_eq!(ids(&open_questions(&server)), [json!("p"), both[1].clone()]);
+            let late = json!({ "questionId": both[0], "answer": "approve-once" });
+            assert_eq!(server.answer(&first["batchId"], late).await, None);
+            assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "next" })).await);
+        };
+        assert_eq!(tokio::join!(server.ask("turn-approval", approval), meanwhile).0, "deny");
+    };
+    let (answer, ()) = tokio::join!(server.call("t", "get_conversation"), user);
+    assert_eq!(refusal(&answer), DENIED);
+    assert_eq!(ids(&open_questions(&server)), ["p"]);
+    assert_eq!(refusal(&server.call("t", "get_conversation").await), ENDED);
+    let late = json!({ "turn": "t", "request": { "kind": "dangerous-command" } });
+    assert_eq!(server.ask("turn-approval", late).await, "deny");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_that_cannot_be_kept_refuses() {
+    let server = guarded().await;
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    delete_process(&database, CHAT).unwrap();
+    assert_eq!(refusal(&server.call("t", "get_conversation").await), DENIED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_is_asked_in_a_turn_that_a_timer_started() {
+    let server = guarded().await;
     let mut cron = request(json!({ "context": { "source": "cron", "cronId": "c" } }));
     cron["first"] = json!(false);
     server.open("cron", &cron).await;
     assert_eq!(server.call("cron", "get_conversation").await, json!({ "allowed": true }));
     let refused = server.call("cron", "execute_kusto_command").await;
     assert!(refusal(&refused).contains("require explicit approval"), "{refused}");
-
-    assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "t" })).await);
-    assert_eq!(refusal(&server.call("t", "get_conversation").await), ended);
+    let command = json!({ "turn": "cron", "request": { "kind": "dangerous-command" } });
+    assert_eq!(server.ask("turn-approval", command).await, "deny");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -264,11 +454,6 @@ async fn says_why_a_turn_gets_no_tools() {
     let mut unknown = request(json!({}));
     unknown["chatId"] = json!("none");
     assert_eq!(server.open("t", &unknown).await, json!({ "error": "Process not found: none" }));
-    for repo in ["group-a", "sandbox-1"] {
-        let answer = server.open("t", &request(json!({ "workspaceId": repo }))).await;
-        let error = answer["error"].as_str().unwrap();
-        assert!(error.contains("projects and sandboxes"), "{error}");
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -293,4 +478,149 @@ async fn a_commit_chat_knows_the_parent_of_its_commit() {
     let tool = &answer["tools"][0];
     assert_eq!(tool["name"], "add_diff_comment");
     assert_eq!(tool["context"]["parentHash"], json!(one));
+}
+
+/// A turn of a chat of the project `group-app`.
+fn of_project(first: bool, carries: bool) -> Value {
+    let mut request = request(json!({ "workspaceId": "group-app", "relayRequestId": "r" }));
+    request["first"] = json!(first);
+    request["sessionCarriesHistory"] = json!(carries);
+    request
+}
+
+/// The project `group-app` with its own chat and three threads: a chat in its
+/// folder, one in a sandbox here, and one on a server that is not known.
+async fn project() -> Setup {
+    let head = json!({ "type": "chat", "workspaceId": "group-app", "orchestrator": true });
+    let server = setup(&json!({
+        "config": {
+            "models": { "providers": { "codex": { "effortTiers": {
+                "high": { "model": "gpt-5-codex", "reasoningEffort": "high" },
+            } } } },
+        },
+        "request": of_project(true, false),
+        "chat": { "metadata": head },
+    }))
+    .await;
+    let data = server.dir.path();
+    let file = json!({
+        "name": "App", "members": [], "orchestratorProcessId": CHAT,
+        "models": { "threads": { "provider": "codex" } }, "runOn": { "serverId": "far" },
+    });
+    std::fs::write(data.join("repos/group-app/group.json"), file.to_string()).unwrap();
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let now = chrono::Utc::now().to_rfc3339();
+    for (id, workspace, title) in
+        [("plain", "group-app", "Plain"), ("boxed", "sandbox-s1", "Boxed")]
+    {
+        let chat = json!({
+            "id": id, "type": "chat", "promptPreview": title, "title": title, "startTime": now,
+            "status": "running", "metadata": { "type": "chat", "workspaceId": workspace },
+        });
+        insert_process_json(&database, &chat.to_string(), "[]").unwrap();
+    }
+    let identity = get_or_create(data.to_str().unwrap()).unwrap();
+    let sandbox = json!({
+        "id": "s1", "workspaceId": "sandbox-s1", "status": "ready", "local": true, "repos": [],
+        "origin": { "server": identity, "project": "group-app" }, "createdAt": now,
+    });
+    let put = |collection: &'static str, scope: &str, id: &str, value: &Value| {
+        let documents = Documents::new(database.clone(), collection).unwrap();
+        documents.put(scope, id, &value.to_string(), 0).unwrap();
+    };
+    put("sandboxes", "_server", "s1", &sandbox);
+    for (id, on, sandbox, chat) in [("here", "local", "s1", "boxed"), ("away", "far", "s2", "gone")]
+    {
+        let link = json!({
+            "id": id, "projectId": "group-app", "serverId": on, "sandboxId": sandbox,
+            "workspaceId": format!("sandbox-{sandbox}"), "title": id, "state": "started",
+            "processId": chat, "parentProcessId": CHAT, "report": { "state": "watching" },
+            "createdAt": now, "updatedAt": now,
+        });
+        put("remote-project-chats", "group-app", id, &link);
+    }
+    server
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_projects_chat_starts_with_its_threads() {
+    let server = project().await;
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let digest = async |request: &Value| {
+        let answer = server.open("t", request).await;
+        answer["told"]["threadsDigest"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned()
+    };
+    let all = digest(&of_project(true, false)).await;
+    assert!(all.starts_with("[Project threads right now"), "{all}");
+    for thread in ["\"Plain\" (thread: plain; running", "(thread: boxed; ", "(thread: gone; "] {
+        assert!(all.contains(thread), "{thread} in {all}");
+    }
+    assert!(!all.contains(CHAT), "{all}");
+    // The session has the list already.
+    assert_eq!(digest(&of_project(false, true)).await, "");
+    let done = json!({ "status": "completed", "title": "Plain and done" }).to_string();
+    update_process_json(&database, "plain", &done, &["status".into(), "title".into()]).unwrap();
+    let changed = digest(&of_project(false, true)).await;
+    assert!(changed.starts_with("[Project threads that changed"), "{changed}");
+    assert!(changed.contains("Plain and done") && !changed.contains("boxed"), "{changed}");
+    assert_eq!(digest(&of_project(false, true)).await, "");
+    // A session without the earlier turns gets it whole.
+    assert!(digest(&of_project(false, false)).await.contains("boxed"));
+    // What else the chat's record holds is still there.
+    let head = get_process_head_json(&database, CHAT, true).unwrap().unwrap();
+    let head: Value = serde_json::from_str(&head).unwrap();
+    assert_eq!(head["metadata"]["orchestrator"], true, "{head}");
+    assert_eq!(head["metadata"]["projectThreadsDigest"]["entries"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn looks_up_what_the_tools_of_projects_ask() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let away = json!({ "serverId": "far", "workspaceId": "sandbox-s2", "processId": "gone" });
+    let mut reports = away.clone();
+    reports["parentProcessId"] = json!(CHAT);
+    let known = [
+        ("projects.threadModel", json!(["group-app"]), json!({ "provider": "codex" })),
+        ("projects.runOn", json!(["group-app"]), json!("far")),
+        ("servers.projectDefault", json!([]), json!("far")),
+        ("threads.remote", json!(["gone"]), away.clone()),
+        ("threads.remote", json!(["group-app", { "processId": "gone" }]), away),
+        ("threads.reporting", json!(["group-app", reports]), json!("away")),
+        ("providers.autoRouting", json!([]), json!(false)),
+        ("chats.autoCompactTokens", json!([]), json!(500_000)),
+    ];
+    for (op, args, expected) in known {
+        assert_eq!(server.operation("t", op, args).await, json!({ "ok": expected }), "{op}");
+    }
+    let none = [
+        ("projects.threadModel", json!(["group-other"])),
+        ("projects.orchestrator", json!(["group-app"])),
+        // This one is here, and nobody knows the other.
+        ("threads.remote", json!(["boxed"])),
+        ("threads.remote", json!(["group-app", { "processId": "gone", "serverId": "near" }])),
+        ("threads.reporting", json!(["group-app", { "processId": "gone" }])),
+        ("threads.projectChat", json!([])),
+        ("providers.tier", json!(["codex", "none"])),
+        ("messaging.origin", json!([])),
+        ("jobs.track", json!([{ "processId": "gone", "workspaceId": "group-app" }])),
+        ("dashboard.workspaces", json!([])),
+    ];
+    for (op, args) in none {
+        assert_eq!(server.operation("t", op, args).await, json!({}), "{op}");
+    }
+    let threads = server.operation("t", "threads.sandboxLinks", json!([])).await;
+    assert_eq!(threads["ok"].as_array().unwrap().len(), 2, "{threads}");
+    let tier = server.operation("t", "providers.tier", json!(["codex", "high"])).await;
+    assert_eq!(tier["ok"]["model"], "gpt-5-codex", "{tier}");
+    let off = server.operation("t", "providers.validate", json!(["codex"])).await;
+    assert!(off["error"]["message"].as_str().unwrap().contains("odex"), "{off}");
+    // Its repos and projects, for the prompt.
+    let entries = server.ask("repo-directory", json!({})).await;
+    assert!(entries["entries"].is_array(), "{entries}");
+
+    // Not yet without Node.
+    let start = server.operation("t", "threads.start", json!([{}])).await;
+    let error = start["error"]["message"].as_str().unwrap();
+    assert!(error.contains("runs without Node, which threads.start"), "{error}");
 }

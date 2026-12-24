@@ -11,6 +11,9 @@
 //! server, and a reply whose turn is over is done. Each step is stored before the
 //! next, and a reply has a fixed receipt, so a restart never sends it twice.
 //!
+//! A chat that a restart cut off may go on by itself (`metadata.restartResume`):
+//! its message is over when that turn is.
+//!
 //! Node still writes rows too (new messages, results from other servers), so
 //! every change here reads and writes the ledger in one transaction. The reply
 //! goes into the chat through [`ChatDelivery`], or through Node
@@ -21,7 +24,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::delegation::replies::{
@@ -53,6 +56,9 @@ const COLLECTION: &str = "delegated-jobs";
 const LEDGER: &str = "ledger";
 /// When to try again after Node did not take a reply.
 const RETRY: Duration = Duration::from_secs(30);
+/// How long after the start the chats that a restart cut off are planned to go
+/// on, at the latest.
+const RESUMES_KNOWN: Duration = Duration::from_secs(15);
 const REASON_MAX: usize = 2_000;
 
 #[derive(Clone)]
@@ -63,10 +69,16 @@ pub struct ProjectReplies {
     delivery: Option<ChatDelivery>,
     changed: Arc<Notify>,
     /// When this process started. A message from before it with no trace is lost.
-    since: String,
+    since: Since,
     /// The receipts of the replies Node took since then: Node may still be
     /// putting one into its queue when it is looked for.
     taken: Arc<Mutex<HashSet<String>>>,
+}
+
+#[derive(Clone)]
+struct Since {
+    iso: String,
+    at: Instant,
 }
 
 /// A row that needs something done.
@@ -89,7 +101,7 @@ struct Delivered {
 
 impl ProjectReplies {
     pub fn new(chats: ChatDatabase, queues: TaskQueues, delivery: Option<ChatDelivery>) -> Self {
-        let since = iso_from_millis(now_millis());
+        let since = Since { iso: iso_from_millis(now_millis()), at: Instant::now() };
         Self { chats, queues, delivery, changed: Arc::default(), since, taken: Arc::default() }
     }
 
@@ -107,6 +119,8 @@ impl ProjectReplies {
         let mut ended = self.queues.listen();
         // The last error of each workspace, to say each once.
         let mut said: HashMap<String, String> = HashMap::new();
+        let resumes_known = tokio::time::sleep_until((self.since.at + RESUMES_KNOWN).into());
+        tokio::pin!(resumes_known);
         loop {
             let failed = self.pass(&node, &mut said).await;
             let retry = async {
@@ -119,6 +133,7 @@ impl ProjectReplies {
                 task = ended.recv() => if task.is_none() { return },
                 () = self.changed.notified() => {}
                 () = retry => {}
+                () = &mut resumes_known, if !resumes_known.is_elapsed() => {}
             }
             // One pass is enough for all that ended meanwhile.
             while ended.try_recv().is_ok() {}
@@ -293,6 +308,36 @@ async fn with_ledger<T: Send + 'static>(
     chats.transaction(change).await
 }
 
+/// The tasks of `workspace` whose result another server still waits for.
+pub(crate) fn awaited_tasks(
+    database: &Database,
+    data_dir: &str,
+    workspace: &str,
+) -> Result<HashSet<String>, String> {
+    let read = || {
+        let documents = Documents::new(database.clone(), COLLECTION)?;
+        let (workspace, data_dir) = (workspace.to_owned(), data_dir.to_owned());
+        let ledger = Ledger { database, documents, workspace, data_dir };
+        let mut awaited = HashSet::new();
+        for job in ledger.jobs()? {
+            let (child, ended) = (job.prop("child"), job.prop("terminal").truthy());
+            let (request, process) = (child.prop("requestId"), child.prop("processId"));
+            if job.prop("replyTo").truthy() && !ended {
+                let request = request.js_string();
+                awaited.insert(format!("pending-{}-{request}", process.js_string()));
+                awaited.insert(request);
+            } else if job.prop("remote").truthy()
+                && ended
+                && ["pending", "queued"].contains(&delivery_state(&job).as_str())
+            {
+                awaited.insert(ledger.run("replies.receipt", vec![("job", job)])?.js_string());
+            }
+        }
+        Ok::<_, Error>(awaited)
+    };
+    read().map_err(|error| error.to_string())
+}
+
 /// A workspace's rows, inside a transaction.
 struct Ledger<'a> {
     database: &'a Database,
@@ -358,7 +403,7 @@ impl Ledger<'_> {
     }
 
     /// Store what is known now, and answer what Node has to do.
-    fn step(&self, id: &Js, since: &str) -> Result<Option<(Js, Step)>, Error> {
+    fn step(&self, id: &Js, since: &Since) -> Result<Option<(Js, Step)>, Error> {
         let Some(mut job) = self.job(id)? else { return Ok(None) };
         let child = job.prop("child");
         let remote = job.prop("remote").truthy();
@@ -372,7 +417,8 @@ impl Ledger<'_> {
             let request = Request {
                 chat: chat.as_ref(),
                 task: task.as_ref(),
-                lost: job.prop("createdAt").js_string().as_str() < since,
+                lost: job.prop("createdAt").js_string().as_str() < since.iso.as_str(),
+                resumes_known: since.at.elapsed() >= RESUMES_KNOWN,
                 server: &self.server()?,
             };
             let Some(end) = settled(&job, &request) else { return Ok(None) };

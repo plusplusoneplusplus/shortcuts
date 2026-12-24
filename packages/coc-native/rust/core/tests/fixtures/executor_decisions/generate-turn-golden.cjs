@@ -15,7 +15,7 @@
 // Sections:
 // - guidance: the project thread guidance constants. OPEN_PAGE_GUIDANCE and
 //   ADD_DIFF_COMMENT_GUIDANCE were added later, from chat-tool-builder.ts and
-//   commit-chat-executor.ts.
+//   commit-chat-executor.ts; APP_PREVIEW_GUIDANCE was written here.
 // - toolGuidance: the turn's tool guidance and prompt prefix assembly.
 // - canvasCatalog / browserRequested / browserPrompt: the canvas extension
 //   catalog, the `/browser` command check and the browser mode note.

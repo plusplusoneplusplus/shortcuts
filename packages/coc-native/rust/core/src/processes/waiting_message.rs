@@ -16,6 +16,8 @@ use crate::ralph::json::Js;
 
 /// How much of a message names its task (coc's `slice(0, 60)`).
 const NAME_LENGTH: usize = 60;
+/// And of a message that is the chat's next turn, before its dots.
+const NEXT_NAME_LENGTH: usize = 57;
 
 /// A message of the server's own.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,7 +60,8 @@ impl Kind {
     }
 }
 
-fn session(chat: &Js) -> Js {
+/// The provider session that continues `chat`.
+pub fn session(chat: &Js) -> Js {
     active_session(&Js::obj(vec![
         ("stored", chat.prop("activeProviderSession")),
         ("provider", chat.prop("metadata").prop("provider")),
@@ -123,6 +126,89 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
     message
 }
 
+/// A message a person sends, as it waits in its chat until its turn: `input` is
+/// what `queue_ops::message` makes of it.
+///
+/// `at_once`: no turn runs before it, so its task has the text of its files
+/// too. A message that waits longer only names them, as in Node.
+pub fn sent(input: &Js, id: &str, now: &str, at_once: bool) -> Js {
+    let with_files = Some(input.prop("contentWithContext")).filter(Js::truthy);
+    let is_demo = input.prop("browserDemo").truthy();
+    let content = with_files.clone().filter(|_| is_demo).unwrap_or_else(|| input.prop("content"));
+    let mut message = Js::obj(vec![("id", Js::str(id))]);
+    let mut set = |key: &str, value: Js| {
+        if value.truthy() {
+            message.set(key, value);
+        }
+    };
+    set("resumeSessionId", input.prop("resumeSessionId"));
+    set("content", content);
+    set("prompt", with_files.filter(|_| at_once && !is_demo).unwrap_or(Js::Undef));
+    for key in [
+        "displayContent",
+        "images",
+        "pasteExternalized",
+        "model",
+        "provider",
+        "chatStyle",
+        "mode",
+        "attachments",
+        "imageTempDir",
+        "fileAttachmentMeta",
+    ] {
+        set(key, input.prop(key));
+    }
+    set("reasoningEffort", input.prop("effort"));
+    if let skills @ Js::Arr(_) = input.prop("selectedSkillNames") {
+        if skills != Js::Arr(Vec::new()) {
+            set("skillNames", skills);
+        }
+    }
+    if is_demo {
+        set("context", Js::obj(vec![("browserDemo", input.prop("browserDemo"))]));
+    }
+    set("createdAt", Js::str(now));
+    // A message can be only images.
+    if message.prop("content") == Js::Undef {
+        message.set("content", Js::str(""));
+    }
+    message
+}
+
+/// The receipt that the turn of a waiting message has.
+pub fn turn_receipt(message: &Js) -> String {
+    match message.prop("relayRequestId") {
+        Js::Str(receipt) => receipt,
+        _ => format!("pending:{}", text(&message.prop("id"))),
+    }
+}
+
+/// The user turn that [`sent`]'s message becomes in `chat`. Its task finds it by
+/// its receipt when it starts, and does not add it again.
+pub fn turn(chat: &Js, message: &Js, index: i64) -> Js {
+    let session = session(chat);
+    let provider = message.prop("provider");
+    let shown = Some(message.prop("displayContent")).filter(|shown| !shown.is_nullish());
+    let mut turn = Js::obj(vec![
+        ("role", Js::str("user")),
+        ("content", shown.unwrap_or_else(|| message.prop("content"))),
+        ("timestamp", message.prop("createdAt")),
+        ("turnIndex", Js::Num(index as f64)),
+        ("timeline", Js::Arr(Vec::new())),
+        ("relayRequestId", Js::Str(turn_receipt(message))),
+    ]);
+    for key in ["images", "pasteExternalized", "model", "mode", "provider"] {
+        let value = message.prop(key);
+        if value.truthy() {
+            turn.set(key, value);
+        }
+    }
+    if provider.truthy() && provider == session.prop("provider") {
+        turn.set("segmentId", session.prop("segmentId"));
+    }
+    turn
+}
+
 fn text(value: &Js) -> &str {
     match value {
         Js::Str(text) => text,
@@ -148,7 +234,12 @@ pub fn task(chat: &Js, message: &Js, repo: &str, name: Option<&str>) -> Js {
     let mut payload = vec![
         ("kind", Js::str("chat")),
         ("processId", own.clone()),
-        ("prompt", message.prop("content")),
+        (
+            "prompt",
+            Some(message.prop("prompt"))
+                .filter(Js::truthy)
+                .unwrap_or_else(|| message.prop("content")),
+        ),
         ("workingDirectory", chat.prop("workingDirectory")),
         ("workspaceId", chat.prop("metadata").prop("workspaceId")),
         ("deferredMessage", message.clone()),
@@ -202,6 +293,35 @@ pub fn task(chat: &Js, message: &Js, repo: &str, name: Option<&str>) -> Js {
         ("config", config),
         ("displayName", Js::str(name)),
     ])
+}
+
+/// The task of a message that is `chat`'s next turn, at `index`: what Node
+/// queues for `input` when nothing runs in the chat. It takes the place of the
+/// chat's first task, by which the chat's place in the queue is found.
+pub fn next_task(chat: &Js, message: &Js, input: &Js, repo: &str, index: i64) -> Js {
+    let mut task = task(chat, message, repo, None);
+    if let Some(first) = text(&chat.prop("id")).strip_prefix("queue_") {
+        task.set("id", Js::str(first));
+    }
+    let content = input.prop("content");
+    let content = js_trim(text(&content));
+    if content.encode_utf16().count() > NEXT_NAME_LENGTH {
+        task.set("displayName", Js::str(format!("{}...", start_of(content, NEXT_NAME_LENGTH))));
+    } else {
+        task.set("displayName", Js::str(content));
+    }
+    let mut payload = task.prop("payload");
+    payload.set("historyCutoffTurnIndex", Js::Num(index as f64));
+    payload.set("deliveryMode", input.prop("deliveryMode"));
+    let readonly = chat.prop("payload").prop("readonly");
+    if !readonly.is_nullish() {
+        payload.set("readonly", readonly);
+    }
+    if payload.prop("context") == Js::obj(vec![]) {
+        payload = payload.spread(vec![("context", Js::Undef)]);
+    }
+    task.set("payload", payload);
+    task
 }
 
 #[cfg(test)]

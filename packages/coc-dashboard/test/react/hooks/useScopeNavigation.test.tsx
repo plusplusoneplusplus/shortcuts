@@ -13,7 +13,6 @@ import { act, renderHook } from '@testing-library/react';
 
 const mockDispatch = vi.fn();
 let mockState: any;
-let mockTodayView = false;
 
 vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: mockState, dispatch: mockDispatch }),
@@ -24,9 +23,6 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
 vi.mock('../../../src/react/layout/Router', () => ({
     buildRepoSubTabSuffix: (tab: string, state: any) =>
         tab === 'notes' && state?.selectedNotePath ? '/notes/' + state.selectedNotePath : '/' + tab,
-}));
-vi.mock('../../../src/react/hooks/feature-flags/useMyWorkTodayViewEnabled', () => ({
-    useMyWorkTodayViewEnabled: () => mockTodayView,
 }));
 // Keep the hook test lightweight — only the ids are needed from the views.
 vi.mock('../../../src/react/repos/MyWorkView', () => ({ MY_WORK_WORKSPACE_ID: 'my_work' }));
@@ -41,23 +37,13 @@ import {
 beforeEach(() => {
     mockDispatch.mockReset();
     location.hash = '';
-    mockTodayView = false;
     mockState = { selectedRepoId: 'a', activeTab: 'repos', activeRepoSubTab: 'chats', notePathState: {}, repoRouteState: {}, repoTabState: {} };
     clearExplorerDirty();
     vi.restoreAllMocks();
 });
 
 describe('useScopeNavigation — first-visit landing tabs', () => {
-    it('My Work lands on Notes on first visit when the Today view is off', () => {
-        const { result } = renderHook(() => useScopeNavigation());
-
-        act(() => result.current.goToMyWork());
-
-        expect(location.hash).toBe('#repos/my_work/notes');
-    });
-
-    it('My Work lands on Today on first visit when the Today view is on', () => {
-        mockTodayView = true;
+    it('My Work lands on Today on first visit', () => {
         const { result } = renderHook(() => useScopeNavigation());
 
         act(() => result.current.goToMyWork());
@@ -75,7 +61,7 @@ describe('useScopeNavigation — remembered state per scope', () => {
         expect(location.hash).toBe('#repos/my_work/git');
     });
 
-    it('restores a remembered virtual deep-note route verbatim (over the Notes default)', () => {
+    it('restores a remembered virtual deep-note route verbatim (over the Today default)', () => {
         mockState = { ...mockState, repoRouteState: { my_work: '/notes/Journal/2026-07-24.md' } };
         const { result } = renderHook(() => useScopeNavigation());
 
@@ -84,8 +70,8 @@ describe('useScopeNavigation — remembered state per scope', () => {
         expect(location.hash).toBe('#repos/my_work/notes/Journal/2026-07-24.md');
     });
 
-    it('rebuilds the Notes suffix from the scope\'s own saved note path on first visit', () => {
-        mockState = { ...mockState, notePathState: { my_work: 'Plans/today.md' } };
+    it('rebuilds the Notes suffix from the scope\'s own saved note path', () => {
+        mockState = { ...mockState, repoTabState: { my_work: 'notes' }, notePathState: { my_work: 'Plans/today.md' } };
         const { result } = renderHook(() => useScopeNavigation());
 
         act(() => result.current.goToMyWork());
@@ -94,13 +80,13 @@ describe('useScopeNavigation — remembered state per scope', () => {
     });
 
     it('never carries the departing real workspace\'s active tab into the virtual target', () => {
-        // Departing scope 'a' is on Git; My Work has no memory → its own Notes default.
+        // Departing scope 'a' is on Git; My Work has no memory → its own Today default.
         mockState = { ...mockState, selectedRepoId: 'a', activeRepoSubTab: 'git' };
         const { result } = renderHook(() => useScopeNavigation());
 
         act(() => result.current.goToMyWork());
 
-        expect(location.hash).toBe('#repos/my_work/notes');
+        expect(location.hash).toBe('#repos/my_work/today');
     });
 });
 

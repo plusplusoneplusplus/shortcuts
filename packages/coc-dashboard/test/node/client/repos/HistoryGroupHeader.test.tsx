@@ -136,7 +136,6 @@ describe('HistoryGroupHeader render', () => {
                 isSelected={props.isSelected}
                 isUnseen={props.isUnseen}
                 onClick={props.onClick}
-                isDense={props.isDense}
             />,
         );
         return { ...result, onToggle, onContextMenu };

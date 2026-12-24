@@ -9,7 +9,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 const mockDispatch = vi.fn();
 let mockActiveRepoSubTab = 'notes';
 let mockSelectedNotePath: string | null = null;
-let mockTodayViewEnabled = false;
 let mockIsMobile = false;
 
 vi.mock('../../../../src/react/contexts/AppContext', () => ({
@@ -72,11 +71,6 @@ vi.mock('../../../../src/react/features/repo-settings/RepoSettingsTab', () => ({
 // Stub repoGrouping — provide the RepoData type import
 vi.mock('../../../../src/react/repos/repoGrouping', () => ({}));
 
-// Feature flag: myWork.todayView (default off → no Today tab, Notes lands)
-vi.mock('../../../../src/react/hooks/feature-flags/useMyWorkTodayViewEnabled', () => ({
-    useMyWorkTodayViewEnabled: () => mockTodayViewEnabled,
-}));
-
 // Stub the Today tab — render a marker div that captures props
 vi.mock('../../../../src/react/features/my-work/MyWorkTodayTab', () => ({
     MyWorkTodayTab: (props: any) => (
@@ -116,23 +110,9 @@ describe('MyWorkView', () => {
         vi.clearAllMocks();
         mockActiveRepoSubTab = 'notes';
         mockSelectedNotePath = null;
-        mockTodayViewEnabled = false;
         mockIsMobile = false;
         mockDispatch.mockClear();
         location.hash = '';
-    });
-
-    it('defaults to Notes tab when activeRepoSubTab is not in tabs list', () => {
-        mockActiveRepoSubTab = 'templates';
-        renderView();
-
-        // Notes view should be visible (not display:none)
-        const notesContainer = screen.getByTestId('notes-view').parentElement!;
-        expect(notesContainer.style.display).not.toBe('none');
-
-        // Activity tab should be hidden
-        const activityContainer = screen.getByTestId('repo-activity-tab').parentElement!;
-        expect(activityContainer.style.display).toBe('none');
     });
 
     it('shows Notes tab content when activeRepoSubTab is notes', () => {
@@ -230,15 +210,6 @@ describe('MyWorkView', () => {
 
     });
 
-    describe('schedules', () => {
-        it('falls back to Notes when the stale sub-tab is schedules', () => {
-            mockActiveRepoSubTab = 'schedules';
-            renderView();
-            const notesContainer = screen.getByTestId('notes-view').parentElement!;
-            expect(notesContainer.style.display).not.toBe('none');
-        });
-    });
-
     describe('settings tab', () => {
         it('renders RepoSettingsTab when settings tab is active', () => {
             mockActiveRepoSubTab = 'settings';
@@ -265,22 +236,9 @@ describe('MyWorkView', () => {
 
     });
 
-    describe('Today view flag (myWork.todayView)', () => {
-        it('with the flag OFF, no Today tab exists and Notes stays the landing tab', () => {
-            mockTodayViewEnabled = false;
-            mockActiveRepoSubTab = 'templates'; // not a My Work tab → falls back to default
-            renderView();
-
-            expect(screen.queryByTestId('my-work-tab-today')).toBeNull();
-            expect(screen.queryByTestId('my-work-today-tab')).toBeNull();
-            // Notes is the landing tab (visible, not display:none).
-            const notesContainer = screen.getByTestId('notes-view').parentElement!;
-            expect(notesContainer.style.display).not.toBe('none');
-        });
-
-        it('with the flag ON, Today lands by default', () => {
-            mockTodayViewEnabled = true;
-            mockActiveRepoSubTab = 'templates'; // not a My Work tab → falls back to default (today)
+    describe('Today view', () => {
+        it('lands on Today when the sub-tab is not a My Work tab', () => {
+            mockActiveRepoSubTab = 'templates';
             renderView();
 
             // Today content is visible (landing tab); Notes is hidden.
@@ -291,7 +249,6 @@ describe('MyWorkView', () => {
         });
 
         it('passes the My Work workspace id and active flag to the Today tab', () => {
-            mockTodayViewEnabled = true;
             mockActiveRepoSubTab = 'today';
             renderView();
 
@@ -300,8 +257,7 @@ describe('MyWorkView', () => {
             expect(todayTab.getAttribute('data-active')).toBe('true');
         });
 
-        it('with the flag ON, an explicit Notes sub-tab still shows Notes', () => {
-            mockTodayViewEnabled = true;
+        it('an explicit Notes sub-tab still shows Notes', () => {
             mockActiveRepoSubTab = 'notes';
             renderView();
 
@@ -355,7 +311,7 @@ describe('MyWorkView', () => {
 
             const bar = screen.getByTestId('mobile-tab-bar');
             const tabs = [...bar.querySelectorAll('button[data-tab]')].map(b => b.getAttribute('data-tab'));
-            expect(tabs).toEqual(['notes', 'activity', 'git', 'more']);
+            expect(tabs).toEqual(['today', 'notes', 'activity', 'more']);
         });
 
         it('offers no header actions in the ··· sheet', () => {

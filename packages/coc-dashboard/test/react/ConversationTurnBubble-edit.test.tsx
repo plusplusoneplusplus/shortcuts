@@ -17,7 +17,7 @@ import { EDIT_BUSY_TOOLTIP, REWIND_EARLIER_SEGMENT_TOOLTIP, REWIND_NO_ANCHOR_TOO
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({

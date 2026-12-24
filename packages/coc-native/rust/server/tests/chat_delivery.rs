@@ -14,9 +14,11 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
-use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
+use coc_native_core::store::process_ops::{
+    edit_pending_messages, get_process_json, insert_process_json, PendingMessageEdit,
+};
 use coc_server::chat_database::ChatDatabase;
-use coc_server::chat_delivery::{ChatDelivery, Message};
+use coc_server::chat_delivery::{ChatDelivery, Delivered, Message};
 use coc_server::chat_timers::ChatTimers;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
@@ -622,4 +624,123 @@ async fn a_chat_that_cannot_take_a_message_of_another_server_says_why() {
     let unsure = start(&data, answers(true)).await;
     assert_eq!(receive(&unsure, "ws", "peer:a:2").await["error"]["code"], "internal");
     assert_eq!(unsure.waiting().len(), 0);
+}
+
+/// What a person sends, as `SendMessage` prepares it.
+fn typed(text: &str, provider: &str) -> Js {
+    let input = json!({
+        "content": text, "displayContent": format!("shown {text}"), "mode": "ask",
+        "deliveryMode": "enqueue", "provider": provider, "optimisticId": "o",
+        "contentWithContext": format!("{text} and its file"),
+        "metadataUpdate": { "type": "chat", "mode": "old", "chatStyle": "terse" },
+    });
+    Js::parse(&input.to_string()).unwrap()
+}
+
+impl Server {
+    async fn deliver(&self, key: &str, input: &Js) -> Delivered {
+        self.delivery.deliver(&self.front.node, CHAT, key, input).await.unwrap()
+    }
+
+    fn chat(&self) -> Value {
+        let chat = get_process_json(&self.database, CHAT).unwrap().unwrap();
+        serde_json::from_str(&chat).unwrap()
+    }
+}
+
+fn taken(turn: i64) -> Delivered {
+    Delivered::Taken(Js::obj(vec![
+        ("processId", Js::str(CHAT)),
+        ("turnIndex", Js::Num(turn as f64)),
+        ("delivery", Js::str("queued")),
+    ]))
+}
+
+#[tokio::test]
+async fn what_a_person_sends_is_the_next_turn_at_once() {
+    let data = folder(|_| {});
+    let server = start(&data, answers(true)).await;
+    let input = typed("Hi", "codex");
+    assert_eq!(server.deliver("key", &input).await, taken(0));
+    // The same again, and after a restart.
+    assert_eq!(server.deliver("key", &input).await, taken(0));
+    let task = server.asked_for_one().await;
+    assert_eq!(task["payload"]["prompt"], "Hi and its file");
+    assert_eq!(task["payload"]["deferredMessage"]["content"], "Hi");
+    let chat = server.chat();
+    assert_eq!(chat["status"], "running");
+    assert_eq!(chat["metadata"]["chatStyle"], "terse");
+    assert_eq!(chat["metadata"]["mode"], "autopilot", "only the message's own changes");
+    assert_eq!(chat["pendingMessages"].as_array().map_or(0, Vec::len), 0);
+    let turns = chat["conversationTurns"].as_array().unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!((&turns[0]["role"], &turns[0]["content"]), (&json!("user"), &json!("shown Hi")));
+    let receipt = format!("pending:{}", task["payload"]["deferredMessage"]["id"].as_str().unwrap());
+    assert_eq!(turns[0]["relayRequestId"], receipt);
+
+    assert_eq!((&task["id"], &task["payload"]["historyCutoffTurnIndex"]), (&json!("a"), &json!(0)));
+
+    server.queue("enqueue", json!([task])).await;
+    let again = start(&data, answers(true)).await;
+    assert_eq!(again.deliver("key", &input).await, taken(0));
+    again.settle().await;
+    assert_eq!(again.asked(), Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn a_message_that_only_got_its_task_becomes_the_turn_at_the_next_start() {
+    let data = folder(|_| {});
+    let input = typed("Hi", "codex");
+    let server = start(&data, answers(true)).await;
+    assert_eq!(server.deliver("key", &input).await, taken(0));
+    let task = server.asked_for_one().await;
+    server.queue("enqueue", json!([task])).await;
+    // As if the server had gone away before it made the message the turn.
+    server.database.exec("DELETE FROM conversation_turns").unwrap();
+    server.set("status", "completed");
+    let waits = task["payload"]["deferredMessage"].to_string();
+    edit_pending_messages(&server.database, CHAT, PendingMessageEdit::Append(&waits)).unwrap();
+
+    let again = start(&data, answers(true)).await;
+    again.until("the turn", || again.waiting().is_empty()).await;
+    assert_eq!(again.deliver("key", &input).await, taken(0));
+    again.settle().await;
+    assert_eq!(again.asked(), Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn what_a_person_sends_waits_for_a_broken_queue() {
+    let data = folder(|_| {});
+    let input = typed("Hi", "codex");
+    let first = start(&data, answers(false)).await;
+    assert_eq!(first.deliver("key", &input).await, taken(-1));
+    assert_eq!(first.waiting().len(), 1);
+    // The client can't tell and sends it again to the next server.
+    let second = start(&data, answers(true)).await;
+    assert_eq!(second.deliver("key", &input).await, taken(-1));
+    let task = second.asked_for_one().await;
+    assert_eq!(second.waiting().len(), 1);
+    assert_eq!(task["payload"]["deferredMessage"], second.waiting()[0]);
+}
+
+#[tokio::test]
+async fn what_a_person_sends_waits_behind_other_work() {
+    let data = folder(|_| {});
+    let server = start(&data, answers(true)).await;
+    let task = json!({ "id": "t", "type": "chat", "processId": CHAT, "repoId": "ws",
+        "priority": "normal", "payload": { "kind": "chat" }, "config": {} });
+    server.queue("enqueue", json!([task])).await;
+    let refused = server.deliver("", &typed("Other", "claude")).await;
+    assert!(matches!(refused, Delivered::Refused(409, "PROVIDER_SWITCH_REQUIRES_IDLE", _)));
+    assert_eq!(server.deliver("key", &typed("Hi", "codex")).await, taken(-1));
+    assert_eq!(server.waiting().len(), 1);
+    // The end of the task that waits gives it its turn.
+    server.settle().await;
+    assert_eq!(server.asked(), Vec::<Value>::new());
+
+    server.queue("markStarted", json!(["t"])).await;
+    assert!(matches!(server.deliver("", &typed("Now", "codex")).await, Delivered::Runs(_)));
+    // Also while a turn runs, the same message is known.
+    assert_eq!(server.deliver("key", &typed("Hi", "codex")).await, taken(-1));
+    assert_eq!(server.waiting().len(), 1);
 }

@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use coc_base::CancellationToken;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -96,6 +97,7 @@ pub async fn open(
     agent: &AgentTools,
     ask: &Ask,
     settings: &Settings,
+    stop: &CancellationToken,
 ) -> Result<TurnTools, String> {
     let turn = Uuid::new_v4().to_string();
     let mut payload = ask.payload.clone();
@@ -142,7 +144,7 @@ pub async fn open(
         None
     } else {
         let served = agent
-            .offer(&open.chat, &turn, tools)
+            .offer(&open.chat, &turn, tools, stop)
             .map_err(|error| unavailable(error.to_string()))?;
         Some(CocTools {
             url: served.mcp_url,

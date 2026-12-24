@@ -4,14 +4,14 @@
  * Here is what the rest of this server calls, and what tells coc-server the settings.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
-import type { BrowserCommand, BrowserCommandResult } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AppPreviewArgs, BrowserCommand, BrowserCommandResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 import { askFront } from '../shared/front-ask';
 import { createFrontSockets } from '../shared/front-sockets';
 
-/** One line of `browser-updates`: whether the browser may run, and whether sign-ins may be shared with it. */
-export interface ServerBrowserSettings { enabled: boolean; sharing: boolean }
+/** One line of `browser-updates`: whether the browser may run, sign-ins may be shared with it, and chats may run their app. */
+export interface ServerBrowserSettings { enabled: boolean; sharing: boolean; apps: boolean }
 
 type Channel = Pick<InternalChannelClient, 'call' | 'stream' | 'upgrade'>;
 
@@ -31,7 +31,12 @@ export class FrontServerBrowser {
         return askFront(this.channel, 'server_browser', 'execute', { workspaceId, processId, command, selectedTab }, signal);
     }
 
-    /** Closes a deleted chat's tabs and forgets everything its pages stored. */
+    /** Runs `app_preview` on the chat's app. */
+    runApp(workspaceId: string, processId: string, args: AppPreviewArgs, signal?: AbortSignal): Promise<object> {
+        return askFront(this.channel, 'server_browser', 'app', { workspaceId, processId, args }, signal);
+    }
+
+    /** Closes a deleted chat's tabs, stops its app and forgets everything its pages stored. */
     async closeChat(workspaceId: string, processId: string): Promise<void> {
         await this.channel.call('server_browser', 'close-chat', { workspaceId, processId });
     }
@@ -49,14 +54,19 @@ export class FrontServerBrowser {
     }
 }
 
-export function serverBrowserFrontRegistration({ serverBrowser, store }: { serverBrowser: FrontServerBrowser | undefined; store: Pick<ProcessStore, 'getProcess'> }): FrontRegistration {
+export function serverBrowserFrontRegistration({ serverBrowser, store, dataDir }: {
+    serverBrowser: FrontServerBrowser | undefined; store: Pick<ProcessStore, 'getProcess' | 'getWorkspaces'>; dataDir: string;
+}): FrontRegistration {
     return {
         queries: {
-            /** Whether a chat is of a workspace, so that its pages may be watched there. */
+            /** Whether a chat is of a workspace, so that its pages may be watched there, and the folder its app runs in until it is done. */
             'browser-chat': async ({ workspaceId, processId }) => {
                 if (typeof workspaceId !== 'string' || typeof processId !== 'string') {return undefined;}
                 const process = await store.getProcess(processId, workspaceId).catch(() => undefined);
-                return { known: process?.metadata?.workspaceId === workspaceId };
+                if (process?.metadata?.workspaceId !== workspaceId) {return { known: false };}
+                const { threadResolution } = process.metadata as { threadResolution?: { resolved?: boolean } };
+                const folder = process.workingDirectory ?? (await store.getWorkspaces()).find(({ id }) => id === workspaceId)?.rootPath;
+                return { known: true, done: threadResolution?.resolved === true || process.archived === true, folder, dataDir };
             },
         },
         streams: {

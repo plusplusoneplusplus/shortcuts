@@ -21,7 +21,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         workspaces: [],
         selectedRepoId: null,
         activeRepoSubTab: 'settings',
-        reposSidebarCollapsed: false,
         selectedWorkflowName: null,
         selectedWorkflowRunProcessId: null,
         selectedScheduleId: null,

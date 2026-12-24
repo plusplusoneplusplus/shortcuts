@@ -137,7 +137,7 @@ pub fn truncate_conversation_json(
 }
 
 /// A chat row's preview of a user message.
-fn message_preview(content: &str) -> Option<String> {
+pub fn message_preview(content: &str) -> Option<String> {
     let content: Vec<u16> = content.encode_utf16().collect();
     compute_message_preview(&content, MESSAGE_PREVIEW_LENGTH)
         .map(|preview| String::from_utf16_lossy(&preview))
@@ -233,10 +233,21 @@ pub fn insert_turn_json(database: &Database, process_id: &str, turn_json: &str) 
 /// Append `turn` to a process as its next one, as forge's
 /// `appendConversationTurn`; a user's turn also becomes the preview. Returns
 /// false when the process is gone.
-pub fn append_turn(database: &Database, process_id: &str, mut turn: Js, now: &str) -> Result<bool> {
+pub fn append_turn(database: &Database, process_id: &str, turn: Js, now: &str) -> Result<bool> {
+    Ok(append_turn_at(database, process_id, turn, now)?.is_some())
+}
+
+/// [`append_turn`], answering the index the turn got; `None` when the process
+/// is gone.
+pub fn append_turn_at(
+    database: &Database,
+    process_id: &str,
+    mut turn: Js,
+    now: &str,
+) -> Result<Option<i64>> {
     database.transaction(|| {
         if process::get_process_row(database, process_id)?.is_none() {
-            return Ok(false);
+            return Ok(None);
         }
         let index = conversation::claim_turn_index(database, process_id, false)?;
         turn.set("turnIndex", Js::Num(index as f64));
@@ -246,7 +257,7 @@ pub fn append_turn(database: &Database, process_id: &str, mut turn: Js, now: &st
             false => None,
         };
         conversation::touch_process(database, process_id, now, preview.as_deref())?;
-        Ok(true)
+        Ok(Some(index))
     })
 }
 

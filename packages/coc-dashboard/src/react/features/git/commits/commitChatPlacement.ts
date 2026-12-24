@@ -7,7 +7,6 @@ export type ReviewChatTarget =
     | { type: 'work-item'; workspaceId: string; workItemId: string }
     | { type: 'notes'; workspaceId: string };
 
-const OPEN_STORAGE_KEY = 'coc.commitChat.open';
 const PLACEMENT_STORAGE_PREFIX = 'coc.commitChat.placement';
 const REVIEW_OPEN_STORAGE_PREFIX = 'coc.reviewChat.open';
 const REVIEW_PLACEMENT_STORAGE_PREFIX = 'coc.reviewChat.placement';
@@ -17,22 +16,6 @@ const SIDE_PANEL_PLACEMENT = 'side-panel';
 function storage(): Storage | null {
     if (typeof localStorage === 'undefined') return null;
     return localStorage;
-}
-
-export function readCommitChatOpen(): boolean {
-    try {
-        return storage()?.getItem(OPEN_STORAGE_KEY) === 'true';
-    } catch {
-        return false;
-    }
-}
-
-export function writeCommitChatOpen(open: boolean): void {
-    try {
-        storage()?.setItem(OPEN_STORAGE_KEY, String(open));
-    } catch {
-        /* ignore unavailable client storage */
-    }
 }
 
 export function getCommitChatPlacementStorageKey(workspaceId: string, commitHash: string): string {
@@ -170,12 +153,10 @@ export function unpinReviewChat(target: ReviewChatTarget): void {
 }
 
 export function resolveReviewChatPresentation(opts: {
-    lensEnabled: boolean;
     isDesktop: boolean;
     pinned: boolean;
     forceLensOnNonDesktop?: boolean;
 }): ReviewChatPresentation {
-    if (!opts.lensEnabled) return 'side-panel';
     if (!opts.isDesktop && !opts.forceLensOnNonDesktop) return 'side-panel';
     return opts.pinned ? 'side-panel' : 'lens';
 }

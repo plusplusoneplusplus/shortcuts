@@ -199,7 +199,7 @@
     "archiveInstead": "改为归档",
     "couldNotDeleteTheProject": "无法删除项目。",
     "deleteProject": "删除项目",
-    "thisRemovesTheProjectFromCoC": "这会从 CoC 中移除该项目。其对话、线程和文件<b>不会</b>被删除：对话仍可搜索，仓库也保持注册。",
+    "thisRemovesTheProjectFromCoC": "这会从 CoC 中移除该项目。其对话、线程和文件<b>不会</b>被删除：对话仍可搜索，仓库也保持注册。该服务器上属于它的沙盒会被移除；如果某个沙盒仍有未保存的工作，则不会删除任何内容，并会告诉您是哪一个。",
     "youCantUndoThisFromThe": "此操作无法在应用中撤销。如果只想隐藏项目，请改为归档。",
     "plugins": "插件",
     "noPluginsInstalledYet": "尚未安装插件。",

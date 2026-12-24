@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures/server-fixture';
 import { createMultiCommitRepo, gotoGitCommit, toggleCommitChat } from './fixtures/git-fixtures';
-import { seedProcess, seedWorkspace, updateServerSettings } from './fixtures/seed';
+import { seedProcess, seedWorkspace } from './fixtures/seed';
 import { execFileSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
@@ -17,16 +17,6 @@ function latestCommit(repoDir: string): { hash: string; shortHash: string; subje
 
 function placementStorageKey(workspaceId: string, commitHash: string): string {
     return `coc.reviewChat.placement.commit.${encodeURIComponent(workspaceId)}.${encodeURIComponent(commitHash)}`;
-}
-
-async function enableCommitChatLensFeature(serverUrl: string, dormantMode?: 'ghost' | 'pill'): Promise<void> {
-    const res = await updateServerSettings(serverUrl, {
-        'features.commitChatLens': true,
-        ...(dormantMode ? { 'features.commitChatLensDormantMode': dormantMode } : {}),
-    });
-    if (res.status !== 200) {
-        throw new Error(`Failed to enable commit chat lens feature: ${res.status} ${res.body}`);
-    }
 }
 
 async function expectBottomRightLens(page: import('@playwright/test').Page): Promise<void> {
@@ -149,7 +139,7 @@ async function gotoFresh(page: import('@playwright/test').Page, url: string): Pr
     await page.goto(url);
 }
 
-test.describe('feature-flagged commit chat lens', () => {
+test.describe('commit chat lens', () => {
     test('keeps the chat and Monaco mounted while clicking commit files', async ({ page, serverUrl, dataDir }) => {
         const workspaceId = `${WORKSPACE_ID}-persistence`;
         const repoDir = createMultiCommitRepo(dataDir);
@@ -159,7 +149,6 @@ test.describe('feature-flagged commit chat lens', () => {
         execFileSync('git', ['commit', '-m', 'Update two files for review'], { cwd: repoDir });
         const commit = latestCommit(repoDir);
         await seedWorkspace(serverUrl, workspaceId, 'Commit Chat Persistence', repoDir);
-        await enableCommitChatLensFeature(serverUrl);
         await gotoGitCommit(page, serverUrl, workspaceId, commit.hash, 'src/index.ts', `?workspace=${workspaceId}`);
         const editor = page.getByTestId('file-diff-editor');
         await expect(editor).toBeVisible();
@@ -187,68 +176,6 @@ test.describe('feature-flagged commit chat lens', () => {
         await expect(input).toHaveText('Keep my review draft');
     });
 
-    test('dormant pill passes hit testing and text selection through the old lens rectangle', async ({ page, serverUrl, dataDir }) => {
-        const workspaceId = `${WORKSPACE_ID}-pill`;
-        const repoDir = createMultiCommitRepo(dataDir);
-        const commit = latestCommit(repoDir);
-
-        await seedWorkspace(serverUrl, workspaceId, 'Commit Chat Lens', repoDir);
-        await enableCommitChatLensFeature(serverUrl, 'pill');
-
-        await gotoGitCommit(page, serverUrl, workspaceId, commit.hash, undefined, `?workspace=${encodeURIComponent(workspaceId)}`);
-        await expect(page.getByTestId('file-diff-section')).toBeVisible();
-        await toggleCommitChat(page);
-
-        const lens = page.getByTestId('commit-chat-lens');
-        await expect(lens).toBeVisible();
-        const lensBox = await lens.boundingBox();
-        expect(lensBox).toBeTruthy();
-
-        const textBox = await page.evaluate(({ x, y }) => {
-            const target = document.createElement('span');
-            target.id = 'lens-click-through-target';
-            target.textContent = 'Selectable text beneath the dormant lens';
-            Object.assign(target.style, {
-                position: 'fixed',
-                left: `${x + 24}px`,
-                top: `${y + 96}px`,
-                zIndex: '1',
-                whiteSpace: 'nowrap',
-                font: '12px monospace',
-                color: 'black',
-                background: 'white',
-                userSelect: 'text',
-            });
-            document.body.appendChild(target);
-            const rect = target.getBoundingClientRect();
-            return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-        }, lensBox!);
-        expect(textBox.x + textBox.width).toBeLessThan(lensBox!.x + lensBox!.width);
-
-        await page.mouse.move(8, 8);
-        await expect(lens).toHaveAttribute('data-focused', 'false');
-        await expect(lens).toHaveCSS('pointer-events', 'none');
-
-        const hitTargetId = await page.evaluate(({ x, y, width, height }) => {
-            return document.elementFromPoint(x + width / 2, y + height / 2)?.id;
-        }, textBox);
-        expect(hitTargetId).toBe('lens-click-through-target');
-
-        await page.mouse.move(textBox.x + 2, textBox.y + textBox.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(textBox.x + textBox.width - 2, textBox.y + textBox.height / 2, { steps: 12 });
-        await page.mouse.up();
-        await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? ''))
-            .toContain('Selectable text beneath the dormant lens');
-
-        const pill = page.getByTestId('commit-chat-lens-dormant-pill');
-        await expect(pill).toHaveCSS('pointer-events', 'auto');
-        await pill.hover();
-        await expect(lens).toHaveAttribute('data-focused', 'true');
-        await expect(lens).toHaveCSS('pointer-events', 'auto');
-        await expect(page.getByTestId('commit-chat-lens-card')).toHaveCSS('pointer-events', 'auto');
-    });
-
     test('loads a chat dropped on the lens and still shows it after a reload', async ({ page, serverUrl, dataDir }) => {
         const workspaceId = `${WORKSPACE_ID}-drop`;
         const repoDir = createMultiCommitRepo(dataDir);
@@ -256,7 +183,6 @@ test.describe('feature-flagged commit chat lens', () => {
         const droppedTaskId = 'dropped-chat-task';
 
         await seedWorkspace(serverUrl, workspaceId, 'Commit Chat Lens', repoDir);
-        await enableCommitChatLensFeature(serverUrl);
         await seedProcess(serverUrl, `queue_${droppedTaskId}`, {
             workspaceId,
             type: 'chat',
@@ -307,7 +233,6 @@ for (const surface of ['commit', 'file'] as const) {
         const storageKey = placementStorageKey(workspaceId, commit.hash);
 
         await seedWorkspace(serverUrl, workspaceId, 'Commit Chat Lens', repoDir);
-        await enableCommitChatLensFeature(serverUrl);
 
         await gotoGitCommit(page, serverUrl, workspaceId, commit.hash, undefined, `?workspace=${encodeURIComponent(workspaceId)}`);
         await expect(page.getByTestId(`commit-row-${commit.shortHash}`)).toBeVisible();

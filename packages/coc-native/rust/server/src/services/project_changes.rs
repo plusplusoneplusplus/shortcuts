@@ -6,29 +6,42 @@
 //! the registered servers) and hears of it afterwards
 //! (`server/workspaces/front-projects.ts`). Pausing and resuming (`paused_at`)
 //! is in `project_pause`.
+//!
+//! Deleting a project removes this server's sandboxes that were made for it.
+//! While one has a running chat or work that is only there, nothing is deleted
+//! and the error names each. Sandboxes on other servers stay.
+
+use std::path::PathBuf;
 
 use coc_api::v1::{
     CreateProjectRequest, CreateProjectResponse, DeleteProjectRequest, DeleteProjectResponse,
-    ModelChoice, Project, ProjectNotificationSettings, Repo, RepoAccess,
+    DeleteSandboxRequest,
+    ModelChoice, Project, ProjectNotificationSettings, Repo, RepoAccess, SandboxCloseCheck,
     UpdateProjectRequest, UpdateProjectResponse,
 };
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::remote_servers::identity;
 use coc_native_core::repo_groups::values::{is_appearance_key, is_group_id};
 use coc_native_core::repo_groups::{lock::lock, ops, order, GroupError};
 use coc_native_core::saved_environments;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
-use coc_native_core::store::process_ops::{register_workspace_json, update_workspace_json};
+use coc_native_core::store::process_ops::{
+    get_process_head_json, register_workspace_json, update_workspace_json,
+};
 use coc_native_core::store::workspace::remove_workspace;
 use serde::Deserialize;
 use serde_json::json;
 
 use super::project_service::{get_project, items, not_found, repo_writer, text, with_database, Known};
+use super::sandbox_reads::{unreadable, Reads};
+use super::sandbox_service::blocking;
 use super::sandbox_writes::detached;
 use super::{failed, node_query_failed, project_pause, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
+use crate::sandboxes::Sandboxes;
 
 /// `LOCAL_SANDBOX_SERVER_ID`: chats run in a sandbox on this server.
 const LOCAL_SANDBOX: &str = "local";
@@ -57,8 +70,14 @@ const UPDATABLE: [&str; 20] = [
     "usage_limit_auto_retry",
 ];
 
-pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) {
+pub fn register(
+    registry: &mut Registry,
+    node: &Upstream,
+    chats: &ChatDatabase,
+    sandboxes: Option<&Sandboxes>,
+) {
     let changes = Changes { node: node.clone(), chats: chats.clone() };
+    let own = Reads::new(chats.clone(), node.clone(), sandboxes.cloned());
     let of = changes.clone();
     registry.register_unary("coc.v1.ProjectService/CreateProject", move |request| {
         of.clone().create(request)
@@ -70,7 +89,8 @@ pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) 
     });
     project_pause::register(registry, &changes);
     registry.register_unary("coc.v1.ProjectService/DeleteProject", move |request| {
-        changes.clone().delete(request)
+        // It removes sandboxes one by one: it ends even if the client goes away.
+        detached(changes.clone().delete(request, own.clone()))
     });
 }
 
@@ -236,21 +256,84 @@ impl Changes {
         Ok(UpdateProjectResponse { project: self.load(id).await? })
     }
 
-    async fn delete(self, req: DeleteProjectRequest) -> Result<DeleteProjectResponse, Answer> {
+    async fn delete(
+        self,
+        req: DeleteProjectRequest,
+        sandboxes: Reads,
+    ) -> Result<DeleteProjectResponse, Answer> {
         let id = req.id.clone();
+        let of = id.clone();
+        let origin = self.alone(move |_, known| {
+            if !is_group_id(&of) || known.get(&of).is_none() {
+                return Err(not_found(&of));
+            }
+            // Other servers may have a project with the same id.
+            let server = identity::get_or_create(&known.data_dir());
+            let server = server.map_err(|error| failed("reading this server's identity", error))?;
+            Ok(format!("{server}:{of}"))
+        });
+        remove_sandboxes(&sandboxes, origin.await?).await?;
         self.alone(move |database, _| {
             // Its folder stays: notes, files and the membership file.
-            let removed = match is_group_id(&req.id) {
-                true => remove_workspace(database, &req.id)
-                    .map_err(|error| failed("removing the project", error))?,
-                false => 0,
-            };
+            let removed = remove_workspace(database, &req.id)
+                .map_err(|error| failed("removing the project", error))?;
             if removed == 0 { Err(not_found(&req.id)) } else { Ok(()) }
         })
         .await?;
         self.announce(&id, "removed").await;
         Ok(DeleteProjectResponse {})
     }
+}
+
+/// Remove the sandboxes made for `origin`; none of them while one still has
+/// something to lose.
+async fn remove_sandboxes(sandboxes: &Reads, origin: String) -> Result<(), Answer> {
+    let store = sandboxes.store()?;
+    let records = blocking(move || store.of_origin(&origin)).await.map_err(unreadable)?;
+    let records: Vec<Js> =
+        records.into_iter().filter(|record| record.prop("status") != Js::str("removed")).collect();
+    if records.is_empty() {
+        return Ok(());
+    }
+    sandboxes.writable()?;
+    let mut held = Vec::new();
+    for record in &records {
+        let check = sandboxes.close_check(record.clone(), sandboxes.store()?.database).await?;
+        if let Some(what) = holds(&check) {
+            held.push(format!("\"{}\" {what}", text(record, "title")));
+        }
+    }
+    if !held.is_empty() {
+        let message = format!(
+            "The project can't be deleted while its sandboxes hold work: {}. Finish or discard it first.",
+            held.join("; ")
+        );
+        return Err(ConnectError::new(Code::FailedPrecondition, message).into());
+    }
+    for record in &records {
+        let request = DeleteSandboxRequest { id: text(record, "id"), ..Default::default() };
+        sandboxes.clone().delete(request).await?;
+    }
+    Ok(())
+}
+
+/// What removing a sandbox would lose, as in "has 2 commits never pushed".
+fn holds(check: &SandboxCloseCheck) -> Option<String> {
+    let mut what = Vec::new();
+    if !check.running.is_empty() {
+        what.push("a running chat".to_owned());
+    }
+    match check.repos.iter().map(|repo| repo.unpushed_commits).sum::<i32>() {
+        0 => {}
+        1 => what.push("1 commit never pushed".to_owned()),
+        count => what.push(format!("{count} commits never pushed")),
+    }
+    if check.repos.iter().any(|repo| repo.unreadable) {
+        what.push("a repo that Git can't read".to_owned());
+    } else if check.repos.iter().any(|repo| repo.uncommitted) {
+        what.push("uncommitted changes".to_owned());
+    }
+    (!what.is_empty()).then(|| format!("has {}", what.join(" and ")))
 }
 
 /// The fields a request changes.
@@ -283,6 +366,34 @@ fn change(
     let mut input = vec![("exclusiveWriter", Js::Bool(rules.exclusive_writer))];
     input.extend(more);
     run_op(known, op, id, input)
+}
+
+/// Record `chat` as the orchestrator of `project`, unless that has a live one:
+/// a stored chat, or one that is `queued`.
+pub(crate) fn claim_orchestrator(
+    database: &Database,
+    data_dir: PathBuf,
+    project: String,
+    chat: &str,
+    queued: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let claim = || {
+        let _held = lock(&data_dir.to_string_lossy()).map_err(refused)?;
+        let known = Known::read(database, data_dir.clone())?;
+        let current = known.group(&project).map(|group| text(&group, "orchestratorProcessId"));
+        if let Some(other) = current.filter(|other| !other.is_empty() && other != chat) {
+            let stored = get_process_head_json(database, &other, false)
+                .map_err(|error| failed("reading the project's chat", error))?;
+            if queued(&other) || stored.is_some() {
+                return Ok(());
+            }
+        }
+        run_op(&known, "claimOrchestrator", &project, vec![("processId", Js::str(chat))]).map(drop)
+    };
+    claim().map_err(|answer| match answer {
+        Answer::Error(error) => error.message,
+        _ => "the project can't be changed".into(),
+    })
 }
 
 /// One of `repo_groups`'s operations on a project, stamped now.
