@@ -179,6 +179,11 @@ impl RunningWork {
         }
     }
 
+    /// The chats with a command still running after their turn.
+    pub fn chats(&self) -> Vec<String> {
+        self.commands().keys().cloned().collect()
+    }
+
     fn commands(&self) -> MutexGuard<'_, Commands> {
         self.0.commands.lock().unwrap_or_else(PoisonError::into_inner)
     }

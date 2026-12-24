@@ -725,8 +725,17 @@ fn strings<'a>(names: impl Iterator<Item = &'a String>) -> Val {
 
 /// The repo's effective lists: the tools that are off, and those that ask.
 fn tool_policy(context: &Context, repo_id: &str) -> LlmToolPolicy {
+    policy_of(&context.preferences_file(repo_id))
+}
+
+/// The tools that are off in the repo `repo_id`.
+pub(crate) fn disabled_tools(data_dir: &str, repo_id: &str) -> Vec<String> {
+    policy_of(&repo_data_path(data_dir, repo_id, "preferences.json")).disabled
+}
+
+fn policy_of(preferences_file: &str) -> LlmToolPolicy {
     let policy = ToolPolicy::current();
-    let preferences = read_repo_preferences(&context.preferences_file(repo_id), &policy);
+    let preferences = read_repo_preferences(preferences_file, &policy);
     let names = |key: &str| match preferences.get(key) {
         Some(Val::Arr(names)) => {
             Some(names.iter().filter_map(Val::as_str).map(str::to_owned).collect::<Vec<_>>())
