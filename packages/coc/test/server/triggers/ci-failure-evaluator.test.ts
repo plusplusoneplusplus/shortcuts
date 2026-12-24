@@ -222,6 +222,23 @@ describe('CiFailureEvaluator', () => {
             expect(outcome.event).toMatchObject({ repairStatus: 'Waiting for fresh current-head CI' });
         });
 
+        it('accepts a repair merged with a newer target commit than the one it named', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([
+                conflict(),
+                conflict({
+                    headSha: 'repair-head', baseSha: 'base-2', checksHeadSha: 'repair-head',
+                    mergeability: { state: 'mergeable' },
+                    checks: [{ id: 'ci', name: 'CI', status: 'success' }],
+                }),
+            ]));
+            const repair = await evaluator.evaluate(trigger());
+            expect(repair.fire).toBe(true);
+
+            const settled = await evaluator.evaluate(trigger(repair.event as ConditionMonitorEvent));
+            expect(settled.fire).toBe(false);
+            expect(settled.event).toMatchObject({ repairStatus: 'Monitoring; provider merge policies still apply' });
+        });
+
         it('detects failures on a fresh head even if the provider reuses check IDs', async () => {
             const outcome = await new CiFailureEvaluator(queuedFetcher([conflict({
                 headSha: 'new', checksHeadSha: 'new', mergeability: { state: 'mergeable' },
