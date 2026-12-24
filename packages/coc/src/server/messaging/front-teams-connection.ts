@@ -16,6 +16,7 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
+import { teamsConnectionParts, type MessagingConnectionOps } from '../rpc/messaging-connections';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';
 import { TeamsMessageNotSentError, type TeamsConnection, type TeamsMessagingConfig, type TeamsMessagingStatus } from './teams-messaging-manager';
 import { disposeTeamsMessagingCredentials, disposeTeamsOAuthCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
@@ -283,7 +284,10 @@ function reportFailure(error: unknown): void {
 }
 
 /** What `coc-server`'s Teams connection asks and tells this server; nothing while Node owns it. */
-export function teamsConnectionFrontRegistration({ teamsConnection }: { teamsConnection: FrontTeamsConnection | undefined }): FrontRegistration {
+export function teamsConnectionFrontRegistration({ teamsConnection, messagingConnections }: {
+    teamsConnection: FrontTeamsConnection | undefined;
+    messagingConnections: MessagingConnectionOps;
+}): FrontRegistration {
     return {
         events: {
             /** The connection's status after a change, as JSON text. */
@@ -296,6 +300,9 @@ export function teamsConnectionFrontRegistration({ teamsConnection }: { teamsCon
             /** Answered once the message is handled. */
             'teams-channel-message': async ({ status, connection, message }) =>
                 teamsConnection?.received(status as FrontStatus, connection as number, message as FrontMessage),
+            'teams-connection-parts': async () => teamsConnection && teamsConnectionParts(messagingConnections),
+            /** Connects for Admin: the answers that wait here go on once `coc-server` has the channel. */
+            'teams-connection-connect': async () => teamsConnection?.connect().then(() => ({}), (error: Error) => ({ error: error.message || 'Failed to connect' })),
         },
     };
 }

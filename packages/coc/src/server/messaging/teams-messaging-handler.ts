@@ -94,6 +94,8 @@ export interface TeamsMessagingOptions {
 /** The Teams connection as MessagingService reads and edits it; failures are {@link APIError}s. */
 export interface TeamsMessagingOps {
     getStatus(): Promise<Record<string, unknown>>;
+    /** What of the status this server knows, wherever the connection is. */
+    getFeatures(): Record<string, boolean>;
     getChannelBinding(): Promise<{ binding: { workspaceId: string; processId: string; title: string } | null; unavailable: boolean }>;
     setChannelBinding(body: { workspaceId?: unknown; processId?: unknown; expectedBinding?: unknown }): Promise<{ workspaceId: string; processId: string }>;
     listBindableChats(query: { workspaceId: string; offset: number }): Promise<{ chats: Array<{ id: string; title: string }>; nextOffset: number | null }>;
@@ -475,13 +477,17 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
         throw new APIError(err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
     };
 
+    const getFeatures = () => ({
+        oauthAvailable: opts.oauthAvailable ?? false,
+        teamsOAuthAvailable: !!oauthFlow,
+        teamsBridgeObservabilityEnabled: opts.getObservabilityEnabled?.() === true,
+    });
+
     const ops: TeamsMessagingOps = {
+        getFeatures,
+
         async getStatus() {
-            return {
-                ...await manager.readStatus(), oauthAvailable: opts.oauthAvailable ?? false,
-                teamsOAuthAvailable: !!oauthFlow,
-                teamsBridgeObservabilityEnabled: opts.getObservabilityEnabled?.() === true,
-            };
+            return { ...await manager.readStatus(), ...getFeatures() };
         },
 
         async getChannelBinding() {
