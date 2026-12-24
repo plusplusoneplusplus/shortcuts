@@ -13,6 +13,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use coc_api::v1::{
+    Chat, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
+    ListMessagesRequest, ListMessagesResponse, MessageView, Turn, TurnRole,
+};
 use coc_native_core::agent_rules::models::resolve_for_provider;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers;
@@ -20,6 +24,7 @@ use coc_native_core::repo_groups::values::is_group_id;
 use futures_util::future::join_all;
 use serde_json::json;
 
+use crate::json::struct_json;
 use crate::peer_links::PeerLinks;
 use crate::peer_rpc_client::{CallError, PeerClient};
 use crate::remote_servers::RemoteServers;
@@ -39,6 +44,10 @@ const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
 const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
 const CREATE_AUTOMATION: &str = "coc.v1.AutomationService/CreateAutomation";
 const GET_EXTENSION: &str = "coc.v1.ExtensionService/GetExtension";
+const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
+const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
+/// The most turns one transcript read takes from another server.
+const TURNS_READ: i32 = 200;
 /// The providers a chat can record (`VALID_CHAT_PROVIDERS`).
 const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
 
@@ -120,6 +129,71 @@ fn http_status(error: &CallError) -> Option<u16> {
 fn is_timeout(error: &CallError) -> bool {
     error.code.as_deref() == Some("deadline_exceeded")
         || error.message.starts_with("no answer in time")
+}
+
+/// A time as JavaScript's `toISOString` writes it.
+fn iso(time: Option<&prost_types::Timestamp>) -> Js {
+    let at = time.and_then(|time| {
+        chrono::DateTime::from_timestamp(time.seconds, u32::try_from(time.nanos).ok()?)
+    });
+    Js::opt_str(at.map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)).as_deref())
+}
+
+fn timestamp(value: &Js) -> Option<prost_types::Timestamp> {
+    let Js::Str(value) = value else { return None };
+    let at = chrono::DateTime::parse_from_rfc3339(value).ok()?;
+    Some(prost_types::Timestamp {
+        seconds: at.timestamp(),
+        nanos: at.timestamp_subsec_nanos() as i32,
+    })
+}
+
+/// `value` unless it is empty (coc's `compact` in `chat-detail.ts`).
+fn filled(value: &str) -> Js {
+    Js::opt_str(Some(value).filter(|value| !value.is_empty()))
+}
+
+/// The fields of coc's `summaryFromChat` that the conversation tools read.
+fn summary(chat: &Chat) -> Js {
+    let detail = chat.detail.clone().unwrap_or_default();
+    let fields = vec![
+        ("id", filled(&chat.id)),
+        ("workspaceId", filled(&detail.workspace_id)),
+        ("status", filled(&detail.status)),
+        ("type", filled(&detail.r#type)),
+        ("startTime", iso(chat.created_at.as_ref())),
+        ("endTime", iso(detail.ended_at.as_ref())),
+        ("promptPreview", filled(&detail.prompt_preview)),
+        ("title", filled(&detail.generated_title)),
+        ("customTitle", filled(&detail.custom_title)),
+        ("lastEventAt", iso(detail.last_event_at.as_ref())),
+        ("activityAt", iso(detail.activity_at.as_ref())),
+        ("archived", if chat.archived { Js::Bool(true) } else { Js::Undef }),
+    ];
+    Js::obj(fields.into_iter().filter(|(_, value)| *value != Js::Undef).collect())
+}
+
+/// A turn as the transcript tools read it (coc's `turnFromProto`, then
+/// `transcriptTurn`).
+fn transcript_turn(turn: &Turn) -> Js {
+    let role = if turn.role() == TurnRole::User { "user" } else { "assistant" };
+    let calls = turn.tool_calls.iter().map(|call| {
+        Js::obj(vec![
+            ("name", Js::str(&call.name)),
+            ("args", call.args.as_ref().map_or_else(|| Js::obj(vec![]), struct_json)),
+            ("status", Js::str(&call.status)),
+            ("result", Js::opt_str(call.result.as_deref())),
+            ("error", Js::opt_str(call.error.as_deref())),
+        ])
+    });
+    let calls = calls.collect::<Vec<_>>();
+    Js::obj(vec![
+        ("role", Js::str(role)),
+        ("content", Js::str(&turn.content)),
+        ("turnIndex", Js::Num(f64::from(turn.turn_index))),
+        ("deletedAt", iso(turn.deleted_at.as_ref())),
+        ("toolCalls", if calls.is_empty() { Js::Undef } else { Js::Arr(calls) }),
+    ])
 }
 
 /// What a failed directory operation tells the agent: coc's `orFailed`
@@ -715,5 +789,120 @@ impl Directory {
             posted.push(("delivery", how));
         }
         Ok(Js::obj(posted))
+    }
+
+    /// A registered server with an address, else coc's offline error.
+    fn online(&self, id: &str) -> Result<(Js, Js), String> {
+        let server = self.reachable(id)?;
+        let target = Js::obj(vec![
+            ("effectiveUrl", server.prop("effectiveUrl")),
+            ("serverIdentity", server.prop("serverIdentity")),
+        ]);
+        Ok((server, target))
+    }
+
+    /// coc's `getRemoteChatSummaries`: a page of the chats of `workspace`
+    /// on server `id` (`filter`: `limit`, `offset`, `since`, `until`, and the
+    /// `serverIdentity` or `target` an earlier page was read from).
+    pub async fn chat_summaries(
+        &self,
+        id: &str,
+        workspace: &str,
+        filter: &Js,
+    ) -> Result<Js, String> {
+        let (server, target) = self.online(id)?;
+        let identity = filter.prop("serverIdentity");
+        let earlier = filter.prop("target");
+        if (identity.truthy() && identity != target.prop("serverIdentity"))
+            || (earlier.truthy()
+                && (earlier.prop("effectiveUrl") != target.prop("effectiveUrl")
+                    || earlier.prop("serverIdentity") != target.prop("serverIdentity")))
+        {
+            return Err("Remote destination changed during discovery".into());
+        }
+        let limit = filter.prop("limit").to_number();
+        let asked = ListChatsRequest {
+            all_workspaces: true,
+            include_detail: true,
+            workspace_id: workspace.to_owned(),
+            r#type: "chat".into(),
+            since: timestamp(&filter.prop("since")),
+            until: timestamp(&filter.prop("until")),
+            page_size: limit as i32,
+            offset: filter.prop("offset").to_number() as i32,
+            ..Default::default()
+        };
+        let client = self.client(&server, LIST_WAIT).map_err(|error| error.message)?;
+        let page = client.call::<ListChatsResponse>(LIST_CHATS, &asked).await;
+        let page = page.map_err(|error| error.message)?;
+        if !self.unchanged(&server) {
+            return Err("Remote destination changed during discovery".into());
+        }
+        let entries = page.chats.iter().map(summary).collect::<Vec<_>>();
+        let whole = |entry: &Js| {
+            ["id", "workspaceId", "type", "status", "startTime", "promptPreview"]
+                .iter()
+                .all(|key| matches!(entry.prop(key), Js::Str(_)))
+        };
+        if page.total < 0 || entries.len() as f64 > limit || !entries.iter().all(whole) {
+            return Err("Invalid remote chat summaries response".into());
+        }
+        Ok(Js::obj(vec![
+            ("entries", Js::Arr(entries)),
+            ("total", Js::Num(f64::from(page.total))),
+            ("target", target),
+        ]))
+    }
+
+    /// coc's `getRemoteChatTurns`: chat `chat` of `workspace` on server `id`,
+    /// with its latest turns; `undefined` when that server has no such chat.
+    pub async fn chat_turns(&self, id: &str, workspace: &str, chat: &str) -> Result<Js, String> {
+        let (server, _) = self.online(id)?;
+        let client = self.client(&server, LIST_WAIT).map_err(|error| error.message)?;
+        let refused = |error: CallError| match refused_status(&error) {
+            Some(404) => None,
+            _ => Some(error.message),
+        };
+        let asked = GetChatRequest {
+            id: chat.to_owned(),
+            view: ChatView::Record as i32,
+            workspace_id: workspace.to_owned(),
+            ..Default::default()
+        };
+        let found = match client.call::<GetChatResponse>(GET_CHAT, &asked).await {
+            Ok(found) => found.chat,
+            Err(error) => return refused(error).map_or(Ok(Js::Undef), Err),
+        };
+        let Some(found) = found else { return Ok(Js::Undef) };
+        let owner = found.metadata.as_ref().map(struct_json).unwrap_or(Js::Undef);
+        if found.id != chat || owner.prop("workspaceId") != Js::str(workspace) {
+            return Ok(Js::Undef);
+        }
+        let asked = ListMessagesRequest {
+            chat_id: chat.to_owned(),
+            page_size: TURNS_READ,
+            view: MessageView::Full as i32,
+            ..Default::default()
+        };
+        let page = match client.call::<ListMessagesResponse>(LIST_MESSAGES, &asked).await {
+            Ok(page) => page,
+            Err(error) => return refused(error).map_or(Ok(Js::Undef), Err),
+        };
+        if !self.unchanged(&server) {
+            return Err("Remote destination changed during discovery".into());
+        }
+        let detail = found.detail.clone().unwrap_or_default();
+        let title = [&detail.custom_title, &detail.generated_title, &detail.prompt_preview]
+            .into_iter()
+            .find(|title| !title.is_empty());
+        let status = Some(detail.status.as_str()).filter(|status| !status.is_empty());
+        let turns = page.messages.iter().filter_map(|message| message.turn.as_ref());
+        Ok(Js::obj(vec![
+            ("title", Js::opt_str(title.map(String::as_str))),
+            ("status", Js::str(status.unwrap_or("completed"))),
+            ("startTime", iso(found.created_at.as_ref())),
+            ("totalTurns", Js::Num(f64::from(page.total_turns))),
+            ("turns", Js::Arr(turns.map(transcript_turn).collect())),
+        ]))
     }
 }
