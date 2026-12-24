@@ -264,9 +264,15 @@ export class PeerChannel {
         return this.native.dead(limit);
     }
 
+    /**
+     * Stops the channel. Streams it serves end at once, so a peer holding one
+     * dials again (and finds whoever answers now) instead of waiting for a
+     * heartbeat that never comes.
+     */
     public close(): Promise<void> {
-        for (const wakers of this.wakers.values()) {for (const wake of wakers) {wake();}}
-        return this.closing ??= this.sending.then(() => this.native.close());
+        this.closing ??= this.sending.then(() => this.native.close());
+        for (const wakers of this.wakers.values()) {for (const wake of [...wakers]) {wake();}}
+        return this.closing;
     }
 
     private async onNativeEvent(inbound: NativePeerInbound): Promise<void> {
@@ -311,7 +317,7 @@ export class PeerChannel {
      * `PeerService.Stream`: requests for `peer` as they come, and the events
      * queued for it after `afterSeq` of `epoch` (none while this server
      * delivers them itself), with a heartbeat first and whenever nothing was
-     * sent for `heartbeatMs`. Ends when `signal` aborts.
+     * sent for `heartbeatMs`. Ends when `signal` aborts or the channel closes.
      */
     public async *stream(peer: string, afterSeq: number, epoch: string, signal: AbortSignal, options: { acceptsRequests?: boolean; heartbeatMs?: number } = {}): AsyncGenerator<PeerStreamItem> {
         const heartbeatMs = options.heartbeatMs ?? PEER_STREAM_HEARTBEAT_MS;
@@ -323,8 +329,9 @@ export class PeerChannel {
         let cursor = afterSeq;
         let cursorEpoch = epoch;
         try {
+            if (this.closing) {return;}
             yield { heartbeat: true };
-            while (!signal.aborted) {
+            while (!signal.aborted && !this.closing) {
                 let sent = false;
                 while (answering && entry.requests.length > 0) {
                     yield { request: entry.requests.shift()! };
@@ -333,6 +340,7 @@ export class PeerChannel {
                 const version = entry.version;
                 await this.sending;
                 const batch = await this.native.pending(peer, cursor, cursorEpoch, STREAM_BATCH);
+                if (this.closing) {break;}
                 for (const event of batch) {
                     cursor = Math.max(cursor, event.seq);
                     cursorEpoch = event.epoch;
@@ -341,7 +349,7 @@ export class PeerChannel {
                 }
                 if (batch.length === STREAM_BATCH || (answering && entry.requests.length > 0) || entry.version !== version) {continue;}
                 const woken = await this.waitForEvents(peer, signal, heartbeatMs);
-                if (!woken && !sent && !signal.aborted) {yield { heartbeat: true };}
+                if (!woken && !sent && !signal.aborted && !this.closing) {yield { heartbeat: true };}
             }
         } finally {
             entry.open -= 1;

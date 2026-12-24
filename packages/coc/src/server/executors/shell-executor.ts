@@ -18,7 +18,7 @@ import { randomUUID } from 'crypto';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { captureProcessTree, internalChannel, storeOwner, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
+import { captureProcessTree, forgeQueueTaskTimeout, internalChannel, InternalChannelError, storeOwner, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
 import type { RunScriptPayload } from '../tasks/task-types';
 import { BaseExecutor } from './base-executor';
 import { formatScriptResponse } from '../task-strategies/run-script-strategy';
@@ -98,7 +98,7 @@ export class ShellExecutor extends BaseExecutor {
         try {
             // As long as the script takes.
             const { stdout, stderr, exitCode, timedOut, durationMs } = await channel.call<ServerScriptResult>(
-                AREA, 'run', { id, script, workingDirectory: cwd, timeoutMs: task.config?.timeoutMs }, 0);
+                AREA, 'run', { id, script, workingDirectory: cwd, timeoutMs: forgeQueueTaskTimeout(task.config.timeoutMs) }, 0);
             const success = !timedOut && exitCode === 0;
             return {
                 success,
@@ -107,6 +107,12 @@ export class ShellExecutor extends BaseExecutor {
                 durationMs,
                 timedOut,
             };
+        } catch (error) {
+            if (error instanceof InternalChannelError && error.code === 'internal' && error.message.startsWith('coc-server: ')) {
+                getLogger().warn(LogCategory.AI, `[ShellExecutor] Script of ${task.id} failed: ${error.message}`);
+                throw new Error(error.message.slice('coc-server: '.length), { cause: error });
+            }
+            throw error;
         } finally {
             stop?.removeEventListener('abort', end);
         }
@@ -129,22 +135,25 @@ export class ShellExecutor extends BaseExecutor {
             let timedOut = false;
             let stopped = false;
 
-            const timeoutMs = (task.config as any)?.timeoutMs;
-            let timer: NodeJS.Timeout | undefined;
-            if (timeoutMs != null && timeoutMs > 0) {
-                timer = setTimeout(() => {
-                    timedOut = true;
-                    child.kill();
-                }, timeoutMs);
-            }
-
             const end = () => {
                 if (child.pid === undefined) {return;}
                 stopped = true;
                 captureProcessTree(child.pid).then(terminateProcessTree).then(({ survivors }) => {
                     if (survivors.length > 0) {throw new Error(`still running: ${survivors.join(', ')}`);}
-                }).catch(error => getLogger().warn(LogCategory.AI, `[ShellExecutor] Could not stop the script of ${task.id}: ${error instanceof Error ? error.message : String(error)}`));
+                }).catch(error => {
+                    getLogger().warn(LogCategory.AI, `[ShellExecutor] Could not stop the script of ${task.id}: ${error instanceof Error ? error.message : String(error)}`);
+                    child.kill();
+                });
             };
+            const timeoutMs = forgeQueueTaskTimeout(task.config.timeoutMs);
+            let timer: NodeJS.Timeout | undefined;
+            if (timeoutMs != null && timeoutMs > 0) {
+                timer = setTimeout(() => {
+                    timedOut = true;
+                    if (child.pid === undefined) child.kill();
+                    else end();
+                }, timeoutMs);
+            }
             stop?.addEventListener('abort', end, { once: true });
 
             child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });

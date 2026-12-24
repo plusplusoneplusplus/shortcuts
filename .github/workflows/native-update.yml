@@ -49,6 +49,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # Ubuntu 24.04 has glibc 2.39; Bookworm uses the supported 2.36 baseline.
     container: ${{ matrix.container }}
+    # As in ci.yml: fat LTO of coc-server needs more memory than the ARM runner
+    # has, and takes most of the build. release.yml keeps the shipping profile.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}

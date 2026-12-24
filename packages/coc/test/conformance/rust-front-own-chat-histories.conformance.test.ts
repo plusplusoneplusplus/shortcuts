@@ -166,6 +166,24 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         await chats().stopChat({ id: busy });
     }, 60_000);
 
+    it('sends an edited message in place of the old one, once', async () => {
+        const edit = (chatId: string, value: string) =>
+            chats().updateMessage({ message: { id: 't0', chatId, parts: [{ kind: { case: 'text', value } }] }, updateMask: { paths: ['text'] } });
+        const id = await talked();
+        eventOf(id, 'gone');
+        await expect(edit(id, 'hello there')).rejects.toThrow('Event not found: gone');
+        expect([status(id), words(id)[0]]).toEqual(['completed', expect.stringContaining('hello')]);
+        expect(words(id)).toHaveLength(2);
+
+        eventOf(id, 'e-7');
+        await edit(id, 'hello there');
+        await until(() => expect(words(id)).toHaveLength(2));
+        await ended(id);
+        const sent = sql(`SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'user'`, id);
+        expect(sent).toEqual([{ content: expect.stringContaining('hello there') }]);
+        expect(log().split('hello there","mode"')).toHaveLength(2);
+    }, 60_000);
+
     it('goes back to a message of a Claude chat, in a session of its own', async () => {
         const id = await talked('claude');
         const sessions = path.join(dir, 'home/.claude/projects/repo');

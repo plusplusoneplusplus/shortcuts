@@ -50,6 +50,8 @@ interface DashboardConfig {
     linkedPullRequestsEnabled?: boolean;
     /** Moving threads to another computer (feature flag `features.moveThreads`, default off). */
     moveThreadsEnabled?: boolean;
+    /** AI reviews on pull requests (feature flag `features.reviewTesting`, default off). */
+    reviewTestingEnabled?: boolean;
     /** Whether opt-in Git worktree execution is enabled (feature flag). */
     gitWorktreeExecutionEnabled?: boolean;
     /**
@@ -336,6 +338,11 @@ export function isLinkedPullRequestsEnabled(): boolean {
 /** Moving threads to another computer is opt-in (`features.moveThreads`). */
 export function isMoveThreadsEnabled(): boolean {
     return getConfig().moveThreadsEnabled === true;
+}
+
+/** AI reviews on pull requests are opt-in (`features.reviewTesting`). */
+export function isReviewTestingEnabled(): boolean {
+    return getConfig().reviewTestingEnabled === true;
 }
 
 /** Returns true when opt-in Git worktree execution is enabled on the active server. */

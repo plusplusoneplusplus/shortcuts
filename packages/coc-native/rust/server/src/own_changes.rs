@@ -189,7 +189,12 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         }
         "git-changed" | "git-info-refreshed" => of(&["git"], None),
         "tasks-changed" | "task-settings-saved" => of(&["tasks"], None),
-        "schedule-changed" => of(&["schedules"], None),
+        "schedule-changed" | "repo-event-status" => of(&["schedules"], None),
+        "schedule-run" => {
+            let run: Value =
+                serde_json::from_str(body["run"].as_str().unwrap_or_default()).unwrap_or_default();
+            vec![signal("schedules", run["repoId"].as_str().map(str::to_owned), None)]
+        }
         "diff-comment-changed" => of(&["comments"], None),
         "page-comments-changed" => of(&["comments"], one("processId")),
         "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),

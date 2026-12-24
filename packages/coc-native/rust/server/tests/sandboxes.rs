@@ -203,7 +203,7 @@ const GET: &str = "SandboxService/GetSandbox";
 #[tokio::test]
 async fn reads_full_sandboxes_from_the_chat_database() {
     let (front, _data, db) = open().await;
-    let from = |project: &str| json!({ "server": "srv-a", "project": project });
+    let from = |project: &str| json!({ "server": "srv-a", "project": project, "instructions": "Keep PRs small." });
     put(&db, "sb1", &record("sb1", json!({ "origin": from("p1") })));
     put(&db, "sb2", &record("sb2", json!({ "origin": from("p2"), "createdAt": at(9) })));
     put(&db, "sb3", &record("sb3", json!({ "origin": from("p1"), "status": "removed" })));
@@ -216,6 +216,7 @@ async fn reads_full_sandboxes_from_the_chat_database() {
     let sandbox = &one["sandbox"];
     assert_eq!(sandbox["title"], "Sandbox sb1");
     assert_eq!(sandbox["workspaceId"], "sandbox-sb1");
+    assert_eq!(sandbox["origin"]["instructions"], "Keep PRs small.");
     assert_eq!(sandbox["chats"][0]["chatId"], "c1");
     assert_eq!(sandbox["chats"][0]["title"], "First");
     assert_eq!(one.get("closeCheck"), None);
@@ -225,8 +226,12 @@ async fn reads_full_sandboxes_from_the_chat_database() {
         sandboxes.iter().map(|s| s["id"].as_str().unwrap().to_owned()).collect()
     };
     // Newest first, without the removed one.
-    assert_eq!(ids(front.rpc(LIST, json!({ "origin": "srv-a" })).await), ["sb2", "sb1"]);
-    assert_eq!(ids(front.rpc(LIST, json!({ "origin": "srv-a:p1" })).await), ["sb1"]);
+    let by_server = front.rpc(LIST, json!({ "origin": "srv-a" })).await;
+    assert_eq!(ids(by_server.clone()), ["sb2", "sb1"]);
+    assert_eq!(by_server["sandboxes"][1]["origin"].get("instructions"), None);
+    let by_project = front.rpc(LIST, json!({ "origin": "srv-a:p1" })).await;
+    assert_eq!(ids(by_project.clone()), ["sb1"]);
+    assert_eq!(by_project["sandboxes"][0]["origin"].get("instructions"), None);
     assert!(ids(front.rpc(LIST, json!({ "origin": "srv" })).await).is_empty());
 
     for id in ["sb3", "missing"] {

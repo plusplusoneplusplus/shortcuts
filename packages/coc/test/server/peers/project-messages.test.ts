@@ -194,6 +194,8 @@ describe('messages between projects on two servers', () => {
 
     it('returns a refusal of the project chat as a failed reply', async () => {
         armOver = { deliver: async () => { throw new ReviewDeliveryRejectedError('The chat is archived.'); } };
+        // Home holds its stream open at arm when arm restarts: the reply comes on the new one.
+        await until(() => expect(home.channel.status()).toMatchObject([{ peer: ARM, connected: true }]));
         await arm.close();
         arm = openArm();
         await send();

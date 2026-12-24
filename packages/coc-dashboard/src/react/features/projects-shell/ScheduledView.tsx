@@ -167,7 +167,7 @@ const STATUS_TEXT: Record<string, string> = {
     active: tr('projects.scheduleActive'), paused: tr('projects.schedulePaused'), stopped: tr('projects.scheduleStopped'), failed: tr('projects.scheduleFailed'),
 };
 const LAST_RUN_TEXT: Record<string, MessageKey> = {
-    failed: 'projects.runFailedTime', missed: 'projects.runMissedTime', running: 'projects.runRunningTime',
+    failed: 'projects.runFailedTime', cancelled: 'projects.runCancelledTime', missed: 'projects.runMissedTime', running: 'projects.runRunningTime',
 };
 const capitalizeFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const STATUS_STYLE: Record<string, string> = {
@@ -470,6 +470,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                                 : schedule.lastRun
                                                 ? tr(LAST_RUN_TEXT[schedule.lastRun.status] ?? 'projects.runRanTime', { time: formatRelativeTime(schedule.lastRun.startedAt) })
                                                 : '',
+                                            !schedule.isRunning ? schedule.lastRun?.error : '',
                                         ].filter(Boolean).join(' · ')}
                                     </span>
                                     <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:text-[#a0a0a0] dark:bg-[#2a2a2a]')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>

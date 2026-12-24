@@ -132,6 +132,11 @@ describe('ScheduledSlideSchedules — list rendering', () => {
         expect(rows[1].getAttribute('data-schedule-id')).toBe('sched-repo-script');
     });
 
+    it('shows the last failure even when the schedule remains active', async () => {
+        await renderSlide([{ ...REPO_SCRIPT, status: 'active', lastRun: { status: 'failed', error: 'Exit code 3' } }]);
+        await waitFor(() => expect(screen.getByText(/failed: Exit code 3/)).toBeTruthy());
+    });
+
     it('shows an empty state when there are no schedules', async () => {
         await renderSlide([]);
         await waitFor(() => expect(screen.getByTestId('scheduled-slide-schedules-empty')).toBeTruthy());

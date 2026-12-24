@@ -185,6 +185,14 @@ function turn(sessionId, prompt) {
         reply(sessionId, 'listed: a b');
         return;
     }
+    if (prompt === 'write a plan') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-5', toolName: 'create', arguments: { path: '/notes/fix.plan.md', file_text: '# Plan' } });
+        event(sessionId, 'tool.execution_complete', { toolCallId: 't-5', success: true, result: { content: 'Created' } });
+        event(sessionId, 'assistant.turn_end', { turnId: '0' });
+        reply(sessionId, 'planned');
+        return;
+    }
     if (prompt === 'ask permission' || prompt.startsWith('ask permission: ')) {
         const command = prompt.slice('ask permission: '.length) || 'touch x';
         event(sessionId, 'assistant.turn_start', { turnId: '0' });

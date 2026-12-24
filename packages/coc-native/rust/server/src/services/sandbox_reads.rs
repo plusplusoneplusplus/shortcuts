@@ -25,7 +25,7 @@ use coc_native_core::transcripts::json::Json;
 use tokio::sync::Notify;
 
 use super::sandbox_messages::{
-    capacity_message, close_check_message, items, sandbox_message, text,
+    capacity_message, close_check_message, items, sandbox_list_message, sandbox_message, text,
 };
 use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_service::{blocking, chat_facts, read_records, Context, NoHost, NO_HOST};
@@ -139,7 +139,7 @@ impl Reads {
         hosting(context.enabled)?;
         let sandboxes = blocking(move || {
             let records = store.of_origin(&origin)?;
-            let full = |record| sandbox_message(&store.with_chats(record, &context.last_output)?);
+            let full = |record| sandbox_list_message(&store.with_chats(record, &context.last_output)?);
             records.iter().map(full).collect::<Result<_, _>>()
         });
         Ok(ListSandboxesResponse { sandboxes: sandboxes.await.map_err(unreadable)? })
