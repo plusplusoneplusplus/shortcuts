@@ -26,4 +26,7 @@ pub trait MessagingChannel: Send + Sync {
     /// Sends to that chat, as a reply to a message of it if one is named, and
     /// answers the id of what was sent.
     async fn send(&self, text: &str, reply_to: Option<&str>) -> Result<String, SendFailure>;
+
+    /// Shows on a message of that chat that it was received.
+    async fn react(&self, message_id: &str) -> Result<(), SendFailure>;
 }

@@ -5,6 +5,7 @@
 //!
 //! Not used yet: Node reads the messages.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -109,6 +110,13 @@ impl IncomingImage for InboundImage {
     async fn download(&self, options: ImageDownloadOptions) -> Result<Image, DownloadFailure> {
         let bytes = self.source.download(options).await?;
         Ok(Image { mime_type: self.mime_type.clone(), bytes })
+    }
+}
+
+#[async_trait]
+impl IncomingImage for Arc<dyn IncomingImage> {
+    async fn download(&self, options: ImageDownloadOptions) -> Result<Image, DownloadFailure> {
+        self.as_ref().download(options).await
     }
 }
 
