@@ -78,6 +78,7 @@ pub mod notes_roots;
 pub mod notes_sync;
 pub mod peer_channel;
 pub mod plugins;
+pub mod postgres;
 pub mod preferences;
 pub mod process_tree;
 pub mod processes;

@@ -1,5 +1,5 @@
-//! The chat database's SQL is all in `core/src/store` and `core/src/sqlite`,
-//! so that another database than SQLite needs changes there only. Everything
+//! The chat database's SQL is all in `core/src/store`, `core/src/sqlite` and
+//! `core/src/postgres`, so that a database needs changes there only. Everything
 //! else calls their functions.
 
 use std::fs;
@@ -37,7 +37,8 @@ fn only_the_store_holds_sql() {
     let mut outside = Vec::new();
     for file in files {
         let name = file.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
-        let mut allowed = ["core/src/store/", "core/src/sqlite/"].iter().chain(&OWN_FILES);
+        let mut allowed =
+            ["core/src/store/", "core/src/sqlite/", "core/src/postgres/"].iter().chain(&OWN_FILES);
         // Unit tests in files of their own.
         let test = name.rsplit('/').any(|part| part.starts_with("tests"));
         if test || allowed.any(|allowed| name.starts_with(allowed)) {
@@ -74,4 +75,32 @@ fn only_the_driver_uses_the_sqlite_library() {
         }
     }
     assert!(users.is_empty(), "rusqlite outside the driver: {}", users.join(", "));
+}
+
+/// The statements that both databases run hold nothing only SQLite knows.
+#[test]
+fn shared_sql_runs_on_postgres_too() {
+    let only_sqlite = Regex::new(
+        r"INSERT OR |REPLACE INTO|COLLATE NOCASE|\bGLOB\b|LIMIT -1|IS (NOT )?\?|json_group_|json_object\(|AS BLOB|group_concat",
+    )
+    .unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&root.join("store"), &mut files);
+    sources(&root.join("sqlite"), &mut files);
+    let mut found = Vec::new();
+    for file in files {
+        // SQLite's own tables, triggers and search index.
+        if ["schema.rs", "schema_sql.rs", "search_index.rs"].iter().any(|own| file.ends_with(own)) {
+            continue;
+        }
+        let code = fs::read_to_string(&file).unwrap();
+        for (number, line) in code.lines().enumerate() {
+            let own = line.contains("json_group_array(json_array(");
+            if !own && !line.trim_start().starts_with("//") && only_sqlite.is_match(line) {
+                found.push(format!("{}:{}", file.display(), number + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "only SQLite runs: {}", found.join(", "));
 }

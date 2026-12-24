@@ -4,6 +4,9 @@
 //! prompts and answers, and the idle check. `dream_run.rs` replays its
 //! selections and analyses.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::collections::VecDeque;
 
 use coc_native_core::dreams::analysis::{
@@ -129,14 +132,14 @@ fn store_matches_typescript() {
     let golden = golden();
     for scenario in list(&golden, "store") {
         let name = text(scenario, "name");
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         let store = DreamStore::new(database.clone()).unwrap();
         for (index, step) in list(scenario, "steps").iter().enumerate() {
             let op = text(step, "op");
             let what = format!("{name} #{index} {op}");
             if op == "seed" {
                 database
-                    .prepare("INSERT OR REPLACE INTO documents (collection, workspace_id, id, json, updated_at) VALUES ('dreams', ?, ?, ?, 0)")
+                    .prepare("INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES ('dreams', ?, ?, ?, 0) ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json")
                     .run(&Parameters::Positional(vec![
                         Value::Text(text(step, "workspaceId").into()),
                         Value::Text(text(step, "id").into()),

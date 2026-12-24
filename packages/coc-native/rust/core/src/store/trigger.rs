@@ -309,7 +309,7 @@ pub fn record_auto_repair(
 ) -> Result<()> {
     database
         .prepare(
-            "INSERT OR IGNORE INTO pr_auto_repair_armed (origin_id, pr_id, task_id, armed_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO pr_auto_repair_armed (origin_id, pr_id, task_id, armed_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
         )
         .run(&positional(vec![text(origin_id), text(pr_id), text(task_id), text(armed_at)]))?;
     Ok(())

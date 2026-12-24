@@ -1,11 +1,13 @@
 //! Replays `fixtures/remote_servers/golden.json` (what coc's pre-port
 //! TypeScript answered) against `core::remote_servers`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::runtime::RemoteServerRuntime;
 use coc_native_core::remote_servers::store::{RemoteServerStore, StoreError};
 use coc_native_core::remote_servers::{identity, run};
-use coc_native_core::sqlite::Database;
 
 fn golden(key: &str) -> Vec<Js> {
     let golden = Js::parse(include_str!("fixtures/remote_servers/golden.json")).unwrap();
@@ -85,7 +87,7 @@ fn follow_ups_are_refused_only_when_nothing_was_admitted() {
 
 #[test]
 fn saved_servers_change_as_the_typescript_changed_them() {
-    let store = RemoteServerStore::new(Database::open(":memory:", false).unwrap()).unwrap();
+    let store = RemoteServerStore::new(chat_database::open()).unwrap();
     for step in golden("saved") {
         let (id, input, now) =
             (string(&step, "id"), step.prop("input"), step.prop("now").to_number());
@@ -165,7 +167,7 @@ fn the_server_identity_is_kept_and_never_replaced() {
 
 #[test]
 fn a_known_identity_outlives_going_offline_and_an_edit_of_the_label_but_not_of_the_address() {
-    let store = RemoteServerStore::new(Database::open(":memory:", false).unwrap()).unwrap();
+    let store = RemoteServerStore::new(chat_database::open()).unwrap();
     let input = Js::parse(r#"{"label":"Arm","kind":"devtunnel","tunnelId":"t-1"}"#).unwrap();
     let server = store.create(&input, "s", 1.0).unwrap();
     assert!(store.remember_known_identity(&server, "arm-id", 2.0).unwrap());

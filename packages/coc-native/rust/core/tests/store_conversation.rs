@@ -1,6 +1,9 @@
 //! Conversation appends and truncation of `store::conversation`. forge's
 //! append and truncate suites cover the full flow through the addon.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::{conversation, process, schema};
 
@@ -9,7 +12,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let mut row = Row::new();
     row.insert("id".into(), text("p"));
