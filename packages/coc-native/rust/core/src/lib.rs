@@ -26,6 +26,7 @@ pub mod chat_tools;
 pub mod child_process;
 pub mod claude;
 pub mod cli_sessions;
+pub mod cloud_storage;
 pub mod codex;
 pub mod comment_resolution;
 pub mod comments;
