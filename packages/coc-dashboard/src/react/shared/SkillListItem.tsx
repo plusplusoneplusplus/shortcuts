@@ -85,6 +85,7 @@ export function SkillListItem({
                             className="sr-only peer"
                             checked={isEnabled}
                             disabled={toggleDisabled}
+                            aria-label={skill.name}
                             onChange={(e) => onToggle(e.target.checked)}
                             data-testid={`${testIdPrefix}-toggle-${skill.name}`}
                         />

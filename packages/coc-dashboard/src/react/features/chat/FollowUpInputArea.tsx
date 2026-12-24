@@ -72,6 +72,7 @@ import { ChatPluginsButton } from './ChatPluginsButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { chatRpc } from '../../api/chatRpc';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { useMenuKeyboard } from '../../hooks/ui/useMenuKeyboard';
 import { tr } from '../../../i18n';
 
 export interface FollowUpInputAreaProps {
@@ -441,7 +442,10 @@ export function FollowUpInputArea({
     // unchanged.
     const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
     const toolsMenuRef = useRef<HTMLDivElement>(null);
-    useDismiss(toolsMenuOpen, [toolsMenuRef], () => setToolsMenuOpen(false));
+    const toolsMenuButtonRef = useRef<HTMLButtonElement>(null);
+    const toolsMenuPopupRef = useRef<HTMLDivElement>(null);
+    useDismiss(toolsMenuOpen, [toolsMenuRef], () => setToolsMenuOpen(false), { returnFocusTo: toolsMenuButtonRef });
+    useMenuKeyboard(toolsMenuOpen, toolsMenuPopupRef);
 
     // Sync programmatic followUpInput changes(draft restore, clear after send) to the editor.
     // Guard prevents re-setting when the change originated from the user typing.
@@ -1197,6 +1201,7 @@ export function FollowUpInputArea({
                                 toolbar stays on one row; otherwise they render inline. */}
                             <div ref={toolsMenuRef} className={cn('relative shrink-0', !isToolbarTight && 'lg:hidden [@container_(max-width:639px)]:!block')} data-testid="chat-toolbar-overflow">
                                 <button
+                                    ref={toolsMenuButtonRef}
                                     type="button"
                                     className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                     onClick={() => setToolsMenuOpen(o => !o)}
@@ -1214,6 +1219,7 @@ export function FollowUpInputArea({
                                 </button>
                                 {toolsMenuOpen && (
                                     <div
+                                        ref={toolsMenuPopupRef}
                                         className="absolute bottom-full mb-1 right-0 z-[10000] min-w-[160px] py-0.5 rounded-md shadow-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]"
                                         role="menu"
                                         aria-label={tr('chat.moreComposerActions')}
