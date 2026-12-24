@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { buildChatToolBundle, OPEN_PAGE_GUIDANCE } from '../../../src/server/executors/chat-tool-builder';
+import { TURN_CONTEXT_GUIDANCE } from '@plusplusoneplusplus/coc-native';
+import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 import { BrowserToolStateStore } from '../../../src/server/llm-tools/browser-tools';
@@ -70,7 +71,7 @@ describe('buildChatToolBundle', () => {
             browserState: new BrowserToolStateStore(tmpDir),
             kustoToolsEnabled: false, systemOneToolEnabled: false,
         };
-        const guided = (more = {}) => buildChatToolBundle({ ...options, ...more }).toolGuidance.includes(OPEN_PAGE_GUIDANCE);
+        const guided = (more = {}) => buildChatToolBundle({ ...options, ...more }).toolGuidance.includes(TURN_CONTEXT_GUIDANCE.OPEN_PAGE_GUIDANCE);
         expect(guided()).toBe(true);
         expect(guided({ browserRuntime: { getEnabled: () => false, execute: vi.fn() } })).toBe(false);
         expect(guided({ includeCanvasTools: false })).toBe(false);
