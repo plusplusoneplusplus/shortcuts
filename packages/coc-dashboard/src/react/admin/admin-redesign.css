@@ -1839,8 +1839,8 @@
   background: var(--ar-bg-hover);
 }
 
-/* Phones: each model is a card, so its name and switch sit together. */
-@media (max-width: 640px) {
+/* Narrow admin panes (phones): each model is a card, so its name and switch sit together. */
+@container ar-main (max-width: 640px) {
   .admin-redesign .aip-model-table table,
   .admin-redesign .aip-model-table tbody { display: block; min-width: 0; }
   .admin-redesign .aip-model-table thead { display: none; }
