@@ -148,6 +148,10 @@ impl OwnQueues {
         self.blocking(move |inner| inner.add(task)).await
     }
 
+    pub(crate) fn tasks(&self) -> &TaskQueues {
+        &self.0.queues
+    }
+
     /// The settings of all queues together.
     pub fn global(&self) -> Map<String, Value> {
         let mut state = self.0.lock();
