@@ -55,6 +55,8 @@ pub(super) fn with_names(field: &str, months: bool) -> String {
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
         match names.iter().position(|name| name.eq_ignore_ascii_case(word)) {
+            // `FRI-SUN` ends the week on Sunday, which is 7 as the end of a range.
+            Some(0) if !months && out.ends_with('-') => out.push('7'),
             Some(index) => out.push_str(&(first + index).to_string()),
             None => out.push_str(word),
         }
@@ -129,7 +131,10 @@ fn field(text: &str, spec: &Spec) -> Result<u64, CronError> {
         let (low, high) = if range == "*" {
             (spec.min, if spec.max == 7 { 6 } else { spec.max })
         } else if let Some((from, to)) = range.split_once('-') {
-            let (low, high) = (value(from, spec)?, value(to, spec)?);
+            let (low, mut high) = (value(from, spec)?, value(to, spec)?);
+            if spec.max == 7 && high == 0 && low > 0 && !is_digits(to) {
+                high = 7;
+            }
             if low > high {
                 let last = if spec.max == 7 { 6 } else { spec.max };
                 return Err(invalid(format!(
@@ -230,5 +235,96 @@ pub fn check_cron(expr: &str) -> Result<CronFields, CronError> {
     match some_date_matches(&fields) {
         Some(reason) => Err(invalid(reason)),
         None => Ok(fields),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reason(expr: &str) -> String {
+        match check_cron(expr) {
+            Err(CronError::Invalid(reason)) => reason,
+            other => panic!("{expr:?} should be refused, got {other:?}"),
+        }
+    }
+
+    fn ok(expr: &str) {
+        assert!(check_cron(expr).is_ok(), "{expr:?} should pass: {:?}", check_cron(expr).err());
+    }
+
+    #[test]
+    fn values_out_of_range_say_which_field() {
+        assert_eq!(reason("0 25 * * *"), "Hour must be 0 to 23");
+        assert_eq!(reason("61 * * * *"), "Minute must be 0 to 59");
+        assert!(reason("0 0 0 * *").starts_with("Day of month"));
+        assert!(reason("0 0 * 13 *").starts_with("Month"));
+        assert!(reason("0 0 * * 8").starts_with("Day of week"));
+    }
+
+    #[test]
+    fn names_work_in_any_case_alone_in_ranges_and_in_lists() {
+        for expr in [
+            "0 9 * * MON", "0 9 * * mon", "0 9 * * Mon-Fri", "0 9 * * SAT,SUN", "0 9 * * 1,wed,5",
+            "0 9 1 JAN *", "0 9 1 jan-mar *", "0 9 1 JAN,dec *", "0 9 * * MON-FRI/2",
+        ] {
+            ok(expr);
+        }
+        assert!(reason("0 9 * * MONDAY").contains("MONDAY"));
+        assert!(reason("0 9 1 FOO *").contains("FOO"));
+    }
+
+    #[test]
+    fn a_range_may_end_the_week_on_sunday() {
+        ok("0 9 * * 5-7");
+        ok("0 9 * * FRI-SUN");
+        ok("0 9 * * 0-7");
+        assert_eq!(check_cron("0 9 * * FRI-SUN").unwrap().days_of_week, check_cron("0 9 * * 5,6,0").unwrap().days_of_week);
+    }
+
+    #[test]
+    fn backwards_ranges_are_refused_with_the_way_to_write_them() {
+        assert_eq!(reason("0 9 * * 5-1"), "Day of week range \"5-1\" goes backwards; write 5-6,0-1 instead");
+        assert!(reason("0 22-6 * * *").contains("goes backwards"));
+        assert!(reason("0 9 * * SAT-MON").contains("goes backwards"));
+        ok("0 9 * * 5-6,0-1");
+    }
+
+    #[test]
+    fn steps_need_a_range_and_a_positive_number() {
+        ok("*/15 * * * *");
+        ok("0-30/10 * * * *");
+        ok("0 */6 * * *");
+        assert_eq!(reason("*/0 * * * *"), "Minute step must be 1 or more");
+        assert!(reason("5-1/0 * * * *").contains("step"));
+        assert!(reason("0/15 * * * *").contains("0-59/15"));
+        assert!(reason("*/x * * * *").contains("step"));
+        assert!(reason("1/2/3 * * * *").contains("\"/\""));
+    }
+
+    #[test]
+    fn shapes_that_are_not_five_fields_are_refused() {
+        assert!(reason("").contains("five fields"));
+        assert!(reason("   ").contains("five fields"));
+        assert!(reason("abc").contains("five fields"));
+        assert!(reason("@daily").contains("@daily"));
+        assert!(reason("* * * * * *").contains("got 6"));
+        assert!(reason("0 9 , * *").contains("empty"));
+    }
+
+    #[test]
+    fn a_date_that_never_exists_is_refused() {
+        assert!(reason("0 9 31 2 *").contains("never exists"));
+        assert!(reason("0 9 30 2 *").contains("never exists"));
+        assert!(reason("0 9 31 4,6,9,11 *").contains("never exists"));
+        ok("0 9 29 2 *");
+        ok("0 9 31 1,3 *");
+    }
+
+    #[test]
+    fn day_of_month_and_weekday_must_meet_on_some_date() {
+        // Both restricted: the server needs a day that is both.
+        ok("0 9 13 * 5");
+        ok("0 9 1 * MON");
     }
 }

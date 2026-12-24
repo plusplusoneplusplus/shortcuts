@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
     describeCron,
+    inspectCron,
     loadNativeCron,
     localTimeZone,
     nativeCronStatus,
@@ -29,11 +30,46 @@ describe('cron capability', () => {
         expect(nativeCronStatus().loaded).toBe(true);
     });
 
-    it('throws the TypeScript parser messages', () => {
-        expect(() => validateCronExpression('* *')).toThrow('Invalid cron expression: expected 5 fields, got 2');
-        expect(() => validateCronExpression('*/0 * * * *')).toThrow('Invalid cron expression: step must be positive');
-        expect(validateCronExpression('0 9 * * *')).toBeUndefined();
+    it('refuses every wrong expression with its reason', () => {
+        const cases: Array<[string, string]> = [
+            ['0 25 * * *', 'Hour must be 0 to 23'],
+            ['61 * * * *', 'Minute must be 0 to 59'],
+            ['0 9 * * 5-1', 'goes backwards'],
+            ['0 9 31 2 *', 'never exists'],
+            ['*/0 * * * *', 'step must be 1 or more'],
+            ['* *', 'got 2'],
+            ['', 'five fields'],
+            ['abc', 'five fields'],
+            ['@daily', '@daily'],
+        ];
+        for (const [expr, reason] of cases) {
+            expect(() => validateCronExpression(expr), expr).toThrow(`Invalid cron expression: `);
+            expect(() => validateCronExpression(expr), expr).toThrow(reason);
+            expect(inspectCron(expr).error, expr).toContain(reason);
+        }
+    });
+
+    it('accepts names in any case, in ranges and lists, and ranges that end on Sunday', () => {
+        for (const expr of ['0 9 * * MON', '0 9 * * mon-fri', '0 9 * * SAT,sun', '0 9 * * FRI-SUN', '0 9 * * 5-7', '0 9 1 jan-MAR *', '0 9 29 2 *']) {
+            expect(validateCronExpression(expr), expr).toBeUndefined();
+            expect(inspectCron(expr).error, expr).toBeNull();
+        }
+    });
+
+    it('inspects without throwing: a wrong expression keeps its text and has no next run', () => {
+        const bad = inspectCron('0 25 * * *', new Date(0));
+        expect(bad).toMatchObject({ error: 'Hour must be 0 to 23', description: '0 25 * * *' });
+        expect(bad.next).toBeNull();
+        const good = inspectCron('0 9 * * MON', new Date(0));
+        expect(good.error).toBeNull();
+        expect(good.description).toBe('Mon at 09:00');
+        expect(good.next).toBeInstanceOf(Date);
+        expect(() => inspectCron('', new Date(0))).not.toThrow();
+    });
+
+    it('still reads a stored expression it would no longer accept', () => {
         expect(() => nextCronTime('* * *', new Date(0))).toThrow('expected 5 fields, got 3');
+        expect(nextCronTime('0 25 * * *', new Date(0))).toBeNull();
     });
 
     it('returns null when nothing matches within a year', () => {

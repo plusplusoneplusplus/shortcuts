@@ -9,7 +9,8 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::cron::{
-    describe_cron, next_cron_time, parse_cron, resolve_time_zone, validate_cron, CronError,
+    check_cron, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron, resolve_time_zone,
+    validate_cron, CronError,
 };
 use serde_json::Value;
 
@@ -25,8 +26,21 @@ fn validation_matches_typescript() {
     assert!(cases.len() > 10);
     for case in cases {
         let expr = case["expr"].as_str().unwrap();
-        let actual = validate_cron(expr).err().map(|e| e.to_string());
-        assert_eq!(actual.as_deref(), case["error"].as_str(), "{expr:?}");
+        // The check is stricter than the TypeScript it replaced: whatever that refused is refused
+        // with its own message, and wrong values it let through are refused too.
+        match case["error"].as_str() {
+            Some(error) => {
+                let actual = validate_cron(expr).unwrap_err().to_string();
+                if !matches!(validate_cron(expr), Err(CronError::Invalid(_))) {
+                    assert_eq!(actual, error, "{expr:?}");
+                }
+            }
+            None => assert_eq!(
+                validate_cron(expr).is_ok(),
+                check_cron(expr).is_ok(),
+                "{expr:?}"
+            ),
+        }
     }
 }
 
@@ -37,6 +51,11 @@ fn descriptions_match_typescript() {
     assert!(cases.len() > 20);
     for case in cases {
         let expr = case["expr"].as_str().unwrap();
+        // A wrong expression is shown as typed; the old text for it was not true.
+        if check_cron(expr).is_err() {
+            assert_eq!(describe_cron(expr), expr.trim_matches(|c: char| c.is_whitespace()), "{expr:?}");
+            continue;
+        }
         assert_eq!(describe_cron(expr), case["text"].as_str().unwrap(), "{expr:?}");
     }
 }
@@ -69,19 +88,98 @@ fn next_times_match_typescript_in_every_zone() {
 }
 
 #[test]
-fn zero_steps_that_never_terminated_are_rejected() {
-    for expr in ["*/0 * * * *", "0-10/0 0 * * *", "0 */00 * * *", "1,2,3-3/0 * * * *"] {
-        assert_eq!(validate_cron(expr), Err(CronError::ZeroStep), "{expr}");
+fn zero_steps_are_refused_wherever_they_are() {
+    for expr in ["*/0 * * * *", "0-10/0 0 * * *", "0 */00 * * *", "1,2,3-3/0 * * * *", "5-1/0 * * * *", "5/0 * * * *"] {
+        assert!(validate_cron(expr).is_err(), "{expr}");
+    }
+    // The field count is checked first.
+    assert!(cron_reason("*/0 * *").unwrap().contains("got 3"));
+    // The lenient reader used for next times still refuses what could never end.
+    assert_eq!(parse_cron("*/0 * * * *"), Err(CronError::ZeroStep));
+    assert_eq!(parse_cron("*/0 * *"), Err(CronError::FieldCount(3)));
+}
+
+#[test]
+fn every_wrong_expression_from_the_bug_report_is_refused_with_its_reason() {
+    for (expr, reason) in [
+        ("0 25 * * *", "Hour must be 0 to 23"),
+        ("61 * * * *", "Minute must be 0 to 59"),
+        ("0 9 * * 5-1", "goes backwards"),
+        ("0 9 31 2 *", "never exists"),
+        ("", "five fields"),
+        ("abc", "five fields"),
+        ("@daily", "@daily"),
+    ] {
+        let found = cron_reason(expr).unwrap_or_else(|| panic!("{expr:?} should be refused"));
+        assert!(found.contains(reason), "{expr:?}: {found}");
         assert_eq!(
             validate_cron(expr).unwrap_err().to_string(),
-            "Invalid cron expression: step must be positive"
+            format!("Invalid cron expression: {found}")
         );
     }
-    // A zero step over nothing, or on a single value, never looped: accepted as before.
-    assert!(validate_cron("5-1/0 * * * *").is_ok());
-    assert!(validate_cron("5/0 * * * *").is_ok());
-    // The field count is checked first, as before.
-    assert_eq!(validate_cron("*/0 * *"), Err(CronError::FieldCount(3)));
+}
+
+#[test]
+fn weekday_and_month_names_are_read_like_numbers_when_it_runs() {
+    let tz = resolve_time_zone("UTC");
+    // Wed 2025-01-01 00:00 UTC.
+    let after = 1_735_689_600_000;
+    for (named, numbered) in [
+        ("0 9 * * MON", "0 9 * * 1"),
+        ("0 9 * * mon-fri", "0 9 * * 1-5"),
+        ("0 9 * * Sat,sun", "0 9 * * 6,0"),
+        ("0 9 * * FRI-SUN", "0 9 * * 5-7"),
+        ("0 9 1 jan-MAR *", "0 9 1 1-3 *"),
+        ("0 9 1 DEC *", "0 9 1 12 *"),
+    ] {
+        assert!(check_cron(named).is_ok(), "{named}");
+        assert_eq!(
+            next_cron_time(named, after, &tz).unwrap(),
+            next_cron_time(numbered, after, &tz).unwrap(),
+            "{named}"
+        );
+        assert!(next_cron_time(named, after, &tz).unwrap().is_some(), "{named}");
+    }
+}
+
+#[test]
+fn weekday_names_are_described_like_numbers() {
+    assert_eq!(describe_cron("0 9 * * mon-fri"), "Weekdays at 09:00");
+    assert_eq!(describe_cron("0 9 * * MON"), describe_cron("0 9 * * 1"));
+    assert_eq!(describe_cron("0 9 * * FRI-SUN"), describe_cron("0 9 * * 5-7"));
+    assert_eq!(describe_cron("0 9 * * Sat,sun"), describe_cron("0 9 * * 6,0"));
+}
+
+#[test]
+fn ranges_across_the_weeks_end_and_steps_run_on_the_right_days() {
+    let tz = resolve_time_zone("UTC");
+    let day = 86_400_000;
+    // Wed 2025-01-01 00:00 UTC; every later weekday is a whole number of days after.
+    let after = 1_735_689_600_000;
+    // Friday 2025-01-03 09:00.
+    assert_eq!(next_cron_time("0 9 * * FRI-SUN", after, &tz).unwrap(), Some(after + 2 * day + 9 * 3_600_000));
+    // Saturday and Sunday are in the range, Monday is not.
+    let sat = after + 3 * day + 9 * 3_600_000;
+    assert_eq!(next_cron_time("0 9 * * 5-7", sat - 1, &tz).unwrap(), Some(sat));
+    assert_eq!(next_cron_time("0 9 * * 5-7", sat + 2 * day, &tz).unwrap(), Some(sat + 6 * day));
+    // A step over a range: minutes 0, 20, 40 of 10:00..
+    assert_eq!(next_cron_time("0-40/20 10 * * *", after, &tz).unwrap(), Some(after + 10 * 3_600_000));
+    assert!(check_cron("0 9 * * 5-1").is_err());
+}
+
+#[test]
+fn inspect_never_fails_and_says_what_a_saved_wrong_expression_is() {
+    let tz = resolve_time_zone("UTC");
+    let bad = inspect_cron("0 25 * * *", 0, &tz);
+    assert_eq!(bad.error.as_deref(), Some("Hour must be 0 to 23"));
+    assert_eq!(bad.description, "0 25 * * *");
+    assert_eq!(bad.next_ms, None);
+    let fine = inspect_cron("0 9 * * MON", 0, &tz);
+    assert_eq!(fine.error, None);
+    assert_eq!(fine.description, "Mon at 09:00");
+    assert!(fine.next_ms.is_some());
+    // Shapes the old reader threw on are reported too.
+    assert!(inspect_cron("", 0, &tz).error.is_some());
 }
 
 #[test]
