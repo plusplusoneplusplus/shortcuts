@@ -80,4 +80,20 @@ describe('RunHistoryList — flex layout', () => {
         // ISO date is now muted (not monospace) per the redesign.
         expect(isoDate.className).toMatch(/text-\[#656d76\]|text-\[#848484\]/);
     });
+
+    it('shows the reason a run failed', async () => {
+        const RunHistoryList = await getRunHistoryList();
+        render(
+            <Wrap>
+                <RunHistoryList
+                    runs={[{ ...MOCK_RUN, status: 'failed', error: 'Exit code 3' }]}
+                    scheduleId="sched-1"
+                    wsId="ws-1"
+                    onRunNow={vi.fn()}
+                    isRunning={false}
+                />
+            </Wrap>,
+        );
+        expect(screen.getByTestId('run-error-run-1').textContent).toBe('Exit code 3');
+    });
 });

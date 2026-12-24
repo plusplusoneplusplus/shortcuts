@@ -177,6 +177,7 @@ enum AutomationRunStatus {
   AUTOMATION_RUN_STATUS_FAILED = 3;
   // The server was off when the run was due.
   AUTOMATION_RUN_STATUS_MISSED = 4;
+  AUTOMATION_RUN_STATUS_CANCELLED = 5;
 }
 
 message AutomationRun {

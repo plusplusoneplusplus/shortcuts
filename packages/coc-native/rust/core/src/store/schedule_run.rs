@@ -174,7 +174,7 @@ pub fn load_running_before(database: &Database, time: &str) -> Result<Vec<Schedu
 }
 
 /// Keep a repository's newest `max_runs` runs: running and missed runs always
-/// stay and count toward the limit; the oldest completed and failed runs go.
+/// stay and count toward the limit; the oldest finished runs go.
 pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<()> {
     // Counting first keeps the usual case, nothing to remove, off the write lock.
     let count = database
@@ -194,7 +194,7 @@ pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<
         let keep = max_runs.saturating_sub(protected.count());
         let remove: Vec<&ScheduleRunRow> = runs
             .iter()
-            .filter(|run| run.status == "completed" || run.status == "failed")
+            .filter(|run| matches!(run.status.as_str(), "completed" | "failed" | "cancelled"))
             .skip(keep)
             .collect();
         let statement = database.prepare("DELETE FROM schedule_runs WHERE id = ?");

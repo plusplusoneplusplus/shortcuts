@@ -419,7 +419,8 @@ export type SandboxOrigin = Message<"coc.v1.SandboxOrigin"> & {
   project: string;
 
   /**
-   * The project's instructions, added to every chat in the sandbox.
+   * The project's instructions, added to every chat in the sandbox. Kept on
+   * GetSandbox, omitted from ListSandboxes.
    *
    * @generated from field: string instructions = 3;
    */
@@ -823,8 +824,9 @@ export const SandboxSchema: GenMessage<Sandbox> = /*@__PURE__*/
  */
 export type ListSandboxesRequest = Message<"coc.v1.ListSandboxesRequest"> & {
   /**
-   * When set: only the sandboxes made for this origin key, in full, from a
-   * server that hosts sandboxes. Empty: every sandbox here with who uses it.
+   * When set: only the sandboxes made for this origin key, with their chats,
+   * from a server that hosts sandboxes. origin.instructions is omitted.
+   * Empty: every sandbox here with who uses it.
    *
    * @generated from field: string origin = 1;
    */

@@ -4,7 +4,7 @@
  *
  * Design notes:
  * - ScheduleRunRecord has no exitCode/stdout fields — those are in the queue task result only.
- * - A triggered run always finalises as 'completed' unless enqueue() itself throws.
+ * - A triggered run reflects the queued task's terminal status.
  * - Edit uses AutomationService.UpdateAutomation (field mask).
  * - Delete uses AutomationService.DeleteAutomation (non-repo schedules only).
  * - The delete confirmation is a browser confirm() dialog.

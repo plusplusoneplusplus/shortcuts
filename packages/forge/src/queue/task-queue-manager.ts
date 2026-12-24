@@ -79,8 +79,9 @@ function setFields(target: object, fields: object | undefined): void {
 }
 
 /** Apply `amendment` to a task no queue manager holds; otherwise use `TaskQueueManager.amendTask`. */
-export function applyTaskAmendment(task: QueuedTask, { processId, payload, config }: TaskAmendment): void {
+export function applyTaskAmendment(task: QueuedTask, { processId, payload, config, result }: TaskAmendment): void {
     if (processId !== undefined) (task as OwnedTask).processId = processId;
+    if (result !== undefined) (task as OwnedTask).result = result;
     setFields(task.payload, payload);
     setFields(task.config, config);
 }

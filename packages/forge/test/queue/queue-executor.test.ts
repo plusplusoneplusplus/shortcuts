@@ -92,6 +92,30 @@ describe('QueueExecutor', () => {
         expect(stops).toEqual(['stuck']);
     });
 
+    it('lets an executor that owns the timeout finish its cleanup before settling', async () => {
+        let finish!: () => void;
+        const work: TaskExecutor = {
+            handlesTimeout: () => true,
+            async execute() {
+                await new Promise<void>(resolve => { finish = resolve; });
+                return { success: false, error: new Error('Timed out after 0.01 s'), durationMs: 10 };
+            },
+        };
+        executor = new QueueExecutor(queueManager, work, { autoStart: false });
+        const task: QueuedTask = {
+            id: 'timeout', type: 'run-script', priority: 'normal', status: 'running',
+            payload: { kind: 'run-script', script: 'wait' }, config: { timeoutMs: 10 }, createdAt: Date.now(),
+        };
+        const result = executor.runTask(task);
+        await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+        let settled = false;
+        void result.then(() => { settled = true; });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(settled).toBe(false);
+        finish();
+        expect((await result).error?.message).toBe('Timed out after 0.01 s');
+    });
+
     // ========================================================================
     // Constructor and Lifecycle
     // ========================================================================
