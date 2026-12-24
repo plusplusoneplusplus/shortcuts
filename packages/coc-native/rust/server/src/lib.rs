@@ -796,6 +796,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
                     }
+                    if let Some(plans) = stores.linked_plans.clone() {
+                        tokio::spawn(plans.start(node.clone()));
+                    }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());
                     }

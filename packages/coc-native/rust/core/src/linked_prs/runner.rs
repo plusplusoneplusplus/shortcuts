@@ -30,8 +30,7 @@ pub enum Thread {
 pub struct Sandbox {
     /// The thread works, has messages waiting, or waits for the user.
     pub busy: bool,
-    /// The part's checkout, its branch, and the commit that one started from.
-    pub cwd: String,
+    /// The part's branch, and the commit it started from.
     pub branch: String,
     pub base: String,
     pub pull_request: Option<SeenPullRequest>,
@@ -41,6 +40,7 @@ pub struct Sandbox {
 pub struct SeenPullRequest {
     pub url: String,
     pub state: PullRequestState,
+    pub draft: bool,
     /// The branch it points at.
     pub target: String,
     pub head: String,
@@ -78,10 +78,11 @@ pub trait Host: Sync {
     /// Gives the thread a message to work on.
     fn tell(&self, thread: &str, message: String) -> impl Future<Output = Done<()>> + Send;
     fn retarget(&self, url: &str, to: &str) -> impl Future<Output = Done<()>> + Send;
-    /// [`move_commits`](super::moves::move_commits) in the part's sandbox.
+    /// [`move_commits`](super::moves::move_commits) in the thread's sandbox,
+    /// while no turn can start there.
     fn move_commits(
         &self,
-        sandbox: &Sandbox,
+        thread: &str,
         onto: &str,
         own_from: &str,
     ) -> impl Future<Output = Done<Moved>> + Send;
@@ -119,6 +120,7 @@ pub async fn advance(mut plan: Plan, host: &impl Host) -> Done<Pass> {
             None => Some(NO_PULL_REQUEST),
             Some(pr) if pr.conflicts && pr.target == plan.main_branch => Some(CONFLICTS),
             Some(pr) if pr.checks == Checks::Failed => Some(FAILED_CHECKS),
+            Some(pr) if pr.draft => Some(DRAFT),
             Some(_) => None,
         };
         if let Some((about, message)) = wanted {
@@ -176,6 +178,10 @@ async fn look(part: &mut PlanPart, host: &impl Host) -> Done<Thread> {
                 .as_ref()
                 .is_some_and(|pr| pr.state == PullRequestState::Merged);
         }
+        // It was there before, so it must not be made again.
+        Thread::Missing if part.branch.is_some() => {
+            seen.stuck.get_or_insert_with(|| "Its thread was deleted.".into());
+        }
         Thread::Missing | Thread::Preparing => {}
     }
     if seen != *part {
@@ -213,7 +219,11 @@ fn fact(plan: &Plan, part: &PlanPart, thread: &Thread) -> Part {
             let pull_request = sandbox.pull_request.as_ref().map(|pr| PartPullRequest {
                 target: target(plan, &pr.target),
                 head: pr.head.clone(),
-                checks: pr.checks,
+                // A draft can't merge, so it is as if its checks still ran.
+                checks: match pr.checks {
+                    Checks::Passed if pr.draft => Checks::Pending,
+                    checks => checks,
+                },
                 conflicts: pr.conflicts,
                 closed: pr.state == PullRequestState::Closed,
             });
@@ -283,7 +293,8 @@ async fn carry_out(
         Step::Move { onto, own_from, .. } => {
             let onto = id_of(onto);
             let branch = branch_of(plan, onto.as_deref())?;
-            let moved = host.move_commits(sandbox, branch, own_from).await?;
+            let thread = part.thread.as_deref().ok_or("it has no thread")?;
+            let moved = host.move_commits(thread, branch, own_from).await?;
             if let Moved::Done { own_from, .. } = moved {
                 let change = move |part: &mut PlanPart| {
                     (part.sits_on, part.own_from, part.asked) = (onto, Some(own_from), None);
@@ -310,6 +321,11 @@ const FAILED_CHECKS: (&str, &str) = (
     "fix its failed checks",
     "Checks of your pull request failed. Find the cause, fix it and push. Don't skip or turn \
      off a check.",
+);
+const DRAFT: (&str, &str) = (
+    "mark its pull request ready for review",
+    "Your pull request is still a draft, so it can't merge. Finish what is missing and mark it \
+     ready for review. If you can't, say what stops you.",
 );
 
 /// What the thread is asked when its commits could not be moved for it.
@@ -421,6 +437,7 @@ mod tests {
             let pull_request = pr.map(|(target, head, checks)| SeenPullRequest {
                 url: format!("pr-{id}"),
                 state: PullRequestState::Open,
+                draft: false,
                 target: target.into(),
                 head: head.into(),
                 checks,
@@ -428,7 +445,6 @@ mod tests {
             });
             let sandbox = Sandbox {
                 busy: false,
-                cwd: format!("/{id}"),
                 branch: format!("{id}-branch"),
                 base: base.into(),
                 pull_request,
@@ -502,8 +518,8 @@ mod tests {
             self.say(format!("retarget {url} to {to}"))
         }
 
-        async fn move_commits(&self, at: &Sandbox, onto: &str, own_from: &str) -> Done<Moved> {
-            self.say(format!("move {} after {own_from} onto {onto}", at.branch))?;
+        async fn move_commits(&self, thread: &str, onto: &str, own_from: &str) -> Done<Moved> {
+            self.say(format!("move {thread} after {own_from} onto {onto}"))?;
             Ok(self.moved.lock().unwrap().clone())
         }
 
@@ -527,7 +543,7 @@ mod tests {
 
         // The lower part changes, so the upper one follows.
         f.set("a", "m1", Some(("main", "a2", Pending)));
-        assert_eq!(f.pass().await, ["move b-branch after a1 onto a-branch"]);
+        assert_eq!(f.pass().await, ["move t1 after a1 onto a-branch"]);
         assert_eq!(f.part("b").own_from.as_deref(), Some("a2"));
         f.set("a", "m1", Some(("main", "a2", Passed)));
         f.set("b", "a1", Some(("a-branch", "b2", Passed)));
@@ -538,7 +554,7 @@ mod tests {
         assert!(f.part("a").merged);
         *f.moved.lock().unwrap() = done("m2");
         f.set("b", "a1", Some(("main", "b2", Passed)));
-        assert_eq!(f.pass().await, ["move b-branch after a2 onto main"]);
+        assert_eq!(f.pass().await, ["move t1 after a2 onto main"]);
         assert_eq!((f.part("b").sits_on, f.part("b").own_from), (None, Some("m2".into())));
         f.set("b", "a1", Some(("main", "b3", Pending)));
         assert_eq!(f.pass().await, [""; 0]);
@@ -619,6 +635,28 @@ mod tests {
         f.threads.lock().unwrap().insert("t0".into(), gone);
         assert_eq!(f.pass().await, [""; 0]);
         assert_eq!(f.part("a").stuck.as_deref(), Some("The sandbox was removed"));
+    }
+
+    #[tokio::test]
+    async fn a_draft_is_not_merged_but_its_thread_is_asked() {
+        let f = Fake::new();
+        f.pass().await;
+        f.set("a", "m1", Some(("main", "a1", Passed)));
+        f.with("a", |sandbox| sandbox.pull_request.as_mut().unwrap().draft = true);
+        let log = f.pass().await;
+        assert!(log[0].starts_with("tell t0: Your pull request is still a draft"), "{log:?}");
+        assert_eq!(log[1..], ["start b as t1 from a-branch"]);
+    }
+
+    #[tokio::test]
+    async fn a_deleted_thread_is_not_started_again() {
+        let f = Fake::new();
+        f.pass().await;
+        f.set("a", "m1", None);
+        f.pass().await;
+        f.threads.lock().unwrap().remove("t0");
+        assert_eq!(f.pass().await, [""; 0]);
+        assert_eq!(f.part("a").stuck.as_deref(), Some("Its thread was deleted."));
     }
 
     #[test]
