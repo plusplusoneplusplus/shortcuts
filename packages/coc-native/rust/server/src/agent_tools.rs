@@ -469,6 +469,9 @@ fn search_hit(hit: SearchHit) -> Js {
         ("promptPreview", Js::Str(hit.prompt_preview.unwrap_or_default())),
         ("processStatus", Js::Str(hit.process_status)),
         ("startTime", Js::Str(hit.start_time)),
+        ("turnIndex", Js::Num(hit.turn_index as f64)),
+        ("role", Js::Str(hit.role)),
+        ("timestamp", Js::Str(hit.timestamp)),
     ])
 }
 
@@ -488,6 +491,7 @@ fn search_filter(filter: &Js) -> SearchFilter {
         limit: number(filter, "limit").unwrap_or(50),
         offset: number(filter, "offset").unwrap_or(0),
         include_archived: flag(filter, "includeArchived") == Some(true),
+        earlier_in: text(filter, "earlierIn"),
         ..Default::default()
     }
 }
