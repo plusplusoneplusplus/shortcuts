@@ -353,6 +353,7 @@ With `COC_SERVER_WITHOUT_NODE=1` (or `--without-node`) it starts no Node server:
 `own_browser.rs` tells the open pages and the server's browser what the settings allow and what happens to chats, and clears what a deleted chat leaves behind (its browser pages, pad and page comments).
 `own_canvases.rs` starts and stops the canvas extensions with the settings, chats and repos, and answers what one asks of its chat, except for the chat's tools; `PROTOCOL_VERSION` there follows the installed `@github/copilot-sdk`.
 `own_phones.rs` opens the pairings and the phones' ports, and each pairing's way in; phones come in only through the gate of `phone_ports.rs`, so without that store they can't pair.
+`own_schedules.rs` names the repos and projects to `schedule_runs.rs`, which sets their schedules' clocks, watches the schedule files in the repos, and answers `schedule-context`.
 `own_project_pauses.rs` holds a project's queues and chats for a pause or a reset, and holds those of paused projects again at a start.
 `usage_limits.rs` has a chat that hit a provider's limit continue when that resets, and pauses the queues for `queue.quotaAutoPause`.
 `turn_start.rs` does what is around a chat's first turn (its record and message before it, its state when it ends badly) and `turn_start/follow_up.rs` around a later one (its message, one that waited or the answers to a question; the mode and model it picks; a failure), `turn_context.rs` says what the turn starts from and `own_skills.rs` where its skills are; what these can't do yet fails the task with a clear error.

@@ -73,7 +73,7 @@ export interface ScheduleRunRecord {
     repoId: string;
     startedAt: string;
     completedAt?: string;
-    status: 'running' | 'completed' | 'failed' | 'missed';
+    status: 'running' | 'completed' | 'failed' | 'cancelled' | 'missed';
     /** What started the run. */
     trigger: ScheduleRunTrigger;
     /** One line describing the firing event, e.g. the start of the API payload. */

@@ -14,6 +14,18 @@ use prost_types::Timestamp;
 
 /// `sandboxMessage` of a full record; `Err` names what is not as Node wrote it.
 pub fn sandbox_message(record: &Js) -> Result<Sandbox, String> {
+    sandbox_message_with_origin_instructions(record, true)
+}
+
+/// A `ListSandboxes` row does not need the requesting project's instructions.
+pub fn sandbox_list_message(record: &Js) -> Result<Sandbox, String> {
+    sandbox_message_with_origin_instructions(record, false)
+}
+
+fn sandbox_message_with_origin_instructions(
+    record: &Js,
+    include_origin_instructions: bool,
+) -> Result<Sandbox, String> {
     let id = text(&record.prop("id"));
     let (repos, available) = (record.prop("repos"), record.prop("available"));
     let (repos, available) = (items(&repos), items(&available));
@@ -53,7 +65,11 @@ pub fn sandbox_message(record: &Js) -> Result<Sandbox, String> {
         origin: origin.truthy().then(|| SandboxOrigin {
             server: text(&origin.prop("server")),
             project: text(&origin.prop("project")),
-            instructions: text(&origin.prop("instructions")),
+            instructions: if include_origin_instructions {
+                text(&origin.prop("instructions"))
+            } else {
+                String::new()
+            },
             label: text(&origin.prop("label")),
         }),
         updated_at: time(&record.prop("updatedAt")),

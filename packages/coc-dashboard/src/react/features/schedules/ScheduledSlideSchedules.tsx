@@ -54,6 +54,9 @@ function ScheduledSlideRow({
     const nextLabel = nextRunLabel(schedule);
     const isRepo = schedule.source === 'repo';
     const isScript = schedule.targetType === 'script';
+    const lastFailure = schedule.lastRun?.status === 'failed' && schedule.lastRun.error
+        ? `${tr('schedules.failedLower')}: ${schedule.lastRun.error}`
+        : '';
     const promptMode = normalizePromptScheduleMode(schedule.mode, 'autopilot');
     const showModePill = !isScript && (!schedule.targetType || schedule.targetType === 'prompt') && !!schedule.mode;
     return (
@@ -131,9 +134,9 @@ function ScheduledSlideRow({
             <span
                 className="text-[10px] text-[#656d76] dark:text-[#848484] truncate"
                 style={{ gridArea: 'meta' }}
-                title={[describeScheduleTriggers(schedule), describeScheduleNextRun(schedule)].filter(Boolean).join('\n')}
+                title={[describeScheduleTriggers(schedule), describeScheduleNextRun(schedule), lastFailure].filter(Boolean).join('\n')}
             >
-                {describeScheduleTriggers(schedule)}
+                {[describeScheduleTriggers(schedule), lastFailure].filter(Boolean).join(' · ')}
             </span>
         </li>
     );
