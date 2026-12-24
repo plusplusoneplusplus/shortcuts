@@ -31,6 +31,8 @@ export interface Schedule {
   cronDescription: string | null;
   /** IANA zone the server reads `cron` in; absent when the server did not say. */
   cronTimeZone?: string;
+  /** Why the expression never runs. Set only for a schedule saved with a wrong one. */
+  cronError?: string;
   /** API trigger; null when off. */
   api: ScheduleApiTrigger | null;
   /** Repo-event triggers; empty when none. */

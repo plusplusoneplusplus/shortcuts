@@ -12,10 +12,11 @@ import { tr } from '../../../i18n';
 
 export type { Schedule, ScheduleRunRecord as RunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
-type ScheduleClockFields = Pick<Schedule, 'cronDescription' | 'cronTimeZone' | 'nextRun'>;
+type ScheduleClockFields = Pick<Schedule, 'cronDescription' | 'cronTimeZone' | 'nextRun' | 'cronError'>;
 
 /** The timer in words, on the server's clock with the viewer's time when the zones differ. */
 export function describeScheduleTimer(schedule: Partial<ScheduleClockFields>): string | null {
+    if (schedule.cronError) return tr('schedules.neverRunsReason', { reason: schedule.cronError });
     if (!schedule.cronDescription) return null;
     return describeScheduleClock(schedule.cronDescription, { serverZone: schedule.cronTimeZone, nextRun: schedule.nextRun });
 }

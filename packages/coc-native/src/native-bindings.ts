@@ -6110,6 +6110,9 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+/** What the dashboard shows about an expression: see `NativeCronReport`. Never throws. */
+export declare function inspectCronExpression(expr: string, afterMs: number, timeZone: string): NativeCronReport
+
 /**
  * Installs a definition's server into CoC's data folder. Resolves with null,
  * or the message to show when it failed.
@@ -7173,6 +7176,18 @@ export interface NativeCronEntry {
   prompt: string
   model?: string
   workspaceId?: string
+}
+
+/**
+ * What the dashboard shows about `expr`: `error` is why it never runs, when it
+ * does not; `description` the expression in words; `nextMs` the first run
+ * after `afterMs` in `timeZone`. Never throws, so a schedule saved before the
+ * check existed still reads.
+ */
+export interface NativeCronReport {
+  error?: string
+  description: string
+  nextMs?: number
 }
 
 /**
@@ -12046,12 +12061,8 @@ export declare function validateBotControlClaim(claim: NativeBotControlClaim): s
 export declare function validateCreateTriggerBodyJson(bodyJson: string): string | null
 
 /**
- * Throw when `expr` is not a five-field cron expression; return otherwise.
- *
- * The message is the one the TypeScript `parseCron` threw
- * (`Invalid cron expression: expected 5 fields, got N`), plus
- * `Invalid cron expression: step must be positive` for a zero step the
- * TypeScript never returned from.
+ * Throw when `expr` would never run (`Invalid cron expression: Hour must be
+ * 0 to 23`); return otherwise. The check every writer of an expression shares.
  */
 export declare function validateCronExpression(expr: string): void
 

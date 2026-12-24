@@ -286,7 +286,9 @@ impl RepoSchedules {
             return Ok(Some(entry));
         }
         let Some(mut entry) = self.repo_entry(id, now_ms)? else { return Ok(None) };
-        check_cron(update("cron"))?;
+        if update("cron") != entry.get("cron") {
+            check_cron(update("cron"))?;
+        }
         if let Some(events) = update("events") {
             if let Some(error) = repo_on_block_error(events.as_array().unwrap_or(&[])) {
                 return Err(error);

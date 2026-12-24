@@ -1,5 +1,6 @@
 //! The TypeScript `parseCron`, with JavaScript's string and number rules.
 
+use super::check::with_names;
 use super::CronError;
 
 /// One parsed expression. Each field is the set of values in `0..64` it
@@ -140,7 +141,7 @@ pub fn parse_cron(expr: &str) -> Result<CronFields, CronError> {
         minutes: parse_field(parts[0], 0.0, 59.0)?,
         hours: parse_field(parts[1], 0.0, 23.0)?,
         days_of_month: parse_field(parts[2], 1.0, 31.0)?,
-        months: parse_field(parts[3], 1.0, 12.0)?,
-        days_of_week: sunday_as_seven(parse_field(parts[4], 0.0, 6.0)?),
+        months: parse_field(&with_names(parts[3], true), 1.0, 12.0)?,
+        days_of_week: sunday_as_seven(parse_field(&with_names(parts[4], false), 0.0, 6.0)?),
     })
 }

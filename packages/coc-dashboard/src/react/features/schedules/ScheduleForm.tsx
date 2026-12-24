@@ -13,6 +13,7 @@ import type { ConcreteChatProvider } from '../../utils/providerSelection';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
 import { describeClockNote, describeScheduleClock } from './scheduleClock';
 import { useServerTimeZone } from './useServerTimeZone';
+import { useCronCheck } from './useCronCheck';
 import { ScheduleInstructionsRefinePanel } from './ScheduleInstructionsRefinePanel';
 import {
     PROMPT_SCHEDULE_PRESETS,
@@ -139,6 +140,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     const [optionsOpen, setOptionsOpen] = useState(hasNonDefaultOptions(initialValues, workspaceId));
 
     const [error, setError] = useState('');
+    const cronCheck = useCronCheck(cloneClient, customCron, preset === 'custom' && customTimingMode === 'cron');
     const [submitting, setSubmitting] = useState(false);
     const [refineOpen, setRefineOpen] = useState(false);
     // Where a newly-created schedule is stored (create mode + `storePicker`
@@ -235,6 +237,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
     const modeSummary = isScript ? '' : chatMode === 'ask' ? tr('schedules.modeAsk') : tr('schedules.modeAutopilot');
 
+    // Create stays off until the server says the expression is right (unchecked or failed lookups block too).
+    const cronBlocked = preset === 'custom' && customTimingMode === 'cron' && (!customCron.trim() || cronCheck.state !== 'ok');
+
     const validate = (): string | null => {
         if (!name.trim()) return tr('schedules.giveYourRoutineAName');
         if (!instructions.trim()) return isScript ? tr('schedules.enterTheCommandToRun') : tr('schedules.writeThePromptInstructions');
@@ -242,7 +247,10 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             const cronExpr = customTimingMode === 'interval'
                 ? `${customIntervalValue} * * * *`  // simplified check
                 : customCron;
-            if (cronExpr.trim().split(/\s+/).length !== 5) return tr('schedules.enterAValid5FieldCron');
+            if (customTimingMode === 'cron') {
+                if (!cronExpr.trim()) return tr('schedules.enterAValid5FieldCron');
+                if (cronCheck.error) return cronCheck.error;
+            }
         }
         return null;
     };
@@ -594,6 +602,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                             cron={customCron}
                             onCronChange={setCustomCron}
                             serverZone={serverZone}
+                            check={cronCheck}
                         />
                     </div>
                 )}
@@ -653,7 +662,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                     variant="primary"
                     size="sm"
                     type="submit"
-                    disabled={submitting || (!name.trim() || !instructions.trim())}
+                    disabled={submitting || (!name.trim() || !instructions.trim()) || cronBlocked}
                     data-testid="prompt-submit-btn"
                 >
                     {submitting ? (formMode === 'edit' ? tr('common.savingDots') : tr('schedules.creating')) : (formMode === 'edit' ? tr('common.save') : tr('common.create'))}

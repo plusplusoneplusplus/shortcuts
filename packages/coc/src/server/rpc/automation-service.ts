@@ -13,7 +13,7 @@ import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { serverTimeZone } from './server-service';
-import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
+import { inspectCron, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '@plusplusoneplusplus/coc-native';
 import { repoScheduleOnBlockError as repoOnBlockError } from '@plusplusoneplusplus/coc-native';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
@@ -149,10 +149,12 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
     }
 
     function toAutomation(workspaceId: string, s: ScheduleEntry, withLastRun: boolean): Automation {
-        const next = s.status === 'active' && s.cron ? nextCronTime(s.cron) : null;
+        // An expression saved before the check existed stays, with its reason.
+        const report = s.cron ? inspectCron(s.cron) : null;
+        const next = s.status === 'active' ? report?.next ?? null : null;
         const last = withLastRun ? manager.getRunHistory(workspaceId, s.id)[0] : undefined;
         const triggers: AutomationTrigger[] = [
-            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: describeCron(s.cron), timeZone: serverTimeZone() } } } as AutomationTrigger] : []),
+            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: report?.error ? '' : report?.description ?? '', timeZone: serverTimeZone(), error: report?.error ?? '' } } } as AutomationTrigger] : []),
             ...(s.events ?? []).map(eventTriggerOf),
             ...(s.api ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'api', value: { $typeName: 'coc.v1.ApiTrigger', createdAt: ts(s.api.createdAt) } } } as AutomationTrigger] : []),
         ];
@@ -359,6 +361,16 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             if (chatKey(req.id) || ralphKeyOf(req.id)) {return { runs: [] };}
             const { workspaceId, entry } = await find(req.id);
             return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
+        },
+
+        checkCronExpression(req) {
+            const report = inspectCron(req.expression);
+            return {
+                error: report.error ?? '',
+                text: report.error ? '' : report.description,
+                nextRunAt: report.next ? timestampFromDate(report.next) : undefined,
+                timeZone: serverTimeZone(),
+            };
         },
 
         listDreamCards: req => dreams.listDreamCards(req),

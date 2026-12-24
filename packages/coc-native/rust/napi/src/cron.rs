@@ -5,7 +5,9 @@
 //! round trip, and the TypeScript it replaced was synchronous too. Instants
 //! cross as `f64` milliseconds, as `Date.prototype.getTime()` gives them.
 
-use coc_native_core::cron::{describe_cron, next_cron_time, resolve_time_zone, validate_cron};
+use coc_native_core::cron::{
+    describe_cron, inspect_cron, next_cron_time, resolve_time_zone, validate_cron,
+};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
@@ -13,12 +15,8 @@ fn invalid(error: impl std::fmt::Display) -> Error {
     Error::new(Status::InvalidArg, error.to_string())
 }
 
-/// Throw when `expr` is not a five-field cron expression; return otherwise.
-///
-/// The message is the one the TypeScript `parseCron` threw
-/// (`Invalid cron expression: expected 5 fields, got N`), plus
-/// `Invalid cron expression: step must be positive` for a zero step the
-/// TypeScript never returned from.
+/// Throw when `expr` would never run (`Invalid cron expression: Hour must be
+/// 0 to 23`); return otherwise. The check every writer of an expression shares.
 #[napi]
 pub fn validate_cron_expression(expr: String) -> Result<()> {
     validate_cron(&expr).map_err(invalid)
@@ -42,4 +40,27 @@ pub fn next_cron_time_ms(expr: String, after_ms: f64, time_zone: String) -> Resu
 #[napi]
 pub fn describe_cron_expression(expr: String) -> String {
     describe_cron(&expr)
+}
+
+/// What the dashboard shows about `expr`: `error` is why it never runs, when it
+/// does not; `description` the expression in words; `nextMs` the first run
+/// after `afterMs` in `timeZone`. Never throws, so a schedule saved before the
+/// check existed still reads.
+#[napi(object)]
+pub struct NativeCronReport {
+    pub error: Option<String>,
+    pub description: String,
+    pub next_ms: Option<f64>,
+}
+
+#[napi]
+pub fn inspect_cron_expression(expr: String, after_ms: f64, time_zone: String) -> NativeCronReport {
+    let tz = resolve_time_zone(&time_zone);
+    let after = if after_ms.is_finite() { after_ms.trunc() as i64 } else { 0 };
+    let report = inspect_cron(&expr, after, &tz);
+    NativeCronReport {
+        error: report.error,
+        description: report.description,
+        next_ms: report.next_ms.map(|ms| ms as f64),
+    }
 }

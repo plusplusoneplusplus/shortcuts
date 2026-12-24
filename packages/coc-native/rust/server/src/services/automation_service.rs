@@ -32,7 +32,7 @@ use coc_api::v1::{
 };
 use coc_base::store_owner::StoreId;
 use coc_native_core::comments::stored::is_valid_workspace_id;
-use coc_native_core::cron::{describe_cron, next_cron_time, resolve_time_zone};
+use coc_native_core::cron::{inspect_cron, resolve_time_zone};
 use coc_native_core::dreams::now_millis;
 use coc_native_core::repo_groups::values::GROUP_ID_PREFIX;
 use coc_native_core::schedules::fire::create_api_token;
@@ -299,18 +299,19 @@ fn automation(
     let mut triggers = Vec::new();
     let mut next_run_at = None;
     if !cron.is_empty() {
+        // An expression saved before the check existed stays, with its reason.
+        let report = inspect_cron(cron, now_millis(), &resolve_time_zone(time_zone));
         if status == "active" {
-            let next = next_cron_time(cron, now_millis(), &resolve_time_zone(time_zone))
-                .map_err(|_| Answer::Decline)?;
-            next_run_at = next.map(|ms| Timestamp {
+            next_run_at = report.next_ms.map(|ms| Timestamp {
                 seconds: ms.div_euclid(1000),
                 nanos: ms.rem_euclid(1000) as i32 * 1_000_000,
             });
         }
         let kind = Kind::Cron(CronTrigger {
             expression: cron.to_owned(),
-            text: describe_cron(cron),
+            text: if report.error.is_some() { String::new() } else { report.description },
             time_zone: time_zone.to_owned(),
+            error: report.error.unwrap_or_default(),
         });
         triggers.push(AutomationTrigger { kind: Some(kind) });
     }

@@ -102,7 +102,7 @@ export function wakeupWhen(firesAt: string | null, now = new Date()): string {
 }
 
 /** "Every day at 9:00 AM", "API trigger", or "Manual only". */
-export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'> & Partial<Pick<Schedule, 'cronTimeZone' | 'nextRun'>>): string {
+export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'> & Partial<Pick<Schedule, 'cronTimeZone' | 'nextRun' | 'cronError'>>): string {
     if (schedule.cron) return describeScheduleTimer(schedule) || schedule.cron;
     if (schedule.api) return tr('projects.apiTrigger');
     return tr('projects.manualOnly');

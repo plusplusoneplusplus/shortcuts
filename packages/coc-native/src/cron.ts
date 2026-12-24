@@ -22,9 +22,10 @@ export interface NativeCronAddon {
     validateCronExpression: typeof Bindings.validateCronExpression;
     nextCronTimeMs: typeof Bindings.nextCronTimeMs;
     describeCronExpression: typeof Bindings.describeCronExpression;
+    inspectCronExpression: typeof Bindings.inspectCronExpression;
 }
 
-const FUNCTIONS = ['validateCronExpression', 'nextCronTimeMs', 'describeCronExpression'] as const;
+const FUNCTIONS = ['validateCronExpression', 'nextCronTimeMs', 'describeCronExpression', 'inspectCronExpression'] as const;
 
 function isCronAddon(addon: unknown): addon is NativeCronAddon {
     const candidate = addon as NativeCronAddon | null;
@@ -65,9 +66,10 @@ export function localTimeZone(): string {
 }
 
 /**
- * Throw an `Error` naming the problem when `expr` is not a five-field cron
- * expression. Like the parser it replaced, fields are read with `parseInt`
- * rules and only the field count (or a zero step) is an error.
+ * Throw an `Error` giving the reason when `expr` would never run: a wrong
+ * field count, a value out of range, an unknown word, a backwards range, a
+ * zero step, or a day that does not exist (31 February). `MON`-`SUN` and
+ * `JAN`-`DEC` are names. Every new or changed expression passes this.
  */
 export function validateCronExpression(expr: string): void {
     loadNativeCron().validateCronExpression(expr);
@@ -86,4 +88,27 @@ export function nextCronTime(expr: string, after: Date = new Date()): Date | nul
 /** A short English summary of `expr` ("Every day at 09:00"), or `expr` itself. */
 export function describeCron(expr: string): string {
     return loadNativeCron().describeCronExpression(expr);
+}
+
+/** What to show about a cron expression; see {@link inspectCron}. */
+export interface CronReport {
+    /** Why it never runs, or null when it can. */
+    error: string | null;
+    /** The expression in words (the expression itself when it never runs). */
+    description: string;
+    /** The first run after `after`, or null when there is none within a year. */
+    next: Date | null;
+}
+
+/**
+ * Check `expr` for display: never throws, so a schedule saved before the check
+ * existed still shows ("never runs: <reason>") and can be corrected.
+ */
+export function inspectCron(expr: string, after: Date = new Date()): CronReport {
+    const report = loadNativeCron().inspectCronExpression(expr, after.getTime(), localTimeZone());
+    return {
+        error: report.error ?? null,
+        description: report.description,
+        next: report.nextMs === null || report.nextMs === undefined ? null : new Date(report.nextMs),
+    };
 }

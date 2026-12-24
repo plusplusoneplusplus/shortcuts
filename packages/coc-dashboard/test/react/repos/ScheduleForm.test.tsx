@@ -18,6 +18,7 @@ const { mockSchedulesClient, mockRemoteSchedulesClient, mockModelsClient, mockAg
         disable: vi.fn(),
         move: vi.fn(),
         refine: vi.fn(),
+        checkCron: vi.fn(),
     },
     mockRemoteSchedulesClient: {
         update: vi.fn(),
@@ -78,6 +79,9 @@ beforeEach(() => {
     mockSchedulesClient.update.mockResolvedValue({});
     mockSchedulesClient.disable.mockResolvedValue({});
     mockSchedulesClient.move.mockResolvedValue({ schedule: { id: 'repo:new-sched-1', source: 'repo' } });
+    mockSchedulesClient.checkCron.mockImplementation(async (expr: string) => expr === '0 25 * * *'
+        ? { error: 'Hour must be 0 to 23', text: '', nextRun: null, timeZone: '' }
+        : { error: '', text: 'Every day at 09:00', nextRun: '2030-01-02T09:00:00Z', timeZone: '' });
     mockSchedulesClient.refine.mockResolvedValue({ refined: 'Review all open PRs and report blockers.' });
     mockRemoteSchedulesClient.update.mockResolvedValue({});
     mockModelsClient.list.mockResolvedValue([]);
@@ -189,6 +193,23 @@ describe('ScheduleForm — schedule presets', () => {
 
         await user.click(screen.getByTestId('prompt-preset-custom'));
         expect(screen.getByTestId('prompt-custom-schedule')).toBeTruthy();
+    });
+
+    it('keeps Create off for a wrong custom cron and says why', async () => {
+        const user = userEvent.setup();
+        await renderPromptForm();
+        await user.type(screen.getByTestId('prompt-name-input'), 'Bad');
+        await user.type(screen.getByTestId('prompt-instructions-input'), 'Do it');
+        await user.click(screen.getByTestId('prompt-preset-custom'));
+        const input = screen.getByPlaceholderText('0 9 * * *');
+        await user.clear(input);
+        await user.type(input, '0 25 * * *');
+        expect((await screen.findByTestId('cron-error')).textContent).toBe('Hour must be 0 to 23');
+        expect((screen.getByTestId('prompt-submit-btn') as HTMLButtonElement).disabled).toBe(true);
+        await user.clear(input);
+        await user.type(input, '0 9 * * MON');
+        await waitFor(() => expect((screen.getByTestId('prompt-submit-btn') as HTMLButtonElement).disabled).toBe(false));
+        expect(screen.getByTestId('cron-next-run')).toBeTruthy();
     });
 
     it('updates summary text on preset change', async () => {

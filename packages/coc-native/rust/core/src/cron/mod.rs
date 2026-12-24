@@ -28,12 +28,14 @@
 //! Windows whatever the host's zoneinfo. An unknown name is UTC, as V8 treats
 //! an undeterminable zone.
 
+mod check;
 mod date;
 mod describe;
 mod parse;
 
 use std::fmt;
 
+pub use check::check_cron;
 pub use describe::describe_cron;
 pub use parse::{parse_cron, CronFields};
 
@@ -47,6 +49,9 @@ pub enum CronError {
     /// A zero step over a non-empty range, which never terminates in the
     /// TypeScript parser.
     ZeroStep,
+    /// The expression would never run; the reason is plain words for the person
+    /// who wrote it.
+    Invalid(String),
     /// `after` is outside the years the tz database can resolve (±9999).
     OutOfRange,
 }
@@ -58,6 +63,7 @@ impl fmt::Display for CronError {
                 write!(f, "Invalid cron expression: expected 5 fields, got {count}")
             }
             CronError::ZeroStep => f.write_str("Invalid cron expression: step must be positive"),
+            CronError::Invalid(reason) => write!(f, "Invalid cron expression: {reason}"),
             CronError::OutOfRange => f.write_str("Invalid cron time: date is out of range"),
         }
     }
@@ -65,9 +71,46 @@ impl fmt::Display for CronError {
 
 impl std::error::Error for CronError {}
 
-/// Throw-or-not of the TypeScript `parseCron`: the message is the one it threw.
+/// The check for an expression somebody writes or changes (see [`check_cron`]).
 pub fn validate_cron(expr: &str) -> Result<(), CronError> {
-    parse_cron(expr).map(|_| ())
+    check_cron(expr).map(|_| ())
+}
+
+/// Why `expr` is refused, in plain words without the "Invalid cron expression"
+/// lead.
+pub fn cron_reason(expr: &str) -> Option<String> {
+    match check_cron(expr) {
+        Ok(_) => None,
+        Err(CronError::Invalid(reason)) => Some(reason),
+        Err(other) => Some(other.to_string()),
+    }
+}
+
+/// What a person sees about `expr`: whether it can run, in words, and the next
+/// run. Never fails, so a schedule saved before the check existed still shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CronReport {
+    /// Why it never runs, when it does not.
+    pub error: Option<String>,
+    /// [`describe_cron`] for a valid expression; the expression itself otherwise.
+    pub description: String,
+    /// The first run after the given instant, when there is one within a year.
+    pub next_ms: Option<i64>,
+}
+
+pub fn inspect_cron(expr: &str, after_ms: i64, tz: &TimeZone) -> CronReport {
+    match cron_reason(expr) {
+        Some(reason) => CronReport {
+            error: Some(reason),
+            description: expr.trim_matches(parse::is_js_space).to_owned(),
+            next_ms: None,
+        },
+        None => CronReport {
+            error: None,
+            description: describe_cron(expr),
+            next_ms: next_cron_time(expr, after_ms, tz).ok().flatten(),
+        },
+    }
 }
 
 /// The IANA zone `name` from the bundled tz database, or UTC when it is not
