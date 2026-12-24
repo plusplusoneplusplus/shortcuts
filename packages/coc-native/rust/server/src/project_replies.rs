@@ -225,15 +225,28 @@ impl ProjectReplies {
         workspace: &str,
         work: impl FnOnce(&Ledger) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, String> {
-        let data_dir = self.chats.data_dir().ok_or("the chat database is not open")?;
-        let data_dir = data_dir.to_string_lossy().into_owned();
-        let workspace = workspace.to_owned();
-        let change = move |database: &Database| {
-            let documents = Documents::new(database.clone(), COLLECTION)?;
-            work(&Ledger { database, documents, workspace, data_dir })
-        };
-        self.chats.transaction(change).await
+        with_ledger(&self.chats, workspace, work).await
     }
+}
+
+/// The jobs that chats of a workspace gave to others.
+pub(crate) async fn jobs(chats: &ChatDatabase, workspace: &str) -> Result<Vec<Js>, String> {
+    with_ledger(chats, workspace, |ledger| ledger.jobs()).await
+}
+
+async fn with_ledger<T: Send + 'static>(
+    chats: &ChatDatabase,
+    workspace: &str,
+    work: impl FnOnce(&Ledger) -> Result<T, Error> + Send + 'static,
+) -> Result<T, String> {
+    let data_dir = chats.data_dir().ok_or("the chat database is not open")?;
+    let data_dir = data_dir.to_string_lossy().into_owned();
+    let workspace = workspace.to_owned();
+    let change = move |database: &Database| {
+        let documents = Documents::new(database.clone(), COLLECTION)?;
+        work(&Ledger { database, documents, workspace, data_dir })
+    };
+    chats.transaction(change).await
 }
 
 /// A workspace's rows, inside a transaction.

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use coc_native_core::codex::options::{APPROVAL_POLICY, SANDBOX_MODE};
 use coc_native_core::codex::service::normalize_model;
+use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::mcp_config::{self, McpSource};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
@@ -87,7 +88,7 @@ impl OneShots {
         let answer = async {
             match provider {
                 "claude" => self.claude.ask(launch, question).await,
-                "codex" => self.ask_codex(launch, question).await,
+                "codex" => self.ask_codex(launch.codex(), &launch.proxy, question).await,
                 other => Err(format!("{other} can't be asked here")),
             }
         };
@@ -184,11 +185,17 @@ impl OneShots {
         })
     }
 
-    async fn ask_codex(&self, launch: &Launch, question: &Question) -> Result<Reply, String> {
-        if !launch.proxy.is_empty() {
-            proxy_check::check(&launch.proxy).await.map_err(Problem::into_text)?;
+    /// The answer of a Codex process that starts with `spawn`, unless a
+    /// question before it still keeps one. Its requests go to `proxy`, if any.
+    pub async fn ask_codex(
+        &self,
+        spawn: CodexAppServerSpawnOptions,
+        proxy: &str,
+        question: &Question,
+    ) -> Result<Reply, String> {
+        if !proxy.is_empty() {
+            proxy_check::check(proxy).await.map_err(Problem::into_text)?;
         }
-        let spawn = launch.codex();
         let env: Map<String, Value> =
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
         let turn = json!({

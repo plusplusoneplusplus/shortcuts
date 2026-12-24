@@ -178,31 +178,7 @@ export function createRalphInputOps(ctx: RalphInputRouteContext) {
                     ?? updated.iterations[updated.iterations.length - 1]?.processId
                     ?? '';
                 await clearAwaitingProcessPhase(store, pending?.processId, 'complete');
-                const totalIterations = updated.currentIteration;
-                try {
-                    bridge.publishRalphSessionComplete({
-                        type: 'ralphSessionComplete',
-                        workspaceId,
-                        sessionId,
-                        processId,
-                        totalIterations,
-                        reason: 'user-stopped',
-                    });
-                } catch (err) {
-                    getLogger().debug(LogCategory.AI, `[Ralph] Failed to publish ralphSessionComplete: ${err instanceof Error ? err.message : String(err)}`);
-                }
-                try {
-                    ctx.getWsServer?.()?.broadcastProcessEvent({
-                        type: 'ralph-session-complete',
-                        workspaceId,
-                        sessionId,
-                        processId,
-                        totalIterations,
-                        reason: 'user-stopped',
-                    });
-                } catch (err) {
-                    getLogger().debug(LogCategory.AI, `[Ralph] Failed to broadcast ralph-session-complete: ${err instanceof Error ? err.message : String(err)}`);
-                }
+                publishStopped({ workspaceId, sessionId, processId, totalIterations: updated.currentIteration });
 
                 return ({
                     stopped: true,
@@ -215,7 +191,20 @@ export function createRalphInputOps(ctx: RalphInputRouteContext) {
                 busySessions.delete(busyKey);
             }
     };
-    return { submitInput, stopSession };
+    /** Tell the pages and whatever waits for this session that the user ended it. */
+    const publishStopped = (stopped: { workspaceId: string; sessionId: string; processId: string; totalIterations: number }): void => {
+        try {
+            bridge.publishRalphSessionComplete({ type: 'ralphSessionComplete', ...stopped, reason: 'user-stopped' });
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[Ralph] Failed to publish ralphSessionComplete: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        try {
+            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-complete', ...stopped, reason: 'user-stopped' });
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[Ralph] Failed to broadcast ralph-session-complete: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    };
+    return { submitInput, stopSession, publishStopped };
 }
 
 /** Take the asking process out of `awaiting-input` so the chat-list marker clears. */

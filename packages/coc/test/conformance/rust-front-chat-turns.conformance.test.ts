@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -91,6 +91,8 @@ require(${JSON.stringify(COC_ENTRY)});
             COC_STORE_OWNER_SQLITE: 'server',
             COC_STORE_OWNER_QUEUE: 'server',
             COC_STORE_OWNER_AGENT_TOOLS: 'server',
+            COC_STORE_OWNER_SCHEDULES: 'server',
+            COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
             COC_TURN_OWNER_COPILOT: this.owner,
             COC_TURN_OWNER_CLAUDE: this.owner,
             COC_TURN_OWNER_CODEX: this.owner,
@@ -183,7 +185,8 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * What each `codex app-server` that ran chat turns was sent, by process: one
-     * line per request, its method and params. The ones for titles have no CoC tools.
+     * line per request, its method and params. The ones for titles have no CoC
+     * tools; neither have the ones that check a goal, which count.
      */
     codex(): Map<string, Sent[]> {
         const dir = path.join(this.dir, 'codex');
@@ -196,7 +199,7 @@ require(${JSON.stringify(COC_ENTRY)});
             const servers = (params as { config?: { mcp_servers?: object } } | undefined)?.config?.mcp_servers;
             return /^thread\/(start|resume)$/.test(method ?? '') && servers !== undefined && 'coc_llm_tools' in servers;
         };
-        return new Map(logs.filter(([, sent]) => sent.some(tools)));
+        return new Map(logs.filter(([, sent]) => sent.some(tools) || JSON.stringify(sent).includes(GOAL_CHECK)));
     }
 
     private log(name: string, read = (line: string) => JSON.parse(line) as Sent): Sent[] {
@@ -461,9 +464,9 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
 
-    describe.each(['copilot', 'claude'])('/goal in a %s chat', provider => {
+    describe.each(['copilot', 'claude', 'codex'])('/goal in a %s chat', provider => {
         // Which CLI Node starts for a check depends on what other chats left running.
-        const about = provider === 'claude' ? /./ : /^session\./;
+        const about = provider === 'copilot' ? /^session\./ : /./;
         const timeline = (host: Host, id: string) => host.turns(id).map(turn => turn.timeline);
 
         it('goes on until the check says that it is met, in a first message and in a later one', async () => {
@@ -489,16 +492,92 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('stops while it is checked', async () => {
             const seen = await same(async host => {
-                const before = (provider === 'claude' ? host.claude() : host.sent()).length;
+                const all = () => ({ claude: host.claude(), codex: [...host.codex().values()].flat() })[provider] ?? host.sent();
+                const before = all().length;
                 const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
-                const sent = () => JSON.stringify(provider === 'claude' ? host.claude().slice(before) : host.sent().slice(before));
+                const sent = () => JSON.stringify(all().slice(before));
                 await until(() => expect(sent()).toContain(GOAL_CHECK));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
                 return [words(host, id), timeline(host, id)];
                 // Node lets the check go on.
-            }, /^session\.(create|send)$|^user$/);
+            }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
             expect(JSON.stringify(seen)).toContain('goal-1');
+        }, 60_000);
+    });
+
+    describe.each(['copilot', 'claude', 'codex'])('a Ralph run in %s chats', provider => {
+        const about = provider === 'copilot' ? /^session\./ : /./;
+        const start = async (host: Host, goalSpec: string) => {
+            const { ralph } = await host.client(AutomationService).createAutomation({
+                ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
+            });
+            return ralph!.sessionId;
+        };
+        /** The run with its journal, once it is in `phase` and nothing runs any more. */
+        const run = (host: Host, session: string, phase: string) => until(async () => {
+            expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
+            const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
+            const { automation } = await host.client(AutomationService).getAutomation({ id });
+            expect(automation!.ralph!.phase).toBe(phase);
+            return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
+        });
+        const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
+
+        it.each([
+            ['to its end', 'Say hello', 3],
+            ['with a second loop for a gap', 'Say hello without a gap', 5],
+            ['with a final check that has to say it again', 'Say hello, garbled', 3],
+        ])('goes %s', async (_name, goal, chats) => {
+            await same(async host => {
+                const before = host.chats().length;
+                const session = await start(host, goal);
+                const ended = await run(host, session, 'complete');
+                expect(host.chats()).toHaveLength(before + chats);
+                return shown(ended);
+            }, about);
+        }, 90_000);
+
+        it('waits for an answer, goes on with it and opens the pull request', async () => {
+            await same(async host => {
+                const session = await start(host, 'Paint it, unclear');
+                const asked = await run(host, session, 'awaiting-input');
+                await host.client(AutomationService).runAutomation({
+                    id: asked.id, ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } },
+                });
+                const ended = await run(host, session, 'complete');
+                await host.client(AutomationService).runAutomation({ id: asked.id, ralphAction: { case: 'ralphSubmitPr', value: {} } });
+                const submitted = await run(host, session, 'complete');
+                expect(JSON.stringify(submitted.record)).toContain('https://github.com/a/b/pull/1');
+                return [asked, ended, submitted].map(shown);
+            }, about);
+        }, 90_000);
+
+        it('says why it broke', async () => {
+            await same(async host => shown(await run(host, await start(host, 'Be broken'), 'executing')), about);
+        }, 90_000);
+
+        it('grows out of a chat', async () => {
+            await same(async host => {
+                const id = await host.open('hello', {}, provider);
+                await host.settled(id, 'completed', 2);
+                await host.client(AutomationService).createAutomation({
+                    ralph: { kind: { case: 'promote', value: { chatId: id, repoId: REPO, extraGuidance: 'Be short.' } } },
+                });
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            }, about);
+        }, 60_000);
+
+        it('starts with a talk about its goal', async () => {
+            await same(async host => {
+                const id = await host.open('hello', { context: { ralph: { phase: 'grilling', originalGoal: 'hello' } } }, provider);
+                await host.settled(id, 'completed', 2);
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            }, about);
         }, 60_000);
     });
 
@@ -655,7 +734,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
     describe.each(['copilot', 'claude'])('compacts a %s chat', provider => {
         // Which CLI Node compacts on depends on what other chats left running.
-        const about = provider === 'claude' ? /./ : /^session\./;
+        const about = provider === 'copilot' ? /^session\./ : /./;
         const compact = (host: Host, chatId: string, instructions = '') =>
             host.client(ChatService).compactChat({ chatId, instructions });
 

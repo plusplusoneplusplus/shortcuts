@@ -6,8 +6,6 @@
 //! An answer longer than a message goes in parts, and each is recorded before
 //! and after it is sent. A part whose fate is unknown is never sent again; the
 //! rest of an answer goes on where it stopped when WhatsApp connects again.
-//!
-//! Not used yet: Node answers until it no longer reads the receipts itself.
 
 mod notices;
 mod questions;
@@ -95,13 +93,29 @@ impl Chats for OwnChats {
     }
 
     async fn chat(&self, id: &str) -> Result<Option<Js>, String> {
+        self.chats.chat(id).await
+    }
+
+    async fn workspaces(&self) -> Result<Vec<Js>, String> {
+        self.chats.workspaces().await
+    }
+}
+
+/// The saved ones; a database has no tasks.
+#[async_trait]
+impl Chats for ChatDatabase {
+    fn task(&self, _: &str) -> Option<Js> {
+        None
+    }
+
+    async fn chat(&self, id: &str) -> Result<Option<Js>, String> {
         let id = id.to_owned();
-        let chat = self.chats.transaction(move |database| get_process_json(database, &id)).await?;
+        let chat = self.transaction(move |database| get_process_json(database, &id)).await?;
         Ok(chat.as_deref().and_then(Js::parse))
     }
 
     async fn workspaces(&self) -> Result<Vec<Js>, String> {
-        let workspaces = self.chats.transaction(get_workspaces_json).await?;
+        let workspaces = self.transaction(get_workspaces_json).await?;
         Ok(match Js::parse(&workspaces) {
             Some(Js::Arr(workspaces)) => workspaces,
             _ => Vec::new(),
@@ -118,8 +132,22 @@ struct Shared {
     chats: Arc<dyn Chats>,
     /// The requests whose answer is being sent.
     active: Mutex<HashSet<ReceiptKey>>,
+    /// The requests on their way to a chat.
+    admitting: Mutex<HashSet<ReceiptKey>>,
     /// Told after each try to send an answer: a notice may follow it now.
     settled: mpsc::UnboundedSender<()>,
+}
+
+/// A request on its way to its chat, until this is dropped.
+struct Admitting {
+    answers: WhatsAppAnswers,
+    key: ReceiptKey,
+}
+
+impl Drop for Admitting {
+    fn drop(&mut self) {
+        self.answers.0.admitting().remove(&self.key);
+    }
 }
 
 /// Ends a try to send an answer, also one that failed.
@@ -139,6 +167,10 @@ impl Shared {
 
     fn active(&self) -> MutexGuard<'_, HashSet<ReceiptKey>> {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn admitting(&self) -> MutexGuard<'_, HashSet<ReceiptKey>> {
+        self.admitting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether what is left of an answer may go to `group` now.
@@ -161,12 +193,23 @@ impl WhatsAppAnswers {
         chats: Arc<dyn Chats>,
         settled: mpsc::UnboundedSender<()>,
     ) -> Self {
-        let (receipts, active) = (Mutex::new(receipts), Mutex::default());
-        Self(Arc::new(Shared { receipts, channel, chats, active, settled }))
+        let (active, admitting) = (Mutex::default(), Mutex::default());
+        let receipts = Mutex::new(receipts);
+        Self(Arc::new(Shared { receipts, channel, chats, active, admitting, settled }))
     }
 
     pub fn receipts(&self) -> MutexGuard<'_, Receipts> {
         self.0.receipts()
+    }
+
+    /// Saves the receipt of a request that goes to its chat now; `None` if its
+    /// message is known.
+    fn start_admission(&self, receipt: Receipt) -> Result<Option<Admitting>, String> {
+        // One lock, so that `restore` never takes it for one a crash cut off.
+        let mut receipts = self.receipts();
+        let Some(key) = receipts.add(receipt)? else { return Ok(None) };
+        self.0.admitting().insert(key);
+        Ok(Some(Admitting { answers: self.clone(), key }))
     }
 
     /// Whether the answer to this message is being sent.
@@ -185,8 +228,11 @@ impl WhatsAppAnswers {
         }
         let pending: Vec<_> = {
             let receipts = self.receipts();
-            let waits = |row: &Receipt| row.flag("admissionPending") && !row.released();
-            receipts.entries().filter(|(_, row)| waits(row)).map(|(key, _)| key).collect()
+            let admitting = self.0.admitting();
+            let cut_off = |key: &ReceiptKey, row: &Receipt| {
+                row.flag("admissionPending") && !row.released() && !admitting.contains(key)
+            };
+            receipts.entries().filter(|(key, row)| cut_off(key, row)).map(|(key, _)| key).collect()
         };
         let mut unknown = Ok(());
         for key in pending {

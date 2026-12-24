@@ -5,8 +5,6 @@
 //! nothing can be selected in the channel.
 //!
 //! Images may come before their instructions; they wait here.
-//!
-//! Not used yet: Node reads the messages.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -30,7 +28,7 @@ use crate::incoming_images::{prepare, ImagesFailure, IncomingImage};
 use crate::messaging_commands::{CompactTarget, Request, Selection, Style};
 use crate::question_relay::{Handled, Origin, Place, QuestionRelay, Reply};
 use crate::services::pull_request_cache::now_ms;
-use crate::whatsapp_answers::requests::{ChatRequest, CommandReplies, RequestQueue};
+use crate::whatsapp_answers::requests::{ChatRequest, CommandReplies, NotAdded, RequestQueue};
 
 const PLATFORM: &str = "teams";
 /// The longest part of a long reply.
@@ -53,6 +51,8 @@ const IMAGES_WITH_COMMAND: &str =
 const IMAGES_WAIT: &str = "Images received. Send instructions here within 30 minutes.";
 const THREAD_FAILED: &str =
     "❌ Teams thread target is unavailable. Retry the command or question shortly.";
+const UNCONFIRMED: &str =
+    "❌ The request may be queued already. Check the conversation before retrying.";
 const TRY_AGAIN: &str = "❌ Unable to accept the request. Please try again later.";
 
 /// A message of the channel.
@@ -232,6 +232,8 @@ enum Failure {
     Told(String),
     /// The sender is told that something failed.
     Other(String),
+    /// Nobody knows whether the request was queued.
+    Unconfirmed,
 }
 
 impl From<Refusal> for Failure {
@@ -481,6 +483,7 @@ impl Visit<'_> {
         self.parts.connection.event("dispatch-failed");
         let text = match failure {
             Failure::Told(text) => text,
+            Failure::Unconfirmed => UNCONFIRMED.into(),
             Failure::Other(error) => {
                 eprintln!("[teams-messaging] Unable to handle a message: {error}");
                 if message.thread.is_some() && (self.parts.answers.0.enabled)() {
@@ -754,6 +757,10 @@ impl Visit<'_> {
             eprintln!("[teams-messaging] Follow-up observer failed; admission retained");
             return Ok(());
         }
+        // The message must not be sent again while this one may be queued.
+        if matches!(failure, Failure::Unconfirmed) {
+            return Err(failure);
+        }
         if let Some(saved) = saved {
             saved.discard();
         }
@@ -779,7 +786,10 @@ impl Visit<'_> {
         if !is_current || self.stop.is_cancelled() {
             return Err("Teams channel binding changed during admission.".to_owned().into());
         }
-        Ok(self.parts.queue.add(request).await?)
+        self.parts.queue.add(request).await.map_err(|failure| match failure {
+            NotAdded::Refused(error) => Failure::Other(error),
+            NotAdded::Unknown => Failure::Unconfirmed,
+        })
     }
 }
 

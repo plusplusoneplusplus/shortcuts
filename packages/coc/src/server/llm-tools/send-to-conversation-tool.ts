@@ -175,9 +175,9 @@ export interface SendToConversationRuntimeOptions {
      * tracked for completion notices. Mirrored desktop turns use their captured
      * request-scoped origin; other dashboard turns resolve undefined.
      */
-    messagingOrigin?: () => MessagingJobOrigin | undefined;
+    messagingOrigin?: () => MessagingJobOrigin | undefined | Promise<MessagingJobOrigin | undefined>;
     /** Registers a handed-off local chat for completion notices. */
-    trackMessagingJob?: (job: { processId: string; workspaceId: string; origin: MessagingJobOrigin }) => void;
+    trackMessagingJob?: (job: { processId: string; workspaceId: string; origin: MessagingJobOrigin }) => void | Promise<void>;
     /**
      * Project sandbox threads. A project orchestrator's untracked new chats in
      * its own project start here, each in a fresh sandbox, when the project
@@ -393,9 +393,9 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
             'chats.sender': () => resolveRelaySender(store, parentProcessId, workspaceId),
             'chats.cancel': (id, workspace) => orFailed(() => runtime!.cancelConversation!(id, workspace ?? undefined)),
             'ralph.launch': request => launchRalph!(request),
-            'jobs.track': job => {
+            'jobs.track': async job => {
                 try {
-                    runtime!.trackMessagingJob!(job);
+                    await runtime!.trackMessagingJob!(job);
                 } catch (error) {
                     console.error('[send_to_conversation] Could not track the completion notice:', error);
                 }

@@ -2,7 +2,9 @@
  * Replies to messages between projects come back to the asking chat the same
  * way whoever brings them: coc-server (`COC_STORE_OWNER_PROJECT_REPLIES=server`)
  * or Node. Each server starts on messages an earlier run left: answered,
- * cancelled, lost, or still open.
+ * cancelled, lost, or still open. A third server also has coc-server tell the
+ * messaging apps (`COC_STORE_OWNER_MESSAGING=server`), with none connected: Node
+ * hands it the settled results while both still start.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -22,7 +24,7 @@ interface Side { front: RustFront; store: SqliteProcessStore; jobs: DelegatedJob
 describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped: ${why}]` : ''}`, () => {
     let sides: Side[] = [];
 
-    async function start(owner: string): Promise<Side> {
+    async function start(owners: Record<string, string>): Promise<Side> {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-replies-')));
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
         fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ serverIdentity: '11111111-1111-4111-8111-111111111111' }));
@@ -55,12 +57,18 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         message('cancelled', 'stopped');
         message('lost', 'answers');
         const front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_PROJECT_REPLIES: owner,
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', ...owners,
         }, false, dataDir);
         return { front, store, jobs, dataDir };
     }
 
-    beforeAll(async () => { sides = await Promise.all(['node', 'server'].map(start)); }, 180_000);
+    beforeAll(async () => {
+        const server = { COC_STORE_OWNER_PROJECT_REPLIES: 'server' };
+        sides = await Promise.all([{ COC_STORE_OWNER_PROJECT_REPLIES: 'node' }, server, {
+            ...server, COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_WHATSAPP: 'server',
+            COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_MESSAGING: 'server',
+        }].map(start));
+    }, 180_000);
     afterAll(async () => {
         for (const { front, store, dataDir } of sides) {
             store.close();
@@ -80,6 +88,8 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
             return rows().map(row => ({ id: row.id, terminal: row.terminal, told: told(row) }));
         }));
         expect(seen[1]).toEqual(seen[0]);
+        expect(seen[2]).toEqual(seen[0]);
+        expect(sides[2].front.log()).not.toMatch(/messaging.*(fail|error)/i);
         const [answered, failed, cancelled, lost] = seen[0];
         expect(answered).toMatchObject({ terminal: { result: { outcome: 'completed', summary: 'Yes, until Friday.' } }, told: [{ role: 'user' }] });
         expect(answered.told[0].content).toContain('"summary":"Yes, until Friday."');

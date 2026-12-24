@@ -171,11 +171,11 @@ function createPostedBatchControl(
 /** Late-bound executor capability: route a turn's questions to its connector. */
 export interface AskUserQuestionRelay {
     /** Returns true when a connector owns the request and is relaying it. */
-    relay(request: AskUserQuestionRelayRequest): boolean;
+    relay(request: AskUserQuestionRelayRequest): boolean | Promise<boolean>;
     /** Whether a connector started this turn (relay would take its questions). */
-    owns?(request: QuestionRelayLocation): boolean;
+    owns?(request: QuestionRelayLocation): boolean | Promise<boolean>;
     /** The connector route for a turn, including an explicitly captured desktop mirror origin. */
-    locateOrigin?(request: QuestionRelayLocation): MessagingJobOrigin | undefined;
+    locateOrigin?(request: QuestionRelayLocation): MessagingJobOrigin | undefined | Promise<MessagingJobOrigin | undefined>;
 }
 
 interface Entry {
@@ -388,14 +388,20 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
         }
     }
 
-    /** Keep the dashboard's persisted batch to the questions still waiting. */
-    private async syncPending(request: { processId: string; control: AskUserEmitControl }): Promise<void> {
-        try {
-            const process = await this.deps.store.getProcess(request.processId);
-            const remaining = (process?.pendingAskUser ?? []).filter(q => request.control.isPending(q.questionId));
-            await this.deps.store.updateProcess(request.processId, { pendingAskUser: remaining.length ? remaining : undefined });
-        } catch (error) {
-            console.error('[ask-user-relay] Could not update pending questions:', error);
-        }
+    private syncPending(request: { processId: string; control: AskUserEmitControl }): Promise<void> {
+        return syncPendingQuestions(this.deps.store, request);
+    }
+}
+
+/** Keep the dashboard's persisted batch to the questions still waiting. */
+export async function syncPendingQuestions(
+    store: Pick<ProcessStore, 'getProcess' | 'updateProcess'>, request: { processId: string; control: AskUserEmitControl },
+): Promise<void> {
+    try {
+        const process = await store.getProcess(request.processId);
+        const remaining = (process?.pendingAskUser ?? []).filter(q => request.control.isPending(q.questionId));
+        await store.updateProcess(request.processId, { pendingAskUser: remaining.length ? remaining : undefined });
+    } catch (error) {
+        console.error('[ask-user-relay] Could not update pending questions:', error);
     }
 }

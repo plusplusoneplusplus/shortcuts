@@ -17,6 +17,7 @@ import {
 import { allowsBrowserMode, type QueueEnqueueOps } from '../routes/queue-enqueue';
 import { resolveChatProvider } from '../tasks/task-types';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
+import { planPrChecks, type FetchImplementPlanPrMergeStatus } from './implement-plan-pr-merge-watcher';
 import { QueueOpError, type createQueueOps } from './queue-ops';
 import { QUEUE_OPERATIONS, type QueueLink } from './queue-link';
 
@@ -122,7 +123,12 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
 }
 
 /** The queries of `coc-server` about the task queues it owns. */
-export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: QueueLink | undefined; queue: FrontQueue | undefined }): FrontRegistration {
+export function queueFrontRegistration({ queueLink: link, queue, planPullRequest }: {
+    queueLink: QueueLink | undefined;
+    queue: FrontQueue | undefined;
+    /** Reads the pull request an implement-plan chain waits for. */
+    planPullRequest: FetchImplementPlanPrMergeStatus;
+}): FrontRegistration {
     return link ? {
         queries: {
             /** Start the task coc-server picked; `started` is false when the queue has changed since. */
@@ -133,6 +139,7 @@ export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: 
             'queue-add': async body => queue?.add(link, body),
             'queue-cancel': async body => queue?.cancel(link, body),
             'queue-change': async body => queue?.change(link, body),
+            'plan-pr-checks': body => planPrChecks(planPullRequest, body),
             'turn-ended': body => serverTurns().ended(body),
             'turn-event': body => serverTurns().event(body),
         },
