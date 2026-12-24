@@ -116,6 +116,7 @@ pub mod services;
 mod shell_scripts;
 pub mod snippets;
 pub mod start_chores;
+pub mod storage_accounts;
 pub mod stores;
 pub mod streams;
 pub mod task_queues;
