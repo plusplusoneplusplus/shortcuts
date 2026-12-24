@@ -6,6 +6,8 @@
 //! A script runs as in Node (`spawn` with `shell: true`) and is over once it
 //! and all that hold its output have ended. Unlike there, it has no stdin to
 //! wait for, and its time limit ends everything it started, not only the shell.
+//! On Windows a job object holds what it started (`shell_scripts/job.rs`), since
+//! Git's shell leaves programs there without a parent to find them by.
 //!
 //! Operations Node calls, as `shell_scripts/<op>`:
 //!
