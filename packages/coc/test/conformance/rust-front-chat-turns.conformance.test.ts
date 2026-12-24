@@ -183,7 +183,10 @@ require(${JSON.stringify(COC_ENTRY)});
             delete metadata.chatStyleContext;
             chat.metadata = JSON.stringify(metadata);
         }
-        const rows = [chat, ...this.turns(id).map(turn => ({ ...turn, id: undefined })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
+        const rows = [chat, ...this.turns(id).map(turn => ({
+            // coc-server's own delivery names a person's message, Node only one that waited.
+            ...turn, id: undefined, relay_request_id: String(turn.relay_request_id).startsWith('pending:') ? null : turn.relay_request_id,
+        })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
         return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
             [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
     }
@@ -791,8 +794,11 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const seen = await play(host);
                 return {
                     seen,
-                    // Its fields may come in another order.
-                    tasks: tasks().filter(({ id }) => !known.has(id)).map(task => ({ ...task, payload: JSON.parse(String(task.payload)) as unknown })),
+                    // The payload's fields may come in another order, and with what coc-server's own delivery knows a message again by.
+                    tasks: tasks().filter(({ id }) => !known.has(id)).map(task => {
+                        const { deferredMessage: _message, relayRequestId, ...payload } = JSON.parse(String(task.payload)) as Record<string, unknown>;
+                        return { ...task, payload: String(relayRequestId).startsWith('pending:') ? payload : { ...payload, relayRequestId } };
+                    }),
                     groups: groups().filter(({ group_id }) => !known.has(group_id)).map(group => ({
                         group, members: host.query(`SELECT role, task_id, process_id, item_key, member_index FROM task_group_members WHERE group_id = '${String(group.group_id)}' ORDER BY id`),
                     })),
@@ -1700,7 +1706,8 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
             await host.settled(lead, 'completed', 2);
             const other = await host.create('idle', ChatMode.ASK);
             await host.settled(other, 'completed', 2);
-            const receipts = () => host.query("SELECT id FROM documents WHERE collection = 'chat-message-receipts'").length;
+            // Not those of what the lead itself is sent.
+            const receipts = () => host.query("SELECT id FROM documents WHERE collection = 'chat-message-receipts' AND json_extract(json, '$.chatId') = ?", other).length;
             const kills = [0, 0, 20, 50, 100, 200, 400];
             const steps = new Set<string>();
             for (const [n, ms] of kills.entries()) {

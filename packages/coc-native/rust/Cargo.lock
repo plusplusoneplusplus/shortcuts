@@ -691,6 +691,7 @@ dependencies = [
  "jsonschema",
  "libc",
  "markup5ever_rcdom",
+ "mock-onedrive",
  "napi",
  "napi-derive",
  "notify",
@@ -749,6 +750,8 @@ dependencies = [
  "messaging-core",
  "messaging-session",
  "messaging-store",
+ "mock-onedrive",
+ "parking_lot 0.12.5",
  "prost-reflect",
  "prost-types",
  "regex",
@@ -3599,6 +3602,24 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mock-onedrive"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "parking_lot 0.12.5",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+ "uuid",
 ]
 
 [[package]]
