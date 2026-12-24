@@ -13,14 +13,18 @@ static DEFINITIONS: LazyLock<Js> = LazyLock::new(|| {
 ///
 /// `add_sandbox_repo` takes `options.repos`, the names it may add; `ask_user`
 /// offers `sensitive-input` questions with `options.sensitive`;
-/// `send_message` is a project thread's with `options.projectThread`;
+/// `send_message` is a project thread's with `options.projectThread`, and
+/// `set_thread_resolved` the thread's own with `options.ownThread`;
 /// `run_tool_script` lists `options.toolNames` and `options.mcpServers` and
-/// names `options.limits` (`calls`, `inFlight`, `depth`). The three
-/// server tools have no description here: coc's `server/servers` words it for
-/// them and for its MCP server.
+/// names `options.limits` (`calls`, `inFlight`, `depth`).
 pub fn definition(tool: &str, options: &Js) -> Option<Js> {
-    let in_thread = tool == "send_message" && options.prop("projectThread").truthy();
-    let tool = if in_thread { "send_message.projectThread" } else { tool };
+    let tool = match tool {
+        "send_message" if options.prop("projectThread").truthy() => "send_message.projectThread",
+        "set_thread_resolved" if options.prop("ownThread").truthy() => {
+            "set_thread_resolved.ownThread"
+        }
+        tool => tool,
+    };
     if tool == "browser" {
         let constants = &crate::shared_helpers::data()["constants"];
         return Some(Js::obj(vec![
