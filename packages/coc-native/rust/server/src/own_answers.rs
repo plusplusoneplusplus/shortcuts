@@ -29,6 +29,7 @@ use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_providers::OwnProviders;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::{Answer, Handler, Registry};
@@ -65,6 +66,7 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
+    providers: OwnProviders,
     /// What the live pages hear.
     pub(crate) changes: OwnChanges,
 }
@@ -87,6 +89,7 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             stores,
             served,
             changes: OwnChanges::new(data_dir.clone()),
@@ -114,6 +117,12 @@ impl OwnAnswers {
             "github-repos" => {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
+            }
+            "turn-model" => Ok(self.providers.turn_model(body).await),
+            "claude-cli" => Ok(self.providers.claude_cli()),
+            "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
+            "queue-provider" => {
+                self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
             }
             "wipe-end" => {
                 self.hear(name, body).await;
