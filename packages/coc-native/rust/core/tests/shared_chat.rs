@@ -30,8 +30,11 @@ fn trailing_file_blocks_do_not_swallow_text_after_an_earlier_block() {
         format!("{typed}\n{own}")
     );
     assert_eq!(
-        attached_file_blocks(&units).iter().map(|file| file.name.clone()).collect::<Vec<_>>(),
-        vec![text("one.txt"), text("two.txt")]
+        attached_file_blocks(&units)
+            .iter()
+            .map(|file| String::from_utf16_lossy(&file.name))
+            .collect::<Vec<_>>(),
+        ["one.txt", "two.txt"]
     );
 }
 
