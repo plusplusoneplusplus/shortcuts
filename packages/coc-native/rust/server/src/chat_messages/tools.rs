@@ -94,7 +94,7 @@ fn meaning(call: &ToolCall) -> Option<ToolCallMeaning> {
             .map(|reaction| ToolCallMeaning { reaction, ..Default::default() }),
         "task_complete" => set(or(js_trim(&call.output).to_owned(), || input_text("summary")))
             .map(|summary| ToolCallMeaning { summary, ..Default::default() }),
-        "request_decision" => set(decision_id(&call.output)?)
+        "request_decision" | "propose_linked_pull_requests" => set(decision_id(&call.output)?)
             .map(|decision_id| ToolCallMeaning { decision_id, ..Default::default() }),
         "start_thread" | "cancel_thread" | "send_message" | "send_to_conversation" => {
             let input = parse(&call.input_json).unwrap_or(Js::Obj(Vec::new()));
