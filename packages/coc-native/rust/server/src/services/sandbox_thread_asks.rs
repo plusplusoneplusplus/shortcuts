@@ -217,10 +217,19 @@ fn sandbox_js(sandbox: &Sandbox) -> Js {
     ])
 }
 
-/// The images of the chat `parent` with these ids, as attachments.
-fn chat_images(database: &Database, parent: &str, ids: &Js) -> Result<Vec<Js>, String> {
+/// The images of the chat `parent` with these ids, as attachments: all of them,
+/// or why not (coc's `resolveChatImages`).
+pub(crate) fn chat_images(
+    database: &Database,
+    parent: &str,
+    ids: &Js,
+) -> Result<Result<Vec<Js>, String>, String> {
     if items(ids).is_empty() {
-        return Ok(vec![]);
+        return Ok(Ok(vec![]));
+    }
+    if parent.is_empty() {
+        let why = "attachments need a chat to take the images from; none is known here.";
+        return Ok(Err(why.to_owned()));
     }
     let read = |id: &str| {
         let chat = get_process_json(database, id).map_err(|error| error.to_string())?;
@@ -234,7 +243,10 @@ fn chat_images(database: &Database, parent: &str, ids: &Js) -> Result<Vec<Js>, S
     let of_user = items(&turns).iter().filter(|turn| turn.prop("role") == Js::str("user"));
     let images: Vec<String> =
         of_user.flat_map(|turn| items(&turn.prop("images")).iter().map(text).collect::<Vec<_>>()).collect();
-    let found = chat_image_attachments(items(ids), &images)?;
+    let found = match chat_image_attachments(items(ids), &images) {
+        Ok(found) => found,
+        Err(refused) => return Ok(Err(refused)),
+    };
     let attachments = found.into_iter().map(|image| {
         Js::obj(vec![
             ("name", Js::Str(image.name)),
@@ -243,7 +255,7 @@ fn chat_images(database: &Database, parent: &str, ids: &Js) -> Result<Vec<Js>, S
             ("dataUrl", Js::str(&*images[image.image])),
         ])
     });
-    Ok(attachments.collect())
+    Ok(Ok(attachments.collect()))
 }
 
 /// Who started the thread, shown over its first message (`resolveRelaySender`).
@@ -773,7 +785,7 @@ impl ThreadStarts {
 /// was left out.
 fn first_task(database: &Database, link: &Js, workspace: Js) -> Result<(Js, Js), String> {
     let (pending, parent) = (link.prop("pending"), text(&link.prop("parentProcessId")));
-    let images = chat_images(database, &parent, &pending.prop("imageIds"))?;
+    let images = chat_images(database, &parent, &pending.prop("imageIds"))??;
     let sent = Js::obj(vec![
         ("content", pending.prop("content")),
         ("paths", Js::Arr(items(&pending.prop("attachmentPaths")).to_vec())),

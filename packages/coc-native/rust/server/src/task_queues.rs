@@ -629,6 +629,29 @@ impl TaskQueues {
         })
     }
 
+    /// Change the task `id` of `queue` to what `edit` makes of it, unless it
+    /// has left the queue: then `None`.
+    pub(crate) fn edit_waiting<E>(
+        &self,
+        queue: u64,
+        id: &str,
+        edit: impl FnOnce(&Js) -> Result<Js, E>,
+    ) -> Result<Option<Result<(), E>>, String> {
+        self.own(queue, |queue| {
+            let waits = queue
+                .tasks
+                .items()
+                .find(|item| text(item, "id") == id && item.get("kind").is_none());
+            let Some(task) = waits else { return Ok(None) };
+            Ok(Some(match edit(task) {
+                Ok(changed) => {
+                    queue.change("updateTask", &[Js::str(id), changed]).map(|_| Ok(()))?
+                }
+                Err(refused) => Err(refused),
+            }))
+        })
+    }
+
     /// The repos that had a queue earlier, with their folders.
     pub(crate) fn repo_paths(&self) -> Result<Vec<(String, String)>, String> {
         let mut state = self.lock();
