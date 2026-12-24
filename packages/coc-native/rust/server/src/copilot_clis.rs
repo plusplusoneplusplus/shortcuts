@@ -9,7 +9,10 @@
 //!   `copilot` program of `@github/copilot-<platform>`) is started.
 //! - A chat whose warm CLI cannot start fails; no second start is tried.
 //! - A parked CLI that died is replaced instead of failing the next turn.
-//! - A folder in WSL is refused.
+//!
+//! A chat of a sandbox in WSL has its CLI there ([`crate::wsl_agent`]), with
+//! the sign-in of this computer's CLI passed along: it can't open Windows'
+//! credential store.
 //!
 //! The sign-in token goes into the CLI's environment only. It is never logged
 //! or kept.
@@ -19,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use coc_base::workspace::{node_path_resolve_from, ExecutionContext, Host};
+use coc_base::workspace::node_path_resolve_from;
 use coc_native_core::copilot::stored_token::stored_token;
 use coc_native_core::copilot::trusted_folders::ensure_trusted;
 use coc_native_core::copilot::{CopilotSpawnOptions, HEADLESS_ARGS};
@@ -30,6 +33,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{timeout, Instant};
 
 use crate::copilot_turns::Conn;
+use crate::wsl_agent::{host_folder, Launch, WslAgent};
 
 /// The protocol of `connect` this speaks.
 const PROTOCOL_VERSION: u64 = 3;
@@ -44,6 +48,12 @@ const MICROSOFT_CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
 /// With one of these set, the CLI signs in with it and no token is looked up.
 const TOKEN_VARS: [&str; 4] =
     ["COPILOT_SDK_AUTH_TOKEN", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
+/// How long this computer's CLI may take to hand over its sign-in.
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(30);
+/// With one of these set, a CLI in WSL gets it along and signs in with it.
+const WSL_TOKEN_VARS: [&str; 3] = ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
+/// The kinds of tokens the CLI signs in with.
+const TOKEN_KINDS: [&str; 5] = ["gho_", "ghu_", "ghp_", "ghs_", "github_pat_"];
 const SCOPE_BINDING_VAR: &str = "COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE";
 const DEFAULT_TTL_MS: f64 = 300_000.0;
 const DEFAULT_PINNED_MAX: f64 = 8.0;
@@ -123,6 +133,27 @@ impl CliSettings {
         token: Option<&str>,
     ) -> Result<CopilotSpawnOptions, String> {
         let (command, mut args) = self.program()?;
+        let (own, env) = self.start(extra, token);
+        args.extend(own);
+        let env = Some(env.into_iter().collect());
+        Ok(CopilotSpawnOptions { command, args, cwd: cwd.map(str::to_owned), env })
+    }
+
+    /// [`launch`](Self::launch) in a WSL distribution.
+    fn launch_in(
+        &self,
+        wsl: &WslAgent,
+        extra: &Env,
+        token: Option<&str>,
+    ) -> Result<CopilotSpawnOptions, String> {
+        let (args, env) = self.start(extra, token);
+        let Launch { command, args, env } = wsl.launch(&args, env.iter())?;
+        Ok(CopilotSpawnOptions { command, args, cwd: None, env: Some(env) })
+    }
+
+    /// The CLI's arguments and environment.
+    fn start(&self, extra: &Env, token: Option<&str>) -> (Vec<String>, Env) {
+        let mut args = Vec::new();
         let mut env = self.env.clone();
         for (name, value) in extra {
             set(&mut env, name, value);
@@ -137,8 +168,7 @@ impl CliSettings {
             args.extend(["--auth-token-env".into(), "COPILOT_SDK_AUTH_TOKEN".into()]);
         }
         args.extend(HEADLESS_ARGS.map(str::to_owned));
-        let env = Some(env.into_iter().collect());
-        Ok(CopilotSpawnOptions { command, args, cwd: cwd.map(str::to_owned), env })
+        (args, env)
     }
 }
 
@@ -227,6 +257,8 @@ pub struct CliRequest {
     pub warm_key: Option<String>,
     /// Keep it without a time limit (project orchestrators).
     pub pin: bool,
+    /// Runs the CLI in a WSL distribution.
+    pub wsl: Option<Arc<WslAgent>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -380,13 +412,14 @@ impl CopilotClis {
     /// Start a CLI that is ready for sessions.
     async fn start(&self, request: &CliRequest) -> Result<Arc<Conn>, String> {
         let settings = &self.0.settings;
-        let cwd = request.working_directory.as_deref().filter(|cwd| !cwd.is_empty());
-        if let ExecutionContext::Wsl { .. } = Host::current().resolve_context(cwd) {
-            return Err(
-                "Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)"
-                    .into(),
-            );
+        if let Some(wsl) = &request.wsl {
+            let token = self.shared_token(&request.env).await?;
+            let launch = settings.launch_in(wsl, &request.env, token.as_deref())?;
+            return connect(launch, Some(Arc::clone(wsl))).await;
         }
+        let cwd = request.working_directory.as_deref().filter(|cwd| !cwd.is_empty());
+        let cwd = cwd.map(host_folder).transpose()?;
+        let cwd = cwd.as_deref();
         let token = self.stored_token().await?;
         if let Some(cwd) = cwd {
             if !Path::new(cwd).is_dir() {
@@ -400,7 +433,25 @@ impl CopilotClis {
                 eprintln!("[coc-server] Copilot's trusted folders were not updated: {error}");
             }
         }
-        connect(settings.launch(cwd, &request.env, token.as_deref())?).await
+        connect(settings.launch(cwd, &request.env, token.as_deref())?, None).await
+    }
+
+    /// The token of the account this computer's CLI is signed in to, for one in
+    /// WSL. `None` when the environment names a token.
+    async fn shared_token(&self, extra: &Env) -> Result<Option<String>, String> {
+        let settings = &self.0.settings;
+        let given = |name: &str| {
+            extra.get(name).is_some_and(|value| !value.is_empty()) || settings.var(name).is_some()
+        };
+        if WSL_TOKEN_VARS.iter().any(|name| given(name)) {
+            return Ok(None);
+        }
+        let late = |_| "The Copilot CLI did not say how it is signed in.".to_owned();
+        let conn = connect(settings.launch(None, &Env::new(), None)?, None);
+        let conn = timeout(SIGN_IN_TIMEOUT, conn).await.map_err(late)??;
+        let token = timeout(SIGN_IN_TIMEOUT, signed_in_token(&conn)).await;
+        stop(conn).await;
+        token.map_err(late)?
     }
 
     /// The token the CLI kept in its config file, when it is the sign-in to
@@ -418,7 +469,7 @@ impl CopilotClis {
             return Ok(None);
         }
         for attempt in 1..=2 {
-            let probe = connect(settings.launch(None, &Env::new(), None)?);
+            let probe = connect(settings.launch(None, &Env::new(), None)?, None);
             let signed_in = match timeout(PROBE_TIMEOUT, probe).await {
                 Ok(Ok(conn)) => {
                     let answer = conn.call("account.getCurrentAuth", "{}");
@@ -474,9 +525,12 @@ impl CliLease {
 
 /// Start the CLI and agree on the protocol. Requests it makes outside a turn
 /// are refused.
-async fn connect(options: CopilotSpawnOptions) -> Result<Arc<Conn>, String> {
+async fn connect(
+    options: CopilotSpawnOptions,
+    wsl: Option<Arc<WslAgent>>,
+) -> Result<Arc<Conn>, String> {
     let (lines, mut unrouted) = mpsc::unbounded_channel::<Vec<Value>>();
-    let conn = Conn::start(options, move |batch| {
+    let conn = Conn::start(options, wsl, move |batch| {
         let _ = lines.send(batch);
     })
     .await?;
@@ -512,6 +566,38 @@ async fn connect(options: CopilotSpawnOptions) -> Result<Arc<Conn>, String> {
             Err(message)
         }
     }
+}
+
+/// The token of the account the CLI on `conn` works with.
+async fn signed_in_token(conn: &Conn) -> Result<Option<String>, String> {
+    let ask = async |method: &str| {
+        let answer = conn.call(method, "{}").await?;
+        serde_json::from_str::<Value>(&answer).map_err(|error| error.to_string())
+    };
+    let auth = &ask("account.getCurrentAuth").await?["authInfo"];
+    if !["user", "env", "gh-cli", "token"].iter().any(|kind| auth["type"] == *kind) {
+        return Err("Sign in with the Copilot CLI using a supported GitHub account.".into());
+    }
+    let token = match &auth["token"] {
+        Value::Null => {
+            let users = ask("account.getAllUsers").await?;
+            let same = |user: &&Value| {
+                ["type", "host", "login"].iter().all(|key| user["authInfo"][key] == auth[key])
+            };
+            let user = users.as_array().into_iter().flatten().find(same);
+            user.map(|user| user["token"].clone()).unwrap_or_default()
+        }
+        token => token.clone(),
+    };
+    let usable = |token: &&str| {
+        let rest = TOKEN_KINDS.iter().find_map(|kind| token.strip_prefix(kind));
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        rest.is_some_and(|rest| !rest.is_empty() && rest.chars().all(plain))
+    };
+    let token = token.as_str().filter(usable).map(str::to_owned);
+    token.map(Some).ok_or_else(|| {
+        "Selected Copilot credential is missing or has an unsupported token type.".into()
+    })
 }
 
 /// Ask the CLI to shut down and let it exit by itself; killed if it lingers.

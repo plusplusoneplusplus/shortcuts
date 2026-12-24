@@ -17,7 +17,7 @@
  * It also compacts the chats of those providers ({@link ServerTurns.compact}),
  * whether they were asked to in the queue or not.
  */
-import { internalChannel, resolveWorkspaceExecutionContext, storeOwner, turnOwner, type ChatContextUsage, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, storeOwner, turnOwner, type ChatContextUsage, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { Attachment, BackgroundTasksInfo, CompactResult, SendMessageOptions } from '../../agents';
@@ -162,12 +162,10 @@ export class ServerTurns {
         }
     }
 
-    /** Whether coc-server compacts a chat of `provider` in `folder`: it does when it runs such chats from its queue. */
-    compacts(provider: ChatProvider, folder: string | undefined): boolean {
+    /** Whether coc-server compacts a chat of `provider`: it does when it runs such chats from its queue. */
+    compacts(provider: ChatProvider): boolean {
         return (provider === 'copilot' || provider === 'claude')
-            && storeOwner('queue') === 'server' && turnOwner(provider) === 'server'
-            // It starts no agent in a WSL distribution.
-            && resolveWorkspaceExecutionContext(folder).kind !== 'wsl';
+            && storeOwner('queue') === 'server' && turnOwner(provider) === 'server';
     }
 
     /** Have coc-server compact an idle chat, whose status is `priorStatus` again afterwards. */

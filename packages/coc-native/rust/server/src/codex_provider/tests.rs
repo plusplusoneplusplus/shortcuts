@@ -91,7 +91,7 @@ impl Host {
         }]);
         let database: Database = chats.get().unwrap();
         insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
-        let provider = CodexProvider::new(launch, chats.clone());
+        let provider = CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap());
         Self { chats, provider, data }
     }
 
@@ -443,16 +443,16 @@ fn processes_never_get_the_owner_switches_and_get_the_chats_variables() {
             .collect(),
     };
     let extra = json!({ "PATH": "/x", "N": 1 });
-    let spawn = launch.spawn("", extra.as_object()).unwrap();
+    let spawn = launch.spawn("", extra.as_object(), None).unwrap();
     let env = spawn.env.unwrap();
     assert_eq!(env, [("N".to_owned(), "1".to_owned()), ("PATH".to_owned(), "/x".to_owned())]);
     assert!(spawn.prefix_args.is_empty());
-    let proxied = launch.spawn("http://127.0.0.1:8080/", None).unwrap();
+    let proxied = launch.spawn("http://127.0.0.1:8080/", None, None).unwrap();
     let base_url = "openai_base_url=\"http://127.0.0.1:8080/codex\"";
     assert_eq!(proxied.prefix_args, ["-c", base_url]);
     assert_eq!(launch.sessions_root(), PathBuf::from("/home/.codex/sessions"));
     let missing = CodexLaunch { program: None, ..launch };
-    assert!(missing.spawn("", None).unwrap_err().starts_with("Codex CLI not found"));
+    assert!(missing.spawn("", None, None).unwrap_err().starts_with("Codex CLI not found"));
 }
 
 #[test]
@@ -482,10 +482,11 @@ fn a_native_codex_is_found_above_the_entry() {
 
 #[test]
 fn input_is_text_or_text_and_images() {
-    assert_eq!(input("hi", None, &[]), "\"hi\"");
+    assert_eq!(input("hi", None, &[], None), "\"hi\"");
     let image = json!({ "type": "file", "path": "/tmp/a.png" });
     let other = json!({ "type": "file", "path": "/tmp/a.txt" });
-    let parts: Value = serde_json::from_str(&input("hi", Some("S"), &[image, other])).unwrap();
+    let parts: Value =
+        serde_json::from_str(&input("hi", Some("S"), &[image, other], None)).unwrap();
     assert_eq!(
         parts,
         json!([

@@ -3,12 +3,15 @@
 use std::process::ExitCode;
 
 use coc_server::cli::{self, Parsed};
-use coc_server::command_line;
+use coc_server::{command_line, wsl_agent};
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1).peekable();
     if command_line::is_command_line(args.peek().map(|arg| arg.as_os_str())) {
         return ExitCode::from(command_line::run(args.skip(1)));
+    }
+    if wsl_agent::is_tool_bridge(args.peek().map(|arg| arg.as_os_str())) {
+        return wsl_agent::run_tool_bridge();
     }
     let options = match cli::parse(args, |key| std::env::var_os(key)) {
         Ok(Parsed::Run(options)) => options,

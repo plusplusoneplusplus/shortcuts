@@ -72,7 +72,12 @@ impl Host {
         let database: Database = chats.get().unwrap();
         insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
         let home = clis.home.path().to_owned();
-        let provider = CopilotProvider::new(clis.clis.clone(), chats.clone(), home);
+        let provider = CopilotProvider::new(
+            clis.clis.clone(),
+            chats.clone(),
+            home,
+            crate::wsl_agent::WslAgents::for_process().unwrap(),
+        );
         Self { clis, chats, provider, data }
     }
 

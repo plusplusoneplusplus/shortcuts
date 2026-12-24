@@ -106,6 +106,7 @@ pub mod watch_checks;
 pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
+pub mod wsl_agent;
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -126,6 +127,7 @@ use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::Readiness;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
+use crate::wsl_agent::WslAgents;
 
 /// How often the log says how many calls were answered here and left to Node.
 const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
@@ -231,10 +233,16 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
             StoreId::AgentTools.env_var()
         ));
     };
+    let wsl = WslAgents::for_process()?;
     let copilot = if copilot {
         let settings = CliSettings::for_process(entry).ok_or("the home folder is not known")?;
         let home = settings.home.clone();
-        Some(Arc::new(CopilotProvider::new(CopilotClis::new(settings), chats.clone(), home)))
+        Some(Arc::new(CopilotProvider::new(
+            CopilotClis::new(settings),
+            chats.clone(),
+            home,
+            wsl.clone(),
+        )))
     } else {
         None
     };
@@ -242,7 +250,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         let launch = CodexLaunch::for_process(entry).ok_or_else(|| {
             format!("{}=server: the home folder is not known", TurnProvider::Codex.env_var())
         })?;
-        Some(Arc::new(CodexProvider::new(launch, chats.clone())))
+        Some(Arc::new(CodexProvider::new(launch, chats.clone(), wsl.clone())))
     } else {
         None
     };
@@ -256,6 +264,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         copilot,
         codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
+        wsl,
     }))
 }
 
@@ -265,10 +274,13 @@ struct TurnsHere {
     copilot: Option<Arc<CopilotProvider>>,
     codex: Option<Arc<CodexProvider>>,
     claude: Option<claude_turns::ClaudeTurns>,
+    /// Their agents in WSL distributions.
+    wsl: WslAgents,
 }
 
 impl TurnsHere {
     fn runner(&self, node: &Upstream) -> Arc<dyn turns::Runner> {
+        self.wsl.connect(node);
         let mut providers = Providers::new();
         if let Some(copilot) = &self.copilot {
             providers.push(("copilot", copilot.clone()));
@@ -277,7 +289,7 @@ impl TurnsHere {
             providers.push(("codex", codex.clone()));
         }
         if let Some(claude) = &self.claude {
-            providers.push(("claude", Arc::new(claude.provider(node.clone()))));
+            providers.push(("claude", Arc::new(claude.provider(node.clone(), self.wsl.clone()))));
         }
         self.turns.runner(node.clone(), providers)
     }
