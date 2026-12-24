@@ -230,9 +230,11 @@ describe('reasoningEffort wiring in queue executor bridge', () => {
         expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
     });
 
-    it.each([undefined, 'auto'])('starts a chat on model %s without the effort asked for', async model => {
+    it.each([['copilot', undefined], ['copilot', 'auto'], ['codex', undefined]])('starts a %s chat on model %s without the effort asked for', async (provider, model) => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const result = await executor.execute(chatTask('low', model));
+        const task = chatTask('low', model);
+        Object.assign(task.payload, { provider });
+        const result = await executor.execute(task);
         expect(result.success).toBe(true);
         expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
         expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();

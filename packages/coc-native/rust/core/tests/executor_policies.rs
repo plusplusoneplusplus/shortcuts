@@ -217,7 +217,7 @@ fn a_chat_keeps_its_own_effort() {
 }
 
 #[test]
-fn an_effort_is_left_out_when_copilot_picks_the_model() {
+fn an_effort_is_left_out_when_nobody_picked_a_model() {
     let run_on = |provider, model_id, model: Option<Value>, requested, chat| {
         turn_policy::resolve_reasoning(&turn_policy::ReasoningInput {
             provider,
@@ -249,7 +249,12 @@ fn an_effort_is_left_out_when_copilot_picks_the_model() {
         }
         assert!(effort(run(id, None, Some("huge"), None)).is_err());
     }
-    // A model someone picked has to take it.
+    for provider in ["codex", "claude", "opencode"] {
+        assert_eq!(effort(run_on(provider, None, None, Some("low"), None)), Ok((None, true)));
+        assert_eq!(effort(run_on(provider, None, None, None, Some("low"))), Ok((None, true)));
+        assert!(effort(run_on(provider, Some("m"), None, Some("low"), None)).is_err());
+    }
+    // A model someone picked has to take it, and so does a known default.
     assert!(effort(run(Some("m"), Some(none.clone()), Some("low"), None)).is_err());
     assert!(effort(run_on("claude", None, Some(none), Some("low"), None)).is_err());
 }

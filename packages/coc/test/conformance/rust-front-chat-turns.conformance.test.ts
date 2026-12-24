@@ -407,9 +407,9 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen).toEqual(['low', 'low', 'high', 'high', null]);
     }, 60_000);
 
-    it.each([undefined, 'auto'])('runs a Copilot chat on model %s that has an effort', async model => {
+    it.each([['copilot', undefined], ['copilot', 'auto'], ['codex', undefined]])('runs a %s chat on model %s that has an effort', async (provider, model) => {
         await same(async host => {
-            const { chat } = await host.client(ChatService).createChat({ repoId: REPO, text: 'hello', title: 'Turns', model: { provider: 'copilot', model, effort: 'low' } });
+            const { chat } = await host.client(ChatService).createChat({ repoId: REPO, text: 'hello', title: 'Turns', model: { provider, model, effort: 'low' } });
             const id = chat!.id;
             await until(() => expect(host.chat(id)).toBeDefined());
             await host.settled(id, 'completed', 2);

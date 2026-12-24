@@ -1792,11 +1792,12 @@ describe('FollowUpExecutor', () => {
     });
 
     it.each([
-        ['auto', undefined], ['auto', 'low'], [undefined, undefined], [undefined, 'low'],
-    ] as const)('runs a Copilot chat on model %s without its effort (message: %s)', async (model, sent) => {
+        ['copilot', 'auto', undefined], ['copilot', 'auto', 'low'], ['copilot', undefined, undefined], ['copilot', undefined, 'low'],
+        ['codex', undefined, undefined], ['codex', undefined, 'low'],
+    ] as const)('runs a %s chat on model %s without its effort (message: %s)', async (provider, model, sent) => {
         await store.addProcess(makeProcess({
             id: 'proc-auto', sdkSessionId: 'sess-auto',
-            metadata: { type: 'chat', provider: 'copilot', ...(model ? { model } : {}), reasoningEffort: 'low' },
+            metadata: { type: 'chat', provider, ...(model ? { model } : {}), reasoningEffort: 'low' },
         }));
 
         await makeExecutor(store).executeFollowUp('proc-auto', 'msg', undefined, 'ask', undefined, undefined, undefined, undefined, undefined, sent);
