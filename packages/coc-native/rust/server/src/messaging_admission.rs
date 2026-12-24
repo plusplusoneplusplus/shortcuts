@@ -21,9 +21,14 @@
 //!   as every new task is (core `queue_ops::create`); a new chat in a project
 //!   asks to be its orchestrator. A Teams request goes on with its channel's
 //!   chat as it is. Either keeps the chat's mode unless it names one.
+//! - The task goes where Node's queue router puts it (`enqueueAdmitted`,
+//!   [`queue_place`]): a sandbox chat's checkout is made ready first (by Node,
+//!   which may refuse) and the task runs there; any other task's queue is its
+//!   workspace's folder, else Node's working directory.
 //! - The messages that wait in the chat get their tasks first, and then the
 //!   request gets its own, with the request's id, through Node's queue
-//!   (`queue-add`), which goes first while it makes every change of a queue.
+//!   (`queue-add`, with the queue's `root`), which goes first while it makes
+//!   every change of a queue.
 //!
 //! The answer is admitted, refused with why (it is surely not queued), or
 //! [`NotAdded::Unknown`] when nobody can say: a failed call to Node leaves
@@ -44,6 +49,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatLocks;
 use crate::chat_messages::values::text;
 use crate::live_config::LiveConfig;
+use crate::queue_place;
 use crate::rpc::{self, Upstream};
 use crate::services::chat_create::{new_chat_settings, Added, NoSettings};
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -231,8 +237,12 @@ impl Admission {
             true => None,
             false => Some(self.locks.hold(&request.chat_id).await),
         };
+        // Where the router puts it: a sandbox chat's checkout is made ready first.
+        let root = queue_place::place(&self.chats, &self.node, &mut task)
+            .await
+            .map_err(Failed::Refused)?;
         let added = match self.waiting_first(request).await {
-            Ok(()) => self.add(&task).await,
+            Ok(()) => self.add(&task, &root).await,
             Err(failed) => Err(failed),
         };
         match added {
@@ -383,10 +393,11 @@ impl Admission {
         Ok(())
     }
 
-    /// Put the task in its queue.
-    async fn add(&self, task: &Js) -> Admitted {
+    /// Put the task in the queue of `root`.
+    async fn add(&self, task: &Js, root: &str) -> Admitted {
         let task = task.stringify().ok_or_else(|| Failed::Refused("the task is empty".into()))?;
-        let added = rpc::query_and_wait(&self.node, "queue-add", &json!({ "task": task }))
+        let body = json!({ "task": task, "root": root });
+        let added = rpc::query_and_wait(&self.node, "queue-add", &body)
             .await
             .map_err(|error| Failed::Unknown(format!("queueing the request: {error}")))?;
         match serde_json::from_value(added) {

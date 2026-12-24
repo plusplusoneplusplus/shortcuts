@@ -110,16 +110,36 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             }
         },
 
-        /** Queue a task that coc-server checked and prepared; `task` is its JSON text, which keeps the order of its keys. */
-        async add(link: QueueLink, { task }: Record<string, unknown>): Promise<object | undefined> {
-            if (typeof task !== 'string') {return undefined;}
+        /**
+         * Queue a task that coc-server checked and prepared; `task` is its JSON text, which keeps the order of its keys.
+         * `root`, when given, is the queue's folder, chosen as the router's `enqueueAdmitted` chooses it.
+         */
+        async add(link: QueueLink, { task, root }: Record<string, unknown>): Promise<object | undefined> {
+            if (typeof task !== 'string' || (root !== undefined && typeof root !== 'string')) {return undefined;}
             try {
-                const id = await ops.add(JSON.parse(task) as CreateTaskInput);
+                const id = await ops.add(JSON.parse(task) as CreateTaskInput, root);
                 await link.stored();
                 return { id };
             } catch (error) {
                 if (error instanceof QueueOpError) {return { refused: error.message };}
                 throw error;
+            }
+        },
+
+        /**
+         * Have a chat's workspace ready as the router does before it queues a task (`prepareChatWorkspace`):
+         * the sandbox whose checkout is ready, or null; and this process's working directory, where a task
+         * with no folder goes. A refusal answers why, as the router's caller would read it.
+         */
+        async workspace({ workspaceId }: Record<string, unknown>): Promise<object> {
+            try {
+                const sandbox = await bridge.prepareChatWorkspace(typeof workspaceId === 'string' ? workspaceId : undefined);
+                return {
+                    cwd: process.cwd(),
+                    sandbox: sandbox ? { id: sandbox.id, workspaceId: sandbox.workspaceId, rootPath: sandbox.rootPath } : null,
+                };
+            } catch (error) {
+                return { refused: error instanceof Error ? error.message : String(error) };
             }
         },
 
@@ -159,6 +179,7 @@ export function queueFrontRegistration({ queueLink: link, queue }: {
             'queue-new-chat': async body => queue?.newChat(body),
             'queue-provider': async body => queue?.provider(body),
             'queue-add': async body => queue?.add(link, body),
+            'queue-workspace': async body => queue?.workspace(body),
             'queue-cancel': async body => queue?.cancel(link, body),
             'queue-stop-work': async body => queue?.stopWork(body),
             'queue-change': async body => queue?.change(link, body),

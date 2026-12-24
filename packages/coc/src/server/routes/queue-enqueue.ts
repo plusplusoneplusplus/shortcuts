@@ -38,8 +38,11 @@ type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provid
 export interface QueueEnqueueOps {
     /** Validates and enqueues a task in the old POST /api/queue body shape (type, payload, config, priority...). */
     create(body: unknown): Promise<{ task: Record<string, unknown> }>;
-    /** Enqueues a task that is checked and prepared already, with its note binding and its project's claim; answers its id. */
-    add(input: CreateTaskInput): Promise<string>;
+    /**
+     * Enqueues a task that is checked and prepared already, with its note binding and its project's claim; answers its id.
+     * `rootPath` is its queue's folder when the caller chose it already.
+     */
+    add(input: CreateTaskInput, rootPath?: string): Promise<string>;
     /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
     retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
     /** Enqueues an ask chat that summarizes up to 20 chats. */
@@ -49,8 +52,8 @@ export interface QueueEnqueueOps {
 /** coc-server has the rules of a restart and a summary too, in core `queue_ops/restart.rs`: change both. */
 export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
-    const enqueue = async (input: CreateTaskInput): Promise<string> => {
-        const taskId = await enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
+    const enqueue = async (input: CreateTaskInput, rootPath?: string): Promise<string> => {
+        const taskId = await enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store, rootPath);
         if (store && input.type === 'chat' && isChatPayload(input.payload) && !input.payload.processId) {
             const processId = toQueueProcessId(taskId);
             try {
@@ -120,9 +123,9 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         }
     };
 
-    const add = async (input: CreateTaskInput): Promise<string> => {
+    const add = async (input: CreateTaskInput, rootPath?: string): Promise<string> => {
         try {
-            const taskId = await enqueue(input);
+            const taskId = await enqueue(input, rootPath);
             process.stderr.write(`[Queue] enqueue task=${taskId} type=${input.type} priority=${input.priority} repoId=${input.repoId || '-'}\n`);
             maybeBindNoteChat(input, taskId);
             await claimProjectOrchestrator(input, taskId, ctx);
