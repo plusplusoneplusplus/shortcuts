@@ -22,6 +22,9 @@ import type { PeerChannel } from './peer-channel';
 
 export const PEER_RPC = 'rpc.call';
 
+/** How a server refuses a call that is not in its {@link PEER_RPC_METHODS}. */
+const REFUSED = 'cannot be called from another server';
+
 /** Longest a call may take when the client sets no deadline. */
 export const PEER_RPC_TIMEOUT_MS = 30_000;
 
@@ -41,8 +44,10 @@ export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([
     '/coc.v1.ProjectService/GetProject',
     '/coc.v1.ProjectService/ListRepos',
     '/coc.v1.SandboxService/GetSandbox',
+    '/coc.v1.SandboxService/GetSandboxCapacity',
     '/coc.v1.SandboxService/ListSandboxes',
     '/coc.v1.SandboxService/DeleteSandbox',
+    '/coc.v1.SandboxService/UpdateSandbox',
     '/coc.v1.ServerService/GetServer',
 ]);
 
@@ -53,13 +58,16 @@ const artifactsOnly = (body: Record<string, unknown>) =>
 /**
  * Calls allowed only with some bodies: another server may launch Ralph
  * (`ralph`) through CreateAutomation, but not add schedules or other
- * automations, and may read a chat's artifacts through FileService, but no
- * other files. The body must be JSON so it can be checked.
+ * automations, may read a chat's artifacts through FileService, but no
+ * other files, and may put a sandbox away, but not change it otherwise. The
+ * body must be JSON so it can be checked.
  */
 const BODY_RULES: ReadonlyMap<string, (body: Record<string, unknown>) => boolean> = new Map([
     ['/coc.v1.AutomationService/CreateAutomation', body => Object.keys(body).length === 1 && typeof body.ralph === 'object' && body.ralph !== null],
     ['/coc.v1.FileService/GetFile', artifactsOnly],
     ['/coc.v1.FileService/ListFiles', artifactsOnly],
+    ['/coc.v1.SandboxService/UpdateSandbox', body => body.updateMask === 'state'
+        && (body.sandbox as { state?: unknown } | undefined)?.state === 'SANDBOX_STATE_PARKED'],
 ]);
 
 function bodyAllowed(call: PeerRpcCall): boolean {
@@ -109,10 +117,12 @@ async function* once(bytes: Uint8Array): AsyncIterable<Uint8Array> {
 
 /**
  * A channel failure as a Connect error: a request that got no answer in time
- * may or may not have run (`DeadlineExceeded`); anything else is `Unavailable`.
+ * may or may not have run (`DeadlineExceeded`); one the other server does not
+ * take yet needs an update there; anything else is `Unavailable`.
  */
-function channelError(error: unknown): ConnectError {
+function channelError(error: unknown, label: string): ConnectError {
     const message = error instanceof Error ? error.message : String(error);
+    if (message.includes(REFUSED)) {return new ConnectError(olderServer(label), Code.Unimplemented, undefined, undefined, error);}
     return new ConnectError(message, /no answer in time/.test(message) ? Code.DeadlineExceeded : Code.Unavailable, undefined, undefined, error);
 }
 
@@ -152,7 +162,7 @@ function connectTransport(channel: Pick<PeerChannel, 'request'>, peer: string, t
                 ? Math.max(1, request.deadline.getTime() - Date.now())
                 : asked > 0 ? asked : timeoutMs;
             request.signal?.throwIfAborted();
-            const answer = await channel.request<PeerRpcAnswer>(peer, PEER_RPC, call, limit).catch(error => { throw channelError(error); });
+            const answer = await channel.request<PeerRpcAnswer>(peer, PEER_RPC, call, limit).catch(error => { throw channelError(error, label); });
             if (!answer) {
                 throw new ConnectError(olderServer(label), Code.Unimplemented);
             }
@@ -166,25 +176,20 @@ function connectTransport(channel: Pick<PeerChannel, 'request'>, peer: string, t
     });
 }
 
-/** Serve `rpc.call` from this server's own router. */
-export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => ConnectRouter | undefined): void {
+/** Runs one checked call against this server's own API. */
+export type PeerRpcRunner = (from: string, call: PeerRpcCall) => Promise<PeerRpcAnswer>;
+
+/** A {@link PeerRpcRunner} on `router`, once the server has one. */
+export function peerRpcRunner(router: () => ConnectRouter | undefined): PeerRpcRunner {
     let client: ReturnType<typeof createUniversalHandlerClient> | undefined;
-    channel.on<PeerRpcCall>(PEER_RPC, async event => {
-        const call = event.payload;
-        if (!call || typeof call.path !== 'string' || typeof call.body !== 'string') {throw new Error('malformed rpc call');}
-        if (!event.dialedIn) {
-            throw new Error(`server ${event.from} is connected to by this server and may not call it back`);
-        }
-        if (!PEER_RPC_METHODS.has(call.path) || !bodyAllowed(call)) {
-            throw new Error(`${call.path} cannot be called from another server`);
-        }
+    return async (from, call) => {
         if (!client) {
             const routes = router();
             if (!routes) {throw new Error('this server is still starting');}
             client = createUniversalHandlerClient(routes.handlers);
         }
         const header = new Headers(Object.entries(call.header ?? {}).filter(([key]) => HEADERS.includes(key.toLowerCase())));
-        header.set('x-coc-peer', event.from);
+        header.set('x-coc-peer', from);
         const response = await client({
             url: `https://peer${call.path}`,
             method: 'POST',
@@ -199,6 +204,27 @@ export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => 
             trailer: headerObject(response.trailer),
             body: body.toString('base64'),
         } satisfies PeerRpcAnswer;
+    };
+}
+
+/**
+ * Serve `rpc.call` from this server's own router while Node keeps the
+ * channel. With `COC_STORE_OWNER_PEER_CHANNEL=server`, `coc-server` checks
+ * each call by the same rules (`rust/server/src/peer_rpc.rs`: change both)
+ * and runs it with its own handler or, through `peer-rpc`, a {@link PeerRpcRunner}.
+ */
+export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => ConnectRouter | undefined): void {
+    const run = peerRpcRunner(router);
+    channel.on<PeerRpcCall>(PEER_RPC, async event => {
+        const call = event.payload;
+        if (!call || typeof call.path !== 'string' || typeof call.body !== 'string') {throw new Error('malformed rpc call');}
+        if (!event.dialedIn) {
+            throw new Error(`server ${event.from} is connected to by this server and may not call it back`);
+        }
+        if (!PEER_RPC_METHODS.has(call.path) || !bodyAllowed(call)) {
+            throw new Error(`${call.path} ${REFUSED}`);
+        }
+        return run(event.from, call);
     });
 }
 
@@ -225,7 +251,7 @@ export async function peerRequestJson(channel: Pick<PeerChannel, 'request'>, pee
         header: { 'content-type': 'application/json', 'connect-protocol-version': '1', 'connect-timeout-ms': String(timeoutMs) },
         body: Buffer.from(JSON.stringify(body ?? {})).toString('base64'),
     };
-    const answer = await channel.request<PeerRpcAnswer>(peer, PEER_RPC, call, timeoutMs).catch(error => { throw channelError(error); });
+    const answer = await channel.request<PeerRpcAnswer>(peer, PEER_RPC, call, timeoutMs).catch(error => { throw channelError(error, label); });
     if (!answer) {throw new ConnectError(olderServer(label), Code.Unimplemented);}
     const text = Buffer.from(answer.body, 'base64').toString('utf8');
     let json: any;

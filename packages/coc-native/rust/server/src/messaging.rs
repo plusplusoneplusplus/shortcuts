@@ -49,6 +49,9 @@ use crate::teams_answers::{Enabled, Target, TeamsAnswers};
 use crate::teams_connection::graph::Message;
 
 use crate::teams_connection::{ChannelReader, Known, NewMessage, TeamsConnection, Threads};
+use crate::teams_own_commands::{self as own_commands, OwnCommands, OwnCommandsStatus};
+use crate::teams_replies::Compliance;
+use crate::transforms::Transforms;
 use crate::whatsapp_answers::requests::{ChatRequest, NotAdded, RequestQueue, WhatsAppRequests};
 use crate::whatsapp_answers::{Chats, OwnChats, WhatsAppAnswers};
 use crate::whatsapp_connection::{Inbound, WhatsAppConnection};
@@ -61,6 +64,8 @@ pub struct Apps {
     pub whatsapp: WhatsAppConnection,
     pub teams: TeamsConnection,
     pub settings: LiveConfig,
+    /// For the decisions about what may be sent.
+    pub transforms: Transforms,
 }
 
 struct Shared {
@@ -74,6 +79,8 @@ struct Shared {
     past: watch::Sender<Option<Result<Past, String>>>,
     /// Set once Node is up too.
     started: watch::Sender<Option<Parts>>,
+    /// How reading the user's own Teams commands goes.
+    own_commands: OwnCommandsStatus,
 }
 
 /// What is saved: the requests that wait for their answer, and the jobs whose
@@ -88,7 +95,7 @@ struct Past {
 /// What happens elsewhere, from the moment this was made.
 struct Feeds {
     tasks: mpsc::UnboundedReceiver<TaskEvent>,
-    ended: [mpsc::UnboundedReceiver<Ended>; 2],
+    ended: [mpsc::UnboundedReceiver<Ended>; 3],
     whatsapp: mpsc::UnboundedReceiver<Inbound>,
     /// Tries to send an answer that are over.
     answered: mpsc::UnboundedReceiver<()>,
@@ -132,7 +139,7 @@ fn log(what: &str, done: Result<(), String>) {
 }
 
 /// The calls Node makes.
-const OPERATIONS: [&str; 8] = [
+const OPERATIONS: [&str; 9] = [
     "restore",
     "track",
     "queue-result",
@@ -141,6 +148,7 @@ const OPERATIONS: [&str; 8] = [
     "ask",
     "question-settled",
     "turn-ended",
+    "own-commands-status",
 ];
 
 impl Messaging {
@@ -148,13 +156,15 @@ impl Messaging {
         let (answered, tries) = mpsc::unbounded_channel();
         let feeds = Feeds {
             tasks: queues.follow(),
-            ended: [queues.listen(), queues.listen()],
+            ended: [queues.listen(), queues.listen(), queues.listen()],
             whatsapp: apps.whatsapp.hear(),
             answered: tries,
         };
         let (past, started) = (watch::Sender::new(None), watch::Sender::new(None));
         let feeds = Mutex::new(Some(feeds));
-        let shared = Shared { apps, chats, queues, catalog, answered, feeds, past, started };
+        let own_commands = OwnCommandsStatus::default();
+        let shared =
+            Shared { apps, chats, queues, catalog, answered, feeds, past, started, own_commands };
         let messaging = Self(Arc::new(shared));
         let channel = TeamsFeed { messaging: messaging.clone(), answers: AtomicBool::default() };
         messaging.0.apps.teams.read_by(Arc::new(channel));
@@ -212,9 +222,10 @@ impl Messaging {
         };
         self.0.started.send_replace(Some(parts.clone()));
         let Past { whatsapp, teams, notices } = parts.past.clone();
-        let [of_whatsapp, of_teams] = feeds.ended;
+        let [of_whatsapp, of_teams, of_commands] = feeds.ended;
         tokio::spawn(whatsapp.follow(of_whatsapp));
         tokio::spawn(teams.follow(of_teams));
+        tokio::spawn(self.own_commands(parts.node.clone()).run(of_commands));
         tokio::spawn(parts.past.clone().follow_answers(feeds.answered));
         tokio::spawn(parts.past.clone().follow_tasks(feeds.tasks));
         tokio::spawn(async move {
@@ -257,6 +268,20 @@ impl Messaging {
         Ok(Parts { past, node, whatsapp, teams, questions, held: Arc::default() })
     }
 
+    fn own_commands(&self, node: Upstream) -> OwnCommands {
+        let Shared { apps, chats, queues, own_commands, .. } = &*self.0;
+        OwnCommands::new(own_commands::Parts {
+            teams: apps.teams.clone(),
+            chats: Arc::new(OwnChats { chats: chats.clone(), queues: queues.clone() }),
+            compliance: Compliance {
+                settings: apps.settings.clone(),
+                transforms: apps.transforms.clone(),
+                node,
+            },
+            status: own_commands.clone(),
+        })
+    }
+
     /// How many questions wait for a reply in a chat app.
     pub fn questions_waiting(&self) -> usize {
         self.0.started.borrow().as_ref().map_or(0, |parts| parts.questions.waiting())
@@ -293,6 +318,7 @@ impl Messaging {
 
     async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
         match op {
+            "own-commands-status" => return Ok(self.0.own_commands.shown()),
             "restore" => self.restore().await.map_err(internal)?,
             "track" | "queue-result" | "reconcile" => {
                 self.past().await.map_err(internal)?.call(op, input).await?;

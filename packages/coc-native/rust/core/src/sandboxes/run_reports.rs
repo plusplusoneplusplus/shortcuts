@@ -41,6 +41,7 @@ use regress::Regex;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use super::chats::usage_limit_wait;
 use crate::devtunnel::js::{regex, utf16_len, utf16_prefix};
 use crate::llm_tools::{is, items, when, Host, ToolError, ToolResult};
 use crate::ralph::json::Js;
@@ -61,9 +62,42 @@ fn constant(name: &str) -> &'static str {
     constants()[name].as_str().unwrap_or_default()
 }
 
+/// What every receipt starts with.
+pub fn receipt_prefix() -> &'static str {
+    constant("THREAD_RESULT_RECEIPT_PREFIX")
+}
+
+/// The `parent` of the [`Reporter`]'s host: a stored chat without its turns,
+/// and its user turns.
+pub fn parent(chat: &Js, user_turns: Vec<Js>) -> Js {
+    let messages = chat.prop("pendingMessages");
+    let waiting = items(&messages).iter().map(|message| {
+        Js::obj(vec![
+            ("relayRequestId", message.prop("relayRequestId")),
+            ("content", message.prop("content")),
+        ])
+    });
+    Js::obj(vec![
+        ("id", chat.prop("id")),
+        ("status", chat.prop("status")),
+        ("archived", chat.prop("archived")),
+        ("workspaceId", chat.prop("metadata").prop("workspaceId")),
+        ("waitsForLimit", Js::Bool(usage_limit_wait(chat).0.truthy())),
+        ("userTurns", Js::Arr(user_turns)),
+        ("pendingMessages", Js::Arr(waiting.collect())),
+    ])
+}
+
+/// The receipts of the results that wait in a [`parent`].
+pub fn waiting(parent: &Js) -> Vec<String> {
+    let messages = parent.prop("pendingMessages");
+    let receipts = items(&messages).iter().map(|message| message.prop("relayRequestId"));
+    receipts.map(|id| id.js_string()).filter(|id| id.starts_with(receipt_prefix())).collect()
+}
+
 fn hash_receipt(identity: &Js) -> String {
     let digest = Sha256::digest(identity.stringify().unwrap_or_default());
-    format!("{}{digest:x}", constant("THREAD_RESULT_RECEIPT_PREFIX"))
+    format!("{}{digest:x}", receipt_prefix())
 }
 
 /// The run's receipt: the same run always has the same one.

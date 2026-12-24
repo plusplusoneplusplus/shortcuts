@@ -19,6 +19,7 @@ use coc_native_core::forge_skills::node_fs::{exists, read_text};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::settings_files;
 use serde_json::Value;
+use tokio::sync::watch;
 
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::stores::blocking;
@@ -96,6 +97,7 @@ struct Open {
 #[derive(Clone, Default)]
 pub struct LiveConfig {
     open: Arc<Mutex<Option<Open>>>,
+    changed: watch::Sender<()>,
 }
 
 impl LiveConfig {
@@ -108,6 +110,11 @@ impl LiveConfig {
     pub fn feature(&self, name: &str) -> bool {
         let features = self.lock().as_ref().map(|open| open.snapshot.config.prop("features"));
         features.is_some_and(|features| features.prop(name) == Js::Bool(true))
+    }
+
+    /// Told after each change.
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
     }
 
     pub fn path(&self) -> Option<String> {
@@ -126,6 +133,7 @@ impl LiveConfig {
         };
         let snapshot = Snapshot::of(file.as_ref(), 0);
         *self.lock() = Some(Open { path: path.to_owned(), snapshot: snapshot.clone() });
+        self.changed.send_replace(());
         Ok(snapshot)
     }
 
@@ -151,6 +159,7 @@ impl LiveConfig {
         .map_err(NotSaved::Refused)?;
         let (config, effects) = saved.expect("the change ran");
         open.snapshot = Snapshot::of(Some(&config), open.snapshot.revision + 1);
+        self.changed.send_replace(());
         Ok((open.snapshot.clone(), effects))
     }
 

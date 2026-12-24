@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatService, ChatView, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind } from '@plusplusoneplusplus/coc-api';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -30,6 +30,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     /** A chat for the agent to find. */
     let other: string;
     let turns = 0;
+    /** Ids made along the way, and what the comparison calls them. */
+    let made: [id: string, name: string][] = [];
 
     const client = <T extends Parameters<typeof createClient>[0]>(service: T) =>
         createClient(service, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
@@ -46,9 +48,9 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     const ask = async (text: string) => {
         await client(ChatService).sendMessage({ chatId: chat, text, workspaceId: project });
         const result = await answer();
-        answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(JSON.stringify(result)
+        answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -69,7 +71,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         github = await startFakeGitHub([]);
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner,
-            COC_STORE_OWNER_CHAT_TIMERS: owner, COC_STORE_OWNER_PR_WATCHES: owner,
+            COC_STORE_OWNER_CHAT_TIMERS: owner, COC_STORE_OWNER_PR_WATCHES: owner, COC_STORE_OWNER_COMMENTS: owner,
             COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
         }, false, data);
         await client(ProjectService).createRepo({ id: 'ws-tools', rootPath: repo, name: 'tools' });
@@ -105,8 +107,52 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect(earlier.processId).toBe(chat);
         expect(earlier.results).toEqual(expect.arrayContaining([expect.objectContaining({ role: 'user', snippet: expect.stringContaining('Buy paint') })]));
         expect(JSON.stringify(earlier.results)).not.toContain('in_this_chat');
-        // Node runs this one, whoever serves the tools.
-        await call('list_projects', {});
+    }, 120_000);
+
+    it('writes, changes and reads artifacts, and answers their comments', async () => {
+        const json = async (name: string, args: object) => JSON.parse((await call(name, args)).text);
+        const write = await call('write_artifact', { title: 'Plan', content: '# Plan\n\nOne é' });
+        const { artifactId, revision } = JSON.parse(write.text);
+        await call('read_artifact', { artifactId });
+        await call('write_artifact', { artifactId, edits: [{ oldText: 'One', newText: 'Two' }], expectedRevision: revision });
+        await call('write_artifact', { artifactId, content: 'late', expectedRevision: revision });
+        await call('write_artifact', { artifactId, edits: [{ oldText: 'absent', newText: 'x' }] });
+        await call('write_artifact', { artifactId: 'none', title: 'x' });
+        const { files } = await client(FileService).listFiles({ root: { kind: RootKind.ARTIFACTS, name: chat } });
+        expect(files.map(file => file.name)).toContain('Plan');
+
+        const target = { projectId: project, kind: 'artifact', key: artifactId };
+        const comment = decodeCommentId((await client(CommentService).createComment({ target, data: { selectedText: 'Two', comment: 'Why two?' } })).comment!.id)!.commentId;
+        made.push([comment, '<comment>']);
+        expect((await json('read_artifact', { artifactId })).comments).toEqual([expect.objectContaining({ comment: 'Why two?' })]);
+        await call('reply_artifact_comment', { artifactId, commentId: comment, text: 'It is even.', resolve: true });
+        await call('reply_artifact_comment', { artifactId, commentId: 'none', text: 'Hm' });
+        const { comments } = await client(CommentService).listComments({ target });
+        expect(comments).toMatchObject([{ data: { status: 'resolved' }, replies: [{ text: 'It is even.' }] }]);
+        expect((await json('read_artifact', { artifactId })).comments).toBeUndefined();
+
+        // A file of the project's repo, but not one from anywhere on this machine.
+        const image = path.join(dir, 'repo', 'dot.png');
+        fs.writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0]));
+        const picture = await json('save_artifact_file', { sourcePath: image });
+        expect(picture).toMatchObject({ kind: 'image', title: 'dot.png' });
+        expect(await json('read_artifact', { artifactId: picture.artifactId })).toMatchObject({ byteSize: 6 });
+        await call('save_artifact_file', { artifactId: picture.artifactId, sourcePath: image, title: 'Dot' });
+        await call('save_artifact_file', { sourcePath: path.join(dir, 'repo', 'gone.png') });
+        expect(await json('save_artifact_file', { sourcePath: path.join(path.parse(dir).root, 'etc', 'dot.svg') })).toMatchObject({ success: false });
+        await call('read_canvas', { canvasId: artifactId });
+        await call('read_canvas', { canvasId: 'none' });
+    }, 120_000);
+
+    it('answers a comment on a web page', async () => {
+        const target = { projectId: project, kind: 'page', key: chat };
+        const page = { url: 'https://example.com/', title: 'Page', viewport: { width: 100, height: 100, devicePixelRatio: 1 } };
+        const data = { comment: 'Too small', selection: { kind: 'area', rect: { x: 1, y: 1, width: 5, height: 5 }, page } };
+        const comment = decodeCommentId((await client(CommentService).createComment({ target, data })).comment!.id)!.commentId;
+        made.push([comment, '<page comment>']);
+        expect(JSON.parse((await call('reply_page_comment', { commentId: comment, text: 'Made it larger.', fixed: true })).text)).toMatchObject({ success: true, fixed: true });
+        await call('reply_page_comment', { commentId: 'none', text: 'Hm' });
+        expect((await client(CommentService).listComments({ target })).comments).toMatchObject([{ data: { status: 'fixed' }, replies: [{ text: 'Made it larger.' }] }]);
     }, 120_000);
 
     it('a fact the agent notes is in the pad of the chat', async () => {
@@ -221,6 +267,44 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         github.fail.set('/pulls', { status: 403, message: 'Resource not accessible by integration' });
         expect(await create({ title: 'Topic' })).toMatchObject({ success: false, code: 'not-authorized' });
         answered.set(owner, [...answered.get(owner) ?? [], github.takeRequests().filter(request => /^(GET|POST) \/repos\/acme\/app\/pulls[? ]/.test(request))]);
+    }, 120_000);
+
+    it('lists the projects and threads, and changes what the project keeps about them', async () => {
+        const json = async (name: string, args: object) => JSON.parse((await call(name, args)).text);
+        const saved = async () => (await client(ProjectService).getProject({ id: project })).project!;
+        made.push([chat, '<first chat>']);
+        // From here on the agent is the one of the project's own chat, which has the tools for its threads.
+        chat = (await client(ChatService).createChat({ projectId: project, text: 'COCLIST', title: 'Main', model: { provider: 'freehand' } })).chat!.id;
+        turns = 0;
+        expect((await answer()).tools.map((tool: { name: string }) => tool.name)).toContain('project_threads');
+        const thread = (await client(ChatService).createChat({ repoId: project, text: 'grey horse', title: 'Donkey', model: { provider: 'freehand' } })).chat!.id;
+        made.push([thread, '<thread>']);
+        await until(async () => expect((await client(ChatService).listMessages({ chatId: thread, workspaceId: project })).messages).toHaveLength(2));
+        const far = (await client(ProjectService).createProject({ name: 'Far', repoIds: [] })).project!.id;
+
+        expect((await json('list_projects', {})).projects).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: project, orchestrator: chat, current: true }), expect.objectContaining({ id: far }),
+        ]));
+        expect((await json('project_threads', {})).threads).toEqual(expect.arrayContaining([expect.objectContaining({ processId: thread, title: 'Donkey', resolved: false })]));
+        expect(await json('project_threads', { project: far })).toMatchObject({ threads: [], resolvedCount: 0 });
+        await call('project_threads', { project: 'group-none' });
+        await call('project_threads', { project: 'ws-tools' });
+
+        expect(await json('set_thread_reminder', { thread_id: thread, days: 2 })).toMatchObject({ threadId: thread });
+        expect((await saved()).threadMarks[thread]).toMatchObject({ resolved: false, remindAt: expect.anything() });
+        await call('set_thread_reminder', { thread_id: thread, days: 0 });
+        expect((await saved()).threadMarks[thread].remindAt).toBeUndefined();
+        await call('set_thread_resolved', { thread_id: thread });
+        expect((await saved()).threadMarks[thread].resolved).toBe(true);
+        await call('set_thread_reminder', { thread_id: thread, days: 2 });
+        expect(await json('project_threads', { include_resolved: true })).toMatchObject({ resolved: expect.arrayContaining([expect.objectContaining({ processId: thread })]) });
+        await call('set_thread_resolved', { thread_id: thread, resolved: false });
+
+        expect(await json('update_project_instructions', { instructions: 'Be kind.' })).toMatchObject({ updated: true });
+        expect((await saved()).instructions).toBe('Be kind.');
+        expect(await json('update_project_instructions', { instructions: ' ' })).toMatchObject({ cleared: true, previous: 'Be kind.' });
+        await call('update_project_instructions', { instructions: 'x'.repeat(200_000) });
+        expect((await saved()).instructions).toBe('');
     }, 120_000);
 
     it.runIf(owner === 'server')('and both owners answer the same', () => {

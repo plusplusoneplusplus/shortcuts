@@ -90,6 +90,19 @@ describe('the event channel when coc-server keeps it', () => {
         expect(peerChannelFrontRegistration({ peerChannel: undefined })).toEqual({});
     });
 
+    it('runs the calls from other servers that coc-server checked and left to this server', async () => {
+        const peers = new FrontPeerChannel('here', '/data', fake().channel);
+        const query = peerChannelFrontRegistration({ peerChannel: peers }).queries!['peer-rpc'];
+        const call = { path: '/coc.v1.ChatService/GetChat', header: { 'content-type': 'application/json' }, body: 'e30=' };
+        await expect(query({ from: 'there', call })).rejects.toThrow('this server is still starting');
+        const ran: unknown[] = [];
+        peers.answerCalls(async (from, asked) => { ran.push([from, asked]); return { status: 200, header: {}, trailer: {}, body: 'e30=' }; });
+        expect(await query({ from: 'there', call })).toEqual({ status: 200, header: {}, trailer: {}, body: 'e30=' });
+        expect(ran).toEqual([['there', call]]);
+        await expect(query({ call })).rejects.toThrow('malformed rpc call');
+        await expect(query({ from: 'there', call: { path: 1 } })).rejects.toThrow('malformed rpc call');
+    });
+
     it('hands PeerService calls on to coc-server, with its refusals', async () => {
         const delivered = toJsonString(PeerServiceDeliverResponseSchema, create(PeerServiceDeliverResponseSchema, { results: [{ id: 'e1', accepted: true, resultJson: '1' }] }));
         const { channel, calls, streams } = fake((op, body) => {

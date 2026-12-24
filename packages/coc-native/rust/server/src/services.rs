@@ -102,7 +102,7 @@ impl Codec {
         }
     }
 
-    fn content_type(self) -> &'static str {
+    pub fn content_type(self) -> &'static str {
         match self {
             Codec::Json => "application/json",
             Codec::Proto => "application/proto",
@@ -203,6 +203,11 @@ impl ConnectError {
             json::encode(detail)
         ));
         self
+    }
+
+    /// The headers a plain call's answer carries (`with_status`, `with_code`).
+    pub fn headers(&self) -> impl Iterator<Item = (&'static str, String)> + '_ {
+        self.headers.iter().cloned()
     }
 
     /// The error as Connect's JSON object.

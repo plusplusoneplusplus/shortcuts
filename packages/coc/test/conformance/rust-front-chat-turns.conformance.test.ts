@@ -6,6 +6,7 @@
  * The CLIs are the fake ones of other tests, found where the real ones are installed.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -14,9 +15,14 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { NativeCronStore, NativeDatabase, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
+import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
+import { bareTaskIdForProcess } from '../../src/server/processes/record-pull-request-binding';
+import { TriggerStore } from '../../src/server/triggers/trigger-store';
+import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -161,16 +167,21 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * What the Copilot CLI has been sent, but for looks at its background tasks, which
-     * depend on timing. Node may tell it twice to abort a turn, also after it detached.
+     * depend on timing. Node may tell it twice to abort a turn (its run's own abort and
+     * `abortTurn`'s), the second one at any time before the next prompt: only the first
+     * of a session's aborts since its last prompt is kept.
      */
     sent(): Sent[] {
-        let aborted = false;
-        return this.log('cli.log').filter(({ method }) => {
-            const again = aborted && method === 'session.abort';
-            if (method === 'session.abort') {aborted = true;}
-            if (method === 'session.send') {aborted = false;}
-            return !again && method !== 'session.tasks.list';
-        });
+        const aborted = new Set<unknown>();
+        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
+            .filter(({ method, params }) => {
+                const session = (params as { sessionId?: unknown } | undefined)?.sessionId;
+                if (method === 'session.send') {aborted.delete(session);}
+                if (method !== 'session.abort') {return true;}
+                if (aborted.has(session)) {return false;}
+                aborted.add(session);
+                return true;
+            });
     }
 
     /**
@@ -1000,4 +1011,146 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
         }
         expect(steps.size).toBeGreaterThan(1);
     }, 180_000);
+});
+
+describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** A chat whose pull request fails, watched by coc-server; `sender` sends it the fix. */
+    async function fixed(sender: 'node' | 'server', kills: readonly number[]) {
+        const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
+        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
+        try {
+            await host.start();
+            const id = await host.create('hello');
+            await host.settled(id, 'completed', 2);
+            await host.front.kill();
+            const remoteUrl = 'https://github.com/acme/app.git';
+            const cwd = path.join(host.dir, 'repo');
+            execFileSync('git', ['init', '-q'], { cwd });
+            execFileSync('git', ['remote', 'add', 'origin', remoteUrl], { cwd });
+            fs.writeFileSync(path.join(host.dir, 'data/providers.json'), JSON.stringify({ providers: { github: { token: GITHUB_TOKEN } } }));
+            const originId = resolveCanonicalOriginId({ remoteUrl, workspaceId: REPO });
+            const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+            const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+            try {
+                new PullRequestChatBindingStore(db).bind(originId, '4', bareTaskIdForProcess(id));
+                new TriggerStore(db).insert({
+                    id: 'watch', workspaceId: REPO, processId: id, status: 'active', inFlight: false, createdAt: at(0), expiresAt: at(86_400_000), lastTickAt: null, nextTickAt: at(-1000), revision: 1,
+                    event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId: '4', pollIntervalMs: 3_600_000, lastSeenChecks: {} },
+                    action: { type: 'send-message', processId: id, prompt: 'Fix it', mode: 'autopilot' },
+                } as Trigger);
+            } finally {
+                db.close();
+            }
+            for (const ms of kills) {
+                await host.serve();
+                await new Promise(resolve => setTimeout(resolve, ms));
+                await host.front.kill();
+            }
+            await host.serve();
+            const watch = () => host.query('SELECT in_flight, event FROM triggers')[0];
+            await until(() => {
+                // One whose turn was cut off counts as failed.
+                expect(String(watch().event)).toMatch(/Repair (completed|failed)/);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            });
+            const names = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(id, 'CHAT').replace(UUID, 'UUID').replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')) as Record<string, unknown>;
+            const event = names(JSON.parse(String(watch().event)));
+            return {
+                inFlight: watch().in_flight,
+                event,
+                said: host.turns(id).filter(({ role }) => role === 'user').map(({ content, turn_source: source, relay_request_id: receipt }) =>
+                    names({ content, source: JSON.parse(String(source ?? 'null')) as unknown, receipt })),
+                tasks: host.query("SELECT priority, status FROM queue_tasks WHERE json_extract(payload, '$.context.triggerId') = 'watch'"),
+            };
+        } finally {
+            await host.close();
+            await github.close();
+        }
+    }
+
+    it('come the same from coc-server and from Node', async () => {
+        const [node, server] = await Promise.all([fixed('node', []), fixed('server', [])]);
+        expect(server).toEqual(node);
+        expect(server.said).toHaveLength(2);
+        expect(server.said[1]).toMatchObject({ content: expect.stringContaining('CI for PR #4 is failing'), source: { source: 'trigger', triggerId: 'watch' } });
+        expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
+    }, 120_000);
+
+    it('come once however often the servers are killed', async () => {
+        const { said } = await fixed('server', [50, 200, 400, 600, 900]);
+        expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
+    }, 180_000);
+});
+
+describe.skipIf(why !== undefined)(`results of project threads${why ? ` [skipped: ${why}]` : ''}`, () => {
+    const FAR = '22222222-2222-4222-8222-222222222222';
+
+    /** Two chats whose threads ended while nothing ran; `sender` puts the results into them. */
+    async function told(sender: 'node' | 'server', kills: readonly number[]) {
+        const host = new Host('server', { COC_STORE_OWNER_CHAT_DELIVERY: sender });
+        try {
+            await host.start();
+            const chats = [await host.create('first'), await host.create('second')];
+            for (const id of chats) {await host.settled(id, 'completed', 2);}
+            await host.front.kill();
+            const names = (text: unknown) => String(text).replaceAll(chats[0], 'FIRST').replaceAll(chats[1], 'SECOND')
+                .replace(/thread-report-[0-9a-f]{64}/g, 'RECEIPT');
+            const runs: [string, string, string][] = [
+                // One that failed is not held back, and takes the other along.
+                ['fine', chats[0], 'completed'], ['broken', chats[0], 'failed'], ['stopped', chats[1], 'cancelled'],
+            ];
+            const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+            try {
+                const links = new DocumentCollection<Record<string, unknown>>(db, 'remote-project-chats');
+                for (const [id, parentProcessId, outcome] of runs) {
+                    const link = {
+                        id, projectId: REPO, serverId: 'far', serverLabel: 'Far', sandboxId: id, workspaceId: `sandbox-${id}`, title: id, state: 'started',
+                        processId: `queue_${id}`, parentProcessId, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', report: { state: 'stopped' },
+                    };
+                    const report = { projectId: REPO, parentProcessId, key: `run:${outcome}:2026-01-01T00:00:00.000Z`, outcome, summary: `${id} says`, serverIdentity: FAR, link };
+                    links.put(REPO, id, { ...link, reportPendingRuns: [{ report, attempts: 0 }] });
+                }
+            } finally {
+                db.close();
+            }
+            const left = () => host.query("SELECT json FROM documents WHERE collection = 'remote-project-chats'")
+                .map(({ json }) => (JSON.parse(String(json)) as { reportPendingRuns?: unknown[] }).reportPendingRuns?.length ?? 0);
+            const progress = () => JSON.stringify([left(), host.query("SELECT id FROM documents WHERE collection = 'chat-message-receipts'"),
+                host.query('SELECT status FROM queue_tasks'), host.query('SELECT COUNT(*) FROM conversation_turns')]);
+            for (const ms of kills) {
+                const before = progress();
+                await host.serve();
+                // Results are looked at every ten seconds.
+                await vi.waitFor(() => expect(progress()).not.toBe(before), { timeout: 15_000, interval: 5 });
+                await new Promise(resolve => setTimeout(resolve, ms));
+                await host.front.kill();
+            }
+            await host.serve();
+            await vi.waitFor(() => {
+                expect(left()).toEqual([0, 0, 0]);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            }, { timeout: 60_000, interval: 100 });
+            return chats.map(id => host.turns(id).slice(2).filter(turn => turn.role === 'user' || turn.display_only)
+                .map(turn => ({ role: turn.role, receipt: names(turn.relay_request_id), content: names(turn.content) }))
+                // A turn that was cut off goes on with a message of its own.
+                .filter(({ content }) => !content.startsWith('Continue where you left off')));
+        } finally {
+            await host.close();
+        }
+    }
+
+    it('come the same from coc-server and from Node', async () => {
+        const [node, server] = await Promise.all([told('node', []), told('server', [])]);
+        expect(server).toEqual(node);
+        const [first, second] = server;
+        expect(first).toHaveLength(1);
+        expect(first[0].content).toMatch(/broken says[^]*fine says/);
+        expect(second).toEqual([{ role: 'assistant', receipt: 'RECEIPT-notice', content: expect.stringContaining('stopped') }]);
+    }, 180_000);
+
+    it('come once however often the servers are killed', async () => {
+        const [first, second] = await told('server', [0, 0, 30, 100]);
+        expect(first.map(({ content }) => ['fine says', 'broken says'].filter(text => content.includes(text)))).toEqual([['fine says', 'broken says']]);
+        expect(second).toHaveLength(1);
+    }, 240_000);
 });

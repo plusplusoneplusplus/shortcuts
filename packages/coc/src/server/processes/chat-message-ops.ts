@@ -192,6 +192,11 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         };
     }
 
+    /** Add a message coc-server sends to the chat's running turn, once per receipt; whether the turn took it. */
+    async function steerOnce(id: string, workspaceId: string, receipt: string, content: string): Promise<boolean> {
+        return !!bridge && new ProcessMessageDeliveryService({ store, bridge }).steerNoticeOnce(workspaceId, id, receipt, content, true);
+    }
+
     /** Deliver a message that coc-server checked and prepared (core `queue_ops/message.rs`). */
     async function deliverPrepared(id: string, workspaceId: string, input: FollowUpMessageInput): Promise<ChatMessageDelivery> {
         const proc = await resolveProcess(store, id, workspaceId, true);
@@ -396,7 +401,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         return deliver(proc, deliveryInput);
     }
 
-    return { retargetNote, sendMessage, messageSettings, deliverPrepared };
+    return { retargetNote, sendMessage, messageSettings, steerOnce, deliverPrepared };
 }
 
 export type ChatMessageOps = ReturnType<typeof createChatMessageOps>;

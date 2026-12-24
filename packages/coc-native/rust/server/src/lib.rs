@@ -64,6 +64,7 @@ mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
+pub mod peer_rpc;
 pub mod plan_pr_watches;
 pub mod pr_watches;
 pub mod project_replies;
@@ -90,8 +91,11 @@ pub mod teams_answers;
 pub mod teams_chats;
 pub mod teams_connection;
 pub mod teams_mcp_tokens;
+pub mod teams_own_commands;
+pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
+pub mod thread_results;
 pub mod tool_scripts;
 pub mod transforms;
 pub mod turn_end;
@@ -578,6 +582,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
+                    if let Some(links) = &stores.peer_channel {
+                        links.answer_calls(services);
+                    }
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                         let tally = services.tally();
@@ -605,6 +612,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(results) = &stores.thread_results {
+                        results.start(node.clone());
                     }
                     if let Some(replies) = stores.project_replies.clone() {
                         tokio::spawn(replies.start(node.clone()));

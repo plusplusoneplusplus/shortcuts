@@ -40,6 +40,7 @@ export function createListProjectsTool({ directory, projects, workspaceId }: {
     workspaceId?: string;
 }) {
     return nativeTool<Record<string, never>>(LIST_PROJECTS_TOOL_NAME, {
+        served: true,
         context: () => ({ workspaceId, can: { projects: !!projects } }),
         host: {
             'directory.list': () => directory.list(),

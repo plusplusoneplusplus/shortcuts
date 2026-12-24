@@ -68,6 +68,26 @@ pub fn remove_finished_tasks_of(database: &Database, process_id: &str) -> Result
         .changes)
 }
 
+/// Whether a task of the chat waits or runs.
+pub fn has_open_task(database: &Database, process_id: &str) -> Result<bool> {
+    Ok(get_open_task_row(database, process_id)?.is_some())
+}
+
+/// The `status` and `relay_request_id` of a chat's running task, else of one
+/// that waits.
+pub fn get_open_task_row(database: &Database, process_id: &str) -> Result<Option<Row>> {
+    let task_id = crate::forge_queue::to_task_id(process_id);
+    database
+        .prepare(
+            "SELECT status, json_extract(payload, '$.relayRequestId') AS relay_request_id
+             FROM queue_tasks
+             WHERE status IN ('queued', 'running')
+               AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ? OR id = ?)
+             ORDER BY status = 'running' DESC LIMIT 1",
+        )
+        .get(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))
+}
+
 /// Queue rows, optionally of one repo and in the given statuses (none means
 /// any). `tasks_only` leaves out pause markers. Ordered by queue position
 /// (unpositioned last), then creation time.
