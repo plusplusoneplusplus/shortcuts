@@ -11,7 +11,6 @@ describe('loadRuntimeConfig', () => {
     let isRalphEnabled: () => boolean;
     let isDreamsEnabled: () => boolean;
     let isKustoEnabled: () => boolean;
-    let isCommitChatLensEnabled: () => boolean;
     let getHostname: () => string | undefined;
     let _resetRuntimeConfig: () => void;
 
@@ -22,7 +21,6 @@ describe('loadRuntimeConfig', () => {
         isRalphEnabled = mod.isRalphEnabled;
         isDreamsEnabled = mod.isDreamsEnabled;
         isKustoEnabled = mod.isKustoEnabled;
-        isCommitChatLensEnabled = mod.isCommitChatLensEnabled;
         getHostname = mod.getHostname;
         _resetRuntimeConfig = mod._resetRuntimeConfig;
         delete (window as any).__DASHBOARD_CONFIG__;
@@ -39,7 +37,6 @@ describe('loadRuntimeConfig', () => {
         expect(isRalphEnabled()).toBe(false);
         expect(isDreamsEnabled()).toBe(false);
         expect(isKustoEnabled()).toBe(false);
-        expect(isCommitChatLensEnabled()).toBe(false);
 
         vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
             ok: true,
@@ -54,7 +51,6 @@ describe('loadRuntimeConfig', () => {
                     dreamsEnabled: true,
                     kustoEnabled: true,
                     mcpOauthEnabled: false,
-                    commitChatLensEnabled: true,
                 },
                 hostname: 'test-host',
                 bindAddress: '127.0.0.1',
@@ -65,7 +61,6 @@ describe('loadRuntimeConfig', () => {
         expect(isRalphEnabled()).toBe(true);
         expect(isDreamsEnabled()).toBe(true);
         expect(isKustoEnabled()).toBe(true);
-        expect(isCommitChatLensEnabled()).toBe(true);
     });
 
     it('falls back to bootstrap config on fetch failure', async () => {

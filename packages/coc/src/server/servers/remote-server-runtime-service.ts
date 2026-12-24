@@ -145,7 +145,13 @@ export class RemoteServerRuntimeService implements RemoteServerRuntimeApi {
             addedAt: Date.now(),
             updatedAt: Date.now(),
         };
-        return this.healthForServer(server);
+        try {
+            return await this.healthForServer(server);
+        } finally {
+            // The test's own `ssh` would hold the local port, so the server
+            // added after it could not forward there.
+            this.options.sshConnector?.disconnect(server.id);
+        }
     }
 
     async connect(id: string): Promise<RemoteServerRuntime | undefined> {

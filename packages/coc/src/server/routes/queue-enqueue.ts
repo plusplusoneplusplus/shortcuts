@@ -22,7 +22,7 @@ import {
     type SummarizeConversation,
 } from './queue-shared';
 import { NoteChatBindingStore, normalizeRelativeNotePath, noteSectionPath, isWireAttachmentArray, processMessageAttachments, validateAttachments, computeMessagePreview } from '@plusplusoneplusplus/coc-native';
-import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
+import { isChatPayload, isDreamRunPayload, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
@@ -46,7 +46,7 @@ export interface QueueEnqueueOps {
     /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
     retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
     /** Enqueues an ask chat that summarizes up to 20 chats. */
-    summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }>;
+    summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown }): Promise<{ taskId: string }>;
 }
 
 /** coc-server has the rules of a restart and a summary too, in core `queue_ops/restart.rs`: change both. */
@@ -350,7 +350,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     // summarize — Summarize multiple conversations into a new ask chat
     // (ChatService.CreateChat summarize_chat_ids)
     // ------------------------------------------------------------------
-    const summarize = async (body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }> => {
+    const summarize = async (body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown }): Promise<{ taskId: string }> => {
         if (!store) {
             throw new QueueOpError(500, 'Process store not available');
         }
@@ -377,7 +377,6 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         const rawUserPrompt = typeof body.userPrompt === 'string'
             ? body.userPrompt.trim().slice(0, 2000)
             : undefined;
-        const lensChat = isInheritedLensChatMode(body.lensChat) ? body.lensChat : undefined;
         const conversations: SummarizeConversation[] = [];
         for (const id of body.processIds as string[]) {
             const normalized = ensureQueueProcessId(id.trim());
@@ -406,7 +405,6 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
                 mode: 'ask' as const,
                 prompt,
                 workspaceId,
-                ...(lensChat ? { context: { lensChat } } : {}),
             },
             displayName: `Summarize ${body.processIds.length} conversations`,
         };

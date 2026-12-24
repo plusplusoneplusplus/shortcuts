@@ -14,7 +14,7 @@ import * as panelOpen from '../../src/react/features/repo-detail/unified-right-p
 
 // Mock useDisplaySettings — module-level cache, no provider needed
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 // Mock markdown renderer to avoid DOM-heavy dependencies

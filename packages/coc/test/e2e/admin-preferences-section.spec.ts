@@ -1,6 +1,6 @@
 /**
  * Tests the PreferencesSection component rendered inside the AdminPanel:
- * - Loads theme and reposSidebarCollapsed from the user settings (SettingService, USER scope)
+ * - Loads the theme from the user settings (SettingService, USER scope)
  * - Changing theme writes the user setting (UpdateSettings) + success toast
  * - API failure shows error state in the preferences card
  */
@@ -43,17 +43,12 @@ test.describe('Admin: Preferences section', () => {
     // TC1: Preferences section loads with server defaults
     // ----------------------------------------------------------------
 
-    test('preferences section renders theme and sidebar controls', async ({ page, serverUrl }) => {
+    test('preferences section renders theme controls', async ({ page, serverUrl }) => {
         await navigateToAdmin(page, serverUrl);
         await gotoSettingsSubTab(page, 'appearance');
 
         // Theme dropdown should be visible
         await expect(page.locator('[data-testid="pref-theme"]')).toBeVisible({ timeout: 5000 });
-
-        // Sidebar collapsed toggle is rendered as an sr-only checkbox inside an
-        // AdminToggle (opacity:0, width:0, height:0) so toBeVisible() reports it
-        // as hidden. Assert it is attached instead.
-        await expect(page.locator('[data-testid="pref-repos-sidebar-collapsed"]')).toBeAttached({ timeout: 5000 });
 
         // Theme should show one of the valid values (auto/light/dark)
         const themeVal = await page.locator('[data-testid="pref-theme"]').inputValue();

@@ -12,16 +12,6 @@ import { patchUserPreferences } from '../api/settings';
 
 // ── Sidebar persistence ────────────────────────────────────────────────
 
-export const SIDEBAR_KEY = 'coc-repos-sidebar-collapsed';
-
-export function getInitialSidebarCollapsed(): boolean {
-    try {
-        return localStorage.getItem(SIDEBAR_KEY) === 'true';
-    } catch {
-        return false;
-    }
-}
-
 // ── Per-repo sub-tab persistence ───────────────────────────────────────
 
 export const REPO_TAB_STATE_KEY = 'coc-repo-tab-state';
@@ -193,7 +183,6 @@ export interface AppContextState {
      */
     lastWorkspaceRepoId: string | null;
     activeRepoSubTab: RepoSubTab;
-    reposSidebarCollapsed: boolean;
     selectedScheduleId: string | null;
     selectedExplorerPath: string | null;
     selectedNotePath: string | null;
@@ -244,7 +233,6 @@ const initialState: AppContextState = {
     selectedRepoId: null,
     lastWorkspaceRepoId: null,
     activeRepoSubTab: 'chats',
-    reposSidebarCollapsed: getInitialSidebarCollapsed(),
     selectedScheduleId: null,
     selectedExplorerPath: null,
     selectedNotePath: null,
@@ -292,8 +280,6 @@ export type AppAction =
     | { type: 'RECORD_REPO_ROUTE_SUFFIX'; repoId: string; suffix: string }
     | { type: 'SET_REPO_GROUP_GIT_MEMBER'; groupId: string; memberId: string }
     | { type: 'RECORD_REMOTE_CLONE'; groupKey: string; cloneId: string }
-    | { type: 'TOGGLE_REPOS_SIDEBAR' }
-    | { type: 'SET_REPOS_SIDEBAR_COLLAPSED'; value: boolean }
     | { type: 'TOGGLE_GROUP'; key: string }
     | { type: 'CACHE_CONVERSATION'; processId: string; turns: any[]; paged?: boolean }
     | { type: 'APPEND_TURN'; processId: string; turn: any }
@@ -451,14 +437,6 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             persistLastCloneByRemote(updated);
             return { ...state, lastCloneByRemote: updated };
         }
-        case 'TOGGLE_REPOS_SIDEBAR': {
-            const next = !state.reposSidebarCollapsed;
-            try { localStorage.setItem(SIDEBAR_KEY, String(next)); } catch { /* SSR / test */ }
-            patchUserPreferences({ reposSidebarCollapsed: next }).catch(() => {});
-            return { ...state, reposSidebarCollapsed: next };
-        }
-        case 'SET_REPOS_SIDEBAR_COLLAPSED':
-            return state.reposSidebarCollapsed === action.value ? state : { ...state, reposSidebarCollapsed: action.value };
         case 'TOGGLE_GROUP':
             return { ...state, expandedGroups: { ...state.expandedGroups, [action.key]: !state.expandedGroups[action.key] } };
         case 'CACHE_CONVERSATION': {
@@ -656,19 +634,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         return () => { if (myWorkFilterSaveRef.current) clearTimeout(myWorkFilterSaveRef.current); };
     }, [state.myWorkExcludedTypes, state.preferencesLoaded]);
-
-    // Cross-tab sync for sidebar collapsed state
-    useEffect(() => {
-        const onStorage = (e: StorageEvent) => {
-            if (e.key === SIDEBAR_KEY && e.newValue !== null) {
-                dispatch({ type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: e.newValue === 'true' });
-            }
-        };
-        window.addEventListener('storage', onStorage);
-        return () => {
-            window.removeEventListener('storage', onStorage);
-        };
-    }, []);
 
     return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
 }

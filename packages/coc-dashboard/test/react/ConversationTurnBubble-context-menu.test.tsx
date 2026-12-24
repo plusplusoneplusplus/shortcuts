@@ -10,7 +10,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 // Mock useDisplaySettings
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 // Mock markdown renderer
