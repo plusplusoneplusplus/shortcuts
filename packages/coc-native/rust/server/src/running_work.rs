@@ -179,17 +179,23 @@ impl RunningWork {
         }
     }
 
-    /// The chats with a command still running after their turn.
-    pub fn chats(&self) -> Vec<String> {
-        self.commands().keys().cloned().collect()
-    }
-
     fn commands(&self) -> MutexGuard<'_, Commands> {
         self.0.commands.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn of(&self, chat: &str) -> Vec<Arc<Command>> {
         self.commands().get(chat).cloned().unwrap_or_default()
+    }
+
+    /// The commands `chat` left running: id, description and PID, oldest first.
+    pub fn of_chat(&self, chat: &str) -> Vec<(String, Option<String>, u32)> {
+        let shown = self.of(chat).into_iter().map(|command| command.shown());
+        shown.map(|named| (named.id, named.description, named.pid)).collect()
+    }
+
+    /// The chats that left commands running.
+    pub fn chats(&self) -> Vec<String> {
+        self.commands().keys().cloned().collect()
     }
 
     /// Keep the commands of `chat` that `keep` says; whether that changed any.
