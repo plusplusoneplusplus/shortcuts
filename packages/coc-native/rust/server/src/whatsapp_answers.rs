@@ -412,7 +412,7 @@ fn header(receipt: &Receipt, chat: &Js, workspaces: &[Js]) -> String {
 }
 
 /// The first `units` UTF-16 units.
-fn start(text: &str, units: usize) -> String {
+pub(crate) fn start(text: &str, units: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(units).collect();
     String::from_utf16_lossy(&units)
 }
