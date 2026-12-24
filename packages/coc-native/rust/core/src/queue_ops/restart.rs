@@ -4,8 +4,9 @@
 //! Same rules as `retry` and `summarize` in coc's `routes/queue-enqueue.ts`,
 //! which Node still answers when its queue is its own: change both.
 
-use super::create::{provider, PROVIDERS};
+use super::create::{apply_tier, auto_requested, provider, Settings, PROVIDERS};
 use super::input::OpError;
+use crate::agent_rules::models::is_effort_tier;
 use crate::copilot::request::is_model_unavailable_error;
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
 use crate::forge_utils::js_trim;
@@ -17,6 +18,8 @@ const MAX_SUMMARIZED: usize = 20;
 const MAX_INSTRUCTIONS: usize = 2000;
 /// A longer reply is cut in the logs a summary is made from.
 const MAX_REPLY: usize = 3000;
+/// Why a chat keeps its provider.
+pub const NOT_WAITING: &str = "Only queued independent Ask/Autopilot chats can change provider";
 
 fn error(status: u16, message: impl Into<String>) -> OpError {
     OpError { status, message: message.into() }
@@ -199,6 +202,45 @@ fn not_movable(kind: &Js, payload: &Js) -> Option<String> {
     orchestrated.then(|| "Orchestrated chats can't be restarted on another provider".into())
 }
 
+/// The `payload` and `config` of the waiting `task` once it is for the provider
+/// `to`, or for the one that `auto` routing picks. `settings` are those of `to`.
+/// Same rules as coc's `routes/queue-provider.ts`.
+pub fn move_waiting(task: &Js, to: &str, settings: &Settings) -> Result<Js, OpError> {
+    let (mut payload, mut config) = (task.prop("payload"), task.prop("config"));
+    let follows = payload.prop("processId").truthy() || payload.prop("resumedFrom").truthy();
+    if follows || not_movable(&task.prop("type"), &payload).is_some() {
+        return Err(error(409, NOT_WAITING));
+    }
+    let mut context = Js::Obj(payload.prop("context").spread_entries());
+    let current = match payload.prop("provider") {
+        Js::Str(provider) => Some(provider),
+        _ => auto_requested(&context).then(|| "auto".to_owned()),
+    };
+    if current.as_deref() != Some(to) {
+        payload.remove("provider");
+        context.remove("autoProviderRouting");
+        for of in [&mut payload, &mut config] {
+            of.remove("model");
+            of.remove("reasoningEffort");
+        }
+        if to == "auto" {
+            let requested = Js::obj(vec![("requested", Js::Bool(true))]);
+            context.set("autoProviderRouting", requested);
+        } else {
+            payload.set("provider", Js::str(to));
+        }
+        payload.set("context", context);
+        let tiers = [config.prop("afterEffortTier"), config.prop("effortTier")];
+        if let Some(tier) = tiers.into_iter().find(|tier| !tier.is_nullish()) {
+            if is_effort_tier(&tier) {
+                config.set("effortTier", tier);
+                apply_tier(&payload, &mut config, settings).map_err(|why| error(400, why))?;
+            }
+        }
+    }
+    Ok(Js::obj(vec![("payload", payload), ("config", config)]))
+}
+
 /// The chats a summary covers and the project it goes to, checked.
 pub fn check_summary(chats: &[String], workspace: &str) -> Result<(), OpError> {
     if chats.len() > MAX_SUMMARIZED {
@@ -337,6 +379,35 @@ mod tests {
         for (first, whole) in [("completed", "completed"), ("failed", "running")] {
             let error = again(&source(&task(first), Some(&chat(whole))), None).unwrap_err();
             assert!(error.message.contains(&format!("'{whole}'")), "{}", error.message);
+        }
+    }
+
+    #[test]
+    fn a_waiting_chat_takes_the_model_of_its_new_provider() {
+        let settings = Settings {
+            auto_routing: true,
+            default_provider: "copilot".into(),
+            browser: false,
+            tiers: js(r#"{"high":{"model":"mine","reasoningEffort":null}}"#),
+            models: None,
+        };
+        let moved = |task: &str, to: &str| move_waiting(&js(task), to, &settings);
+        let task = r#"{"type":"chat","payload":{"kind":"chat","mode":"ask","provider":"claude","model":"m"},"config":{"model":"m","reasoningEffort":"low","afterEffortTier":"high"}}"#;
+        assert_eq!(
+            moved(task, "codex").unwrap().stringify().unwrap(),
+            r#"{"payload":{"kind":"chat","mode":"ask","provider":"codex","context":{}},"config":{"afterEffortTier":"high","model":"mine"}}"#
+        );
+        // The tier is looked up once the provider is picked.
+        let auto = moved(task, "auto").unwrap();
+        assert_eq!(auto.prop("config"), js(r#"{"afterEffortTier":"high"}"#));
+        assert_eq!(auto.prop("payload").prop("provider"), Js::Undef);
+        assert!(auto_requested(&auto.prop("payload").prop("context")));
+        let same = moved(task, "claude").unwrap();
+        assert_eq!(same.prop("config").prop("model"), Js::str("m"));
+        for kept in
+            [task.replace("ask", "ralph"), task.replace(r#""mode""#, r#""processId":"c","mode""#)]
+        {
+            assert_eq!(moved(&kept, "codex").unwrap_err().status, 409);
         }
     }
 

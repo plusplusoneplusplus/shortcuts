@@ -110,6 +110,23 @@ impl Setup {
 }
 
 #[tokio::test]
+async fn recovery_can_be_asked_again_without_changing_a_ready_sandbox() {
+    let server = setup(json!({}));
+    let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let node = Upstream { addr: nobody, secret: HeaderValue::from_static("s") };
+    server.stores.sandboxes.as_ref().unwrap().connect(node);
+    for _ in 0..2 {
+        assert_eq!(
+            server.ask("sandbox-recovered", json!({})).await.unwrap(),
+            json!({"host": true})
+        );
+    }
+    let record = server.records().get("_server", "sb1").unwrap().unwrap();
+    let record: Value = serde_json::from_str(&record).unwrap();
+    assert_eq!(record["status"], "ready");
+}
+
+#[tokio::test]
 async fn a_sandbox_in_use_is_busy_and_one_that_cannot_be_read_is_an_error() {
     let server = setup(json!({ "terminal": { "enabled": false } }));
     let record = server.record("ready");

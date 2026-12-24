@@ -132,6 +132,14 @@ impl LiveTurns {
         self.lock().get(process).cloned()
     }
 
+    /// Whoever follows the running turn of `process` hears that `editor`
+    /// changed its pad (coc's `emitPadUpdated`).
+    pub fn pad_updated(&self, process: &str, pad: &Js, editor: &str, rows: Js) {
+        let Some(live) = self.get(process) else { return };
+        let pad = pad.spread(vec![("editor", Js::str(editor)), ("changedRowIds", rows)]);
+        live.publish(Js::obj(vec![("type", Js::str("pad-updated")), ("padUpdate", pad)]));
+    }
+
     /// `process`'s live turn; a new one when it has none or only a finished
     /// one (whose readers' streams end).
     pub fn begin(&self, process: &str) -> Arc<LiveTurn> {

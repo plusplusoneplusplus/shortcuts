@@ -57,6 +57,10 @@ use crate::sandbox_plan::{parse_request_id, plan_available, plan_repos, same_rep
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 use crate::schedules::js_trim;
 
+pub(crate) mod moving;
+
+pub use moving::MovingRepo;
+
 const REQUEST_ID_WINDOW_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const HOUR_MS: f64 = 60.0 * 60.0 * 1000.0;
@@ -1945,6 +1949,9 @@ impl<H: Host + Send + Sync> Inner<H> {
     async fn make_ready(&self, op: &str, id: &str) -> Done<Js> {
         let _lock = self.sandbox_locks.lock(id).await;
         let record = self.record(id).await?.ok_or_else(|| not_found(id))?;
+        if record.prop("moved").truthy() {
+            return Err(refuse(409, moving::MOVED));
+        }
         let present = op == "ensureReady" && exists(&text(&record, "rootPath"));
         let operation = if op == "ensureReady" { "ensure-ready" } else { op };
         match lifecycle_route(operation, &status(&record), present) {

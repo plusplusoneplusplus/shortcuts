@@ -7,6 +7,9 @@
 //! Files that could not go back stay in `<id>-conflicts`. Generated folders,
 //! compiled files and binaries are left out; more than 5 MB in one file or
 //! 50 MB in all is refused, so nothing is dropped silently.
+//!
+//! [`list`], [`pack`] and [`unpack`] take the same files to another server in
+//! a folder of the same format.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -342,9 +345,13 @@ fn secure_backups(dir: &str) -> Result<(), String> {
 /// The files being copied into a stage folder.
 struct Stage<'a> {
     root: &'a str,
-    dir: &'a str,
+    /// Without one the files are only listed, whatever their size.
+    dir: Option<&'a str>,
     git: RunGit<'a>,
+    /// Paths with `/` that stay behind.
+    leave_out: &'a [String],
     entries: Vec<Entry>,
+    sizes: Vec<u64>,
     seen: HashSet<String>,
     total: u64,
     groups: HashMap<String, u64>,
@@ -352,8 +359,53 @@ struct Stage<'a> {
     truncated: bool,
 }
 
-impl Stage<'_> {
+impl<'a> Stage<'a> {
+    /// The local files of the sandbox folder `root`.
+    fn fill(
+        root: &'a str,
+        trees: &[Tree],
+        git: RunGit<'a>,
+        dir: Option<&'a str>,
+        leave_out: &'a [String],
+    ) -> Result<Self, String> {
+        let mut files = Stage {
+            root,
+            dir,
+            git,
+            leave_out,
+            entries: Vec::new(),
+            sizes: Vec::new(),
+            seen: HashSet::new(),
+            total: 0,
+            groups: HashMap::new(),
+            diagnostic_entries: 0,
+            truncated: false,
+        };
+        let mut present = Vec::new();
+        for tree in trees {
+            if let Some(real) = real_path_strict(&tree.dir)? {
+                present.push((tree, real));
+            }
+        }
+        if present.iter().any(|(_, real)| !is_below(&relative("", root, real))) {
+            return Err("A checkout is outside the sandbox root".to_owned());
+        }
+        let real: Vec<String> = present.iter().map(|(_, real)| real.clone()).collect();
+        files.outside(root, &real)?;
+        for (tree, real) in &present {
+            files.checkout(&tree.dir, real, tree.snapshot)?;
+        }
+        if files.total > MAX_TOTAL {
+            return Err(total_limit_message(&files.groups, files.truncated));
+        }
+        Ok(files)
+    }
+
     fn hold(&mut self, path: &str, boundary: &str, size: u64) -> Result<bool, String> {
+        self.sizes.push(size);
+        if self.dir.is_none() {
+            return Ok(true);
+        }
         if self.total <= MAX_TOTAL && size > MAX_FILE {
             let formatted = format_size(size, false);
             let display = if formatted == format_size(MAX_FILE, false) {
@@ -411,6 +463,7 @@ impl Stage<'_> {
                 }
                 return Ok(());
             }
+            _ if self.leave_out.contains(&slashed(&path)) => return Ok(()),
             Kind::Symlink(link) => {
                 if !self.hold(path, boundary, link.len() as u64)? {
                     return Ok(());
@@ -430,9 +483,13 @@ impl Stage<'_> {
             return Ok(());
         }
         let Some((content, mode)) = self.read(file, path, boundary)? else { return Ok(()) };
-        let target = join(&[self.dir, "files", &path]);
-        make_dirs(&dirname(&target)).map_err(|error| local_file_error(path, &error, "saved"))?;
-        write_new(&target, &content).map_err(|error| local_file_error(path, &error, "saved"))?;
+        if let Some(dir) = self.dir {
+            let target = join(&[dir, "files", &path]);
+            make_dirs(&dirname(&target))
+                .map_err(|error| local_file_error(path, &error, "saved"))?;
+            write_new(&target, &content)
+                .map_err(|error| local_file_error(path, &error, "saved"))?;
+        }
         self.entries.push(Entry { path: path.to_owned(), mode, link: None });
         Ok(())
     }
@@ -459,6 +516,9 @@ impl Stage<'_> {
         }
         if !self.hold(path, boundary, initial.len())? {
             return Ok(None);
+        }
+        if self.dir.is_none() {
+            return Ok(Some((content, mode_of(&initial))));
         }
         (&mut handle).take(MAX_FILE + 1).read_to_end(&mut content).map_err(failed)?;
         let last = handle.metadata().map_err(failed)?;
@@ -560,34 +620,7 @@ pub fn save(
     let stage = mkdtemp(Path::new(&parent), &prefix)?.to_string_lossy().into_owned();
     let result = (|| {
         chmod(&stage, 0o700)?;
-        let mut files = Stage {
-            root: &root,
-            dir: &stage,
-            git,
-            entries: Vec::new(),
-            seen: HashSet::new(),
-            total: 0,
-            groups: HashMap::new(),
-            diagnostic_entries: 0,
-            truncated: false,
-        };
-        let mut present = Vec::new();
-        for tree in trees {
-            if let Some(real) = real_path_strict(&tree.dir)? {
-                present.push((tree, real));
-            }
-        }
-        if present.iter().any(|(_, real)| !is_below(&relative("", &root, real))) {
-            return Err("A checkout is outside the sandbox root".to_owned());
-        }
-        let real: Vec<String> = present.iter().map(|(_, real)| real.clone()).collect();
-        files.outside(&root, &real)?;
-        for (tree, real) in &present {
-            files.checkout(&tree.dir, real, tree.snapshot)?;
-        }
-        if files.total > MAX_TOTAL {
-            return Err(total_limit_message(&files.groups, files.truncated));
-        }
+        let files = Stage::fill(&root, trees, git, Some(&stage), &[])?;
         let mut entries = files.entries;
         entries.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         if verify {
@@ -699,8 +732,9 @@ pub fn restore(data_dir: &str, id: &str, root_path: &str) -> Result<bool, String
     Ok(true)
 }
 
-/// Whether the entry is back where it was, now or already.
-fn restore_one(backup: &str, root: &str, entry: &Entry) -> Result<bool, String> {
+/// Where the entry belongs, in folders made when missing; `None` when a file
+/// or a link is in the way of one.
+fn place(root: &str, entry: &Entry) -> Result<Option<String>, String> {
     let target = resolve(root, &[&entry.path]);
     let path = relative("", root, &target);
     if !is_below(&path) {
@@ -714,9 +748,15 @@ fn restore_one(backup: &str, root: &str, entry: &Entry) -> Result<bool, String> 
             make_dirs(&current)?;
         }
         if stat(&current)? != Kind::Directory {
-            return Ok(false);
+            return Ok(None);
         }
     }
+    Ok(Some(target))
+}
+
+/// Whether the entry is back where it was, now or already.
+fn restore_one(backup: &str, root: &str, entry: &Entry) -> Result<bool, String> {
+    let Some(target) = place(root, entry)? else { return Ok(false) };
     if let Some(link) = &entry.link {
         return match symlink(link, &target) {
             Ok(()) => Ok(true),
@@ -736,6 +776,71 @@ fn restore_one(backup: &str, root: &str, entry: &Entry) -> Result<bool, String> 
             _ => false,
         }),
     }
+}
+
+/// A local file as a person sees it, its path with `/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFile {
+    pub path: String,
+    pub size: u64,
+}
+
+fn slashed(path: &str) -> String {
+    path.replace(SEP, "/")
+}
+
+/// The local files of the sandbox at `root`, also those too big to move.
+pub fn list(root: &str, trees: &[Tree], git: RunGit) -> Result<Vec<LocalFile>, String> {
+    let Some(root) = real_path_strict(root)? else { return Ok(Vec::new()) };
+    let files = Stage::fill(&root, trees, git, None, &[])?;
+    let listed = files.entries.iter().zip(&files.sizes);
+    let mut listed: Vec<LocalFile> =
+        listed.map(|(entry, size)| LocalFile { path: slashed(&entry.path), size: *size }).collect();
+    listed.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(listed)
+}
+
+/// Copy the local files of the sandbox at `root`, except those in `leave_out`,
+/// to the new folder `into`.
+pub fn pack(
+    root: &str,
+    trees: &[Tree],
+    git: RunGit,
+    leave_out: &[String],
+    into: &str,
+) -> Result<(), String> {
+    let root = real_path_strict(root)?.ok_or("Sandbox root is missing")?;
+    make_dirs(into)?;
+    let mut entries = Stage::fill(&root, trees, git, Some(into), leave_out)?.entries;
+    for entry in &mut entries {
+        entry.path = slashed(&entry.path);
+        // Windows has no more to say than whether a file can be written.
+        if cfg!(windows) {
+            entry.mode &= 0o600;
+        }
+    }
+    write_new(&join(&[into, "manifest.json"]), manifest(&entries).as_bytes())
+}
+
+/// Put the files that [`pack`] copied to `from` in the sandbox at `root`, in
+/// place of the ones its setup made there.
+pub fn unpack(from: &str, root: &str) -> Result<(), String> {
+    let root = real_path_strict(root)?.ok_or("Sandbox root is missing")?;
+    for entry in read_manifest(from)? {
+        if restore_one(from, &root, &entry)? {
+            continue;
+        }
+        if let Some(target) = place(&root, &entry)? {
+            if matches!(stat(&target)?, Kind::File(_) | Kind::Symlink(_)) {
+                fs::remove_file(&target)
+                    .map_err(|e| node_error(&e, "unlink", Some(&target), None))?;
+            }
+        }
+        if !restore_one(from, &root, &entry)? {
+            return Err(format!("{} can't be put in the new sandbox", entry.path));
+        }
+    }
+    Ok(())
 }
 
 pub fn remove(data_dir: &str, id: &str) -> Result<(), String> {
@@ -861,6 +966,71 @@ mod tests {
         fs::write(join(&[&sandbox.root, "tool"]), b"\x7fELF...").unwrap();
         assert_eq!(sandbox.save(&["app"], false), Ok(0));
         assert!(!exists(&join(&[&sandbox.data(), "sandbox-local-files", ID])));
+    }
+
+    fn file(path: &str, size: u64) -> LocalFile {
+        LocalFile { path: path.into(), size }
+    }
+
+    #[test]
+    fn moves_local_files_to_another_sandbox() {
+        let sandbox = Fixture::new();
+        let app = join(&[&sandbox.root, "app"]);
+        make_dirs(&join(&[&sandbox.root, "notes"])).unwrap();
+        fs::write(join(&[&sandbox.root, "notes", "a.txt"]), "beside").unwrap();
+        fs::write(join(&[&sandbox.root, "big.log"]), vec![b'x'; MAX_FILE as usize + 1]).unwrap();
+        let trees = [Tree { dir: app, snapshot: true }];
+        let git = |args: &[&str], _: &str| {
+            let ignored = args.contains(&"--ignored");
+            Ok(if ignored { ".env\0".to_owned() } else { String::new() })
+        };
+        let listed = list(&sandbox.root, &trees, &git).unwrap();
+        let expected = [file("app/.env", 6), file("big.log", MAX_FILE + 1), file("notes/a.txt", 6)];
+        assert_eq!(listed, expected);
+
+        let packed = |name: &str| join(&[&sandbox.data(), name]);
+        let refused = pack(&sandbox.root, &trees, &git, &[], &packed("all"));
+        assert_eq!(refused, Err("Sandbox kept: `big.log` exceeds the backup size limit (size more than 5 MB; file limit 5 MB). Delete it or move what you need, then close again.".to_owned()));
+        let leave_out = ["big.log".to_owned()];
+        pack(&sandbox.root, &trees, &git, &leave_out, &packed("some")).unwrap();
+
+        // The new sandbox's setup made a file of its own.
+        let there = join(&[&sandbox.data(), "sb9"]);
+        make_dirs(&join(&[&there, "app"])).unwrap();
+        fs::write(join(&[&there, "app", ".env"]), "from setup").unwrap();
+        for _ in 0..2 {
+            unpack(&packed("some"), &there).unwrap();
+        }
+        assert_eq!(fs::read_to_string(join(&[&there, "app", ".env"])).unwrap(), "secret");
+        assert_eq!(fs::read_to_string(join(&[&there, "notes", "a.txt"])).unwrap(), "beside");
+        assert!(!exists(&join(&[&there, "big.log"])));
+
+        // A folder in the way is not deleted.
+        fs::remove_file(join(&[&there, "app", ".env"])).unwrap();
+        make_dirs(&join(&[&there, "app", ".env", "kept"])).unwrap();
+        assert!(unpack(&packed("some"), &there).is_err());
+        assert!(exists(&join(&[&there, "app", ".env", "kept"])));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_new_sandbox_is_not_followed() {
+        let sandbox = Fixture::new();
+        let trees = [Tree { dir: join(&[&sandbox.root, "app"]), snapshot: true }];
+        let git = |args: &[&str], _: &str| {
+            let ignored = args.contains(&"--ignored");
+            Ok(if ignored { ".env\0".to_owned() } else { String::new() })
+        };
+        let packed = join(&[&sandbox.data(), "packed"]);
+        pack(&sandbox.root, &trees, &git, &[], &packed).unwrap();
+        let (there, outside) =
+            (join(&[&sandbox.data(), "sb9"]), join(&[&sandbox.data(), "outside"]));
+        make_dirs(&there).unwrap();
+        make_dirs(&outside).unwrap();
+        fs::write(join(&[&outside, ".env"]), "not ours").unwrap();
+        symlink(&outside, &join(&[&there, "app"])).unwrap();
+        assert!(unpack(&packed, &there).is_err());
+        assert_eq!(fs::read_to_string(join(&[&outside, ".env"])).unwrap(), "not ours");
     }
 
     #[test]

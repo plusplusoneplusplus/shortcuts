@@ -3,6 +3,7 @@
     "/coc.v1.ChatService/GetChat",
     "/coc.v1.ChatService/ListChats",
     "/coc.v1.ChatService/ListMessages",
+    "/coc.v1.ChatService/SearchChats",
     "/coc.v1.ExtensionService/GetExtension",
     "/coc.v1.ExtensionService/ListExtensions",
     "/coc.v1.FileService/GetFile",

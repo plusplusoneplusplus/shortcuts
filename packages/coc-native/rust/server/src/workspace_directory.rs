@@ -42,7 +42,7 @@ const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
 const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
 const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
 const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
-const CREATE_AUTOMATION: &str = "coc.v1.AutomationService/CreateAutomation";
+pub(crate) const CREATE_AUTOMATION: &str = "coc.v1.AutomationService/CreateAutomation";
 const GET_EXTENSION: &str = "coc.v1.ExtensionService/GetExtension";
 const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
 const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
@@ -232,7 +232,7 @@ impl Failed {
         Self { message: message.into(), kind: None, dispatch: Some(state.to_owned()) }
     }
 
-    fn not_started(message: impl Into<String>) -> Self {
+    pub(crate) fn not_started(message: impl Into<String>) -> Self {
         Self::admission(message, "not-started")
     }
 
