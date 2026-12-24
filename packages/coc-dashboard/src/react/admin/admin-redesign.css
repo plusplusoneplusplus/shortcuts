@@ -1839,6 +1839,29 @@
   background: var(--ar-bg-hover);
 }
 
+/* Phones: each model is a card, so its name and switch sit together. */
+@media (max-width: 640px) {
+  .admin-redesign .aip-model-table table,
+  .admin-redesign .aip-model-table tbody { display: block; min-width: 0; }
+  .admin-redesign .aip-model-table thead { display: none; }
+  .admin-redesign .aip-model-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--ar-border);
+  }
+  .admin-redesign .aip-model-table tbody tr:last-child { border-bottom: 0; }
+  .admin-redesign .aip-model-table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
+  .admin-redesign .aip-model-table tbody td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .admin-redesign .aip-model-table tbody td:nth-child(5) { grid-column: 2; grid-row: 1; }
+  .admin-redesign .aip-model-table tbody td:nth-child(2),
+  .admin-redesign .aip-model-table tbody td:nth-child(3),
+  .admin-redesign .aip-model-table tbody td:nth-child(4) { grid-column: 1 / -1; }
+  .admin-redesign .aip-model-table .aip-model-name .aip-mono { overflow-wrap: anywhere; }
+}
+
 /* ── Model name cell ───────────────────────────────────────── */
 .admin-redesign .aip-model-name {
   display: grid;
