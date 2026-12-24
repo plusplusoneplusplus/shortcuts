@@ -36,7 +36,7 @@ describe('mock-sdk-service helpers', () => {
         it('should route title-generation prompts to the dedicated title mock', async () => {
             const result = createMockSDKService();
             const response = await result.service.sendMessage({
-                prompt: 'Summarise the following conversation as a short title (max 8 words, no punctuation).',
+                prompt: 'Summarise the following conversation as a short title (max 8 words, no quotes or final period).',
             } as any);
             expect(response).toEqual({ success: true, response: 'Generated Title', sessionId: 'title-session' });
             expect(result.mockTitleSendMessage).toHaveBeenCalledOnce();

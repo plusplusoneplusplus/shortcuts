@@ -177,4 +177,21 @@ describe('titles', () => {
         expect(helpers.buildTitlePrompt(c.user, c.assistant)).toBe(c.prompt);
         expect(helpers.cleanGeneratedTitle(c.answer)).toBe(c.title ?? '');
     });
+
+    it.each([
+        ['Created count.txt with lines 1, 2, 3', 'Created count.txt with lines 1, 2, 3'],
+        ['Update v3.5.', 'Update v3.5'],
+        ['  "Quoted title."  ', 'Quoted title'],
+        ['Use e.g.', 'Use e.g'],
+        ['中文标题。', '中文标题'],
+        ['Keep "quoted" text.', 'Keep "quoted" text'],
+        ["'Keep count.txt'", 'Keep count.txt'],
+        ['“Quoted title”。', 'Quoted title'],
+        ['Unmatched "quote.', 'Unmatched "quote'],
+        ['Wait..', 'Wait.'],
+        ['Wait...', 'Wait'],
+        ['...', ''],
+    ])('cleans generated title %j', (answer, expected) => {
+        expect(helpers.cleanGeneratedTitle(answer)).toBe(expected);
+    });
 });

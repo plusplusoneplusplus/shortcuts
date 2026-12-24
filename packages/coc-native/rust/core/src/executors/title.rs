@@ -37,12 +37,14 @@ pub fn title_prompt(first_user: &[u16], first_assistant: &[u16]) -> Vec<u16> {
     let assistant = &assistant[..assistant.len().min(TITLE_PROMPT_EXCERPT_LEN)];
     let mut out = if assistant.is_empty() {
         units(
-            "Summarise the following request as a short title (max 8 words, no punctuation).\n\
+            "Summarise the following request as a short title (max 8 words, no quotes or final period).\n\
+             Keep file names, versions and commands exactly as they are.\n\
              Focus on what the user is asking about, not on the instruction itself.\n\nUser: \"",
         )
     } else {
         units(
-            "Summarise the following conversation as a short title (max 8 words, no punctuation).\n\
+            "Summarise the following conversation as a short title (max 8 words, no quotes or final period).\n\
+             Keep file names, versions and commands exactly as they are.\n\
              Focus on what was actually done or discussed, not on the instruction itself.\n\nUser: \"",
         )
     };
@@ -56,13 +58,38 @@ pub fn title_prompt(first_user: &[u16], first_assistant: &[u16]) -> Vec<u16> {
     out
 }
 
-/// A model's title answer, trimmed, with every `"` and `.` removed.
+/// A model's title answer, without surrounding quotes or a final full stop.
 pub fn clean_title(text: &[u16]) -> Vec<u16> {
-    js_trim(text)
-        .iter()
-        .copied()
-        .filter(|&u| u != u16::from(b'"') && u != u16::from(b'.'))
-        .collect()
+    fn trim_full_stop(text: &[u16]) -> &[u16] {
+        let text = js_trim(text);
+        if text.last() == Some(&u16::from(b'.')) {
+            let end = if text.ends_with(&[46, 46, 46]) {
+                text.iter().rposition(|&unit| unit != u16::from(b'.')).map_or(0, |i| i + 1)
+            } else {
+                text.len() - 1
+            };
+            js_trim(&text[..end])
+        } else if text.last() == Some(&0x3002) {
+            js_trim(&text[..text.len() - 1])
+        } else {
+            text
+        }
+    }
+
+    let text = trim_full_stop(text);
+    let text = match (text.first(), text.last()) {
+        (Some(&first), Some(&last))
+            if text.len() >= 2
+                && matches!(
+                    (first, last),
+                    (0x22, 0x22) | (0x27, 0x27) | (0x201c, 0x201d) | (0x2018, 0x2019)
+                ) =>
+        {
+            trim_full_stop(&text[1..text.len() - 1])
+        }
+        _ => text,
+    };
+    text.to_vec()
 }
 
 /// A chat's title policy: the provider that names it, with its cheapest
