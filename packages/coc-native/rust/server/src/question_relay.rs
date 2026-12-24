@@ -7,8 +7,6 @@
 //! handed in together, the way the dashboard does it, so the first answer
 //! wins. A turn that waits for its questions ([`HeldQuestions`]) gets each
 //! answer at once. Nothing here is saved, and a question never times out.
-//!
-//! Not used yet: Node asks.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -40,6 +38,13 @@ pub struct Origin {
 }
 
 impl Origin {
+    pub fn from_js(saved: &Js) -> Option<Self> {
+        let (platform, chat_key) = (text(saved, "connector"), text(saved, "chatKey"));
+        let thread_id = Some(text(saved, "threadId").to_owned()).filter(|id| !id.is_empty());
+        let place = Place { chat_key: chat_key.into(), thread_id };
+        (!platform.is_empty()).then(|| Origin { platform: platform.into(), place })
+    }
+
     /// As a job's saved row has it.
     pub fn to_js(&self) -> Js {
         let mut fields = vec![
@@ -108,6 +113,17 @@ pub enum Outcome {
     Skipped,
     /// The question could not be asked, or its bridge is gone.
     Unavailable,
+}
+
+impl Outcome {
+    /// As Node's `messaging-held-answer` has it.
+    pub fn to_js(self) -> Js {
+        match self {
+            Outcome::Answer(answer) => Js::obj(vec![("answer", value(answer))]),
+            Outcome::Skipped => Js::obj(vec![("skipped", Js::Bool(true))]),
+            Outcome::Unavailable => Js::obj(vec![("unavailable", Js::Bool(true))]),
+        }
+    }
 }
 
 /// The questions a turn waits for. The turn keeps its chat's list of open

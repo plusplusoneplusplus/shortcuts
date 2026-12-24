@@ -21,7 +21,7 @@ use coc_server::question_relay::{AskingChats, Origin, Place, QuestionRelay};
 use coc_server::teams_answers::bindings::ChannelBindings;
 use coc_server::teams_answers::requests::{Message, Parts, RequestConnection, TeamsRequests};
 use coc_server::teams_answers::{RequestChats, SendFailure, Target, TeamsAnswers, TeamsChannel};
-use coc_server::whatsapp_answers::requests::{ChatRequest, CommandReplies, RequestQueue};
+use coc_server::whatsapp_answers::requests::{ChatRequest, CommandReplies, NotAdded, RequestQueue};
 use coc_server::whatsapp_answers::Chats;
 use futures_util::future::join_all;
 use messaging_connector::ImageDownloadOptions;
@@ -208,15 +208,15 @@ impl AskingChats for Shared {
 
 #[async_trait]
 impl RequestQueue for Shared {
-    fn controls_chats(&self) -> bool {
-        false
+    async fn controls_chats(&self) -> Result<bool, String> {
+        Ok(false)
     }
 
     async fn project_chat(&self, _: &str) -> Result<Option<String>, String> {
         panic!("the channel has a chat")
     }
 
-    async fn add(&self, request: &ChatRequest) -> Result<(), String> {
+    async fn add(&self, request: &ChatRequest) -> Result<(), NotAdded> {
         assert!(request.follow_up);
         let ChatRequest { id, workspace_id, chat_id, text, mode, .. } = request;
         let images = request.images.iter().find(|(key, _)| *key == "images");
@@ -234,7 +234,7 @@ impl RequestQueue for Shared {
         ]);
         let mut world = self.world();
         let failure = world.next("adds");
-        if failure != "refused" {
+        if !matches!(&*failure, "refused" | "unknown") {
             let task = Js::obj(vec![
                 ("id", Js::str(id)),
                 ("repoId", Js::str(workspace_id)),
@@ -248,10 +248,10 @@ impl RequestQueue for Shared {
             tasks.set(id, task);
             world.now.insert("tasks".into(), tasks);
         }
-        if failure.is_empty() {
-            Ok(())
-        } else {
-            Err(failure)
+        match &*failure {
+            "" => Ok(()),
+            "unknown" => Err(NotAdded::Unknown),
+            _ => Err(NotAdded::Refused(failure)),
         }
     }
 }
@@ -515,4 +515,29 @@ async fn a_message_of_another_channel_goes_nowhere() {
     };
     bridge.router.handle(&message).await.unwrap();
     assert!(world.world().did.is_empty());
+}
+
+/// Node never leaves this open, so the script has no such step.
+#[tokio::test]
+async fn a_request_that_may_be_queued_is_not_sent_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let world = world_in(directory.path());
+    let mut bridge = Bridge::open(&world);
+    // The script binds the channel first; then the queue does not say what it did.
+    let steps =
+        list(&Js::parse(include_str!("fixtures/teams-requests.json")).unwrap().prop("steps"));
+    let is_admitted = |entry: &Js| entry.to_json().contains("dispatch-follow-up");
+    let bound = steps.iter().position(is_admitted).unwrap();
+    for entry in &steps[..=bound] {
+        bridge.run(&entry.prop("step")).await;
+        settle().await;
+    }
+    world.world().set(&Js::parse(r#"{"adds":["unknown"]}"#).unwrap());
+    world.world().did.clear();
+    let message = Js::parse(r#"{"message":{"id":"open","text":"hello"}}"#).unwrap();
+    bridge.run(&message).await;
+    let told = Js::Arr(std::mem::take(&mut world.world().did)).to_json();
+    assert!(told.contains("[\"add\"") && told.contains("may be queued already"), "{told}");
+    bridge.run(&message).await;
+    assert!(world.world().did.is_empty(), "it was sent again");
 }
