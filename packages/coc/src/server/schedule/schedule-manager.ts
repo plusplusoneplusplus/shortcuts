@@ -19,7 +19,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import type { RepoScheduleOverrideStore, ScheduleRunStore } from './schedule-manager-types';
-import { inspectCron, type NativeScheduleStore, type ScheduleScope } from '@plusplusoneplusplus/coc-native';
+import { inspectCron, localTimeZone, type NativeScheduleStore, type ScheduleScope } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
 const SCHEDULE_JOB_PREFIX = 'schedule:';
@@ -422,7 +422,7 @@ export class ScheduleManager extends EventEmitter {
         if (this.disposed || !schedule.cron) return;
 
         // Never throws: a schedule saved with a wrong expression just never runs.
-        const next = inspectCron(schedule.cron).next;
+        const next = inspectCron(schedule.cron, new Date(), localTimeZone()).next;
         if (!next) return;
 
         const delayMs = next.getTime() - Date.now();

@@ -82,6 +82,16 @@ describe('cron capability', () => {
         }
     });
 
+    it('judges the horizon in the zone it is given, not the machine zone', () => {
+        process.env.TZ = 'UTC';
+        // 09:00 on 29 Feb 2028 is 09:00Z in UTC and 20:00Z on the 28th in Auckland (UTC+13).
+        // One hour past the UTC horizon, only Auckland still has the run inside the year.
+        const now = new Date(Date.UTC(2028, 1, 29, 9, 0) - 366 * 86_400_000 - 3_600_000);
+        expect(inspectCron('0 9 29 2 *', now, 'UTC').error).toContain('within the next year');
+        expect(inspectCron('0 9 29 2 *', now, 'Pacific/Auckland').error).toBeNull();
+        expect(nextCronTime('0 9 29 2 *', now, 'Pacific/Auckland')?.toISOString()).toBe('2028-02-28T20:00:00.000Z');
+    });
+
     it('inspects without throwing: a wrong expression keeps its text and has no next run', () => {
         const bad = inspectCron('0 25 * * *', new Date(0));
         expect(bad).toMatchObject({ error: 'Hour must be 0 to 23', description: '0 25 * * *' });

@@ -80,6 +80,39 @@ pub fn validate_cron(expr: &str) -> Result<(), CronError> {
     check_cron(expr).map(|_| ())
 }
 
+/// [`validate_cron`] as of `now_ms` in `tz`: the schedule's effective zone,
+/// the one its runs are computed in.
+pub fn validate_cron_in(expr: &str, now_ms: i64, tz: &TimeZone) -> Result<(), CronError> {
+    check_cron_at(expr, now_ms, tz).map(|_| ())
+}
+
+/// The clock and zone a cron check is judged in. Without a configured zone
+/// it is the machine's, as `validate_cron` is.
+#[derive(Clone, Debug)]
+pub struct CronClock {
+    pub now_ms: i64,
+    pub tz: TimeZone,
+}
+
+impl CronClock {
+    /// The real clock in the machine's zone.
+    pub fn system() -> Self {
+        Self { now_ms: crate::dreams::now_millis(), tz: TimeZone::system() }
+    }
+
+    /// The real clock in the IANA zone `name` (the machine's when `None`).
+    pub fn in_zone(name: Option<&str>) -> Self {
+        match name.filter(|name| !name.is_empty()) {
+            Some(name) => Self { now_ms: crate::dreams::now_millis(), tz: resolve_time_zone(name) },
+            None => Self::system(),
+        }
+    }
+
+    pub fn validate(&self, expr: &str) -> Result<(), CronError> {
+        validate_cron_in(expr, self.now_ms, &self.tz)
+    }
+}
+
 /// Why `expr` is refused, in plain words without the "Invalid cron expression"
 /// lead.
 pub fn cron_reason(expr: &str) -> Option<String> {

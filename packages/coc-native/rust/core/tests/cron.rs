@@ -10,8 +10,12 @@ use std::path::Path;
 
 use coc_native_core::cron::{
     check_cron, check_fields, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron, resolve_time_zone,
-    validate_cron, CronError,
+    validate_cron, CronClock, CronError,
 };
+use coc_native_core::schedules::request::{
+    parse_schedule_create_body_in, parse_schedule_update_body_in, validate_schedule_input_in,
+};
+use coc_native_core::transcripts::json::Json;
 use serde_json::Value;
 
 fn golden() -> Value {
@@ -204,6 +208,37 @@ fn a_run_is_needed_within_a_year_of_the_given_time() {
     assert!(inspect_cron("0 9 31 2 *", before, &tz).error.unwrap().contains("never exists"));
     // The same expression is still described, so a saved one reads true.
     assert_ne!(describe_cron("0 9 29 2 *"), "0 9 29 2 *");
+}
+
+/// One instant, two zones. The only run of `0 9 29 2 *` is 09:00 on 29 Feb
+/// 2028 where the schedule runs: 09:00 UTC, or 13 hours earlier in Auckland
+/// (UTC+13). At 12 hours past the UTC horizon the UTC run is a year and an
+/// hour away and Auckland's is not, so each check below follows the zone it is
+/// given and never the machine's.
+#[test]
+fn the_configured_zone_decides_at_the_horizon_whatever_the_machine_zone_is() {
+    let at_run_utc = 1_835_427_600_000_i64;
+    let now = at_run_utc - 366 * 86_400_000 - 3_600_000;
+    let utc = CronClock { now_ms: now, tz: resolve_time_zone("UTC") };
+    let auckland = CronClock { now_ms: now, tz: resolve_time_zone("Pacific/Auckland") };
+    let expr = "0 9 29 2 *";
+
+    assert!(utc.validate(expr).unwrap_err().to_string().contains("within the next year"));
+    assert!(auckland.validate(expr).is_ok());
+
+    let report = inspect_cron(expr, now, &auckland.tz);
+    assert_eq!(report.error, None);
+    assert_eq!(report.next_ms, Some(at_run_utc - 13 * 3_600_000));
+    assert!(inspect_cron(expr, now, &utc.tz).error.is_some());
+
+    // Create and update bodies are judged in the same zone.
+    let body = Json::parse(&format!(r#"{{"name":"n","target":"t","cron":"{expr}"}}"#)).unwrap();
+    assert!(validate_schedule_input_in(&body, &utc).unwrap_err().contains("within the next year"));
+    assert!(validate_schedule_input_in(&body, &auckland).is_ok());
+    assert!(parse_schedule_create_body_in(&body, &utc).is_err());
+    assert!(parse_schedule_create_body_in(&body, &auckland).is_ok());
+    let update = Json::parse(&format!(r#"{{"cron":"{expr}"}}"#)).unwrap();
+    assert!(parse_schedule_update_body_in(&update, &auckland).is_ok());
 }
 
 #[test]

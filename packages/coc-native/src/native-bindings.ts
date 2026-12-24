@@ -10944,7 +10944,7 @@ export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedT
  * `validate`, `create` or `update` over a request body's JSON text. Answers
  * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
  */
-export declare function scheduleRequestParse(kind: string, bodyJson: string): string
+export declare function scheduleRequestParse(kind: string, bodyJson: string, timeZone?: string | undefined | null): string
 
 /**
  * Runs one stateless rule (`op` names it; see `schedules::rules::run`).
@@ -12064,7 +12064,7 @@ export declare function validateCreateTriggerBodyJson(bodyJson: string): string 
  * Throw when `expr` would never run (`Invalid cron expression: Hour must be
  * 0 to 23`); return otherwise. The check every writer of an expression shares.
  */
-export declare function validateCronExpression(expr: string): void
+export declare function validateCronExpression(expr: string, timeZone?: string | undefined | null): void
 
 export declare function validateGlobalPreferencesJson(rawJson: string): string
 

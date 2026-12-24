@@ -71,8 +71,8 @@ export function localTimeZone(): string {
  * zero step, or a day that does not exist (31 February). `MON`-`SUN` and
  * `JAN`-`DEC` are names. Every new or changed expression passes this.
  */
-export function validateCronExpression(expr: string): void {
-    loadNativeCron().validateCronExpression(expr);
+export function validateCronExpression(expr: string, timeZone: string = localTimeZone()): void {
+    loadNativeCron().validateCronExpression(expr, timeZone);
 }
 
 /**
@@ -80,8 +80,8 @@ export function validateCronExpression(expr: string): void {
  * when nothing matches within 366 days. Throws as
  * {@link validateCronExpression} does.
  */
-export function nextCronTime(expr: string, after: Date = new Date()): Date | null {
-    const next = loadNativeCron().nextCronTimeMs(expr, after.getTime(), localTimeZone());
+export function nextCronTime(expr: string, after: Date = new Date(), timeZone: string = localTimeZone()): Date | null {
+    const next = loadNativeCron().nextCronTimeMs(expr, after.getTime(), timeZone);
     return next === null || next === undefined ? null : new Date(next);
 }
 
@@ -104,8 +104,8 @@ export interface CronReport {
  * Check `expr` for display: never throws, so a schedule saved before the check
  * existed still shows ("never runs: <reason>") and can be corrected.
  */
-export function inspectCron(expr: string, after: Date = new Date()): CronReport {
-    const report = loadNativeCron().inspectCronExpression(expr, after.getTime(), localTimeZone());
+export function inspectCron(expr: string, after: Date = new Date(), timeZone: string = localTimeZone()): CronReport {
+    const report = loadNativeCron().inspectCronExpression(expr, after.getTime(), timeZone);
     return {
         error: report.error ?? null,
         description: report.description,

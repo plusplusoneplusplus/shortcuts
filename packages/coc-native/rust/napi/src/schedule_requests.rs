@@ -3,6 +3,7 @@
 //! order survives; a parsed body's keys come back as `[key, value]` pairs,
 //! or `[key]` for a key whose value is `undefined`.
 
+use coc_native_core::cron::CronClock;
 use coc_native_core::schedules::repo_event_store::{RepoEventStore, RepoEventStoreError};
 use coc_native_core::schedules::request;
 use coc_native_core::transcripts::json::Json;
@@ -19,18 +20,23 @@ fn parse_json(text: &str) -> Result<Json> {
 /// `validate`, `create` or `update` over a request body's JSON text. Answers
 /// `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
 #[napi]
-pub fn schedule_request_parse(kind: String, body_json: String) -> Result<String> {
+pub fn schedule_request_parse(
+    kind: String,
+    body_json: String,
+    time_zone: Option<String>,
+) -> Result<String> {
+    let clock = CronClock::in_zone(time_zone.as_deref());
     let body = parse_json(&body_json)?;
     let answer = match kind.as_str() {
-        "validate" => match request::validate_schedule_input(&body) {
+        "validate" => match request::validate_schedule_input_in(&body, &clock) {
             Ok(()) => Json::Obj(vec![("valid".into(), Json::Bool(true))]),
             Err(error) => Json::Obj(vec![
                 ("valid".into(), Json::Bool(false)),
                 ("error".into(), Json::Str(error)),
             ]),
         },
-        "create" => request::parse_result_json(&request::parse_schedule_create_body(&body)),
-        "update" => request::parse_result_json(&request::parse_schedule_update_body(&body)),
+        "create" => request::parse_result_json(&request::parse_schedule_create_body_in(&body, &clock)),
+        "update" => request::parse_result_json(&request::parse_schedule_update_body_in(&body, &clock)),
         other => {
             return Err(Error::new(
                 Status::InvalidArg,

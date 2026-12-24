@@ -12,7 +12,7 @@
 use serde_json::Value;
 
 use super::{js_string, js_trim, truthy};
-use crate::cron::validate_cron;
+use crate::cron::CronClock;
 use crate::shared_helpers;
 use crate::transcripts::json::Json;
 
@@ -86,11 +86,11 @@ fn optional_trimmed(value: Option<&Json>) -> Option<Json> {
 }
 
 /// A create body's cron: the full check, with the reason.
-fn validate_optional_cron(cron: Option<&Json>) -> Option<String> {
+fn validate_optional_cron(cron: Option<&Json>, clock: &CronClock) -> Option<String> {
     match cron {
         None | Some(Json::Null) => None,
         Some(Json::Str(s)) if s.is_empty() => None,
-        Some(Json::Str(s)) => validate_cron(s).err().map(|error| error.to_string()),
+        Some(Json::Str(s)) => clock.validate(s).err().map(|error| error.to_string()),
         Some(value) => Some(format!("Invalid cron expression: {}", js_string(value))),
     }
 }
@@ -98,11 +98,11 @@ fn validate_optional_cron(cron: Option<&Json>) -> Option<String> {
 /// An update body's cron: only its shape. The stored schedule decides whether
 /// it changed, and only a changed expression has to pass the check, so a
 /// schedule saved before the check existed can still be renamed or paused.
-fn validate_update_cron(cron: Option<&Json>) -> Option<String> {
+fn validate_update_cron(cron: Option<&Json>, clock: &CronClock) -> Option<String> {
     match cron {
         None | Some(Json::Null) => None,
         Some(Json::Str(s)) if s.is_empty() || !js_trim(s).is_empty() => None,
-        Some(Json::Str(s)) => validate_cron(s).err().map(|error| error.to_string()),
+        Some(Json::Str(s)) => clock.validate(s).err().map(|error| error.to_string()),
         Some(value) => Some(format!("Invalid cron expression: {}", js_string(value))),
     }
 }
@@ -169,13 +169,18 @@ fn provider_error(provider: Option<&Json>) -> String {
 
 /// `validateScheduleInput`: the create body's checks, first failure wins.
 pub fn validate_schedule_input(body: &Json) -> Result<(), String> {
+    validate_schedule_input_in(body, &CronClock::system())
+}
+
+/// [`validate_schedule_input`] judging the cron in the schedule's own zone.
+pub fn validate_schedule_input_in(body: &Json, clock: &CronClock) -> Result<(), String> {
     if !non_blank_string(body.get("name")) {
         return Err("Missing required field: name".into());
     }
     if !non_blank_string(body.get("target")) {
         return Err("Missing required field: target".into());
     }
-    if let Some(error) = validate_optional_cron(body.get("cron")) {
+    if let Some(error) = validate_optional_cron(body.get("cron"), clock) {
         return Err(error);
     }
     parse_events(body.get("events"))?;
@@ -232,7 +237,12 @@ fn trimmed_string(value: Option<&Json>) -> Option<Json> {
 
 /// `parseScheduleCreateBody`: the create fields with every default applied.
 pub fn parse_schedule_create_body(body: &Json) -> ParseResult {
-    validate_schedule_input(body)?;
+    parse_schedule_create_body_in(body, &CronClock::system())
+}
+
+/// [`parse_schedule_create_body`] judging the cron in the schedule's own zone.
+pub fn parse_schedule_create_body_in(body: &Json, clock: &CronClock) -> ParseResult {
+    validate_schedule_input_in(body, clock)?;
     let events = parse_events(body.get("events"))?;
     let mut fields: Vec<Field> = vec![
         ("name".into(), trimmed_string(body.get("name"))),
@@ -263,7 +273,12 @@ pub fn parse_schedule_create_body(body: &Json) -> ParseResult {
 /// `parseScheduleUpdateBody`: only the keys the body has, so an omitted field
 /// never clears a stored value.
 pub fn parse_schedule_update_body(body: &Json) -> ParseResult {
-    if let Some(error) = validate_update_cron(body.get("cron")) {
+    parse_schedule_update_body_in(body, &CronClock::system())
+}
+
+/// [`parse_schedule_update_body`] judging the cron in the schedule's own zone.
+pub fn parse_schedule_update_body_in(body: &Json, clock: &CronClock) -> ParseResult {
+    if let Some(error) = validate_update_cron(body.get("cron"), clock) {
         return Err(error);
     }
     if let Some(error) = validate_shared_fields(body) {

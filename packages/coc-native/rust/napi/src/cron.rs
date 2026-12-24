@@ -6,7 +6,7 @@
 //! cross as `f64` milliseconds, as `Date.prototype.getTime()` gives them.
 
 use coc_native_core::cron::{
-    describe_cron, inspect_cron, next_cron_time, resolve_time_zone, validate_cron,
+    describe_cron, inspect_cron, next_cron_time, resolve_time_zone, CronClock,
 };
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -17,9 +17,10 @@ fn invalid(error: impl std::fmt::Display) -> Error {
 
 /// Throw when `expr` would never run (`Invalid cron expression: Hour must be
 /// 0 to 23`); return otherwise. The check every writer of an expression shares.
+/// `timeZone` is the zone the schedule runs in (the machine's when absent).
 #[napi]
-pub fn validate_cron_expression(expr: String) -> Result<()> {
-    validate_cron(&expr).map_err(invalid)
+pub fn validate_cron_expression(expr: String, time_zone: Option<String>) -> Result<()> {
+    CronClock::in_zone(time_zone.as_deref()).validate(&expr).map_err(invalid)
 }
 
 /// The first minute after `afterMs` that `expr` matches in the IANA zone
