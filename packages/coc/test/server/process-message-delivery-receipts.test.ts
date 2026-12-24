@@ -44,7 +44,7 @@ describe('durable review admission', () => {
         service = new ProcessMessageDeliveryService({ store, bridge, listTasks: () => queue.getAll() });
     });
 
-    afterEach(() => { store.close(); fs.rmSync(directory, { recursive: true, force: true }); });
+    afterEach(() => { store.close(); fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
     function restart(clearQueue = false) {
         store.close();
