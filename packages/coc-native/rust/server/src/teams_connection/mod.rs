@@ -25,6 +25,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use auth::ErrorCode as AuthCode;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -42,6 +43,7 @@ use tokio::time::Instant;
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::teams_answers::{SendFailure as NotDelivered, Target, TeamsChannel};
 use crate::teams_chats::client::{ChatClient, Network, REQUEST_TIMEOUT};
 use crate::teams_chats::region;
 use crate::teams_sign_in::TeamsSignIn;
@@ -573,6 +575,12 @@ impl TeamsConnection {
         sent
     }
 
+    /// Whether the connection is up and its settings on.
+    fn channel(state: &State) -> Option<Target> {
+        let live = state.live.as_ref().filter(|_| state.settings.enabled)?;
+        Some(Target { team: live.team.clone(), channel: live.channel.clone() })
+    }
+
     /// Likes a message of the channel, as the account the Azure CLI has. It
     /// must be the connection's.
     async fn react(&self, body: Value) -> Done {
@@ -986,4 +994,40 @@ impl Work {
 /// Between 0 and 1, so servers that were throttled together don't come back together.
 fn jitter() -> f64 {
     uuid::Uuid::new_v4().as_u128() as f64 / u128::MAX as f64
+}
+
+#[async_trait]
+impl TeamsChannel for TeamsConnection {
+    fn target(&self) -> Option<Target> {
+        Self::channel(&self.state())
+    }
+
+    async fn send(
+        &self,
+        target: &Target,
+        html: &str,
+        root: Option<&str>,
+    ) -> Result<String, NotDelivered> {
+        let body = {
+            let state = self.state();
+            if Self::channel(&state).as_ref() != Some(target) {
+                return Err(NotDelivered::NotSent);
+            }
+            let (connection, observe) = (state.connection, state.observe);
+            json!({ "connection": connection, "observe": observe, "html": html, "replyTo": root })
+        };
+        match TeamsConnection::send(self, body).await {
+            Ok(sent) => Ok(sent["messageId"].as_str().unwrap_or_default().to_owned()),
+            Err(Refused::Send(failure)) if failure.outcome == "unknown" => {
+                Err(NotDelivered::Unknown(failure.message))
+            }
+            Err(Refused::Send(SendFailure { message, retry_after_ms, .. })) => {
+                Err(NotDelivered::Refused { message, retry_after_ms })
+            }
+            Err(Refused::NotSent) => Err(NotDelivered::NotSent),
+            Err(Refused::Invalid(message) | Refused::Failed(message)) => {
+                Err(NotDelivered::Refused { message, retry_after_ms: None })
+            }
+        }
+    }
 }
