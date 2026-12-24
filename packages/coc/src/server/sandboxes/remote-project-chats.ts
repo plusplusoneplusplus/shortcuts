@@ -1477,6 +1477,9 @@ export class RemoteProjectChats {
     private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest, startedFor?: string): Promise<SandboxInfo> {
         const peers = this.options.peerThreads;
         if (!peers) throw new SandboxError(503, 'This server cannot reach other CoC servers (its event channel is off).');
+        // It had one when the thread was kept: a new address makes it identify
+        // itself again, and only then is it known who answers. Not a refusal, so it is asked again.
+        if (!serverIdentity && startedFor) throw new Error('it has not identified itself again yet');
         if (!serverIdentity) throw new SandboxError(409, `${label} has not identified itself to this server yet. Wait until it shows online, then start the thread again.`);
         // A thread asked of one server never starts on another that took its place.
         if (startedFor && startedFor !== serverIdentity) {
