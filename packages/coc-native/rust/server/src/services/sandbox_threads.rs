@@ -32,6 +32,7 @@ use super::sandbox_messages::{items, text, thread_message, time};
 use super::sandbox_reads::{unreadable, Reads};
 use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, invalid, is_sandbox_id, Context, NoHost};
+use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_writes::detached;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::rpc::query_and_wait;
@@ -59,22 +60,23 @@ impl Reads {
         self.writable()?;
         // Runs to its end: links it stored are always followed up.
         detached(async move {
-            let asked =
-                self.ask_threads("sandbox-threads", json!({ "projectId": project })).await?;
-            if asked["threads"] != Value::Bool(true) {
-                return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
-            }
-            // As text: the links are compared with the stored ones.
-            let asked = asked["listing"]
-                .as_str()
-                .and_then(Js::parse)
-                .ok_or_else(|| failed("reading what Node lists", "the listing is not JSON"))?;
+            let asked = self.listing(&project).await?;
             let local = self.own_sandboxes(&asked).await?;
             let database = self.store()?.database;
             let (of, shown) = (project.clone(), asked.clone());
             let listed =
                 blocking(move || store_rows(&database, &of, &asked, local.as_deref())).await;
-            let Listed { rows, next } = listed.map_err(|e| failed("listing the threads", e))?;
+            let Listed { rows, mut next } = listed.map_err(|e| failed("listing the threads", e))?;
+            if let Some(reports) = self.starts.as_ref().map(ThreadStarts::reports) {
+                // This process numbers its listings, not Node.
+                for row in &mut next {
+                    let read = row.prop("read");
+                    if let Js::Num(read) = read {
+                        reports.listed(&text(&row.prop("id")), read as u64);
+                    }
+                    row.remove("read");
+                }
+            }
             if !next.is_empty() {
                 let next = Js::Arr(next).stringify().unwrap_or_default();
                 let body = json!({ "projectId": project, "rows": next });
@@ -100,6 +102,30 @@ impl Reads {
             Ok(ListSandboxThreadsResponse { threads: threads.await.map_err(unreadable)? })
         })
         .await
+    }
+
+    /// What the other servers list of the project's threads: read here when
+    /// this process starts the threads (`sandbox_thread_reports`), else by Node.
+    async fn listing(&self, project: &str) -> Result<Js, Answer> {
+        let Some(starts) = &self.starts else {
+            let asked = self.ask_threads("sandbox-threads", json!({ "projectId": project })).await?;
+            if asked["threads"] != Value::Bool(true) {
+                return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
+            }
+            // As text: the links are compared with the stored ones.
+            return asked["listing"]
+                .as_str()
+                .and_then(Js::parse)
+                .ok_or_else(|| failed("reading what Node lists", "the listing is not JSON"));
+        };
+        let host = self.ask_threads("sandbox-thread-host", json!({ "serverId": LOCAL })).await?;
+        if host["threads"] != Value::Bool(true) {
+            return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
+        }
+        let machine = host["machine"].as_str().unwrap_or_default();
+        let listing = starts.reports().front_listing(project).await;
+        let listing = listing.map_err(|error| failed("listing the threads' sandboxes", error))?;
+        Ok(listing.spread(vec![("machine", Js::str(machine))]))
     }
 
     /// The project's sandboxes on this server; `None` when it has no thread here
@@ -146,7 +172,15 @@ impl Reads {
                 "projectId": project, "id": id, "serverId": server, "sandboxId": sandbox,
                 "purge": purge && server != LOCAL,
             });
-            self.ask_threads("sandbox-thread-removed", body).await?;
+            match self.starts.as_ref().map(ThreadStarts::reports) {
+                Some(reports) => {
+                    let purge = purge && server != LOCAL;
+                    reports.removed(&project, &id, &server, &sandbox, purge).await;
+                }
+                None => {
+                    self.ask_threads("sandbox-thread-removed", body).await?;
+                }
+            }
             if purge && server == LOCAL {
                 // Refused while the sandbox still exists: a live or closed one keeps
                 // its chats. The thread is gone either way, as in Node.
@@ -171,7 +205,7 @@ pub(super) fn write<T>(threads: &Documents, change: impl FnOnce() -> Result<T, F
     done.map_err(|Failure(message)| message)
 }
 
-pub(super) struct Failure(String);
+pub(super) struct Failure(pub(super) String);
 
 impl From<SqliteError> for Failure {
     fn from(error: SqliteError) -> Self {
