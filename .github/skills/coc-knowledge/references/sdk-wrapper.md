@@ -13,7 +13,7 @@ Copilot is the default. The others are optional and enabled in Admin. Process ha
 
 ## Agents in WSL
 
-For a chat in a WSL sandbox, Claude, Codex and Copilot run their Linux builds inside the distribution (`agents/wsl/`), started with `wsl.exe` over the same stdio. `WslAgent` is the one place that maps paths, environment and MCP servers, so a new option that carries a path must go through it. CoC's tools use the stdio bridge there, because WSL normally can't reach this computer's loopback addresses. ACP agents stay on Windows.
+For a chat in a WSL sandbox, Claude, Codex and Copilot run their Linux builds inside the distribution (`agents/wsl/`), started with `wsl.exe` over the same stdio. `WslAgent` is the one place that maps paths, environment and MCP servers, so a new option that carries a path must go through it. CoC's tools use the stdio bridge there, because WSL normally can't reach this computer's loopback addresses. ACP agents stay on Windows. Turns that coc-server runs do the same in `coc-native/rust/server/src/wsl_agent.rs`; change both.
 
 ## Session rules
 

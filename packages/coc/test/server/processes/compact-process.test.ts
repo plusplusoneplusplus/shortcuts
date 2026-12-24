@@ -150,7 +150,7 @@ describe('compactProcess', () => {
             compact.mockResolvedValue({ result, usage: { currentTokens: 14_000 } });
             const outcome = await compactProcess(store, makeProcess({ status: 'failed', workingDirectory: '/repo' }), 'focus on relay');
             expect(outcome).toEqual({ result, tokensBefore: 82_000, tokensAfter: 14_000 });
-            expect(compacts).toHaveBeenCalledWith('copilot', '/repo');
+            expect(compacts).toHaveBeenCalledWith('copilot');
             expect(compact).toHaveBeenCalledWith('proc-1', 'failed', 'focus on relay');
             expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-1', { type: 'token-usage', sessionCurrentTokens: 14_000 });
             expect(store.updateProcess).not.toHaveBeenCalled();

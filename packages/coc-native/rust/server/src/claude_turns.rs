@@ -60,6 +60,7 @@ use crate::chat_database::ChatDatabase;
 use crate::claude_run::{ClaudeProvider, Runs};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::Upstream;
+use crate::wsl_agent::{WslAgent, WslAgents};
 
 /// The channel area of these operations.
 pub const AREA: &str = "claude_turns";
@@ -160,6 +161,8 @@ pub(crate) struct Query {
     run_changed: watch::Sender<u64>,
     /// Bumped once the CLI exited.
     exited: watch::Sender<bool>,
+    /// What runs the CLI in a WSL distribution, when it is not on this computer.
+    wsl: Option<Arc<WslAgent>>,
 }
 
 impl Query {
@@ -269,6 +272,7 @@ impl Query {
         options: &ClaudeSpawnOptions,
         initialize: Option<&str>,
         bidirectional: bool,
+        wsl: Option<Arc<WslAgent>>,
     ) -> Result<(Arc<Self>, mpsc::UnboundedReceiver<Value>), String> {
         let (out, lines) = mpsc::unbounded_channel::<Value>();
         let (events_tx, mut events) = mpsc::unbounded_channel::<ClaudeEvent>();
@@ -293,6 +297,7 @@ impl Query {
             }),
             run_changed: watch::channel(0).0,
             exited: watch::channel(false).0,
+            wsl,
         });
         {
             // Under the lock, so the answer finds it.
@@ -314,6 +319,13 @@ impl Query {
 
     pub(crate) fn pid(&self) -> u32 {
         self.connection.pid()
+    }
+
+    /// End what a CLI in WSL started there.
+    pub(crate) async fn stop_in_wsl(&self) {
+        if let Some(wsl) = &self.wsl {
+            wsl.stop().await;
+        }
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -405,6 +417,9 @@ impl Query {
     pub(crate) fn kill(&self) {
         {
             let mut state = lock(&self.state);
+            if let Some(wsl) = self.wsl.clone().filter(|_| !state.closed) {
+                tokio::spawn(async move { wsl.stop().await });
+            }
             state.closing = true;
             state.ceiling += 1;
         }
@@ -514,8 +529,8 @@ impl ClaudeTurns {
     }
 
     /// The queue's way to run whole turns here, on the same live sessions.
-    pub fn provider(&self, node: Upstream) -> ClaudeProvider {
-        ClaudeProvider::new(self.runs.clone(), node)
+    pub fn provider(&self, node: Upstream, wsl: WslAgents) -> ClaudeProvider {
+        ClaudeProvider::new(self.runs.clone(), node, wsl)
     }
 
     /// The whole turns, and the sessions kept open between them.
@@ -543,7 +558,7 @@ impl ClaudeTurns {
             return Err(invalid(format!("query `{id}` is already open")));
         }
         let (node, answer) = mpsc::channel(LINE_QUEUE);
-        let (query, lines) = match Query::start(&options, initialize, bidirectional) {
+        let (query, lines) = match Query::start(&options, initialize, bidirectional, None) {
             Ok(started) => started,
             Err(message) => {
                 let _ = node.try_send(json!({ "kind": "spawnFailed", "message": message }));

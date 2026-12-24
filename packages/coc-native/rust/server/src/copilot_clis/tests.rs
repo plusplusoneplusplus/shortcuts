@@ -211,8 +211,6 @@ async fn a_start_that_cannot_work_says_why_and_leaves_nothing() {
     let missing = setup.home.path().join("missing").to_string_lossy().into_owned();
     let error = setup.clis.acquire(&request(&missing)).await.err().unwrap();
     assert!(error.contains("does not exist or is not a directory"), "{error}");
-    let error = setup.clis.acquire(&request(r"\\wsl$\Ubuntu\home\me")).await.err().unwrap();
-    assert!(error.contains("COC_TURN_OWNER_COPILOT=server"), "{error}");
     setup.warm("chat").await.release(false).await;
 
     let none = CopilotClis::new(CliSettings {
