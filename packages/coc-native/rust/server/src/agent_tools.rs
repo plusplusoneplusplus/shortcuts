@@ -82,6 +82,7 @@ use crate::transforms::Transforms;
 
 pub use browser::Browsers;
 pub use machines::Machines;
+use messages::Images;
 pub use messages::Messages;
 use resolved_comments::Resolving;
 pub use timers::Timers;
@@ -643,8 +644,7 @@ struct BoundHost<'a> {
     takeovers: Option<f64>,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
-    /// The ids of the images this call sends along.
-    images: Mutex<Js>,
+    images: Mutex<Images>,
 }
 
 async fn off_thread<T: Send + 'static>(

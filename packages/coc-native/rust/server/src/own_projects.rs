@@ -5,11 +5,11 @@
 //! look up that no store answers. Coc's `chat-turn-context-builder.ts`,
 //! `prompt-builder.ts` and `send-to-conversation-tool.ts`.
 //!
-//! Not done here yet, so a call for it says so: starting a thread in a sandbox,
-//! stopping a chat, a message to another project or to the server a sandbox
-//! belongs to, Ralph, images, and the card that asks for a repo.
+//! What they start and send is in [`crate::own_messages`]. Not done here yet, so
+//! a call for it says so: stopping a chat, and images in a message to a chat of
+//! this server.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use coc_native_core::agent_rules::models::{merge_effort_tiers, resolve_for_provider};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
@@ -35,6 +35,7 @@ use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_reads::sandbox_record;
 use crate::services::sandbox_service::{blocking, NoHost};
 use crate::services::sandbox_threads::{own_threads, reporting_thread, thread_elsewhere};
+use crate::services::Registry;
 use crate::stores::Stores;
 use crate::turn_end::to_value;
 
@@ -223,6 +224,8 @@ pub struct Projects {
     pub data_dir: String,
     pub providers: Arc<OwnProviders>,
     pub changes: Arc<OwnChanges>,
+    /// The calls this process serves, known once it does.
+    pub served: Arc<OnceLock<Registry>>,
 }
 
 /// An argument that is there.
@@ -267,6 +270,18 @@ impl Projects {
             "servers.projectDefault" => {
                 self.project(project).await.map(|project| project.prop("runOn").prop("serverId"))
             }
+            "threads.start" => self.start_thread(args.first()?).await,
+            "origin.send" => {
+                let content = args.get(1).map(Js::js_string).unwrap_or_default();
+                self.to_origin(turn, first, content).await
+            }
+            "projects.register" => self.register(args.first()?).await,
+            "projects.abandon" => {
+                let text = |at: usize| args.get(at).map(Js::js_string).unwrap_or_default();
+                self.abandon(&first, &text(1), &text(2)).await
+            }
+            "projects.sendRemote" => Ok(self.send_remote(args.first()?).await),
+            "ralph.launch" => Ok(self.launch_ralph(args.first()?).await),
             "projects.orchestrator" => self.queued_orchestrator(&first).await,
             "providers.autoRouting" => self
                 .config()
@@ -346,7 +361,7 @@ impl Projects {
         live.map(|live| live.config).ok_or_else(|| "the settings are not open here".into())
     }
 
-    async fn read<T: Send + 'static>(
+    pub(crate) async fn read<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Database) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
@@ -376,7 +391,7 @@ impl Projects {
         Ok(rows)
     }
 
-    fn threads_moved(&self, project: &str) {
+    pub(crate) fn threads_moved(&self, project: &str) {
         self.changes.tell("sandbox-saved", &json!({ "workspaceId": project }));
     }
 

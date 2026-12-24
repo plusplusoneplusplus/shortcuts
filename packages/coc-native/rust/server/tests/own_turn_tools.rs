@@ -620,7 +620,32 @@ async fn looks_up_what_the_tools_of_projects_ask() {
     assert!(entries["entries"].is_array(), "{entries}");
 
     // Not yet without Node.
-    let start = server.operation("t", "threads.start", json!([{}])).await;
-    let error = start["error"]["message"].as_str().unwrap();
-    assert!(error.contains("runs without Node, which threads.start"), "{error}");
+    let stop = server.operation("t", "chats.cancel", json!(["plain"])).await;
+    let error = stop["error"]["message"].as_str().unwrap();
+    assert!(error.contains("runs without Node, which chats.cancel"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asks_for_a_repo_of_the_project_on_a_card() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let approval = json!({
+        "kind": "project-access", "item": "repo", "name": "lib", "projectName": "App",
+        "location": "https://github.com/acme/lib", "readOnly": true,
+    });
+    let posted = server.operation("t", "projects.askAccess", json!([approval])).await;
+    let card = server.card(&mut lines).await;
+    assert_eq!(posted["ok"]["batchId"], card["batchId"], "{posted}");
+    assert_eq!(posted["ok"]["questionIds"], json!([card["questionId"]]));
+    let options = json!([
+        { "value": "allow", "label": "Allow" }, { "value": "deny", "label": "Don't Allow" },
+    ]);
+    assert_eq!((&card["type"], &card["options"]), (&json!("select"), &options));
+    assert!(card["question"].as_str().unwrap().starts_with("Add the repository lib to App?"));
+    let mut kept = card.clone();
+    kept["detached"] = json!(true);
+    assert_eq!(open_questions(&server), [kept]);
+    assert_eq!(card["approval"], approval);
 }

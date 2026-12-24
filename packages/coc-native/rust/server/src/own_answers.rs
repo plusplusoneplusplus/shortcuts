@@ -111,6 +111,7 @@ impl OwnAnswers {
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
+            served.clone(),
         );
         Ok(Self {
             started: Instant::now(),

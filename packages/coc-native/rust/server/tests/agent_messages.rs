@@ -8,6 +8,7 @@ mod common;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use coc_native_core::chat_tools::image_ids_block;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
 use coc_server::agent_tools::{AgentTools, Messages};
@@ -18,6 +19,8 @@ use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
+
+const IMAGE: &str = "data:image/png;base64,iVBORw0KGgo=";
 
 struct Server {
     front: Front,
@@ -64,7 +67,7 @@ fn folder() -> tempfile::TempDir {
         });
         let turn = json!([{
             "role": "user", "content": "Do the work", "timestamp": "2026-01-01T00:00:00.000Z",
-            "turnIndex": 0, "timeline": [],
+            "turnIndex": 0, "timeline": [], "images": [IMAGE],
         }]);
         insert_process_json(&chats.get().unwrap(), &chat.to_string(), &turn.to_string()).unwrap();
     }
@@ -276,6 +279,21 @@ async fn a_new_chat_is_queued_under_an_id_chosen_here() {
     assert_eq!(sent["thread"], format!("queue_{}", task["id"].as_str().unwrap()));
     assert_eq!(task["payload"]["prompt"], "Look at it");
     assert_eq!(task["payload"]["context"]["spawnedFromProcessId"], "queue_b");
+    assert_eq!(task["payload"].get("images"), None);
+
+    // With the images of its own chat that the agent names, all or none.
+    let block = image_ids_block(&[IMAGE.to_owned()]);
+    let mut shown = new.clone();
+    shown["attachments"] = json!(["img_0"]);
+    let refused = server.send_from("queue_b", shown.clone()).await;
+    assert!(refused.to_string().contains("attachment id: img_0"), "{refused}");
+    assert_eq!(server.asked("queue-add").len(), 1);
+    shown["attachments"] = json!([block.split('"').nth(1).unwrap()]);
+    let sent = server.send_from("queue_b", shown).await;
+    let added = server.asked("queue-add");
+    assert_eq!(added.len(), 2, "{sent}");
+    let task: Value = serde_json::from_str(added[1]["task"].as_str().unwrap()).unwrap();
+    assert_eq!(task["payload"]["images"], json!([IMAGE]), "{task}");
     drop(server);
 
     let mut node = answers();
