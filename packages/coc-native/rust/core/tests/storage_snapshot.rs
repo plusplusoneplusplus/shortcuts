@@ -14,6 +14,21 @@ use coc_native_core::storage_snapshot::{layout, validate, wipe, Message, Thrown}
 
 const GOLDEN: &str = include_str!("fixtures/storage_snapshot/golden.json");
 
+#[test]
+fn attachment_snapshot_validation_accepts_old_exports_and_rejects_bad_bytes() {
+    let make = |version: u8, data: &str| {
+        JsJson::parse(&format!(
+            r#"{{"version":{version},"exportedAt":"now","metadata":{{"processCount":1,"workspaceCount":0,"queueFileCount":0}},"processes":[],"workspaces":[],"queueHistory":[],"preferences":{{}},"attachmentFiles":[{{"processId":"p","turnIndex":0,"fileIndex":0,"data":"{data}"}}]}}"#
+        )).unwrap()
+    };
+    assert_eq!(validate::validate_export_payload(&make(1, "AP8=")), None);
+    assert_eq!(validate::validate_export_payload(&make(2, "AP8=")), None);
+    assert_eq!(
+        validate::validate_export_payload(&make(2, "!!")),
+        Some("Field \"attachmentFiles\" has an invalid entry".to_owned())
+    );
+}
+
 fn s(value: &JsJson) -> String {
     match value {
         JsJson::Str(units) => String::from_utf16_lossy(units),

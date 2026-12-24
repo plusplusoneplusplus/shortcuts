@@ -14,6 +14,7 @@ import type {
 } from '@plusplusoneplusplus/forge';
 import type {
     CoCExportPayload,
+    AttachmentFileEntry,
     ExportMetadata,
     ImageBlobEntry,
     ImportResult,
@@ -49,6 +50,7 @@ export interface StorageSnapshotData {
     queueHistory: QueueSnapshot[];
     preferences: Record<string, unknown>;
     imageBlobs: ImageBlobEntry[];
+    attachmentFiles: AttachmentFileEntry[];
     repoPreferences: RepoPreferencesSnapshot[];
     scheduleHistory: ScheduleSnapshot[];
 }

@@ -94,6 +94,29 @@ describe('Export/Import Round-Trip Fidelity — Section 8', () => {
         expect(ids2).toEqual(ids1);
     });
 
+    it('preserves original attachment bytes through export and replace import', async () => {
+        const filePath = path.join(dataDir, 'note.txt');
+        fs.writeFileSync(filePath, Buffer.from([0, 255, 65]));
+        const attachmentContext = '\n\n<attached_file name="note.txt" type="text/plain" size="3">\ntext\n</attached_file>';
+        await store.addProcess({
+            id: 'attachment-proc', type: 'clarification', promptPreview: 'read', fullPrompt: 'read',
+            status: 'completed', startTime: new Date(),
+            conversationTurns: [{
+                role: 'user', turnIndex: 0, timestamp: new Date(), content: 'read' + attachmentContext,
+                attachmentContext, attachmentPaths: [filePath],
+            }],
+        });
+        const exported = await exportAllData({ store, dataDir });
+        expect(exported.attachmentFiles).toEqual([
+            { processId: 'attachment-proc', turnIndex: 0, fileIndex: 0, data: 'AP9B' },
+        ]);
+        fs.unlinkSync(filePath);
+        const restored = await importData(exported, baseOptions());
+        expect(restored.errors).toEqual([]);
+        const reExported = await exportAllData({ store, dataDir });
+        expect(reExported.attachmentFiles).toEqual(exported.attachmentFiles);
+    });
+
     // ========================================================================
     // Output content preservation
     // ========================================================================

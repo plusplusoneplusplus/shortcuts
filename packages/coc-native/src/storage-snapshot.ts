@@ -10,7 +10,7 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 /** Current export schema version. Bump when the payload shape changes. */
-export const EXPORT_SCHEMA_VERSION = 1;
+export const EXPORT_SCHEMA_VERSION = 2;
 
 /** A per-repo data directory under `<dataDir>/repos/<repoId>`. */
 export interface StorageRepoDir {

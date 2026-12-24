@@ -46,6 +46,7 @@ export async function exportAllData(options: ExportOptions): Promise<CoCExportPa
         preferences: snapshot.preferences,
         serverConfig,
         imageBlobs: snapshot.imageBlobs,
+        ...(snapshot.attachmentFiles.length ? { attachmentFiles: snapshot.attachmentFiles } : {}),
         repoPreferences: snapshot.repoPreferences,
         scheduleHistory: snapshot.scheduleHistory,
     };

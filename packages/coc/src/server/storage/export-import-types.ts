@@ -109,6 +109,14 @@ export interface ImageBlobEntry {
     images: unknown[];
 }
 
+/** Original bytes of one file in a conversation turn. */
+export interface AttachmentFileEntry {
+    processId: string;
+    turnIndex: number;
+    fileIndex: number;
+    data: string;
+}
+
 /** Per-repo queue snapshot included in an export. */
 export interface QueueSnapshot {
     repoRootPath: string;
@@ -150,6 +158,8 @@ export interface CoCExportPayload {
     serverConfig?: CLIConfig;
     /** Externalized image blobs per task. Optional for backward compat with pre-feature exports. */
     imageBlobs?: ImageBlobEntry[];
+    /** Original file bytes. Optional for exports made before file attachments were stored. */
+    attachmentFiles?: AttachmentFileEntry[];
     /** Per-repo preferences snapshots. Optional for backward compat. */
     repoPreferences?: RepoPreferencesSnapshot[];
     /** Per-repo schedule snapshots. Optional for backward compat. */

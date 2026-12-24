@@ -1,9 +1,10 @@
 //! coc's `validateExportPayload`: the top-level shape of an export payload.
 
 use super::json::{number_to_string, JsJson};
+use base64::{engine::general_purpose::STANDARD, Engine};
 
 /// Current export schema version. Bump when the payload shape changes.
-pub const EXPORT_SCHEMA_VERSION: f64 = 1.0;
+pub const EXPORT_SCHEMA_VERSION: f64 = 2.0;
 
 /// The lists whose entries are read. An import must refuse an empty one before
 /// it deletes anything.
@@ -47,6 +48,28 @@ fn is_array(value: Option<&JsJson>) -> bool {
     matches!(value, Some(JsJson::Arr(_)))
 }
 
+fn valid_attachment_file(file: &JsJson) -> bool {
+    if !matches!(file.get("processId"), Some(JsJson::Str(id)) if !id.is_empty()) {
+        return false;
+    }
+    for key in ["turnIndex", "fileIndex"] {
+        if !matches!(file.get(key), Some(JsJson::Num(n)) if n.is_finite() && *n >= 0.0 && *n <= i32::MAX as f64 && n.fract() == 0.0)
+        {
+            return false;
+        }
+    }
+    match file.get("data") {
+        Some(JsJson::Str(data))
+            if data.len() <= (crate::attachments::MAX_ATTACHMENT_BYTES + 2) / 3 * 4 =>
+        {
+            STANDARD
+                .decode(String::from_utf16_lossy(data))
+                .is_ok_and(|bytes| bytes.len() <= crate::attachments::MAX_ATTACHMENT_BYTES)
+        }
+        _ => false,
+    }
+}
+
 /// `None` when `raw` (the payload as `JSON.parse` would give it) is a valid
 /// export payload, else the first problem in the order the TypeScript
 /// checked. Unknown extra fields are allowed for forward compatibility.
@@ -57,7 +80,7 @@ pub fn validate_export_payload(raw: &JsJson) -> Option<String> {
     match raw.get("version") {
         None => return Some("Missing required field: version".to_owned()),
         Some(JsJson::Num(version)) => {
-            if *version != EXPORT_SCHEMA_VERSION {
+            if *version != 1.0 && *version != EXPORT_SCHEMA_VERSION {
                 return Some(format!(
                     "Unsupported schema version {} (expected {})",
                     number_to_string(*version),
@@ -96,6 +119,15 @@ pub fn validate_export_payload(raw: &JsJson) -> Option<String> {
         if raw.get(key).is_some() && !is_array(raw.get(key)) {
             return Some(format!("Field \"{key}\" must be an array when present"));
         }
+    }
+    if raw
+        .get("attachmentFiles")
+        .and_then(JsJson::as_array)
+        .unwrap_or_default()
+        .iter()
+        .any(|file| !valid_attachment_file(file))
+    {
+        return Some("Field \"attachmentFiles\" has an invalid entry".to_owned());
     }
     let list = |key: &str| raw.get(key).and_then(JsJson::as_array).unwrap_or_default();
     NAMED.iter().find_map(|(key, id)| bad_id(list(key), key, id)).or_else(|| {

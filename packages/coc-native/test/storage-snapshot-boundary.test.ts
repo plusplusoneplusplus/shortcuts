@@ -85,7 +85,7 @@ function run(step: any, abs: (p: string) => string): unknown {
 
 describe('storage snapshot boundary', () => {
     it('exports the schema version', () => {
-        expect(EXPORT_SCHEMA_VERSION).toBe(1);
+        expect(EXPORT_SCHEMA_VERSION).toBe(2);
     });
 
     for (const scenario of golden) {

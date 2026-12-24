@@ -66,6 +66,7 @@ export async function collectStorageSnapshot(ctx: StorageSnapshotContext): Promi
         queueHistory: [],
         preferences: {},
         imageBlobs: [],
+        attachmentFiles: [],
         repoPreferences: [],
         scheduleHistory: [],
     };
