@@ -1146,7 +1146,7 @@ async fn runs_kusto_canvases_while_their_chat_may() {
     let left = refused(&registry, "RunCanvas", run(&path_of("leaves"), json!({}))).await;
     assert_eq!(left, (Code::Internal, "Failed to persist run: the chat is gone".to_owned()));
     let store = CanvasStore::new(dirs.data.path().to_str().unwrap());
-    let kept = store.get_canvas("r", "of-leaves").unwrap();
+    let kept = store.get_canvas("r", "of-leaves").unwrap().unwrap();
     assert_eq!(js::get(&kept, "revision"), Some(&Json::Num(1.0)));
     assert!(events(&seen).iter().all(|(name, _)| name != "artifact-saved"));
 }

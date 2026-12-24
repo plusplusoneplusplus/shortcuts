@@ -456,7 +456,7 @@ impl Ended {
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
-    owner_defaults::take();
+    owner_defaults::take(options.without_node);
     let found = || {
         let exe = std::env::current_exe().ok();
         let cwd = std::env::current_dir().ok();
@@ -774,6 +774,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             if let Some(starts) = &stores.thread_starts {
                                 links.start_threads(starts);
                             }
+                            if let Some(moves) = &stores.thread_moves {
+                                links.move_threads(moves);
+                            }
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -830,6 +833,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(plans) = stores.linked_plans.clone() {
                         tokio::spawn(plans.start(node.clone()));
+                    }
+                    if let Some(moves) = stores.thread_moves.clone() {
+                        tokio::spawn(moves.start(node.clone()));
                     }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());

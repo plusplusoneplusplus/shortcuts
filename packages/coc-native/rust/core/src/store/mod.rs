@@ -11,7 +11,7 @@
 //! and projects, `thread_resolves` keeps the threads that asked to be resolved
 //! and `wipe` empties tables. All run on the database's writer connection,
 //! synchronously, so a TypeScript `db.transaction` around them keeps its
-//! atomicity. `tool_output` packs each turn's shared tool args and
+//! atomicity. `chat_move` takes a chat to another server. `tool_output` packs each turn's shared tool args and
 //! results on insert and resolves them on every turn read. `domain` maps rows
 //! to and from forge's domain JSON (metadata envelope, flags, tool calls) and
 //! `process_ops` answers in it; `queue_domain` and `task_group_domain` do the
@@ -20,6 +20,7 @@
 
 pub mod chat_bindings;
 pub mod chat_layout;
+pub mod chat_move;
 pub mod chat_pads;
 pub mod conversation;
 pub mod cron;

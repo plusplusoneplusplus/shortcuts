@@ -88,6 +88,18 @@ service ProjectService {
   // servers are asked with chat_ids on their own server.
   rpc GetProjectUsage(GetProjectUsageRequest) returns (GetProjectUsageResponse);
 
+  // Artifacts folder: where the project's chats, and its threads on this
+  // server, save artifacts. Threads on other servers save on those servers.
+  rpc GetArtifactsFolder(GetArtifactsFolderRequest) returns (GetArtifactsFolderResponse);
+  // MoveArtifactsFolder starts moving the artifacts to another folder and
+  // answers once copying began; poll GetArtifactsFolder for the rest. The old
+  // folder stays in use until everything is copied. INVALID_ARGUMENT when the
+  // folder can't be used, FAILED_PRECONDITION when the current one is gone.
+  rpc MoveArtifactsFolder(MoveArtifactsFolderRequest) returns (MoveArtifactsFolderResponse);
+  // CancelArtifactsMove stops the running move: the artifacts stay where they
+  // were. Does nothing once the new folder is in use.
+  rpc CancelArtifactsMove(CancelArtifactsMoveRequest) returns (CancelArtifactsMoveResponse);
+
   // Big tasks split into linked pull requests, for coc-server only; the user
   // starts one on its decision card. ListLinkedPlans returns those with work
   // left, none while the feature is off.
@@ -900,6 +912,56 @@ message ProjectNotification {
   string thread_id = 8;
   google.protobuf.Timestamp at = 9;
 }
+
+message ArtifactsFolder {
+  // Absolute path on the server; empty = the default, in its data folder.
+  string path = 1;
+  string default_path = 2;
+  // Why the folder can't be used now (an unplugged drive); empty when it can.
+  // Artifacts can't be opened or saved until it is back.
+  string missing_reason = 3;
+  int32 artifact_count = 4;
+  int64 size_bytes = 5;
+  // The running move, or a finished one that has an error to show.
+  ArtifactsMove move = 6;
+}
+
+message ArtifactsMove {
+  // Where to; empty = the default.
+  string path = 1;
+  int32 copied_files = 2;
+  int32 total_files = 3;
+  bool running = 4;
+  string error = 5;
+}
+
+message GetArtifactsFolderRequest {
+  string project_id = 1;
+}
+
+message GetArtifactsFolderResponse {
+  ArtifactsFolder folder = 1;
+}
+
+message MoveArtifactsFolderRequest {
+  string project_id = 1;
+  // Absolute path of a folder on the server, or of a new one in a folder that
+  // exists; empty = the default.
+  string path = 2;
+  // Only when the current folder is gone: start empty in the new one. The
+  // files in the old folder are not touched.
+  bool leave_missing = 3;
+}
+
+message MoveArtifactsFolderResponse {
+  ArtifactsFolder folder = 1;
+}
+
+message CancelArtifactsMoveRequest {
+  string project_id = 1;
+}
+
+message CancelArtifactsMoveResponse {}
 
 message ListLinkedPlansRequest {
   string project_id = 1;

@@ -810,7 +810,8 @@ impl BoundHost<'_> {
         let workspace = self.context.prop("workspaceId").js_string();
         let (folder, id) = (data_dir.clone(), id.to_owned());
         let record = off_thread(move || CanvasStore::new(&folder).get_canvas(&workspace, &id));
-        let Some(record) = record.await? else { return refused("not-found", Js::Undef) };
+        let record = record.await?.map_err(|error| ToolError::new(error.message))?;
+        let Some(record) = record else { return refused("not-found", Js::Undef) };
         let asked = Query::of(asked, "query");
         let overrides = Overrides {
             query: Some(asked.text),

@@ -1834,6 +1834,15 @@
       "hasDefault": true
     },
     {
+      "key": "features.moveThreads",
+      "default": false,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "features.gitCommitLookup",
       "default": false,
       "sourceTracked": false,
