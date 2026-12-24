@@ -23,6 +23,7 @@ vi.mock('../../src/agents', async importOriginal => ({
 }));
 
 import { createCompletedProcessWithSession } from '../helpers/mock-process-store';
+import { processOperationAdmission } from '../../src/server/processes/process-operation-admission';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 
 const root = process.cwd();
@@ -182,4 +183,31 @@ it.each([
         release();
         real.dispose();
     }
+});
+
+it('runs once a message whose steer is refused only after the task ended', async () => {
+    const id = run();
+    let refuse!: () => void;
+    const steerRefused = new Promise<void>(resolve => { refuse = resolve; });
+    let saw!: () => void;
+    const sawRunning = new Promise<void>(resolve => { saw = resolve; });
+    // A delivery under the chat's lock: it sees the task running, waits for the steer, then buffers.
+    const delivery = processOperationAdmission.runExclusive('chat', async () => {
+        expect(queue.getTask(id)?.status).toBe('running');
+        saw();
+        await steerRefused;
+        await store.appendPendingMessage('chat', message('refused'));
+    });
+    await sawRunning;
+
+    queue.markCompleted(id);
+    await settle();
+    expect(live()).toEqual([]);
+
+    refuse();
+    await delivery;
+    await settle();
+    expect(live().map(task => task.payload.prompt)).toEqual(['refused']);
+    expect(queue.getAll().filter(task => task.payload.prompt === 'refused')).toHaveLength(1);
+    expect((await store.getProcess('chat'))?.pendingMessages).toEqual([]);
 });

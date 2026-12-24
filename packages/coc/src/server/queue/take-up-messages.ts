@@ -1,4 +1,5 @@
 import { getProcessInfo, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { processOperationAdmission } from '../processes/process-operation-admission';
 import { getServerLogger } from '../logging/server-logger';
 
 /**
@@ -15,7 +16,9 @@ export function takeUpMessages(
 ): void {
     const chat = task?.processId;
     if (!store || !chat || (task.status === 'failed' && !task.payload.processId)) {return;}
-    void getProcessInfo(store, chat).then(async process => {
+    // A delivery that saw the task running may still be about to store its
+    // message: read only once the chat's lock is free, so that message is seen.
+    void processOperationAdmission.runExclusive(chat, () => getProcessInfo(store, chat)).then(async process => {
         const workspaceId = process?.metadata?.workspaceId;
         if (workspaceId && process.pendingMessages?.length) {await recover(workspaceId, chat);}
     }).catch(error => getServerLogger().warn({ err: error, chat }, 'messages that wait in the chat were not taken up'));
