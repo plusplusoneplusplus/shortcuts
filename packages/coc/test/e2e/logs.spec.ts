@@ -1,7 +1,8 @@
 /**
  * Tests the Logs tab: navigation, rendering, level filtering, search, and
  * the history endpoint. Log entries are injected directly via captureEntry()
- * which shares the same module singleton as the test server.
+ * which shares the same module singleton as the test server; that hands them to
+ * the test's own coc-server, which starts without any.
  */
 
 import type { Page } from '@playwright/test';
@@ -9,7 +10,7 @@ import { test, expect } from './fixtures/server-fixture';
 
 // Import captureEntry from the compiled server module.
 // This is the same singleton used by the running test server.
-const { captureEntry, clearLogBuffer } = require('../../dist/server/index');
+const { captureEntry } = require('../../dist/server/index');
 
 /** Navigate to the Admin page so the Tools sidebar rows become clickable. */
 async function openAdminTools(page: Page): Promise<void> {
@@ -37,10 +38,6 @@ function fakeEntry(overrides: {
     };
 }
 
-test.afterEach(() => {
-    clearLogBuffer();
-});
-
 // ── Navigation ─────────────────────────────────────────────────────────────
 
 test.describe('Logs tab — navigation', () => {
@@ -63,8 +60,7 @@ test.describe('Logs tab — navigation', () => {
 // ── Empty state ────────────────────────────────────────────────────────────
 
 test.describe('Logs view — empty state', () => {
-    test('shows empty state when buffer has no entries', async ({ page, serverUrl }) => {
-        clearLogBuffer();
+    test('shows empty state when there are no entries', async ({ page, serverUrl }) => {
         await page.goto(serverUrl + '/#logs');
 
         await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
