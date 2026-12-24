@@ -33,6 +33,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Message, CANCELLED, STOPPED};
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::turn_end::to_value;
 
 #[derive(Clone)]
 pub struct ThreadResults(Arc<Inner>);
@@ -90,10 +91,7 @@ impl ThreadResults {
             async move {
                 let Offer { report, settings } = argument(body)?;
                 let (report, context) = (parse(&report)?, context(&settings)?);
-                let outcome = own.0.reporter.report(&report, &context, &own.host()?).await;
-                let outcome = outcome.map_err(failed)?;
-                let text = outcome.stringify().unwrap_or_default();
-                Ok(serde_json::from_str(&text).unwrap_or_default())
+                Ok(to_value(&own.offer(&report, &context).await?))
             }
         });
         let own = self.clone();
@@ -101,10 +99,22 @@ impl ThreadResults {
             let own = own.clone();
             async move {
                 let context = context(&argument::<End>(body)?.settings)?;
-                own.0.reporter.end_pass(&context, &own.host()?).await.map_err(failed)?;
+                own.end_round(&context).await?;
                 Ok(Value::Null)
             }
         });
+    }
+
+    /// The outcome of offering the finished run `report` to the chat that
+    /// started its thread. `context` is the live `batching` and `nowMs`.
+    pub(crate) async fn offer(&self, report: &Js, context: &Js) -> Result<Js, ChannelError> {
+        self.0.reporter.report(report, context, &self.host()?).await.map_err(failed)
+    }
+
+    /// Every run of this round was offered; `context` also lists the
+    /// `running` chats, as pairs of their project and id.
+    pub(crate) async fn end_round(&self, context: &Js) -> Result<(), ChannelError> {
+        self.0.reporter.end_pass(context, &self.host()?).await.map_err(failed)
     }
 
     fn host(&self) -> Result<Chats<'_>, ChannelError> {
