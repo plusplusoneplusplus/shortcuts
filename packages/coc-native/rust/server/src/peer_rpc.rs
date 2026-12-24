@@ -144,13 +144,18 @@ pub async fn run(
         let answer = tokio::time::timeout(CALL_TIMEOUT, handler(codec, body))
             .await
             .map_err(|_| format!("{} took longer than {CALL_TIMEOUT:?}", call.path))?;
+        let own = services::method_headers(method).iter();
+        let own = own.map(|&(name, value)| (name.to_owned(), value.to_owned()));
         match answer {
             Answer::Message(bytes) => {
-                let headers = vec![("content-type".to_owned(), codec.content_type().to_owned())];
+                let mut headers =
+                    vec![("content-type".to_owned(), codec.content_type().to_owned())];
+                headers.extend(own);
                 return Ok(answered(200, headers, &for_peer(method, codec, bytes)));
             }
             Answer::Error(error) => {
                 let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
+                headers.extend(own);
                 headers.extend(error.headers().map(|(name, value)| (name.to_owned(), value)));
                 return Ok(answered(
                     error.code.status().as_u16(),

@@ -49,10 +49,42 @@
 // what the user wrote, below what CoC adds and above a project's context.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
 // as a JSON line (method and params, or the answer to a CLI request), with
-// the process as `cli` when FAKE_COPILOT_LOG_CLI is set.
+// the process as `cli` when FAKE_COPILOT_LOG_CLI is set. A CLI that CoC starts
+// only to name a chat (its first prompt asks for a short title) is answered
+// but left out of the log, so what a chat's own CLIs were told stays as it was:
+// its lines are held until it sends something else, or for a second.
 'use strict';
 
 const { loopReply, withoutGoal } = require('../loop-replies.cjs');
+
+/** The start of the prompt CoC names a chat with (coc-native `title_prompt`). */
+const TITLE_PROMPT = 'Summarise the following ';
+/** `held` until this CLI shows whether it only names a chat, then `on` or `off`. */
+let logging = 'held';
+let held = [];
+let heldTimer;
+
+function log(entry) {
+    if (!process.env.FAKE_COPILOT_LOG || logging === 'off') return;
+    if (process.env.FAKE_COPILOT_LOG_CLI) {entry.cli = `${process.pid} ${performance.timeOrigin}`;}
+    const line = JSON.stringify(entry) + '\n';
+    if (logging === 'on') {
+        require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, line);
+        return;
+    }
+    held.push(line);
+    if (!heldTimer) heldTimer = setTimeout(() => settle(false), 1000);
+}
+
+/** Log what was held, unless this CLI only names a chat. */
+function settle(names) {
+    if (logging !== 'held') return;
+    clearTimeout(heldTimer);
+    logging = names ? 'off' : 'on';
+    if (!names && held.length > 0) require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, held.join(''));
+    held = [];
+}
+process.on('exit', () => settle(false));
 
 function write(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -177,7 +209,7 @@ function turn(sessionId, prompt) {
             const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });
             child.unref();
             if (process.env.FAKE_COPILOT_LOG) {
-                require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify({ shell: { pid: child.pid } }) + '\n');
+                log({ shell: { pid: child.pid } });
             }
             session.shells.push({ id: `shell-${child.pid}`, type: 'shell', status: 'running', pid: child.pid, command: 'sleep 60' });
         }
@@ -368,13 +400,14 @@ function onSession(id, method, params) {
 }
 
 function onMessage(message) {
-    if (process.env.FAKE_COPILOT_LOG) {
-        const entry = message.method === undefined
-            ? { answer: message.result ?? message.error }
-            : { method: message.method, params: message.params };
-        if (process.env.FAKE_COPILOT_LOG_CLI) {entry.cli = `${process.pid} ${performance.timeOrigin}`;}
-        require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify(entry) + '\n');
+    if (message.method === 'session.send') {
+        settle(String(message.params?.prompt ?? '').startsWith(TITLE_PROMPT));
+    } else if (message.method !== 'connect' && message.method !== 'session.create') {
+        settle(false);
     }
+    log(message.method === undefined
+        ? { answer: message.result ?? message.error }
+        : { method: message.method, params: message.params });
     if (message.method === undefined) {
         const reply = waiting.get(message.id);
         if (reply) {

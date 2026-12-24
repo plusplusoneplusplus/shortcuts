@@ -248,8 +248,7 @@ async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), S
     let Some(failure) = chat_image::copilot_model_failure(model, known.as_ref()) else {
         return Ok(());
     };
-    let text = chat_image::FAILURE_TEXT.iter().find(|(kind, _)| *kind == failure);
-    Err(text.map_or(failure, |(_, text)| text).to_owned())
+    Err(chat_image::failure_text(failure).to_owned())
 }
 
 /// The provider's entry for the model, when it has one; with `own`, only from

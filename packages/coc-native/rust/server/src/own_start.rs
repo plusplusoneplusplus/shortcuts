@@ -161,6 +161,7 @@ pub async fn open(
         tokio::spawn(start_chores::plugin_updates(live.clone(), folder.clone()));
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
+    opened.open_links().await?;
     opened.open_chat_apps().await;
     opened.refresh_git_roots().await;
     opened.watch_folders().await;

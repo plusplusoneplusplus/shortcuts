@@ -46,6 +46,7 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
@@ -105,6 +106,8 @@ pub struct OwnAnswers {
     limits: Option<UsageLimits>,
     pub(crate) ends: Option<ChatEnds>,
     edits: Option<ChatEdits>,
+    /// Links to other CoC servers.
+    peers: Option<OwnPeers>,
     chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
     restart: Notify,
@@ -164,6 +167,7 @@ impl OwnAnswers {
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
+            peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
@@ -190,6 +194,14 @@ impl OwnAnswers {
         self.recovery.as_ref().map_or(Ok(()), |recovery| recovery.settle(&continued))
     }
 
+    /// Open the links to other CoC servers; they dial once [`Self::begin`].
+    pub async fn open_links(&self) -> Result<(), String> {
+        match &self.peers {
+            Some(peers) => peers.open().await,
+            None => Ok(()),
+        }
+    }
+
     /// Get the chats' canvas extensions going, which `node` runs.
     pub async fn start_extensions(&self, node: &OsStr) {
         if let Some(canvases) = &self.canvases {
@@ -199,6 +211,9 @@ impl OwnAnswers {
 
     /// Go on with what was brought back, now that this server is ready.
     pub async fn begin(&self) {
+        if let Some(peers) = &self.peers {
+            peers.start();
+        }
         self.chat_apps.connect().await;
         if let Some(histories) = self.histories.clone() {
             let changes = self.changes.clone();
@@ -265,6 +280,8 @@ impl OwnAnswers {
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "peer-event" => Ok(self.peers.as_ref()?.event(body).await),
+            "project-reply-send" => self.peers.as_ref()?.reply(body).await,
             "restart" => {
                 self.note_cut_off("restart");
                 self.restart.notify_one();
@@ -571,6 +588,14 @@ impl OwnAnswers {
 
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if let ("peer-given-up", Some(peers)) = (name, &self.peers) {
+            peers.given_up(body).await;
+            return true;
+        }
+        // Only Node's copy of the list needs it.
+        if name == "remote-servers-listed" {
+            return true;
+        }
         if self.chat_apps.hear(name, body).await.is_some() {
             return true;
         }
