@@ -93,13 +93,29 @@ impl Chats for OwnChats {
     }
 
     async fn chat(&self, id: &str) -> Result<Option<Js>, String> {
+        self.chats.chat(id).await
+    }
+
+    async fn workspaces(&self) -> Result<Vec<Js>, String> {
+        self.chats.workspaces().await
+    }
+}
+
+/// The saved ones; a database has no tasks.
+#[async_trait]
+impl Chats for ChatDatabase {
+    fn task(&self, _: &str) -> Option<Js> {
+        None
+    }
+
+    async fn chat(&self, id: &str) -> Result<Option<Js>, String> {
         let id = id.to_owned();
-        let chat = self.chats.transaction(move |database| get_process_json(database, &id)).await?;
+        let chat = self.transaction(move |database| get_process_json(database, &id)).await?;
         Ok(chat.as_deref().and_then(Js::parse))
     }
 
     async fn workspaces(&self) -> Result<Vec<Js>, String> {
-        let workspaces = self.chats.transaction(get_workspaces_json).await?;
+        let workspaces = self.transaction(get_workspaces_json).await?;
         Ok(match Js::parse(&workspaces) {
             Some(Js::Arr(workspaces)) => workspaces,
             _ => Vec::new(),
