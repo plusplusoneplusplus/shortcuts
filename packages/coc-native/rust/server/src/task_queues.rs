@@ -109,6 +109,15 @@ pub struct Ended {
     pub payload: Js,
 }
 
+/// What happens to a task, each time as it is right after that.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TaskEvent {
+    Added(Js),
+    /// Again for every attempt.
+    Started(Js),
+    Ended(Ended),
+}
+
 /// A repository's queue as [`TaskQueues::read`] shows it.
 pub struct RepoQueue<'a> {
     pub id: u64,
@@ -134,8 +143,10 @@ struct Queue {
     refusals: u32,
     /// The stored tasks that wait or run.
     open: HashSet<String>,
-    /// Tasks whose end is stored, for who listens.
-    ended: Vec<Ended>,
+    /// The stored tasks that run.
+    running: HashSet<String>,
+    /// What is stored but not told yet, for who listens.
+    events: Vec<TaskEvent>,
 }
 
 impl Queue {
@@ -208,31 +219,39 @@ impl Queue {
         let saved = self.tasks.save(store, &self.repo_id, &self.root_path);
         let changes = saved.map_err(|error| error.to_string())?;
         if !changes.is_empty() {
-            self.note_ended(&changes);
+            self.note_events(&changes);
         }
         Ok(())
     }
 
-    fn note_ended(&mut self, changes: &[Change]) {
+    fn note_events(&mut self, changes: &[Change]) {
         let tasks = self.tasks.items().filter(|item| item.get("kind").is_none());
         let open = tasks.chain(self.tasks.running()).map(|task| text(task, "id").to_owned());
         let mut before = std::mem::replace(&mut self.open, open.collect());
         for Change { kind, item } in changes {
             let Some(task) = item else { continue };
             let id = text(task, "id");
-            if *kind == "added" {
-                before.insert(id.to_owned());
+            if *kind == "added" && before.insert(id.to_owned()) {
+                self.events.push(TaskEvent::Added(task.clone()));
             }
-            let status = match text(task, "status") {
+            let status = text(task, "status");
+            if *kind != "removed" && status == "running" {
+                if self.running.insert(id.to_owned()) {
+                    self.events.push(TaskEvent::Started(task.clone()));
+                }
+                continue;
+            }
+            self.running.remove(id);
+            let status = match status {
                 "queued" | "running" if *kind == "removed" => "removed",
-                "queued" | "running" => continue,
+                "queued" => continue,
                 status => status,
             };
             // A finished task can still change, or leave the history.
             if self.open.contains(id) || !before.remove(id) {
                 continue;
             }
-            self.ended.push(Ended {
+            self.events.push(TaskEvent::Ended(Ended {
                 queue: 0,
                 repo_id: self.repo_id.clone(),
                 task_id: id.to_owned(),
@@ -241,7 +260,7 @@ impl Queue {
                 error: string(task, "error").map(str::to_owned),
                 started: task.get("startedAt").is_some_and(|at| !at.is_nullish()),
                 payload: task.prop("payload"),
-            });
+            }));
         }
     }
 
@@ -293,15 +312,19 @@ struct State {
     store: Option<QueuePersistence>,
     queues: BTreeMap<u64, Queue>,
     listeners: Vec<mpsc::UnboundedSender<Ended>>,
+    followers: Vec<mpsc::UnboundedSender<TaskEvent>>,
 }
 
 impl State {
-    /// Tell who listens of the tasks whose end is stored.
+    /// Tell who listens of what is stored.
     fn announce(&mut self) {
         for (id, queue) in &mut self.queues {
-            for ended in queue.ended.drain(..) {
-                let ended = Ended { queue: *id, ..ended };
-                self.listeners.retain(|listener| listener.send(ended.clone()).is_ok());
+            for mut event in queue.events.drain(..) {
+                if let TaskEvent::Ended(ended) = &mut event {
+                    ended.queue = *id;
+                    self.listeners.retain(|listener| listener.send(ended.clone()).is_ok());
+                }
+                self.followers.retain(|follower| follower.send(event.clone()).is_ok());
             }
         }
     }
@@ -489,6 +512,13 @@ impl TaskQueues {
         let (listener, ended) = mpsc::unbounded_channel();
         self.lock().listeners.push(listener);
         ended
+    }
+
+    /// What happens to every task from now on, in order, once it is stored.
+    pub fn follow(&self) -> mpsc::UnboundedReceiver<TaskEvent> {
+        let (follower, events) = mpsc::unbounded_channel();
+        self.lock().followers.push(follower);
+        events
     }
 
     fn apply(&self, ops: &[Op]) -> Result<(), String> {
@@ -770,6 +800,39 @@ mod tests {
             heard(),
             [ended("cleared", "cancelled", false), ended("brief", "cancelled", false)]
         );
+    }
+
+    #[test]
+    fn who_follows_hears_each_step_of_a_task_in_order() {
+        let mut node = Node::new();
+        let mut follower = node.queues.follow();
+        let mut heard = || {
+            let events = std::iter::from_fn(|| follower.try_recv().ok());
+            let named = events.map(|event| match event {
+                TaskEvent::Added(task) => format!("added {}", text(&task, "id")),
+                TaskEvent::Started(task) => {
+                    format!("started {} {}", text(&task, "id"), text(&task, "status"))
+                }
+                TaskEvent::Ended(task) => format!("{} {}", task.status, task.task_id),
+            });
+            named.collect::<Vec<_>>()
+        };
+        node.enqueue("a", "ask");
+        node.start();
+        assert_eq!(heard(), ["added a", "started a running"]);
+        node.send("markRetry", json!(["a", true]));
+        node.free(1);
+        node.start();
+        node.send("markCompleted", json!(["a", null]));
+        node.enqueue("b", "ask");
+        node.send("removeTask", json!(["b"]));
+        node.send("clearHistory", json!([]));
+        assert_eq!(heard(), ["started a running", "completed a", "added b", "removed b"]);
+        // One that comes and goes in the same call.
+        let brief = node.op("enqueue", json!([{ "id": "brief", "type": "chat", "priority": "normal", "payload": {}, "config": {} }]));
+        let clear = node.op("clear", json!([]));
+        node.queues.apply(&[brief, clear]).unwrap();
+        assert_eq!(heard(), ["added brief", "cancelled brief"]);
     }
 
     #[test]

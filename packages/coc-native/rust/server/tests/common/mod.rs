@@ -3,6 +3,8 @@
 // Each test file compiles its own copy and uses part of it.
 #![allow(dead_code)]
 
+pub mod phone;
+
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -263,8 +265,13 @@ impl Front {
     ) -> Front {
         let chats = ChatDatabase::default();
         let transforms = Some(Transforms::default());
-        let tools =
-            AgentTools::new(chats.clone(), Default::default(), transforms, Default::default());
+        let tools = AgentTools::new(
+            chats.clone(),
+            Default::default(),
+            transforms,
+            Default::default(),
+            Default::default(),
+        );
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
         Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }
@@ -332,6 +339,9 @@ impl Front {
         }
         if let Some(replies) = &stores.project_replies {
             tokio::spawn(replies.clone().start(node.clone()));
+        }
+        if let Some(messaging) = &stores.messaging {
+            tokio::spawn(messaging.clone().start(node.clone()));
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();

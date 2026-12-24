@@ -1,7 +1,7 @@
 /**
  * The Teams chats in coc-server (`COC_STORE_OWNER_TEAMS_CHATS=server`), end to
- * end: a live event raised there reaches a client that watches through Node,
- * and both processes answer the methods alike. Messages is switched on and off
+ * end: a live event raised there reaches a client that watches through Node or
+ * coc-server, and both processes answer the methods alike. Messages is switched on and off
  * with no region set, so nothing here asks for a sign-in or reaches Teams.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -16,10 +16,10 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`Teams chats in coc-server, MessagingService in %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined).each([['node', 'node'], ['server', 'node'], ['server', 'server']])(`Teams chats in coc-server, MessagingService in %s, streams made by %s${why ? ` [skipped: ${why}]` : ''}`, (owner, streams) => {
     let front: RustFront;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_SERVICE_OWNER_MESSAGING_SERVICE: owner });
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_SERVICE_OWNER_MESSAGING_SERVICE: owner, COC_STORE_OWNER_ACCOUNT_CHATS: streams, COC_SERVICE_OWNER_EVENT_SERVICE: streams });
     }, 90_000);
     afterAll(async () => { await front?.close(); });
 
@@ -54,6 +54,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`Teams chats in coc-
                 .toMatchObject({ notifyPolicy: { groups: GroupAlerts.OFF } });
             await turn(true);
             expect(await take(1)).toEqual([status]);
+            expect(front.log().includes('first Messages view followed here')).toBe(streams === 'server');
         } finally {
             stop.abort();
         }

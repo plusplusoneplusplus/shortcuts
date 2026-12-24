@@ -199,7 +199,8 @@ export const CONFIG_SPEC = {
     },
     "codex": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "codexEnabled", "value": {"kind":"boolean"} }),
-        "backgroundCompaction": setting({ "default": false, "runtime": "live", "ui": {"advanced":true,"badge":"experimental","group":"aiModes","hint":"Codex chats compact in the background with Codex's own async compaction, so they don't pause. A chat's auto-compact threshold becomes Codex's compaction limit. Codex still marks this feature as under development.","label":"Codex background compaction","order":43,"tab":"ai","testId":"toggle-codex-background-compaction"}, "value": {"kind":"boolean"} })
+        "backgroundCompaction": setting({ "default": false, "runtime": "live", "ui": {"advanced":true,"badge":"experimental","group":"aiModes","hint":"Codex chats compact in the background with Codex's own async compaction, so they don't pause. A chat's auto-compact threshold becomes Codex's compaction limit. Codex still marks this feature as under development.","label":"Codex background compaction","order":43,"tab":"ai","testId":"toggle-codex-background-compaction"}, "value": {"kind":"boolean"} }),
+        "baseUrl": typed<string>()(setting({ "default": "", "runtime": "live", "value": { ...{"kind":"custom"}, validate: (value: unknown) => validateCustomSetting("codex.baseUrl", value) } }))
     },
     "claude": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "claudeEnabled", "value": {"kind":"boolean"} }),

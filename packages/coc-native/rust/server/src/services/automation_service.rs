@@ -741,10 +741,15 @@ impl Service {
         if req.project_id.is_empty() == req.repo_id.is_empty() {
             return Err(invalid("set exactly one of project_id and repo_id"));
         }
-        let wanted = req.automation.ok_or_else(|| invalid("automation is required"))?;
-        if !req.chat_id.is_empty() {
-            return Err(Answer::Decline);
+        if req.automation.is_none() {
+            return Err(invalid("automation is required"));
         }
+        if !req.chat_id.is_empty() {
+            let chats = self.chat_automations.as_ref().ok_or(Answer::Decline)?;
+            let automation = Some(chats.create(req).await?);
+            return Ok(CreateAutomationResponse { automation, ..Default::default() });
+        }
+        let wanted = req.automation.unwrap_or_default();
         if req.run_once {
             return Err(invalid("run_once needs chat_id"));
         }

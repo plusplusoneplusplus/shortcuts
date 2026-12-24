@@ -43,7 +43,7 @@
 // as a JSON line (method and params, or the answer to a CLI request).
 'use strict';
 
-const { goalVerdict, withoutGoal } = require('../goal-verdict.cjs');
+const { loopReply, withoutGoal } = require('../loop-replies.cjs');
 
 function write(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -253,7 +253,7 @@ function onSession(id, method, params) {
                 reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
-            turn(sessionId, goalVerdict(params.prompt)
+            turn(sessionId, loopReply(params.prompt)
                 ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.trimEnd().split('\n').pop()) : params.prompt));
             return;
         case 'session.abort':

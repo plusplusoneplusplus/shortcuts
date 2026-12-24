@@ -31,6 +31,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use coc_base::store_owner::StoreId;
 use coc_connector::notification_scheduler::{Begin, Hints, Machine, Scan};
+use coc_native_core::messaging::teams_state::ChannelIdentity;
 use coc_native_core::providers::token::resolve_path;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -125,13 +126,23 @@ struct Live {
 }
 
 /// Why an operation failed.
-enum Refused {
+pub enum Refused {
     /// The request itself is wrong.
     Invalid(String),
     Failed(String),
     /// There is no connection to send it with.
     NotSent,
     Send(SendFailure),
+}
+
+impl Refused {
+    pub fn message(self) -> String {
+        match self {
+            Self::Invalid(message) | Self::Failed(message) => message,
+            Self::NotSent => "Teams channel is unavailable".into(),
+            Self::Send(failure) => failure.message,
+        }
+    }
 }
 
 impl From<SendFailure> for Refused {
@@ -305,6 +316,19 @@ impl TeamsConnection {
         })
     }
 
+    /// The status as Admin shows it.
+    pub fn shown(&self) -> Value {
+        self.status(&self.state())["shown"].take()
+    }
+
+    /// The channel as the connected account sees it, while the bridge is on.
+    pub fn identity(&self) -> Option<ChannelIdentity> {
+        let state = self.state();
+        let Target { team, channel } = Self::channel(&state)?;
+        let account_key = account_key(&state.live.as_ref()?.graph.account);
+        Some(ChannelIdentity { account_key, team_id: team, channel_id: channel })
+    }
+
     /// Node is told of every change made since the last call.
     fn publish(&self, state: &mut State) {
         state.revision += 1;
@@ -343,6 +367,14 @@ impl TeamsConnection {
     /// The answer has the status, with the sign-in as it is now.
     async fn read_status(&self, _: Value) -> Done {
         Ok(Value::Null)
+    }
+
+    /// Saves the settings in `patch`, for Admin.
+    pub async fn change(&self, patch: Value) -> Result<(), Refused> {
+        if self.state().data_dir.is_none() {
+            return Err(Refused::Failed("the Teams settings are not read yet".into()));
+        }
+        self.update(patch).await.map(drop)
     }
 
     async fn update(&self, patch: Value) -> Done {
@@ -644,10 +676,15 @@ impl TeamsConnection {
         Ok(Value::Null)
     }
 
+    /// The attempts, newest first; `None` when they can't be read.
+    pub async fn attempt_history(&self) -> Option<Value> {
+        serde_json::from_str(&self.0.history.list().await?).ok()
+    }
+
     async fn attempts(&self, _: Value) -> Done {
-        let attempts = self.0.history.list().await;
-        let attempts = attempts.and_then(|text| serde_json::from_str(&text).ok());
-        attempts.ok_or_else(|| Refused::Failed("Teams connection history is unavailable".into()))
+        self.attempt_history()
+            .await
+            .ok_or_else(|| Refused::Failed("Teams connection history is unavailable".into()))
     }
 
     // The live notifications.

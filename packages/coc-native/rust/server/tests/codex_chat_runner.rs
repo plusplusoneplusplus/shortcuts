@@ -225,12 +225,17 @@ impl Setup {
             env,
         };
         let provider: Arc<dyn Provider> = Arc::new(CodexProvider::new(launch, chats.clone()));
-        let agent_tools =
-            AgentTools::new(chats.clone(), Default::default(), None, Default::default());
+        let agent_tools = AgentTools::new(
+            chats.clone(),
+            Default::default(),
+            None,
+            Default::default(),
+            Default::default(),
+        );
         agent_tools.connect(&upstream);
         let prompt = TurnPrompt::new(chats.clone(), None);
         prompt.connect(&upstream);
-        let turns = ChatTurns::new(chats.clone(), agent_tools, prompt);
+        let turns = ChatTurns::new(chats.clone(), agent_tools, prompt, Default::default());
         let mut registry = Registry::default();
         turns.register(&mut registry);
         Self { dir, chats, node, turns, provider, registry, upstream }

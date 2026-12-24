@@ -364,6 +364,104 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
     assert_eq!(call("GetAutomation", old).await, "node");
 }
 
+/// A chat, bound to pull request `pr` of origin `o` when there is one.
+fn chat(database: &Database, id: &str, workspace: &str, pr: Option<&str>) {
+    let metadata = json!({ "type": "chat", "workspaceId": workspace });
+    let mut rows = vec![format!(
+        "INSERT INTO processes (id, type, prompt_preview, full_prompt, status, start_time, workspace_id, metadata) \
+         VALUES ('queue_{id}', 'chat', '', '', 'completed', '2026-01-01T00:00:00.000Z', '{workspace}', '{metadata}')"
+    )];
+    rows.extend(pr.map(|pr| {
+        format!(
+            "INSERT INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at) \
+             VALUES ('o', '{pr}', '{id}', '2026-01-01T00:00:00.000Z')"
+        )
+    }));
+    for row in rows {
+        database.exec(&row).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn only_the_chat_that_owns_a_pull_request_can_watch_it() {
+    let data = tempfile::tempdir().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let database = chats.get().unwrap();
+    cron::ensure_crons_table(&database).unwrap();
+    trigger::ensure_table(&database).unwrap();
+    chat(&database, "owner", "ws", Some("7"));
+    chat(&database, "bystander", "ws", None);
+    chat(&database, "guest", "sandbox-s1", None);
+    let stores = Stores {
+        chat_timers: Some(ChatTimers::new(chats.clone())),
+        pr_watches: Some(PrWatches::new(chats.clone())),
+        chats: Some(chats),
+        ..Stores::default()
+    };
+    let answers = Answers::from([schedule_context(), ("chat-timers-on", json!(true).into())]);
+    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
+    let create = async |chat: &str, pr: &str, over: Value| {
+        let kind = json!({ "originId": "o", "prId": pr, "fixConflicts": over["wide"] == true });
+        let request = json!({
+            "repoId": over["repo"].as_str().unwrap_or("ws"), "chatId": chat,
+            "runOnce": over["once"] == true,
+            "automation": { "triggers": [{ "pullRequest": kind }] },
+        });
+        front.rpc("AutomationService/CreateAutomation", request).await
+    };
+    // The timers say when crons are on.
+    for _ in 0..200 {
+        if create("queue_owner", "", json!({})).await != "node" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    front.node_got();
+    let told = || -> Vec<Value> {
+        let got = front.node_got().into_iter().filter(|(path, _)| path.contains("/event/"));
+        got.map(|(_, body)| serde_json::from_str::<Value>(&body).unwrap()["type"].clone()).collect()
+    };
+
+    let made = create("queue_owner", "7", json!({})).await["automation"].clone();
+    assert_eq!(made["chatId"], "queue_owner");
+    assert_eq!(made["state"], "AUTOMATION_STATE_ACTIVE");
+    assert_eq!(told(), ["trigger-created"]);
+    // The same watch again, then widened to conflicts.
+    assert_eq!(create("queue_owner", "7", json!({})).await["automation"], made);
+    assert!(told().is_empty());
+    let wide = create("queue_owner", "7", json!({ "wide": true })).await["automation"].clone();
+    assert_eq!(
+        (&wide["id"], &made["triggers"][0]["pullRequest"]["fixConflicts"]),
+        (&made["id"], &Value::Null)
+    );
+    assert_eq!(wide["triggers"][0]["pullRequest"]["fixConflicts"], true);
+    assert_eq!(told(), ["trigger-updated"]);
+    assert_eq!(trigger::get_all(&database).unwrap().len(), 1);
+
+    for (chat, pr, over, code) in [
+        ("queue_owner", "", json!({}), "invalid_argument"),
+        ("queue_owner", " ", json!({}), "invalid_argument"),
+        ("queue_guest", "7", json!({}), "invalid_argument"),
+        ("queue_owner", "8", json!({}), "failed_precondition"),
+        ("queue_bystander", "7", json!({}), "failed_precondition"),
+        // A sandbox without this repo.
+        ("queue_guest", "8", json!({ "repo": "sandbox-s1" }), "failed_precondition"),
+        // The pull request can't be read, so there is nothing to fix.
+        ("owner", "7", json!({ "once": true }), "failed_precondition"),
+    ] {
+        let refused = create(chat, pr, over).await;
+        assert_eq!(refused["code"], code, "{chat} {pr}: {refused}");
+    }
+    // One asked for by hand does not poll.
+    let rows = trigger::get_all(&database).unwrap();
+    let by_hand = rows.iter().find(|row| row.process_id == "owner").unwrap();
+    assert_eq!((by_hand.status.as_str(), &by_hand.next_tick_at), ("paused", &None));
+
+    // Only Node knows a chat that still waits in its queue.
+    assert_eq!(create("queue_new", "7", json!({})).await, "node");
+}
+
 #[tokio::test]
 async fn a_schedule_takes_only_the_triggers_it_knows() {
     let front = front().await;

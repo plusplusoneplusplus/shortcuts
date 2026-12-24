@@ -1,8 +1,10 @@
 /**
  * The Slack and Telegram accounts owned by coc-server
  * (COC_STORE_OWNER_ACCOUNT_CHATS=server) must do what Node's do: the suite of
- * the Node accounts runs against a coc-server, live events included. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * the Node accounts runs against a coc-server, live events included: those that
+ * go through Node, and those of a stream that coc-server makes itself
+ * (COC_SERVICE_OWNER_EVENT_SERVICE=server, with the Teams chats there too).
+ * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { Code } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, GroupAlerts, MessagingProvider, MessagingService, MessagingState } from '@plusplusoneplusplus/coc-api';
@@ -14,18 +16,22 @@ import { rustFrontUnavailable, startFrontBesideStandIn, startRustFront } from '.
 const why = rustFrontUnavailable();
 
 describe.skipIf(why !== undefined)(`Rust front Slack and Telegram accounts${why ? ` [skipped: ${why}]` : ''}`, () => {
-    accountChatsSuite(async options => {
-        const front = await startFrontBesideStandIn({ COC_STORE_OWNER_ACCOUNT_CHATS: 'server' });
+    describe.each([
+        ['Node', {}],
+        ['coc-server', { COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server' }],
+    ])('with streams made by %s', (streams, owners) => accountChatsSuite(async options => {
+        const front = await startFrontBesideStandIn({ COC_STORE_OWNER_ACCOUNT_CHATS: 'server', ...owners });
         const accountChats = new FrontAccountChats({ ...options, channel: front.channel });
         await front.serveEvents([accountChatsFrontRegistration({ accountChats })]);
         return {
             accounts: [accountChats], connections: { frontAccounts: accountChats },
+            eventsUrl: streams === 'coc-server' ? front.url : undefined,
             close: async () => {
                 accountChats.dispose();
                 await front.close();
             },
         };
-    });
+    }));
 
     it('answers a client itself when it has MessagingService too', async () => {
         const owners = { COC_SERVICE_OWNER_MESSAGING_SERVICE: 'server', COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_STORE_OWNER_ACCOUNT_CHATS: 'server' };

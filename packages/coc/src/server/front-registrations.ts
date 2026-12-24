@@ -55,6 +55,7 @@ import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-s
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleRunsFrontRegistration } from './schedule/front-schedules';
@@ -98,6 +99,8 @@ export interface FrontRegistrationDeps {
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
     projectReplies: FrontRegistration;
+    /** What coc-server asks while it answers the chat apps; undefined while this server does. */
+    messaging: FrontRegistration | undefined;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'] & MessagingCommandsFrontDeps['workspaceDirectory'];
     /** Compacts a chat for somebody in a chat app. */
@@ -132,6 +135,8 @@ export interface FrontRegistrationDeps {
     teamsChats: FrontTeamsChats | undefined;
     /** The Teams channel bridge when `coc-server` owns it. */
     teamsConnection: FrontTeamsConnection | undefined;
+    /** The messaging connections as Admin shows them. */
+    messagingConnections: MessagingConnectionOps;
     /** The WhatsApp connection when `coc-server` owns it. */
     whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
@@ -188,6 +193,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
         messagingCommandsFrontRegistration(deps),
+        deps.messaging ?? {},
         pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         peerChannelFrontRegistration(deps),

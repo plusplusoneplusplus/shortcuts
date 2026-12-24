@@ -846,7 +846,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const relay = this.runtime.getAskUserQuestionRelay?.();
                     // A connector-started turn has nobody at the desktop
                     // dashboard, the only place a secret can be pasted.
-                    if (control && requestId && relay?.owns?.({ processId, requestId, origin })) {
+                    if (control && requestId && await relay?.owns?.({ processId, requestId, origin })) {
                         for (const question of questionsToEmit) {
                             if (question.type === 'sensitive-input') control.resolveUnavailable(question.questionId);
                         }
@@ -869,7 +869,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const questions = questionsToEmit.filter(question =>
                         !question.approval && question.type !== 'sensitive-input');
                     if (requestId && questions.length > 0) {
-                        relay?.relay({ processId, requestId, origin, questions, control });
+                        await relay?.relay({ processId, requestId, origin, questions, control });
                     }
                 },
                 closeQuestions: async (requests) => {

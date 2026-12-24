@@ -79,6 +79,15 @@ function optional(read: (() => unknown) | undefined): JsonObject | undefined {
     try { return struct(read()); } catch { return undefined; }
 }
 
+/** The parts of the Teams connection's answer that stay in this server when `coc-server` owns the connection. */
+export function teamsConnectionParts(ops: MessagingConnectionOps) {
+    return {
+        features: teams(ops).getFeatures(),
+        ownCommands: optional(ops.teamsIc3OwnCommandsStatus),
+        reactions: optional(ops.teamsReactionsStatus),
+    };
+}
+
 /** Runs an op, turning its error into a ConnectError. */
 async function connect<T>(run: () => T | Promise<T>): Promise<T> {
     try { return await run(); } catch (error) { throw toConnectError(error); }

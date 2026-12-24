@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::AgentTools;
+use crate::agent_tools::{AgentTools, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
@@ -29,6 +29,7 @@ use crate::kusto::Kusto;
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
+use crate::messaging::Messaging;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -44,6 +45,7 @@ use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
+use crate::shell_scripts::ShellScripts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
@@ -104,11 +106,15 @@ pub struct Stores {
     /// themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
+    /// Those of the queue's tasks.
+    pub shell_scripts: ShellScripts,
     pub chat_timers: Option<ChatTimers>,
     pub pr_watches: Option<PrWatches>,
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
+    /// The chat apps people talk to CoC from.
+    pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
 }
@@ -133,6 +139,8 @@ impl Stores {
             }
             _ => None,
         };
+        let chat_timers = chats.clone().filter(|_| owned(StoreId::ChatTimers)).map(ChatTimers::new);
+        let pr_watches = chats.clone().filter(|_| owned(StoreId::PrWatches)).map(PrWatches::new);
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
@@ -141,6 +149,17 @@ impl Stores {
             _ => None,
         };
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
+        let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
+        let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
+        let messaging = match (&whatsapp, &chats, &queue, &agent_catalog) {
+            (Some(whatsapp), Some(chats), Some(queue), Some(catalog))
+                if owned(StoreId::Messaging) =>
+            {
+                let (whatsapp, chats) = (whatsapp.clone(), chats.clone());
+                Some(Messaging::new(whatsapp, chats, queue.clone(), catalog.clone()))
+            }
+            _ => None,
+        };
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules,
@@ -150,7 +169,7 @@ impl Stores {
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
             teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
                 .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
-            whatsapp: owned(StoreId::Whatsapp).then(WhatsAppConnection::default),
+            whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -163,7 +182,7 @@ impl Stores {
             server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
-            agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
+            agent_catalog,
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
                 .map(PromptCompletion::new),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
@@ -173,23 +192,26 @@ impl Stores {
             peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
-                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone())
+                let timers =
+                    Timers { chats: chat_timers.clone(), pull_requests: pr_watches.clone() };
+                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
             }),
             mcp_client,
             transforms,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             kusto,
-            chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
-                .map(ChatTimers::new),
-            pr_watches: (chats.clone().filter(|_| owned(StoreId::PrWatches))).map(PrWatches::new),
+            chat_timers,
+            pr_watches,
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
             settings,
             queue,
+            shell_scripts: ShellScripts::default(),
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
+            messaging,
         }
     }
 
@@ -303,6 +325,7 @@ impl Stores {
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
+            self.shell_scripts.register(&mut registry);
         }
         if let Some(timers) = &self.chat_timers {
             timers.register(&mut registry);
@@ -318,6 +341,9 @@ impl Stores {
         }
         if let Some(replies) = &self.project_replies {
             replies.register(&mut registry);
+        }
+        if let Some(messaging) = &self.messaging {
+            messaging.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());

@@ -7,8 +7,9 @@
 //!
 //! Node says which region is set and whether Messages is on (`configure`),
 //! and when its first viewer comes and its last one leaves (`watch`). Live
-//! events go back to it in order ([`relay`]), because browsers' streams end in
-//! Node; when Node misses one, it gets a `reconcile`. Node also hands on the
+//! events go back to it in order ([`relay`]) for the streams that end there;
+//! when Node misses one, it gets a `reconcile`. A stream that this front makes
+//! itself follows them with [`TeamsChats::follow`]. Node also hands on the
 //! `MessagingService` requests that end there (`call`, as Connect JSON text).
 //! [`channels`] has the channels, which use another sign-in.
 //! Nothing here contacts Teams until someone asks for the chats.
@@ -38,6 +39,7 @@ use serde_json::{json, Value};
 use teams::ic3::Region;
 use teams::live::LiveEvent;
 use teams::{ChatId, Cursor};
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::internal::{ChannelError, ErrorCode, Registry};
@@ -55,6 +57,8 @@ const REGIONS: [&str; 3] = ["amer", "emea", "apac"];
 /// Page tokens for Teams' own pages.
 const CURSOR_LIFE: Duration = Duration::from_secs(30 * 60);
 const MAX_CURSORS: usize = 500;
+/// Live events a slow viewer may fall behind by before it is told to read again.
+const WAITING_EVENTS: usize = 512;
 
 /// How long the runtime waits; tests shorten it.
 #[derive(Clone, Copy, Debug)]
@@ -111,6 +115,7 @@ struct Shared {
     teams: tokio::sync::Mutex<channels::KnownTeams>,
     told: mpsc::UnboundedSender<Told>,
     untold: Mutex<Option<mpsc::UnboundedReceiver<Told>>>,
+    live: broadcast::Sender<WatchMessagesResponse>,
 }
 
 struct State {
@@ -127,7 +132,10 @@ struct State {
     /// `None` until first used; `Some(None)` when it can't be opened.
     store: Option<Option<SqliteStore>>,
     cursors: Vec<(String, String, Cursor, Instant)>,
-    viewers: bool,
+    /// Node has viewers.
+    node_watches: bool,
+    /// The streams made here.
+    watches: usize,
     total_unread: u32,
     retry: Duration,
     syncing: bool,
@@ -140,6 +148,10 @@ struct State {
 }
 
 impl State {
+    fn has_viewers(&self) -> bool {
+        self.node_watches || self.watches > 0
+    }
+
     fn is_current(&self, client: &Arc<ChatClient>) -> bool {
         self.client.as_ref().is_some_and(|current| Arc::ptr_eq(current, client))
     }
@@ -190,6 +202,7 @@ impl TeamsChats {
             teams: Default::default(),
             told,
             untold: Mutex::new(Some(untold)),
+            live: broadcast::Sender::new(WAITING_EVENTS),
             state: Mutex::new(State {
                 data_dir: None,
                 region: None,
@@ -202,7 +215,8 @@ impl TeamsChats {
                 settings: ChatSettings::default(),
                 store: None,
                 cursors: Vec::new(),
-                viewers: false,
+                node_watches: false,
+                watches: 0,
                 total_unread: 0,
                 retry: pace.retry,
                 syncing: false,
@@ -231,18 +245,30 @@ impl TeamsChats {
         let chats = self.clone();
         registry.register(store, "watch", move |body| {
             let viewers = body["viewers"].as_bool().unwrap_or(false);
-            chats.set_viewers(viewers);
-            std::future::ready(Ok(chats.status_event()))
+            chats.change_viewers(|state| state.node_watches = viewers);
+            let status = serde_json::from_str(&json::encode(&chats.status_event()));
+            std::future::ready(Ok(status.expect("an encoded message is JSON")))
         });
         crate::services::messaging_service::register_calls(registry, self);
     }
 
     /// The status as the live event a new viewer sees first.
-    fn status_event(&self) -> Value {
+    fn status_event(&self) -> WatchMessagesResponse {
         let state = self.state();
         let event = Event::StatusChanged(StatusChanged { state: state.status.into() });
-        let event = WatchMessagesResponse { event: Some(event), total_unread: state.total_unread };
-        serde_json::from_str(&json::encode(&event)).expect("an encoded message is JSON")
+        WatchMessagesResponse { event: Some(event), total_unread: state.total_unread }
+    }
+
+    fn reconcile_event(&self, reason: &str) -> WatchMessagesResponse {
+        let total_unread = self.state().total_unread;
+        WatchMessagesResponse { event: Some(reconcile(reason)), total_unread }
+    }
+
+    /// Follows the live events, which keeps the live watch running.
+    pub fn follow(&self) -> WatchedTeams {
+        let events = self.0.live.subscribe();
+        self.change_viewers(|state| state.watches += 1);
+        WatchedTeams { chats: self.clone(), events }
     }
 
     fn configure_from(&self, body: &Value) -> Result<Value, ChannelError> {
@@ -308,7 +334,7 @@ impl TeamsChats {
         };
         (state.status, state.error) = (status, error.to_owned());
         self.emit_status(&state);
-        let watch = state.client.is_some() && state.viewers;
+        let watch = state.client.is_some() && state.has_viewers();
         drop(state);
         if watch {
             self.start_watch();
@@ -558,18 +584,20 @@ impl TeamsChats {
 
     /// Whether anyone watches the messages in Node: the first viewer starts
     /// the live watch and the last one stops it.
-    pub fn set_viewers(&self, viewers: bool) {
-        let client = {
+    fn change_viewers(&self, change: impl FnOnce(&mut State)) {
+        let (viewers, client) = {
             let mut state = self.state();
-            if state.viewers == viewers {
+            let before = state.has_viewers();
+            change(&mut state);
+            let viewers = state.has_viewers();
+            if before == viewers {
                 return;
             }
-            state.viewers = viewers;
             state.total_unread = 0;
             if !viewers {
                 state.generation += 1;
             }
-            state.client.clone()
+            (viewers, state.client.clone())
         };
         if viewers {
             self.start_watch();
@@ -581,7 +609,7 @@ impl TeamsChats {
     fn start_watch(&self) {
         let (client, generation) = {
             let mut state = self.state();
-            let Some(client) = state.client.clone().filter(|_| state.viewers) else { return };
+            let Some(client) = state.client.clone().filter(|_| state.has_viewers()) else { return };
             state.generation += 1;
             (client, state.generation)
         };
@@ -756,11 +784,12 @@ impl TeamsChats {
     }
 
     fn emit(&self, state: &State, event: Event) {
-        if state.viewers {
-            let event =
-                WatchMessagesResponse { event: Some(event), total_unread: state.total_unread };
-            let _ = self.0.told.send(Told::Event(Box::new(event)));
+        let event = WatchMessagesResponse { event: Some(event), total_unread: state.total_unread };
+        if state.node_watches {
+            let _ = self.0.told.send(Told::Event(Box::new(event.clone())));
         }
+        // An error means that no stream is made here now.
+        let _ = self.0.live.send(event);
     }
 
     /// Hands Node the live events, one after the other, for as long as this
@@ -783,11 +812,39 @@ impl TeamsChats {
             while !taken {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 while untold.try_recv().is_ok() {}
-                let total_unread = self.state().total_unread;
-                let event = Some(reconcile("overflow"));
-                taken = tell(&node, &WatchMessagesResponse { event, total_unread }).await;
+                taken = tell(&node, &self.reconcile_event("overflow")).await;
             }
         }
+    }
+}
+
+/// One stream's live events. The live watch may stop with the last of these.
+pub struct WatchedTeams {
+    chats: TeamsChats,
+    events: broadcast::Receiver<WatchMessagesResponse>,
+}
+
+impl WatchedTeams {
+    /// What a new viewer sees first.
+    pub fn first(&self) -> [WatchMessagesResponse; 2] {
+        [self.chats.status_event(), self.chats.reconcile_event("startup")]
+    }
+
+    pub async fn next(&mut self) -> WatchMessagesResponse {
+        match self.events.recv().await {
+            Ok(event) => event,
+            // `Closed` can't be: `chats` holds the sender.
+            Err(RecvError::Lagged(_) | RecvError::Closed) => {
+                self.events = self.chats.0.live.subscribe();
+                self.chats.reconcile_event("overflow")
+            }
+        }
+    }
+}
+
+impl Drop for WatchedTeams {
+    fn drop(&mut self) {
+        self.chats.change_viewers(|state| state.watches -= 1);
     }
 }
 

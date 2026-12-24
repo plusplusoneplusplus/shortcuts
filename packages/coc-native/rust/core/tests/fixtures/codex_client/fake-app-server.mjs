@@ -12,8 +12,10 @@
 // a file change, "mcp": an MCP tool call) and finishes with its answer.
 // With FAKE_CODEX_LAST_LINE set, only a prompt's last line picks the script:
 // what the user wrote, below what CoC adds.
+// The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
+import loops from '../loop-replies.cjs';
 
 const log = (line) => { if (process.env.FAKE_CODEX_LOG) fs.appendFileSync(process.env.FAKE_CODEX_LOG, line + '\n'); };
 log('spawn');
@@ -122,7 +124,8 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
             const turnId = `turn-${++turnSeq}`;
             send({ id: msg.id, result: { turn: { id: turnId, status: 'inProgress' } } });
             notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } });
-            const text = process.env.FAKE_CODEX_LAST_LINE ? textOf(input).split('\n').at(-1) : textOf(input);
+            const text = loops.loopReply(textOf(input))
+                ?? (process.env.FAKE_CODEX_LAST_LINE ? loops.withoutGoal(textOf(input).split('\n').at(-1)) : textOf(input));
             notify('item/completed', { threadId, turnId, item: { type: 'userMessage', id: `u-${++itemSeq}`, content: input } });
             if (text.includes('fail')) {
                 notify('turn/completed', { threadId, turn: { id: turnId, status: 'failed', error: { message: 'model refused' } } });
