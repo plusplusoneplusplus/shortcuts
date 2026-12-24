@@ -54,7 +54,7 @@ use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
-use crate::chat_delivery::{ChatDelivery, Message};
+use crate::chat_delivery::{ChatDelivery, Joining, Message};
 use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
@@ -767,7 +767,20 @@ impl PrWatches {
         let watch_id = id.to_owned();
         let read = self.0.chats.transaction(move |database| Watch::read(database, &watch_id));
         let Some(watch) = read.await? else { return Ok(false) };
-        if !note_taken(node, "pr-watch-steer", "pr-conflict-steer", id, &watch, note).await {
+        let (chat, workspace) = (watch.0.prop("processId"), watch.0.prop("workspaceId"));
+        let (chat, workspace) = (chat.js_string(), workspace.js_string());
+        let delivery = self.0.delivery.as_ref().filter(|delivery| delivery.runs(&chat));
+        let taken = match delivery {
+            Some(delivery) => {
+                let receipt = lifecycle::receipt_id("pr-conflict-steer", id, &note.key);
+                let (workspace, text) = (&workspace, &note.text);
+                let joining =
+                    Joining { chat: &chat, workspace, receipt: &receipt, text, from: Js::Undef };
+                delivery.join(node, &joining).await?
+            }
+            None => note_taken(node, "pr-watch-steer", "pr-conflict-steer", id, &watch, note).await,
+        };
+        if !taken {
             return Ok(false);
         }
         self.record_note(id, "conflictSteerKey", note).await?;

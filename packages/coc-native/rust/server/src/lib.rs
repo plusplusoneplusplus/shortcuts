@@ -70,7 +70,7 @@ pub mod messaging_admission;
 pub mod messaging_channel;
 pub mod messaging_commands;
 pub mod notes_sync;
-mod one_shot;
+pub mod one_shot;
 pub mod own_answers;
 mod own_cards;
 mod own_changes;
@@ -688,6 +688,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
                     if let (Some(own), Some(here)) = (&own_answers, &turns_here) {
                         own.runs_turns(&here.turns);
+                    }
+                    if let (Some(delivery), Some(here)) = (&stores.chat_delivery, &turns_here) {
+                        delivery.runs_turns(&node, here.turns.clone(), own_answers.is_some());
                     }
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {

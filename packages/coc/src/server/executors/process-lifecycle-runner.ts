@@ -201,7 +201,7 @@ export interface LifecycleRunnerOptions {
 /**
  * coc-server does what follows a turn it ran (`rust/server/src/turn_after.rs`):
  * the automatic compaction, the messages that waited, the plan file and the
- * cron or watch that sent the message. Not the title.
+ * cron or watch that sent the message, and the chat's title.
  */
 function afterTurnInServer(taskId: string): boolean {
     return storeOwner('turn_after') === 'server' && serverTurns().hasRun(taskId);
@@ -1086,7 +1086,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     // A chat with no reply (stopped early) is titled from the
                     // user's text; other tasks still need a reply, since their
                     // stored prompt is a placeholder.
-                    setTimeout(() => this.onGenerateTitle(processId, combinedTurns), 0);
+                    if (!afterTurnInServer(task.id)) setTimeout(() => this.onGenerateTitle(processId, combinedTurns), 0);
                 }
             } catch (err) {
                 logger.error(LogCategory.AI, `[QueueExecutor] Failed to persist conversation turn for ${processId} — turn may be lost: ${err instanceof Error ? err.message : String(err)}`);
@@ -1176,7 +1176,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             // the status is; the title service skips titled and in-flight
             // processes. Only real chats: other tasks store a placeholder
             // prompt, not text the user typed.
-            if (isChatPayload(task.payload)) {
+            if (isChatPayload(task.payload) && !afterTurnInServer(task.id)) {
                 try {
                     const turns = (await this.store.getProcess(processId))?.conversationTurns ?? [];
                     setTimeout(() => this.onGenerateTitle(processId, turns), 0);

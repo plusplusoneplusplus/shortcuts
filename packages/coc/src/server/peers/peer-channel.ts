@@ -73,22 +73,22 @@ export interface PeerDeliverResult {
 /** The Rust end this class drives (the napi `NativePeerChannel`). */
 export interface PeerChannelNative {
     complete(token: number, result?: string | null, error?: string | null): void;
-    send(peer: string, type: string, payloadJson: string, coalesceKey?: string | null, id?: string | null): string;
+    send(peer: string, type: string, payloadJson: string, coalesceKey?: string | null, id?: string | null): Promise<string>;
     request(peer: string, type: string, payloadJson: string, timeoutMs: number): Promise<string | null>;
     setPeers(peers: NativePeer[]): void;
     readonly epoch: string;
     dials(peer: string): boolean;
     streamCarriesEvents(peer: string): boolean;
     receive(sender: string, event: NativePeerEvent): Promise<string | null>;
-    pending(peer: string, afterSeq: number, epoch: string, limit: number): NativePeerEvent[];
+    pending(peer: string, afterSeq: number, epoch: string, limit: number): Promise<NativePeerEvent[]>;
     share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>;
     fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>;
     putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<{ next: number; done: boolean; known: boolean }>;
     addressed(to: string): void;
-    ack(peer: string, upToSeq: number): void;
-    dead(limit: number): NativeDeadPeerEvent[];
+    ack(peer: string, upToSeq: number): Promise<void>;
+    dead(limit: number): Promise<NativeDeadPeerEvent[]>;
     status(): NativePeerLink[];
-    close(): void;
+    close(): Promise<void>;
 }
 
 /** How often a stream with nothing to send beats. */
@@ -120,10 +120,12 @@ export class PeerChannel {
     /** Open streams waiting for events, by peer. */
     private readonly wakers = new Map<string, Set<() => void>>();
     /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
-    private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[] }>();
+    private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[]; version: number }>();
     /** Requests sent on a stream, by id, until their answer comes. */
     private readonly answers = new Map<string, WaitingRequest>();
     private native!: PeerChannelNative;
+    private sending: Promise<unknown> = Promise.resolve();
+    private closing?: Promise<void>;
 
     /** `native` is for tests; the server opens the Rust end at `<dataDir>/peer-channel.db`. */
     /** Events being handled for `PeerService.Deliver` (`sender\0id`). */
@@ -157,8 +159,14 @@ export class PeerChannel {
      * that sends on derives the id from its own event, so running it twice
      * sends once.
      */
-    public send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string; id?: string } = {}): string {
-        const id = this.native.send(peer, type, JSON.stringify(payload ?? null), options.coalesceKey ?? null, options.id ?? null);
+    public async send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string; id?: string } = {}): Promise<string> {
+        if (this.closing) {throw new Error('the event channel is closed');}
+        const json = JSON.stringify(payload ?? null);
+        const sent = this.sending.then(() => this.native.send(peer, type, json, options.coalesceKey ?? null, options.id ?? null));
+        // Keep send order even when workers run concurrently. The caller still
+        // receives the original rejection; a failed send does not stop the next.
+        this.sending = sent.catch(() => undefined);
+        const id = await sent;
         this.wake(peer);
         return id;
     }
@@ -169,9 +177,11 @@ export class PeerChannel {
      * peer holds open here. Rejects at once when neither exists. A rejection
      * after a timeout or a transport failure means the request may or may
      * not have been handled; sending it again with the same `id` is answered
-     * from the peer's record instead of running twice.
+     * from the peer's record instead of running twice, except for read-only
+     * RPC requests, which may run again.
      */
     public async request<T = unknown>(peer: string, type: string, payload: unknown, timeoutMs = 30_000): Promise<T | undefined> {
+        await this.sending;
         const payloadJson = JSON.stringify(payload ?? null);
         let result: string | null | undefined;
         if (this.native.dials(peer)) {
@@ -250,13 +260,13 @@ export class PeerChannel {
         return this.native.status();
     }
 
-    public dead(limit = 50): NativeDeadPeerEvent[] {
+    public dead(limit = 50): Promise<NativeDeadPeerEvent[]> {
         return this.native.dead(limit);
     }
 
-    public close(): void {
+    public close(): Promise<void> {
         for (const wakers of this.wakers.values()) {for (const wake of wakers) {wake();}}
-        this.native.close();
+        return this.closing ??= this.sending.then(() => this.native.close());
     }
 
     private async onNativeEvent(inbound: NativePeerInbound): Promise<void> {
@@ -307,7 +317,7 @@ export class PeerChannel {
         const heartbeatMs = options.heartbeatMs ?? PEER_STREAM_HEARTBEAT_MS;
         const answering = options.acceptsRequests ? 1 : 0;
         let entry = this.streams.get(peer);
-        if (!entry) {this.streams.set(peer, entry = { open: 0, answering: 0, requests: [] });}
+        if (!entry) {this.streams.set(peer, entry = { open: 0, answering: 0, requests: [], version: 0 });}
         entry.open += 1;
         entry.answering += answering;
         let cursor = afterSeq;
@@ -320,14 +330,16 @@ export class PeerChannel {
                     yield { request: entry.requests.shift()! };
                     sent = true;
                 }
-                const batch = this.native.pending(peer, cursor, cursorEpoch, STREAM_BATCH);
+                const version = entry.version;
+                await this.sending;
+                const batch = await this.native.pending(peer, cursor, cursorEpoch, STREAM_BATCH);
                 for (const event of batch) {
                     cursor = Math.max(cursor, event.seq);
                     cursorEpoch = event.epoch;
                     yield { event };
                     sent = true;
                 }
-                if (batch.length === STREAM_BATCH || (answering && entry.requests.length > 0)) {continue;}
+                if (batch.length === STREAM_BATCH || (answering && entry.requests.length > 0) || entry.version !== version) {continue;}
                 const woken = await this.waitForEvents(peer, signal, heartbeatMs);
                 if (!woken && !sent && !signal.aborted) {yield { heartbeat: true };}
             }
@@ -354,11 +366,13 @@ export class PeerChannel {
     }
 
     /** `PeerService.Ack`. */
-    public ack(peer: string, upToSeq: number): void {
-        this.native.ack(peer, upToSeq);
+    public ack(peer: string, upToSeq: number): Promise<void> {
+        return this.native.ack(peer, upToSeq);
     }
 
     private wake(peer: string): void {
+        const stream = this.streams.get(peer);
+        if (stream) {stream.version += 1;}
         const wakers = this.wakers.get(peer);
         if (!wakers) {return;}
         for (const wake of [...wakers]) {wake();}

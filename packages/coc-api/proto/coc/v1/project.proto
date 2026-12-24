@@ -87,6 +87,16 @@ service ProjectService {
   // chats active in the period), its PRs and its files. Threads on other
   // servers are asked with chat_ids on their own server.
   rpc GetProjectUsage(GetProjectUsageRequest) returns (GetProjectUsageResponse);
+
+  // Big tasks split into linked pull requests, for coc-server only; the user
+  // starts one on its decision card. ListLinkedPlans returns those with work
+  // left, none while the feature is off.
+  rpc ListLinkedPlans(ListLinkedPlansRequest) returns (ListLinkedPlansResponse);
+  // RetryLinkedPlanPart lets a stuck part go on, with a new thread when its
+  // own is gone or its pull request was closed.
+  rpc RetryLinkedPlanPart(RetryLinkedPlanPartRequest) returns (RetryLinkedPlanPartResponse);
+  // DeleteLinkedPlan stops the plan. Its threads and pull requests stay.
+  rpc DeleteLinkedPlan(DeleteLinkedPlanRequest) returns (DeleteLinkedPlanResponse);
 }
 
 message Project {
@@ -890,3 +900,55 @@ message ProjectNotification {
   string thread_id = 8;
   google.protobuf.Timestamp at = 9;
 }
+
+message ListLinkedPlansRequest {
+  string project_id = 1;
+}
+
+message ListLinkedPlansResponse {
+  repeated LinkedPlan plans = 1;
+}
+
+message LinkedPlan {
+  string id = 1;
+  string title = 2;
+  // In the order they merge.
+  repeated LinkedPlanPart parts = 3;
+}
+
+message LinkedPlanPart {
+  string id = 1;
+  string title = 2;
+  LinkedPartState state = 3;
+  // Why it is stuck.
+  string stuck_reason = 4;
+  // As ProjectNotification.thread_id; empty until the part starts.
+  string thread_id = 5;
+  string pull_request_url = 6;
+}
+
+enum LinkedPartState {
+  LINKED_PART_STATE_UNSPECIFIED = 0;
+  // Not started, or held by a stuck part below it.
+  LINKED_PART_STATE_WAITING = 1;
+  LINKED_PART_STATE_WORKING = 2;
+  // Its work is done; it waits for its checks or its turn to merge.
+  LINKED_PART_STATE_READY = 3;
+  LINKED_PART_STATE_MERGED = 4;
+  LINKED_PART_STATE_STUCK = 5;
+}
+
+message RetryLinkedPlanPartRequest {
+  string project_id = 1;
+  string plan_id = 2;
+  string part_id = 3;
+}
+
+message RetryLinkedPlanPartResponse {}
+
+message DeleteLinkedPlanRequest {
+  string project_id = 1;
+  string plan_id = 2;
+}
+
+message DeleteLinkedPlanResponse {}
