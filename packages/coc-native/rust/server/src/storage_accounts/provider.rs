@@ -1,8 +1,9 @@
 //! What a cloud storage provider brings, besides its
 //! [`CloudStorage`](coc_native_core::cloud_storage::CloudStorage): how people
-//! sign in to it. A new one implements these traits, and is offered by adding
+//! connect it. A new one implements these traits, and is offered by adding
 //! it to [`apps`](super::apps).
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -33,13 +34,47 @@ pub trait Provider: Send + Sync {
     /// What people call it.
     fn name(&self) -> &'static str;
 
-    async fn sign_in(&self) -> Result<Asked, String>;
+    fn connects(&self) -> Connects<'_>;
 
     /// The storage of an account, which CoC calls `account`.
-    fn storage(&self, account: &str, credential: &Value) -> Stored<Storage>;
+    async fn storage(&self, account: &str, credential: &Value) -> Stored<Storage>;
 
     /// Deletes the credential.
     async fn forget(&self, credential: &Value) -> Result<(), String>;
+}
+
+/// How people connect an account.
+pub enum Connects<'a> {
+    SignIn(&'a dyn SignInPage),
+    Form(&'a dyn Form),
+}
+
+/// People sign in at the provider's page.
+#[async_trait]
+pub trait SignInPage: Send + Sync {
+    async fn sign_in(&self) -> Result<Asked, String>;
+}
+
+/// People enter where their storage is, and a key to it.
+#[async_trait]
+pub trait Form: Send + Sync {
+    fn fields(&self) -> &'static [Field];
+
+    /// Keeps the key once it turned out to work. `answers` are by a field's id.
+    async fn connect(
+        &self,
+        answers: &HashMap<String, String>,
+        links_expire: bool,
+    ) -> Stored<SignedIn>;
+}
+
+pub struct Field {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub is_secret: bool,
+    pub is_optional: bool,
+    /// The text of a file.
+    pub is_long: bool,
 }
 
 /// A sign-in that waits for the person.

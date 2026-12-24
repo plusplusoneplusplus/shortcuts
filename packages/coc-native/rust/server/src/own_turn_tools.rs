@@ -56,10 +56,12 @@ use crate::agent_git::comparable;
 use crate::agent_tools::questions::{list, post};
 use crate::agent_tools::tool_result;
 use crate::chat_database::ChatDatabase;
+use crate::chat_messages::values::string;
 use crate::own_cards::Cards;
 use crate::own_changes::OwnChanges;
 use crate::own_projects::{Place, Projects};
 use crate::own_providers::OwnProviders;
+use crate::question_relay::{Origin, Request};
 use crate::services::extension_service::tool_policy;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::Registry;
@@ -101,6 +103,11 @@ pub struct Turn {
     /// turn that a timer or trigger started.
     attended: bool,
     turn_index: i64,
+    /// Its message, when its questions also go to the chat app that sent it: an
+    /// agent that may write asks on the pages.
+    asks: Option<String>,
+    /// Where the chat app is that the chat's job came from.
+    origin: Option<Origin>,
 }
 
 /// Stops the chat, if it is in that repo: the answer to `chats.cancel`.
@@ -366,6 +373,7 @@ impl OwnTurnTools {
             }
             ("askUser.posted", Js::Arr(questions)) => {
                 self.cards.posted(&turn.chat, &questions).await;
+                self.ask_in_chat_app(turn, questions);
             }
             ("projects.askAccess", approval) => {
                 return Some(self.ask_access(turn, approval).await);
@@ -380,6 +388,29 @@ impl OwnTurnTools {
             _ => return self.projects.answer(turn, op, &args).await,
         }
         Some(Ok(Js::Null))
+    }
+
+    /// Asks the posted questions in the chat app too that the turn or its job
+    /// came from. Approvals and secrets are answered on the pages only.
+    fn ask_in_chat_app(&self, turn: &Turn, mut questions: Vec<Js>) {
+        let Some(messaging) = self.stores.messaging.clone() else { return };
+        let batch = questions.first().and_then(|first| string(first, "batchId"));
+        let batch = batch.filter(|_| turn.origin.is_some()).map(str::to_owned);
+        let Some(request_id) = turn.asks.clone().or(batch) else { return };
+        questions.retain(|question| {
+            !question.prop("approval").truthy()
+                && question.prop("type") != Js::str("sensitive-input")
+        });
+        if questions.is_empty() {
+            return;
+        }
+        let (chat_id, origin) = (turn.chat.clone(), turn.origin.clone());
+        tokio::spawn(async move {
+            let request = Request { chat_id, request_id, origin };
+            if let Err(error) = messaging.ask(request, questions).await {
+                eprintln!("[coc-server] a chat app does not ask a chat's questions: {error}");
+            }
+        });
     }
 
     /// Posts the card that asks for a repo or folder of the project (coc's
@@ -467,7 +498,10 @@ impl OwnTurnTools {
             offer.add_project_tools(&mut built, attended);
             let answer = offer.answer(&built)?;
             let gated = built.gated;
-            let turn = Turn { chat, workspace, place, relay, gated, attended, turn_index };
+            let origin = from_chat_app(&origin).then(|| Origin::from_js(&origin)).flatten();
+            let asks = relay.clone().filter(|_| !writes);
+            let turn =
+                Turn { chat, workspace, place, relay, gated, attended, turn_index, asks, origin };
             Ok((turn, standard, answer))
         };
         tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
@@ -675,8 +709,9 @@ impl Offer<'_> {
             return;
         }
         let linked = on(self.config, &["features", "linkedPullRequests"]);
-        let more =
-            self.asked.place.tools(self.asked.chat, workspace, built.whole, attended, linked);
+        let moves = on(self.config, &["features", "moveThreads"]);
+        let (place, chat) = (&self.asked.place, self.asked.chat);
+        let more = place.tools(chat, workspace, built.whole, attended, linked, moves);
         built.tools.extend(more);
     }
 

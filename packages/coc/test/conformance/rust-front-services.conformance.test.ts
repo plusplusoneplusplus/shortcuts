@@ -22,6 +22,7 @@ import {
 import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { waitForChange } from '../helpers/watch-changes';
+import { addChat } from './front-chats';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -587,10 +588,25 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             same('stash', 'list');
             await both({ stashPop: {} });
             await both({ cherryPick: { shas: ['topic'] } }); // refused: the tree is dirty
+            expect(await both({ branchSwitch: 'topic' })).toContain('or conflicts'); // the popped stash conflicts
             await both({ commit: { message: 'work' } });
+            for (const name of ['', 'gone', 'topic', 'topic']) {await both({ branchSwitch: name });}
+            expect(same('branch', '--show-current')).toBe('topic');
+            await heard({ branchSwitch: 'work' });
+            // Not while a chat runs or waits in the repo.
+            for (const status of ['running', 'queued', 'completed']) {
+                const stores = sides.map(({ front }) => new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }));
+                await Promise.all(sides.map(({ repoId }, side) => addChat(stores[side], 'switch', repoId, { status })));
+                expect(await both({ branchSwitch: 'work' })).toContain(status === 'completed' ? '"success":true' : 'work is active');
+                await Promise.all(stores.map(store => store.removeProcess('switch')));
+                stores.forEach(store => store.close());
+            }
+            // coc-server answers it itself.
+            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' });
             await both({ reset: { sha: 'topic' } });
             await both({ reset: { sha: 'nope' } });
             write('b.txt', 'ours\n');
+            expect(await both({ branchSwitch: 'topic' })).toContain('Commit or stash');
             await both({ commit: { message: 'ours' } });
             await both({ branchCreate: { name: 'base' } });
             write('c.txt', 'c\n');
@@ -633,6 +649,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             await both({ cherryPick: { shas: [same('rev-parse', 'work')] } });
             await both({ reset: { sha: 'HEAD' } }); // the conflict stays in the tree
             expect(await both({ merge: 'work' })).toContain('merge work failed');
+            expect(await both({ branchSwitch: 'work' })).toContain('Resolve the current Git operation');
             await both({ abortOperation: {} });
             await both({ merge: 'work' });
             write('b.txt', 'both\n');

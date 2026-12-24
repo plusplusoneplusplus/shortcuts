@@ -43,6 +43,13 @@ streaming-iterator = "=0.1.9"
 blake3 = "=1.8.7"
 rusqlite = { version = "=0.41.1", features = ["backup", "bundled", "hooks"] }
 parking_lot = "0.12"
+# The chat database on a Postgres server. The TLS adapter uses the same rustls
+# and webpki roots as reqwest below.
+tokio-postgres = "0.7"
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
+futures-util = { version = "0.3", default-features = false }
 # Blob reads return binary files base64-encoded, as the REST contract requires.
 base64 = "0.22"
 # `localeCompare` order for listings: CLDR root collation, MIT, no ICU data blob.
@@ -59,6 +66,8 @@ portable-pty = "0.9"
 # does. Same `sha2` line as auth-sdk; unicode-normalization is already in the
 # tree under gix.
 sha2 = "0.10"
+# Signs a link to a file in Azure Storage.
+hmac = "0.12"
 # Sandbox branch names carry the first 8 hex of the SHA-1 of the sandbox id; already in the tree under gix.
 sha1 = "0.10"
 unicode-normalization = "0.1"
@@ -97,6 +106,11 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # inode, or volume and file index on Windows); already in the tree under ignore.
 same-file = "1"
 coc-base = { path = "../base" }
+# Shares to S3, Azure Storage and Google Cloud Storage: requests and links are
+# signed there. Without its `reqwest`, which would be a second one: requests go
+# through ours. `aws-lc-rs` is already in the tree under auth-sdk.
+http = "1"
+object_store = { version = "0.14", default-features = false, features = ["aws-base", "azure-base", "gcp-base", "aws-lc-rs"] }
 # `CloudStorage`, whose providers are chosen while running; coc-server's version.
 async-trait = "0.1"
 # An MCP tool's structured answer is checked against its output schema, as the

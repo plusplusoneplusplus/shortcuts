@@ -61,7 +61,8 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
 use crate::internal::{argument, ChannelError, ErrorCode, Lines, Registry};
 use crate::rpc::{self, Upstream};
-use registry::{Instance, Runtime, State};
+pub use registry::Runtime;
+use registry::{Instance, State};
 pub use tools::TOOLS;
 
 /// How long the extensions get to end when this process stops: longer than a
@@ -80,6 +81,12 @@ pub struct Fail {
 
 type Done<T> = Result<T, Fail>;
 
+impl std::fmt::Display for Fail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
 impl Fail {
     fn cancelled() -> Self {
         "This operation was aborted".into()
@@ -91,7 +98,7 @@ impl Fail {
     }
 
     /// The message a person reads.
-    fn shown(&self) -> String {
+    pub(crate) fn shown(&self) -> String {
         self.data.as_ref().and_then(|data| text(data, "message")).unwrap_or(self.message.clone())
     }
 }
@@ -274,6 +281,30 @@ impl CanvasExtensions {
         let _dropped = signal.clone().drop_guard();
         let work = tokio::spawn(work(self.clone(), signal));
         work.await.unwrap_or_else(|error| Err(error.to_string().into()))
+    }
+
+    /// Whether chats can have canvases now.
+    pub(crate) fn enabled(&self) -> bool {
+        self.check_enabled().is_ok()
+    }
+
+    /// Opens a canvas for its page: the saved `canvas`, its extension started
+    /// anew with `reload`, or without one the first of the extension `key`.
+    /// Dropping the answer gives it up.
+    pub(crate) async fn open_page(
+        &self,
+        owner: Owner,
+        canvas: Option<String>,
+        key: String,
+        reload: bool,
+    ) -> Result<Js, Fail> {
+        let opened = self.detached(move |this, signal| async move {
+            match canvas {
+                Some(canvas) => this.reopen(&owner, &canvas, reload, &signal).await,
+                None => this.open_by_key(&owner, &key).await,
+            }
+        });
+        opened.await
     }
 
     /// Ends every extension.

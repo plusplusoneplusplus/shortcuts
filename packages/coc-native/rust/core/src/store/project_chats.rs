@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::documents;
+use crate::postgres::snippet::{snippet, Marks};
 use crate::ralph::json::Js;
 use crate::sqlite::process_search::sanitize_fts_query;
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
@@ -62,8 +63,11 @@ impl ProjectChats {
         if query.is_empty() {
             return Ok(Vec::new());
         }
+        if self.database.is_postgres() {
+            return self.search_postgres(workspace, &query);
+        }
         let rows = self.all(
-            "SELECT t.process_id AS processId,
+            "SELECT t.process_id AS \"processId\",
                  snippet(conversation_search, 0, '', '', '...', 32) AS snippet
              FROM conversation_search
              JOIN conversation_turns t ON t.id = conversation_search.rowid
@@ -79,6 +83,24 @@ impl ProjectChats {
             .map(|row| (text(row, "processId"), text(row, "snippet")))
             .filter(|(id, _)| seen.insert(id.clone()))
             .collect())
+    }
+
+    fn search_postgres(&self, workspace: &str, query: &str) -> Result<Vec<(String, String)>> {
+        let rows = self.all(
+            "SELECT * FROM (
+                 SELECT DISTINCT ON (t.process_id) t.process_id, t.turn_index, cs.content
+                 FROM coc_search_query(?) AS asked
+                 JOIN conversation_search cs ON cs.words @@ asked
+                 JOIN conversation_turns t ON t.id = cs.rowid
+                 JOIN processes p ON p.id = t.process_id
+                 WHERE p.workspace_id = ? AND t.interrupted = 0 AND t.deleted_at IS NULL
+                 ORDER BY t.process_id, t.turn_index DESC
+             ) AS latest ORDER BY turn_index DESC",
+            &[query, workspace],
+        )?;
+        let marks = Marks { open: "", close: "", cut: "...", words: 32 };
+        let shown = |row| (text(row, "process_id"), snippet(&text(row, "content"), query, &marks));
+        Ok(rows.iter().map(shown).collect())
     }
 
     /// The shown chat folder each chat of a workspace is in, as `[chat,

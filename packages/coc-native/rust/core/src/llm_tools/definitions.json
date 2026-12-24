@@ -1808,6 +1808,33 @@
       }
     }
   },
+  "move_thread": {
+    "description": "Move one of this project's threads that runs in a sandbox to another computer (a CoC server), with all chats of that sandbox, their history, and the code as it is, uncommitted changes included. Only use it when the user asked for this thread to move: never move one on your own idea, not even when a server is full or slow; suggest it instead. It returns at once and the move goes on by itself. The files Git ignores, such as .env, go along unless you leave them out; those that are too big stay behind.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread_id": {
+          "type": "string",
+          "description": "The thread's `threadId` from project_threads."
+        },
+        "server_id": {
+          "type": "string",
+          "description": "Where it goes: a server's id from list_remote_servers, or \"local\" for this server."
+        },
+        "leave_out": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Paths of ignored files that the user wants to stay behind, relative to the sandbox's folder."
+        }
+      },
+      "required": [
+        "thread_id",
+        "server_id"
+      ]
+    }
+  },
   "propose_linked_pull_requests": {
     "description": "Propose splitting one large task into pull requests that build on each other, for one GitHub repo of this project. It posts a card with the parts and returns at once: nothing starts until the user picks Start there, and their pick arrives later as a new message. From then on CoC does the rest: it starts a thread for each part when the part below it has a pull request, updates the later parts when an earlier one changes, and merges each into the main branch as soon as its turn comes and its checks pass. Use it when the pieces of a task depend on each other and each is worth its own pull request, or when the user asks for linked or stacked pull requests; this is how dependent pieces are split. For pieces that don't depend on each other start ordinary threads, and for a task small enough for one pull request start one thread. Read enough of the code first to know the parts are right.",
     "parameters": {

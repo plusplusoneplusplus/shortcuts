@@ -8,7 +8,9 @@ use async_trait::async_trait;
 use coc_native_core::cloud_storage::{
     Audience, CloudStorage, Link, Owner, Storage, StorageError, StorageErrorKind, Stored, Upload,
 };
-use coc_server::storage_accounts::provider::{Asked, Provider, SignedIn, StorageApp, Waiting};
+use coc_server::storage_accounts::provider::{
+    Asked, Connects, Provider, SignInPage, SignedIn, StorageApp, Waiting,
+};
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -107,12 +109,11 @@ impl Provider for Memory {
         "Memory"
     }
 
-    async fn sign_in(&self) -> Result<Asked, String> {
-        let waiting = Box::new(self.clone());
-        Ok(Asked { page: PAGE.to_owned(), user_code: None, expires_at: 4_000_000_000_000, waiting })
+    fn connects(&self) -> Connects<'_> {
+        Connects::SignIn(self)
     }
 
-    fn storage(&self, account: &str, credential: &Value) -> Stored<Storage> {
+    async fn storage(&self, account: &str, credential: &Value) -> Stored<Storage> {
         let owner = credential["code"].as_str().and_then(person).unwrap();
         Ok(Arc::new(Account { id: account.to_owned(), owner, memory: self.clone() }))
     }
@@ -120,6 +121,14 @@ impl Provider for Memory {
     async fn forget(&self, credential: &Value) -> Result<(), String> {
         self.state().signed_in.retain(|code| credential["code"] != *code);
         Ok(())
+    }
+}
+
+#[async_trait]
+impl SignInPage for Memory {
+    async fn sign_in(&self) -> Result<Asked, String> {
+        let waiting = Box::new(self.clone());
+        Ok(Asked { page: PAGE.to_owned(), user_code: None, expires_at: 4_000_000_000_000, waiting })
     }
 }
 
@@ -199,7 +208,8 @@ impl CloudStorage for Account {
             return Err(unavailable());
         }
         let id = state.new_id();
-        let link = Link { url: format!("https://memory.example/{id}"), id, audience };
+        let url = format!("https://memory.example/{id}");
+        let link = Link { url, id, audience, expires_at: None };
         state.file(file_id)?.links.push(link.clone());
         Ok(link)
     }

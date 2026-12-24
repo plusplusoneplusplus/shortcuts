@@ -78,6 +78,7 @@ use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 use crate::services::linked_plans::LinkedPlans;
+use crate::services::thread_moves::ThreadMoves;
 use crate::transforms::Transforms;
 
 pub use browser::Browsers;
@@ -177,6 +178,7 @@ struct Inner {
     canvas_extensions: OnceLock<CanvasExtensions>,
     messages: OnceLock<Messages>,
     linked_plans: OnceLock<LinkedPlans>,
+    thread_moves: OnceLock<ThreadMoves>,
     browsers: OnceLock<Browsers>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
@@ -244,6 +246,7 @@ impl AgentTools {
             canvas_extensions: OnceLock::new(),
             messages: OnceLock::new(),
             linked_plans: OnceLock::new(),
+            thread_moves: OnceLock::new(),
             browsers: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
@@ -277,6 +280,14 @@ impl AgentTools {
     pub fn with_linked_plans(self, plans: Option<LinkedPlans>) -> Self {
         if let Some(plans) = plans {
             let _ = self.0.linked_plans.set(plans);
+        }
+        self
+    }
+
+    /// What moves threads to other servers; without it `move_thread` fails.
+    pub fn with_thread_moves(self, moves: Option<ThreadMoves>) -> Self {
+        if let Some(moves) = moves {
+            let _ = self.0.thread_moves.set(moves);
         }
         self
     }
@@ -467,6 +478,11 @@ impl AgentTools {
     fn linked_plans(&self) -> Result<&LinkedPlans, ToolError> {
         let missing = || ToolError::new("this server can't carry linked pull requests");
         self.0.linked_plans.get().ok_or_else(missing)
+    }
+
+    fn thread_moves(&self) -> Result<&ThreadMoves, ToolError> {
+        let missing = || ToolError::new("this server can't move threads");
+        self.0.thread_moves.get().ok_or_else(missing)
     }
 
     fn node(&self) -> Result<&Upstream, ToolError> {

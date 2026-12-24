@@ -6,7 +6,7 @@ import { rpcError, rpcFetch } from '../../helpers/rpc-fetch';
 
 let handlers: Record<string, (body: any) => unknown>;
 const fetch = rpcFetch(Object.fromEntries(
-    ['ListShares', 'ListStorageAccounts', 'CreateShare', 'UpdateShare', 'DeleteShare'].map(method => [`ShareService/${method}`, (body: any) => handlers[method](body)]),
+    ['ListShares', 'ListStorageAccounts', 'CreateShare', 'UpdateShare', 'RenewShare', 'DeleteShare'].map(method => [`ShareService/${method}`, (body: any) => handlers[method](body)]),
 ));
 const client = { options: { baseUrl: '', apiBasePath: '/api', fetch } } as unknown as CocClient;
 const ANYONE = 'SHARE_AUDIENCE_ANYONE';
@@ -41,6 +41,8 @@ describe('ShareMenu', () => {
         expect(text('share-audience')).toContain('ada@contoso.example');
         expect(text('canvas-panel-share')).toBe('Shared');
         expect(screen.queryByTestId('share-update')).toBeNull();
+        expect(screen.queryByTestId('share-renew')).toBeNull();
+        expect(screen.queryByTestId('share-end')).toBeNull();
 
         share = { ...share, isOutOfDate: true };
         view.rerender(menu('2'));
@@ -49,6 +51,26 @@ describe('ShareMenu', () => {
         fireEvent.click(screen.getByTestId('share-stop'));
         await screen.findByTestId('share-create');
         expect(text('canvas-panel-share')).toBe('Share');
+    });
+
+    it('says when a link ends, and makes a new one', async () => {
+        const bucket = { id: 'b', providerId: 's3', login: 'drop', audiences: [ANYONE], links: 'STORAGE_LINKS_EXPIRING' };
+        const day = 24 * 3_600_000;
+        const ending = (inMs: number) => String(Date.now() + inMs);
+        handlers.ListStorageAccounts = () => ({ accounts: [bucket] });
+        handlers.CreateShare = body => ({ share: share = { ...body, url: 'https://drop.example/1', expiresAt: ending(7 * day) } });
+        handlers.RenewShare = () => ({ share: share = { ...share, url: 'https://drop.example/2', expiresAt: ending(7 * day) } });
+        const view = render(menu());
+        fireEvent.click(await screen.findByTestId('canvas-panel-share'));
+        await screen.findByTestId('share-will-end');
+        fireEvent.click(screen.getByTestId('share-create'));
+        expect((await screen.findByTestId('share-end')).textContent).toMatch(/^Works until .*\d/);
+        share = { ...share, expiresAt: ending(-day) };
+        view.rerender(menu('2'));
+        await waitFor(() => expect(text('share-end')).toMatch(/^This link ended on /));
+        fireEvent.click(screen.getByTestId('share-renew'));
+        await waitFor(() => expect((screen.getByTestId('share-link') as HTMLInputElement).value).toBe('https://drop.example/2'));
+        expect(text('share-end')).toMatch(/^Works until /);
     });
 
     it('names the provider where accounts are at several', async () => {

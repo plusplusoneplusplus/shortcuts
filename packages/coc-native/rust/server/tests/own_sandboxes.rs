@@ -244,3 +244,50 @@ async fn an_ended_turn_leaves_its_pull_request_on_the_sandbox() {
     tokio::time::timeout(Duration::from_secs(20), noted).await.expect("noted");
     assert_eq!(stored()["url"], url);
 }
+
+#[tokio::test]
+async fn a_message_says_why_its_sandbox_cannot_come_back() {
+    let server = setup(json!({}));
+    let ask = |name: &'static str, id: &'static str| server.ask(name, json!({ "workspaceId": id }));
+    // Any other repo has nothing to bring back.
+    assert_eq!(ask("message-prepare", "ws").await.unwrap(), json!({}));
+    let place = ask("queue-workspace", "ws").await.unwrap();
+    assert!(place["cwd"].is_string() && place["sandbox"].is_null(), "{place}");
+
+    let closed = "This thread's sandbox was closed. Start a new thread to continue.";
+    let gone = json!({ "refused": closed, "status": 410, "code": "SANDBOX_CLOSED" });
+    assert_eq!(ask("message-prepare", "sandbox-none").await.unwrap(), gone);
+    let refused = json!({ "refused": closed });
+    assert_eq!(ask("queue-workspace", "sandbox-none").await.unwrap(), refused);
+
+    // Another server's sandbox, while hosting is off: its folder is not there.
+    let off = ask("message-prepare", "sandbox-sb1").await.unwrap();
+    let why = off["refused"].as_str().unwrap();
+    assert!(why.starts_with("Could not restore this chat's sandbox: This server does not host"));
+    assert_eq!((&off["status"], &off["code"]), (&json!(403), &json!("SANDBOX_RESTORE_FAILED")));
+}
+
+#[tokio::test]
+async fn a_repo_is_not_cloned_with_another_sign_in_than_its_account() {
+    let server = setup(json!({ "defaultProvider": "copilot" }));
+    let account = json!({
+        "id": "github:github.com:work", "provider": "github", "host": "github.com",
+        "login": "work", "source": "pat", "addedAt": AT,
+    });
+    let accounts = json!({ "accounts": [account], "defaults": { "github.com": "work" } });
+    std::fs::write(server.dir.path().join("accounts.json"), accounts.to_string()).unwrap();
+    let project = server.dir.path().join("repos").join("group-p");
+    std::fs::create_dir_all(&project).unwrap();
+    let url = "https://github.com/acme/app";
+    let file = json!({ "name": "P", "members": [], "remoteRepos": [{ "url": url }] });
+    std::fs::write(project.join("group.json"), file.to_string()).unwrap();
+    let body = json!({ "repoId": "group-p", "chatId": "c", "folder": project, "provider": "" });
+    let context = server.ask("turn-context", body).await.unwrap();
+    let failure = &context["cloneFailures"][0];
+    let error = failure["error"].as_str().unwrap_or_else(|| panic!("{context}"));
+    assert!(error.contains("\"work\"") && error.contains("not signed in"), "{error}");
+    assert!(!server.dir.path().join("clones/github.com/acme").exists());
+    let clones = server.ask("project-clones", json!({})).await.unwrap();
+    let states: Vec<&Value> = clones["clones"].as_object().unwrap().values().collect();
+    assert_eq!(states, [&json!({ "status": "failed", "error": error })]);
+}

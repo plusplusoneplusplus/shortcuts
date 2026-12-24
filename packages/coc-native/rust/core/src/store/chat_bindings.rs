@@ -105,8 +105,9 @@ impl ChatBindings {
         let (table, column) = (self.to.table(), self.to.key());
         self.run(
             format!(
-                "INSERT OR REPLACE INTO {table} (workspace_id, {column}, task_id, created_at) \
-                 VALUES (?, ?, ?, ?)"
+                "INSERT INTO {table} (workspace_id, {column}, task_id, created_at) \
+                 VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, {column}) \
+                 DO UPDATE SET task_id = excluded.task_id, created_at = excluded.created_at"
             ),
             &[scope, key, task_id, created_at],
         )?;

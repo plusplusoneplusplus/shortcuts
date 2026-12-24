@@ -2,8 +2,8 @@
  * ProcessLifecycleRunner — what follows a turn coc-server ran, when coc-server
  * owns it (`COC_STORE_OWNER_TURN_AFTER=server`, `rust/server/src/turn_after.rs`):
  * Node leaves the compaction, the waiting messages, the plan file and the
- * cron or watch notices and the chat's title to coc-server, and does them
- * itself otherwise.
+ * cron or watch notices, the chat's title and binding the pull requests it
+ * opened to coc-server, and does them itself otherwise.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -31,6 +31,11 @@ vi.mock('../../../src/server/executors/image-store', async importOriginal => ({
 
 vi.mock('../../../src/server/processes/output-file-manager', () => ({
     OutputFileManager: { saveOutput: vi.fn().mockResolvedValue(undefined) },
+}));
+
+const binds = vi.hoisted(() => ({ bind: vi.fn() }));
+vi.mock('../../../src/server/processes/bind-detected-pull-requests', () => ({
+    bindDetectedPullRequestTargetsForProcess: binds.bind,
 }));
 
 const processId = 'queue_existing';
@@ -107,6 +112,35 @@ describe('ProcessLifecycleRunner — what follows a turn coc-server ran', () => 
         expect(hooks.onDrainPendingMessages).toHaveBeenCalledTimes(times);
         expect(hooks.onTriggerActionComplete).toHaveBeenCalledTimes(times);
         expect(hooks.onResponseCompleted).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['server', 0],
+        ['node', 1],
+    ] as const)('binds the pull requests the chat opened only in Node when %s owns what follows', async (owner, times) => {
+        owners.turnAfter = owner;
+        binds.bind.mockResolvedValue([]);
+        vi.spyOn(serverTurns(), 'hasRun').mockReturnValue(true);
+        // A follow-up asks coc-server's pull request watches, when it has them.
+        const turnEnded = vi.fn().mockResolvedValue(undefined);
+        const runtime = { getTriggerInfra: () => ({ frontWatches: { turnEnded } }) };
+        runner = new ProcessLifecycleRunner(store as any, '/data-dir', onGenerateTitle, undefined, runtime as any);
+        await run('completed');
+        expect(turnEnded).toHaveBeenCalledTimes(times);
+        // A new chat's turn binds them in Node, without those watches.
+        runner = new ProcessLifecycleRunner(store as any, '/data-dir', onGenerateTitle);
+        const task = {
+            id: 'new-chat', type: 'chat', displayName: 'test', priority: 1, addedAt: new Date(), config: {},
+            payload: { kind: 'chat', prompt: 'Open a PR', workspaceId: 'ws-abc' },
+        } as unknown as QueuedTask;
+        await runner.run(task, {
+            cancelledTasks: new Set<string>(),
+            executeFollowUpFn: vi.fn(),
+            executeByTypeFn: vi.fn().mockResolvedValue({ response: 'Done' }),
+            getWorkingDirectoryFn: vi.fn().mockReturnValue('/tmp'),
+            ...hooks,
+        });
+        expect(binds.bind).toHaveBeenCalledTimes(times);
     });
 
     it.each([

@@ -66,11 +66,19 @@ const ROLLBACK_CHANGED: &str = "Bot control admission rollback target changed";
 
 /// Why a request did not get there.
 #[derive(Debug, PartialEq)]
-enum Failed {
+pub enum Failed {
     /// It surely did not.
     Refused(String),
     /// Nobody knows.
     Unknown(String),
+}
+
+impl Failed {
+    pub(crate) fn why(self) -> String {
+        match self {
+            Self::Refused(why) | Self::Unknown(why) => why,
+        }
+    }
 }
 
 type Admitted = Result<(), Failed>;
@@ -351,7 +359,7 @@ impl Admission {
     }
 
     /// Settle a new task's provider, model, effort and files.
-    async fn prepare(&self, task: &mut Js) -> Result<(), String> {
+    pub(crate) async fn prepare(&self, task: &mut Js) -> Result<(), String> {
         let settings = new_chat_settings(&self.node, task).await.map_err(|error| match error {
             NoSettings::Query(error) => format!("Could not ask for the chat's settings: {error}"),
             NoSettings::Answer(error) => format!("Could not read the chat's settings: {error}"),
@@ -394,7 +402,7 @@ impl Admission {
     }
 
     /// Put the task in the queue of `root`.
-    async fn add(&self, task: &Js, root: &str) -> Admitted {
+    pub(crate) async fn add(&self, task: &Js, root: &str) -> Admitted {
         let task = task.stringify().ok_or_else(|| Failed::Refused("the task is empty".into()))?;
         let body = json!({ "task": task, "root": root });
         let added = rpc::query_and_wait(&self.node, "queue-add", &body)
@@ -408,7 +416,7 @@ impl Admission {
     }
 
     /// Whether a queue has the task, once every change Node made is here.
-    async fn is_queued(&self, task: &str) -> bool {
+    pub(crate) async fn is_queued(&self, task: &str) -> bool {
         let body = json!({ "repoId": "", "create": false });
         if rpc::query(&self.node, "queue-context", &body).await.is_err() {
             return false;

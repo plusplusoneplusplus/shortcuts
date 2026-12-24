@@ -5,7 +5,7 @@
 //! rows and back.
 
 use super::queue_persistence::INTERRUPTED_BY_RESTART;
-use super::sql::{insert_sql, named, optional_text, placeholders, positional, text};
+use super::sql::{named, optional_text, placeholders, positional, text, upsert_sql};
 use crate::sqlite::{Database, Result, Row, Value};
 
 /// Columns `upsert_queue_task` writes, in the TypeScript statement's order.
@@ -37,12 +37,28 @@ pub const QUEUE_TASK_COLUMNS: [&str; 25] = [
     "bot_control",
 ];
 
+const QUEUE_TASK_DEFAULTS: [(&str, &str); 5] = [
+    ("priority", "normal"),
+    ("status", "queued"),
+    ("kind", "task"),
+    ("payload", "{}"),
+    ("config", "{}"),
+];
+
 /// Insert or replace a queue row (a task or a pause marker). Missing columns
-/// bind NULL; unknown keys are ignored.
+/// bind NULL, or their default when they can't be NULL; unknown keys are
+/// ignored.
 pub fn upsert_queue_task(database: &Database, row: &Row) -> Result<()> {
+    let mut row = row.clone();
+    for (column, default) in QUEUE_TASK_DEFAULTS {
+        let value = row.entry(column.to_owned()).or_insert(Value::Null);
+        if *value == Value::Null {
+            *value = text(default);
+        }
+    }
     database
-        .prepare(insert_sql("INSERT OR REPLACE", "queue_tasks", &QUEUE_TASK_COLUMNS))
-        .run(&named(&QUEUE_TASK_COLUMNS, row))?;
+        .prepare(upsert_sql("queue_tasks", &QUEUE_TASK_COLUMNS, &["id"]))
+        .run(&named(&QUEUE_TASK_COLUMNS, &row))?;
     Ok(())
 }
 
@@ -178,7 +194,7 @@ pub fn has_task_of_message(
         "SELECT 1 FROM queue_tasks
          WHERE (id = ? OR (json_extract(payload, '$.processId') = ?
              AND json_extract(payload, '$.deferredMessage.id') = ?))
-           AND error IS NOT ?",
+           AND error IS DISTINCT FROM ?",
     );
     let of = [task_id, process_id, message_id, INTERRUPTED_BY_RESTART];
     Ok(task.get(&positional(of.map(text).into()))?.is_some())

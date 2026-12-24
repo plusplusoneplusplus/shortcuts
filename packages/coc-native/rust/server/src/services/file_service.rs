@@ -40,8 +40,7 @@
 //!   `git ls-files` through its WSL adapter;
 //! - `ReplaceText` with a regular expression the matcher refuses: Node words
 //!   the error with its JavaScript engine;
-//! - `RunCanvas` of an extension's canvas: Copilot extensions start in Node's
-//!   canvas extension host.
+//! - `RunCanvas` of an extension's canvas, while Node runs the extensions.
 
 use std::net::SocketAddr;
 
@@ -102,6 +101,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             roots: roots.clone(),
             chats: context.stores.chats.clone(),
             kusto: context.stores.kusto.clone(),
+            extensions: context.stores.canvas_extensions.clone(),
         },
         repos: RepoSearch::new(roots.clone()),
         previews: Previews { roots: roots.clone(), chats: context.stores.chats.clone() },

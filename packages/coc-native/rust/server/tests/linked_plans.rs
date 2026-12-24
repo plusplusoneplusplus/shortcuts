@@ -343,6 +343,9 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
         repo_url: REPO.into(),
         main_branch: "main".into(),
         parts: vec![part("a", None), part("b", Some("a")), part("c", Some("b"))],
+        chat: Some("project-chat".into()),
+        told: None,
+        times_told: 0,
     };
     f.plans.add(PROJECT, &plan, 0).unwrap();
 
@@ -523,6 +526,13 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
     until("c shows it", || f.part("c").state == PartState::Stuck).await;
     let big = shown(front.rpc(LIST, project.clone()).await, "p").unwrap();
     assert_eq!(big["parts"][2]["stuckReason"], "Its thread was deleted.");
+    let news = || {
+        let chat = get_process_json(&f.database, "project-chat").unwrap().unwrap();
+        chat.matches("Part c: Its thread was deleted.").count()
+    };
+    until("the project chat hears of it", || news() == 1).await;
+    tokio::time::sleep(EVERY * 3).await;
+    assert_eq!(news(), 1, "once");
     let again = json!({ "projectId": PROJECT, "planId": "p", "partId": "c" });
     assert_eq!(front.rpc(RETRY, again).await, json!({}));
     until("c has a new thread", || f.part("c").thread.is_some_and(|thread| thread != lost)).await;

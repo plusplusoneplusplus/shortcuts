@@ -166,6 +166,29 @@ fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
+/// Runs `work` on `conn`; with `relaxed`, its commits skip the sync to disk
+/// (`synchronous = NORMAL` in WAL mode: a crash of this process loses none, a
+/// power cut may undo the last ones). Only for commits that drop records past
+/// their time, which a later pass drops again: never for an accepted event,
+/// an acknowledgement or a give-up. A sync can take seconds on a busy Windows
+/// disk, and the store's lock is held meanwhile.
+fn with_sync<T>(
+    conn: &mut Connection,
+    relaxed: bool,
+    work: impl FnOnce(&mut Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    if !relaxed {
+        return work(conn);
+    }
+    let level: i64 = conn.query_row("PRAGMA synchronous", [], |row| row.get(0)).map_err(err)?;
+    conn.execute_batch("PRAGMA synchronous = NORMAL").map_err(err)?;
+    let done = work(conn);
+    let restored = conn.execute_batch(&format!("PRAGMA synchronous = {level}")).map_err(err);
+    let done = done?;
+    restored?;
+    Ok(done)
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
         if let Some(dir) = path.parent() {
@@ -405,6 +428,17 @@ impl Store {
         let mut conn = self.conn.lock();
         #[cfg(test)]
         let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+        let gives_up = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM outbox WHERE created_ms <= ?1 AND ?2 >= ?3)",
+                params![now_ms.saturating_sub(EVENT_TTL_MS), now_ms, EVENT_TTL_MS],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(err)?;
+        with_sync(&mut conn, !gives_up, |conn| Self::expire_in(conn, now_ms))
+    }
+
+    fn expire_in(conn: &mut Connection, now_ms: i64) -> Result<(Vec<DeadEvent>, usize), String> {
         let tx = conn.transaction().map_err(err)?;
         let mut given_up = Vec::new();
         {
@@ -801,6 +835,17 @@ impl Store {
         let mut conn = self.conn.lock();
         #[cfg(test)]
         let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+        let gives_up = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM data_out WHERE created_ms <= ?1 AND ?2 >= ?3)",
+                params![now_ms.saturating_sub(EVENT_TTL_MS), now_ms, EVENT_TTL_MS],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(err)?;
+        with_sync(&mut conn, !gives_up, |conn| Self::expire_data_in(conn, now_ms))
+    }
+
+    fn expire_data_in(conn: &mut Connection, now_ms: i64) -> Result<ExpiredData, String> {
         let tx = conn.transaction().map_err(err)?;
         let out: Vec<DataOut> = {
             let mut stmt = tx
@@ -986,6 +1031,29 @@ mod tests {
         let dead = store.expire(2 * EVENT_TTL_MS + 1).unwrap();
         assert!(dead.iter().any(|d| d.id == "failing" && d.reason.contains("last error: boom")));
         assert_eq!(store.dead(10).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn cleanup_alone_skips_the_sync_and_everything_else_keeps_it() {
+        let dir = std::env::temp_dir().join(format!("peer-store-sync-{}", std::process::id()));
+        let store = Store::open(&dir.join("peer-channel.db")).unwrap();
+        let level = |store: &Store| -> i64 {
+            store.conn.lock().query_row("PRAGMA synchronous", [], |row| row.get(0)).unwrap()
+        };
+        let full = level(&store);
+        assert_eq!(full, 2, "accepted events are synced to disk");
+        // Old records only: dropped without a sync, then back to a full one.
+        assert_eq!(store.admit("s", "e1", 1, "a").unwrap(), Received::Run);
+        store.commit("s", "e1", 1, "a", None, 0).unwrap();
+        store.expire(SEEN_TTL_MS + 1).unwrap();
+        assert_eq!(level(&store), full);
+        // A give-up is synced like any accepted change.
+        put(&store, "p", "old", 0);
+        let dead = store.expire(2 * EVENT_TTL_MS + SEEN_TTL_MS).unwrap();
+        assert_eq!(dead.len(), 1);
+        assert_eq!(level(&store), full);
+        store.close();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

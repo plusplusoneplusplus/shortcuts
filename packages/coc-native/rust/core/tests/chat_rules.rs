@@ -1,9 +1,12 @@
 //! Replays what the TypeScript chat guards and changes answered before they
 //! moved here (`fixtures/chat_rules/golden.json`).
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::processes::chat_rules;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::{Database, Parameters, Value};
+use coc_native_core::sqlite::{Parameters, Value};
 use coc_native_core::store::{queue, schema};
 
 fn golden() -> Js {
@@ -37,7 +40,7 @@ fn a_deleted_chat_takes_its_finished_tasks_along() {
         _ => Value::Null,
     };
     for run in list(golden().prop("deletes")) {
-        let database = Database::open(":memory:", false).expect("database");
+        let database = chat_database::open();
         schema::initialize(&database).expect("schema");
         for row in list(run.prop("rows")) {
             let values = vec![

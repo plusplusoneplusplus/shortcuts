@@ -2,6 +2,9 @@
 //! and diff comment code answered before the port) against
 //! `comments::{stored, ask_ai, relocate}`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::comments::ask_ai::{ask_ai_prompt, AskAiSubject};
 use coc_native_core::comments::items::{resolution_task_input, PathFlavour};
 use coc_native_core::comments::relocate::relocate_comments;
@@ -10,7 +13,7 @@ use coc_native_core::comments::stored::{
     StoredComments, StoredKind,
 };
 use coc_native_core::comments::JsJson;
-use coc_native_core::sqlite::{Database, Parameters, Value};
+use coc_native_core::sqlite::{Parameters, Value};
 use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
 
 fn golden() -> JsJson {
@@ -210,7 +213,7 @@ fn stores_match_typescript() {
         } else {
             (StoredKind::Task, "tasks-comments")
         };
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         let store = StoredComments::new(database.clone(), kind).unwrap();
         for seeded in cases(scenario, "rows") {
             let mut values = vec![Value::Text(collection.to_owned())];
@@ -253,7 +256,7 @@ fn stores_match_typescript() {
 
 #[test]
 fn a_record_that_is_not_json_is_an_error() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     let store = StoredComments::new(database.clone(), StoredKind::Diff).unwrap();
     database
         .prepare("INSERT INTO documents VALUES ('diff-comments', 'ws', 'k', '{', 1)")
