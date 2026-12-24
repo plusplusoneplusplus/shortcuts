@@ -4,6 +4,9 @@
  * Orchestrates before-script → AI task → after-script → post-actions execution.
  * The after-script and post-actions always run, even if the AI task or before-script fails.
  * Emits hook-step events to the process store for real-time UI tracking.
+ *
+ * For the chat turns coc-server runs, `rust/server/src/chat_scripts.rs` does the
+ * same: change both.
  */
 
 import * as fs from 'fs';

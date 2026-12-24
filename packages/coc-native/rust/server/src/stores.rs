@@ -45,6 +45,7 @@ use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
+use crate::shell_scripts::ShellScripts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
@@ -105,6 +106,8 @@ pub struct Stores {
     /// themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
+    /// Those of the queue's tasks.
+    pub shell_scripts: ShellScripts,
     pub chat_timers: Option<ChatTimers>,
     pub pr_watches: Option<PrWatches>,
     pub schedule_runs: Option<ScheduleRuns>,
@@ -202,6 +205,7 @@ impl Stores {
             sandboxes,
             settings,
             queue,
+            shell_scripts: ShellScripts::default(),
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
             messaging,
@@ -318,6 +322,7 @@ impl Stores {
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
+            self.shell_scripts.register(&mut registry);
         }
         if let Some(timers) = &self.chat_timers {
             timers.register(&mut registry);
