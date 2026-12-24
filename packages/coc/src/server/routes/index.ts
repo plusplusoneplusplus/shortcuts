@@ -1089,14 +1089,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         compact: compactFromMessaging,
         remotes: workspaceDirectory,
     });
-    const teamsIc3OwnCommands = opts.runtimeConfigService && createTeamsIc3OwnCommandsRuntime({
-        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, decisionService,
-        launch: createTeamsIc3OwnCommandLaunch({
-            bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
-            getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
-            getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
-        }),
+    const launchTeamsOwnCommand = createTeamsIc3OwnCommandLaunch({
+        bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
+        getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
+        getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
     });
+    const teamsIc3OwnCommands = opts.runtimeConfigService && !frontMessaging ? createTeamsIc3OwnCommandsRuntime({
+        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, decisionService,
+        launch: launchTeamsOwnCommand,
+    }) : undefined;
     const teamsReactions = opts.runtimeConfigService && (() => {
         const config = opts.runtimeConfigService!;
         const execution = createTeamsReactionExecution({
@@ -1560,11 +1561,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             messagingFront: frontMessaging?.front({
                 controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+                launchTeamsOwnCommand,
             }),
             messagingConnections: {
                 teams: teamsMessagingOps,
                 whatsapp: whatsappMessagingOps,
-                teamsIc3OwnCommandsStatus: teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
+                teamsIc3OwnCommandsStatus: frontMessaging ? () => frontMessaging.ownCommandsStatus()
+                    : teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
                 teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
             compactFromMessaging,

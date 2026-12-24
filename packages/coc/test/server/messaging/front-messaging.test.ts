@@ -32,7 +32,7 @@ function setup(answer: (op: string, input: any) => unknown = () => null, chats: 
     const enqueue = vi.fn(async (request: { taskId: string }) => { order.push('queued'); return request.taskId; });
     const queries = messaging.front({
         controlsChats: () => false, projectOrchestrator: async () => undefined, enqueue: { whatsapp: enqueue },
-        getTask: () => undefined, answerQuestions: async () => true, ...over,
+        getTask: () => undefined, answerQuestions: async () => true, launchTeamsOwnCommand: async () => {}, ...over,
     }).queries!;
     const ask = (name: string, input: object) => queries[name]({ input: JSON.stringify(input) });
     return { messaging, order, enqueue, ask, queries, store, chats };
@@ -165,5 +165,28 @@ describe('requests', () => {
         expect(await ask('messaging-project-chat', { workspaceId: 'w1' })).toBeNull();
         expect(await ask('messaging-controls-chats', {})).toBe(false);
         expect(await queries['messaging-project-chat']({})).toBeUndefined();
+    });
+});
+
+describe('own Teams commands', () => {
+    const command = { workspaceId: 'w1', id: 'ic3-command-1', prompt: 'explain', conversationId: 'ic3-chat-1' };
+
+    it('are queued here, and coc-server has the task when it hears back', async () => {
+        const launchTeamsOwnCommand = vi.fn(async () => { order.push('queued'); });
+        const { ask, order } = setup(undefined, {}, { launchTeamsOwnCommand });
+        expect(await ask('teams-own-command', command)).toBeNull();
+        expect(launchTeamsOwnCommand).toHaveBeenCalledWith('w1', 'ic3-command-1', 'explain', expect.any(AbortSignal), 'ic3-chat-1');
+        expect(order).toEqual(['queued', 'stored']);
+    });
+
+    it('that cannot be queued fail', async () => {
+        const { ask } = setup(undefined, {}, { launchTeamsOwnCommand: async () => { throw new Error('no workspace'); } });
+        await expect(ask('teams-own-command', command)).rejects.toThrow('no workspace');
+    });
+
+    it('have their status in coc-server', async () => {
+        const status = { state: 'connected', trouter: { state: 'registered', error: null } };
+        const { messaging } = setup(op => op === 'own-commands-status' ? status : null);
+        expect(await messaging.ownCommandsStatus()).toEqual(status);
     });
 });

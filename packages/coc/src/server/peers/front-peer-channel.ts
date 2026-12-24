@@ -24,6 +24,7 @@ import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
 import type { PeerChannel, PeerHandler } from './peer-channel';
 import { PeerHandlers, parsePeerJson, type ReceivedPeerEvent } from './peer-handlers';
+import type { PeerRpcAnswer, PeerRpcCall, PeerRpcRunner } from './peer-rpc';
 
 const STORE = 'peer_channel';
 
@@ -43,6 +44,7 @@ export class FrontPeerChannel implements PeerLinksApi {
     private told: Promise<unknown> = Promise.resolve();
     private links: NativePeerLink[] = [];
     private askedAt = 0;
+    private runCall: PeerRpcRunner | undefined;
 
     public constructor(public readonly identity: string, private readonly dataDir: string, private readonly channel: Channel = internalChannel()) {}
 
@@ -127,6 +129,21 @@ export class FrontPeerChannel implements PeerLinksApi {
         }
     }
 
+    /** Runs the calls from other servers that `coc-server` checked and leaves to this process. */
+    public answerCalls(run: PeerRpcRunner): void {
+        this.runCall = run;
+    }
+
+    /** `peer-rpc`: one checked call from server `from`. */
+    public async called(body: Record<string, unknown>): Promise<PeerRpcAnswer> {
+        const call = body.call as PeerRpcCall | undefined;
+        if (typeof body.from !== 'string' || !call || typeof call.path !== 'string' || typeof call.body !== 'string') {
+            throw new Error('malformed rpc call');
+        }
+        if (!this.runCall) {throw new Error('this server is still starting');}
+        return this.runCall(body.from, call);
+    }
+
     /** `peer-given-up`: the events `coc-server` gave up delivering, as JSON text. */
     public async givenUp(events: string): Promise<void> {
         for (const event of JSON.parse(events) as NativeDeadPeerEvent[]) {await this.handlers.givenUp(event);}
@@ -140,6 +157,8 @@ export function peerChannelFrontRegistration({ peerChannel }: { peerChannel: Fro
         queries: {
             /** Run the handler of a received event: `{result}` (JSON text or null) or `{failed}`. */
             'peer-event': body => peerChannel.received(body),
+            /** Run a call from another server that `coc-server` checked: a `PeerRpcAnswer`. */
+            'peer-rpc': body => peerChannel.called(body),
         },
         events: {
             'peer-given-up': { fields: ['events'], handle: ({ events }) => peerChannel.givenUp(events) },

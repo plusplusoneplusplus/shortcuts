@@ -203,8 +203,9 @@ fn recognizes_own_commands_as_before() {
             chat_kind: field("kind"),
         };
         let message = parsed(str_of(&case, "message"));
-        let text = message.get("untrustedHtml").or(message.get("text")).and_then(Val::as_str);
-        let result = match (refusal(&reader, &message), command_prompt(text.unwrap())) {
+        let [text, html] =
+            ["text", "untrustedHtml"].map(|key| message.get(key).and_then(Val::as_str));
+        let result = match (refusal(&reader, &message), command_prompt(text.unwrap(), html)) {
             (Some(reason), _) => json!({ "reason": reason }),
             (None, None) => json!({ "reason": "not-command" }),
             (None, Some(prompt)) => json!({ "prompt": prompt }),
