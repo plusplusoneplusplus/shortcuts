@@ -136,19 +136,20 @@ export class TurnWrites {
      * resolves, the store's bus carries every event of the turn from there.
      * A turn that is still running stays as it is: a turn that sends several
      * messages (`/goal` rounds) is one turn, followed from its first round,
-     * as coc-server's `LiveTurns::begin` keeps an unfinished turn.
+     * as coc-server's `LiveTurns::begin` keeps an unfinished turn. With `waiting`
+     * it has no reply to store until coc-server runs it.
      */
-    async begin(processId: string): Promise<void> {
+    async begin(processId: string, waiting = false): Promise<void> {
         const bus = this.#bus;
         if (!bus) throw new Error(`coc-server cannot write this turn (${SWITCH}): no process store follows it`);
         const starting = this.#starting.get(processId);
         if (starting) {
             await starting.catch(() => undefined);
-            return this.begin(processId);
+            return this.begin(processId, waiting);
         }
         const prior = this.#turns.get(processId);
         if (prior?.phase === 'running') return;
-        const started = this.#start(bus, processId, prior);
+        const started = this.#start(bus, processId, waiting, prior);
         this.#starting.set(processId, started);
         try {
             await started;
@@ -157,7 +158,7 @@ export class TurnWrites {
         }
     }
 
-    async #start(bus: TurnWritesBus, processId: string, prior: Owned | undefined): Promise<void> {
+    async #start(bus: TurnWritesBus, processId: string, waiting: boolean, prior: Owned | undefined): Promise<void> {
         if (prior) {
             this.release(processId);
             await prior.ended;
@@ -199,7 +200,7 @@ export class TurnWrites {
             for (const send of owned.held.splice(0)) send();
             ended();
         };
-        void this.#channel().stream(AREA, 'follow', { processId, begin: true }, onLine, owned.stream.signal)
+        void this.#channel().stream(AREA, 'follow', { processId, begin: true, ...(waiting ? { waiting } : {}) }, onLine, owned.stream.signal)
             .then(() => close(), close);
         await ready;
     }

@@ -11,7 +11,8 @@
 
 import { APIError } from '../errors';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type AIProcess, type ProcessOwnerProjection } from '@plusplusoneplusplus/forge';
-import { storeOwner, type McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignIns } from '../mcp-oauth/pending-sign-ins';
 import { FrontTeamsConnection } from './front-teams-connection';
 import { TeamsMessagingManager, type TeamsConnection } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
@@ -60,6 +61,8 @@ export interface TeamsMessagingOptions {
     projectOrchestrator?: ProjectOrchestratorLookup;
     dataDir: string;
     getObservabilityEnabled?: () => boolean;
+    /** `coc-server` answers the channel's messages (messaging/front-messaging.ts), so nothing here reads them. */
+    answeredByFront?: boolean;
     /** ProcessStore for querying workspaces and processes. */
     store?: ProcessStore;
     /** Enqueue a new chat task. Returns the task ID. */
@@ -83,7 +86,7 @@ export interface TeamsMessagingOptions {
     /** Existing manager, shared with the server lifecycle. */
     manager?: TeamsConnection;
     oauthAvailable?: boolean;
-    oauthManager?: McpOauthManager;
+    oauthManager?: PendingSignIns;
     /** Relays ask_user questions into relay-bound threads; replies there answer them. */
     questionRelay?: Pick<AskUserQuestionRelayHub, 'register' | 'tryAnswer'>;
     /** Completion notices for handed-off jobs; posted as job-bound thread roots. */
@@ -144,7 +147,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
     if (oauthFlow) manager.setOAuthFlow(oauthFlow);
 
     // Wire the command router if store + queue deps are provided
-    if (opts.store && opts.enqueueChat && opts.executeFollowUp) {
+    if (!opts.answeredByFront && opts.store && opts.enqueueChat && opts.executeFollowUp) {
         const initialControl = () => opts.getBotManagedConversationsEnabled?.() === true
             ? createBotControlMetadata('teams') : undefined;
         const enqueueOrdinaryChat = async (workspaceId: string, message: string, mode?: MessagingChatMode): Promise<string> => {

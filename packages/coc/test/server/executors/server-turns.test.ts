@@ -1,4 +1,5 @@
 /** Which chat turns coc-server is given, and what is told back and forth about one. */
+import * as os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import type { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
@@ -121,8 +122,8 @@ describe('ServerTurnResult', () => {
         ['copilot', 'server', 'node', false],
     ] as const)('compacts a %s chat with the queue in %s and its turns in %s: %s', (provider, queue, turns, expected) => {
         Object.assign(owners, { queue, turns });
-        // Not '/repo', which is a folder in WSL on Windows.
-        expect(setup().turns.compacts(provider, process.cwd())).toBe(expected);
+        // Not `/repo`: on Windows that is a folder in WSL, whose chats Node compacts.
+        expect(setup().turns.compacts(provider, os.tmpdir())).toBe(expected);
     });
 
     it('waits for a compaction as long as it takes', async () => {

@@ -282,7 +282,7 @@ export abstract class BaseExecutor {
                     ...(proc.metadata ?? {}),
                     systemPrompt: content,
                 };
-                await this.store.updateProcess(processId, { metadata });
+                await this.store.updateProcess(processId, { metadata }, proc.metadata);
             } catch (err) {
                 getLogger().debug(
                     LogCategory.AI,
@@ -359,7 +359,7 @@ export abstract class BaseExecutor {
                 ...(proc.metadata ?? {}),
                 liveStatus: { text: text.slice(0, 200), at: new Date().toISOString() },
             };
-            await this.store.updateProcess(processId, { metadata });
+            await this.store.updateProcess(processId, { metadata }, proc.metadata);
         }, 'live status');
     }
 
@@ -390,7 +390,7 @@ export abstract class BaseExecutor {
                 ...(proc.metadata ?? {}),
                 liveStatus: { text: latest.slice(0, 200), at: new Date().toISOString(), source: 'activity' },
             };
-            await this.store.updateProcess(processId, { metadata });
+            await this.store.updateProcess(processId, { metadata }, proc.metadata);
         }, 'tool activity status');
     }
 
@@ -410,7 +410,7 @@ export abstract class BaseExecutor {
             if (!proc) return;
             const { liveStatus, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
             if (liveStatus === undefined) return;
-            await this.store.updateProcess(processId, { metadata: { ...rest, type: proc.metadata?.type ?? 'chat' } });
+            await this.store.updateProcess(processId, { metadata: { ...rest, type: proc.metadata?.type ?? 'chat' } }, proc.metadata);
         }, 'live status');
     }
 
@@ -915,7 +915,7 @@ export abstract class BaseExecutor {
                 type: proc.metadata?.type ?? 'chat',
                 ...(text !== undefined ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
             };
-            await this.store.updateProcess(processId, { metadata });
+            await this.store.updateProcess(processId, { metadata }, proc.metadata);
         }, 'residual-tasks status');
     }
 

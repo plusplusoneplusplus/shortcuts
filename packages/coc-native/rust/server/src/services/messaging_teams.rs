@@ -29,7 +29,6 @@ use coc_native_core::store::process_ops::get_workspaces_json;
 use coc_native_core::store::relay::get_process_owner_row;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use tokio::sync::OnceCell;
 
 use super::messaging_service::{detached, invalid, Answered};
 use super::{node_query_failed, Answer, Code, ConnectError, Registry};
@@ -37,7 +36,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::text;
 use crate::json::{json_struct, struct_json};
 use crate::rpc::{self, Upstream};
-use crate::teams_answers::bindings::{BindingFailure, ChannelBindings};
+use crate::teams_answers::bindings::BindingFailure;
 use crate::teams_connection::{Refused, TeamsConnection};
 
 pub const TEAMS: i32 = MessagingProvider::Teams as i32;
@@ -62,8 +61,6 @@ struct Shared {
     connection: TeamsConnection,
     chats: ChatDatabase,
     node: Upstream,
-    /// Made once the data directory is known.
-    bindings: OnceCell<ChannelBindings>,
 }
 
 fn refused(code: Code, message: impl Into<String>) -> ConnectError {
@@ -105,7 +102,7 @@ pub fn register(registry: &mut Registry, bridge: &TeamsBridge) {
 
 impl TeamsBridge {
     pub fn new(connection: TeamsConnection, chats: ChatDatabase, node: Upstream) -> Self {
-        Self(Arc::new(Shared { connection, chats, node, bindings: OnceCell::new() }))
+        Self(Arc::new(Shared { connection, chats, node }))
     }
 
     async fn parts(&self) -> Answered<Parts> {
@@ -206,15 +203,6 @@ impl TeamsBridge {
 
     // The chat the channel is bound to.
 
-    async fn bindings(&self) -> Result<&ChannelBindings, BindingFailure> {
-        let open = || async {
-            let data_dir = self.0.chats.data_dir().ok_or("the chat database is not open")?;
-            let data_dir = data_dir.to_str().ok_or("the data directory's name is not Unicode")?;
-            Ok::<_, String>(ChannelBindings::new(data_dir, Arc::new(self.0.chats.clone())))
-        };
-        Ok(self.0.bindings.get_or_try_init(open).await?)
-    }
-
     fn identity(&self) -> Answered<ChannelIdentity> {
         self.0.connection.identity().ok_or_else(|| {
             let message = "Connect Teams before configuring the channel binding";
@@ -235,7 +223,7 @@ impl TeamsBridge {
         &self,
         identity: &ChannelIdentity,
     ) -> Result<GetChannelBindingResponse, BindingFailure> {
-        let bindings = self.bindings().await?;
+        let bindings = self.0.connection.bindings()?;
         let _turn = bindings.exclusive().await;
         let Some(saved) = bindings.lookup(identity)? else {
             return Ok(GetChannelBindingResponse::default());
@@ -274,7 +262,7 @@ impl TeamsBridge {
             )
         };
         let is_current = || self.0.connection.identity().as_ref() == Some(&identity);
-        let bindings = self.bindings().await.map_err(unable)?;
+        let bindings = self.0.connection.bindings().map_err(|error| unable(error.into()))?;
         let _turn = bindings.exclusive().await;
         if !is_current() {
             return Err(unable(BindingFailure::Unavailable));

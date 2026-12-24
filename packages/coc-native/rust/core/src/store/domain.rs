@@ -837,14 +837,36 @@ pub struct ProcessUpdate {
     pub sync_session_id: Option<String>,
 }
 
+/// Makes in `stored` the changes, field by field, that led from `before` to `after`.
+fn apply_changes<'a>(stored: &mut Object<'a>, before: &Object<'_>, after: Object<'a>) {
+    if stored.entries == before.entries {
+        *stored = after;
+        return;
+    }
+    for (key, _) in &before.entries {
+        if after.get(key).is_none() {
+            stored.remove(key);
+        }
+    }
+    for (key, value) in after.entries {
+        if before.get(&key) != Some(value.as_ref()) {
+            stored.set(&key, value);
+        }
+    }
+}
+
 /// `updates_json` is `JSON.stringify(updates)`; `present_keys` is
 /// `Object.keys(updates)`, which tells an `undefined` metadata field (it
 /// clears) from an absent one. `existing_metadata` is the row's `metadata`
 /// column, read only when an envelope key is present (`None` when the
-/// process does not exist, so the envelope is left alone).
+/// process does not exist, so the envelope is left alone). `made_from` is the
+/// metadata (JSON) the caller read and made its new metadata from: only what
+/// differs between the two is changed in the stored one. Without it, the new
+/// metadata replaces the stored one.
 pub fn process_update(
     updates_json: &str,
     present_keys: &[String],
+    made_from: Option<&str>,
     existing_metadata: Option<Option<&str>>,
 ) -> Result<ProcessUpdate> {
     let updates = object_arg(updates_json, "updates")?;
@@ -937,12 +959,18 @@ pub fn process_update(
         existing_metadata.filter(|_| present_keys.iter().any(|k| is_envelope_key(k)))
     {
         let existing = existing.and_then(parse_object).unwrap_or(Object { entries: Vec::new() });
-        let mut envelope = if present("metadata") {
-            get("metadata").and_then(Object::parse).unwrap_or(Object { entries: Vec::new() })
+        let empty = || Object { entries: Vec::new() };
+        let next = || get("metadata").and_then(Object::parse).unwrap_or_else(empty);
+        let mut envelope = if present("metadata") && made_from.is_none() {
+            next()
         } else {
             let mut rest = existing.clone();
             for (_, key) in ENVELOPE_KEYS {
                 rest.remove(key);
+            }
+            if present("metadata") {
+                let made_from = made_from.and_then(Object::parse).unwrap_or_else(empty);
+                apply_changes(&mut rest, &made_from, next());
             }
             rest
         };

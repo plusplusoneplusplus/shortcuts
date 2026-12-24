@@ -1006,7 +1006,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         try {
                             await this.store.updateProcess(processId, {
                                 metadata: { ...currentProc.metadata, planFilePath: detected } as any,
-                            });
+                            }, currentProc.metadata);
                         } catch (err) {
                             logger.debug(LogCategory.AI, `[QueueExecutor] Failed to persist planFilePath for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
                         }

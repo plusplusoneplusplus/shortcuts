@@ -763,7 +763,7 @@ export class SandboxService {
             if (!ids.has(proc.id)) {continue;}
             await this.options.store.updateProcess(proc.id, {
                 metadata: { ...(proc.metadata ?? {}), threadResolution: { resolved: true, at } } as typeof proc.metadata,
-            }).catch(() => undefined);
+            }, proc.metadata).catch(() => undefined);
         }
     }
 

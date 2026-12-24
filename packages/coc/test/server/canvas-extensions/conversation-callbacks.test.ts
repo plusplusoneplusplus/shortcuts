@@ -106,7 +106,8 @@ describe('canvas extension conversation callbacks', () => {
     });
 
     it('uses the follow-up model policy, not the canvas quick-ask default, when the conversation has no model', async () => {
-        await store.updateProcess(owner.processId, { metadata: { type: 'chat', workspaceId: owner.workspaceId } });
+        await store.updateProcess(owner.processId, { metadata: { type: 'chat', workspaceId: owner.workspaceId } },
+            (await store.getProcess(owner.processId))?.metadata);
         writeRepoPreferences(root, owner.workspaceId, { defaultModels: { followUp: 'gpt-6.1-sol', quickAsk: 'gpt-6-astra' } });
         await callbacks.ephemeralQuery(owner, extensionKey, 'Question');
         expect(sendMessage.mock.calls[0][0].model).toBe('gpt-6.1-sol');

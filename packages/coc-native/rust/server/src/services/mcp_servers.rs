@@ -115,12 +115,20 @@ impl Scope {
     }
 
     fn name(self) -> &'static str {
-        if self == Scope::Global { "global" } else { "workspace" }
+        if self == Scope::Global {
+            "global"
+        } else {
+            "workspace"
+        }
     }
 
     /// The key that holds the servers.
     fn key(self) -> &'static str {
-        if self == Scope::Global { "mcpServers" } else { "servers" }
+        if self == Scope::Global {
+            "mcpServers"
+        } else {
+            "servers"
+        }
     }
 
     fn source(self) -> mcp_config::McpSource {
@@ -168,8 +176,12 @@ impl Files {
     /// Changes the servers of one file.
     fn edit(&self, scope: Scope, change: impl FnOnce(&mut Js)) -> Result<(), Answer> {
         let path = self.path(scope);
-        let damaged =
-            || refused(Code::FailedPrecondition, format!("{path} is not a valid MCP config file; fix it first"));
+        let damaged = || {
+            refused(
+                Code::FailedPrecondition,
+                format!("{path} is not a valid MCP config file; fix it first"),
+            )
+        };
         let mut config = match std::fs::read_to_string(&path) {
             Ok(text) => Js::parse(&text).ok_or_else(damaged)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Js::obj(vec![]),
@@ -235,8 +247,7 @@ struct Repo {
 
 impl Repo {
     fn find(known: &Known, id: &str, home: String) -> Result<Self, Answer> {
-        let own =
-            known.get(id).ok_or_else(|| refused(Code::NotFound, "Workspace not found"))?;
+        let own = known.get(id).ok_or_else(|| refused(Code::NotFound, "Workspace not found"))?;
         Ok(Self {
             data_dir: known.data_dir(),
             files: Files { home, root: text(own, "rootPath") },
@@ -338,7 +349,9 @@ impl Repo {
             enabled_tools: tools
                 .unwrap_or_default()
                 .into_iter()
-                .map(|(name, names)| (name, McpToolNames { names: strings(&names).unwrap_or_default() }))
+                .map(|(name, names)| {
+                    (name, McpToolNames { names: strings(&names).unwrap_or_default() })
+                })
                 .collect(),
         }
     }
@@ -357,7 +370,10 @@ pub(super) fn of_chat(known: &Known, id: &str, folder: &str, home: &str) -> Js {
     let root = own.map_or_else(String::new, |own| text(own, "rootPath"));
     let repo = Repo {
         data_dir: known.data_dir(),
-        files: Files { home: home.to_owned(), root: if root.is_empty() { folder.into() } else { root } },
+        files: Files {
+            home: home.to_owned(),
+            root: if root.is_empty() { folder.into() } else { root },
+        },
         enabled: own.map_or(Js::Null, |own| own.prop("enabledMcpServers")),
         group: is_group_id(id),
         id: id.to_owned(),
@@ -537,7 +553,8 @@ impl Resolution {
             if !member.is_nullish() {
                 let member = member_message(&member);
                 row.source =
-                    if member.name.is_empty() { &member.workspace_id } else { &member.name }.clone();
+                    if member.name.is_empty() { &member.workspace_id } else { &member.name }
+                        .clone();
                 mcp.member = Some(member);
             }
             if let Some(probe) = live.tools.get(name).cloned() {
@@ -627,6 +644,26 @@ impl McpServers {
         .await
     }
 
+    /// How the server `name` is defined for a repo, or without one in the global
+    /// config, and the repo's folder.
+    pub(super) async fn definition(
+        &self,
+        repo_id: &str,
+        home: String,
+        name: &str,
+    ) -> Result<(Option<String>, Option<Js>), Answer> {
+        let name = name.to_owned();
+        if repo_id.is_empty() {
+            let load = Files { home, root: String::new() }.load(Scope::Global);
+            return Ok((None, servers_of(&load).get(&name).cloned()));
+        }
+        self.with_repo(repo_id, home, move |known, repo| {
+            let server = repo.resolve(known).servers.prop(&name);
+            Ok((Some(repo.files.root.clone()), server.get("config").cloned()))
+        })
+        .await
+    }
+
     /// Changes config files, then tells Node, which caches them.
     async fn edit(
         &self,
@@ -703,7 +740,10 @@ impl McpServers {
                 raw_json: Some(json_struct(&entry)),
                 ..Default::default()
             };
-            Ok(Extension { description: text(&entry, "description"), ..extension(&name, Some(mcp)) })
+            Ok(Extension {
+                description: text(&entry, "description"),
+                ..extension(&name, Some(mcp))
+            })
         });
         Ok(GetExtensionResponse { extension: Some(found.await?), ..Default::default() })
     }
@@ -721,7 +761,8 @@ impl McpServers {
         }
         let name = js_trim(&given.name).to_owned();
         let source = if mcp.source.is_empty() { "workspace" } else { &mcp.source }.to_owned();
-        let added = extension(&name, Some(McpServer { source: source.clone(), ..Default::default() }));
+        let added =
+            extension(&name, Some(McpServer { source: source.clone(), ..Default::default() }));
         let change = move |_: &Known, repo: &Repo| {
             if name.is_empty() {
                 return Err(invalid("name is required"));
@@ -840,8 +881,8 @@ impl McpServers {
             true => list(policy.enabled_servers),
             false => Js::Null,
         });
-        let tools = has(ENABLED_TOOLS)
-            .then(|| policy.tools_restricted.then_some(policy.enabled_tools));
+        let tools =
+            has(ENABLED_TOOLS).then(|| policy.tools_restricted.then_some(policy.enabled_tools));
         // The tools are in the settings files.
         if tools.is_some() && !self.settings {
             return Err(Answer::Decline);
@@ -862,12 +903,11 @@ impl McpServers {
                 }
                 if let Some(tools) = tools {
                     let file = repo_data_path(&repo.data_dir, &id, "preferences.json");
-                    let saved = update_repo_preferences(&file, &ToolPolicy::current(), |own| {
-                        match tools {
+                    let saved =
+                        update_repo_preferences(&file, &ToolPolicy::current(), |own| match tools {
                             Some(tools) => own.set("enabledMcpTools", tool_lists(tools)),
                             None => own.remove("enabledMcpTools"),
-                        }
-                    });
+                        });
                     saved.map_err(|error| failed("saving the repo's preferences", error))?;
                 }
                 Ok(repo.policy())

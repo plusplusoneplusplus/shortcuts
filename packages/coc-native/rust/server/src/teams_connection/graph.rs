@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 use teams::http::{HttpRequest, HttpResponse};
 
 use super::history::now_ms;
+use crate::incoming_images::DownloadFailure;
 use crate::teams_chats::client::Network;
 use crate::teams_sign_in::TeamsSignIn;
 
@@ -117,25 +118,6 @@ impl Message {
 pub struct Page {
     pub messages: Vec<Message>,
     pub next_link: Option<String>,
-}
-
-pub enum ImageFailure {
-    Unsupported,
-    AccessDenied,
-    SizeLimit,
-    Download,
-}
-
-impl ImageFailure {
-    /// Node's `ImageDownloadErrorCode`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Unsupported => "unsupported",
-            Self::AccessDenied => "access-denied",
-            Self::SizeLimit => "size-limit",
-            Self::Download => "download",
-        }
-    }
 }
 
 pub struct Graph {
@@ -452,22 +434,22 @@ impl Graph {
         &self,
         url: &str,
         max_bytes: usize,
-    ) -> Result<(String, Vec<u8>), ImageFailure> {
-        let url = Url::parse(url).map_err(|_| ImageFailure::Unsupported)?;
+    ) -> Result<(String, Vec<u8>), DownloadFailure> {
+        let url = Url::parse(url).map_err(|_| DownloadFailure::Unsupported)?;
         if url.origin() != Url::parse(GRAPH).expect("an address").origin() {
-            return Err(ImageFailure::Unsupported);
+            return Err(DownloadFailure::Unsupported);
         }
         let answer = self.request(Purpose::Read, Method::GET, url, None).await;
-        let answer = answer.map_err(|_| ImageFailure::Download)?;
+        let answer = answer.map_err(|_| DownloadFailure::Download)?;
         match answer.status {
-            200 if answer.body.len() > max_bytes => Err(ImageFailure::SizeLimit),
+            200 if answer.body.len() > max_bytes => Err(DownloadFailure::SizeLimit),
             200 => {
                 let kind = header(&answer, "content-type").unwrap_or_default();
                 let kind = kind.split(';').next().unwrap_or_default().trim().to_lowercase();
                 Ok((kind, answer.body))
             }
-            403 => Err(ImageFailure::AccessDenied),
-            _ => Err(ImageFailure::Download),
+            403 => Err(DownloadFailure::AccessDenied),
+            _ => Err(DownloadFailure::Download),
         }
     }
 

@@ -21,10 +21,9 @@ import { initiateMcpOAuth, type McpOauthSdkService } from './mcp-oauth-initiator
 import {
     clearMcpServerAuth,
     readMcpServerAuthInfo,
-    type McpOauthManager,
     type PendingMcpOAuth,
-    type PendingMcpOAuthStatus,
 } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignInFilter, PendingSignIns } from './pending-sign-ins';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { getTeamsOAuthCredential, isTeamsMcpServer } from '../messaging/teams-native-auth';
 
@@ -34,7 +33,7 @@ export interface McpOauthOpsContext {
         Promise<{ requestId: string; authorizationUrl: string }>;
     cancelTeamsOAuth?: (requestId: string) => void;
     isTeamsOAuthPending?: (requestId: string) => boolean;
-    manager: McpOauthManager;
+    manager: PendingSignIns;
     /** Process store — needed for emitting SSE events on completion. */
     store?: ProcessStore;
     /** Follow-up executor — needed for auto-retry after OAuth completes. */
@@ -99,7 +98,7 @@ function findServerConfig(serverName: string, workspaceRoot: string | undefined)
     return global.mcpServers[serverName];
 }
 
-function supportsMcpOauthStart(service: ISDKService): service is McpOauthSdkService {
+export function supportsMcpOauthStart(service: ISDKService): service is McpOauthSdkService {
     return typeof (service as { createClient?: unknown }).createClient === 'function';
 }
 
@@ -108,6 +107,39 @@ export interface McpOauthStartResult {
     authorizationUrl?: string;
     alreadyAuthenticated: boolean;
     authStatus?: string;
+}
+
+/** Tells the chat that its sign-in is done, and re-sends its message; whether that was sent. */
+export async function completeSignIn(ctx: McpOauthOpsContext, entry: PendingMcpOAuth): Promise<boolean> {
+    // Emit mcp-oauth-completed SSE event to the process
+    if (ctx.store && entry.processId) {
+        try {
+            ctx.store.emitProcessEvent(entry.processId, {
+                type: 'mcp-oauth-completed',
+                mcpOAuth: {
+                    requestId: entry.id,
+                    serverName: entry.serverName,
+                    serverUrl: entry.serverUrl,
+                    authorizationUrl: entry.authorizationUrl,
+                },
+            } as ProcessOutputEvent);
+        } catch {
+            // Non-fatal
+        }
+    }
+
+    // Auto-retry: re-send the original message as a follow-up
+    let retryEnqueued = false;
+    if (ctx.executeFollowUp && entry.processId && entry.originalMessage) {
+        try {
+            await ctx.executeFollowUp(entry.processId, entry.originalMessage);
+            retryEnqueued = true;
+        } catch {
+            // Non-fatal: retry failed, user can manually re-send
+        }
+    }
+
+    return retryEnqueued;
 }
 
 export function createMcpOauthOps(ctx: McpOauthOpsContext) {
@@ -181,7 +213,7 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
                         await getTeamsOAuthCredential(ctx.dataDir, serverUrl).getToken();
                         return { requestId: '', alreadyAuthenticated: true, authStatus: 'authenticated' };
                     } catch (error) {
-                        if (!(error instanceof AuthError) || error.code !== 'InteractionRequired') throw error;
+                        if (!(error instanceof AuthError) || !['InteractionRequired', 'LoginRequired'].includes(error.code)) throw error;
                     }
                 }
                 const result = await ctx.startTeamsOAuth(serverUrl, { workspaceId });
@@ -226,13 +258,16 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
     }
 
     return {
+        /** What the ops are wired to, for `coc-server` (`front-mcp-sign-ins.ts`). */
+        context: ctx,
+
         /** Pending requests, filtered by status and owner. */
-        listPending(filter: { status?: PendingMcpOAuthStatus; workspaceId?: string; processId?: string } = {}) {
-            return manager.listPending(filter).map(serialize);
+        async listPending(filter: PendingSignInFilter = {}) {
+            return (await manager.listPending(filter)).map(serialize);
         },
 
-        getPending(id: string, owner: McpOauthOwner = {}) {
-            const entry = manager.getPending(id);
+        async getPending(id: string, owner: McpOauthOwner = {}) {
+            const entry = await manager.getPending(id);
             if (!entry || !matchesChatOwner(owner, entry)) {
                 throw notFound();
             }
@@ -246,7 +281,7 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
                 throw new APIError(400, "Body must include status: 'completed' | 'failed'");
             }
             const error = typeof body.error === 'string' ? body.error : undefined;
-            const pending = manager.getPending(id);
+            const pending = await manager.getPending(id);
             if (pending?.serverName === 'Teams messaging') {
                 if (status === 'failed') ctx.cancelTeamsOAuth?.(id);
                 else if (pending.status !== 'completed' || ctx.isTeamsOAuthPending?.(id)) {
@@ -257,20 +292,20 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
                 if (status === 'failed') ctx.cancelTeamsOAuth?.(id);
                 else await requireTeamsSignedIn(id, pending);
             }
-            const entry = manager.resolve(id, status, error);
+            const entry = await manager.resolve(id, status, error);
             if (!entry) {
                 throw notFound();
             }
             return serialize(entry);
         },
 
-        removePending(id: string, owner: McpOauthOwner = {}) {
-            const pending = manager.getPending(id);
+        async removePending(id: string, owner: McpOauthOwner = {}) {
+            const pending = await manager.getPending(id);
             if (!pending || !matchesChatOwner(owner, pending)) {
                 throw notFound();
             }
             ctx.cancelTeamsOAuth?.(id);
-            if (!manager.remove(id)) {
+            if (!await manager.remove(id)) {
                 throw notFound();
             }
             return { removed: true, id };
@@ -281,7 +316,7 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
 
         /** Marks a request completed, tells its chat, and re-sends the chat's original message. */
         async completeAndRetry(id: string, owner: McpOauthOwner = {}) {
-            const pending = manager.getPending(id);
+            const pending = await manager.getPending(id);
             if (!pending || !matchesChatOwner(owner, pending)) {
                 throw notFound();
             }
@@ -292,43 +327,15 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
             if (pending?.serverName === 'Microsoft Teams' && ctx.dataDir) {
                 await requireTeamsSignedIn(id, pending);
             }
-            if (!manager.getPending(id)) {
+            if (!await manager.getPending(id)) {
                 throw notFound();
             }
-            const entry = manager.resolve(id, 'completed');
+            const entry = await manager.resolve(id, 'completed');
             if (!entry) {
                 throw notFound();
             }
 
-            // Emit mcp-oauth-completed SSE event to the process
-            if (ctx.store && entry.processId) {
-                try {
-                    ctx.store.emitProcessEvent(entry.processId, {
-                        type: 'mcp-oauth-completed',
-                        mcpOAuth: {
-                            requestId: entry.id,
-                            serverName: entry.serverName,
-                            serverUrl: entry.serverUrl,
-                            authorizationUrl: entry.authorizationUrl,
-                        },
-                    } as ProcessOutputEvent);
-                } catch {
-                    // Non-fatal
-                }
-            }
-
-            // Auto-retry: re-send the original message as a follow-up
-            let retryEnqueued = false;
-            if (ctx.executeFollowUp && entry.processId && entry.originalMessage) {
-                try {
-                    await ctx.executeFollowUp(entry.processId, entry.originalMessage);
-                    retryEnqueued = true;
-                } catch {
-                    // Non-fatal: retry failed, user can manually re-send
-                }
-            }
-
-            return { ...serialize(entry), retryEnqueued };
+            return { ...serialize(entry), retryEnqueued: await completeSignIn(ctx, entry) };
         },
     };
 }

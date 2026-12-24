@@ -298,6 +298,8 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
             const started = Date.now();
             expect(await ask({ prefix: 'Fix the login and wait' })).toMatchObject({ completion: '' });
             expect(Date.now() - started).toBeLessThan(8000);
+            // Nobody waits for the tool to hear it; the next test would.
+            if (agent === 'codex') {await expect.poll(() => fs.readFileSync(toolLog(), 'utf8'), { timeout: 10_000 }).toContain('turn/interrupt');}
         }, 60_000);
     });
 

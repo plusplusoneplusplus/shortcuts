@@ -52,7 +52,7 @@ describe('ask_user answers kept on the asking message', () => {
             updateProcess: vi.fn(async () => undefined),
         };
         await noteAskUserAnswers(store as never, 'p1', [{ questionId: 'q-os', answer: 'Ubuntu', inChat: true }]);
-        expect(store.updateProcess).toHaveBeenCalledWith('p1', { metadata: { mode: 'autopilot', askUserAnswers: [{ questionId: 'q-os', answer: 'Ubuntu', inChat: true }] } });
+        expect(store.updateProcess).toHaveBeenCalledWith('p1', { metadata: { mode: 'autopilot', askUserAnswers: [{ questionId: 'q-os', answer: 'Ubuntu', inChat: true }] } }, { mode: 'autopilot' });
     });
 
     it('keeps each question with its answer, so the card shows without its turn', () => {

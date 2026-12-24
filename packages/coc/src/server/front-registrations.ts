@@ -41,11 +41,15 @@ import { chatTerminalFrontRegistration, type ResumeProvider } from './processes/
 import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
+import { createImplementPlanPrMergeStatusFetcher } from './queue/implement-plan-pr-merge-watcher';
 import type { QueueLink } from './queue/queue-link';
+import { ralphFrontRegistration, type FrontRalphDeps } from './ralph/front-ralph';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { McpConfigOps } from './routes/mcp-config-ops';
+import { mcpSignInFrontRegistration } from './mcp-oauth/front-mcp-sign-ins';
+import type { McpOauthOpsContext } from './mcp-oauth/mcp-oauth-ops';
 import { mcpFrontRegistration } from './routes/mcp-front-registration';
 import type { ChangeFeed } from './rpc/change-feed';
 import { changesFrontRegistration } from './rpc/changes-front';
@@ -129,6 +133,8 @@ export interface FrontRegistrationDeps {
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
     mcpConfig: McpConfigOps;
+    /** The sign-ins to MCP servers. */
+    mcpSignIns: McpOauthOpsContext | undefined;
     /** The Slack and Telegram accounts when `coc-server` owns them. */
     accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
@@ -141,6 +147,8 @@ export interface FrontRegistrationDeps {
     whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
+    /** The Ralph sessions' queue and listeners. */
+    ralphSessions: FrontRalphDeps['ralphSessions'];
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
     /** The pull request watches when `coc-server` owns them. */
@@ -192,6 +200,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
+        mcpSignInFrontRegistration(deps),
         messagingCommandsFrontRegistration(deps),
         deps.messaging ?? {},
         pageSocketsFrontRegistration(deps),
@@ -204,7 +213,8 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front, planPullRequest: createImplementPlanPrMergeStatusFetcher(dataDir, store) }),
+        ralphFrontRegistration(deps),
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration({ ...deps.settings, store }),

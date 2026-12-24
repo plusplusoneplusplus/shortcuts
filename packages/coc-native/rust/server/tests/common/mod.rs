@@ -3,6 +3,7 @@
 // Each test file compiles its own copy and uses part of it.
 #![allow(dead_code)]
 
+pub mod graph;
 pub mod phone;
 
 use std::collections::HashMap;

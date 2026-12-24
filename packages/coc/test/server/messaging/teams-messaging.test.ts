@@ -846,6 +846,26 @@ describe('Teams messaging ops (integration)', () => {
         }
     });
 
+    it('leaves the messages to coc-server when that answers them', async () => {
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-front-test-'));
+        const manager = new TeamsMessagingManager(dir);
+        const setMessageHandler = vi.spyOn(manager, 'setMessageHandler');
+        const setAnswerRelay = vi.spyOn(manager, 'setAnswerRelay');
+        const store = { getWorkspaces: vi.fn().mockResolvedValue([]) } as unknown as ProcessStore;
+        try {
+            createTeamsMessaging({
+                dataDir: dir, manager, store, answeredByFront: true, enqueueChat: vi.fn(), executeFollowUp: vi.fn(),
+                enqueueRelayChat: vi.fn(), relayQueue: Object.assign(new EventEmitter(), { getTask: vi.fn() }),
+            });
+            expect(setMessageHandler).not.toHaveBeenCalled();
+            expect(setAnswerRelay).not.toHaveBeenCalled();
+        } finally {
+            manager.dispose();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('retains the original receipt and pauses delivery when relay is disabled', async () => {
         const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-opt-out-test-'));

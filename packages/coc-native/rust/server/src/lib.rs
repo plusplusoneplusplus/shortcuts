@@ -55,6 +55,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod mcp_sign_ins;
 pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
@@ -62,6 +63,7 @@ mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
+pub mod plan_pr_watches;
 pub mod pr_watches;
 pub mod project_replies;
 pub mod prompt_completion;
@@ -120,6 +122,7 @@ use crate::child::{FrontEnv, NodeCommand};
 use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
+use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::Readiness;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
@@ -148,6 +151,7 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
         (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
         (StoreId::Messaging, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::Messaging, StoreId::Settings, "it follows the settings there"),
         (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
     ];
     for (store, needs, why) in needed {
@@ -182,6 +186,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::GitStatus, "repos are"),
+        (StoreId::McpSignIns, "repos that define MCP servers are"),
         (StoreId::PrWatches, "pull request watches are"),
         (StoreId::Projects, "projects' chats are"),
     ];
@@ -553,6 +558,10 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(queue) = &stores.queue {
                             let turns = turns_here.iter().map(|here| here.runner(&node));
                             queue.start(node.clone(), turns.collect());
+                            if let Some(chats) = stores.chats.clone() {
+                                let watches = PlanPrWatches::new(queue.clone(), chats);
+                                tokio::spawn(watches.run(node.clone()));
+                            }
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { getServerLogger } from '../logging/server-logger';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import type { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-native';
-import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignIns } from '../mcp-oauth/pending-sign-ins';
 
 type SignInCredential = Pick<TeamsOAuthCredential, 'beginBrowser' | 'wait' | 'cancelSignIn'>;
 
@@ -10,7 +11,7 @@ export class TeamsOAuthFlow {
     private generation = 0;
 
     constructor(
-        private readonly pending: McpOauthManager,
+        private readonly pending: PendingSignIns,
         private readonly credential: (serverUrl: string) => SignInCredential,
     ) {}
 
@@ -26,19 +27,21 @@ export class TeamsOAuthFlow {
         try {
             const instructions = await credential.beginBrowser();
             if (generation !== this.generation) throw new Error('Microsoft Teams authorization was interrupted');
-            this.pending.addPending({
+            await this.pending.addPending({
                 requestId, serverName, serverUrl,
                 authorizationUrl: instructions.authorizationUrl, ...context,
             });
-            void credential.wait().then(() => {
+            void credential.wait().then(async () => {
                 if (this.active !== active) return;
-                if (this.pending.getPending(requestId)?.status === 'pending') {
-                    this.pending.resolve(requestId, 'completed');
+                if ((await this.pending.getPending(requestId))?.status === 'pending') {
+                    await this.pending.resolve(requestId, 'completed');
                 }
-            }).catch(error => {
+            }).catch(async error => {
                 if (this.active !== active) return;
                 const reason = error instanceof AuthError ? error.code : 'Teams authentication failed';
-                this.pending.resolve(requestId, 'failed', reason);
+                await this.pending.resolve(requestId, 'failed', reason);
+            }).catch(error => {
+                getServerLogger().warn({ err: error }, 'The end of a Teams sign-in was not noted');
             }).finally(() => {
                 if (this.active === active) this.active = null;
             });
@@ -59,7 +62,9 @@ export class TeamsOAuthFlow {
         this.active = null;
         if (!active) return;
         active.credential.cancelSignIn();
-        this.pending.resolve(active.requestId, 'failed', 'Microsoft sign-in was interrupted');
+        void (async () => this.pending.resolve(active.requestId, 'failed', 'Microsoft sign-in was interrupted'))().catch(error => {
+            getServerLogger().warn({ err: error }, 'The end of a Teams sign-in was not noted');
+        });
     }
 
     isPending(requestId: string): boolean { return this.active?.requestId === requestId; }
