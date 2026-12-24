@@ -4,7 +4,7 @@ The Electron app: it starts or attaches to a CoC server, shows the dashboard, an
 
 ## Server
 
-`src/server-controller.ts` attaches to a healthy server or starts its own through the bundled `coc-server` front. An attached server is never stopped by the app. `buildServerEnv()` composes the environment, with bundled agent folders first on the path.
+`src/server-controller.ts` attaches to a healthy server or starts its own through the bundled `coc-server` front. A server the app started comes back by itself when it exits with code 75 (Restart), with the same switches and port (`restartOnRequest()`); if it cannot, the app shows the error. An attached server is never stopped or restarted by the app. `buildServerEnv()` composes the environment, with bundled agent folders first on the path.
 
 ## Browser
 

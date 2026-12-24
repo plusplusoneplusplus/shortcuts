@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { attachOrStart, findFreePort, probeHealth, DEFAULT_HOST, type ServerHandle } from '../src/server-controller';
+import { attachOrStart, findFreePort, probeHealth, restartOnRequest, DEFAULT_HOST, type ServerHandle } from '../src/server-controller';
 import { shutdownServer } from '../src/lifecycle';
 
 const pkgRoot = path.join(__dirname, '..');
@@ -82,6 +82,39 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
         expect(await probeHealth(DEFAULT_HOST, port)).toBe(false);
         expect(output.join('')).toContain('[coc-server] ready');
     }, 120_000);
+
+    // Asked of Node and of coc-server, which answers RestartServer itself with its switch on.
+    it.each(['node', 'server'])('comes back on the same port, twice, when Restart is answered by %s', async (owner) => {
+        const output: string[] = [];
+        const options = {
+            dataDir: path.join(dataDir, `restart-${owner}`),
+            attachPort: await findFreePort(DEFAULT_HOST, 0),
+            serverEntryPath: entry,
+            frontBinary: frontBinary(),
+            env: { COC_SERVICE_OWNER_SERVER_SERVICE: owner },
+            onServerOutput: (chunk: string | Buffer) => { output.push(String(chunk)); },
+            startTimeoutMs: 90_000,
+        };
+        const server = handle = await attachOrStart(options);
+        const { port } = server;
+        let restarts = 0;
+        const failures: unknown[] = [];
+        restartOnRequest(server, options, { isQuitting: () => false, onRestarted: () => { restarts++; }, onFailed: err => failures.push(err) });
+        for (const round of [1, 2]) {
+            const before = server.child!;
+            const answer = await fetch(`${server.url}/rpc/coc.v1.ServerService/RestartServer`, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+            });
+            expect(answer.status, output.join('')).toBe(200);
+            await expect.poll(() => restarts + failures.length, { timeout: 90_000 }).toBe(round);
+            expect(failures, output.join('')).toEqual([]);
+            expect(before.exitCode).toBe(75);
+            expect(server.port).toBe(port);
+            expect(await probeHealth(DEFAULT_HOST, port)).toBe(true);
+        }
+        expect(await shutdownServer(server, { timeoutMs: 30_000 }), output.join('')).toBe('drained');
+        expect(await probeHealth(DEFAULT_HOST, port)).toBe(false);
+    }, 300_000);
 });
 
 describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed${why ? ` [skipped: ${why}]` : ''}`, () => {
