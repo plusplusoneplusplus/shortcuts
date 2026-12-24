@@ -65,7 +65,7 @@ use tokio::task::JoinSet;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{CocTools, Event, Links, Prepared, Provider, Reply, Settings, Steer};
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
-use crate::one_shot::{OneShots, Question};
+use crate::one_shot::{OneShots, Question, Reply as Answer};
 use crate::proxy_check::{self, Problem};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
@@ -706,23 +706,10 @@ impl Provider for CodexProvider {
         self.turn(turn, links).await
     }
 
-    async fn answer(
-        &self,
-        prompt: &str,
-        settings: &Settings,
-        limit: Duration,
-    ) -> Result<String, String> {
-        let question = Question {
-            prompt: prompt.to_owned(),
-            model: settings.model.clone(),
-            limit,
-            ..Question::default()
-        };
-        let proxy = settings.codex_base_url.as_str();
+    async fn answer(&self, question: Question, codex_base_url: &str) -> Result<Answer, String> {
+        let spawn = self.launch.spawn(codex_base_url, None, None)?;
         // The answer keeps to the limit itself, and stops the turn past it.
-        let answer =
-            self.questions.ask_codex(self.launch.spawn(proxy, None, None)?, proxy, &question);
-        answer.await.map(|reply| reply.text)
+        self.questions.ask_codex(spawn, codex_base_url, &question).await
     }
 
     async fn leave(&self, chat: &str) {

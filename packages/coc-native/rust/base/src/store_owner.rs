@@ -163,10 +163,13 @@ pub enum StoreId {
     /// `TeamsConnection`, `Sqlite`, `Queue` and `AgentCatalog` moved too. Not
     /// ready for a server that uses Teams: only WhatsApp is there yet.
     Messaging,
+    /// When a repo dreams, and running the dreams (`rust/server/src/dreams.rs`).
+    /// Needs `Sqlite` and `Queue` moved too.
+    Dreams,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 38] = [
+    pub const ALL: [StoreId; 39] = [
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
@@ -205,6 +208,7 @@ impl StoreId {
         StoreId::PeerChannel,
         StoreId::ProjectReplies,
         StoreId::Messaging,
+        StoreId::Dreams,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -248,6 +252,7 @@ impl StoreId {
             StoreId::PeerChannel => "peer_channel",
             StoreId::ProjectReplies => "project_replies",
             StoreId::Messaging => "messaging",
+            StoreId::Dreams => "dreams",
         }
     }
 
@@ -458,7 +463,8 @@ mod tests {
                 "projects",
                 "peer_channel",
                 "project_replies",
-                "messaging"
+                "messaging",
+                "dreams"
             ]
         );
     }

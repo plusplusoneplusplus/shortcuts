@@ -78,6 +78,19 @@ describe('ServerTurns', () => {
         expect((await turns.run(task(), START, () => undefined)).outcome).toBe('failed');
     });
 
+    it('hands a dream over, and answers its result or why it failed', async () => {
+        const { turns, lines } = setup();
+        const dream = task({ kind: 'dream-run', workspaceId: 'w1', trigger: 'idle' });
+        const job = { workspaceId: 'w1', trigger: 'idle', provider: 'copilot' } as const;
+        expect(turns.takes(dream, 'copilot')).toBe(true);
+        expect(turns.takes(dream, 'claude')).toBe(false);
+        const made = turns.dream(dream, job);
+        expect(lines).toEqual([{ turn: { job: JSON.stringify(job), codexBaseUrl: expect.any(String) } }]);
+        await turns.ended({ task: 't1', end: { outcome: 'done', response: '{"response":"Dreamt."}' } });
+        expect(await made).toEqual({ response: 'Dreamt.' });
+        await expect(turns.dream(dream, job)).rejects.toThrow('no longer waiting');
+    });
+
     it('refuses events and ends it cannot read', async () => {
         const { turns } = setup();
         expect(await turns.event({ task: 't1' })).toBeUndefined();
