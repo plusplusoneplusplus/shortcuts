@@ -13,6 +13,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
+use coc_server::teams_answers::{SendFailure, Target, TeamsChannel};
 use coc_server::teams_chats::channels::GraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
 use coc_server::teams_connection::{Pace, TeamsConnection};
@@ -116,6 +117,7 @@ struct Setup {
     node: Arc<Mutex<Node>>,
     front: Front,
     dir: tempfile::TempDir,
+    connection: TeamsConnection,
 }
 
 fn post(id: &str, at: &str, html: &str) -> Value {
@@ -156,8 +158,11 @@ impl Setup {
         let short = Duration::from_millis(20);
         let pace = Pace { active: short, idle: short, idle_after: short };
         let connection = TeamsConnection::new(chats.clone(), Some(network), pace);
-        let stores =
-            Stores { chats: Some(chats), teams_connection: Some(connection), ..Stores::default() };
+        let stores = Stores {
+            chats: Some(chats),
+            teams_connection: Some(connection.clone()),
+            ..Stores::default()
+        };
         let answer = |reply: fn(&mut Node, Value) -> Value| {
             let node = node.clone();
             NodeAnswer::reply(move |body| {
@@ -184,7 +189,7 @@ impl Setup {
             ),
         ]);
         let front = Front::start_with("MESSAGING_SERVICE", stores, answers, None).await;
-        let setup = Setup { graph, node, front, dir };
+        let setup = Setup { graph, node, front, dir, connection };
         setup.sign_in(ME);
         setup.call("configure", json!({ "dataDir": setup.dir.path(), "hostname": "host" })).await;
         setup.call("update", json!({ "tenantId": TENANT, "enabled": true })).await;
@@ -339,6 +344,38 @@ async fn sends_and_knows_its_own_messages() {
     assert_eq!(attempts[1]["stage"], "connected");
     assert_eq!(attempts[1]["totals"]["reply-accepted"], 1);
     assert_eq!(attempts[1]["totals"]["inbound-observed"], 1);
+}
+
+/// The answers use the connection without Node.
+#[tokio::test]
+async fn answers_go_to_the_channel_they_are_for() {
+    let setup = Setup::new().await;
+    let channel: &dyn TeamsChannel = &setup.connection;
+    let ours = Target { team: "t1".into(), channel: "c1".into() };
+    assert_eq!(channel.target(), None);
+    assert_eq!(channel.send(&ours, "a", None).await, Err(SendFailure::NotSent));
+    setup.connect().await;
+    assert_eq!(channel.target().as_ref(), Some(&ours));
+    let other = Target { channel: "c2".into(), ..ours.clone() };
+    assert_eq!(channel.send(&other, "a", None).await, Err(SendFailure::NotSent));
+
+    let reply = "POST /v1.0/teams/t1/channels/c1/messages/10/replies";
+    setup.graph.answer(reply, 201, json!({ "id": "11" }));
+    assert_eq!(channel.send(&ours, "a", Some("10")).await, Ok("11".into()));
+    setup.graph.answer(reply, 429, Value::Null);
+    setup.graph.header(reply, "retry-after", "3");
+    let refused = SendFailure::Refused {
+        message: "Graph request failed (HTTP 429)".into(),
+        retry_after_ms: Some(3000.0),
+    };
+    assert_eq!(channel.send(&ours, "a", Some("10")).await, Err(refused));
+    // Accepted, but nobody knows as what.
+    setup.graph.answer(reply, 201, json!({}));
+    let unknown = channel.send(&ours, "a", Some("10")).await;
+    assert!(matches!(unknown, Err(SendFailure::Unknown(_))), "{unknown:?}");
+
+    setup.call("update", json!({ "enabled": false })).await;
+    assert_eq!(channel.target(), None);
 }
 
 #[tokio::test]
