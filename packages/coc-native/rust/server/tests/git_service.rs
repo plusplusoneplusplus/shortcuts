@@ -291,7 +291,14 @@ async fn runs_local_operations_and_tells_node_what_changed() {
         (r#""discard":{"paths":[]}"#, "paths must be non-empty", ""),
         (r#""commit":{"message":" "}"#, "message is required", ""),
         (r#""commit":{"message":"second"}"#, r#""fileCount":2,"commitMode":"staged""#, "commit"),
-        (r#""branchCreate":{"name":"topic"}"#, r#"{"success":true"#, ""),
+        (r#""branchCreate":{"name":"side"}"#, r#"{"success":true"#, "branch-create"),
+        (
+            r#""branchRename":{"oldName":"side","newName":"old"}"#,
+            r#"{"success":true"#,
+            "branch-rename",
+        ),
+        (r#""branchDelete":{"name":"old"}"#, r#"{"success":true"#, "branch-delete"),
+        (r#""branchCreate":{"name":"topic"}"#, r#"{"success":true"#, "branch-create"),
         (
             r#""reset":{"sha":"nope"}"#,
             r#"{"message":"Failed to reset: git reset --hard nope failed"#,
