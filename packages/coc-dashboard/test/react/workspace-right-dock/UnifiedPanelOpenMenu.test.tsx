@@ -49,6 +49,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', async () => {
     };
 });
 
+import { boundServerBrowserChat, closeServerBrowserPage, showServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
 import { UnifiedPanelOpenMenu, anchoredOpenMenuPosition } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelOpenMenu';
 import {
     chatChangesSourceId,
@@ -109,6 +110,25 @@ afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     delete (window as { cocDesktop?: unknown }).cocDesktop;
+});
+
+describe('the app of the chat on screen', () => {
+    it('is listed only while its server runs apps, and opens the chat\'s App tab', () => {
+        const chat = { workspaceId: WS, routingRef: 'remote:srv:ws', processId: 'p' };
+        renderMenu();
+        expect(screen.queryByTestId('unified-panel-open-app')).toBeNull();
+        let hide = () => {};
+        act(() => { hide = showServerBrowserChat({ scope: WS, chat, state: 'on', apps: true }); });
+        const [onOpenResource, onClose] = [vi.fn(), vi.fn()];
+        cleanup();
+        renderMenu({ onOpenResource, onClose });
+        fireEvent.click(screen.getByTestId('unified-panel-open-app'));
+        expect(onOpenResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'browser', resourceId: 'app:p', label: 'App', ownerRoutingRef: 'remote:srv:ws', browserChatId: 'chat-1' }));
+        expect(boundServerBrowserChat('app:p')).toEqual(chat);
+        expect(onClose).toHaveBeenCalled();
+        closeServerBrowserPage('app:p');
+        hide();
+    });
 });
 
 describe('opening costs nothing', () => {

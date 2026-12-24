@@ -51,6 +51,20 @@ export type BrowserStreamInput = BrowserStreamModifiers & (
     | { kind: 'text'; text: string }
 );
 
+/** The app a chat works on, which the server runs for its App tab. */
+export interface BrowserStreamApp {
+    status: 'starting' | 'running' | 'stopped' | 'failed';
+    /** What starts it; before the first run, the command that last worked in the repository or none. */
+    command: string;
+    /** Its address while it runs. */
+    url?: string;
+    /** Why it failed. */
+    error?: string;
+}
+
+/** The view, and so the tab id, that shows a chat's app. */
+export type BrowserStreamAppView = `app:${string}`;
+
 export type BrowserStreamClientMessage =
     /** Stream `tab`, once it is in the tab list, at this page size; null stops the stream. `scale` is the viewer's pixel ratio. */
     | { type: 'watch'; seq: number; tab: string | null; width?: number; height?: number; scale?: number }
@@ -80,11 +94,20 @@ export type BrowserStreamClientMessage =
     /** Show the window of an earlier `share` again after reconnecting. */
     | { type: 'resume'; key: string }
     /** Close the viewer's signed-in window and forget its cookies. */
-    | { type: 'stopSharing' };
+    | { type: 'stopSharing' }
+    /** Run the chat's app in its folder, or run it again; without a command, the last one. `tab` is where errors belong. */
+    | { type: 'app'; action: 'start'; tab: string; command?: string }
+    | { type: 'app'; action: 'stop' }
+    /** The viewer shows the app: it gets the command to offer and the output, until `hide`. */
+    | { type: 'app'; action: 'show'; tab: string }
+    | { type: 'app'; action: 'hide' };
 
 export type BrowserStreamServerMessage =
-    /** `comments`: this server takes `annotate` and `pins`. */
-    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean }
+    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. */
+    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean }
+    | ({ type: 'app' } & BrowserStreamApp)
+    /** The app's output: `more` follows on from the last message, anything else replaces it. */
+    | { type: 'appOutput'; text: string; more: boolean }
     | { type: 'annotation'; tab: string; requestId: string; event:
         | { type: 'started'; active: boolean }
         | { type: 'events'; events: BrowserAnnotationDeliveryEvent[] }
