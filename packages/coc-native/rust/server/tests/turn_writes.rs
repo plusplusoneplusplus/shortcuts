@@ -509,17 +509,6 @@ async fn a_claude_turn_that_cannot_be_written_fails_naming_the_switch() {
     let error =
         closed.stream("claude_turns", "run", claude_body(&node, "hello")).await.unwrap_err();
     assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
-    // The reply can't be stored once the turn runs: the turn fails, and the
-    // CLI's own success does not hide it.
-    let setup = setup(true).await;
-    let database = setup.chats.get().unwrap();
-    database.exec("DROP TABLE conversation_turns").unwrap();
-    let lines = setup.stream("claude_turns", "run", claude_body(&node, "hello")).await.unwrap();
-    let run = whole(lines).await;
-    let done = run.last().unwrap();
-    assert_eq!((&done["result"]["success"], &done["thrown"]), (&json!(false), &json!(true)));
-    let error = done["result"]["error"].as_str().unwrap();
-    assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
 }
 
 /// Run `prompt` as a written turn on a fake Copilot CLI of its own.
@@ -589,21 +578,43 @@ async fn a_stopped_written_copilot_turn_fails_its_open_tool_calls() {
 }
 
 #[tokio::test]
-async fn a_copilot_turn_whose_reply_cannot_be_stored_fails() {
+async fn a_copilot_turn_that_cannot_be_written_fails_naming_the_switch() {
     let Some(node) = node() else { return eprintln!("skipped: node not found") };
     // The chat database was never opened: refused before anything runs.
     let closed = setup(false).await;
     let error = copilot(&closed, &node, "hello").await.unwrap_err();
     assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
+}
 
-    // The database breaks under the turn.
-    let setup = setup(true).await;
-    setup.chats.get().unwrap().exec("DROP TABLE conversation_turns").unwrap();
-    let run = whole(copilot(&setup, &node, "use a tool").await.unwrap()).await;
-    let result: Value =
-        serde_json::from_str(run.last().unwrap()["result"].as_str().unwrap()).unwrap();
-    assert_eq!(result["success"], false, "{result}");
-    assert!(result["error"].as_str().unwrap().contains("conversation_turns"), "{result}");
+/// A database that another process holds for too long, as on a stalled
+/// computer, costs no turn: the reply goes on and is stored later, and only
+/// the final turn's own write counts.
+#[tokio::test]
+async fn a_reply_that_cannot_be_stored_for_a_while_goes_on() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let (codex, claude, copilot_chat) = tokio::join!(setup(true), setup(true), setup(true));
+    let rename = |from: &str, to: &str| {
+        for setup in [&codex, &claude, &copilot_chat] {
+            let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+            setup.chats.get().unwrap().exec(&sql).unwrap();
+        }
+    };
+    rename("conversation_turns", "away");
+
+    let body = run_body(&node, "write files then stream", true);
+    let run = whole(codex.stream("codex_turns", "run", body).await.unwrap()).await;
+    assert_eq!(run.last().unwrap()["kind"], "done", "{run:?}");
+    let body = claude_body(&node, "stream");
+    let run = whole(claude.stream("claude_turns", "run", body).await.unwrap()).await;
+    assert_eq!(run.last().unwrap()["result"]["success"], true, "{run:?}");
+    let run = whole(copilot(&copilot_chat, &node, "use a tool").await.unwrap()).await;
+    let result = run.last().unwrap()["result"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(result).unwrap()["success"], true, "{result}");
+    let turn = json!({ "processId": "c", "turnJson": "{\"role\":\"assistant\",\"content\":\"x\",\"timeline\":[]}" });
+    codex.call(AREA, "finish", turn).await.unwrap_err();
+
+    rename("away", "conversation_turns");
+    tokio::join!(stored(&claude, "Hello there"), stored(&copilot_chat, "listed: a b"),);
 }
 
 /// A crash during a long command or script finds the text before it in the
@@ -636,20 +647,20 @@ async fn what_is_left_is_stored_five_seconds_after_the_last_write() {
     let content = || setup.turns()[1]["content"].as_str().unwrap().to_owned();
     let seconds = |n: u64| tokio::time::sleep(Duration::from_millis(n * 1000 + 100));
 
-    reply.chunk("a").await.unwrap();
+    reply.chunk("a").await;
     seconds(1).await;
     // Enough of them for a second write, which puts off the one for later.
     for _ in 0..400 {
-        reply.chunk("b").await.unwrap();
+        reply.chunk("b").await;
     }
-    reply.chunk("c").await.unwrap();
+    reply.chunk("c").await;
     seconds(4).await;
     assert!(!content().ends_with('c'));
     seconds(1).await;
     assert!(content().ends_with("bc"));
 
     // Once the turn's events are over, nothing is written any more.
-    reply.chunk("d").await.unwrap();
+    reply.chunk("d").await;
     setup.call(AREA, "release", json!({ "processId": "c" })).await.unwrap();
     seconds(6).await;
     assert!(content().ends_with("bc"));
