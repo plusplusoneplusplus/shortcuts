@@ -95,6 +95,8 @@ export interface FrontRegistrationDeps {
     projects: ProjectFrontDeps;
     /** What coc-server asks and tells while it keeps projects tidy. */
     projectUpkeep: FrontRegistration;
+    /** What coc-server asks while it brings back the replies to messages between projects. */
+    projectReplies: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'] & MessagingCommandsFrontDeps['workspaceDirectory'];
     /** Compacts a chat for somebody in a chat app. */
@@ -189,6 +191,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         peerChannelFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        deps.projectReplies,
         deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),

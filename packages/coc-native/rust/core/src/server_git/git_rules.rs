@@ -7,6 +7,7 @@ use url::Url;
 
 use super::auto_pull_state::{compute_first_tick_delay_ms, date_parse};
 use crate::executors::js_trim_end;
+use crate::forge_git::check_git_argument;
 use crate::language_servers::runtimes::npath::NodePath;
 use crate::ralph::json::Js;
 use crate::refusal::{bad_request, missing, Refusal};
@@ -33,6 +34,11 @@ pub fn run(op: &Js) -> Result<Js, String> {
     Ok(match text(&op.prop("op")) {
         "hashList" => or_refusal(hash_list(&op.prop("value"), text(&op.prop("field")))),
         "commitHash" => or_refusal(commit_hash(&op.prop("value"), text(&op.prop("field")))),
+        "cloneArgs" => {
+            let args = clone_args(text(&op.prop("url")), text(&op.prop("dirName")));
+            let args = args.map(|args| Js::Arr(args.into_iter().map(Js::Str).collect()));
+            or_refusal(args.map_err(bad_request))
+        }
         "cloneName" => Js::str(clone_name(text(&op.prop("url")))),
         "githubRemote" => github_remote(text(&op.prop("url"))).unwrap_or(Js::Null),
         "commitPrompt" => commit_prompt(op),
@@ -99,6 +105,16 @@ fn commit_hash(value: &Js, field: &str) -> Result<Js, Refusal> {
         return Err(bad_request(format!("Missing or invalid field: {field}")));
     }
     Ok(Js::Null)
+}
+
+/// The arguments of a `git clone` of `url` into `dir_name`; blank: the name
+/// git derives from the URL.
+pub fn clone_args(url: &str, dir_name: &str) -> Result<Vec<String>, String> {
+    let (url, dir_name) = (js_trim(url), js_trim(dir_name));
+    check_git_argument("The repository URL", url)?;
+    let mut args = vec!["clone".to_owned(), "--".to_owned(), url.to_owned()];
+    args.extend(Some(dir_name.to_owned()).filter(|name| !name.is_empty()));
+    Ok(args)
 }
 
 /// The folder name git derives from a clone URL.

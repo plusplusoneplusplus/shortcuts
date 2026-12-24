@@ -12,7 +12,7 @@ pub mod create;
 pub mod evaluator;
 pub mod fetch;
 pub mod infra;
-mod js_text;
+pub mod js_text;
 pub mod lifecycle;
 pub mod logs;
 pub mod pr_status;
