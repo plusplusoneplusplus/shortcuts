@@ -20,6 +20,8 @@ export interface AgentLaunch {
     note?: string;
     /** Copilot: the app its Microsoft sign-in is for. */
     entraClientId?: string;
+    /** Codex: the proxy its arguments send it to; coc-server checks that it answers before a question. */
+    proxy?: string;
     /** Claude: the Agent SDK version the tool is told. */
     sdkVersion?: string;
     /** Claude: what its last turn said about the plan. */

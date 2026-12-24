@@ -128,6 +128,10 @@ fn custom(key: &str) -> Schema {
             coc_base::claude_proxy::is_valid_base_url,
             "Expected an https:// URL, or http:// for this computer",
         ),
+        "codex.baseUrl" => text().must(
+            coc_base::claude_proxy::is_valid_codex_base_url,
+            "Expected an http:// URL on this computer",
+        ),
         "features.chatStylePrompts" => {
             let prompt = || text().nullable().optional();
             object(vec![

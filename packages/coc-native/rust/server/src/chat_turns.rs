@@ -141,6 +141,9 @@ pub struct Settings {
     pub infinite_sessions: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codex_thread_config: Option<Value>,
+    /// The proxy Codex sends its requests to (`codex.baseUrl`); empty for none.
+    #[serde(skip)]
+    pub codex_base_url: String,
     pub timeout_ms: f64,
     pub idle_timeout_ms: f64,
     /// Keep the provider's process for the chat's next turn, and never let it

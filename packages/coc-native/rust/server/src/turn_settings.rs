@@ -75,6 +75,8 @@ struct Context {
     #[serde(default)]
     codex_background_compaction: bool,
     #[serde(default)]
+    codex_base_url: String,
+    #[serde(default)]
     orchestrator_auto_compact_tokens: f64,
 }
 
@@ -578,6 +580,7 @@ async fn settings(
         },
         infinite_sessions,
         codex_thread_config: compaction.get("codexThreadConfig").cloned(),
+        codex_base_url: context.codex_base_url,
         timeout_ms: timeout.unwrap_or(context.timeout_ms),
         idle_timeout_ms: context.idle_timeout_ms,
         keep_warm: !runs_once,

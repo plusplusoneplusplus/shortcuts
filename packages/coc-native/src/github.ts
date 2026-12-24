@@ -21,6 +21,7 @@
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import { githubRateLimitFromResponse, GitHubRateLimitError } from './github-rate-limit';
 import type * as Bindings from './native-bindings';
 
 export type NativeGitHubRestClientOptions = Bindings.GitHubRestClientOptions;
@@ -87,6 +88,7 @@ export class GitHubRequestError extends Error {
     /** The request with its token redacted. */
     readonly request: NativeGitHubRestRequest;
     readonly rateLimit?: NativeGitHubRestRateLimit;
+    readonly retryAt?: number;
 
     constructor(
         message: string,
@@ -96,6 +98,7 @@ export class GitHubRequestError extends Error {
             request: NativeGitHubRestRequest;
             response?: GitHubRestResponse;
             rateLimit?: NativeGitHubRestRateLimit;
+            retryAt?: number;
         },
     ) {
         super(message);
@@ -104,6 +107,7 @@ export class GitHubRequestError extends Error {
         this.request = options.request;
         if (options.response) this.response = options.response;
         if (options.rateLimit) this.rateLimit = options.rateLimit;
+        if (options.retryAt !== undefined) this.retryAt = options.retryAt;
     }
 }
 
@@ -141,12 +145,19 @@ function requestError(result: Bindings.GitHubRestResult): GitHubRequestError {
         ? { status: result.status, url: result.url, headers: result.headers, data: decodeData(result) }
         : undefined;
     const error = result.error;
-    return new GitHubRequestError(error?.message ?? 'Unknown error', {
+    const limited = error?.kind === 'rate-limited'
+        ? githubRateLimitFromResponse(result.status, {
+            get: name => result.headers[name] ?? null,
+        }, error.message, Date.now(), result.url) ?? new GitHubRateLimitError()
+        : undefined;
+    if (limited && response) response.data = undefined;
+    return new GitHubRequestError(limited?.message ?? error?.message ?? 'Unknown error', {
         status: result.status,
         kind: (error?.kind ?? 'http') as GitHubRequestErrorKind,
         request: error?.request ?? { method: '', url: '', headers: {} },
         response,
         rateLimit: error?.rateLimit ?? undefined,
+        retryAt: limited?.retryAt,
     });
 }
 
@@ -214,7 +225,12 @@ export class NativeGitHubRestClient {
         if (result.ok) return (result.data === undefined || result.data === null ? undefined : JSON.parse(result.data)) as T;
         if (result.graphqlError) {
             const { message, request, headers, response } = result.graphqlError;
-            throw new GitHubGraphqlResponseError<T>(message, JSON.parse(request), headers, JSON.parse(response));
+            const body = JSON.parse(response) as { errors?: Array<{ type?: string } | null> } | null;
+            if (Array.isArray(body?.errors) && body.errors.some(error => error?.type === 'RATE_LIMITED')) {
+                throw githubRateLimitFromResponse(403, { get: name => headers[name] ?? null }, 'rate limit', Date.now(), '/graphql')
+                    ?? new GitHubRateLimitError();
+            }
+            throw new GitHubGraphqlResponseError<T>(message, JSON.parse(request), headers, body ?? {});
         }
         throw requestError(result.httpError!);
     }

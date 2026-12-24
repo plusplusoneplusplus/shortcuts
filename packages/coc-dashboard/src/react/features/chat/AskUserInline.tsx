@@ -156,6 +156,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
     // so they never reach the draft store, and dropped once submit runs.
     const [secrets, setSecrets] = useState<Record<string, string>>({});
     const [submitting, setSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
     // A one-question batch is already framed by the outer card, so the nested
     // border/padding is pure noise; keep it only when questions need separating.
     const nestQuestionCards = batch.questions.length > 1;
@@ -189,6 +190,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
         }
         submittingRef.current = true;
         setSubmitting(true);
+        setSubmitError(null);
         try {
             const responses: AnswerInit[] = picked ? [picked] : [];
             for (const question of picked ? [] : batch.questions) {
@@ -216,6 +218,10 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                 responseAcceptedRef.current = true;
                 clearAskUserDraft(processId, batch.batchId);
                 onAnswered();
+            } else {
+                // The card and what was entered stay, so the user can send it again.
+                const refusal = err instanceof ConnectError ? err.rawMessage : '';
+                setSubmitError(refusal ? serverText(refusal) : tr('chat.theAnswerWasNotSent'));
             }
         } finally {
             setSecrets({});
@@ -275,6 +281,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                     {dismissible ? tr('common.dismiss') : batch.questions.length === 1 ? tr('chat.skip') : tr('chat.skipAll')}
                 </button>
             </div>
+            {submitError && <p role="alert" className="mb-1.5 text-xs text-red-600 dark:text-red-400" data-testid="ask-user-submit-error">{submitError}</p>}
 
             <div className="space-y-2">
                 {batch.questions.map((question, questionIndex) => {

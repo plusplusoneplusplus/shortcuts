@@ -157,6 +157,7 @@ export {
     claudeCodeBinaryName,
 } from './claude-cli/query';
 export { setClaudeBaseUrl } from './claude-cli/base-url';
+export { getCodexBaseUrl, setCodexBaseUrl } from './codex-base-url';
 
 export {
     AcpSDKService,

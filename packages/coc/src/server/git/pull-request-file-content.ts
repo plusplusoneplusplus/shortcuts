@@ -6,7 +6,7 @@
  */
 
 import {
-    buildProviderFileContent, GitFileNotFoundError, loadPullRequestLocalFileContent, parseFullDiffAsync,
+    buildProviderFileContent, GitFileNotFoundError, GitHubRateLimitError, loadPullRequestLocalFileContent, parseFullDiffAsync,
     resolveWorkingTreePath, toRepoRelative,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProviderPullRequest, WorkingTreeFileContent } from '@plusplusoneplusplus/coc-native';
@@ -80,6 +80,7 @@ async function loadFromProvider(
     try {
         diff = await request.getProviderDiff();
     } catch (error) {
+        if (error instanceof GitHubRateLimitError) throw error;
         throw new PullRequestFileContentError(
             'content-unavailable',
             `Pull request file metadata is unavailable: ${error instanceof Error ? error.message : String(error)}`,
@@ -98,7 +99,7 @@ async function loadFromProvider(
         ]);
         return buildProviderFileContent(request.filePath, baseSha, headSha, base, head);
     } catch (error) {
-        if (error instanceof PullRequestFileContentError) throw error;
+        if (error instanceof PullRequestFileContentError || error instanceof GitHubRateLimitError) throw error;
         throw new PullRequestFileContentError(
             'content-unavailable',
             `Pull request file content is unavailable: ${error instanceof Error ? error.message : String(error)}`,

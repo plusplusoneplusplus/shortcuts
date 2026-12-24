@@ -12,7 +12,7 @@
 //! - [`store_owner`]: which process (Node or `coc-server`) opens each store.
 //! - [`service_owner`]: which process answers each Connect service's RPCs.
 //! - [`turn_owner`]: which process runs each agent provider's chat turns.
-//! - [`claude_proxy`]: the `claude.baseUrl` address rule.
+//! - [`claude_proxy`]: the `claude.baseUrl` and `codex.baseUrl` address rules.
 //!
 //! Nothing here touches N-API; binding crates depend on this one, not the
 //! other way round.
