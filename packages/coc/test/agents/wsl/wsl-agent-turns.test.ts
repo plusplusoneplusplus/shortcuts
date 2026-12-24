@@ -101,8 +101,10 @@ describe.skipIf(!DISTRO)('chats coc-server runs in a WSL distribution', () => {
     afterAll(async () => {
         await front?.close();
         model?.server.kill();
+        // Agents end once their server is gone; until then they hold their config folders here.
+        await vi.waitFor(async () => expect(await runningInDistro(DISTRO, '^[^ ]*/[.]coc/agents/')).toBe(''), { timeout: 30_000, interval: 500 });
         await inDistro('rm -rf "$1"', sandbox);
-        fs.rmSync(hostDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        fs.rmSync(hostDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }, TURN_MS);
 
     it('Claude runs commands on Linux files and calls CoC\'s tools on this computer', async () => {
