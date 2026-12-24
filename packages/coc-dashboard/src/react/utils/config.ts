@@ -62,7 +62,7 @@ interface DashboardConfig {
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
     /** Whether a repo group's Workspace chat list aggregates member chats. Default false. */
     repoGroupAggregatedChatsEnabled?: boolean;
-    /** Whether the Projects shell (new look) replaces the classic shell. Default false. */
+    /** Whether the Projects shell (new look) replaces the classic shell. Default true. */
     projectsShellEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
     voiceDictationEnabled?: boolean;
@@ -247,7 +247,7 @@ export function getBrowserSearchEngine(): BrowserSearchEngine {
     return engine === 'google' || engine === 'bing' || engine === 'duckduckgo' ? engine : 'off';
 }
 
-/** Projects shell, the new look (`features.projectsShell`); off unless the server turns it on. */
+/** Projects shell, the new look (`features.projectsShell`); the server decides, on by default. */
 export function isProjectsShellEnabled(): boolean {
     return getConfig().projectsShellEnabled === true;
 }

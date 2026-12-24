@@ -9,7 +9,7 @@
 //! A sandbox in WSL has its CLI in the distribution ([`crate::wsl_agent`]).
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
@@ -18,13 +18,14 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
-use tokio::task::AbortHandle;
+use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::timeout;
 
 use super::prepare::{content, ready, Asker, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
 use crate::chat_turns::{CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Steer};
+use crate::claude_turns::lock;
 use crate::one_shot::{Question, Reply as Answer};
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
@@ -37,6 +38,8 @@ pub struct ClaudeProvider {
     runs: Runs,
     node: Upstream,
     wsl: WslAgents,
+    /// The processes of stopped turns that still end, by chat.
+    endings: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
 }
 
 /// The run of a chat's turn in [`Runs`], for the operations on it
@@ -124,7 +127,7 @@ fn parsed(text: &str) -> Value {
 
 impl ClaudeProvider {
     pub(crate) fn new(runs: Runs, node: Upstream, wsl: WslAgents) -> Self {
-        Self { runs, node, wsl }
+        Self { runs, node, wsl, endings: Arc::default() }
     }
 
     /// The CLI to run in `folder`, as Node says, and what runs it in WSL.
@@ -181,7 +184,12 @@ impl ClaudeProvider {
             questions: Questions::default(),
             reply: Reply { session_id: Some(session_id), model, ..Reply::default() },
         };
-        follow.run(lines).await
+        let ending = follow.handle.0.ending.clone();
+        let end = follow.run(lines).await;
+        if let Some(ending) = lock(&ending).take() {
+            lock(&self.endings).insert(turn.ask.turn.process_id.clone(), ending);
+        }
+        end
     }
 }
 
@@ -211,6 +219,13 @@ impl Provider for ClaudeProvider {
         let answer = timeout(limit, self.runs.ask_with(&asker, &question)).await;
         let late = |_| Err(format!("Request timed out after {}ms", limit.as_millis()));
         answer.unwrap_or_else(late)
+    }
+
+    async fn work_ended(&self, chat: &str) {
+        let ending = lock(&self.endings).remove(chat);
+        if let Some(ending) = ending {
+            let _ = ending.await;
+        }
     }
 
     async fn leave(&self, chat: &str) {

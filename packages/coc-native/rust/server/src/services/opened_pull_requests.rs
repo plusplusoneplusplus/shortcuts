@@ -66,8 +66,15 @@ pub async fn bind(
     bound.await.map_err(reason)
 }
 
+/// The pull requests that `chat` opened, as the sandbox's rules take them.
+pub fn opened_by(database: &Database, chat: &str) -> Result<Vec<Js>, String> {
+    let turns = get_conversation_turns_json(database, chat).map_err(|error| error.to_string())?;
+    let turns: Value = serde_json::from_str(&turns).map_err(|error| error.to_string())?;
+    Ok(detect(&calls_of_turns(&turns), None).iter().map(facts).collect())
+}
+
 /// Why `with_database` has no answer.
-pub(super) fn reason(answer: Answer) -> String {
+pub(crate) fn reason(answer: Answer) -> String {
     match answer {
         Answer::Error(error) => error.message,
         _ => "the chat database is not open".to_owned(),

@@ -108,7 +108,7 @@ impl BrowserSignIn {
 
 /// Makes a folder that only this user can open, also if it is there already.
 #[cfg(unix)]
-async fn make_private(folder: &Path) -> Result<(), AuthError> {
+pub(crate) async fn make_private(folder: &Path) -> Result<(), AuthError> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true).mode(0o700).create(folder).map_err(storage_denied)?;
@@ -124,7 +124,7 @@ async fn make_private(folder: &Path) -> Result<(), AuthError> {
 /// Makes a folder that only this user can open: its access list is replaced,
 /// with what was granted on a folder that is there already.
 #[cfg(windows)]
-async fn make_private(folder: &Path) -> Result<(), AuthError> {
+pub(crate) async fn make_private(folder: &Path) -> Result<(), AuthError> {
     use base64::Engine;
     std::fs::create_dir_all(folder).map_err(storage_denied)?;
     let found = std::fs::symlink_metadata(folder).map_err(storage_denied)?;

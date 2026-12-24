@@ -458,7 +458,7 @@ pub(super) fn field<'a>(record: &'a Json, key: &str) -> &'a str {
 }
 
 /// The workspace and record id a document id names, unless it isn't one.
-fn document(id: &str) -> Option<(String, String)> {
+pub(super) fn document(id: &str) -> Option<(String, String)> {
     let bytes = DOCUMENT_ID.decode(id).ok()?;
     let parts: Vec<serde_json::Value> =
         serde_json::from_str(&String::from_utf8_lossy(&bytes)).ok()?;
@@ -467,7 +467,7 @@ fn document(id: &str) -> Option<(String, String)> {
     Some((part(1)?.to_owned(), part(2)?.to_owned()))
 }
 
-fn document_id(workspace: &str, artifact: &str) -> String {
+pub(super) fn document_id(workspace: &str, artifact: &str) -> String {
     URL_SAFE_NO_PAD.encode(json!(["a", workspace, artifact]).to_string())
 }
 

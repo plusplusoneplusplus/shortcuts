@@ -34,10 +34,10 @@ use crate::streams;
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening what phones, the chat apps, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
+    "opening what phones, the chat apps, terminals and other CoC servers keep, which Node's first calls do",
     "the later messages of a chat, the chats of projects and sandboxes, and tasks that are no chats",
     "CoC's own MCP server at /mcp",
-    "what chats that hang or leave commands running need, dreams, sandbox checks",
+    "what chats that hang or leave commands running need, dreams",
 ];
 
 /// The lines that say what this process misses, for its log.

@@ -372,6 +372,11 @@ pub trait Provider: Send + Sync {
     /// and finished after it.
     async fn run(&self, turn: &Prepared, links: Links) -> Reply;
 
+    /// Waits for what a stopped turn of the chat still ran when `run` replied:
+    /// the reply is stored first, or the user's next message could come
+    /// before it.
+    async fn work_ended(&self, _chat: &str) {}
+
     /// Shorten the history of a chat's session in place. Answers Node's
     /// `CompactResult`; one without `success` found nothing to shorten.
     async fn compact(&self, _compaction: &Compaction) -> Result<Js, CompactError> {
