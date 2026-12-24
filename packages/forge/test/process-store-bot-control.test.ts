@@ -69,8 +69,8 @@ describe('sqlite bot control persistence', () => {
         const original = process('chat', 'ws-a');
         await store.addProcess(original);
         const metadata = { ...original.metadata!, botControl: control('teams') };
-        await store.updateProcess('chat', { metadata });
-        await store.updateProcess('chat', { metadata });
+        await store.updateProcess('chat', { metadata }, original.metadata);
+        await store.updateProcess('chat', { metadata }, original.metadata);
 
         expect((await store.getProcess('chat'))?.metadata).toEqual(metadata);
         expect(await store.getAllProcesses({ workspaceId: 'ws-a' })).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('sqlite bot control persistence', () => {
         await store.addProcess(original);
         await store.updateProcess('chat', {
             metadata: { ...original.metadata!, botControl: undefined },
-        });
+        }, original.metadata);
         closeStore();
         store = openStore();
 
@@ -129,8 +129,11 @@ describe('sqlite bot control persistence', () => {
     it('keeps summary claims and releases current through repeated updates and reload', async () => {
         const original = process('managed', 'ws-a');
         await store.addProcess(original);
+        let current = original.metadata!;
         for (const botControl of [control('teams'), control('teams'), undefined]) {
-            await store.updateProcess('managed', { metadata: { ...original.metadata!, botControl } });
+            const next = { ...current, botControl };
+            await store.updateProcess('managed', { metadata: next }, current);
+            current = next;
             expect((await store.getProcessSummaries()).entries[0].botControl).toEqual(botControl);
             store.pinProcess('managed', '2026-02-01T00:00:00Z');
             expect(store.getPinnedProcesses('ws-a')[0].botControl).toEqual(botControl);

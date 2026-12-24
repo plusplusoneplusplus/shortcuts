@@ -30,7 +30,8 @@ use crate::kusto::Kusto;
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
-use crate::messaging::Messaging;
+use crate::mcp_sign_ins::McpSignIns;
+use crate::messaging::{Apps, Messaging};
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -76,6 +77,7 @@ pub struct Stores {
     pub server_browser: Option<ServerBrowser>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
+    pub mcp_sign_ins: Option<McpSignIns>,
     pub tool_scripts: Option<ToolScripts>,
     pub agent_catalog: Option<AgentCatalog>,
     /// With `agent_catalog`.
@@ -160,12 +162,15 @@ impl Stores {
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
-        let messaging = match (&whatsapp, &chats, &queue, &agent_catalog) {
-            (Some(whatsapp), Some(chats), Some(queue), Some(catalog))
+        let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
+            .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
+        let apps = whatsapp.clone().zip(teams_connection.clone()).zip(settings.clone());
+        let messaging = match (apps, &chats, &queue, &agent_catalog) {
+            (Some(((whatsapp, teams), settings)), Some(chats), Some(queue), Some(catalog))
                 if owned(StoreId::Messaging) =>
             {
-                let (whatsapp, chats) = (whatsapp.clone(), chats.clone());
-                Some(Messaging::new(whatsapp, chats, queue.clone(), catalog.clone()))
+                let apps = Apps { whatsapp, teams, settings };
+                Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,
         };
@@ -176,8 +181,7 @@ impl Stores {
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
-            teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
-                .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
+            teams_connection,
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
@@ -198,6 +202,7 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            mcp_sign_ins: owned(StoreId::McpSignIns).then(McpSignIns::default),
             peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
@@ -266,6 +271,9 @@ impl Stores {
         }
         if let Some(clients) = &self.mcp_client {
             clients.register(&mut registry);
+        }
+        if let Some(sign_ins) = &self.mcp_sign_ins {
+            sign_ins.register(&mut registry);
         }
         if let Some(scripts) = &self.tool_scripts {
             scripts.register(&mut registry);

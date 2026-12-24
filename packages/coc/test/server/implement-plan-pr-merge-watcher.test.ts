@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     RepoQueueRegistry,
@@ -8,9 +10,12 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import {
     IMPLEMENT_PLAN_PR_MERGE_POLL_INTERVAL_MS,
+    describeBlockedState,
     ImplementPlanPrMergeWatcher,
+    planPrChecks,
     type ImplementPlanPrMergeSnapshot,
 } from '../../src/server/queue/implement-plan-pr-merge-watcher';
+import type { QueueLink } from '../../src/server/queue/queue-link';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
@@ -32,8 +37,8 @@ function restoredSubmittedGate(): TaskQueueManager {
     return manager;
 }
 
-function snapshot(status: ImplementPlanPrMergeSnapshot['status']): ImplementPlanPrMergeSnapshot {
-    return { status, autoMerge: ARMED_AUTO_MERGE, checks: [] };
+function snapshot(status: ImplementPlanPrMergeSnapshot['prStatus']): ImplementPlanPrMergeSnapshot {
+    return { prStatus: status, autoMerge: ARMED_AUTO_MERGE, checks: [] };
 }
 
 describe('ImplementPlanPrMergeWatcher', () => {
@@ -161,6 +166,41 @@ describe('ImplementPlanPrMergeWatcher', () => {
         expect(fetchStatus).toHaveBeenCalledOnce();
         expect(manager.getRepoGate('repo-A')).toBeUndefined();
         router.dispose();
+    });
+
+    it('leaves the pull requests to coc-server when that owns the queue', async () => {
+        vi.useFakeTimers();
+        const fetchStatus = vi.fn().mockResolvedValue(snapshot('merged'));
+        const registry = new RepoQueueRegistry();
+        const router = new MultiRepoQueueRouter(registry, createMockProcessStore(), {
+            autoStart: false,
+            prMergeStatusFetcher: fetchStatus,
+            queueLink: {} as QueueLink,
+        });
+        router.registerRepoId('repo-A', '/repo/demo');
+        registry.getQueueForRepo('/repo/demo').restoreRepoGate('repo-A', restoredSubmittedGate().getRepoGate('repo-A')!);
+
+        router.restorePrMergeWatchers();
+        await vi.advanceTimersByTimeAsync(IMPLEMENT_PLAN_PR_MERGE_POLL_INTERVAL_MS);
+
+        expect(fetchStatus).not.toHaveBeenCalled();
+    });
+
+    it('looks at a pull request once for coc-server', async () => {
+        const fetchStatus = vi.fn().mockResolvedValueOnce(snapshot('open')).mockRejectedValueOnce(new Error('Workspace repo-A not found'));
+        const look = () => planPrChecks(fetchStatus, { workspaceId: 'repo-A', prNumber: 123 });
+        expect(await look()).toEqual({ snapshot: snapshot('open') });
+        expect(await look()).toEqual({ error: 'Workspace repo-A not found' });
+        expect(fetchStatus).toHaveBeenLastCalledWith({ workspaceId: 'repo-A', prNumber: 123 });
+        expect(await planPrChecks(fetchStatus, { workspaceId: 'repo-A' })).toBeUndefined();
+    });
+
+    it('says why a pull request is held as coc-server does', () => {
+        const file = path.resolve(__dirname, '../../../coc-native/rust/server/tests/fixtures/plan-pr-states.json');
+        const cases = JSON.parse(fs.readFileSync(file, 'utf8')) as { snapshot: ImplementPlanPrMergeSnapshot; blocked: string | null }[];
+        for (const { snapshot, blocked } of cases) {
+            expect(describeBlockedState(snapshot) ?? null, JSON.stringify(snapshot)).toBe(blocked);
+        }
     });
 
     it('keeps polling without a timeout while auto-merge remains armed', async () => {

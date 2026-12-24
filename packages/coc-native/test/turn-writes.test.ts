@@ -137,12 +137,12 @@ describe('TurnWrites', () => {
         expect(front.calls).toEqual([['follow', { processId: 'p', begin: true }]]);
 
         await writes.finish('p', { role: 'assistant', content: 'a', timestamp: new Date(0), turnIndex: -1 }, undefined);
-        const next = writes.begin('p');
+        const next = writes.begin('p', true);
         await tick();
         expect(front.calls.at(-1)).toEqual(['release', { processId: 'p' }]);
         front.end();
         await tick();
-        expect(front.calls.at(-1)).toEqual(['follow', { processId: 'p', begin: true }]);
+        expect(front.calls.at(-1)).toEqual(['follow', { processId: 'p', begin: true, waiting: true }]);
         front.line({ live: null });
         await next;
         expect(writes.owns('p')).toBe(true);

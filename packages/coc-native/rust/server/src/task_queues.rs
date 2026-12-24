@@ -439,11 +439,7 @@ impl TaskQueues {
         let task = || self.lock().queues.get(&queue)?.task_of(run).cloned();
         let Some(at_end) = task() else { return Ok(()) };
         let id = Js::str(text(&at_end, "id"));
-        let change = |op: &'static str, args: Vec<Js>| async move {
-            let args = Js::Arr(args).stringify();
-            let body = json!({ "queue": queue, "op": op, "args": args });
-            rpc::query_and_wait(node, "queue-change", &body).await.map(drop)
-        };
+        let change = |op: &'static str, args| change(node, queue, op, args);
         let (error, again) = match outcome {
             Outcome::Done(result) => {
                 let result = result.as_deref().and_then(Js::parse);
@@ -613,6 +609,19 @@ impl TaskQueues {
     }
 }
 
+/// Has Node make one change of a queue, which it then sends here; done once
+/// that is stored.
+pub(crate) async fn change(
+    node: &Upstream,
+    queue: u64,
+    op: &str,
+    args: Vec<Js>,
+) -> Result<(), rpc::RpcError> {
+    let args = Js::Arr(args).stringify();
+    let body = json!({ "queue": queue, "op": op, "args": args });
+    rpc::query_and_wait(node, "queue-change", &body).await.map(drop)
+}
+
 fn given_number(value: &Js, key: &str) -> Option<f64> {
     value.get(key).filter(|number| !number.is_nullish()).map(Js::to_number)
 }
@@ -623,23 +632,33 @@ fn epoch_ms() -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const NOW: f64 = 1_750_000_000_000.0;
 
-    struct Node {
-        queues: TaskQueues,
+    pub(crate) struct Node {
+        pub queues: TaskQueues,
+        /// What was asked of it and told it, a change of a queue by its name.
+        pub asked: Vec<(String, Value)>,
+        /// Its answers about the pull request a plan waits for; the last one stays.
+        pub pull_requests: std::collections::VecDeque<Value>,
         seq: u64,
         _directory: tempfile::TempDir,
     }
 
     impl Node {
-        fn new() -> Self {
+        pub fn new() -> Self {
             let directory = tempfile::tempdir().unwrap();
             let chats = ChatDatabase::default();
             chats.open(directory.path().to_str().unwrap()).unwrap();
-            let mut node = Self { queues: TaskQueues::new(chats), seq: 0, _directory: directory };
+            let mut node = Self {
+                queues: TaskQueues::new(chats),
+                asked: Vec::new(),
+                pull_requests: Default::default(),
+                seq: 0,
+                _directory: directory,
+            };
             node.send("open", json!([100]));
             node.send("startProcessing", json!([0, 2, 1]));
             node
@@ -654,7 +673,11 @@ mod tests {
             serde_json::from_value(body).unwrap()
         }
 
-        fn send(&mut self, op: &str, args: Value) {
+        pub fn chats(&self) -> &ChatDatabase {
+            &self.queues.chats
+        }
+
+        pub fn send(&mut self, op: &str, args: Value) {
             let op = self.op(op, args);
             self.queues.apply(&[op]).unwrap();
         }
@@ -668,7 +691,7 @@ mod tests {
             self.send("enqueue", json!([task]));
         }
 
-        fn asked(&self, now: f64) -> Option<Ask> {
+        fn next_ask(&self, now: f64) -> Option<Ask> {
             let mut asks = self.queues.asks(now);
             assert!(asks.len() < 2);
             asks.pop()
@@ -676,7 +699,7 @@ mod tests {
 
         /// What Node does with a question.
         fn start(&mut self) -> String {
-            let ask = self.asked(NOW).unwrap();
+            let ask = self.next_ask(NOW).unwrap();
             assert_eq!(ask.seen, self.seq);
             let id = ask.item.clone().unwrap();
             self.send("markStarted", json!([id]));
@@ -716,20 +739,20 @@ mod tests {
     #[test]
     fn starts_tasks_in_order_while_slots_are_free_and_stores_them() {
         let mut node = Node::new();
-        assert_eq!(node.asked(NOW), None);
+        assert_eq!(node.next_ask(NOW), None);
         for (id, mode) in [("a", "ask"), ("b", "ask"), ("c", "ask"), ("x", "autopilot")] {
             node.enqueue(id, mode);
         }
         assert_eq!(node.start(), "a");
         assert_eq!(node.start(), "b");
         // Both shared slots are taken, and the queue keeps its order.
-        assert_eq!(node.asked(NOW), None);
+        assert_eq!(node.next_ask(NOW), None);
         assert_eq!(
             node.stored(),
             pairs(&[("a", "running"), ("b", "running"), ("c", "queued"), ("x", "queued")])
         );
         node.send("markCompleted", json!(["a", null]));
-        assert_eq!(node.asked(NOW), None, "the slot is free only when the run has ended");
+        assert_eq!(node.next_ask(NOW), None, "the slot is free only when the run has ended");
         node.free(1);
         assert_eq!(node.start(), "c");
         assert_eq!(node.start(), "x");
@@ -851,7 +874,7 @@ mod tests {
         assert!(node.queues.apply(&[failed]).is_err());
         assert!(listener.try_recv().is_err());
         database.exec("DROP TRIGGER refuse; DROP TRIGGER refuse_new").unwrap();
-        node.asked(NOW);
+        node.next_ask(NOW);
         let ended = listener.try_recv().unwrap();
         assert_eq!((ended.queue, &*ended.repo_id, &*ended.chat_id), (1, "repo", "queue_a"));
         assert_eq!(ended.error.as_deref(), Some("no luck"));
@@ -863,9 +886,9 @@ mod tests {
         let mut node = Node::new();
         node.enqueue("a", "ask");
         node.enqueue("b", "ask");
-        let ask = node.asked(NOW).unwrap();
+        let ask = node.next_ask(NOW).unwrap();
         assert_eq!(ask.item.as_deref(), Some("a"));
-        assert_eq!(node.asked(NOW), None);
+        assert_eq!(node.next_ask(NOW), None);
         node.send("cancelTask", json!(["a"]));
         // Node refused, for that change.
         assert!(node.queues.answered(&ask, false, None));
@@ -899,7 +922,7 @@ mod tests {
             "payload": { "kind": "chat", "mode": "ask" }, "config": {} });
         let op = node.op("enqueue", json!([task]));
         assert!(node.queues.apply(std::slice::from_ref(&op)).unwrap_err().contains("refused"));
-        assert_eq!(node.asked(NOW), None);
+        assert_eq!(node.next_ask(NOW), None);
         database.exec("DROP TRIGGER refuse").unwrap();
         // Sent again, it is stored though it was applied before.
         node.queues.apply(&[op]).unwrap();
@@ -913,14 +936,14 @@ mod tests {
         node.send("startProcessing", json!([500, 2, 1]));
         node.enqueue("a", "ask");
         node.send("pause", json!([NOW + 1000.0]));
-        assert_eq!(node.asked(NOW + 499.0), None);
-        assert_eq!(node.asked(NOW + 999.0), None);
-        let ended = node.asked(NOW + 1000.0).unwrap();
+        assert_eq!(node.next_ask(NOW + 499.0), None);
+        assert_eq!(node.next_ask(NOW + 999.0), None);
+        let ended = node.next_ask(NOW + 1000.0).unwrap();
         assert_eq!(ended.item, None);
         // Node ends the pause in its copy too, which changes nothing here.
         node.send("resume", json!([]));
         assert!(node.queues.answered(&ended, false, None));
-        assert_eq!(node.asked(NOW + 1000.0).unwrap().item.as_deref(), Some("a"));
+        assert_eq!(node.next_ask(NOW + 1000.0).unwrap().item.as_deref(), Some("a"));
         node.send("stopProcessing", json!([]));
     }
 
@@ -941,12 +964,12 @@ mod tests {
         let mut node = Node::new();
         node.send("insertPauseMarker", json!([-1]));
         node.enqueue("a", "ask");
-        let ask = node.asked(NOW).unwrap();
+        let ask = node.next_ask(NOW).unwrap();
         assert_eq!(ask.item.as_deref(), Some("made"));
         node.send("removePauseMarker", json!(["made"]));
         node.send("pause", json!([]));
         node.queues.answered(&ask, true, None);
-        assert_eq!(node.asked(NOW), None);
+        assert_eq!(node.next_ask(NOW), None);
         node.send("resume", json!([]));
         assert_eq!(node.start(), "a");
     }
@@ -978,7 +1001,7 @@ mod tests {
     }
 
     /// Answers the queue's questions as Node does. Any runner of its own refuses.
-    async fn serve(node: Arc<Mutex<Node>>) -> Upstream {
+    pub(crate) async fn serve(node: Arc<Mutex<Node>>) -> Upstream {
         use http_body_util::BodyExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1002,9 +1025,28 @@ mod tests {
                                 "queue-start" => json!({ "started": false }),
                                 "queue-change" => {
                                     let args = body["args"].as_str().unwrap();
-                                    let args = serde_json::from_str(args).unwrap();
-                                    node.send(body["op"].as_str().unwrap(), args);
+                                    let args: Value = serde_json::from_str(args).unwrap();
+                                    let op = body["op"].as_str().unwrap();
+                                    node.asked.push((op.to_owned(), args.clone()));
+                                    node.send(op, args);
                                     json!({ "results": [null] })
+                                }
+                                name @ ("plan-pr-checks" | "chat-changed") => {
+                                    node.asked.push((name.to_owned(), body));
+                                    match node.pull_requests.len() {
+                                        _ if name == "chat-changed" => json!({}),
+                                        0 | 1 => node.pull_requests[0].clone(),
+                                        _ => node.pull_requests.pop_front().unwrap(),
+                                    }
+                                }
+                                // An Azure DevOps repo without an account: Node reads it.
+                                "pull-request-scope" => {
+                                    let none = std::env::temp_dir().join("coc-no-accounts");
+                                    json!({
+                                        "dataDir": none, "localPath": "", "storageOriginId": "o",
+                                        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
+                                        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "repo" },
+                                    })
                                 }
                                 _ => Value::Null,
                             };
@@ -1028,7 +1070,7 @@ mod tests {
         Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
     }
 
-    async fn until(check: impl Fn() -> bool) {
+    pub(crate) async fn until(check: impl Fn() -> bool) {
         for _ in 0..500 {
             if check() {
                 return;

@@ -895,6 +895,18 @@ impl Ending {
         .await
     }
 
+    /// Stores what differs between `next` and the `metadata` it was made from:
+    /// Node writes to it during a turn too.
+    async fn change_metadata(&self, metadata: &Js, next: Js) -> Result<(), String> {
+        let (json, keys) = ordered(vec![("metadata", next)]);
+        let id = self.process.clone();
+        let made_from = metadata.stringify().unwrap_or_default();
+        blocking(&self.database, "store the chat", move |db| {
+            process_ops::change_process_json(db, &id, &json, &keys, &made_from).map(|_| ())
+        })
+        .await
+    }
+
     async fn head(&self) -> Result<Js, String> {
         let id = self.process.clone();
         let head = blocking(&self.database, "read the chat", move |db| {
@@ -986,7 +998,7 @@ impl Ending {
             next.set(&key, value);
         }
         next.set("dangerousCommandGuard", Js::obj(vec![("decisions", Js::Arr(decisions))]));
-        self.update(vec![("metadata", next)]).await?;
+        self.change_metadata(&metadata, next).await?;
         self.changed().await;
         Ok(())
     }
@@ -1076,7 +1088,7 @@ impl Ending {
             ("injectedAt", now_iso()),
         ]);
         let next = spread(&metadata, vec![("type", typed), ("chatStyleContext", context)]);
-        self.update(vec![("metadata", next)]).await
+        self.change_metadata(&metadata, next).await
     }
 
     /// End the turn the provider ran.

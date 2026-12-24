@@ -106,7 +106,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
                 prepareChatWorkspace: workspaceId => this.prepareChatWorkspace(workspaceId),
             },
         };
-        const fetchStatus = defaultOptions.prMergeStatusFetcher
+        // With a queue link, coc-server watches the pull requests (rust/server/src/plan_pr_watches.rs).
+        const fetchStatus = this.queueLink ? undefined : defaultOptions.prMergeStatusFetcher
             ?? (defaultOptions.dataDir
                 ? createImplementPlanPrMergeStatusFetcher(defaultOptions.dataDir, store)
                 : undefined);
@@ -132,10 +133,10 @@ export class MultiRepoQueueRouter extends EventEmitter {
                         && proc.metadata.compaction.state === 'queued') {
                         await this.store.updateProcess(proc.id, { metadata: { ...autoCompactCancelledMetadata(proc.metadata, task.id), compaction: {
                             ...proc.metadata.compaction, state: 'cancelled', completedAt: new Date().toISOString(),
-                        } } });
+                        } } }, proc.metadata);
                     } else if (task.payload.kind === 'compact' && proc?.metadata) {
                         const metadata = autoCompactCancelledMetadata(proc.metadata, task.id);
-                        if (metadata !== proc.metadata) await this.store.updateProcess(proc.id, { metadata });
+                        if (metadata !== proc.metadata) await this.store.updateProcess(proc.id, { metadata }, proc.metadata);
                     }
                 }).catch(error => console.error('[Queue] Could not settle cancelled operation:', error));
             }

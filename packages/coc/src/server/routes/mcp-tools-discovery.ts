@@ -128,7 +128,7 @@ export async function discoverMcpToolsForServers(
             } catch (err: unknown) {
                 const msg = err instanceof Error ? err.message : String(err);
                 results[name] = { status: 'error', tools: [], error: msg, ...(err instanceof AuthError
-                    ? { errorKind: err.code === 'InteractionRequired' ? 'auth' : 'connection' } : {}) };
+                    ? { errorKind: err.code === 'InteractionRequired' || err.code === 'LoginRequired' ? 'auth' : 'connection' } : {}) };
             }
         }));
     }

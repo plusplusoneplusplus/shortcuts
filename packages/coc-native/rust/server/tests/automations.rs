@@ -95,10 +95,14 @@ async fn what_node_keeps_is_left_to_node_before_anything_changes() {
     });
     // `["ws","chat-cron:x"]`
     let chat = "WyJ3cyIsImNoYXQtY3Jvbjp4Il0";
+    // `["ws","ralph:s"]`; the task queues are Node's here.
+    let ralph = "WyJ3cyIsInJhbHBoOnMiXQ";
     for (method, request) in [
         ("ListAutomations", json!({ "includeChats": true })),
         ("ListAutomations", json!({ "chatId": "c" })),
-        ("ListAutomations", json!({ "ralph": true, "repoId": "ws" })),
+        ("GetAutomation", json!({ "id": ralph })),
+        ("RunAutomation", json!({ "id": ralph, "ralphStop": {} })),
+        ("CreateAutomation", json!({ "ralph": { "capabilities": {} } })),
         ("GetAutomation", json!({ "id": chat })),
         ("GetAutomation", json!({ "id": chat, "includeEvents": true })),
         ("CreateAutomation", json!({ "repoId": "ws", "chatId": "c", "automation": wanted() })),
@@ -112,6 +116,8 @@ async fn what_node_keeps_is_left_to_node_before_anything_changes() {
         assert_eq!(answer, "node", "{method} {request}");
         assert_eq!(paths(&front), [format!("/rpc/coc.v1.AutomationService/{method}")]);
     }
+    let list = json!({ "ralph": true, "repoId": "ws" });
+    assert_eq!(front.rpc("AutomationService/ListAutomations", list).await, json!({}));
     assert!(!dir.path().join("repos").exists());
 }
 

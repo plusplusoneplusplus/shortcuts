@@ -144,7 +144,7 @@ describe('bot control realtime read boundary', () => {
             expect(payload.botControl).toEqual(presentation(source));
             expect(payload.turns[0].content).toBe('Hello');
         }
-        await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-first', provider: 'codex' } });
+        await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-first', provider: 'codex' } }, proc.metadata);
         expect(events.at(-1)).toMatchObject({ type: 'process-updated', process: { id: 'topic' } });
         expect(events.at(-1)).not.toHaveProperty('process.botControl');
         expect((await snapshot()).frames[0].data).toMatchObject({ botControl: null });
@@ -268,13 +268,13 @@ describe('bot control realtime read boundary', () => {
     it('signals a queued or running task whose chat changes hands, and shows the current owner', async () => {
         const task = enqueue('teams');
         events.length = 0;
-        await add('whatsapp', { id: `queue_${task.id}`, status: 'running' });
+        const proc = await add('whatsapp', { id: `queue_${task.id}`, status: 'running' });
         expect(queueEvents()).toEqual([{ type: 'queue-updated', repoId: 'ws-first' }]);
         expect((await queue()).queued[0].botControl).toEqual(presentation('whatsapp'));
         bridge.registry.getQueueForRepo(path.join(dir, 'ws-first')).markStarted(task.id);
         expect((await queue()).running[0].botControl).toEqual(presentation('whatsapp'));
         events.length = 0;
-        await store.updateProcess(`queue_${task.id}`, { metadata: { type: 'chat', workspaceId: 'ws-first' } });
+        await store.updateProcess(proc.id, { metadata: { type: 'chat', workspaceId: 'ws-first' } }, proc.metadata);
         expect(queueEvents()).toEqual([{ type: 'queue-updated', repoId: 'ws-first' }]);
         expect((await queue()).running[0]).not.toHaveProperty('botControl');
     });

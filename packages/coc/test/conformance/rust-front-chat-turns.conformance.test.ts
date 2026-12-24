@@ -95,6 +95,8 @@ require(${JSON.stringify(COC_ENTRY)});
             COC_STORE_OWNER_SQLITE: 'server',
             COC_STORE_OWNER_QUEUE: 'server',
             COC_STORE_OWNER_AGENT_TOOLS: 'server',
+            COC_STORE_OWNER_SCHEDULES: 'server',
+            COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
             COC_TURN_OWNER_COPILOT: this.owner,
             COC_TURN_OWNER_CLAUDE: this.owner,
             COC_TURN_OWNER_CODEX: this.owner,

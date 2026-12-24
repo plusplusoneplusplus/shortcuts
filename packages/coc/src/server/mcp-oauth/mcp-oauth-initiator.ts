@@ -21,7 +21,8 @@
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { denyAllPermissions } from '../../agents';
 import type { ISDKService, MCPServerConfig } from '../../agents';
-import { readMcpServerAuthInfo, type McpOauthManager, type PendingMcpOAuth } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignIns } from './pending-sign-ins';
+import { readMcpServerAuthInfo, type PendingMcpOAuth } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Maximum lifetime of the holder session. The SDK redirect listener should
@@ -49,7 +50,7 @@ export interface InitiateMcpOAuthOptions {
     /** The SDK facade used to spawn the session. */
     aiService: McpOauthSdkService;
     /** Manager that records the pending OAuth entry. */
-    manager: McpOauthManager;
+    manager: PendingSignIns;
 }
 
 export interface InitiateMcpOAuthResult {
@@ -159,19 +160,19 @@ export async function initiateMcpOAuth(opts: InitiateMcpOAuthOptions): Promise<I
         }
 
         const rpc = (session as unknown as { rpc?: RpcShape }).rpc;
-        const listFn = rpc?.mcp?.list;
-        const loginFn = rpc?.mcp?.oauth?.login;
-        if (typeof listFn !== 'function') {
+        // Called through their path below: on the CLI client's `rpc` a detached
+        // function's `.call` would be one more part of the method's name.
+        if (typeof rpc?.mcp?.list !== 'function') {
             throw new Error('SDK build does not expose mcp.list RPC — upgrade @github/copilot-sdk to enable in-app OAuth');
         }
-        if (typeof loginFn !== 'function') {
+        if (typeof rpc.mcp.oauth?.login !== 'function') {
             throw new Error('SDK build does not expose mcp.oauth.login RPC — upgrade @github/copilot-sdk to enable in-app OAuth');
         }
 
         const loadDeadline = Date.now() + MCP_LOAD_TIMEOUT_MS;
         let serverStatus: string | undefined;
         do {
-            const result = await listFn.call(rpc!.mcp);
+            const result = await rpc.mcp.list();
             serverStatus = result.servers.find(server => server.name === serverName)?.status;
             if (serverStatus && serverStatus !== 'pending') break;
             if (Date.now() >= loadDeadline) {
@@ -187,7 +188,7 @@ export async function initiateMcpOAuth(opts: InitiateMcpOAuthOptions): Promise<I
         let loginTimer: ReturnType<typeof setTimeout> | undefined;
         try {
             loginResult = await Promise.race([
-                loginFn.call(rpc!.mcp!.oauth, { serverName, ...(forceReauth ? { forceReauth: true } : {}) }),
+                rpc.mcp.oauth.login({ serverName, ...(forceReauth ? { forceReauth: true } : {}) }),
                 new Promise<never>((_, reject) => {
                     loginTimer = setTimeout(() => reject(new Error('timed out waiting for the SDK OAuth login response')), MCP_LOGIN_TIMEOUT_MS);
                 }),
@@ -221,7 +222,7 @@ export async function initiateMcpOAuth(opts: InitiateMcpOAuthOptions): Promise<I
         }
 
         const requestId = earlyAuthEvent?.requestId ?? `oauth-${serverName}-${Date.now()}`;
-        const entry: PendingMcpOAuth = manager.addPending({
+        const entry: PendingMcpOAuth = await manager.addPending({
             requestId,
             serverName,
             serverUrl: remoteUrl,
@@ -266,7 +267,7 @@ async function isRuntimeConnected(session: SessionShape, serverName: string): Pr
 function scheduleSessionRelease(
     session: SessionShape,
     requestId: string,
-    manager: McpOauthManager,
+    manager: PendingSignIns,
     remoteUrl: string,
 ): void {
     const log = getLogger();
@@ -274,7 +275,13 @@ function scheduleSessionRelease(
     let polling = false;
 
     const interval = setInterval(async () => {
-        const entry = manager.getPending(requestId);
+        let entry: PendingMcpOAuth | undefined;
+        try {
+            entry = await manager.getPending(requestId);
+        } catch (error) {
+            log.warn(LogCategory.MCP, `[McpOAuthInitiator] Could not look up requestId=${requestId}: ${error instanceof Error ? error.message : String(error)}`);
+            return;
+        }
         const elapsed = Date.now() - startedAt;
 
         const resolved = entry?.status === 'completed' || entry?.status === 'failed';
@@ -298,7 +305,7 @@ function scheduleSessionRelease(
         polling = true;
         try {
             const connected = await isRuntimeConnected(session, entry.serverName);
-            if (manager.getPending(requestId)?.status !== 'pending'
+            if ((await manager.getPending(requestId))?.status !== 'pending'
                 || Date.now() - startedAt >= SESSION_HOLD_TIMEOUT_MS) {
                 return;
             }
@@ -307,7 +314,7 @@ function scheduleSessionRelease(
                     LogCategory.MCP,
                     `[McpOAuthInitiator] OAuth authenticated — auto-resolving requestId=${requestId} server=${entry.serverName}`,
                 );
-                manager.resolve(requestId, 'completed');
+                await manager.resolve(requestId, 'completed');
                 clearInterval(interval);
                 void safeDisconnect(session);
             }
