@@ -60,6 +60,7 @@ pub mod js_yaml;
 pub mod js_yaml_load;
 pub mod jsonrpc_stdio;
 pub mod language_servers;
+pub mod linked_prs;
 pub mod live_relays;
 pub mod llm_tool_registry;
 pub mod llm_tools;
