@@ -816,7 +816,7 @@ export function buildTitlePrompt(firstUserContent: string, firstAssistantContent
     return loadNativeExecutorPrompts().executorTitlePrompt(firstUserContent, firstAssistantContent);
 }
 
-/** A model's title answer, trimmed, with `"` and `.` removed. */
+/** A model's title answer, without surrounding quotes or a final full stop. */
 export function cleanGeneratedTitle(text: string): string {
     return loadNativeExecutorPrompts().executorTitleClean(text);
 }

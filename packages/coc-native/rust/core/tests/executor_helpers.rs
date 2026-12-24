@@ -1,6 +1,7 @@
 //! Replays `fixtures/executor_helpers/golden.json` (what coc's pre-port
 //! TypeScript skill folder resolution, chat-style decision and title text
-//! answered) against `core::executors`.
+//! answered) against `core::executors`. Title prompts and cleanup deliberately
+//! differ to preserve punctuation inside generated titles.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -356,11 +357,36 @@ fn titles_match_the_typescript() {
             "{case}"
         );
     }
+
     for case in golden["titlePrompts"].as_array().unwrap() {
         let prompt = title::title_prompt(&units(&case["user"]), &units(&case["assistant"]));
         assert_eq!(prompt, units(&case["prompt"]), "{case}");
         let cleaned = title::clean_title(&units(&case["answer"]));
         let want = if case["title"].is_null() { Vec::new() } else { units(&case["title"]) };
         assert_eq!(cleaned, want, "{case}");
+    }
+}
+
+#[test]
+fn generated_title_cleanup_preserves_inner_punctuation() {
+    for (answer, expected) in [
+        ("Created count.txt with lines 1, 2, 3", "Created count.txt with lines 1, 2, 3"),
+        ("Update v3.5.", "Update v3.5"),
+        ("  \"Quoted title.\"  ", "Quoted title"),
+        ("Use e.g.", "Use e.g"),
+        ("中文标题。", "中文标题"),
+        ("Keep \"quoted\" text.", "Keep \"quoted\" text"),
+        ("'Keep count.txt'", "Keep count.txt"),
+        ("“Quoted title”。", "Quoted title"),
+        ("Unmatched \"quote.", "Unmatched \"quote"),
+        ("Wait..", "Wait."),
+        ("Wait...", "Wait"),
+        ("...", ""),
+    ] {
+        assert_eq!(
+            title::clean_title(&answer.encode_utf16().collect::<Vec<_>>()),
+            expected.encode_utf16().collect::<Vec<_>>(),
+            "{answer:?}"
+        );
     }
 }
