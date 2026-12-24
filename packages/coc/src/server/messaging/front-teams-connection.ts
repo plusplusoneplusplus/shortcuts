@@ -3,15 +3,16 @@
  * (`COC_STORE_OWNER_TEAMS_CONNECTION=server`): its settings, the connection
  * and the attempts to connect are there (`rust/server/src/teams_connection` in
  * coc-native), and no {@link TeamsMessagingManager} is made. This process keeps
- * the newest status it was told, signs in, runs the commands and answers on
- * the messages that `coc-server` hands it, and asks it to send.
+ * the newest status it was told, lists the sign-ins that wait for the user,
+ * runs the commands and answers on the messages that `coc-server` hands it,
+ * and asks it to send and to sign in.
  */
 import * as os from 'os';
 import * as path from 'path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Readable } from 'node:stream';
 import {
-    downloadInboundImage, formatTeamsOutbound, ImageDownloadError, internalChannel, TeamsOperationError,
+    AuthError, downloadInboundImage, formatTeamsOutbound, ImageDownloadError, internalChannel, TeamsOperationError,
     type ImageDownloadErrorCode, type InboundTeamsMessage, type InternalChannelClient, type TeamsAttempt, type TeamsEventType, type TeamsOutboundSource, type TeamsSkipReason,
 } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
@@ -20,7 +21,7 @@ import { teamsConnectionParts, type MessagingConnectionOps } from '../rpc/messag
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';
 import { TeamsMessageNotSentError, type TeamsConnection, type TeamsMessagingConfig, type TeamsMessagingStatus } from './teams-messaging-manager';
 import { disposeTeamsMessagingCredentials, disposeTeamsOAuthCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
-import type { TeamsOAuthFlow } from './teams-oauth-flow';
+import type { SignInCredential, TeamsOAuthFlow } from './teams-oauth-flow';
 
 /** Longer than `coc-server` takes to find or make the team and channel. */
 const CALL_TIMEOUT_MS = 200_000;
@@ -137,6 +138,25 @@ export class FrontTeamsConnection implements TeamsConnection {
         const { tenantId, clientId } = this.status.shown;
         if (!tenantId) {throw new RangeError('Configure the Teams messaging tenant ID and sign in');}
         return getTeamsMessagingCredential(this.dataDir, tenantId, clientId ?? undefined);
+    }
+
+    /** A sign-in that `coc-server` makes; it also saves the credential. */
+    getMessagingSignIn(): SignInCredential {
+        let id: string | undefined;
+        return {
+            beginBrowser: async () => {
+                const begun = await this.call<{ id: string; authorizationUrl: string }>('sign-in');
+                id = begun.id;
+                return { authorizationUrl: begun.authorizationUrl };
+            },
+            wait: async () => {
+                const { code } = await this.call<{ code: AuthError['code'] | null }>('sign-in-done', { id });
+                if (code) {throw new AuthError(code);}
+                // Credentials made before still know of no account.
+                disposeTeamsMessagingCredentials(this.dataDir);
+            },
+            cancelSignIn: () => { if (id) {this.call('cancel-sign-in', { id }).catch(reportFailure);} },
+        };
     }
 
     private signIn(): TeamsOAuthFlow {
@@ -303,6 +323,14 @@ export function teamsConnectionFrontRegistration({ teamsConnection, messagingCon
             'teams-connection-parts': async () => teamsConnection && teamsConnectionParts(messagingConnections),
             /** Connects for Admin: the answers that wait here go on once `coc-server` has the channel. */
             'teams-connection-connect': async () => teamsConnection?.connect().then(() => ({}), (error: Error) => ({ error: error.message || 'Failed to connect' })),
+            /** Starts a sign-in for Admin, listed here until the user is done. */
+            'teams-connection-sign-in': async () => {
+                if (!teamsConnection) {return undefined;}
+                const start = messagingConnections.teams?.startSignIn;
+                if (!start) {return { error: 'Teams sign-in is unavailable', kind: 'unavailable' };}
+                return start().then(signIn => ({ signIn }), (error: Error & { statusCode?: number }) => (
+                    { error: error.message || 'Failed to sign in', kind: error.statusCode === 400 ? 'invalid' : 'failed' }));
+            },
         },
     };
 }
