@@ -52,8 +52,9 @@ describe.skipIf(why !== undefined)(`Rust front chat timers${why ? ` [skipped: ${
                 .createRepo({ id: REPO, rootPath: front.dataDir, name: 'timers' });
             await front.kill();
             rows((crons, wakeups, db) => {
-                const chat = db.prepare("INSERT INTO processes (id, type, prompt_preview, full_prompt, status, start_time, workspace_id, metadata) VALUES (?, 'chat', '', '', ?, ?, ?, '{}')");
-                for (const [id, status] of [['due', 'completed'], ['broken', 'failed'], ['late', 'completed']]) {chat.run(`chat-${id}`, status, at(0), REPO);}
+                const chat = db.prepare("INSERT INTO processes (id, type, prompt_preview, full_prompt, status, start_time, workspace_id, working_directory, metadata) VALUES (?, 'chat', '', '', ?, ?, ?, ?, ?)");
+                const metadata = JSON.stringify({ type: 'chat', workspaceId: REPO });
+                for (const [id, status] of [['due', 'completed'], ['broken', 'failed'], ['late', 'completed']]) {chat.run(`chat-${id}`, status, at(0), REPO, front.dataDir, metadata);}
                 for (const entry of [cron('due', -1000), cron('broken', -1000), cron('old', -1000, { expiresAt: at(-1) }), cron('later', 3_600_000)]) {crons.insert(entry);}
                 for (const entry of [wakeup('late', -1000), wakeup('gone', 4000), wakeup('restart-resume_x', -1000), wakeup('wakeup_waiting', 3_600_000)]) {wakeups.insert(entry);}
             });

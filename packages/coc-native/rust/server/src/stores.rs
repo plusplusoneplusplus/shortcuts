@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::AgentTools;
+use crate::agent_tools::{AgentTools, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
@@ -139,6 +139,8 @@ impl Stores {
             }
             _ => None,
         };
+        let chat_timers = chats.clone().filter(|_| owned(StoreId::ChatTimers)).map(ChatTimers::new);
+        let pr_watches = chats.clone().filter(|_| owned(StoreId::PrWatches)).map(PrWatches::new);
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
@@ -190,16 +192,17 @@ impl Stores {
             peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
-                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone())
+                let timers =
+                    Timers { chats: chat_timers.clone(), pull_requests: pr_watches.clone() };
+                AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
             }),
             mcp_client,
             transforms,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             kusto,
-            chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
-                .map(ChatTimers::new),
-            pr_watches: (chats.clone().filter(|_| owned(StoreId::PrWatches))).map(PrWatches::new),
+            chat_timers,
+            pr_watches,
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,

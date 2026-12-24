@@ -1,4 +1,5 @@
-import { nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
+import * as os from 'os';
+import { computeWorkspaceId, nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode, ChatProvider } from '../tasks/task-types';
 import {
@@ -387,10 +388,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         return isUnder(this.defaultWorkingDirectory, procDir);
     }
 
+    /** A folder that is no repo here gets the id it would have as one: its path can't name a folder on Windows. */
     private async resolveWorkspaceIdForPath(rootPath: string): Promise<string> {
         const ws = (await this.store.getWorkspaces())
             .find(w => pathsReferToSameWorkspace(w.rootPath, rootPath));
-        return ws?.id ?? rootPath;
+        return ws?.id ?? computeWorkspaceId(os.hostname(), rootPath);
     }
 
     /**
