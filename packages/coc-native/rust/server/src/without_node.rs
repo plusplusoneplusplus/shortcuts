@@ -37,7 +37,7 @@ const NOT_MOVED: &[&str] = &[
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp",
     "callers that are not on this computer, and calls in encodings only Node reads",
-    "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
+    "usage limits, what chats that hang or leave commands running need, notes' commits and sync, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
