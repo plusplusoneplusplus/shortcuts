@@ -286,6 +286,30 @@ describe('Notes Image Handler', () => {
             expect(serveRes.status).toBe(200);
             expect(serveRes.headers['content-type']).toBe('image/jpeg');
         });
+
+        it('serves an SVG as a picture that cannot run its scripts', async () => {
+            const srv = await startServer();
+            await registerWorkspace(srv, workspaceDir);
+
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
+                fileName: 'drawing.svg',
+                data: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,
+            });
+            const { path: imgPath } = JSON.parse(uploadRes.body);
+
+            const serveRes = await request(
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`
+            );
+
+            expect(serveRes.status).toBe(200);
+            expect(serveRes.headers['content-type']).toBe('image/svg+xml');
+            const policy = (serveRes.headers['content-security-policy'] ?? '').split(/;\s*/);
+            expect(policy).toContain("default-src 'none'");
+            expect(policy).toContain('sandbox');
+            expect(serveRes.headers['x-content-type-options']).toBe('nosniff');
+            expect(serveRes.body).toBe(svg);
+        });
     });
 
     // ========================================================================
