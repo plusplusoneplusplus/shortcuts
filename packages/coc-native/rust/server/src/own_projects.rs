@@ -224,6 +224,7 @@ impl Place {
 }
 
 /// What the tools above look up, and the list of a project's threads.
+#[derive(Clone)]
 pub struct Projects {
     pub stores: Stores,
     pub data_dir: String,
@@ -376,7 +377,7 @@ impl Projects {
     }
 
     /// The project's file; `Undef` when there is none.
-    async fn project(&self, id: &str) -> Result<Js, String> {
+    pub(crate) async fn project(&self, id: &str) -> Result<Js, String> {
         if !is_group_id(id) {
             return Ok(Js::Undef);
         }
@@ -385,7 +386,7 @@ impl Projects {
     }
 
     /// The project's threads in sandboxes.
-    async fn threads(&self, project: &str) -> Result<Vec<Js>, String> {
+    pub(crate) async fn threads(&self, project: &str) -> Result<Vec<Js>, String> {
         let (Some(chats), Some(starts)) = (&self.stores.chats, &self.stores.thread_starts) else {
             return Err("this server does not keep the threads in sandboxes".into());
         };

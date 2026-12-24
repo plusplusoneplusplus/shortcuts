@@ -27,6 +27,9 @@ use std::time::Duration;
 use futures_util::future::{join, join_all};
 use futures_util::TryStreamExt;
 use parking_lot::ReentrantMutex;
+use percent_encoding::percent_decode_str;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
 use tokio_postgres::config::SslMode;
 use tokio_postgres::{Client, Config, NoTls};
@@ -141,15 +144,15 @@ pub struct Session {
 }
 
 impl Session {
-    fn open(config: &Config, read_only: bool, trips: Arc<AtomicU64>) -> Result<Self> {
-        let config = config.clone();
+    fn open(server: &Server, read_only: bool) -> Result<Self> {
+        let (config, roots) = (server.config.clone(), server.roots.clone());
         let client = wait(async move {
             let client = if config.get_ssl_mode() == SslMode::Disable {
                 let (client, connection) = config.connect(NoTls).await?;
                 tokio::spawn(connection);
                 client
             } else {
-                let (client, connection) = config.connect(tls()).await?;
+                let (client, connection) = config.connect(tls(&roots)).await?;
                 tokio::spawn(connection);
                 client
             };
@@ -166,7 +169,7 @@ impl Session {
         Ok(Self {
             client: Arc::new(client),
             ahead: RefCell::default(),
-            trips,
+            trips: server.trips.clone(),
             prepared: RefCell::default(),
             tables: 0,
         })
@@ -283,13 +286,54 @@ impl Session {
     }
 }
 
-fn tls() -> tokio_postgres_rustls::MakeRustlsConnect {
-    let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+/// The certificates to trust: the well-known ones, or those of a PEM file.
+fn trusted(file: Option<&str>) -> Result<rustls::RootCertStore> {
+    let Some(file) = file else {
+        return Ok(rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() });
+    };
+    let failed = |reason: String| {
+        Error::InvalidArgument(format!("can't use the certificate file {file}: {reason}"))
+    };
+    let mut roots = rustls::RootCertStore::empty();
+    let certificates = CertificateDer::pem_file_iter(file).map_err(|e| failed(e.to_string()))?;
+    for certificate in certificates {
+        let certificate = certificate.map_err(|e| failed(e.to_string()))?;
+        roots.add(certificate).map_err(|e| failed(e.to_string()))?;
+    }
+    if roots.is_empty() {
+        return Err(failed("it holds no certificate".into()));
+    }
+    Ok(roots)
+}
+
+/// Take what the library doesn't know out of an address: `sslrootcert`, whose
+/// file is the answer, and the stricter modes of `sslmode`. Every encrypted
+/// connection is as strict as `verify-full`.
+fn take_certificate(address: &str) -> (String, Option<String>) {
+    let Some((server, options)) = address.split_once('?') else {
+        return (address.to_owned(), None);
+    };
+    let mut file = None;
+    let kept: Vec<&str> = options
+        .split('&')
+        .filter_map(|option| match option.split_once('=') {
+            Some(("sslrootcert", path)) => {
+                file = Some(percent_decode_str(path).decode_utf8_lossy().into_owned());
+                None
+            }
+            Some(("sslmode", "verify-full" | "verify-ca")) => Some("sslmode=require"),
+            _ => Some(option),
+        })
+        .collect();
+    (format!("{server}?{}", kept.join("&")), file)
+}
+
+fn tls(roots: &rustls::RootCertStore) -> tokio_postgres_rustls::MakeRustlsConnect {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("aws-lc-rs supports TLS 1.2 and 1.3")
-        .with_root_certificates(roots)
+        .with_root_certificates(roots.clone())
         .with_no_client_auth();
     tokio_postgres_rustls::MakeRustlsConnect::new(config)
 }
@@ -312,6 +356,7 @@ struct Readers {
 /// A chat database on a Postgres server.
 pub struct Server {
     config: Config,
+    roots: Arc<rustls::RootCertStore>,
     writer: ReentrantMutex<RefCell<Writer>>,
     readers: Mutex<Readers>,
     reader_free: Condvar,
@@ -330,9 +375,12 @@ impl Server {
     /// Connect to the database that `address` names, such as
     /// `postgres://user:password@host/database`. The connection is encrypted
     /// and the server's certificate checked, unless it says `sslmode=disable`.
+    /// `sslrootcert=<file>` names the certificates of a server that has its
+    /// own, as the ones of some cloud providers do.
     pub fn open(address: &str) -> Result<Self> {
+        let (address, certificate) = take_certificate(address);
         // The text of the error could hold the password.
-        let mut config = Config::from_str(address).map_err(|_| {
+        let mut config = Config::from_str(&address).map_err(|_| {
             Error::InvalidArgument("this isn't the address of a Postgres database".into())
         })?;
         // "Prefer" would quietly go on without encryption.
@@ -346,6 +394,7 @@ impl Server {
             .tcp_user_timeout(SILENCE_TIMEOUT);
         let server = Self {
             config,
+            roots: Arc::new(trusted(certificate.as_deref())?),
             writer: ReentrantMutex::default(),
             readers: Mutex::default(),
             reader_free: Condvar::new(),
@@ -377,7 +426,7 @@ impl Server {
     }
 
     fn open_writer(&self) -> Result<Session> {
-        let session = Session::open(&self.config, false, self.trips.clone())?;
+        let session = Session::open(self, false)?;
         let lock = "SELECT pg_try_advisory_lock(hashtext('coc'), hashtext(current_schema()))";
         match session.integer(lock, &Parameters::None)? {
             Some(1) => Ok(session),
@@ -451,7 +500,7 @@ impl Server {
         let mut place = Place { server: self, session: idle };
         if place.session.as_ref().is_none_or(|session| session.client.is_closed()) {
             place.session = None;
-            place.session = Some(Session::open(&self.config, true, self.trips.clone())?);
+            place.session = Some(Session::open(self, true)?);
         }
         let session = place.session.as_mut().expect("opened above");
         self.refresh(session);
@@ -653,6 +702,35 @@ impl Drop for OpenTransaction<'_> {
         }
         if self.savepoint.is_none() {
             guard.borrow_mut().in_transaction = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_can_name_a_certificate() {
+        let taken = take_certificate(
+            "postgres://u:p@h/d?sslmode=verify-full&sslrootcert=%2Fa%20b%2Fca.pem&connect_timeout=5",
+        );
+        let address = "postgres://u:p@h/d?sslmode=require&connect_timeout=5".to_owned();
+        assert_eq!(taken, (address, Some("/a b/ca.pem".to_owned())));
+        assert_eq!(take_certificate("postgres://h/d"), ("postgres://h/d".to_owned(), None));
+    }
+
+    #[test]
+    fn says_which_certificate_file_it_can_not_use() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("ca.pem");
+        let file = file.to_str().unwrap();
+        for content in [None, Some("no certificate")] {
+            if let Some(content) = content {
+                std::fs::write(file, content).unwrap();
+            }
+            let error = trusted(Some(file)).unwrap_err().to_string();
+            assert!(error.starts_with("can't use the certificate file "), "{error}");
         }
     }
 }
