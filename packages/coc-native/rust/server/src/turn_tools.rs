@@ -68,11 +68,15 @@ impl Drop for Open {
         } else {
             self.agent.close(&self.chat, &self.turn);
         }
-        let outcome = if *self.answered.get_mut() { "answered" } else { "stopped" };
-        let ended = json!({ "turn": self.turn, "outcome": outcome });
-        let node = self.node.clone();
+        let ended = json!({ "turn": self.turn });
+        let answered = *self.answered.get_mut();
+        let resolved = self.agent.resolved(&self.turn).filter(|_| answered);
+        let (node, agent) = (self.node.clone(), self.agent.clone());
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
+                if let Some(resolved) = resolved {
+                    agent.save_resolved(resolved).await;
+                }
                 rpc::send_event(&node, "turn-tools-ended", &ended).await;
             });
         }
@@ -131,6 +135,9 @@ pub async fn open(
     }
     let Built { tools, overrides, told } =
         serde_json::from_value(answer).map_err(|error| unavailable(error.to_string()))?;
+    if tools.iter().any(|tool| tool.name == "resolve_comment") {
+        agent.resolves(&turn, &ask.payload);
+    }
     let tools = if tools.is_empty() {
         None
     } else {

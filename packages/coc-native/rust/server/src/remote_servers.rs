@@ -362,7 +362,7 @@ impl RemoteServers {
 
     /// The servers with their connections. Starts a probe of those not probed
     /// lately, whose news follows as an event.
-    fn list(&self) -> Vec<Js> {
+    pub(crate) fn list(&self) -> Vec<Js> {
         let servers = self.records().clone();
         let listed = servers.iter().map(|server| self.decorate(server)).collect();
         for server in servers {
@@ -379,6 +379,11 @@ impl RemoteServers {
             });
         }
         listed
+    }
+
+    /// One server with its connection now; starts nothing.
+    pub(crate) fn with_connection(&self, id: &str) -> Option<Js> {
+        self.get(id).map(|server| self.decorate(&server))
     }
 
     /// A server's connection now.
@@ -588,6 +593,13 @@ impl RemoteServers {
         }
         self.changed(id, "connection").await;
         Ok(self.decorate(&server))
+    }
+
+    /// Reconnects a server and asks it how it is: the server with its
+    /// connection, and its health unless that can't be told.
+    pub(crate) async fn reconnected(&self, id: &str) -> Result<(Js, Js), String> {
+        let server = self.reconnect(id).await.map_err(|refusal| refusal.describe().2)?;
+        Ok((server, self.health(id).await.unwrap_or(Js::Undef)))
     }
 
     async fn restart(&self, id: &str) -> Result<Js, Refusal> {

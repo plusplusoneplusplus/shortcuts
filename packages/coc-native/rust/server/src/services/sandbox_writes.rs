@@ -278,19 +278,41 @@ impl Reads {
             return Err(invalid("repos can't be taken out of a sandbox"));
         }
         for repo in wanted.into_iter().filter(|name| !have.contains(name)) {
-            assert_enabled(&record, &context)?;
-            let mut args = vec![];
-            if record.prop("local").truthy() {
-                let asked = json!({ "id": id, "repo": repo });
-                let source = self.ask_node("sandbox-copy-source", asked).await?;
-                if let Some(copy) = source.get("copy").filter(|copy| !copy.is_null()) {
-                    args.push(("copy", Js::from_value(copy)));
-                }
-            }
-            args.push(("repo", Js::Str(repo)));
-            record = self.change("addRepo", id, args).await?.prop("sandbox");
+            record = self.check_out(id, &record, &context, repo).await?.prop("sandbox");
         }
         self.full(record, context).await
+    }
+
+    /// Check out an available repo of the sandbox `id`, unless it is there
+    /// already: `{ repo, added }`.
+    pub async fn add_repo(self, id: String, repo: String) -> Result<Js, Answer> {
+        detached(async move {
+            let (record, context) = self.known(&id).await?;
+            let done = self.check_out(&id, &record, &context, repo).await?;
+            Ok(Js::obj(vec![("repo", done.prop("repo")), ("added", done.prop("added"))]))
+        })
+        .await
+    }
+
+    /// The engine's `{ sandbox, repo, added }`.
+    async fn check_out(
+        &self,
+        id: &str,
+        record: &Js,
+        context: &Context,
+        repo: String,
+    ) -> Result<Js, Answer> {
+        assert_enabled(record, context)?;
+        let mut args = vec![];
+        if record.prop("local").truthy() {
+            let asked = json!({ "id": id, "repo": repo });
+            let source = self.ask_node("sandbox-copy-source", asked).await?;
+            if let Some(copy) = source.get("copy").filter(|copy| !copy.is_null()) {
+                args.push(("copy", Js::from_value(copy)));
+            }
+        }
+        args.push(("repo", Js::Str(repo)));
+        self.change("addRepo", id, args).await
     }
 
     /// Put a ready sandbox away: the checkout goes, the branch stays and its

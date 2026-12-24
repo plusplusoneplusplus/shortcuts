@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::{AgentTools, Timers};
+use crate::agent_tools::{AgentTools, Machines, Messages, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
@@ -187,6 +187,16 @@ impl Stores {
             }
             _ => None,
         };
+        // `check_stores` refuses this one without the database.
+        let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
+            .map(|chats| RemoteServers::new(chats, Default::default()));
+        let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
+        let machines = Machines {
+            sandboxes: sandboxes.clone(),
+            servers: remote_servers.clone(),
+            peers: peer_channel.clone(),
+            ..Default::default()
+        };
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules,
@@ -213,16 +223,17 @@ impl Stores {
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
                 .map(PromptCompletion::new),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
-            // `check_stores` refuses this one without the database.
-            remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
-                .map(|chats| RemoteServers::new(chats, Default::default())),
+            remote_servers,
             mcp_sign_ins: owned(StoreId::McpSignIns).then(McpSignIns::default),
-            peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
+            peer_channel,
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
                 let timers =
                     Timers { chats: chat_timers.clone(), pull_requests: pr_watches.clone() };
+                let messages = Messages { delivery: chat_delivery.clone(), queues: queue.clone() };
                 AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
+                    .with_machines(machines)
+                    .with_messages(messages)
             }),
             mcp_client,
             transforms,

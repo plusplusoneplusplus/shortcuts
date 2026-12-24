@@ -40,6 +40,19 @@ function makeOptions(): LifecycleRunnerOptions {
 afterEach(() => vi.clearAllMocks());
 
 describe('trusted queued bot control at process creation', () => {
+    it('does not restore an admitted control claim absent from the queued task', async () => {
+        const store = createMockProcessStore();
+        await store.addProcess({
+            id: 'queue_initial', type: 'chat', status: 'queued', startTime: new Date(), promptPreview: 'request', fullPrompt: 'request',
+            metadata: { type: 'chat', queueTaskId: 'initial', initialTurnPending: true, botControl: createBotControlMetadata('teams') },
+        });
+        const options = makeOptions();
+        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
+        expect((await runner.run(makeTask(), options)).success).toBe(true);
+        expect((await store.getProcess('queue_initial'))?.metadata?.botControl).toBeUndefined();
+        expect(options.executeByTypeFn).toHaveBeenCalledOnce();
+    });
+
     it.each(['teams', 'whatsapp'] as const)('does not register a stale %s claim released during prompt preparation', async source => {
         const store = createMockProcessStore();
         const queue = new TaskQueueManager();

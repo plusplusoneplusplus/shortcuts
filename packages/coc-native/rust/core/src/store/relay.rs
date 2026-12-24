@@ -36,6 +36,21 @@ pub fn has_relay_user_turn(
     )
 }
 
+/// The index of the user turn that carries the relay request.
+pub fn relay_turn_index(
+    database: &Database,
+    process_id: &str,
+    request_id: &str,
+) -> Result<Option<i64>> {
+    let row = database
+        .prepare(
+            "SELECT turn_index FROM conversation_turns \
+             WHERE process_id = ? AND relay_request_id = ? AND role = 'user' LIMIT 1",
+        )
+        .get(&positional(vec![text(process_id), text(request_id)]))?;
+    Ok(row.and_then(|row| integer(&row, "turn_index")))
+}
+
 /// The chat's user turns, oldest first, as `{at, turnSource, relayRequestId,
 /// content}`: the text only of those that hold `marker`, since it can be long.
 pub fn user_turns(database: &Database, process_id: &str, marker: &str) -> Result<Vec<Js>> {

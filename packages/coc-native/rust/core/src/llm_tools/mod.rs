@@ -116,7 +116,7 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "add_sandbox_repo" => Ok(project::add_sandbox_repo(args, host).await),
         "update_project_instructions" => Ok(project::update_project_instructions(args, host).await),
         "set_thread_reminder" => project::set_thread_reminder(args, ctx, host).await,
-        "set_thread_resolved" => project::set_thread_resolved(args, host).await,
+        "set_thread_resolved" => project::set_thread_resolved(args, ctx, host).await,
         "search_conversations" => conversations::search(args, ctx, host).await,
         "conversations.stripMarks" => {
             Ok(Js::Str(conversations::strip_marks(&args.prop("text").js_string())))
