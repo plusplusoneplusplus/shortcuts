@@ -128,7 +128,9 @@ it('leaves messages behind a failed first turn and behind a cancelled turn', asy
     expect((await store.getProcess('chat'))?.pendingMessages).toHaveLength(1);
 });
 
-it.each([['late'], ['late', 'later']])('runs the messages %j sent while the work after a real turn is held open, once each and in order, when it is let go', async (...sent) => {
+it.each([
+    ['first', ['late']], ['first', ['late', 'later']], ['follow-up', ['late']], ['follow-up', ['late', 'later']],
+] as const)('runs the messages sent while the work after the %s turn of a chat is held open, once each and in order (%j)', async (turnKind, sent) => {
     // The work after a follow-up turn (binding its pull requests) holds the task as running.
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
@@ -148,16 +150,21 @@ it.each([['late'], ['late', 'later']])('runs the messages %j sent while the work
             prompts.push(options.prompt.split('\n').pop()!);
             return { success: true, response: 'ok', sessionId: 'sess-1', toolCalls: [] };
         });
-        await store.addProcess({ ...createCompletedProcessWithSession('real', 'sess-1'), workingDirectory: root,
-            metadata: { workspaceId: 'ws', mode: 'ask' } });
+        const followUp = turnKind === 'follow-up';
+        if (followUp) {
+            await store.addProcess({ ...createCompletedProcessWithSession('real', 'sess-1'), workingDirectory: root,
+                metadata: { workspaceId: 'ws', mode: 'ask' } });
+        }
         real.getOrCreateBridge(root);
         const own = real.registry.getQueueForRepo(root);
-        const turn = own.enqueue({ type: 'chat', processId: 'real', priority: 'normal', config: {},
-            payload: { kind: 'chat', processId: 'real', prompt: 'turn', workingDirectory: root, workspaceId: 'ws' } } as never);
+        const turn = own.enqueue({ type: 'chat', priority: 'normal', config: {},
+            ...(followUp ? { processId: 'real' } : {}),
+            payload: { kind: 'chat', ...(followUp ? { processId: 'real' } : {}), prompt: 'turn', workingDirectory: root, workspaceId: 'ws' } } as never);
 
         await holdStarted;
         expect(own.getTask(turn)?.status).toBe('running');
-        for (const id of sent) {await store.appendPendingMessage('real', message(id, { content: `${id} message` }));}
+        const chat = followUp ? 'real' : (turnEnded.mock.calls[0] as unknown as [string])[0];
+        for (const id of sent) {await store.appendPendingMessage(chat, message(id, { content: `${id} message` }));}
         await settle();
         expect(prompts).toEqual(['turn']);
 
@@ -167,7 +174,7 @@ it.each([['late'], ['late', 'later']])('runs the messages %j sent while the work
         await settle();
         await vi.waitFor(() => expect(own.getAll().filter(task => ['queued', 'running'].includes(task.status))).toEqual([]));
         expect(prompts).toEqual(expected);
-        const proc = await store.getProcess('real');
+        const proc = await store.getProcess(chat);
         expect(proc?.pendingMessages ?? []).toEqual([]);
         expect(proc?.conversationTurns?.filter(t => t.role === 'user').map(t => t.content).slice(-sent.length))
             .toEqual(sent.map(id => `${id} message`));
