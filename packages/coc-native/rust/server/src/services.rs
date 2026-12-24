@@ -58,7 +58,8 @@ use zlib_rs::{Deflate, DeflateFlush, Status};
 
 use crate::batch;
 use crate::json;
-use crate::proxy::ProxyBody;
+use crate::phone_ports::decoded_path;
+use crate::proxy::{self, ProxyBody};
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 use crate::streams::{self, Item, Items};
@@ -320,6 +321,8 @@ pub struct Registry {
     http: HashMap<String, HttpHandler>,
     /// The live connections answered here, by path.
     sockets: HashMap<&'static str, SocketHandler>,
+    /// Whether browsers learn here what they may send ([`Registry::preflight`]).
+    preflights: bool,
     tally: Arc<Tally>,
 }
 
@@ -523,6 +526,38 @@ impl Registry {
         let route = self.http.get(&format!("{method} {}", uri.path()));
         let page = || self.http.get(&format!("GET {}", web_pages::EVERY_PAGE));
         route.or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
+    }
+
+    /// Answer the preflights here.
+    pub fn answer_preflights(&mut self) {
+        self.preflights = true;
+    }
+
+    /// The answer to a browser that asks what a page of another port on this
+    /// machine may send (`OPTIONS`); `None` for a request that is no such
+    /// question, or that Node checks.
+    pub fn preflight(
+        &self,
+        method: &Method,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        peer: SocketAddr,
+    ) -> Option<Response<ProxyBody>> {
+        if !self.preflights || method != Method::OPTIONS || !is_local(headers, peer) {
+            return None;
+        }
+        // Only these answer such a request in their own way.
+        let path = decoded_path(uri.path())?;
+        if path == web_pages::MCP
+            || ["/remote/", "/__coc_internal/"].iter().any(|own| path.starts_with(own))
+        {
+            return None;
+        }
+        let mut res = Response::new(proxy::empty());
+        *res.status_mut() = StatusCode::NO_CONTENT;
+        let add = if uri.path().starts_with(RPC_PREFIX) { add_cors } else { add_http_cors };
+        add(res.headers_mut(), headers);
+        Some(res)
     }
 
     /// Answer the WebSockets of `path` here.

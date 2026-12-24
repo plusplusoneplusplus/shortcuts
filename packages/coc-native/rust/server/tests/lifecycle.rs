@@ -387,6 +387,9 @@ fn opens_its_data_folder_without_node() {
     let root = serde_json::json!({ "kind": "ROOT_KIND_REPO", "id": repo["id"] });
     let file = serde_json::json!({ "root": root, "path": "a.txt" });
     assert_eq!(ask("FileService/GetFile", &file.to_string())["content"], "hi");
+    let id = repo["id"].as_str().unwrap();
+    let address = format!("/api/raw?root=repo&id={id}&download=1&path=a.txt");
+    assert_eq!(get(port, &address), (200, "hi".into()));
 
     let (status, health) = get(port, "/api/health");
     assert_eq!(status, 200, "{health}");

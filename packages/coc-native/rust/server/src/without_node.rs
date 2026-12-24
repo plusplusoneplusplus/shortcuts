@@ -37,7 +37,7 @@ const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "the start chores for connected accounts: the Git credential helper and its repos, old tokens' move to the system's store",
     "bringing back the chats a restart cut off",
-    "/api/raw, CoC's own MCP server at /mcp and schedules fired from outside",
+    "CoC's own MCP server at /mcp and schedules fired from outside",
     "callers that are not on this computer, and calls in encodings only Node reads",
     "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
     "log files",
