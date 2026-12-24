@@ -3,7 +3,7 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT, isProjectsShellEnabled } from '../../ut
 
 /**
  * Live `features.projectsShell` flag (the "New look: Projects" toggle); tracks
- * runtime config updates so switching looks needs no reload. Off by default.
+ * runtime config updates so switching looks needs no reload. On by default.
  */
 export function useProjectsShellEnabled(): boolean {
     const [enabled, setEnabled] = useState(isProjectsShellEnabled());

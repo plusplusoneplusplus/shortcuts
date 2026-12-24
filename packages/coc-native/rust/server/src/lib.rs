@@ -834,7 +834,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     ready = true;
                     if let Some(file) = &options.ready_file {
-                        if let Err(error) = std::fs::write(file, "") {
+                        if let Err(error) = std::fs::write(file, format!("{public}\n")) {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
