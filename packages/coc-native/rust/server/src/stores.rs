@@ -30,6 +30,7 @@ use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
+use crate::peer_links::PeerLinks;
 use crate::pr_watches::PrWatches;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
@@ -42,7 +43,9 @@ use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
 use crate::task_queues::TaskQueues;
+use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
+use crate::teams_connection::TeamsConnection;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
 use crate::turn_prompt::TurnPrompt;
@@ -57,6 +60,7 @@ pub struct Stores {
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
     pub account_chats: Option<AccountChats>,
+    pub teams_connection: Option<TeamsConnection>,
     pub whatsapp: Option<WhatsAppConnection>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
@@ -72,6 +76,8 @@ pub struct Stores {
     pub prompt_completion: Option<PromptCompletion>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
+    /// The event channel to other CoC servers (`peer_links`).
+    pub peer_channel: Option<PeerLinks>,
     pub agent_tools: Option<AgentTools>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
@@ -126,6 +132,8 @@ impl Stores {
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
+            teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
+                .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
             whatsapp: owned(StoreId::Whatsapp).then(WhatsAppConnection::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
@@ -146,6 +154,7 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
                 .map(|chats| AgentTools::new(chats, mcp_client.clone().unwrap_or_default())),
             mcp_client,
@@ -174,6 +183,9 @@ impl Stores {
         }
         if let Some(chats) = &self.account_chats {
             chats.register(&mut registry);
+        }
+        if let Some(connection) = &self.teams_connection {
+            connection.register(&mut registry);
         }
         if let Some(whatsapp) = &self.whatsapp {
             whatsapp.register(&mut registry);
@@ -216,6 +228,9 @@ impl Stores {
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
+        }
+        if let Some(links) = &self.peer_channel {
+            links.register(&mut registry);
         }
         if let Some(tools) = &self.agent_tools {
             tools.register_channel(&mut registry);

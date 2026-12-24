@@ -33,6 +33,7 @@ pub mod cli;
 pub mod clocks;
 pub mod codex_turns;
 pub mod command_line;
+mod compaction;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
@@ -42,6 +43,7 @@ pub mod copilot_turns;
 pub mod credentials;
 mod data_transfer;
 pub mod file_store;
+pub mod incoming_images;
 pub mod internal;
 pub mod json;
 pub mod language_servers;
@@ -52,12 +54,15 @@ pub mod messaging_channel;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
+pub mod peer_links;
 pub mod pr_watches;
 pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
 mod pull_request_opener;
+pub mod question_relay;
 pub mod remote_servers;
+pub mod repo_events;
 pub mod rpc;
 pub mod sandboxes;
 pub mod schedule_runs;
@@ -69,6 +74,7 @@ pub mod stores;
 pub mod streams;
 pub mod task_queues;
 pub mod teams_chats;
+pub mod teams_connection;
 pub mod teams_mcp_tokens;
 pub mod teams_sign_in;
 pub mod terminals;
@@ -150,6 +156,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
     }
     let in_database = [
         (StoreId::Queue, "queue is"),
+        (StoreId::TeamsConnection, "attempts to connect are"),
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
@@ -454,6 +461,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(chats) = &stores.account_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(connection) = &stores.teams_connection {
+                            tokio::spawn(connection.clone().relay(node.clone()));
+                        }
                         if let Some(whatsapp) = &stores.whatsapp {
                             tokio::spawn(whatsapp.clone().relay(node.clone()));
                         }
@@ -491,6 +501,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
+                        }
+                        if let Some(links) = &stores.peer_channel {
+                            links.connect(&node);
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -572,6 +585,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
+    }
+    if let Some(links) = &stores.peer_channel {
+        links.stop();
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;

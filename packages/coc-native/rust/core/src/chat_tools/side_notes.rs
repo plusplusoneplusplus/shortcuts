@@ -123,7 +123,7 @@ pub fn region_prompt(input: &Js) -> String {
 }
 
 /// A note's turns; one without a thread is its own question and answer.
-fn turns(note: &Js) -> Vec<Js> {
+pub fn turns(note: &Js) -> Vec<Js> {
     match note.prop("turns") {
         Js::Arr(turns) if !turns.is_empty() => turns,
         _ => vec![Js::obj(vec![

@@ -71,6 +71,9 @@ pub enum StoreId {
     /// The Messages view's Slack and Telegram accounts: their sign-ins and live
     /// connections, and `messaging/<network>.json` and `<network>-store`.
     AccountChats,
+    /// The Teams channel bridge: `teams-messaging.json`, its connection and the
+    /// attempts to connect. Any process reads the file.
+    TeamsConnection,
     /// The WhatsApp connection: the linked device, its settings and its sign-in,
     /// `messaging/whatsapp/native`.
     Whatsapp,
@@ -136,16 +139,20 @@ pub enum StoreId {
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
     Projects,
+    /// The server-to-server event channel: `peer-channel.db` with its shared
+    /// data, the links to the peers this server dials, and `PeerService`.
+    PeerChannel,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 31] = [
+    pub const ALL: [StoreId; 33] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
         StoreId::AccountChats,
+        StoreId::TeamsConnection,
         StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::Voice,
@@ -171,6 +178,7 @@ impl StoreId {
         StoreId::PrWatches,
         StoreId::ScheduleRuns,
         StoreId::Projects,
+        StoreId::PeerChannel,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -182,6 +190,7 @@ impl StoreId {
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
             StoreId::AccountChats => "account_chats",
+            StoreId::TeamsConnection => "teams_connection",
             StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
@@ -207,6 +216,7 @@ impl StoreId {
             StoreId::PrWatches => "pr_watches",
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
+            StoreId::PeerChannel => "peer_channel",
         }
     }
 
@@ -383,6 +393,7 @@ mod tests {
                 "accounts",
                 "teams_chats",
                 "account_chats",
+                "teams_connection",
                 "whatsapp",
                 "pairings",
                 "voice",
@@ -407,7 +418,8 @@ mod tests {
                 "chat_timers",
                 "pr_watches",
                 "schedule_runs",
-                "projects"
+                "projects",
+                "peer_channel"
             ]
         );
     }
