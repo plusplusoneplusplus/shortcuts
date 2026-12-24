@@ -10,7 +10,7 @@ use std::path::Path;
 use coc_native_core::queue_scheduler::DelayScope;
 use coc_native_core::queue_state::RepoGate;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Parameters, Value as SqlValue};
 use coc_native_core::store::queue_persistence::QueuePersistence;
 use coc_native_core::store::schema;
 use coc_native_core::task_queue::{
@@ -405,11 +405,19 @@ fn a_failed_task_keeps_its_amended_script_result_in_the_store() {
     queue.apply("amendTask", &args, None, 2.0).unwrap();
     queue.apply("markFailed", &[Js::str("a"), Js::str("Exit code 3")], None, 3.0).unwrap();
     queue.save(&mut store, REPO, ROOT).unwrap();
-    let (back, _) = stored(&mut store, 3.0);
-    let task = back.task("a").unwrap();
-    assert_eq!(task.prop("status"), Js::str("failed"));
-    assert_eq!(task.prop("error"), Js::str("Exit code 3"));
-    assert_eq!(task.prop("result"), js(&result));
+    let row = store
+        .database()
+        .prepare("SELECT status, error, result FROM queue_tasks WHERE id = 'a'")
+        .get(&Parameters::None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("status"), Some(&SqlValue::Text("failed".to_owned())));
+    assert_eq!(row.get("error"), Some(&SqlValue::Text("Exit code 3".to_owned())));
+    let stored_result = match row.get("result") {
+        Some(SqlValue::Text(result)) => serde_json::from_str::<Value>(result).unwrap(),
+        other => panic!("expected stored result text, got {other:?}"),
+    };
+    assert_eq!(stored_result, result);
 }
 
 #[test]
