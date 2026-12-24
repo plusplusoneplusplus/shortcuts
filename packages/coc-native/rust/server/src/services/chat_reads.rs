@@ -125,106 +125,6 @@ impl Context {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use hyper::header::HeaderValue;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-
-    use super::{node_parts, Asked, Context, Parts, Upstream};
-    use crate::services::{Answer, Code, ConnectError};
-
-    async fn node(delay: Duration, drop_body: bool) -> Upstream {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut request = [0; 4096];
-            stream.read(&mut request).await.unwrap();
-            tokio::time::sleep(delay).await;
-            let body = r#"{"result":{"chats":"","live":"working"}}"#;
-            let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                if drop_body { &body[..10] } else { body }
-            );
-            let _ = stream.write_all(response.as_bytes()).await;
-        });
-        Upstream { addr, secret: HeaderValue::from_static("test") }
-    }
-
-    fn error(result: Result<Context, Answer>) -> Answer {
-        match result {
-            Err(error) => error,
-            Ok(_) => panic!("expected a failed chat context read"),
-        }
-    }
-
-    #[tokio::test]
-    async fn slow_node_answers_after_the_old_limit_and_timeout_says_busy() {
-        let asked = [Asked::of("chat", "workspace")];
-        let old_limit = Duration::from_millis(100);
-        let delay = Duration::from_millis(120);
-        let slow = node(delay, false).await;
-        let timed_out = Context::ask_within(&slow, &asked, Parts::Whole, old_limit).await;
-        assert_eq!(
-            error(timed_out),
-            Answer::Error(ConnectError::new(
-                Code::Unavailable,
-                "the CoC server is busy and took too long to respond"
-            ))
-        );
-
-        let slow = node(delay, false).await;
-        let answer =
-            tokio::time::timeout(Duration::from_secs(2), Context::ask(&slow, &asked, Parts::Whole))
-                .await
-                .expect("Node should answer")
-                .unwrap();
-        assert_eq!(answer.live.as_deref(), Some("working"));
-    }
-
-    #[tokio::test]
-    async fn refused_and_dropped_connections_are_unreachable_without_waiting_for_a_deadline() {
-        let asked = [Asked::of("chat", "workspace")];
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let dropped = node(Duration::ZERO, true).await;
-        drop(listener);
-        let refused = Upstream { addr, secret: HeaderValue::from_static("test") };
-        for node in [refused, dropped] {
-            let result = tokio::time::timeout(
-                Duration::from_secs(2),
-                Context::ask(&node, &asked, Parts::Whole),
-            )
-            .await
-            .expect("a failed connection should not wait for a read deadline");
-            assert_eq!(
-                error(result),
-                Answer::Error(ConnectError::new(
-                    Code::Unavailable,
-                    "the CoC server is not reachable"
-                ))
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn a_broken_context_read_is_not_omitted_from_the_chat() {
-        let asked = [Asked::of("chat", "workspace")];
-        let dropped = node(Duration::ZERO, true).await;
-        let result = tokio::time::timeout(
-            Duration::from_secs(2),
-            node_parts(&dropped, &asked, Parts::Folder),
-        )
-        .await
-        .expect("the broken connection should fail promptly");
-        assert!(matches!(result, Err(Answer::Error(ConnectError { code: Code::Unavailable, .. }))));
-    }
-}
-
 /// Node's part of each asked chat, in order, and whether bot control shows.
 pub async fn node_parts(node: &Upstream, asked: &[Asked], parts: Parts) -> Read<(Vec<Chat>, bool)> {
     let mut chats = Vec::with_capacity(asked.len());
@@ -498,5 +398,105 @@ impl ChatReads {
             entries.extend(read(ProcessFilter { ids: Some(ids.to_vec()), ..Default::default() })?);
         }
         Ok(entries)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use hyper::header::HeaderValue;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::{node_parts, Asked, Context, Parts, Upstream};
+    use crate::services::{Answer, Code, ConnectError};
+
+    async fn node(delay: Duration, drop_body: bool) -> Upstream {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 4096];
+            assert!(stream.read(&mut request).await.unwrap() > 0);
+            tokio::time::sleep(delay).await;
+            let body = r#"{"result":{"chats":"","live":"working"}}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                if drop_body { &body[..10] } else { body }
+            );
+            let _ = stream.write_all(response.as_bytes()).await;
+        });
+        Upstream { addr, secret: HeaderValue::from_static("test") }
+    }
+
+    fn error(result: Result<Context, Answer>) -> Answer {
+        match result {
+            Err(error) => error,
+            Ok(_) => panic!("expected a failed chat context read"),
+        }
+    }
+
+    #[tokio::test]
+    async fn slow_node_answers_after_the_old_limit_and_timeout_says_busy() {
+        let asked = [Asked::of("chat", "workspace")];
+        let old_limit = Duration::from_millis(100);
+        let delay = Duration::from_millis(120);
+        let slow = node(delay, false).await;
+        let timed_out = Context::ask_within(&slow, &asked, Parts::Whole, old_limit).await;
+        assert_eq!(
+            error(timed_out),
+            Answer::Error(ConnectError::new(
+                Code::Unavailable,
+                "the CoC server is busy and took too long to respond"
+            ))
+        );
+
+        let slow = node(delay, false).await;
+        let answer =
+            tokio::time::timeout(Duration::from_secs(2), Context::ask(&slow, &asked, Parts::Whole))
+                .await
+                .expect("Node should answer")
+                .unwrap();
+        assert_eq!(answer.live.as_deref(), Some("working"));
+    }
+
+    #[tokio::test]
+    async fn refused_and_dropped_connections_are_unreachable_without_waiting_for_a_deadline() {
+        let asked = [Asked::of("chat", "workspace")];
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let dropped = node(Duration::ZERO, true).await;
+        drop(listener);
+        let refused = Upstream { addr, secret: HeaderValue::from_static("test") };
+        for node in [refused, dropped] {
+            let result = tokio::time::timeout(
+                Duration::from_secs(2),
+                Context::ask(&node, &asked, Parts::Whole),
+            )
+            .await
+            .expect("a failed connection should not wait for a read deadline");
+            assert_eq!(
+                error(result),
+                Answer::Error(ConnectError::new(
+                    Code::Unavailable,
+                    "the CoC server is not reachable"
+                ))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_broken_context_read_is_not_omitted_from_the_chat() {
+        let asked = [Asked::of("chat", "workspace")];
+        let dropped = node(Duration::ZERO, true).await;
+        let result = tokio::time::timeout(
+            Duration::from_secs(2),
+            node_parts(&dropped, &asked, Parts::Folder),
+        )
+        .await
+        .expect("the broken connection should fail promptly");
+        assert!(matches!(result, Err(Answer::Error(ConnectError { code: Code::Unavailable, .. }))));
     }
 }
