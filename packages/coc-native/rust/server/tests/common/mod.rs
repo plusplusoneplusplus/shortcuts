@@ -7,6 +7,9 @@ pub mod graph;
 pub mod microsoft;
 pub mod phone;
 pub mod queue;
+pub mod remote;
+#[allow(dead_code)]
+pub mod teams;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -334,6 +337,9 @@ impl Front {
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
         }
+        if let Some(delivery) = stores.chat_delivery.clone() {
+            tokio::spawn(delivery.start(node.clone()));
+        }
         if let Some(timers) = &stores.chat_timers {
             tokio::spawn(timers.clone().start(node.clone()));
         }
@@ -364,6 +370,9 @@ impl Front {
         let mut registry = Registry::for_owners(&owners, &node, &stores);
         if let (Some(providers), Some(store)) = (providers, &stores.accounts) {
             accounts::register(&mut registry, &node, store, providers);
+        }
+        if let Some(links) = &stores.peer_channel {
+            links.answer_calls(&registry);
         }
         let local = Arc::new(OnceLock::from(registry));
         tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));

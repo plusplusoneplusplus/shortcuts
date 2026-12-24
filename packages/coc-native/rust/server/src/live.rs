@@ -114,8 +114,7 @@ impl ChangeFeed {
             loop {
                 let error = following.receive(&node).await;
                 following.lose();
-                eprintln!("[coc-server] the change stream from the Node server ended: {error}");
-                tokio::time::sleep(RECONNECT_DELAY).await;
+                rpc::before_reconnect("the change stream", &error, RECONNECT_DELAY).await;
             }
         });
         feed

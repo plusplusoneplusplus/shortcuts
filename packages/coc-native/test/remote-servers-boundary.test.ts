@@ -27,10 +27,17 @@ function expectOutcome(outcome: Outcome, run: () => unknown): void {
     }
 }
 
+/** `sandboxBlockers` was recorded before the operation also gave the words of the refusal. */
+function run(op: any): unknown {
+    return op.op === 'sandboxBlockers'
+        ? servers.runRemoteServerOp<any>({ op: 'sandboxDeleteRefusal', closeCheck: op.closeCheck })?.blockers
+        : servers.runRemoteServerOp(op);
+}
+
 describe('remote servers replay the pre-port golden', () => {
     it.each([...new Set(golden.ops.map(({ op }) => op.op))])('%s', name => {
         for (const { op, outcome } of golden.ops.filter(({ op }) => op.op === name)) {
-            expectOutcome(outcome, () => servers.runRemoteServerOp(op));
+            expectOutcome(outcome, () => run(op));
         }
     });
 

@@ -369,6 +369,12 @@ fn failed(git: RepoGit) -> Status {
     Status { git, failed: true }
 }
 
+/// What `git status` says of repo `id` now, or nothing when it can't be read.
+pub async fn read_git(chats: ChatDatabase, id: String) -> Option<RepoGit> {
+    let status = read(chats, id).await;
+    (!status.failed).then_some(status.git)
+}
+
 /// What `git status` says of repo `id`; a plain folder has none.
 async fn read(chats: ChatDatabase, id: String) -> Status {
     let repo = with_database(&chats, move |database, data_dir| {

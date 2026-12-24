@@ -269,13 +269,16 @@ describe('Workspace History Delete API', () => {
             enqueueSpy.mockRestore();
         }
         const processId = `queue_${taskId}`;
-        await addProcess(processId);
+        expect(await store.getProcess(processId)).toMatchObject({
+            id: processId, metadata: { initialTurnPending: true },
+        });
         let queueStore = new SqliteQueueStore(store.getDatabase());
         const task = queueStore.getQueueTasks().find(t => t.id === taskId)!;
         expect(task).toBeDefined();
         const client = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
 
         await client().deleteChat({ id: processId });
+        expect(await store.getProcess(processId)).toBeUndefined();
         await expect(client().getChat({ id: processId, view: ChatView.FULL })).rejects.toMatchObject({ code: Code.NotFound });
         expect(queueStore.getQueueTasks().filter(t => t.id === taskId || t.processId === processId)).toEqual([]);
         expect(queueStore.getQueueTasks().some(t => t.id === otherId)).toBe(true);

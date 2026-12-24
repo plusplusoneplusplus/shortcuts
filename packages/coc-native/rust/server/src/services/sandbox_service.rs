@@ -229,7 +229,7 @@ impl Context {
     }
 }
 
-async fn list_sandboxes(
+pub async fn list_sandboxes(
     chats: ChatDatabase,
     node: Upstream,
 ) -> Result<ListSandboxesResponse, Answer> {

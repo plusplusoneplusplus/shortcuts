@@ -840,17 +840,45 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 delete process.metadata.botControl;
                 if (currentControl) process.metadata.botControl = currentControl;
             }
+            const earlier = await getProcessInfo(this.store, processId);
             try {
                 // A retry, or a run a restart cut off, goes on in its own chat.
-                const earlier = await getProcessInfo(this.store, processId);
-                if (earlier?.metadata?.queueTaskId === task.id) {
+                if (earlier?.metadata?.queueTaskId === task.id && earlier.metadata.initialTurnPending === true) {
+                    // Finish the admitted record without losing early messages or settings.
+                    const { conversationTurns = [], ...fields } = process;
+                    const updates: Partial<AIProcess> = {
+                        ...fields,
+                        startTime: earlier.startTime,
+                        customTitle: earlier.customTitle,
+                        metadata: {
+                            ...process.metadata,
+                            ...earlier.metadata,
+                            initialTurnPending: undefined,
+                            botControl: currentControl,
+                            provider: taskProvider,
+                            model: processModel,
+                            reasoningEffort: task.config.reasoningEffort,
+                            afterEffortTier,
+                            ...(afterCustomModelEffort ? { afterCustomModelEffort } : {}),
+                        },
+                    };
+                    // A restart may have interrupted a cold resume while copying its history.
+                    const next = (await this.store.getProcess(processId))?.conversationTurns?.length ?? 0;
+                    for (const [index, turn] of conversationTurns.entries()) {
+                        if (index < next) continue;
+                        const appended = await this.store.appendConversationTurn(processId, turnIndex => ({ ...turn, turnIndex }), {
+                            ...(index === conversationTurns.length - 1 ? { additionalUpdates: updates } : {}),
+                        });
+                        if (!appended) throw new Error('The admitted chat is unavailable');
+                    }
+                } else if (earlier?.metadata?.queueTaskId === task.id) {
                     await this.store.updateProcess(processId, { status: 'running', error: undefined, endTime: undefined });
                 } else {
                     await this.store.addProcess(process);
                 }
             } catch (err) {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to register process ${processId} in store: ${err instanceof Error ? err.message : String(err)}`);
-                if (botControl || currentControl) throw err;
+                if (botControl || currentControl || earlier?.metadata?.initialTurnPending === true) throw err;
             }
             amendTask(opts, task, { processId });
             return true;

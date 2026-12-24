@@ -312,6 +312,17 @@ async fn open_lines(
     tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
 
+/// After a stream that follows Node ended with `error`: log it, and wait
+/// `delay` before the next try. Without a Node server (`without_node`) there is
+/// no next try, so this never returns.
+pub async fn before_reconnect(what: &str, error: &RpcError, delay: Duration) {
+    eprintln!("[coc-server] {what} from the Node server ended: {error}");
+    if matches!(error, RpcError::Status(StatusCode::NOT_IMPLEMENTED, _)) {
+        std::future::pending::<()>().await;
+    }
+    tokio::time::sleep(delay).await;
+}
+
 impl Lines {
     /// The next line. A stream has no end of its own, so its close is an
     /// error.

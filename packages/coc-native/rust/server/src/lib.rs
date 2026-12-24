@@ -64,6 +64,9 @@ mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
+pub mod peer_rpc;
+pub mod peer_rpc_client;
+pub mod phone_ports;
 pub mod plan_pr_watches;
 pub mod pr_watches;
 pub mod project_replies;
@@ -91,6 +94,7 @@ pub mod teams_chats;
 pub mod teams_connection;
 pub mod teams_mcp_tokens;
 pub mod teams_own_commands;
+pub mod teams_reactions;
 pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
@@ -107,19 +111,26 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod watch_checks;
+pub mod web_pages;
 pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
+pub mod without_node;
 pub mod wsl_agent;
 
+use std::io;
 use std::path::Path;
+use std::process::ExitStatus;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
 use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
+use tokio::process::Child;
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::{ChatTurns, Providers};
@@ -127,14 +138,15 @@ use crate::child::{FrontEnv, NodeCommand};
 use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
+use crate::phone_ports::PhonePorts;
 use crate::plan_pr_watches::PlanPrWatches;
-use crate::proxy::Readiness;
+use crate::proxy::{Front, Readiness};
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 use crate::wsl_agent::WslAgents;
 
 /// How often the log says how many calls were answered here and left to Node.
-const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
+const TALLY_EVERY: Duration = Duration::from_secs(600);
 
 /// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
@@ -155,6 +167,7 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::ChatDelivery, StoreId::Queue, "a message gets its turn there"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::WebPages, StoreId::Settings, "the dashboard's page holds some of them"),
         (StoreId::Messaging, StoreId::Whatsapp, "its messages come from there"),
         (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
         (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
@@ -418,6 +431,11 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    let missing = |options: &[_]| match (process_store_owners(), process_turn_owners()) {
+        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns, options),
+        // A bad switch has stopped the start above.
+        _ => Vec::new(),
+    };
     let channel = match internal_registry(&stores, turns_here.as_ref()) {
         Ok(channel) => channel,
         Err(error) => {
@@ -478,19 +496,34 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         port: public.port(),
         internal_port,
     };
-    let mut node = match child::spawn(&command, &front) {
-        Ok(node) => node,
-        Err(error) => {
-            eprintln!(
-                "[coc-server] cannot start {} {}: {error}",
-                command.node.to_string_lossy(),
-                command.entry.display()
-            );
-            return Ended::before_ready(1);
+    let mut node = if options.without_node {
+        None
+    } else {
+        match child::spawn(&command, &front) {
+            Ok(node) => Some(node),
+            Err(error) => {
+                eprintln!(
+                    "[coc-server] cannot start {} {}: {error}",
+                    command.node.to_string_lossy(),
+                    command.entry.display()
+                );
+                return Ended::before_ready(1);
+            }
         }
     };
+    let stand_in = if options.without_node {
+        match without_node::stand_in().await {
+            Ok(addr) => Some(addr),
+            Err(error) => {
+                eprintln!("[coc-server] cannot take the Node server's place: {error}");
+                return Ended::before_ready(1);
+            }
+        }
+    } else {
+        None
+    };
 
-    if let Some(mut child_stdin) = node.stdin.take() {
+    if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
         // A parent's control channel (the desktop app's shutdown requests):
         // copied as is; when this process's stdin ends, or this process dies,
         // the child's ends too, so it never outlives its parent.
@@ -504,20 +537,44 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
     // Built once the child has named its address, which handlers may call.
     let local = Arc::new(OnceLock::new());
-    let proxy =
-        tokio::spawn(proxy::serve_with(listener, secret.clone(), ready_rx, Arc::clone(&local)));
+    let gate = stores.phone_ports.as_ref().map(PhonePorts::gate);
+    let front = Front::new(secret.clone(), ready_rx, Arc::clone(&local), gate);
+    if let Some(ports) = &stores.phone_ports {
+        ports.connect(&front);
+    }
+    let public_port = front.serve(listener, None, CancellationToken::new(), Duration::ZERO);
+    let proxy = tokio::spawn(public_port);
     // Moving a large chat database takes minutes.
     let chats = stores.chats.clone();
     let moving = move || chats.as_ref().is_some_and(ChatDatabase::is_opening);
-    let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout, moving));
+    let timeout = options.ready_timeout;
+    let health = tokio::spawn(async move {
+        match stand_in {
+            Some(addr) => Some(addr),
+            None => child::wait_healthy(listening, timeout, moving).await,
+        }
+    });
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
     let (mut ready, mut stopped) = (false, false);
+    let (without_node, controlled) = (options.without_node, options.forward_stdin);
+    // Else the Node child reads it.
+    let control = async move {
+        if !(without_node && controlled) {
+            return std::future::pending().await;
+        }
+        without_node::asked_to_stop(tokio::io::BufReader::new(tokio::io::stdin())).await;
+    };
+    tokio::pin!(control);
 
     let code = loop {
         tokio::select! {
-            status = node.wait() => {
+            () = &mut control => {
+                stopped = true;
+                break 0;
+            }
+            status = exit_of(&mut node) => {
                 break match status {
                     Ok(status) => child::exit_code(status),
                     Err(error) => {
@@ -590,6 +647,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
+                    if let Some(links) = &stores.peer_channel {
+                        links.answer_calls(services);
+                    }
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                         let tally = services.tally();
@@ -608,6 +668,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     let completes = services.methods().contains(&services::chat_service::COMPLETE_PROMPT);
                     if let Some(completion) = completion.filter(|_| completes) {
                         tokio::spawn(completion.warm_up(node.clone()));
+                    }
+                    if let Some(delivery) = stores.chat_delivery.clone() {
+                        tokio::spawn(delivery.start(node.clone()));
                     }
                     if let Some(timers) = stores.chat_timers.clone() {
                         tokio::spawn(timers.start(node.clone()));
@@ -637,6 +700,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
+                    if options.without_node {
+                        eprintln!("[coc-server] ready, without Node, so these are missing:");
+                        for line in missing(&command.extra) {
+                            eprintln!("[coc-server]   - {line}");
+                        }
+                        continue;
+                    }
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
                     // The first RPC the front makes itself, typed by coc-api.
                     match rpc::get_server(upstream).await {
@@ -652,12 +722,17 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         "[coc-server] the Node server did not answer /api/health within {}s; stopping it",
                         options.ready_timeout.as_secs()
                     );
-                    child::forward_signal(&mut node, child::SIGTERM);
+                    if let Some(node) = &mut node {
+                        child::forward_signal(node, child::SIGTERM);
+                    }
                 }
             }
             signal = signals.recv() => {
                 stopped = true;
-                child::forward_signal(&mut node, signal);
+                match &mut node {
+                    Some(node) => child::forward_signal(node, signal),
+                    None => break 0,
+                }
             }
         }
     };
@@ -706,6 +781,14 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         turns.stop().await;
     }
     Ended { code, ready, stopped }
+}
+
+/// How the Node child ends; without one, never.
+async fn exit_of(node: &mut Option<Child>) -> io::Result<ExitStatus> {
+    match node {
+        Some(node) => node.wait().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// Termination requests to forward to the child: SIGINT, SIGTERM and SIGHUP

@@ -187,8 +187,7 @@ impl ServerBrowser {
                 let error = this.follow(&node).await;
                 this.viewers.lose();
                 this.browser.stop().await;
-                eprintln!("[coc-server] the browser updates from the Node server ended: {error}");
-                tokio::time::sleep(RECONNECT_DELAY).await;
+                rpc::before_reconnect("the browser updates", &error, RECONNECT_DELAY).await;
             }
         });
     }

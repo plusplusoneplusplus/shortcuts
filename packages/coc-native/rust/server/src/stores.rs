@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::{AgentTools, Timers};
+use crate::agent_tools::{AgentTools, Machines, Messages, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
@@ -35,6 +35,7 @@ use crate::messaging::{Apps, Messaging};
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
+use crate::phone_ports::PhonePorts;
 use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
@@ -58,6 +59,7 @@ use crate::tool_scripts::ToolScripts;
 use crate::transforms::Transforms;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
+use crate::web_pages::WebPages;
 use crate::whatsapp_connection::WhatsAppConnection;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -71,6 +73,9 @@ pub struct Stores {
     pub teams_connection: Option<TeamsConnection>,
     pub whatsapp: Option<WhatsAppConnection>,
     pub pairings: Option<PhonePairings>,
+    /// The ways in for phones, and their gate.
+    pub phone_ports: Option<PhonePorts>,
+    pub web_pages: Option<WebPages>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
@@ -184,6 +189,16 @@ impl Stores {
             }
             _ => None,
         };
+        // `check_stores` refuses this one without the database.
+        let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
+            .map(|chats| RemoteServers::new(chats, Default::default()));
+        let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
+        let machines = Machines {
+            sandboxes: sandboxes.clone(),
+            servers: remote_servers.clone(),
+            peers: peer_channel.clone(),
+            ..Default::default()
+        };
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules,
@@ -194,6 +209,9 @@ impl Stores {
             teams_connection,
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
+            // `check_stores` refuses this one without the settings.
+            web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
             // `lib.rs` refuses this one without the database, which lists the repos.
@@ -209,16 +227,17 @@ impl Stores {
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
                 .map(PromptCompletion::new),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
-            // `check_stores` refuses this one without the database.
-            remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
-                .map(|chats| RemoteServers::new(chats, Default::default())),
+            remote_servers,
             mcp_sign_ins: owned(StoreId::McpSignIns).then(McpSignIns::default),
-            peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
+            peer_channel,
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
                 let mcp = mcp_client.clone().unwrap_or_default();
                 let timers =
                     Timers { chats: chat_timers.clone(), pull_requests: pr_watches.clone() };
+                let messages = Messages { delivery: chat_delivery.clone(), queues: queue.clone() };
                 AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
+                    .with_machines(machines)
+                    .with_messages(messages)
             }),
             mcp_client,
             transforms,
@@ -261,6 +280,12 @@ impl Stores {
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);
+        }
+        if let Some(ports) = &self.phone_ports {
+            ports.register(&mut registry);
+        }
+        if let Some(pages) = &self.web_pages {
+            pages.register(&mut registry);
         }
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);

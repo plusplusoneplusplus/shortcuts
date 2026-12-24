@@ -45,7 +45,7 @@ pub(super) fn string_list(value: &Js) -> Vec<String> {
 }
 
 /// A group's member ids.
-pub(super) fn members_of(file: &Js) -> Vec<String> {
+pub fn members_of(file: &Js) -> Vec<String> {
     string_list(&file.prop("members"))
 }
 

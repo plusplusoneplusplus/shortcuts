@@ -1,4 +1,7 @@
-/** What coc-server's CommentService tells this server about diff comments (`rust/server/src/services/comment_service.rs`). */
+/**
+ * What coc-server tells this server about the task file and diff comments it changes
+ * (`rust/server/src/services/comment_service.rs`, `rust/server/src/agent_tools/resolved_comments.rs`).
+ */
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../../front-events';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
@@ -6,10 +9,15 @@ import { broadcastDiffCommentChange, DiffCommentsManager } from './diff-comments
 
 export function diffCommentsFrontRegistration({ store, getWsServer }: {
     store: Pick<ProcessStore, 'getDatabase'>;
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastProcessEvent'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastProcessEvent' | 'broadcastFileEvent'> | undefined;
 }): FrontRegistration {
     return {
         events: {
+            /** An agent dealt with a comment on a task file. */
+            'file-comment-resolved': {
+                fields: ['filePath', 'commentId'],
+                handle: ({ filePath, commentId }) => getWsServer()?.broadcastFileEvent(filePath, { type: 'comment-resolved', filePath, commentId }),
+            },
             /** The front changed a diff comment; `action` is `added`, `updated` or `deleted`. */
             'diff-comment-changed': {
                 fields: ['workspaceId', 'storageKey', 'action', 'commentId'],

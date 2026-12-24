@@ -888,38 +888,55 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     private async keepUnstartedChatFailure(task: QueuedTask, error: unknown): Promise<void> {
         if (task.type !== 'chat' || !isChatPayload(task.payload) || task.payload.processId || this.cancelledTasks.has(task.id)) return;
         const processId = toQueueProcessId(task.id);
-        if (await getProcessInfo(this.store, processId)) return;
-        const payload = task.payload as ChatPayload;
-        const prompt = typeof payload.prompt === 'string' ? payload.prompt : '';
-        const now = new Date();
-        const parentProcessId = payload.context?.spawnedFromProcessId;
-        const model = typeof task.config.model === 'string' ? task.config.model : payload.model;
-        await this.store.addProcess({
-            id: processId,
-            type: task.type,
-            promptPreview: prompt.length > 200 ? `${prompt.slice(0, 200)}…` : prompt,
-            fullPrompt: prompt,
-            status: 'failed',
-            startTime: new Date(task.createdAt),
-            endTime: now,
-            error: error instanceof Error ? error.message : String(error),
-            workingDirectory: payload.workingDirectory,
-            ...(payload.customTitle ? { customTitle: payload.customTitle } : {}),
-            ...(parentProcessId ? { parentProcessId } : {}),
-            metadata: {
+        const payload = task.payload;
+        await processOperationAdmission.runExclusive(processId, async () => {
+            if (this.cancelledTasks.has(task.id) || task.status === 'cancelled') return;
+            const existing = await getProcessInfo(this.store, processId);
+            if (existing) {
+                if (existing.metadata?.initialTurnPending === true) {
+                    const updates: Partial<AIProcess> = {
+                        status: 'failed', endTime: new Date(), error: error instanceof Error ? error.message : String(error),
+                        metadata: { ...existing.metadata, initialTurnPending: undefined },
+                    };
+                    const appended = await this.store.appendConversationTurn(processId, turnIndex => ({
+                        role: 'user', content: payload.prompt ?? '', timestamp: new Date(task.createdAt), turnIndex, timeline: [],
+                        images: payload.images,
+                    }), { additionalUpdates: updates });
+                    if (!appended) throw new Error('The admitted chat is unavailable');
+                }
+                return;
+            }
+            const prompt = typeof payload.prompt === 'string' ? payload.prompt : '';
+            const now = new Date();
+            const parentProcessId = payload.context?.spawnedFromProcessId;
+            const model = typeof task.config.model === 'string' ? task.config.model : payload.model;
+            await this.store.addProcess({
+                id: processId,
                 type: task.type,
-                queueTaskId: task.id,
-                workspaceId: payload.workspaceId || task.repoId,
-                ...(model ? { model } : {}),
-                ...(payload.mode ? { mode: payload.mode } : {}),
-                ...(payload.provider ? { provider: payload.provider } : {}),
-            },
-            conversationTurns: [{
-                role: 'user', content: prompt, timestamp: new Date(task.createdAt), turnIndex: 0, timeline: [],
-                ...(model ? { model } : {}),
-            }],
-        } as AIProcess);
-        this.amendTask(task, { processId });
+                promptPreview: prompt.length > 200 ? `${prompt.slice(0, 200)}…` : prompt,
+                fullPrompt: prompt,
+                status: 'failed',
+                startTime: new Date(task.createdAt),
+                endTime: now,
+                error: error instanceof Error ? error.message : String(error),
+                workingDirectory: payload.workingDirectory,
+                ...(payload.customTitle ? { customTitle: payload.customTitle } : {}),
+                ...(parentProcessId ? { parentProcessId } : {}),
+                metadata: {
+                    type: task.type,
+                    queueTaskId: task.id,
+                    workspaceId: payload.workspaceId || task.repoId,
+                    ...(model ? { model } : {}),
+                    ...(payload.mode ? { mode: payload.mode } : {}),
+                    ...(payload.provider ? { provider: payload.provider } : {}),
+                },
+                conversationTurns: [{
+                    role: 'user', content: prompt, timestamp: new Date(task.createdAt), turnIndex: 0, timeline: [],
+                    ...(model ? { model } : {}),
+                }],
+            } as AIProcess);
+            this.amendTask(task, { processId });
+        });
     }
 
     /** Failed/cancelled execution does not pass through successful Ralph orchestration. */
