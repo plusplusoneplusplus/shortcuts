@@ -44,11 +44,13 @@ use tokio::sync::{oneshot, watch, OwnedMutexGuard};
 use tokio::task::{spawn_blocking, JoinSet};
 
 use super::{local_files, network_options, worktrees};
+use crate::canvas::location::follow_project;
 use crate::forge_git::repo::{submodule_update_args, worktree_add_args};
 use crate::forge_skills::node_fs::{exists, node_error};
 use crate::forge_skills::node_path::{relative, resolve};
 use crate::llm_tools::{is, items, Host, HostFuture, ToolError, ToolResult};
 use crate::ralph::json::Js;
+use crate::repo_groups::values::is_group_id;
 use crate::sandbox_cache::list_clones;
 use crate::sandbox_lifecycle::{lifecycle_route, release_action, LifecycleRoute, ReleaseAction};
 use crate::sandbox_manager::{self as rules, dirname, join, SetupInfo, WarmSpare};
@@ -849,6 +851,15 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         }
         sandbox.set("createdAt", Js::str(&now));
         sandbox.set("updatedAt", Js::Str(now));
+        // A local thread saves its artifacts where its project does.
+        if let (Js::Str(project), true) =
+            (options.prop("origin").prop("project"), options.prop("local").truthy())
+        {
+            if is_group_id(&project) {
+                follow_project(&inner.data_dir, &text(&sandbox, "workspaceId"), &project)
+                    .map_err(|error| ToolError::new(error.message))?;
+            }
+        }
         let pending = inner.pending.begin(&id);
         inner.save(&sandbox).await?;
         drop(admission);

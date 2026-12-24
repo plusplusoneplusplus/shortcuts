@@ -53,7 +53,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { addWorktree, NativeCallError, runSandboxOp, execGitAsync, githubRateLimitFromGitError, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
+import { addWorktree, followProjectArtifacts, isRepoGroupWorkspaceId, NativeCallError, runSandboxOp, execGitAsync, githubRateLimitFromGitError, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBuildWorktreeBranch,
@@ -462,6 +462,9 @@ export class SandboxManager {
             createdAt: now,
             updatedAt: now,
         };
+        // A local thread saves its artifacts where its project does.
+        const project = sandbox.local ? sandbox.origin?.project : undefined;
+        if (project && isRepoGroupWorkspaceId(project)) {followProjectArtifacts(this.options.dataDir, sandbox.workspaceId, project);}
         this.save(sandbox);
 
         const work = this.prepare(sandbox, planned, this.clock(), warm).finally(() => this.pending.delete(id));

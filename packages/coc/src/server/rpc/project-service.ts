@@ -19,6 +19,7 @@ import type { TokenUsage as ForgeTokenUsage } from '../../agents';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
+import { createArtifactsFolderMethods } from './artifacts-folder';
 import { createSavedEnvironmentMethods } from './saved-environments';
 import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-automations';
@@ -369,6 +370,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
     }
 
     const impl: NodeProjectMethods & ProjectWatches = {
+        ...createArtifactsFolderMethods(deps),
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList),
         ...createSavedEnvironmentMethods({ dataDir, store, onProjectChanged: deps.onProjectChanged }),
