@@ -22,8 +22,8 @@ pub struct Note<'a> {
     pub text: &'a str,
     /// The chat's own model when `None`.
     pub model: Option<&'a str>,
-    /// What sent it (`turnSource`): `{source: "cron", cronId}`; `Undef` when
-    /// the text says it.
+    /// What sent it (`turnSource`): `{source: "cron", cronId}`, or
+    /// `{source: "chat", chatId, …}`; `Undef` when the text says it.
     pub source: Js,
     pub kind: Kind,
 }
@@ -38,11 +38,14 @@ pub enum Kind {
     /// A pull request fix: it runs in autopilot, soon, but waits for the
     /// queue's barriers, and never wakes a chat that was stopped.
     Fix,
+    /// What an agent said to the chat with `send_message`. The chat's own mode
+    /// and effort when `None`.
+    Chat { mode: Option<&'static str>, effort: Option<&'static str> },
 }
 
 impl Kind {
     pub fn wakes_stopped(self) -> bool {
-        self == Self::Timer
+        matches!(self, Self::Timer | Self::Chat { .. })
     }
 }
 
@@ -55,9 +58,10 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
         ("sessionId", chat.prop("sdkSessionId")),
     ]));
     let fix = note.kind == Kind::Fix;
-    let mode = match fix {
-        true => "autopilot",
-        false => chat_mode(&metadata.prop("mode")).unwrap_or("ask"),
+    let mode = match note.kind {
+        Kind::Fix => "autopilot",
+        Kind::Chat { mode: Some(mode), .. } => mode,
+        _ => chat_mode(&metadata.prop("mode")).unwrap_or("ask"),
     };
     let mut message = Js::obj(vec![
         ("id", Js::str(note.receipt)),
@@ -68,7 +72,11 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
         ("provider", session.prop("provider")),
     ]);
     if note.source != Js::Undef {
-        message.set("context", note.source.clone());
+        let from_chat = matches!(note.kind, Kind::Chat { .. });
+        message.set(if from_chat { "relayFrom" } else { "context" }, note.source.clone());
+    }
+    if let Kind::Chat { effort: Some(effort), .. } = note.kind {
+        message.set("reasoningEffort", Js::str(effort));
     }
     if let Some(model) = note.model {
         message.set("model", Js::str(model));
@@ -203,6 +211,22 @@ mod tests {
         assert_eq!(task.prop("priority"), Js::str("high"));
         assert_eq!(task.prop("payload").prop("mode"), Js::str("autopilot"));
         assert_eq!(task.prop("config").to_json(), r#"{"respectQueueBarriers":true}"#);
+    }
+
+    #[test]
+    fn a_chats_message_says_who_sent_it_and_how_to_run() {
+        let source = Js::obj(vec![("source", Js::str("chat")), ("chatId", Js::str("queue_b"))]);
+        let kind = Kind::Chat { mode: Some("ask"), effort: Some("high") };
+        let note = Note { receipt: "r", text: "Hi", model: None, source: source.clone(), kind };
+        let message = waiting(&chat(), &note, "now");
+        assert_eq!(message.prop("relayFrom"), source);
+        assert_eq!(message.get("context"), None);
+        let task = task(&chat(), &message, "ws", None);
+        assert_eq!(task.prop("payload").prop("mode"), Js::str("ask"));
+        assert_eq!(task.prop("config").to_json(), r#"{"reasoningEffort":"high"}"#);
+        let kind = Kind::Chat { mode: None, effort: None };
+        let message = waiting(&chat(), &Note { kind, ..note }, "now");
+        assert_eq!(message.prop("mode"), Js::str("autopilot"), "the chat's own");
     }
 
     /// What coc's `pendingMessageTask` makes of the same message.

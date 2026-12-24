@@ -202,7 +202,11 @@ export function serializeQueueItem(item: QueuedTask | PauseMarker): Record<strin
 function truncateString(value: unknown, maxLen: number): string | undefined {
     if (typeof value !== 'string') return undefined;
     if (value.length <= maxLen) return value;
-    return value.substring(0, maxLen - 1) + '…';
+    const prefix = value.substring(0, maxLen - 1);
+    const last = prefix.charCodeAt(prefix.length - 1);
+    const next = value.charCodeAt(prefix.length);
+    return (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+        ? prefix.slice(0, -1) + '\ufffd' : prefix) + '…';
 }
 
 /**

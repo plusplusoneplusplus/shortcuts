@@ -94,6 +94,7 @@ pub mod teams_chats;
 pub mod teams_connection;
 pub mod teams_mcp_tokens;
 pub mod teams_own_commands;
+pub mod teams_reactions;
 pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
@@ -611,6 +612,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     let completes = services.methods().contains(&services::chat_service::COMPLETE_PROMPT);
                     if let Some(completion) = completion.filter(|_| completes) {
                         tokio::spawn(completion.warm_up(node.clone()));
+                    }
+                    if let Some(delivery) = stores.chat_delivery.clone() {
+                        tokio::spawn(delivery.start(node.clone()));
                     }
                     if let Some(timers) = stores.chat_timers.clone() {
                         tokio::spawn(timers.start(node.clone()));

@@ -81,6 +81,32 @@ afterEach(() => {
 });
 
 describe('bounded SSE conversation history', () => {
+    it('shows the admitted prompt in a waiting chat snapshot without storing a turn', async () => {
+        const directory = join(process.cwd(), `.sse-history-test-${randomUUID()}`);
+        mkdirSync(directory);
+        const store = new SqliteProcessStore({ dbPath: join(directory, 'processes.db') });
+        try {
+            await store.addProcess(createProcessFixture({
+                id: 'chat', status: 'queued', fullPrompt: 'First message',
+                metadata: { workspaceId: 'owner', initialTurnPending: true },
+                pendingMessages: [{ id: 'next', content: 'Next message', createdAt: '2026-01-01T00:00:00Z' }],
+                conversationTurns: [],
+            }));
+            rejectFullReads(store);
+            const res = response();
+            await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse,
+                'chat', store, undefined, undefined, () => false);
+            expect(snapshot(res)).toMatchObject({
+                turns: [{ role: 'user', content: 'First message', turnIndex: 0 }],
+                totalTurns: 1, oldestTurnIndex: 0, hasMore: false,
+            });
+        } finally {
+            for (const req of requests.splice(0)) req.emit('close');
+            store.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('preserves 4 MiB of captured shell output through SQLite history and SSE with exact workspace ownership', async () => {
         const directory = join(process.cwd(), `.sse-history-test-${randomUUID()}`);
         mkdirSync(directory);

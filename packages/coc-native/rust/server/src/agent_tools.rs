@@ -13,9 +13,11 @@
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
 //! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
-//! are read and changed here too. The chat's timers and pull request watches are set here when
+//! are read and changed here too, and a turn that runs here has its comments
+//! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
 //! this process owns them ([`Timers`]), and so are the sandboxes and other
-//! servers asked and changed ([`machines`]). The few operations
+//! servers asked and changed ([`machines`]) and the messages chats send each
+//! other ([`Messages`]). The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -29,7 +31,9 @@
 
 mod documents;
 mod machines;
+mod messages;
 mod projects;
+mod resolved_comments;
 mod scripts;
 mod timers;
 mod web_search;
@@ -69,6 +73,8 @@ use crate::rpc::{self, Upstream};
 use crate::transforms::Transforms;
 
 pub use machines::Machines;
+pub use messages::Messages;
+use resolved_comments::Resolving;
 pub use timers::Timers;
 
 /// What Node may run here by name (`run`).
@@ -144,8 +150,11 @@ struct Inner {
     kusto: Kusto,
     timers: Timers,
     machines: OnceLock<Machines>,
+    messages: OnceLock<Messages>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
+    /// The comments the turns that run here are resolving, by turn.
+    resolving: Mutex<HashMap<String, Resolving>>,
 }
 
 #[derive(Clone)]
@@ -205,8 +214,10 @@ impl AgentTools {
             kusto,
             timers,
             machines: OnceLock::new(),
+            messages: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
+            resolving: Mutex::default(),
         }))
     }
 
@@ -214,6 +225,12 @@ impl AgentTools {
     /// for those.
     pub fn with_machines(self, machines: Machines) -> Self {
         let _ = self.0.machines.set(machines);
+        self
+    }
+
+    /// Send the chats' messages with what this process owns.
+    pub fn with_messages(self, messages: Messages) -> Self {
+        let _ = self.0.messages.set(messages);
         self
     }
 
@@ -492,12 +509,21 @@ impl ServerHost<'_> {
         if context.get("nowMs").is_none() {
             context.set("nowMs", Js::Num(now_millis() as f64));
         }
+        // The context is the turn's; what a tool keeps by its call is not.
+        if context.get("toolCallId").is_none() {
+            context.set("toolCallId", Js::Str(uuid::Uuid::new_v4().to_string()));
+        }
         let chat = context.prop("processId").js_string();
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
         }
-        let host =
-            BoundHost { host: self, chat, context: &context, shown_project: Mutex::default() };
+        let host = BoundHost {
+            host: self,
+            chat,
+            context: &context,
+            shown_project: Mutex::default(),
+            images: Mutex::default(),
+        };
         llm_tools::run(tool, args, &context, &host).await
     }
 
@@ -518,6 +544,8 @@ struct BoundHost<'a> {
     context: &'a Js,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
+    /// The ids of the images this call sends along.
+    images: Mutex<Js>,
 }
 
 async fn off_thread<T: Send + 'static>(
@@ -718,6 +746,9 @@ impl BoundHost<'_> {
             return answer;
         }
         if let Some(answer) = self.machine_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.message_answer(op, &args).await {
             return answer;
         }
         let tools = self.host.tools;
