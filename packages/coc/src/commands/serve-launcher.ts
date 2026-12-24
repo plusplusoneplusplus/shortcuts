@@ -1,5 +1,5 @@
 /**
- * The light `coc serve` launcher, used when `COC_SERVE_RUST_FRONT=1`.
+ * The light `coc serve` launcher, unless `COC_SERVE_RUST_FRONT=0`.
  *
  * Through the front, `coc serve` only waits beside coc-server for the life of
  * the server (serve-front.ts). Loading the whole CLI for that (every command,
@@ -23,13 +23,10 @@
  */
 
 import { spawn, type ChildProcess } from 'child_process';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { rustCliIsOn } from '../cli-owner';
 import { rustCliArgs, scriptPlace } from './rust-cli';
 import {
-    BEHIND_FRONT_ENV, SERVE_RUST_FRONT_ENV, serveStart, serveThroughFront, signalExitCode, waitForFront,
+    BEHIND_FRONT_ENV, serveStart, servesThroughFront, serveThroughFront, signalExitCode, waitForFront,
 } from './serve-front';
 
 /** Set on the helper: resolve `serve`'s address, send it to the launcher and exit. */
@@ -51,7 +48,7 @@ interface FrontAddressMessage extends FrontAddress {
  */
 export function usesServeLauncher(argv: readonly string[], env: NodeJS.ProcessEnv): boolean {
     return argv[2] === 'serve'
-        && env[SERVE_RUST_FRONT_ENV] === '1'
+        && servesThroughFront(env)
         && !env[BEHIND_FRONT_ENV]
         && env[SERVE_FRONT_RESOLVE_ENV] === undefined;
 }
@@ -140,7 +137,7 @@ export function resolveFrontAddress(options: ResolveFrontAddressOptions = {}): P
 
 /**
  * `coc serve` read and started by coc-server (`command_line/serve.rs`), which
- * makes a file once the server answers and otherwise says why it cannot start.
+ * says itself why it cannot start.
  */
 export async function serveWithRustCli(options: ServeLauncherOptions = {}): Promise<number | undefined> {
     const argv = options.argv ?? process.argv;
@@ -148,20 +145,14 @@ export async function serveWithRustCli(options: ServeLauncherOptions = {}): Prom
     const start = serveStart(env);
     if (!start) {return undefined;}
     if ('exitCode' in start) {return start.exitCode;}
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-serve-'));
-    const readyFile = path.join(folder, 'ready');
-    try {
-        return await waitForFront({
-            binary: start.binary,
-            args: rustCliArgs(argv.slice(2), scriptPlace(), { node: process.execPath, entry: argv[1], readyFile }),
-            env,
-            isReady: async () => fs.existsSync(readyFile),
-            explainsItself: true,
-            spawnFront: options.spawnFront,
-        });
-    } finally {
-        fs.rmSync(folder, { recursive: true, force: true });
-    }
+    return waitForFront({
+        binary: start.binary,
+        argv,
+        args: readyFile => rustCliArgs(argv.slice(2), scriptPlace(), { node: process.execPath, entry: argv[1], readyFile }),
+        env,
+        explainsItself: true,
+        spawnFront: options.spawnFront,
+    });
 }
 
 export interface ServeLauncherOptions extends ResolveFrontAddressOptions {

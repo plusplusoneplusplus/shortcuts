@@ -6,7 +6,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
-import { exec } from 'child_process';
 import { EXIT_CODES } from '../cli';
 import {
     printSuccess,
@@ -15,6 +14,7 @@ import {
     bold,
     cyan,
 } from '../logger';
+import { openBrowser } from './open-browser';
 import { loadConfigFile, createProcessStore } from '../config';
 import { resolveDataDir } from '../data-dir';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
@@ -207,29 +207,6 @@ function printBanner(info: { url: string; dataDir: string; processCount: number 
     process.stderr.write(lines.join('\n') + '\n');
 }
 
-/**
- * Open the default browser to the given URL.
- * Cross-platform: uses `open` on macOS, `start` on Windows, `xdg-open` on Linux.
- */
-function openBrowser(url: string): void {
-    const platform = process.platform;
-    let command: string;
-
-    if (platform === 'darwin') {
-        command = `open "${url}"`;
-    } else if (platform === 'win32') {
-        command = `start "" "${url}"`;
-    } else {
-        command = `xdg-open "${url}"`;
-    }
-
-    exec(command, (error: Error | null) => {
-        if (error) {
-            printInfo(`Could not open browser automatically. Open ${url} manually.`);
-        }
-    });
-}
-
 // Export for testing
-export { resolveDataDir, printBanner, openBrowser };
+export { resolveDataDir, printBanner };
 export { resolveServeConfigPath } from '../config';

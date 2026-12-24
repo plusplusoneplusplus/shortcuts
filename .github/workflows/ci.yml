@@ -1006,6 +1006,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
+          executables: 'coc-server.*'
 
       # stdin stays open through the pipe from sleep (Windows readline would
       # otherwise read 'close' and shut down).

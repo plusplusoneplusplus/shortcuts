@@ -32,7 +32,7 @@ describe.each(['serve', 'admin wipe-data', 'admin compact-db'])('%s copied confi
         vi.stubEnv('HOME', home);
         vi.stubEnv('USERPROFILE', home);
         vi.stubEnv('COC_DATA_DIR', envDir);
-        vi.stubEnv('COC_SERVE_RUST_FRONT', '');
+        vi.stubEnv('COC_SERVE_RUST_FRONT', '0');
         fs.writeFileSync(path.join(envDir, 'config.yaml'), `serve:\n  dataDir: ${JSON.stringify(otherDir)}\n`);
         for (const dir of [envDir, otherDir]) {
             const store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
