@@ -90,7 +90,7 @@ pub struct OwnTurnTools {
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
     pub(crate) cards: Cards,
-    projects: Projects,
+    pub(crate) projects: Projects,
     pull_requests: PullRequests,
     /// The tools each chat approved for its session.
     approved: Approvals,
