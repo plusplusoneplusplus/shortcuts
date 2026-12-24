@@ -2,7 +2,8 @@
  * ProcessLifecycleRunner — what follows a turn coc-server ran, when coc-server
  * owns it (`COC_STORE_OWNER_TURN_AFTER=server`, `rust/server/src/turn_after.rs`):
  * Node leaves the compaction, the waiting messages, the plan file and the
- * cron or watch notices to coc-server, and does them itself otherwise.
+ * cron or watch notices and the chat's title to coc-server, and does them
+ * itself otherwise.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -47,6 +48,7 @@ function followUp(): QueuedTask {
 describe('ProcessLifecycleRunner — what follows a turn coc-server ran', () => {
     let store: ReturnType<typeof createMockProcessStore>;
     let runner: ProcessLifecycleRunner;
+    let onGenerateTitle: ReturnType<typeof vi.fn>;
     let hooks: Required<Pick<LifecycleRunnerOptions,
         'onResponseCompleted' | 'onDrainPendingMessages' | 'onTriggerActionComplete'>>;
 
@@ -57,7 +59,8 @@ describe('ProcessLifecycleRunner — what follows a turn coc-server ran', () => 
             id: processId, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'initial',
             metadata: { workspaceId: 'ws-abc' },
         });
-        runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn());
+        onGenerateTitle = vi.fn();
+        runner = new ProcessLifecycleRunner(store as any, '/data-dir', onGenerateTitle);
         hooks = { onResponseCompleted: vi.fn(), onDrainPendingMessages: vi.fn(), onTriggerActionComplete: vi.fn() };
     });
 
@@ -104,5 +107,27 @@ describe('ProcessLifecycleRunner — what follows a turn coc-server ran', () => 
         expect(hooks.onDrainPendingMessages).toHaveBeenCalledTimes(times);
         expect(hooks.onTriggerActionComplete).toHaveBeenCalledTimes(times);
         expect(hooks.onResponseCompleted).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['server', 0],
+        ['node', 1],
+    ] as const)('names a new chat whose turn failed only in Node when %s owns what follows', async (owner, times) => {
+        owners.turnAfter = owner;
+        vi.spyOn(serverTurns(), 'hasRun').mockReturnValue(true);
+        const task = {
+            id: 'new-chat', type: 'chat', displayName: 'test', priority: 1, addedAt: new Date(), config: {},
+            payload: { kind: 'chat', prompt: 'Fix the build', workspaceId: 'ws-abc' },
+        } as unknown as QueuedTask;
+        const result = await runner.run(task, {
+            cancelledTasks: new Set<string>(),
+            executeFollowUpFn: vi.fn(),
+            executeByTypeFn: vi.fn().mockRejectedValue(new Error('boom')),
+            getWorkingDirectoryFn: vi.fn().mockReturnValue('/tmp'),
+            ...hooks,
+        });
+        expect(result.success).toBe(false);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(onGenerateTitle).toHaveBeenCalledTimes(times);
     });
 });

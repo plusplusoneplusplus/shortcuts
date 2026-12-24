@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use coc_native_core::linked_prs::plans::{Plan, PlanPart, Plans};
+use coc_native_core::linked_prs::PartState;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
@@ -38,6 +39,9 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 const REPO: &str = "https://github.com/acme/app";
+const LIST: &str = "ProjectService/ListLinkedPlans";
+const RETRY: &str = "ProjectService/RetryLinkedPlanPart";
+const DELETE: &str = "ProjectService/DeleteLinkedPlan";
 const PROJECT: &str = "group-p";
 const AT: &str = "2026-01-01T00:00:00.000Z";
 const EVERY: Duration = Duration::from_millis(150);
@@ -412,7 +416,7 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
         ("queue-context", context.into()),
         ("queue-change", json!({ "results": ["id"] }).into()),
     ]);
-    let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("PROJECT_SERVICE", stores, answers, None).await;
     let open = json!({
         "queue": 1, "seq": 1, "repoId": "sandbox-a", "rootPath": "/repo", "op": "open",
         "args": "[100]", "made": "made", "now": 0,
@@ -497,6 +501,33 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
     front.store("agent_tools/run", tap).await;
     let started = plans().into_iter().find(|plan| plan.title == "Next").unwrap();
     assert_eq!((started.repo_url.as_str(), started.main_branch.as_str()), (REPO, "main"));
+
+    // The project page shows what the parts do, and the user puts one right.
+    let shown = |plans: Value, id: &str| {
+        plans["plans"].as_array().unwrap().iter().find(|plan| plan["id"] == id).cloned()
+    };
+    let project = json!({ "projectId": PROJECT });
+    let big = shown(front.rpc(LIST, project.clone()).await, "p").unwrap();
+    let first = json!({
+        "id": "a", "title": "Part a", "state": "LINKED_PART_STATE_MERGED",
+        "threadId": "sandbox:rca", "pullRequestUrl": format!("{REPO}/pull/1"),
+    });
+    assert_eq!((&big["title"], &big["parts"][0]), (&json!("Big"), &first));
+    let stop = json!({ "projectId": PROJECT, "planId": started.id });
+    assert_eq!(front.rpc(DELETE, stop).await, json!({}));
+    assert_eq!(shown(front.rpc(LIST, project.clone()).await, &started.id), None);
+
+    let lost = f.part("c").thread.unwrap();
+    assert!(f.documents("remote-project-chats").delete(PROJECT, &lost).unwrap());
+    until("c is stuck", || f.part("c").lost).await;
+    until("c shows it", || f.part("c").state == PartState::Stuck).await;
+    let big = shown(front.rpc(LIST, project.clone()).await, "p").unwrap();
+    assert_eq!(big["parts"][2]["stuckReason"], "Its thread was deleted.");
+    let again = json!({ "projectId": PROJECT, "planId": "p", "partId": "c" });
+    assert_eq!(front.rpc(RETRY, again).await, json!({}));
+    until("c has a new thread", || f.part("c").thread.is_some_and(|thread| thread != lost)).await;
+    switch(false);
+    assert_eq!(front.rpc(LIST, project).await, json!({}));
 
     let group = json!({
         "name": "P", "members": [], "remoteRepos": [{ "url": REPO }], "runOn": { "serverId": "far" },

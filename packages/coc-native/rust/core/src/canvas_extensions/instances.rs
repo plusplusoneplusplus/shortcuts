@@ -114,13 +114,13 @@ pub fn read_instance(canvas: &Json) -> Result<Json, Failure> {
 /// Every extension canvas of a conversation, newest first.
 pub fn list_instances(store: &CanvasStore, owner: &Owner) -> Result<Vec<Record>, Failure> {
     store
-        .list_canvases(&owner.workspace_id, Some(&owner.process_id))
+        .list_runtimes(&owner.workspace_id, Some(&owner.process_id))?
         .iter()
         .filter(|canvas| js::str_of(canvas.get("type")) == Some(EXTENSION_CANVAS_TYPE))
         .map(|descriptor| {
             let id = js::str_of(descriptor.get("id")).unwrap_or_default();
             let canvas = store
-                .get_canvas(&owner.workspace_id, id)
+                .get_canvas(&owner.workspace_id, id)?
                 .ok_or_else(|| Failure::error(format!("Canvas disappeared: {id}")))?;
             let instance = read_instance(&canvas)?;
             Ok(Record { canvas, instance })

@@ -29,7 +29,8 @@
 //! - Usage and compactions come from the thread's rollout
 //!   (`~/.codex/sessions`, `COC_CODEX_SESSIONS_DIR`): read every
 //!   [`USAGE_POLL`] during the turn, and once more at its end.
-//!
+//! - A compaction (`compactSession`) resumes the thread in a process of its
+//!   own; the chat's parked one ends first. The rollout says what it freed.
 //! - A chat of a sandbox in WSL has its process there ([`crate::wsl_agent`]),
 //!   on this computer's Codex config and sessions.
 //!
@@ -54,7 +55,7 @@ use coc_native_core::codex::compaction_watch::{CompactionWatch, WatchedCompactio
 use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
 use coc_native_core::codex::options::{turn_input, APPROVAL_POLICY, SANDBOX_MODE};
 use coc_native_core::codex::service::normalize_model;
-use coc_native_core::codex::{rollout, CodexAppServerSpawnOptions};
+use coc_native_core::codex::{rollout, rpc, CodexAppServerSpawnOptions};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::skills::effective::find_effective_skills_folder;
@@ -63,7 +64,9 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use crate::chat_database::ChatDatabase;
-use crate::chat_turns::{CocTools, Event, Links, Prepared, Provider, Reply, Settings, Steer};
+use crate::chat_turns::{
+    CocTools, CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Settings, Steer,
+};
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
 use crate::one_shot::{OneShots, Question, Reply as Answer};
 use crate::proxy_check::{self, Problem};
@@ -707,9 +710,51 @@ impl Provider for CodexProvider {
     }
 
     async fn answer(&self, question: Question, codex_base_url: &str) -> Result<Answer, String> {
-        let spawn = self.launch.spawn(codex_base_url, None, None)?;
+        let spawn = self.launch.spawn(codex_base_url, question.environment.as_ref(), None)?;
         // The answer keeps to the limit itself, and stops the turn past it.
         self.questions.ask_codex(spawn, codex_base_url, &question).await
+    }
+
+    async fn compact(&self, compaction: &Compaction) -> Result<Js, CompactError> {
+        let proxy = compaction.codex_base_url.as_str();
+        if !proxy.is_empty() {
+            proxy_check::check(proxy).await.map_err(Problem::into_text)?;
+        }
+        let wsl = self.wsl.find("codex", &compaction.working_directory).await?;
+        let spawn = self.launch.spawn(proxy, None, wsl.as_deref())?;
+        // A process of its own resumes the thread, which the chat's own one,
+        // while it still has it, would not allow. Codex takes no instructions.
+        self.clients.evict(&compaction.chat).await;
+        let (root, thread) = (self.launch.sessions_root(), compaction.session_id.clone());
+        let done = tokio::task::spawn_blocking(move || {
+            // Codex tells what was freed in the rollout; its totals only stand
+            // in for a rollout that does not say.
+            let mark = rollout::locate(&thread, &root, None).and_then(|path| {
+                let tokens = rollout::read_tail_usage(&path).map(|usage| usage.current_tokens);
+                rollout::size(&path).map(|offset| (path, offset, tokens))
+            });
+            let done = rpc::compact_thread(&spawn, &thread)?;
+            let tokens = |tokens: Option<f64>| tokens.map_or(Js::Undef, Js::Num);
+            let freed = mark.and_then(|(path, offset, before)| {
+                let last = rollout::scan_compactions(&path, offset).compactions.pop()?;
+                Some(Js::obj(vec![
+                    ("before", tokens(last.tokens_before.or(before))),
+                    ("after", tokens(last.tokens_after)),
+                ]))
+            });
+            let totals = vec![
+                ("firstTotal", tokens(done.first_total)),
+                ("latestTotal", tokens(done.latest_total)),
+            ];
+            Ok((freed.unwrap_or(Js::Undef), Js::obj(totals)))
+        });
+        let done: Result<_, rpc::CompactError> = done.await.map_err(|error| error.to_string())?;
+        let (rollout, done) = done.map_err(|error| match error {
+            rpc::CompactError::Unsupported => CompactError::Unsupported,
+            rpc::CompactError::Failed(message) => CompactError::Failed(message),
+        })?;
+        let args = Js::obj(vec![("rollout", rollout), ("done", done)]);
+        Ok(agent_rules::run("codex.compactResult", &args)?)
     }
 
     async fn leave(&self, chat: &str) {

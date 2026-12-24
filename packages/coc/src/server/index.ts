@@ -12,6 +12,7 @@ import { reconcileGeneratedPublications } from './canvas-extensions/generated-pu
  * Creates and manages an HTTP server for the `coc serve` command.
  */
 
+import { isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
@@ -209,6 +210,8 @@ interface CloseHandlerDeps {
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
     activeSockets: Set<import('net').Socket>;
+    stopPeerTraffic: () => void;
+    closePeerChannel: () => Promise<void>;
     server: http.Server;
 }
 
@@ -283,15 +286,20 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.remoteServerConnector.dispose();
         deps.remoteServerSshConnector.dispose();
         wsServer.closeAll();
+        deps.stopPeerTraffic();
         for (const socket of activeSockets) {
             socket.destroy();
         }
         activeSockets.clear();
-        await new Promise<void>((resolve, reject) => {
-            server.close((err) => {
-                if (err) { reject(err); } else { resolve(); }
+        try {
+            await new Promise<void>((resolve, reject) => {
+                server.close((err) => {
+                    if (err) { reject(err); } else { resolve(); }
+                });
             });
-        });
+        } finally {
+            await deps.closePeerChannel();
+        }
 
         return { drainOutcome };
     };
@@ -541,7 +549,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const kustoRuntime = createKustoClientRuntime(() => runtimeConfigService.config.kusto);
     const unsubscribeKustoConfig = runtimeConfigService.onChange(() => kustoRuntime.syncConfig());
     const extensionCanvasStore = new CanvasStore(dataDir);
-    for (const workspace of await store.getWorkspaces()) extensionCanvasStore.listCanvases(workspace.id);
+    for (const workspace of await store.getWorkspaces()) {
+        try {
+            extensionCanvasStore.listCanvases(workspace.id);
+        } catch (error) {
+            // The project's settings show it, and offer to try again.
+            if (!isArtifactsFolderMissing(error)) {throw error;}
+            getServerLogger().warn({ err: error, workspaceId: workspace.id }, 'Artifacts folder is missing');
+        }
+    }
     const canvasNotifier = createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer });
     const canvasExtensionDeps = {
         getOwnerScriptRunner: () => bridge.runOwnerScript,
@@ -1306,7 +1322,21 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // those it does not answer itself to this server's router.
     if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
-    server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
+    let peerTrafficStopped = false;
+    const stopPeerTraffic = () => {
+        if (peerTrafficStopped) {return;}
+        peerTrafficStopped = true;
+        stopSandboxSignals();
+        stopPeerLinks();
+    };
+    let peerClose: Promise<void> | undefined;
+    const closePeerChannel = () => peerClose ??= peerChannel.close().catch(error => {
+        getServerLogger().child({ component: 'peer-channel' }).error({ err: error }, 'Could not close the event channel');
+    });
+    server.on('close', () => {
+        stopPeerTraffic();
+        void closePeerChannel();
+    });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);
@@ -1463,7 +1493,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             explorerWatcher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
-            activeSockets, server,
+            activeSockets, server, stopPeerTraffic, closePeerChannel,
         }),
     };
 }

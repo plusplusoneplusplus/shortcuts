@@ -34,6 +34,9 @@ pub struct Request {
     /// when the compaction waited in the queue.
     pub prior_status: String,
     pub instructions: Option<String>,
+    /// The proxy Codex uses, if any. Node compacts Codex chats itself.
+    #[serde(default)]
+    pub codex_base_url: String,
 }
 
 /// The chat's database, and Node, whose pages hear of every change.
@@ -170,6 +173,7 @@ pub async fn run(
             session_id: text_of(&session.prop("sessionId")).unwrap_or_default(),
             working_directory: text_of(&head.prop("workingDirectory")).unwrap_or_default(),
             instructions: instructions.clone(),
+            codex_base_url: request.codex_base_url,
         })
         .await;
     let result = match compacted {

@@ -8,7 +8,7 @@
 //! queue, when this process owns that; its id is chosen first, so that an add
 //! whose answer got lost is not made twice.
 //!
-//! Left to Node (`agent-tool-op`): images, which are files of its own; the
+//! Left to Node (`agent-tool-op`): a message with images to a chat here; the
 //! running turn a cancel stops; sandboxes and Ralph here. Chats on other
 //! servers are started and followed up by the workspace directory when this
 //! process keeps the servers and the channel, and by Node otherwise.
@@ -24,15 +24,16 @@ use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::store::process_ops::{get_conversation_turns_json, get_workspaces_json};
 use coc_native_core::store::relay::relay_turn_index;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::{head, lock, parsed, text, BoundHost, ToolError, ToolResult};
-use crate::chat_delivery::{ChatDelivery, Message};
+use crate::chat_delivery::{ChatDelivery, Joining, Message};
 use crate::rpc;
 use crate::services::chat_queue::ChatQueue;
 use crate::services::chat_reads::ChatReads;
 use crate::services::chat_send::Sends;
 use crate::services::queue_rows::QUEUE_PREFIX;
+use crate::services::sandbox_thread_asks::chat_images;
 use crate::services::{Answer, Code};
 use crate::task_queues::TaskQueues;
 
@@ -47,6 +48,13 @@ pub struct Messages {
 #[derive(Deserialize)]
 struct Prepared {
     refused: Option<String>,
+}
+
+/// The images a call sends along.
+#[derive(Default)]
+pub(super) struct Images {
+    ids: Js,
+    found: Vec<Js>,
 }
 
 impl BoundHost<'_> {
@@ -70,10 +78,7 @@ impl BoundHost<'_> {
             },
             "chats.isOrchestrator" => self.is_orchestrator().await,
             "workspaces.registered" => self.is_registered(first).await,
-            "chats.images" => {
-                *lock(&self.images) = first.clone();
-                self.host.node(op, vec![first]).await
-            }
+            "chats.images" => self.find_images(first).await,
             "chats.post" => match messages.and_then(|messages| messages.delivery.as_ref()) {
                 Some(delivery) if !self.has_images() => self.post(delivery, &first).await,
                 _ => self.host.node(op, vec![first, self.images()]).await,
@@ -81,7 +86,11 @@ impl BoundHost<'_> {
             "chats.start" => {
                 let id = args.get(1).cloned().unwrap_or(Js::Undef);
                 match messages.and_then(|messages| messages.queues.as_ref()) {
-                    Some(queues) if !self.has_images() => self.start(queues, first, &id).await,
+                    Some(queues) => {
+                        let mut spec = first;
+                        spec.set("payload", self.with_images(spec.prop("payload")));
+                        self.start(queues, spec, &id).await
+                    }
                     _ => self.host.node(op, vec![first, id, self.images()]).await,
                 }
             }
@@ -89,10 +98,20 @@ impl BoundHost<'_> {
                 let remotes =
                     self.host.tools.0.machines.get().and_then(|machines| machines.remotes());
                 match remotes {
-                    Some(remotes) if !self.has_images() => {
+                    Some(remotes) => {
                         let done = match op {
-                            "directory.postChat" => remotes.post_chat(&first).await,
-                            _ => remotes.start_chat(&first).await,
+                            "directory.postChat" => {
+                                remotes.post_chat(&self.with_images(first)).await
+                            }
+                            _ => {
+                                let (mut request, mut body) = (first.clone(), first.prop("body"));
+                                let payload = body.prop("payload");
+                                if payload.truthy() {
+                                    body.set("payload", self.with_images(payload));
+                                    request.set("body", body);
+                                }
+                                remotes.start_chat(&request).await
+                            }
                         };
                         Ok(done.unwrap_or_else(|failed| failed.js()))
                     }
@@ -103,13 +122,37 @@ impl BoundHost<'_> {
         })
     }
 
-    /// The images this call sends along, by their ids.
+    /// `chats.images`: the images of this chat that the call sends along.
+    async fn find_images(&self, ids: Js) -> ToolResult {
+        let chat = text(self.context, "parentProcessId").unwrap_or_default();
+        let asked = ids.clone();
+        let find = move |database: &_| Ok(chat_images(database, &chat, &asked));
+        Ok(match self.host.tools.database(find).await?.map_err(ToolError::new)? {
+            Err(refused) => Js::obj(vec![("error", Js::Str(refused))]),
+            Ok(found) => {
+                let count = Js::Num(found.len() as f64);
+                *lock(&self.images) = Images { ids, found };
+                Js::obj(vec![("count", count)])
+            }
+        })
+    }
+
+    /// Their ids: Node finds them again.
     fn images(&self) -> Js {
-        lock(&self.images).clone()
+        lock(&self.images).ids.clone()
     }
 
     fn has_images(&self) -> bool {
-        matches!(&*lock(&self.images), Js::Arr(ids) if !ids.is_empty())
+        !lock(&self.images).found.is_empty()
+    }
+
+    /// `of` with them as its attachments.
+    fn with_images(&self, mut of: Js) -> Js {
+        let found = lock(&self.images).found.clone();
+        if !found.is_empty() {
+            of.set("attachments", Js::Arr(found));
+        }
+        of
     }
 
     /// The chat's record without its turns, if it is in `workspace`.
@@ -192,15 +235,15 @@ impl BoundHost<'_> {
             Js::obj(vec![("turnIndex", Js::Num(index as f64)), ("delivery", Js::str(delivery))])
         };
         if let (true, Some(workspace)) = (steers, workspace) {
-            let from: Value =
-                serde_json::from_str(&from.stringify().unwrap_or_default()).unwrap_or_default();
-            let body = json!({
-                "workspaceId": workspace, "chatId": id, "receipt": receipt, "content": content,
-                "relayFrom": from,
-            });
+            let joining = Joining {
+                chat: &id,
+                workspace: &workspace,
+                receipt: &receipt,
+                text: &content,
+                from: from.clone(),
+            };
             // If Node went away the message is stored below, unless its turn took it.
-            let taken = rpc::query_and_wait(node, "message-steer", &body).await;
-            if taken.is_ok_and(|taken| taken == Value::Bool(true)) {
+            if delivery.join(node, &joining).await == Ok(true) {
                 let index = move |database: &_| relay_turn_index(database, &id, &receipt);
                 // It is in the chat, wherever that is.
                 let index = self.host.tools.database(index).await.ok().flatten();

@@ -28,6 +28,14 @@ const STORES: &[StoreId] = &[
     StoreId::PrWatches,
     StoreId::Voice,
     StoreId::McpSignIns,
+    StoreId::Projects,
+    StoreId::Queue,
+    StoreId::ScheduleRuns,
+    StoreId::ProjectReplies,
+    StoreId::Dreams,
+    StoreId::LanguageServers,
+    StoreId::Sandboxes,
+    StoreId::RunningWork,
 ];
 const SERVICES: &[&str] =
     &["SettingService", "FileService", "CommentService", "AutomationService", "WorkItemService"];
@@ -38,10 +46,16 @@ pub fn switches() -> Vec<String> {
     stores.chain(SERVICES.iter().map(|service| env_var(service))).collect()
 }
 
+/// Those that are coc-server's too when no Node server runs: Node would do
+/// them unasked, so nothing would say that they are missing.
+const WITHOUT_NODE: &[StoreId] = &[StoreId::TurnAfter];
+
 /// Set the switch of every default. Call it before any thread starts.
-pub fn take() {
+pub fn take(without_node: bool) {
+    let more = if without_node { WITHOUT_NODE } else { &[] };
+    let defaults = switches().into_iter().chain(more.iter().map(|store| store.env_var())).collect();
     let set = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
-    for switch in to_set(switches(), set) {
+    for switch in to_set(defaults, set) {
         std::env::set_var(switch, "server");
     }
 }

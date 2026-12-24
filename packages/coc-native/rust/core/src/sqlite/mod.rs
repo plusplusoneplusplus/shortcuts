@@ -1,4 +1,6 @@
-//! Shared SQLite connection and statement primitives.
+//! The database behind the typed stores: a SQLite file or, through
+//! [`Database::connect`], a Postgres server ([`crate::postgres`]). Everything
+//! from here to the pools below is SQLite's.
 //!
 //! The Node-facing wrapper keeps this module's synchronous shape: a database
 //! owns one re-entrant writer connection, prepared statements retain the
@@ -16,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use parking_lot::ReentrantMutex;
 use rusqlite::{Connection, OpenFlags, Row as SqliteRow, Statement as SqliteStatement, ToSql};
+
+use crate::postgres::{self, Answer, Server, Session};
 
 /// A wait for another process's write that is worth a line in the log.
 const SLOW_LOCK: Duration = Duration::from_millis(100);
@@ -83,6 +87,14 @@ pub struct RunResult {
 #[derive(Debug)]
 pub enum Error {
     Sqlite(rusqlite::Error),
+    /// The Postgres server refused a statement, with its error code.
+    Postgres {
+        code: Option<String>,
+        message: String,
+    },
+    /// No connection to the Postgres server, or it was lost: what was being
+    /// written may not have been saved.
+    Unreachable(String),
     Closed,
     UnsupportedVersion(i64),
     /// The database's schema version when the process that upgrades it has not.
@@ -111,6 +123,10 @@ impl std::fmt::Display for Error {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Sqlite(error) => error.fmt(formatter),
+            Self::Postgres { message, .. } => formatter.write_str(message),
+            Self::Unreachable(reason) => {
+                write!(formatter, "CoC can't reach its Postgres database: {reason}")
+            }
             Self::Closed => formatter.write_str("database connection is closed"),
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported process database user_version: {version}")
@@ -295,10 +311,17 @@ impl Drop for OpenTransaction<'_> {
     }
 }
 
-/// One open SQLite file: a serialized writer plus a bounded pool for typed reads.
+#[derive(Clone)]
+enum Engine {
+    /// An open file: a serialized writer plus a bounded pool for typed reads.
+    Sqlite(Arc<DatabaseInner>),
+    Postgres(Arc<Server>),
+}
+
+/// An open chat database.
 #[derive(Clone)]
 pub struct Database {
-    inner: Arc<DatabaseInner>,
+    engine: Engine,
 }
 
 impl Database {
@@ -314,31 +337,56 @@ impl Database {
         let readers =
             (path != Path::new(":memory:")).then(|| ReadPool::new(path.to_path_buf(), readonly));
         Ok(Self {
-            inner: Arc::new(DatabaseInner {
+            engine: Engine::Sqlite(Arc::new(DatabaseInner {
                 readonly,
                 shared: AtomicBool::new(false),
                 writer: ReentrantMutex::new(RefCell::new(Some(writer))),
                 readers,
                 next_savepoint: AtomicU64::new(0),
                 checkpointer: Mutex::new(None),
-            }),
+            })),
         })
+    }
+
+    /// Open the database on a Postgres server; see [`Server::open`].
+    pub fn connect(address: &str) -> Result<Self> {
+        Ok(Self { engine: Engine::Postgres(Arc::new(Server::open(address)?)) })
+    }
+
+    /// Whether this is a Postgres database, for the few queries that search
+    /// and list with what each database has of its own.
+    pub fn is_postgres(&self) -> bool {
+        matches!(self.engine, Engine::Postgres(_))
+    }
+
+    /// The SQLite file, for what only a file needs.
+    fn file(&self) -> Result<&DatabaseInner> {
+        match &self.engine {
+            Engine::Sqlite(inner) => Ok(inner),
+            Engine::Postgres(_) => Err(Error::InvalidArgument(
+                "this works on a SQLite database only, and CoC uses a Postgres one".into(),
+            )),
+        }
     }
 
     /// Say that another process writes this file too, so nothing read from it
     /// may be kept without asking [`Self::outside_version`].
     pub fn share(&self) {
-        self.inner.shared.store(true, Ordering::SeqCst);
+        if let Engine::Sqlite(inner) = &self.engine {
+            inner.shared.store(true, Ordering::SeqCst);
+        }
     }
 
     /// A number that changes when another process has written the file; always
     /// 0 when none does. `None` while another thread is writing: ask again
     /// rather than wait for it.
     pub fn outside_version(&self) -> Result<Option<i64>> {
-        if !self.inner.shared.load(Ordering::SeqCst) {
+        // One CoC server uses a Postgres database at a time.
+        let Engine::Sqlite(inner) = &self.engine else { return Ok(Some(0)) };
+        if !inner.shared.load(Ordering::SeqCst) {
             return Ok(Some(0));
         }
-        let Some(guard) = self.inner.writer.try_lock() else { return Ok(None) };
+        let Some(guard) = inner.writer.try_lock() else { return Ok(None) };
         let slot = guard.borrow();
         let connection = slot.as_ref().ok_or(Error::Closed)?;
         Ok(Some(connection.query_row("PRAGMA data_version", [], |row| row.get(0))?))
@@ -366,10 +414,21 @@ impl Database {
     }
 
     pub fn exec(&self, sql: &str) -> Result<()> {
+        if let Engine::Postgres(server) = &self.engine {
+            return server.define(&postgres::table_definition(sql));
+        }
         self.with_writer(|connection| {
             connection.execute_batch(sql)?;
             Ok(())
         })
+    }
+
+    /// Run statements written for Postgres as they are.
+    pub(crate) fn define(&self, sql: &str) -> Result<()> {
+        match &self.engine {
+            Engine::Sqlite(_) => self.exec(sql),
+            Engine::Postgres(server) => server.define(sql),
+        }
     }
 
     pub fn pragma(&self, sql: &str) -> Result<Vec<Row>> {
@@ -405,10 +464,19 @@ impl Database {
     /// a moment apart, rather than the Node main thread blocking until that
     /// writer commits.
     pub fn read_transaction<T>(&self, callback: impl FnOnce() -> Result<T>) -> Result<T> {
-        if self.inner.readers.is_none() {
+        let inner = match &self.engine {
+            Engine::Sqlite(inner) => inner,
+            Engine::Postgres(server) => {
+                return match server.writer_is_free() {
+                    Some(_guard) => server.transaction_with(callback)?,
+                    None => callback(),
+                }
+            }
+        };
+        if inner.readers.is_none() {
             return self.transaction(callback);
         }
-        match self.inner.writer.try_lock() {
+        match inner.writer.try_lock() {
             // Re-entrant: the transaction takes the guard this thread holds.
             Some(_guard) => self.run_transaction("BEGIN", callback)?,
             None => callback(),
@@ -423,11 +491,14 @@ impl Database {
         &self,
         callback: impl FnOnce() -> std::result::Result<T, E>,
     ) -> Result<std::result::Result<T, E>> {
-        // A read-only connection cannot take the write lock.
-        self.run_transaction(
-            if self.inner.readonly { "BEGIN" } else { "BEGIN IMMEDIATE" },
-            callback,
-        )
+        match &self.engine {
+            // A read-only connection cannot take the write lock.
+            Engine::Sqlite(inner) => self.run_transaction(
+                if inner.readonly { "BEGIN" } else { "BEGIN IMMEDIATE" },
+                callback,
+            ),
+            Engine::Postgres(server) => server.transaction_with(callback),
+        }
     }
 
     fn run_transaction<T, E>(
@@ -435,7 +506,8 @@ impl Database {
         begin: &str,
         callback: impl FnOnce() -> std::result::Result<T, E>,
     ) -> Result<std::result::Result<T, E>> {
-        let _guard = self.inner.writer.lock();
+        let inner = self.file()?;
+        let _guard = inner.writer.lock();
         let savepoint = self.with_writer(|connection| {
             if connection.is_autocommit() {
                 let asked = Instant::now();
@@ -450,10 +522,8 @@ impl Database {
                 begun?;
                 Ok(None)
             } else {
-                let name = format!(
-                    "coc_native_{}",
-                    self.inner.next_savepoint.fetch_add(1, Ordering::Relaxed)
-                );
+                let name =
+                    format!("coc_native_{}", inner.next_savepoint.fetch_add(1, Ordering::Relaxed));
                 connection.execute_batch(&format!("SAVEPOINT {name}"))?;
                 Ok(Some(name))
             }
@@ -493,7 +563,7 @@ impl Database {
         &self,
         operation: impl FnOnce(&Connection) -> Result<T>,
     ) -> Result<T> {
-        if let Some(readers) = &self.inner.readers {
+        if let Some(readers) = &self.file()?.readers {
             readers.with_connection(operation)
         } else {
             self.with_writer(operation)
@@ -501,18 +571,21 @@ impl Database {
     }
 
     pub fn close(&self) -> Result<()> {
-        let checkpointer =
-            self.inner.checkpointer.lock().expect("checkpointer mutex poisoned").take();
+        let inner = match &self.engine {
+            Engine::Sqlite(inner) => inner,
+            Engine::Postgres(server) => return server.close(),
+        };
+        let checkpointer = inner.checkpointer.lock().expect("checkpointer mutex poisoned").take();
         if let Some(Checkpointer { stop, thread }) = checkpointer {
             drop(stop);
             let _ = thread.join();
         }
-        let guard = self.inner.writer.lock();
+        let guard = inner.writer.lock();
         let mut slot = guard.borrow_mut();
         if slot.take().is_none() {
             return Err(Error::Closed);
         }
-        if let Some(readers) = &self.inner.readers {
+        if let Some(readers) = &inner.readers {
             readers.close();
         }
         Ok(())
@@ -527,11 +600,12 @@ impl Database {
     /// checkpoint on a separate connection runs alongside the writer and
     /// readers. Idempotent; a no-op for `:memory:` and read-only databases.
     pub fn checkpoint_in_background(&self, interval: Duration) -> Result<()> {
-        let Some(readers) = &self.inner.readers else { return Ok(()) };
+        let inner = self.file()?;
+        let Some(readers) = &inner.readers else { return Ok(()) };
         if readers.flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
             return Ok(());
         }
-        let mut checkpointer = self.inner.checkpointer.lock().expect("checkpointer mutex poisoned");
+        let mut checkpointer = inner.checkpointer.lock().expect("checkpointer mutex poisoned");
         if checkpointer.is_some() {
             return Ok(());
         }
@@ -564,7 +638,7 @@ impl Database {
     }
 
     fn with_writer<T>(&self, operation: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        let guard = self.inner.writer.lock();
+        let guard = self.file()?.writer.lock();
         let slot = guard.borrow();
         let connection = slot.as_ref().ok_or(Error::Closed)?;
         operation(connection)
@@ -594,7 +668,24 @@ impl Statement {
         })
     }
 
+    /// On Postgres, on the connection [`Self::with_reader`] would take.
+    fn ask(&self, server: &Server, parameters: &Parameters) -> Result<Answer> {
+        let ask = |session: &Session| session.query(&self.sql, parameters);
+        if !is_plain_read(&self.sql) {
+            return server.write(ask);
+        }
+        match server.writer_is_free() {
+            Some(_guard) => server.write(ask),
+            None => server.read(ask),
+        }
+    }
+
     pub fn run(&self, parameters: &Parameters) -> Result<RunResult> {
+        if let Engine::Postgres(server) = &self.database.engine {
+            let answer = server.write(|session| session.query(&self.sql, parameters))?;
+            // Only Node's statements ask for the row id, on its own SQLite file.
+            return Ok(RunResult { changes: answer.changes, last_insert_rowid: 0 });
+        }
         self.database.with_writer(|connection| {
             let mut statement = connection.prepare_cached(&self.sql)?;
             bind(&mut statement, parameters)?;
@@ -604,6 +695,9 @@ impl Statement {
     }
 
     pub fn get(&self, parameters: &Parameters) -> Result<Option<Row>> {
+        if let Engine::Postgres(server) = &self.database.engine {
+            return Ok(self.ask(server, parameters)?.into_rows()?.into_iter().next());
+        }
         self.with_reader(|connection| {
             let mut statement = connection.prepare_cached(&self.sql)?;
             let column_names: Vec<String> =
@@ -615,6 +709,9 @@ impl Statement {
     }
 
     pub fn all(&self, parameters: &Parameters) -> Result<Vec<Row>> {
+        if let Engine::Postgres(server) = &self.database.engine {
+            return self.ask(server, parameters)?.into_rows();
+        }
         self.with_reader(|connection| {
             let mut statement = connection.prepare_cached(&self.sql)?;
             query_statement(&mut statement, parameters)
@@ -631,7 +728,7 @@ impl Statement {
     /// that might write, or that only the writer can prepare (temp tables),
     /// still wait for the writer.
     fn with_reader<T>(&self, operation: impl Fn(&Connection) -> Result<T>) -> Result<T> {
-        let inner = &self.database.inner;
+        let inner = self.database.file()?;
         if let Some(readers) = inner.readers.as_ref().filter(|_| is_plain_read(&self.sql)) {
             match inner.writer.try_lock() {
                 Some(guard) => {

@@ -35,6 +35,14 @@ pub struct Link {
     pub audience: Audience,
 }
 
+/// Who an account belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owner {
+    /// Their sign-in name, such as an e-mail address.
+    pub login: String,
+    pub name: String,
+}
+
 /// A file to store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Upload {
@@ -103,6 +111,8 @@ pub trait CloudStorage: Send + Sync {
 
     /// The provider's id of the account.
     fn account(&self) -> &str;
+
+    async fn owner(&self) -> Stored<Owner>;
 
     /// Who a link of this account can be for. The first one is the default.
     async fn audiences(&self) -> Stored<Vec<Audience>>;

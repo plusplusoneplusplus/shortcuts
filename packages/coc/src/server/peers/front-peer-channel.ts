@@ -61,13 +61,11 @@ export class FrontPeerChannel implements PeerLinksApi {
         this.handlers.onGivenUp(type, listener);
     }
 
-    /** As {@link PeerChannel.send}; the id is made here so it can be returned at once. */
-    public send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string; id?: string } = {}): string {
+    /** As {@link PeerChannel.send}; resolves once the event is queued. */
+    public async send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string; id?: string } = {}): Promise<string> {
         const id = options.id ?? randomUUID();
         const body = { peer, type, payloadJson: JSON.stringify(payload ?? null), coalesceKey: options.coalesceKey ?? '', id };
-        this.tell('send', body).catch(error => {
-            getServerLogger().child({ component: 'peer-channel' }).error({ err: error, peer, type, id }, 'coc-server did not queue a peer event');
-        });
+        await this.tell('send', body);
         return id;
     }
 
@@ -110,7 +108,7 @@ export class FrontPeerChannel implements PeerLinksApi {
     }
 
     /** `coc-server` closes the channel when it stops. */
-    public close(): void {}
+    public async close(): Promise<void> { await this.told; }
 
     private tell(op: string, body: object): Promise<unknown> {
         const answer = this.told.catch(() => undefined).then(() => this.channel.call(STORE, op, body));

@@ -38,7 +38,7 @@ export function everythingInRust(turns = true): Record<string, string> {
 
 /** The switches that are on without being set (`rust/server/src/owner_defaults.rs`). */
 export function defaultsInRust(): Record<string, string> {
-    const source = fs.readFileSync(path.join(RUST, 'server/src/owner_defaults.rs'), 'utf-8').split('pub fn take')[0];
+    const source = fs.readFileSync(path.join(RUST, 'server/src/owner_defaults.rs'), 'utf-8').split('const WITHOUT_NODE')[0];
     const stores = [...source.matchAll(/\bStoreId::(\w+)/g)].map(match => `STORE_OWNER_${snake(match[1])}`);
     const services = [...source.matchAll(/"(\w+Service)"/g)].map(match => `SERVICE_OWNER_${snake(match[1])}`);
     return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'server']));

@@ -384,7 +384,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
             ((launch.command.as_str(), &launch.args[..]), env, &launch.sdk_version)
         }
         Asker::Turns(cli) => {
-            let env = process_env(host.env.clone(), None, &cli.base_url);
+            let env = process_env(host.env.clone(), asked.environment.as_ref(), &cli.base_url);
             ((cli.command.as_str(), &[][..]), env, &cli.sdk_version)
         }
     };
@@ -428,6 +428,14 @@ fn resume(id: &str, cli: &Cli, config: &Path) -> Map<String, Value> {
         options.insert("sessionId".into(), json!(resume.session_id));
     }
     options
+}
+
+/// Have the next turn write a fork of `session` that ends before the message
+/// `event`; the fork's id. The session itself stays. Reads files: not for an
+/// async thread.
+pub(super) fn rewind(session: &str, event: &str, cli: &Cli, host: &Host) -> Result<String, String> {
+    let forks = ForkStore::new(&cli.coc_home, host.claude_config());
+    forks.record(forks.plan_rewind(session, event)?.fork)
 }
 
 /// A CLI that shortens a session's history.

@@ -329,9 +329,8 @@ async fn a_dangerous_command_waits_on_a_card() {
         let ask = server.ask("turn-approval", json!({ "turn": "t", "request": request }));
         assert_eq!(tokio::join!(ask, user).0, said);
     }
-    // An act of a chat that is not an answer is for others.
-    let compact = json!({ "chatId": CHAT, "act": "compact", "args": {} });
-    assert!(server.own.answer("chat-act", &compact).await.is_none());
+    let unknown = json!({ "chatId": CHAT, "act": "no such act", "args": {} });
+    assert!(server.own.answer("chat-act", &unknown).await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -618,9 +617,53 @@ async fn looks_up_what_the_tools_of_projects_ask() {
     // Its repos and projects, for the prompt.
     let entries = server.ask("repo-directory", json!({})).await;
     assert!(entries["entries"].is_array(), "{entries}");
+}
 
-    // Not yet without Node.
-    let start = server.operation("t", "threads.start", json!([{}])).await;
-    let error = start["error"]["message"].as_str().unwrap();
-    assert!(error.contains("runs without Node, which threads.start"), "{error}");
+#[tokio::test(flavor = "multi_thread")]
+async fn stops_a_chat() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let failed = json!({ "ok": {
+        "failed": { "message": "Conversation not found", "code": "NOT_FOUND" },
+    } });
+    for args in [json!(["nobody", null]), json!(["plain", "group-other"])] {
+        assert_eq!(server.operation("t", "chats.cancel", args).await, failed);
+    }
+    let answer = |cancelled: bool| {
+        json!({ "ok": {
+            "processId": "plain", "workspaceId": "group-app", "cancelled": cancelled,
+            "status": "cancelled",
+        } })
+    };
+    let args = json!(["plain", "group-app"]);
+    assert_eq!(server.operation("t", "chats.cancel", args.clone()).await, answer(true));
+    assert_eq!(server.operation("t", "chats.cancel", args).await, answer(false));
+    // By the name its first task would give it.
+    let by_task = server.operation("t", "chats.cancel", json!(["queue_plain"])).await;
+    assert_eq!(by_task, answer(false));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asks_for_a_repo_of_the_project_on_a_card() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let approval = json!({
+        "kind": "project-access", "item": "repo", "name": "lib", "projectName": "App",
+        "location": "https://github.com/acme/lib", "readOnly": true,
+    });
+    let posted = server.operation("t", "projects.askAccess", json!([approval])).await;
+    let card = server.card(&mut lines).await;
+    assert_eq!(posted["ok"]["batchId"], card["batchId"], "{posted}");
+    assert_eq!(posted["ok"]["questionIds"], json!([card["questionId"]]));
+    let options = json!([
+        { "value": "allow", "label": "Allow" }, { "value": "deny", "label": "Don't Allow" },
+    ]);
+    assert_eq!((&card["type"], &card["options"]), (&json!("select"), &options));
+    assert!(card["question"].as_str().unwrap().starts_with("Add the repository lib to App?"));
+    let mut kept = card.clone();
+    kept["detached"] = json!(true);
+    assert_eq!(open_questions(&server), [kept]);
+    assert_eq!(card["approval"], approval);
 }

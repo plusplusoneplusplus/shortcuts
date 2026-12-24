@@ -43,7 +43,7 @@ use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::rpc::{query_within, send_event};
 use crate::sandboxes::HOST_LIMIT;
 
-const HOSTING_OFF: &str = "This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)";
+pub const HOSTING_OFF: &str = "This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)";
 
 pub fn refusal(status: u16, message: impl Into<String>) -> Answer {
     refused(Refusal { status: Some(status), message: message.into() })

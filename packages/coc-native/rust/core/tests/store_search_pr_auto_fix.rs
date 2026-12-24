@@ -4,6 +4,9 @@
 //! dashboard shows, never the prompt. User text that only looks like the
 //! prompt is indexed as typed.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter};
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::schema;
@@ -24,8 +27,16 @@ fn ci_source(failing: &str) -> String {
     )
 }
 
-fn open(directory: &tempfile::TempDir) -> Database {
-    let database = Database::open(directory.path().join("processes.db"), false).unwrap();
+fn open() -> Database {
+    filled(chat_database::open())
+}
+
+/// A SQLite file, which an earlier CoC may have left with an older schema.
+fn open_file(directory: &tempfile::TempDir) -> Database {
+    filled(Database::open(directory.path().join("processes.db"), false).unwrap())
+}
+
+fn filled(database: Database) -> Database {
     schema::initialize(&database).unwrap();
     database
         .exec(
@@ -75,8 +86,7 @@ fn indexed(database: &Database) -> Vec<Value> {
 
 #[test]
 fn pr_auto_fix_turns_index_only_their_label() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_turn(&database, 0, "user", CONFLICT_PROMPT, Some(&conflict_source()));
     add_turn(&database, 1, "user", CI_PROMPT, Some(&ci_source(r#","failingChecks":1"#)));
     add_turn(&database, 2, "user", CI_PROMPT, Some(&ci_source(r#","failingChecks":3"#)));
@@ -100,8 +110,7 @@ fn pr_auto_fix_turns_index_only_their_label() {
 
 #[test]
 fn lookalike_user_text_and_other_sources_are_indexed_as_typed() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     // Typed by a user: no source.
     add_turn(&database, 0, "user", CONFLICT_PROMPT, None);
     // A cron turn, or a trigger turn without the marker.
@@ -129,8 +138,7 @@ fn lookalike_user_text_and_other_sources_are_indexed_as_typed() {
 
 #[test]
 fn pr_auto_fix_index_follows_turn_source_updates() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_turn(&database, 0, "user", CONFLICT_PROMPT, None);
     assert_eq!(search(&database, "authorized"), vec![0]);
 
@@ -145,7 +153,7 @@ fn pr_auto_fix_index_follows_turn_source_updates() {
 #[test]
 fn upgrading_from_v46_reindexes_pr_auto_fix_turns() {
     let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open_file(&directory);
     // A v46 database: its triggers indexed a PR auto-fix turn's prompt.
     database
         .exec(

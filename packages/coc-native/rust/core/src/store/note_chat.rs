@@ -60,8 +60,9 @@ pub fn bind(
 ) -> Result<()> {
     run(
         database,
-        "INSERT OR REPLACE INTO note_chat_bindings (workspace_id, note_path, task_id, created_at) \
-         VALUES (?, ?, ?, ?)",
+        "INSERT INTO note_chat_bindings (workspace_id, note_path, task_id, created_at) \
+         VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, note_path) \
+         DO UPDATE SET task_id = excluded.task_id, created_at = excluded.created_at",
         &[workspace_id, note_path, task_id, now],
     )?;
     Ok(())
@@ -99,9 +100,10 @@ fn trim_slash(folder: &str) -> &str {
     folder.strip_suffix('/').unwrap_or(folder)
 }
 
-/// A `LIKE … ESCAPE '\'` pattern for everything under `folder`.
+/// A `LIKE … ESCAPE '\'` pattern, in lower case, for everything under `folder`.
 fn under(folder: &str) -> String {
-    let escaped = folder.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+    let escaped =
+        folder.to_ascii_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
     format!("{escaped}/%")
 }
 
@@ -116,12 +118,12 @@ pub fn rename_folder(database: &Database, workspace_id: &str, from: &str, to: &s
         let rows = database
             .prepare(
                 "SELECT note_path FROM note_chat_bindings \
-                 WHERE workspace_id = ? AND note_path LIKE ? ESCAPE '\\'",
+                 WHERE workspace_id = ? AND lower(note_path) LIKE ? ESCAPE '\\'",
             )
             .all(&positional(vec![text(workspace_id), text(&under(from))]))?;
         let mut moved = 0;
         for path in rows.iter().filter_map(|row| text_column(row, "note_path")) {
-            // `LIKE` ignores ASCII case, so the prefix may be spelled
+            // The match ignores ASCII case, so the prefix may be spelled
             // differently, but it has the same length.
             let destination = format!("{to}{}", &path[from.len()..]);
             if destination != path {
@@ -139,7 +141,7 @@ pub fn rename_folder(database: &Database, workspace_id: &str, from: &str, to: &s
 pub fn delete_folder(database: &Database, workspace_id: &str, folder: &str) -> Result<u64> {
     let folder = trim_slash(folder);
     let sql =
-        "DELETE FROM note_chat_bindings WHERE workspace_id = ? AND note_path LIKE ? ESCAPE '\\'";
+        "DELETE FROM note_chat_bindings WHERE workspace_id = ? AND lower(note_path) LIKE ? ESCAPE '\\'";
     let removed = run(database, sql, &[workspace_id, &under(folder)])?;
     Ok(removed + u64::from(unbind(database, workspace_id, folder)?))
 }

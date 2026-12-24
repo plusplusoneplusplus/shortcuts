@@ -20,7 +20,7 @@ use crate::sqlite::{Database, Error as SqliteError};
 use crate::storage_snapshot::layout::repo_data_path;
 
 /// The collection, and the folder of the older files.
-const CHAT_PADS: &str = "chat-pads";
+pub(crate) const CHAT_PADS: &str = "chat-pads";
 const MAX_KEY: usize = 64;
 const MAX_VALUE: usize = 2000;
 const MAX_NOTE: usize = 2000;

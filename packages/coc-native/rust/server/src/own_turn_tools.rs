@@ -9,7 +9,7 @@
 //! `tests/own_turn_tools.rs` compares this module with it.
 //!
 //! The messages between chats and what the chats of projects and sandboxes get
-//! more are in [`crate::own_projects`].
+//! more are in [`crate::own_projects`] and [`crate::own_messages`].
 //!
 //! What it doesn't offer yet: `create_pull_request` and `system_one`. Tool
 //! scripts and the tools of canvas extensions need Node.js itself.
@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::logging::hostname;
 use coc_native_core::executors::tool_approval::{
@@ -41,25 +41,30 @@ use coc_native_core::messaging::job_ledger::is_job_origin;
 use coc_native_core::preferences::Val;
 use coc_native_core::processes::chat_rules::automation_source;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::project_access;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sqlite::Database;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::process_index::next_turn_index;
 use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
 use coc_native_core::workspace_id::compute_workspace_id;
+use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::agent_git::comparable;
-use crate::agent_tools::questions::list;
+use crate::agent_tools::questions::{list, post};
 use crate::agent_tools::tool_result;
 use crate::chat_database::ChatDatabase;
+use crate::chat_messages::values::string;
 use crate::own_cards::Cards;
 use crate::own_changes::OwnChanges;
 use crate::own_projects::{Place, Projects};
 use crate::own_providers::OwnProviders;
+use crate::question_relay::{Origin, Request};
 use crate::services::extension_service::tool_policy;
 use crate::services::queue_rows::QUEUE_PREFIX;
+use crate::services::Registry;
 use crate::stores::Stores;
 use crate::turn_end::to_value;
 use crate::turn_guard::{Approvals, Decision};
@@ -98,7 +103,16 @@ pub struct Turn {
     /// turn that a timer or trigger started.
     attended: bool,
     turn_index: i64,
+    /// Its message, when its questions also go to the chat app that sent it: an
+    /// agent that may write asks on the pages.
+    asks: Option<String>,
+    /// Where the chat app is that the chat's job came from.
+    origin: Option<Origin>,
 }
+
+/// Stops the chat, if it is in that repo: the answer to `chats.cancel`.
+pub type CancelChat<'a> =
+    dyn Fn(String, Option<String>) -> BoxFuture<'a, Result<Js, String>> + Send + Sync + 'a;
 
 /// A tool as it is offered: its name, and the ids the model may not choose.
 pub type Offered = (&'static str, Value);
@@ -148,6 +162,7 @@ impl OwnTurnTools {
         (data_dir, identity): (String, String),
         changes: Arc<OwnChanges>,
         providers: Arc<OwnProviders>,
+        served: Arc<OnceLock<Registry>>,
     ) -> Self {
         Self {
             cards: Cards::new(stores.chats.clone(), changes.clone()),
@@ -156,6 +171,7 @@ impl OwnTurnTools {
                 data_dir: data_dir.clone(),
                 providers,
                 changes,
+                served,
             },
             stores,
             data_dir,
@@ -281,11 +297,17 @@ impl OwnTurnTools {
     }
 
     /// `agent-tool-op`: the operations of the tools above that no store answers.
-    pub async fn operation(&self, body: &Value) -> Value {
+    /// `cancel` stops a chat of this server.
+    pub async fn operation(&self, body: &Value, cancel: &CancelChat<'_>) -> Value {
         let tool = body["tool"].as_str().unwrap_or_default();
         let request = Js::parse(body["request"].as_str().unwrap_or_default()).unwrap_or(Js::Undef);
         let op = request.prop("op").js_string();
         let answer = match self.turn(body) {
+            Some(_) if op == "chats.cancel" => {
+                let args = list(request.prop("args"));
+                let text = |at: usize| args.get(at).filter(|arg| arg.truthy()).map(Js::js_string);
+                cancel(text(0).unwrap_or_default(), text(1)).await
+            }
             Some(turn) => {
                 self.answer(&turn, &op, list(request.prop("args"))).await.unwrap_or_else(|| {
                     Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
@@ -351,11 +373,74 @@ impl OwnTurnTools {
             }
             ("askUser.posted", Js::Arr(questions)) => {
                 self.cards.posted(&turn.chat, &questions).await;
+                self.ask_in_chat_app(turn, questions);
+            }
+            ("projects.askAccess", approval) => {
+                return Some(self.ask_access(turn, approval).await);
+            }
+            ("pad.updated", pad) => {
+                if let Some(chats) = &self.stores.chats {
+                    let rows = args.get(1).cloned().unwrap_or(Js::Arr(Vec::new()));
+                    chats.live_turns().pad_updated(&turn.chat, &pad, "ai", rows);
+                }
             }
             ("askUser.closed", open) => self.cards.show_open(&turn.chat, &list(open)),
             _ => return self.projects.answer(turn, op, &args).await,
         }
         Some(Ok(Js::Null))
+    }
+
+    /// Asks the posted questions in the chat app too that the turn or its job
+    /// came from. Approvals and secrets are answered on the pages only.
+    fn ask_in_chat_app(&self, turn: &Turn, mut questions: Vec<Js>) {
+        let Some(messaging) = self.stores.messaging.clone() else { return };
+        let batch = questions.first().and_then(|first| string(first, "batchId"));
+        let batch = batch.filter(|_| turn.origin.is_some()).map(str::to_owned);
+        let Some(request_id) = turn.asks.clone().or(batch) else { return };
+        questions.retain(|question| {
+            !question.prop("approval").truthy()
+                && question.prop("type") != Js::str("sensitive-input")
+        });
+        if questions.is_empty() {
+            return;
+        }
+        let (chat_id, origin) = (turn.chat.clone(), turn.origin.clone());
+        tokio::spawn(async move {
+            let request = Request { chat_id, request_id, origin };
+            if let Err(error) = messaging.ask(request, questions).await {
+                eprintln!("[coc-server] a chat app does not ask a chat's questions: {error}");
+            }
+        });
+    }
+
+    /// Posts the card that asks for a repo or folder of the project (coc's
+    /// `postProjectAccessQuestion`).
+    async fn ask_access(&self, turn: &Turn, approval: Js) -> Result<Js, String> {
+        let (batch, id) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
+        let options = json!([
+            { "value": "allow", "label": "Allow" }, { "value": "deny", "label": "Don't Allow" },
+        ]);
+        let question = Js::obj(vec![
+            ("batchId", Js::str(&batch)),
+            ("questionId", Js::str(&id)),
+            ("question", Js::Str(project_access::question(&approval))),
+            ("type", Js::str("select")),
+            ("options", Js::from_value(&options)),
+            ("turnIndex", Js::Num(turn.turn_index as f64)),
+            ("index", Js::Num(0.0)),
+            ("batchSize", Js::Num(1.0)),
+            ("approval", approval),
+        ]);
+        let (chat, posted) = (turn.chat.clone(), vec![question.clone()]);
+        let post = move |database: &Database| post(database, &chat, &posted).map_err(plain);
+        if !self.projects.read(post).await? {
+            return Err(format!("Process '{}' not found.", turn.chat));
+        }
+        self.projects
+            .changes
+            .tell("chat-changed", &json!({ "chatId": turn.chat, "change": "updated" }));
+        self.cards.posted(&turn.chat, &[question]).await;
+        Ok(Js::from_value(&json!({ "batchId": batch, "questionIds": [id] })))
     }
 
     async fn build(&self, request: &Value) -> Result<(Turn, bool, Value), String> {
@@ -413,7 +498,10 @@ impl OwnTurnTools {
             offer.add_project_tools(&mut built, attended);
             let answer = offer.answer(&built)?;
             let gated = built.gated;
-            let turn = Turn { chat, workspace, place, relay, gated, attended, turn_index };
+            let origin = from_chat_app(&origin).then(|| Origin::from_js(&origin)).flatten();
+            let asks = relay.clone().filter(|_| !writes);
+            let turn =
+                Turn { chat, workspace, place, relay, gated, attended, turn_index, asks, origin };
             Ok((turn, standard, answer))
         };
         tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?

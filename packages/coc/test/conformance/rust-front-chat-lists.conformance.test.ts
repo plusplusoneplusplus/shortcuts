@@ -49,7 +49,11 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
     }
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront('127.0.0.1', {
+            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
+            // Without the queue there are lists it cannot build.
+            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
+        });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Marked', members: [] })).id;
         plain = (await createRepoGroup(front.dataDir, store, { name: 'Plain', members: [] })).id;

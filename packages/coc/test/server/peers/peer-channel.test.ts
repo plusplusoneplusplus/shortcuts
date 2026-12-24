@@ -8,11 +8,11 @@ import * as http from 'http';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel, type PeerEventIn } from '../../../src/server/peers/peer-channel';
-import { dialablePeers, type NativeDeadPeerEvent } from '@plusplusoneplusplus/coc-native';
+import { dialablePeers, type NativeDeadPeerEvent, type NativePeerEvent } from '@plusplusoneplusplus/coc-native';
 import { tcpHop } from '../../helpers/tcp-hop';
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -71,6 +71,56 @@ async function until(what: string, check: () => boolean, ms = 10_000): Promise<v
 }
 
 describe('PeerChannel between two servers', () => {
+    it('awaits durable sends in order and drains them before closing', async () => {
+        let finish!: (id: string) => void;
+        const send = vi.fn()
+            .mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve; }))
+            .mockResolvedValue('second');
+        const close = vi.fn(async () => {});
+        const channel = new PeerChannel('home', null, () => ({ send, close }) as never);
+        const first = channel.send('remote', 'note', 1);
+        const second = channel.send('remote', 'note', 2);
+        const closed = channel.close();
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+        expect(close).not.toHaveBeenCalled();
+        finish('first');
+        expect(await Promise.all([first, second])).toEqual(['first', 'second']);
+        await closed;
+        expect(send.mock.calls.map(call => call[2])).toEqual(['1', '2']);
+        expect(close).toHaveBeenCalledTimes(1);
+        await expect(channel.send('remote', 'note', 3)).rejects.toThrow('closed');
+    });
+
+    it('reports a failed durable send without stopping later sends', async () => {
+        const send = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue('second');
+        const channel = new PeerChannel('home', null, () => ({ send, close: async () => {} }) as never);
+        const first = channel.send('remote', 'note', 1);
+        const second = channel.send('remote', 'note', 2);
+        await expect(first).rejects.toThrow('disk full');
+        await expect(second).resolves.toBe('second');
+        await channel.close();
+    });
+
+    it('does not lose a send that wakes a stream while pending is still being read', async () => {
+        let finish!: (events: NativePeerEvent[]) => void;
+        const event: NativePeerEvent = { id: 'one', type: 'note', payloadJson: '{}', from: 'home', createdAt: '', seq: 1, epoch: 'e' };
+        const pending = vi.fn()
+            .mockImplementationOnce(() => new Promise<NativePeerEvent[]>(resolve => { finish = resolve; }))
+            .mockResolvedValue([event]);
+        const channel = new PeerChannel('home', null, () => ({ pending, send: async () => 'one', close: async () => {} }) as never);
+        const abort = new AbortController();
+        const stream = channel.stream('remote', 0, 'e', abort.signal, { heartbeatMs: 60_000 });
+        cleanups.push(async () => { abort.abort(); await stream.return(undefined); await channel.close(); });
+        await stream.next();
+        const next = stream.next();
+        await vi.waitFor(() => expect(pending).toHaveBeenCalledTimes(1));
+        await channel.send('remote', 'note', {});
+        finish([]);
+        let received: unknown;
+        void next.then(item => { received = item.value; });
+        await vi.waitFor(() => expect(received).toEqual({ event }));
+    });
+
     it('carries events both ways, in order, and answers requests', async () => {
         const remote = open('remote-id', null);
         const home = open('home-id', null);
@@ -122,7 +172,7 @@ describe('PeerChannel between two servers', () => {
 
         // The remote goes down; what it queues meanwhile is kept on disk.
         await server.close();
-        remote.close();
+        await remote.close();
         remote = open('remote-id', remoteDir);
         remote.send('home-id', 'ping', { n: 3 });
         server = await serve(remote);
@@ -243,7 +293,7 @@ describe('PeerChannel between two servers', () => {
         const file = path.join(dir, 'big.bin');
         fs.writeFileSync(file, big);
         // An event can't carry it.
-        expect(() => home.send('remote-id', 'upload', { data: big.toString('base64') })).toThrow(/at most 256 KB/);
+        await expect(home.send('remote-id', 'upload', { data: big.toString('base64') })).rejects.toThrow(/at most 256 KB/);
 
         // remote can't dial home: home fetches it. home dials remote: it pushes.
         await remote.share('home-id', file, 'upload', { name: 'from-remote' });

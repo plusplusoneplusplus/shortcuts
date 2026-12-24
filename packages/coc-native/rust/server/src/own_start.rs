@@ -1,9 +1,9 @@
 //! A start without Node (`without_node`): find the data folder and the config
 //! file, and open the stores there, which Node's first calls do otherwise.
 //!
-//! Stores that need more than the folder (the phones' ports, the chat apps,
-//! the queue, ...) stay closed, and each call to them says so. The questions
-//! that only need the folder are answered by [`OwnAnswers`].
+//! Stores that need more than the folder (the phones' ports, terminals, ...)
+//! stay closed, and each call to them says so. The questions that only need
+//! the folder are answered by [`OwnAnswers`].
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ pub struct Home {
     config_file: String,
     config: Js,
     log: LogPlace,
-    options_left: Vec<String>,
+    mcp: bool,
     queues: QueueOptions,
     drain: Option<Duration>,
 }
@@ -59,9 +59,9 @@ impl Home {
         let folder = options.text("log-dir").map_or_else(|| data_dir.join("logs"), PathBuf::from);
         let log = LogPlace::of(level.as_deref(), folder, &config);
         let queues = queue_options(&options, &config)?;
-        let options_left = options_left(&options);
+        let mcp = options.flag("mcp");
         let drain = drain(&options)?;
-        Ok(Self { log, options_left, data_dir, config_file, config, queues, drain })
+        Ok(Self { log, mcp, data_dir, config_file, config, queues, drain })
     }
 
     pub fn log(&self) -> &LogPlace {
@@ -73,9 +73,9 @@ impl Home {
         self.drain
     }
 
-    /// The given options that nothing here reads yet.
-    pub fn options_left(&self) -> Vec<String> {
-        self.options_left.clone()
+    /// `--mcp`: CoC's own MCP server is on whatever the settings say.
+    pub fn mcp(&self) -> bool {
+        self.mcp
     }
 }
 
@@ -126,10 +126,6 @@ fn drain(options: &Parsed) -> Result<Option<Duration>, String> {
     }))
 }
 
-fn options_left(options: &Parsed) -> Vec<String> {
-    options.flag("mcp").then(|| "--mcp".to_owned()).into_iter().collect()
-}
-
 /// Open what this process owns in `home`. `entry` is the script that would
 /// have started Node, `host` and `port` where this server listens, `served` the
 /// calls it answers.
@@ -165,6 +161,7 @@ pub async fn open(
         tokio::spawn(start_chores::plugin_updates(live.clone(), folder.clone()));
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
+    opened.open_chat_apps().await;
     opened.refresh_git_roots().await;
     opened.watch_folders().await;
     if with_accounts {

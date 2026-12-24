@@ -8,7 +8,8 @@ use crate::transcripts::js_trim;
 
 /// How the status line of a chat starts whose turn left a command running.
 pub(crate) const RESIDUAL_PREFIX: &str = "Reply finished \u{b7} still running: ";
-const SANDBOX_CLOSED: &str = "This thread's sandbox was closed. Start a new thread to continue.";
+pub const SANDBOX_CLOSED: &str =
+    "This thread's sandbox was closed. Start a new thread to continue.";
 pub const STOPPED_MESSAGE: &str = "This stopped chat cannot be continued because the saved SDK session could not be resumed. Start a new chat manually.";
 /// The error of a turn whose agent never took the message.
 pub const PROMPT_NOT_DELIVERED_REASON: &str = "Your message did not reach the agent: the turn ended before it took the message, also after one automatic retry.";

@@ -1,0 +1,1441 @@
+[
+ {
+  "name": "starts",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "initialize",
+   "params": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {},
+    "clientInfo": {
+     "name": "a",
+     "version": "1"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {
+     "tools": {
+      "listChanged": true
+     }
+    },
+    "serverInfo": {
+     "name": "coc",
+     "version": "1.0.0"
+    }
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "starts with an unknown version",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "initialize",
+   "params": {
+    "protocolVersion": "1999-01-01",
+    "capabilities": {},
+    "clientInfo": {
+     "name": "a",
+     "version": "1"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "protocolVersion": "2025-11-25",
+    "capabilities": {
+     "tools": {
+      "listChanged": true
+     }
+    },
+    "serverInfo": {
+     "name": "coc",
+     "version": "1.0.0"
+    }
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "ping",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": "a",
+   "method": "ping",
+   "params": {}
+  },
+  "status": 200,
+  "answer": {
+   "result": {},
+   "jsonrpc": "2.0",
+   "id": "a"
+  }
+ },
+ {
+  "name": "a notification",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "method": "notifications/initialized"
+  },
+  "status": 202,
+  "answer": null
+ },
+ {
+  "name": "an unknown method",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "resources/list",
+   "params": {}
+  },
+  "status": 200,
+  "answer": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   }
+  }
+ },
+ {
+  "name": "no JSON",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": "{",
+  "status": 400,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32700,
+    "message": "Parse error: Invalid JSON"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "no message",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "a": 1
+  },
+  "status": 400,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32700,
+    "message": "Parse error: Invalid JSON-RPC message"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "an empty list",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": [],
+  "status": 202,
+  "answer": null
+ },
+ {
+  "name": "a list",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": [
+   {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "ping",
+    "params": {}
+   },
+   {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "ping",
+    "params": {}
+   }
+  ],
+  "status": 200,
+  "answer": [
+   {
+    "result": {},
+    "jsonrpc": "2.0",
+    "id": 1
+   },
+   {
+    "result": {},
+    "jsonrpc": "2.0",
+    "id": 2
+   }
+  ]
+ },
+ {
+  "name": "a list with one request",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": [
+   {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "ping",
+    "params": {}
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   }
+  ],
+  "status": 200,
+  "answer": {
+   "result": {},
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a list that starts",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": [
+   {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "protocolVersion": "2025-06-18",
+     "capabilities": {},
+     "clientInfo": {
+      "name": "a",
+      "version": "1"
+     }
+    }
+   },
+   {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "ping",
+    "params": {}
+   }
+  ],
+  "status": 400,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32600,
+    "message": "Invalid Request: Only one initialization request is allowed"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "too long a list",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": [
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   }
+  ],
+  "status": 400,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32600,
+    "message": "Invalid Request: Batch must not exceed 100 messages"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "no accept",
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "ping",
+   "params": {}
+  },
+  "status": 406,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32000,
+    "message": "Not Acceptable: Client must accept both application/json and text/event-stream"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "only JSON accepted",
+  "headers": {
+   "accept": "application/json",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "ping",
+   "params": {}
+  },
+  "status": 406,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32000,
+    "message": "Not Acceptable: Client must accept both application/json and text/event-stream"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "no JSON type",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "text/plain"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "ping",
+   "params": {}
+  },
+  "status": 415,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32000,
+    "message": "Unsupported Media Type: Content-Type must be application/json"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "an unknown version",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json",
+   "mcp-protocol-version": "1.0"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "ping",
+   "params": {}
+  },
+  "status": 400,
+  "answer": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32000,
+    "message": "Bad Request: Unsupported protocol version: 1.0 (supported versions: 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07)"
+   },
+   "id": null
+  }
+ },
+ {
+  "name": "an unknown tool",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "nope",
+    "arguments": {}
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Tool nope not found"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "no arguments",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "get_chat"
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_chat: Invalid input: expected string, received undefined at chatId"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "too small a number",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "list_chats",
+    "arguments": {
+     "limit": 0
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_chats: Too small: expected number to be >=1 at limit"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "no whole number",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "list_chats",
+    "arguments": {
+     "limit": 1.5
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_chats: Invalid input: expected int, received number at limit"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "too big a number",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "get_chat",
+    "arguments": {
+     "chatId": "a",
+     "waitSeconds": 121
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_chat: Too big: expected number to be <=120 at waitSeconds"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "no number",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "list_chats",
+    "arguments": {
+     "limit": "3"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_chats: Invalid input: expected number, received string at limit"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "no option",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "list_chats",
+    "arguments": {
+     "status": "x"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_chats: Invalid option: expected one of \"queued\"|\"running\"|\"completed\"|\"failed\"|\"cancelled\" at status"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "not the only option",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "update_remote_server",
+    "arguments": {
+     "server": "a",
+     "action": "x"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_remote_server: Invalid input: expected \"reconnect\" at action"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a missing option",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "manage_sandbox",
+    "arguments": {}
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool manage_sandbox: Invalid option: expected one of \"list\"|\"close\"|\"delete\" at action"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "two mistakes",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "list_chats",
+    "arguments": {
+     "workspaceId": null,
+     "limit": 101
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_chats: Invalid input: expected string, received null at workspaceId\nToo big: expected number to be <=100 at limit"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "an empty text",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": ""
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool send_message: Too small: expected string to have >=1 characters at content"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "an empty array",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "repos": []
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool send_message: Too small: expected array to have >=1 items at repos"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a mistake in an array",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "repos": [
+      {
+       "url": "a"
+      },
+      {
+       "url": "",
+       "readOnly": 1
+      }
+     ]
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool send_message: Too small: expected string to have >=1 characters at repos[1].url\nInvalid input: expected boolean, received number at repos[1].readOnly"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a mistake in an object",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "autoCompact": {
+      "enabled": true,
+      "thresholdTokens": 0
+     }
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool send_message: Too small: expected number to be >0 at autoCompact.thresholdTokens"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "no place",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "unknown": 1
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "A new thread needs exactly one place: workspaceId, project, or repos."
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "two places",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "workspaceId": "ws",
+     "project": "p"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "A new thread needs exactly one place: workspaceId, project, or repos."
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a server without a project",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "workspaceId": "ws",
+     "server": "local"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "server applies with project only."
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a place for a known thread",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": "a",
+     "thread": "t",
+     "title": "T",
+     "project": "p"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "project, title only apply to a new thread; omit thread."
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "a blank message",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "send_message",
+    "arguments": {
+     "content": " ",
+     "workspaceId": "ws"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Prompt is required. Pass a message argument or provide stdin input."
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ },
+ {
+  "name": "an unknown server",
+  "headers": {
+   "accept": "application/json, text/event-stream",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/call",
+   "params": {
+    "name": "get_chat",
+    "arguments": {
+     "chatId": "remote:nas:1"
+    }
+   }
+  },
+  "status": 200,
+  "answer": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Remote CoC server 'nas' is not registered. Call list_workspaces to see available workspaces."
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 1
+  }
+ }
+]

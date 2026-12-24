@@ -817,8 +817,8 @@ describe('remote project chats', () => {
                 await settle(created.sandboxId);
                 expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ content: 'Fix the login bug', provider: 'claude' });
             } finally {
-                remoteChannel.close();
-                homeChannel.close();
+                await remoteChannel.close();
+                await homeChannel.close();
                 await new Promise<void>(resolve => { peerServer.closeAllConnections(); peerServer.close(() => resolve()); });
             }
         });

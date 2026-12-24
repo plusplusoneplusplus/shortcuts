@@ -35,7 +35,7 @@ pub(crate) fn list(value: Js) -> Vec<Js> {
 
 /// Keep a posted batch beside those that still wait. False without the chat.
 /// What a call of an earlier turn was held for is over, so it goes.
-fn post(database: &Database, chat: &str, batch: &[Js]) -> Result<bool, SqliteError> {
+pub(crate) fn post(database: &Database, chat: &str, batch: &[Js]) -> Result<bool, SqliteError> {
     database.transaction(|| {
         let Some(chat_head) = head(database, chat)? else { return Ok(false) };
         let mut open = list(chat_head.prop("pendingAskUser"));

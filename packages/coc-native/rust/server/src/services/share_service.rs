@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use coc_api::v1::{
+    AnswerStorageSignInRequest, AnswerStorageSignInResponse,
     CreateShareRequest, CreateShareResponse, CreateStorageSignInRequest,
     CreateStorageSignInResponse, DeleteShareRequest, DeleteShareResponse,
     DeleteStorageAccountRequest, DeleteStorageAccountResponse, DeleteStorageSignInRequest,
@@ -15,6 +16,7 @@ use coc_api::v1::{
     ListStorageAccountsResponse, Share, ShareAudience, StorageAccount, StorageProvider,
     StorageSignIn, StorageSignInState, UpdateShareRequest, UpdateShareResponse,
 };
+use coc_native_core::canvas::file::{artifact_file, ArtifactFile};
 use coc_native_core::canvas::ids::is_valid_canvas_id;
 use coc_native_core::canvas::CanvasStore;
 use coc_native_core::cloud_storage::shares::{self, ShareError, Shares};
@@ -22,18 +24,22 @@ use coc_native_core::cloud_storage::{Audience, Storage, StorageError, StorageErr
 use coc_native_core::transcripts::json::Json;
 use tokio::sync::OnceCell;
 
-use super::file_artifacts::{document, document_id};
+use super::file_artifacts::{document, document_id, unusable};
 use super::file_roots::Roots;
 use super::file_service::{blocking, required};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
-use crate::storage_accounts::microsoft::App;
+use crate::server_browser::pdf;
+use crate::storage_accounts::provider::{Provider, StorageApp};
 use crate::storage_accounts::{self as accounts, SignInState, StorageAccounts};
 
 /// Registers nothing on a server where no storage can be connected; Node then
 /// answers that it has no such method.
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let Some(app) = context.stores.storage_app.clone() else { return };
-    let sharing = Sharing { roots: Roots::new(context.node.clone()), app, opened: Arc::default() };
+    let apps = context.stores.storage_apps.clone();
+    if apps.is_empty() {
+        return;
+    }
+    let sharing = Sharing { roots: Roots::new(context.node.clone()), apps, opened: Arc::default() };
     macro_rules! serve {
         ($($method:literal => $handler:ident),* $(,)?) => {$(
             let of = sharing.clone();
@@ -49,6 +55,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         "ListStorageAccounts" => list_accounts,
         "CreateStorageSignIn" => create_sign_in,
         "GetStorageSignIn" => get_sign_in,
+        "AnswerStorageSignIn" => answer_sign_in,
         "DeleteStorageSignIn" => delete_sign_in,
         "DeleteStorageAccount" => delete_account,
         "ListShares" => list_shares,
@@ -65,7 +72,7 @@ fn finished<T>(done: Result<Result<T, Answer>, tokio::task::JoinError>) -> Resul
 #[derive(Clone)]
 struct Sharing {
     roots: Roots,
-    app: App,
+    apps: Vec<Arc<dyn StorageApp>>,
     opened: Arc<OnceCell<Opened>>,
 }
 
@@ -119,20 +126,19 @@ fn audience_of(audience: Audience) -> ShareAudience {
 fn account_of(account: accounts::StorageAccount) -> StorageAccount {
     StorageAccount {
         id: account.id,
-        provider: StorageProvider::Onedrive.into(),
+        provider_id: account.provider,
         login: account.login,
         display_name: account.name,
         audiences: account.audiences.into_iter().map(|who| audience_of(who).into()).collect(),
     }
 }
 
-fn sign_in_of(id: String, state: SignInState) -> StorageSignIn {
-    let sign_in =
-        StorageSignIn { id, provider: StorageProvider::Onedrive.into(), ..Default::default() };
+fn sign_in_of(id: String, provider: &str, state: SignInState) -> StorageSignIn {
+    let sign_in = StorageSignIn { id, provider_id: provider.to_owned(), ..Default::default() };
     match state {
         SignInState::Waiting { user_code, page, expires_at } => StorageSignIn {
             state: StorageSignInState::Waiting.into(),
-            user_code,
+            user_code: user_code.unwrap_or_default(),
             verification_uri: page,
             expires_at: i64::try_from(expires_at).unwrap_or(i64::MAX),
             ..sign_in
@@ -172,13 +178,27 @@ fn gone(id: &str) -> Answer {
     refuse(Code::NotFound, format!("document {id} not found"))
 }
 
+/// The file that people get to see. Storage providers show the source of a web
+/// page instead of the page, so an HTML artifact is shared as a PDF.
+async fn shown(record: &Json) -> Result<ArtifactFile<'_>, Answer> {
+    let file = artifact_file(record).ok_or_else(|| refused(ShareError::NotShareable))?;
+    if file.kind != "html" {
+        return Ok(file);
+    }
+    let bytes = pdf::print(&String::from_utf8_lossy(&file.bytes)).await.map_err(|error| {
+        let message = format!("The page can't be turned into a PDF to share: {error}");
+        refuse(Code::FailedPrecondition, message)
+    })?;
+    Ok(ArtifactFile { content_type: "application/pdf", extension: "pdf", bytes, ..file })
+}
+
 impl Sharing {
     async fn open(&self) -> Result<&Opened, Answer> {
         let open = || async {
             let data_dir = PathBuf::from(self.roots.data_dir().await?);
-            let folder = StorageAccounts::folder(&self.app, &data_dir);
+            let folder = accounts::folder(&self.apps, &data_dir);
             let shares = Shares::new(&folder);
-            let accounts = StorageAccounts::open(self.app.clone(), &folder).await.map_err(failed)?;
+            let accounts = StorageAccounts::open(&self.apps, &folder).await.map_err(failed)?;
             Ok(Opened { data_dir, accounts: Arc::new(accounts), shares })
         };
         self.opened.get_or_try_init(open).await
@@ -188,10 +208,14 @@ impl Sharing {
         self,
         _: ListStorageAccountsRequest,
     ) -> Result<ListStorageAccountsResponse, Answer> {
-        let accounts = self.open().await?.accounts.list().map_err(failed)?;
+        let known = &self.open().await?.accounts;
+        let provider_of = |provider: &Arc<dyn Provider>| StorageProvider {
+            id: provider.id().to_owned(),
+            name: provider.name().to_owned(),
+        };
         Ok(ListStorageAccountsResponse {
-            accounts: accounts.into_iter().map(account_of).collect(),
-            providers: vec![StorageProvider::Onedrive.into()],
+            accounts: known.list().map_err(failed)?.into_iter().map(account_of).collect(),
+            providers: known.providers().iter().map(provider_of).collect(),
         })
     }
 
@@ -199,19 +223,21 @@ impl Sharing {
         self,
         request: CreateStorageSignInRequest,
     ) -> Result<CreateStorageSignInResponse, Answer> {
-        if request.provider() != StorageProvider::Onedrive {
-            return Err(refuse(Code::InvalidArgument, "provider is required"));
-        }
         let accounts = &self.open().await?.accounts;
-        let id = accounts.start_sign_in().await;
+        let mut providers = accounts.providers().iter();
+        let provider = providers.find(|provider| provider.id() == request.provider_id);
+        let provider = provider
+            .ok_or_else(|| refuse(Code::InvalidArgument, "Unknown storage provider"))?;
+        let id = accounts.start_sign_in(provider).await;
         let id = id.map_err(|error| refuse(Code::Unavailable, error))?;
         Ok(CreateStorageSignInResponse { sign_in: Some(self.sign_in(id).await?) })
     }
 
     async fn sign_in(&self, id: String) -> Result<StorageSignIn, Answer> {
-        let state = self.open().await?.accounts.sign_in(&id);
-        let state = state.ok_or_else(|| refuse(Code::NotFound, "Unknown sign-in"))?;
-        Ok(sign_in_of(id, state))
+        let found = self.open().await?.accounts.sign_in(&id);
+        let (provider, state) =
+            found.ok_or_else(|| refuse(Code::NotFound, "Unknown sign-in"))?;
+        Ok(sign_in_of(id, provider, state))
     }
 
     async fn get_sign_in(
@@ -219,6 +245,19 @@ impl Sharing {
         request: GetStorageSignInRequest,
     ) -> Result<GetStorageSignInResponse, Answer> {
         Ok(GetStorageSignInResponse { sign_in: Some(self.sign_in(request.id).await?) })
+    }
+
+    async fn answer_sign_in(
+        self,
+        request: AnswerStorageSignInRequest,
+    ) -> Result<AnswerStorageSignInResponse, Answer> {
+        required(&request.code, "code")?;
+        self.sign_in(request.id.clone()).await?;
+        if !self.open().await?.accounts.answer_sign_in(&request.id, request.code) {
+            let message = "This sign-in doesn't wait for a code. Start again.";
+            return Err(refuse(Code::FailedPrecondition, message));
+        }
+        Ok(AnswerStorageSignInResponse {})
     }
 
     async fn delete_sign_in(
@@ -269,8 +308,10 @@ impl Sharing {
         blocking(move || {
             let store = CanvasStore::new(&data_dir);
             let shares = shares.into_iter().map(|share| {
+                // A project's missing artifacts folder doesn't hide what is
+                // shared, since the person may want to stop that.
                 let record = store.get_canvas(&share.workspace_id, &share.artifact_id);
-                share_of(share, record.as_ref())
+                share_of(share, record.ok().flatten().as_ref())
             });
             Ok(ListSharesResponse { shares: shares.collect() })
         })
@@ -283,7 +324,7 @@ impl Sharing {
         let (workspace, id) = (workspace.to_owned(), id.to_owned());
         blocking(move || {
             let record = CanvasStore::new(&data_dir).get_canvas(&workspace, &id);
-            record.ok_or_else(|| gone(&document_id(&workspace, &id)))
+            record.map_err(unusable)?.ok_or_else(|| gone(&document_id(&workspace, &id)))
         })
         .await
     }
@@ -318,8 +359,9 @@ impl Sharing {
             refuse(Code::InvalidArgument, "This account can't share with the people you chose")
         })?;
         let record = self.record(&workspace, &id).await?;
+        let file = shown(&record).await?;
         let shares = &self.open().await?.shares;
-        let share = shares.share(storage.as_ref(), &workspace, &record, audience).await;
+        let share = shares.share(storage.as_ref(), &workspace, &record, file, audience).await;
         let share = share_of(share.map_err(refused)?, Some(&record));
         Ok(CreateShareResponse { share: Some(share) })
     }
@@ -331,8 +373,9 @@ impl Sharing {
         let (workspace, id) = artifact(&request.document_id)?;
         let storage = self.shared_with(&workspace, &id).await?;
         let record = self.record(&workspace, &id).await?;
+        let file = shown(&record).await?;
         let shares = &self.open().await?.shares;
-        let share = shares.update(storage.as_ref(), &workspace, &record).await;
+        let share = shares.update(storage.as_ref(), &workspace, &record, file).await;
         let share = share_of(share.map_err(refused)?, Some(&record));
         Ok(UpdateShareResponse { share: Some(share) })
     }

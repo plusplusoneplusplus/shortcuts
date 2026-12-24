@@ -16,12 +16,14 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getAccountsService, type AccountsService } from '../accounts/accounts-service';
 import { readBrowserApprovedSites, writeBrowserApprovedSites } from '../llm-tools/browser-navigation-approval';
 import { readProvidersConfig, writeProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
+import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
 export interface SettingKeyDeps {
     dataDir: string;
     accounts?: AccountsService;
     /** Resolves workspace ids to checkouts for the instructions.* keys. */
     store?: Pick<ProcessStore, 'getWorkspaces'>;
+    promptSuggestions?: PromptSuggestionOps;
 }
 
 /** One typed key: `read` answers undefined to leave it out; `write(undefined)` clears it. */
@@ -71,6 +73,10 @@ export function createSettingKeys(deps: SettingKeyDeps) {
 
     const SERVER = [SettingScopeKind.SERVER];
     const keys: Record<string, TypedKey> = {
+        'promptAutocomplete.status': {
+            scopes: SERVER,
+            read: async () => await deps.promptSuggestions?.status?.() ?? {},
+        },
         'integrations.adoOrgUrl': {
             scopes: SERVER,
             read: async () => (await readProvidersConfig(deps.dataDir)).providers.ado?.orgUrl ?? '',
