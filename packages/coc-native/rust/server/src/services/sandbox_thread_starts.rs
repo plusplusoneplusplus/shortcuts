@@ -32,6 +32,7 @@ use super::sandbox_messages::{items, text, thread_message};
 use super::sandbox_reads::{rule, rule_at, unreadable, Reads};
 use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, invalid, is_sandbox_id};
+use super::sandbox_thread_asks::chat_images;
 use super::sandbox_threads::{LOCAL, NO_THREADS};
 use super::sandbox_writes::{detached, refusal};
 use super::{failed, Answer, Code, ConnectError};
@@ -46,6 +47,8 @@ struct Plan {
     /// Files of this server that go to another one with the first message.
     paths: Js,
     instructions: Js,
+    /// The images of the asking chat that go along.
+    images: Vec<Js>,
 }
 
 /// A rule's answer, or the refusal in it.
@@ -184,6 +187,24 @@ impl Reads {
         id: String,
         request: Js,
     ) -> Result<SandboxThread, Answer> {
+        let (row, machine) = self.start_row(project, id, request).await?;
+        thread_message(&row, &machine).map_err(unreadable)
+    }
+
+    /// [`Self::start`] for an agent's tool: the thread as `threads.list` has it.
+    pub(crate) async fn start_for_agent(self, project: String, request: Js) -> Result<Js, Answer> {
+        self.writable()?;
+        let started = async move { self.start_row(&project, new_id(), request).await };
+        detached(started).await.map(|(row, _)| row)
+    }
+
+    /// The thread's row, and this server's name.
+    async fn start_row(
+        &self,
+        project: &str,
+        id: String,
+        request: Js,
+    ) -> Result<(Js, String), Answer> {
         let data_dir = self.data_dir();
         let of = project.to_owned();
         let group = blocking(move || Ok(read_group(&data_dir, &of, false))).await;
@@ -231,7 +252,7 @@ impl Reads {
         };
         let shown = Js::obj(vec![("link", link), ("label", label)]);
         let row = rule("threads.publicLink", shown).map_err(|error| failed(STARTING, error))?;
-        thread_message(&row, machine).map_err(unreadable)
+        Ok((row, machine.to_owned()))
     }
 
     /// Has the thread's server asked for its sandbox; an error is its refusal.
@@ -262,6 +283,8 @@ impl Reads {
         let (data_dir, project) = (self.data_dir(), project.to_owned());
         let database = self.store()?.database;
         let (content, environment) = (place.prop("content"), place.prop("environmentId"));
+        let (parent, image_ids) =
+            (text(&request.prop("parentProcessId")), request.prop("imageIds"));
         let planned = blocking(move || {
             let environment = match environment.truthy() {
                 false => None,
@@ -281,8 +304,12 @@ impl Reads {
             let repos = rule("threads.startRepos", Js::obj(args))?;
             if repos.prop("refusal").truthy() {
                 let (paths, instructions) = (Js::Undef, Js::Undef);
-                return Ok(Plan { environment, repos, paths, instructions });
+                return Ok(Ok(Plan { environment, repos, paths, instructions, images: vec![] }));
             }
+            let images = match chat_images(&database, &parent, &image_ids)? {
+                Ok(images) => images,
+                Err(refused) => return Ok(Err(refused)),
+            };
             let mut paths = Vec::new();
             if away {
                 let tmp = std::env::temp_dir().to_string_lossy().into_owned();
@@ -298,9 +325,10 @@ impl Reads {
                 ("instructions", group.prop("instructions")),
             ];
             let instructions = rule("threads.instructions", Js::obj(told))?;
-            Ok(Plan { environment, repos, paths: Js::Arr(paths), instructions })
+            Ok(Ok(Plan { environment, repos, paths: Js::Arr(paths), instructions, images }))
         });
-        let mut plan = planned.await.map_err(|error| failed(STARTING, error))?;
+        let planned = planned.await.map_err(|error| failed(STARTING, error))?;
+        let mut plan = planned.map_err(|refused| invalid(&refused))?;
         plan.repos = allowed(Ok(plan.repos))?;
         Ok(plan)
     }
@@ -357,6 +385,7 @@ fn new_link(
         let sent = rule("attachments.forward", sent).map_err(broken)?;
         warning = rule("attachments.warning", sent.prop("omissions")).map_err(broken)?;
         let mut files = items(&sent.prop("attachments")).to_vec();
+        files.extend(plan.images.iter().cloned());
         files.extend(items(&request.prop("attachments")).to_vec());
         let chat = Js::obj(vec![
             ("request", request.clone()),
@@ -365,6 +394,14 @@ fn new_link(
             ("attachments", Js::Arr(files)),
         ]);
         first_chat = rule("threads.firstChat", chat).map_err(broken)?;
+    }
+    let mut image_ids: Vec<Js> = Vec::new();
+    if !plan.images.is_empty() {
+        for id in items(&request.prop("imageIds")) {
+            if !image_ids.contains(id) {
+                image_ids.push(id.clone());
+            }
+        }
     }
     let told = Some(plan.instructions).filter(Js::truthy).unwrap_or(Js::Undef);
     let origin = Js::obj(vec![
@@ -398,6 +435,7 @@ fn new_link(
         ("mode", place.prop("mode")),
         ("request", request),
         ("attachmentWarning", warning),
+        ("imageIds", some_of(Js::Arr(image_ids))),
         ("skippedSkills", snapshot.prop("skipped")),
         ("reports", host.prop("reports")),
         ("firstChatOnHost", on_host),

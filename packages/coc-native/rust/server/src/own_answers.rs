@@ -47,6 +47,7 @@ use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::queue_place::SANDBOX_PREFIX;
 use crate::restart_recovery::RestartRecovery;
+use crate::running_work::head;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
@@ -121,6 +122,7 @@ impl OwnAnswers {
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
+            served.clone(),
         );
         let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
@@ -247,7 +249,10 @@ impl OwnAnswers {
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
             "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
-            "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
+            "agent-tool-op" => {
+                let cancel = |id, workspace| self.cancel_chat(id, workspace).boxed();
+                Ok(self.turn_tools.operation(body, &cancel).await)
+            }
             "chat-act" => return self.act(body).await,
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
@@ -340,6 +345,59 @@ impl OwnAnswers {
             }
         }
         .boxed()
+    }
+
+    /// `chats.cancel` of an agent's tool (coc's `cancelConversation`): how the
+    /// chat is now, or the `code` and message of what was in the way.
+    async fn cancel_chat(&self, id: String, workspace: Option<String>) -> Result<Js, String> {
+        let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
+        let failed = |code: &str, message: &str| {
+            Js::from_value(&json!({ "failed": { "message": message, "code": code } }))
+        };
+        let asked = id.clone();
+        let mut found = self
+            .read(move |database| head(database, &asked).map_err(|error| error.to_string()))
+            .await?;
+        // A chat has the id of its first task, and may go by that.
+        let mut chat = id;
+        if found.is_none() {
+            chat = match chat.strip_prefix(QUEUE_PREFIX) {
+                Some(task) => task.to_owned(),
+                None => format!("{QUEUE_PREFIX}{chat}"),
+            };
+            let asked = chat.clone();
+            found = self
+                .read(move |database| head(database, &asked).map_err(|error| error.to_string()))
+                .await?;
+        }
+        let Some(found) = found else { return Ok(failed("NOT_FOUND", "Conversation not found")) };
+        let owner = found.prop("metadata").prop("workspaceId");
+        if workspace.is_some_and(|asked| owner != Js::Str(asked)) {
+            return Ok(failed("NOT_FOUND", "Conversation not found"));
+        }
+        let stopped = ends.stop(&chat).await;
+        self.work_changed(&chat).await;
+        let (cancelled, more) = match stopped? {
+            Stopped::Done(more) => (true, more),
+            Stopped::Idle(_) => (false, json!({})),
+            Stopped::Refused { code, message, .. } => return Ok(failed(code, &message)),
+        };
+        let asked = chat.clone();
+        let now = self
+            .read(move |database| head(database, &asked).map_err(|error| error.to_string()))
+            .await?;
+        let mut done = vec![
+            ("processId", Js::Str(chat)),
+            ("workspaceId", owner),
+            ("cancelled", Js::Bool(cancelled)),
+            ("status", now.map_or(Js::Undef, |chat| chat.prop("status"))),
+        ];
+        for key in ["backgroundTasksStopped", "restoredMessages"] {
+            if let Some(value) = more.get(key) {
+                done.push((key, Js::from_value(value)));
+            }
+        }
+        Ok(Js::obj(done))
     }
 
     /// The pages see that `chat` or its work changed; empty for any chat.

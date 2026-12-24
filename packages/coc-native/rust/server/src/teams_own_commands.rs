@@ -125,6 +125,14 @@ impl OwnCommandsStatus {
         status
     }
 
+    /// The status, for a part that runs until `stop`. `None` once it was
+    /// stopped: what it still finds out must not cover what comes after it.
+    fn of(&self, stop: &CancellationToken) -> Option<MutexGuard<'_, Shown>> {
+        // Asked under the lock, as `restart` comes after the stop.
+        let shown = lock(&self.0);
+        (!stop.is_cancelled()).then_some(shown)
+    }
+
     fn restart(&self, state: &'static str) {
         let mut shown = lock(&self.0);
         let compliance = shown.compliance.take();
@@ -363,7 +371,7 @@ impl Reader {
             self.reconcile |= all;
             let wait = trouble.retry_after.unwrap_or_default().max(PAUSE);
             self.retry_at = Instant::now() + wait;
-            let mut shown = lock(&self.parts.status.0);
+            let Some(mut shown) = self.parts.status.of(&self.stop) else { return };
             shown.state = "error";
             shown.checked_at = Some(trouble.at.clone());
             shown.error = Some(trouble);
@@ -372,12 +380,13 @@ impl Reader {
 
     /// Shows that a request went through, or not.
     fn checked(&mut self, trouble: Option<Trouble>) {
-        let mut shown = lock(&self.parts.status.0);
+        let went_through = trouble.is_none();
+        self.trouble = trouble.or(self.trouble.take());
+        let Some(mut shown) = self.parts.status.of(&self.stop) else { return };
         shown.checked_at = Some(now());
-        if trouble.is_none() {
+        if went_through {
             shown.connected_at = shown.checked_at.clone();
         }
-        self.trouble = trouble.or(self.trouble.take());
         shown.state = if self.trouble.is_some() { "degraded" } else { "connected" };
         shown.error = self.trouble.clone();
     }
@@ -440,8 +449,8 @@ impl Reader {
                 let _ = wake.send(hint);
             };
             let shown = |notifications| {
-                if !stop.is_cancelled() {
-                    lock(&status.0).notifications = notifications;
+                if let Some(mut status) = status.of(&stop) {
+                    status.notifications = notifications;
                 }
             };
             tokio::select! {
