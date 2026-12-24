@@ -24,10 +24,10 @@ use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::store::process_ops::{get_conversation_turns_json, get_workspaces_json};
 use coc_native_core::store::relay::relay_turn_index;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::{head, lock, parsed, text, BoundHost, ToolError, ToolResult};
-use crate::chat_delivery::{ChatDelivery, Message};
+use crate::chat_delivery::{ChatDelivery, Joining, Message};
 use crate::rpc;
 use crate::services::chat_queue::ChatQueue;
 use crate::services::chat_reads::ChatReads;
@@ -235,15 +235,15 @@ impl BoundHost<'_> {
             Js::obj(vec![("turnIndex", Js::Num(index as f64)), ("delivery", Js::str(delivery))])
         };
         if let (true, Some(workspace)) = (steers, workspace) {
-            let from: Value =
-                serde_json::from_str(&from.stringify().unwrap_or_default()).unwrap_or_default();
-            let body = json!({
-                "workspaceId": workspace, "chatId": id, "receipt": receipt, "content": content,
-                "relayFrom": from,
-            });
+            let joining = Joining {
+                chat: &id,
+                workspace: &workspace,
+                receipt: &receipt,
+                text: &content,
+                from: from.clone(),
+            };
             // If Node went away the message is stored below, unless its turn took it.
-            let taken = rpc::query_and_wait(node, "message-steer", &body).await;
-            if taken.is_ok_and(|taken| taken == Value::Bool(true)) {
+            if delivery.join(node, &joining).await == Ok(true) {
                 let index = move |database: &_| relay_turn_index(database, &id, &receipt);
                 // It is in the chat, wherever that is.
                 let index = self.host.tools.database(index).await.ok().flatten();

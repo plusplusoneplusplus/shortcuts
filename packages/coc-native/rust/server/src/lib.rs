@@ -690,6 +690,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let (Some(own), Some(here)) = (&own_answers, &turns_here) {
                         own.runs_turns(&here.turns);
                     }
+                    if let (Some(delivery), Some(here)) = (&stores.chat_delivery, &turns_here) {
+                        delivery.runs_turns(&node, here.turns.clone(), own_answers.is_some());
+                    }
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));

@@ -245,7 +245,8 @@ test("the shared build carries the dashboard bundle", () => {
 // ---------------------------------------------------------------------------
 
 test("coc-test downloads the shared build instead of rebuilding it", () => {
-    assert.match(cocTest, /^ {4}needs: \[native-ready, build-shared, changes\]$/m);
+    assert.match(cocTest, /^ {4}needs: \[coc-native-linux, build-shared, changes\]$/m);
+    assert.match(jobBlock("coc-test-windows"), /^ {4}needs: \[coc-native, build-shared, changes\]$/m);
     assert.match(cocTest, /name: shared-build\n/);
     assert.match(cocTest, /tar -xzf shared-build\.tar\.gz/);
 });
@@ -356,7 +357,7 @@ test("macOS coc shards run every assigned file with one worker", () => {
 // to build it themselves (nine builds per run, 1-2 minutes each); build-server
 // now builds it once and ships every workspace dist/ as one tarball.
 const buildServer = jobBlock("build-server");
-const SERVER_BUILD_CONSUMERS = ["e2e", "coc-serve-smoke", "coc-desktop-test"];
+const SERVER_BUILD_CONSUMERS = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows"];
 
 test("build-server builds the server and coc-desktop once and packs every dist", () => {
     assert.match(buildServer, /^ {4}runs-on: ubuntu-latest$/m);
@@ -371,9 +372,16 @@ test("build-server builds the server and coc-desktop once and packs every dist",
 test("server-booting full-tier jobs download the server build instead of rebuilding it", () => {
     for (const name of SERVER_BUILD_CONSUMERS) {
         const job = jobBlock(name);
-        // e2e is Linux only, so it waits for the Linux addon alone.
-        const gate = name === "e2e" ? "coc-native-linux" : "native-ready";
+        // Each waits for its own OS's addon alone.
+        const gate = name.endsWith("-windows") ? "coc-native" : "coc-native-linux";
         assert.match(job, new RegExp(`^ {4}needs: \\[${gate}, changes, build-server\\]$`, "m"), name);
+        if (name.endsWith("-windows")) {
+            // The Windows twin runs its Linux job's steps through a YAML alias.
+            const linux = name.replace(/-windows$/, "");
+            assert.match(jobBlock(linux), new RegExp(`^ {4}steps: &${linux}-steps$`, "m"), linux);
+            assert.match(job, new RegExp(`^ {4}steps: \\*${linux}-steps$`, "m"), name);
+            continue;
+        }
         assert.match(job, /name: server-build\n/, name);
         assert.match(job, /tar -xzf server-build\.tar\.gz/, name);
         assert.doesNotMatch(job, /^ {6}- name: Build /m, `${name} must not rebuild the server`);

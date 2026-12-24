@@ -28,6 +28,7 @@ import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createThreadRunReporter } from '../../../src/server/sandboxes/thread-run-reports';
+import { serverMachineName } from '../../../src/server/sandboxes/machine-name';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -197,7 +198,7 @@ describe('local project sandboxes', () => {
         const [a, b] = [(await service.get(first.sandboxId))!, (await service.get(second.sandboxId))!];
         expect(a.local).toBe(true);
         expect(a.status).toBe('ready');
-        expect(a.origin).toEqual({ server: 'local-identity', project: groupId });
+        expect(a.origin).toEqual({ server: 'local-identity', project: groupId, label: serverMachineName() });
         expect(a.workspaceId).not.toBe(b.workspaceId);
         expect(a.rootPath).not.toBe(b.rootPath);
         expect(a.branch).not.toBe(b.branch);

@@ -1,7 +1,6 @@
 //! Emptying the chat database's tables when all data is deleted
 //! (`storage_snapshot::wipe_plan`).
 
-use super::schema::has_table;
 use super::{documents, schedule_run};
 use crate::sqlite::{Database, Error, Parameters, Result, Value};
 
@@ -45,7 +44,7 @@ fn empty(database: &Database, table: &str) -> Result<()> {
 }
 
 fn empty_if_there(database: &Database, table: &str) -> Result<()> {
-    if has_table(database, table)? {
+    if database.has_table(table)? {
         empty(database, table)?;
     }
     Ok(())
@@ -75,7 +74,7 @@ pub fn clear_queue(database: &Database) -> Result<()> {
 
 /// Empty the schedule runs. An older store may not have the table.
 pub fn clear_runs(database: &Database) -> Result<()> {
-    if has_table(database, "schedule_runs")? {
+    if database.has_table("schedule_runs")? {
         schedule_run::delete_all_runs(database)?;
     }
     Ok(())
@@ -96,7 +95,7 @@ pub fn clear_mirror_ledger(database: &Database) -> Result<()> {
 fn clear_ledger(database: &Database, tables: &[&str], optional: &[&str]) -> Result<()> {
     let mut missing = Vec::new();
     for &table in tables {
-        if !has_table(database, table)? {
+        if !database.has_table(table)? {
             missing.push(table);
         }
     }

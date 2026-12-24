@@ -41,6 +41,7 @@ use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
+use crate::queue_place::SANDBOX_PREFIX;
 use crate::restart_recovery::RestartRecovery;
 use crate::running_work::head;
 use crate::services::chat_context::ChatContext;
@@ -266,6 +267,22 @@ impl OwnAnswers {
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
+            // Only a sandbox can have been put aside.
+            "message-prepare" => match body["workspaceId"].as_str() {
+                Some(id) if id.starts_with(SANDBOX_PREFIX) => return None,
+                _ => Ok(json!({})),
+            },
+            // What a message to a chat of the repo gets when it doesn't say.
+            "message-settings" => {
+                let repo = body["workspaceId"].as_str()?;
+                let features = self.stores.settings.as_ref()?.snapshot()?.config.prop("features");
+                let style = features.prop("defaultChatStyle");
+                self.queues.as_ref()?.allows_browser(repo).map(|browser| {
+                    let style =
+                        if style.truthy() { style.js_string() } else { "default".to_owned() };
+                    json!({ "chatStyle": style, "browser": browser })
+                })
+            }
             "queue-provider" => {
                 self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
             }
@@ -431,6 +448,10 @@ impl OwnAnswers {
             self.turn_tools.ended(body).await;
             return true;
         }
+        if let ("message-delivered", Some(chat)) = (name, body["chatId"].as_str()) {
+            self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
+            return true;
+        }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;
@@ -467,6 +488,19 @@ impl OwnAnswers {
         }
         let told = self.changes.tell(name, body);
         accounts || (told && !MORE_IN_NODE.contains(&name))
+    }
+
+    /// Whoever follows the turn of `chat` hears of a message: coc's
+    /// `emitDeliveryEvents`.
+    fn message_delivered(&self, chat: &str, events: &str) {
+        let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(chat));
+        let (Some(live), Some(Js::Arr(events))) = (live, Js::parse(events)) else { return };
+        for event in events {
+            let kind = ("type", event.prop("kind"));
+            live.publish(Js::obj(vec![kind]).spread(
+                event.spread_entries().iter().map(|(key, value)| (&**key, value.clone())).collect(),
+            ));
+        }
     }
 
     /// Watch the notes and tasks of the repos there are now.
