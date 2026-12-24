@@ -6,14 +6,7 @@
 //! blocking worker. A refusal with a status rejects as `[notes-git:<code>]
 //! <message>`; any other failure rejects with its own message.
 
-use coc_base::workspace::Host;
-use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
-use coc_native_core::forge_git::safe_directory;
-use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
-use coc_native_core::forge_skills::node_path::dirname;
-use coc_native_core::notes_git::{
-    Budget, GitAt, NotesGit, NotesGitError, NotesGitRunner, NETWORK_GIT_TIMEOUT_MS,
-};
+use coc_native_core::notes_git::{self, NotesGit, NotesGitError};
 use napi::bindgen_prelude::{Error, Result, Status};
 use napi_derive::napi;
 
@@ -28,55 +21,12 @@ fn refusal(error: NotesGitError) -> Error {
     }
 }
 
-struct Runner<'a> {
-    notes: &'a RepoGit<'a>,
-    parent: &'a RepoGit<'a>,
-}
-
-impl NotesGitRunner for Runner<'_> {
-    fn run(
-        &mut self,
-        at: GitAt,
-        args: &[String],
-        budget: Budget,
-    ) -> std::result::Result<String, String> {
-        let repo = match at {
-            GitAt::Notes => self.notes,
-            GitAt::Parent => self.parent,
-        };
-        let timeout_ms = match budget {
-            Budget::Default => ExecOptions::exec().timeout_ms,
-            Budget::Network => NETWORK_GIT_TIMEOUT_MS,
-            Budget::Clone => 0,
-        };
-        repo.exec(args, &ExecOptions { timeout_ms, ..ExecOptions::exec() })
-            .map_err(|e| e.to_string())
-    }
-}
-
 /// Run `job` against the notes repository at `notes_dir`.
 async fn with_notes_git<T: Send + 'static>(
     notes_dir: String,
     job: impl FnOnce(&mut NotesGit) -> std::result::Result<T, NotesGitError> + Send + 'static,
 ) -> Result<T> {
-    let parent_dir = dirname(&notes_dir);
-    let notes_safe = safe_directory::entry_for(&notes_dir).await;
-    let parent_safe = safe_directory::entry_for(&parent_dir).await;
-    let host = Host::current();
-    let system_root = std::env::var("SystemRoot").ok();
-    let route =
-        |root: &str| Route::from_context(host.resolve_context(Some(root)), system_root.as_deref());
-    let (notes_route, parent_route) = (route(&notes_dir), route(&parent_dir));
-    napi::tokio::task::spawn_blocking(move || {
-        let notes =
-            RepoGit::new(notes_dir.clone(), notes_route, &ProcessSpawner, notes_safe, host.clone());
-        let parent = RepoGit::new(parent_dir, parent_route, &ProcessSpawner, parent_safe, host);
-        let mut runner = Runner { notes: &notes, parent: &parent };
-        let mut git = NotesGit::new(notes_dir, &mut runner);
-        job(&mut git).map_err(refusal)
-    })
-    .await
-    .map_err(failure)?
+    notes_git::with_notes_git(notes_dir, job).await.map_err(failure)?.map_err(refusal)
 }
 
 /// `NotesGitStatus`.

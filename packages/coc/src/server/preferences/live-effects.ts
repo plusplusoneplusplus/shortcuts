@@ -1,9 +1,9 @@
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from '../sync/sync-constants';
-import type { SyncEngine } from '../sync/sync-engine';
+import type { NotesMirrorEngine } from '../sync/sync-engine';
 import type { PerRepoPreferences } from '@plusplusoneplusplus/coc-native';
 
 export interface RepoPreferencesLiveEffectsOptions {
-    getSyncEngine?: (workspaceId: string) => SyncEngine | undefined;
+    getSyncEngine?: (workspaceId: string) => NotesMirrorEngine | undefined;
     onRepoPreferencesChanged?: (workspaceId: string, preferences: PerRepoPreferences) => void | Promise<void>;
     logError?: (message: string) => void;
 }

@@ -9,7 +9,8 @@
 //! `server/rpc/git-service.ts`. Nothing is cached here: Node changes the repos
 //! and could not tell this process what to forget.
 //!
-//! `Run` is in [`git_run`]. Left to Node: a repo's notes and patch export. So
+//! `Run` is in [`git_run`], and a repo's notes, while this front owns their
+//! commits and sync, in [`super::git_notes`]. Left to Node: patch export. So
 //! is a read that fails without a 400 or 404, which Node then runs and words.
 
 use std::net::SocketAddr;
@@ -34,6 +35,7 @@ use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::transcripts::json::Json;
 
 use super::auto_pull::AutoPull;
+use super::git_notes::Notes;
 use super::project_service::registered_repos;
 use super::sandbox_reads::sandbox_record;
 use super::{failed, git_run, git_worktrees, Answer, Code, ConnectError, Registry, ServiceContext};
@@ -46,7 +48,9 @@ pub const SERVICE: &str = "GitService";
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let (stores, upstream) = (&context.stores, &context.node);
     let node = upstream.addr;
-    git_run::register(registry, stores, upstream);
+    let notes = stores.notes_sync.clone();
+    let notes = notes.map(|sync| Notes { sync, node: upstream.clone() });
+    git_run::register(registry, stores, upstream, notes.clone());
     if let Some(git_ops) = stores.git_ops.clone() {
         registry.register_unary("coc.v1.GitService/GetOperation", move |req| {
             get_operation(node, Arc::clone(&git_ops), req)
@@ -58,12 +62,20 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             get_commit(node, chats.clone(), req)
         });
     }
-    registry.register_unary("coc.v1.GitService/Diff", move |req| diff(node, req));
-    registry.register_unary("coc.v1.GitService/ListCommits", move |req| list_commits(node, req));
+    registry.register_unary("coc.v1.GitService/Diff", {
+        let notes = notes.clone();
+        move |req| diff(node, notes.clone(), req)
+    });
+    registry.register_unary("coc.v1.GitService/ListCommits", {
+        let notes = notes.clone();
+        move |req| list_commits(node, notes.clone(), req)
+    });
     registry.register_unary("coc.v1.GitService/Compare", move |req| compare(node, req));
     registry.register_unary("coc.v1.GitService/Blame", move |req| blame(node, req));
     registry.register_unary("coc.v1.GitService/ListBranches", move |req| list_branches(node, req));
-    registry.register_unary("coc.v1.GitService/GetStatus", move |req| get_status(node, req));
+    registry.register_unary("coc.v1.GitService/GetStatus", move |req| {
+        get_status(node, notes.clone(), req)
+    });
 }
 
 // ── Running a read ──────────────────────────────────────────────────────────
@@ -222,15 +234,15 @@ fn file_commit(row: &Json) -> Commit {
 
 // ── Paging ──────────────────────────────────────────────────────────────────
 
-fn page_limit(requested: i32, default: i32, max: i32) -> i32 {
+pub(super) fn page_limit(requested: i32, default: i32, max: i32) -> i32 {
     if requested > 0 { requested } else { default }.min(max)
 }
 
-fn offset_of(token: &str) -> Result<u64, Answer> {
+pub(super) fn offset_of(token: &str) -> Result<u64, Answer> {
     paging::parse_offset_token(&token.as_bytes().to_vec()).ok_or_else(|| invalid("bad page_token"))
 }
 
-fn continue_page(offset: u64, returned: u64, more: bool) -> String {
+pub(super) fn continue_page(offset: u64, returned: u64, more: bool) -> String {
     paging::continue_after(offset, returned, more).map_or(String::new(), |next| next.to_string())
 }
 
@@ -240,8 +252,15 @@ fn base_mode(base: i32) -> Json {
     s(if base == CompareBase::Upstream as i32 { "upstream" } else { "default-branch" })
 }
 
-async fn diff(node: SocketAddr, req: DiffRequest) -> Result<DiffResponse, Answer> {
-    if req.notes || matches!(req.source, Some(Source::FormatPatch(_))) {
+async fn diff(
+    node: SocketAddr,
+    notes: Option<Notes>,
+    req: DiffRequest,
+) -> Result<DiffResponse, Answer> {
+    if req.notes {
+        return notes.ok_or(Answer::Decline)?.diff(req).await;
+    }
+    if matches!(req.source, Some(Source::FormatPatch(_))) {
         return Err(Answer::Decline);
     }
     let repo = Repo::find(node, req.repo_id).await?;
@@ -443,10 +462,18 @@ fn checkout(chats: &ChatDatabase, id: &str) -> Result<Option<String>, Answer> {
 /// the folder, from Node.
 async fn get_status(
     node: SocketAddr,
+    notes: Option<Notes>,
     req: GetStatusRequest,
 ) -> Result<GetStatusResponse, Answer> {
+    if req.notes_mirror {
+        let notes_mirror = Some(notes.ok_or(Answer::Decline)?.mirror(&req.repo_id)?);
+        return Ok(GetStatusResponse { notes_mirror, ..Default::default() });
+    }
+    if req.notes {
+        return notes.ok_or(Answer::Decline)?.status(&req.repo_id).await;
+    }
     // Without a branch or changes the answer is all Node's.
-    if req.notes || req.notes_mirror || (req.skip_branch && req.skip_changes) {
+    if req.skip_branch && req.skip_changes {
         return Err(Answer::Decline);
     }
     let mut status = repo_status(node, &req.repo_id).await?;
@@ -516,10 +543,11 @@ fn working_tree_change(root: &str, change: &Json) -> FileChange {
 
 async fn list_commits(
     node: SocketAddr,
+    notes: Option<Notes>,
     req: ListCommitsRequest,
 ) -> Result<ListCommitsResponse, Answer> {
     if req.notes {
-        return Err(Answer::Decline);
+        return notes.ok_or(Answer::Decline)?.commits(req).await;
     }
     let repo = Repo::find(node, req.repo_id).await?;
     let limit = page_limit(req.page_size, 50, 200);

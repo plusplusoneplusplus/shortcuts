@@ -7,13 +7,13 @@
 //! (`notes-git-ops.ts`): paths must stay inside the notes folder, revisions
 //! are 4–40 lowercase hex characters, a missing revision is a 404, and an
 //! uninitialized repo is a 409. Every git command is the one the TypeScript
-//! ran, through a [`NotesGitRunner`] (the addon's runner is `execGitAsync`'s
+//! ran, through a [`NotesGitRunner`] ([`with_notes_git`]'s is `execGitAsync`'s
 //! route: the repository's `safe.directory` entry, 30 s and 50 MiB per
 //! command, 120 s for `fetch`/`push`, no deadline for `clone`).
 //!
-//! What stays in TypeScript is what touches preferences and timers: the
-//! configured origin, pausing the auto-commit timer around sync and reset,
-//! and the auto-commit timer itself.
+//! What touches preferences and timers is its callers' (`server/src/notes_sync.rs`
+//! and coc's `server/notes/git/`): the configured origin, pausing the
+//! auto-commit timer around sync and reset, and that timer itself.
 
 mod parse;
 
@@ -22,11 +22,52 @@ use std::time::UNIX_EPOCH;
 
 use coc_base::workspace::{node_path_resolve_from, Host};
 
-use crate::forge_git::check_git_argument;
+use crate::forge_git::repo::{ExecOptions, RepoGit};
+use crate::forge_git::{check_git_argument, safe_directory};
 use crate::forge_skills::node_fs::{node_error, remove_all};
 use crate::forge_skills::node_path::{dirname, join};
 use crate::store::task_group_domain::now_iso;
 use crate::transcripts::turns::js_trim;
+
+/// Git on `execGitAsync`'s route.
+struct RepoRunner<'a> {
+    notes: RepoGit<'a>,
+    parent: RepoGit<'a>,
+}
+
+impl NotesGitRunner for RepoRunner<'_> {
+    fn run(&mut self, at: GitAt, args: &[String], budget: Budget) -> Result<String, String> {
+        let repo = match at {
+            GitAt::Notes => &self.notes,
+            GitAt::Parent => &self.parent,
+        };
+        let timeout_ms = match budget {
+            Budget::Default => ExecOptions::exec().timeout_ms,
+            Budget::Network => NETWORK_GIT_TIMEOUT_MS,
+            Budget::Clone => 0,
+        };
+        repo.exec(args, &ExecOptions { timeout_ms, ..ExecOptions::exec() })
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Run `job` against the notes repository at `notes_dir`, on a blocking worker.
+/// The outer error: the worker stopped.
+pub async fn with_notes_git<T: Send + 'static>(
+    notes_dir: String,
+    job: impl FnOnce(&mut NotesGit) -> NotesGitResult<T> + Send + 'static,
+) -> Result<NotesGitResult<T>, String> {
+    let parent_dir = dirname(&notes_dir);
+    let notes_safe = safe_directory::entry_for(&notes_dir).await;
+    let parent_safe = safe_directory::entry_for(&parent_dir).await;
+    let run = move || {
+        let notes = RepoGit::open(notes_dir.clone(), notes_safe);
+        let parent = RepoGit::open(parent_dir, parent_safe);
+        let mut runner = RepoRunner { notes, parent };
+        job(&mut NotesGit::new(notes_dir, &mut runner))
+    };
+    tokio::task::spawn_blocking(run).await.map_err(|error| error.to_string())
+}
 
 pub use parse::{parse_diff_output, parse_file_log, parse_log_output, parse_status};
 

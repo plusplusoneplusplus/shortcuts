@@ -117,6 +117,16 @@ async fn transport(node: &Upstream, cli: bool, deadline: Instant) -> Result<Tran
         .map_err(|error| failed(format!("the CoC server did not say how to ask Copilot: {error}")))
 }
 
+/// How to start the CLI.
+async fn cli(node: &Upstream, deadline: Instant) -> Result<Box<Launch>, Failure> {
+    match transport(node, true, deadline).await? {
+        Transport::Sdk { launch } => Ok(launch),
+        Transport::Direct => {
+            Err(failed("the CoC server did not say how to start Copilot".to_owned()))
+        }
+    }
+}
+
 fn unavailable(error: DirectError) -> Failure {
     Failure::Unavailable { code: name(error.code), error: Some(error.message) }
 }
@@ -158,6 +168,18 @@ impl Transforms {
         }
     }
 
+    /// The answer of the CLI's own model, whatever `copilot.transformTransport` says.
+    pub(crate) async fn run_with_default_model(
+        &self,
+        node: &Upstream,
+        prompt: String,
+        limit: Duration,
+    ) -> Result<Transformed, Failure> {
+        let deadline = Instant::now() + limit;
+        let launch = cli(node, deadline).await?;
+        self.with_cli(&launch, Question { prompt, ..Question::default() }, deadline).await
+    }
+
     /// The answer about the picture in the file `path`, of the CLI's own model
     /// without a `model`.
     pub(crate) async fn run_with_picture(
@@ -169,9 +191,7 @@ impl Transforms {
         limit: Duration,
     ) -> Result<Transformed, Failure> {
         let deadline = Instant::now() + limit;
-        let Transport::Sdk { launch } = transport(node, true, deadline).await? else {
-            return Err(failed("the CoC server did not say how to start Copilot".to_owned()));
-        };
+        let launch = cli(node, deadline).await?;
         let picture = Js::obj(vec![
             ("type", Js::str("file")),
             ("path", Js::str(path)),
