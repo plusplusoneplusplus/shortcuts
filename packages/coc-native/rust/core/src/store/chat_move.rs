@@ -10,7 +10,6 @@ use std::io::{BufRead, Write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
-use super::schema::{has_table, table_columns};
 use super::sql::{insert_sql, integer, named, positional, text};
 use crate::sqlite::{Database, Error, Result, Row, Value};
 
@@ -71,7 +70,7 @@ pub fn write(database: &Database, id: &str, out: &mut impl Write) -> Result<()> 
     database.read_transaction(|| {
         let mut rows = 0;
         for table in &TABLES {
-            if !has_table(database, table.name)? {
+            if !database.has_table(table.name)? {
                 continue;
             }
             let Table { name, chat, .. } = table;
@@ -116,7 +115,7 @@ pub fn check(database: &Database, id: &str, rename: &Rename, from: impl BufRead)
 fn store(database: &Database, id: &str, rename: &Rename, from: impl BufRead) -> Result<()> {
     let mut columns = Vec::new();
     for table in &TABLES {
-        columns.push(table_columns(database, table.name)?);
+        columns.push(database.columns(table.name)?);
     }
     for (table, columns) in TABLES.iter().zip(&columns).rev() {
         if !columns.is_empty() {
@@ -354,7 +353,7 @@ mod tests {
         for row in all(&database, "SELECT name FROM sqlite_master WHERE type = 'table'") {
             let Value::Text(name) = &row["name"] else { panic!() };
             let names_chat =
-                table_columns(&database, name).unwrap().iter().any(|column| column == "process_id");
+                database.columns(name).unwrap().iter().any(|column| column == "process_id");
             let known = TABLES.iter().any(|table| table.name == name)
                 || left.contains(&&**name)
                 || name.starts_with("sentinel_mirror_");
