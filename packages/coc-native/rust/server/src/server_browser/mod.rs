@@ -24,6 +24,7 @@ mod browser;
 mod chromium;
 mod frames;
 mod page;
+pub mod pdf;
 mod pins;
 mod screencast;
 mod signed_in;

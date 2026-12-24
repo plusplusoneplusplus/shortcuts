@@ -125,6 +125,11 @@ impl TurnAfter {
         }
     }
 
+    /// Give the next message that waits in `chat` its turn in `queue`.
+    pub(crate) async fn hand_on(&self, node: &Upstream, queue: u64, chat: &str) {
+        After { this: &self.0, node, queue, chat }.drain().await;
+    }
+
     /// A later message of a chat failed before its turn began: the cron or the
     /// watch that sent it hears so.
     pub(crate) async fn never_ran(&self, payload: &Js) {
@@ -774,7 +779,7 @@ pub(crate) fn waiting(chat: &Js) -> Vec<Js> {
 
 /// `pendingMessageTask`: the task of a waiting message, without a repo, which
 /// the queue the turn ran in gives it.
-fn pending_message_task(chat: &Js, message: &Js) -> Js {
+pub(crate) fn pending_message_task(chat: &Js, message: &Js) -> Js {
     let mut task = waiting_message::task(chat, message, "", None);
     task.remove("repoId");
     task
@@ -884,16 +889,16 @@ fn admits(task: &Js, chat: &str, id: &str, workspace: &Js) -> bool {
         && task.prop("payload").prop("workspaceId") == *workspace
 }
 
-fn is_open(task: &Js) -> bool {
+pub(crate) fn is_open(task: &Js) -> bool {
     matches!(&task.prop("status"), Js::Str(status) if status == "queued" || status == "running")
 }
 
-fn is_compaction(task: &Js) -> bool {
+pub(crate) fn is_compaction(task: &Js) -> bool {
     task.prop("payload").prop("kind") == Js::str("compact")
 }
 
 /// The chat a task works on.
-fn task_chat(task: &Js) -> String {
+pub(crate) fn task_chat(task: &Js) -> String {
     for value in [task.prop("processId"), task.prop("payload").prop("processId")] {
         if !value.is_nullish() {
             return value.js_string();

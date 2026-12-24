@@ -77,6 +77,7 @@ mod own_changes;
 pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
+mod own_chat_histories;
 mod own_mcp;
 mod own_messages;
 mod own_projects;
