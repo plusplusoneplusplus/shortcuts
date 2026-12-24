@@ -30,6 +30,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { WorkspaceOwnerContext, type WorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { projectHash, remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { getRemoteServerEntry, useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
@@ -419,12 +420,15 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
             if (alive.current) setBusy(false);
         }
     };
+    // Before the project has a thread there, only the server list knows the server's name.
+    const registered = useRemoteServerEntry(serverId)?.label;
+    const where = serverLabel === serverId && registered ? registered : serverLabel;
     return (
         <div className={cn('mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6', className)} data-testid="projects-remote-composer">
             <div className="flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                 <span>{tr('projects.runsOn')}</span>
-                {serverId && <RemoteStatusDot serverId={serverId} label={serverLabel} testId="projects-run-on-status" />}
-                <span>{tr('projects.serverLabelInItsOwnNewSandbox', { serverLabel })}</span>
+                {serverId && <RemoteStatusDot serverId={serverId} label={where} testId="projects-run-on-status" />}
+                <span>{tr('projects.serverLabelInItsOwnNewSandbox', { serverLabel: where })}</span>
             </div>
             <textarea ref={inputRef} value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder={tr('projects.whatShouldWeWorkOn')} aria-label={tr('projects.message')}
                 data-testid="projects-remote-input"
@@ -459,7 +463,8 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
 
 /** The name of the machine that runs a project's threads, for the composer. */
 export function runServerLabel(runServerId: string, chats: readonly SandboxThread[] | null | undefined): string {
-    return runServerId === LOCAL_SANDBOX_SERVER_ID ? tr('projects.thisComputer') : chats?.find(c => c.serverId === runServerId)?.serverLabel ?? runServerId;
+    if (runServerId === LOCAL_SANDBOX_SERVER_ID) return tr('projects.thisComputer');
+    return chats?.find(c => c.serverId === runServerId)?.serverLabel || getRemoteServerEntry(runServerId)?.label || runServerId;
 }
 
 /** Drafts of the New thread dialog, kept per project while it is closed. */

@@ -187,7 +187,7 @@ impl Reads {
         if known["threads"] != Value::Bool(true) {
             return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
         }
-        let host = from_node(&known["host"])?;
+        let mut host = from_node(&known["host"])?;
         if !host.truthy() {
             return Err(refusal(
                 409,
@@ -207,6 +207,9 @@ impl Reads {
         let plan = self.plan(project, request, group, &place, away).await?;
         let (snapshot, extensions) = self.extras(project, away).await?;
         let id = format!("rc{}", &uuid::Uuid::new_v4().simple().to_string()[20..]);
+        // The name the server is told this one goes by.
+        let machine = known["machine"].as_str().unwrap_or_default();
+        host.set("machine", Js::str(machine));
         let link = new_link(project, &id, &host, &place, plan, snapshot, extensions)?;
 
         // On disk before the server hears of it: a stop at any point after
@@ -219,7 +222,6 @@ impl Reads {
         };
         let shown = Js::obj(vec![("link", link), ("label", label)]);
         let row = rule("threads.publicLink", shown).map_err(|error| failed(STARTING, error))?;
-        let machine = known["machine"].as_str().unwrap_or_default();
         thread_message(&row, machine).map_err(unreadable)
     }
 
@@ -360,6 +362,7 @@ fn new_link(
         ("server", host.prop("origin")),
         ("project", Js::str(project)),
         ("instructions", told),
+        ("label", Some(host.prop("machine")).filter(Js::truthy).unwrap_or(Js::Undef)),
     ]);
     let body = Js::obj(vec![
         ("requestId", Js::str(id)),

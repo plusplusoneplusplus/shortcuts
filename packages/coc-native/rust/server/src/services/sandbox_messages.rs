@@ -54,6 +54,7 @@ pub fn sandbox_message(record: &Js) -> Result<Sandbox, String> {
             server: text(&origin.prop("server")),
             project: text(&origin.prop("project")),
             instructions: text(&origin.prop("instructions")),
+            label: text(&origin.prop("label")),
         }),
         updated_at: time(&record.prop("updatedAt")),
         request_id: text(&record.prop("requestId")),
