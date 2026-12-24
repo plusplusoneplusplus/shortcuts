@@ -41,7 +41,7 @@ use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, text};
 use crate::chat_messages::{
-    add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
+    add_file_edits, has_strayed_steer, limit_outputs, limit_turn_outputs, number_attachments, pinned_at, turn_index,
     whole_turn, Chat, Read,
 };
 use crate::internal;
@@ -413,8 +413,17 @@ fn pinned_messages(
     Ok(ListMessagesResponse { messages, ..Default::default() })
 }
 
+/// A message of a FULL read as the caller capped it: its parts and its whole
+/// turn, and without attachment bytes when asked.
 fn limited(mut message: Message, req: &ListMessagesRequest) -> Message {
-    limit_outputs(&mut message, req.tool_output_max_bytes, &[]);
+    let (max, keep) = (req.tool_output_max_bytes, &req.keep_tool_names);
+    limit_outputs(&mut message, max, keep);
+    if let Some(turn) = &mut message.turn {
+        limit_turn_outputs(turn, max, keep);
+    }
+    if req.omit_attachment_data {
+        number_attachments(&mut message, true);
+    }
     message
 }
 
