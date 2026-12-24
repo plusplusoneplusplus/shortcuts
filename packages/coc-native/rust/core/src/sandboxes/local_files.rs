@@ -463,7 +463,7 @@ impl<'a> Stage<'a> {
                 }
                 return Ok(());
             }
-            _ if self.leave_out.contains(&slashed(&path)) => return Ok(()),
+            _ if self.leave_out.contains(&slashed(path)) => return Ok(()),
             Kind::Symlink(link) => {
                 if !self.hold(path, boundary, link.len() as u64)? {
                     return Ok(());
@@ -484,7 +484,7 @@ impl<'a> Stage<'a> {
         }
         let Some((content, mode)) = self.read(file, path, boundary)? else { return Ok(()) };
         if let Some(dir) = self.dir {
-            let target = join(&[dir, "files", &path]);
+            let target = join(&[dir, "files", path]);
             make_dirs(&dirname(&target))
                 .map_err(|error| local_file_error(path, &error, "saved"))?;
             write_new(&target, &content)
