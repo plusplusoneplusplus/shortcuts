@@ -29,15 +29,17 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: Lint and test stopping a script
+      - name: Lint
         shell: bash
         working-directory: packages/coc-native/rust
         run: |
-          cargo test --locked -p coc-server --lib shell_scripts -- --nocapture
           cargo clippy --locked -p coc-server --all-targets -- -D warnings
   trial:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      COC_NATIVE_PROFILE: debug
     steps:
       - uses: actions/checkout@v5
         with:
@@ -50,9 +52,13 @@ jobs:
         with:
           workspaces: |
             packages/coc-native/rust
-            packages/coc-native/sdks/addon
-          shared-key: coc-native-release
+            packages/coc-native/sdks/connector
+          shared-key: native-rust-checks
           save-if: false
+      - name: Stop a script
+        shell: bash
+        working-directory: packages/coc-native/rust
+        run: timeout 900 cargo test --locked -p coc-server --lib shell_scripts -- --nocapture
       - run: npm run build:native:core -w packages/coc-native
       - shell: bash
         run: |
