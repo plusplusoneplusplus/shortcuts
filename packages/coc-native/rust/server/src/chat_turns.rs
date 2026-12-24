@@ -108,6 +108,7 @@ pub struct Settings {
     pub reasoning_effort: Option<String>,
     /// What the chat's own effort becomes (`Some(None)`: it has none);
     /// `None` leaves it.
+    #[serde(skip)]
     pub chat_effort: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_tier: Option<String>,
