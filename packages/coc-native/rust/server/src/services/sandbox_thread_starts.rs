@@ -321,6 +321,55 @@ impl Reads {
         Ok((extras.prop("plugins"), extras.prop("projectExtensions")))
     }
 
+    /// What `server` is asked to go on with the sandbox `record` of another
+    /// one: `CreateSandboxRequest` with its repos as they were asked for.
+    pub(super) async fn moved_body(
+        &self,
+        project: &str,
+        server: &str,
+        record: &Js,
+    ) -> Result<Js, Answer> {
+        let (data_dir, of) = (self.data_dir(), project.to_owned());
+        let group = blocking(move || Ok(read_group(&data_dir, &of, false))).await;
+        let group = group.map_err(|error| failed(STARTING, error))?.unwrap_or(Js::Undef);
+        // For the setup commands and the instructions of the project.
+        let request = Js::obj(vec![("content", record.prop("title"))]);
+        let plan = self.plan(project, request.clone(), group, &request, false).await?;
+        let setup = |url: &Js| {
+            let known = [plan.repos.prop("checkout"), plan.repos.prop("available")];
+            let known = known.iter().flat_map(|repos| items(repos).to_vec());
+            let mut known = known.filter(|repo| repo.prop("url") == *url);
+            known.next().map_or(Js::Undef, |repo| repo.prop("setupCommand"))
+        };
+        let wanted = |repos: &Js| {
+            let repos = items(repos).iter().map(|repo| {
+                let kept = ["url", "name", "readOnly", "baseRef"];
+                let mut wanted: Vec<_> = kept.iter().map(|key| (*key, repo.prop(key))).collect();
+                wanted.push(("setupCommand", setup(&repo.prop("url"))));
+                Js::obj(wanted)
+            });
+            Js::Arr(repos.collect())
+        };
+        let mut body = vec![
+            ("repos", wanted(&record.prop("repos"))),
+            ("available", some_of(wanted(&record.prop("available")))),
+            ("title", record.prop("title")),
+        ];
+        if server != LOCAL {
+            let known = json!({ "serverId": server });
+            let known = self.ask_threads("sandbox-thread-host", known).await?;
+            let host = from_node(&known["host"])?;
+            let (snapshot, extensions) = self.extras(project, true).await?;
+            let machine = known["machine"].as_str().map_or(Js::Undef, Js::str);
+            body.extend([
+                ("origin", origin(project, &host, plan.instructions, machine)),
+                ("projectExtensions", extensions),
+                ("pluginSnapshot", snapshot.prop("snapshot")),
+            ]);
+        }
+        Ok(Js::obj(body))
+    }
+
     async fn put_thread(&self, project: &str, id: &str, link: &Js) -> Result<(), Answer> {
         let (database, project, id) = (self.store()?.database, project.to_owned(), id.to_owned());
         let link = link.stringify().ok_or_else(|| failed(STARTING, "its link is empty"))?;
@@ -331,6 +380,17 @@ impl Reads {
         });
         stored.await.map_err(|error| failed("storing the thread", error))
     }
+}
+
+/// Whom a sandbox on another server is made for.
+fn origin(project: &str, host: &Js, instructions: Js, machine: Js) -> Js {
+    let some = |value: Js| Some(value).filter(Js::truthy).unwrap_or(Js::Undef);
+    Js::obj(vec![
+        ("server", host.prop("origin")),
+        ("project", Js::str(project)),
+        ("instructions", some(instructions)),
+        ("label", some(machine)),
+    ])
 }
 
 /// The link to store: what the server is asked, and the first message for a
@@ -366,13 +426,7 @@ fn new_link(
         ]);
         first_chat = rule("threads.firstChat", chat).map_err(broken)?;
     }
-    let told = Some(plan.instructions).filter(Js::truthy).unwrap_or(Js::Undef);
-    let origin = Js::obj(vec![
-        ("server", host.prop("origin")),
-        ("project", Js::str(project)),
-        ("instructions", told),
-        ("label", Some(host.prop("machine")).filter(Js::truthy).unwrap_or(Js::Undef)),
-    ]);
+    let origin = origin(project, host, plan.instructions, host.prop("machine"));
     let body = Js::obj(vec![
         ("requestId", Js::str(id)),
         ("repos", plan.repos.prop("checkout")),

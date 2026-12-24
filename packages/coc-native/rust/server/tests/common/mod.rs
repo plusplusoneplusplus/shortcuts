@@ -340,6 +340,9 @@ impl Front {
             if let Some(starts) = &stores.thread_starts {
                 links.start_threads(starts);
             }
+            if let Some(moves) = &stores.thread_moves {
+                links.move_threads(moves);
+            }
         }
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
@@ -361,6 +364,9 @@ impl Front {
         }
         if let Some(plans) = stores.linked_plans.clone() {
             tokio::spawn(plans.start(node.clone()));
+        }
+        if let Some(moves) = stores.thread_moves.clone() {
+            tokio::spawn(moves.start(node.clone()));
         }
         if let Some(results) = &stores.thread_results {
             results.start(node.clone());

@@ -136,8 +136,9 @@ mod tests {
     impl Fake {
         fn new() -> Self {
             let moves = Moves::new(Database::open(":memory:", false).unwrap()).unwrap();
-            let from = Place { server: None, sandbox: "sb1".into() };
-            let to = Place { server: Some("mac".into()), sandbox: "sb2".into() };
+            let from = Place { server: None, identity: String::new(), sandbox: "sb1".into() };
+            let to =
+                Place { server: Some("mac".into()), identity: "m".into(), sandbox: "sb2".into() };
             moves.start("p", "m", from, to, vec![], 0).unwrap();
             let (log, answers, now) = Default::default();
             Fake { moves, log, answers, now, cancel_during: None }

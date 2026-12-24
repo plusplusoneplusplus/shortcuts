@@ -61,6 +61,10 @@ pub struct Place {
     /// `None` is the project's own server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
+    /// Who that server was when the move began: no other one takes its place.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub identity: String,
+    /// Empty until the target has made it.
     pub sandbox: String,
 }
 
@@ -69,8 +73,6 @@ pub struct Place {
 pub struct Move {
     pub id: String,
     pub from: Place,
-    /// Its sandbox id is chosen before the target is asked: asked again, it
-    /// makes no second one.
     pub to: Place,
     /// Ignored files the user left out, relative to the sandbox's folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -163,6 +165,15 @@ impl Moves {
         })
     }
 
+    /// Notes the sandbox the target made.
+    pub fn made(&self, project: &str, id: &str, sandbox: &str, now_ms: i64) -> Result<(), String> {
+        let noted = self.change(project, id, now_ms, |stored| {
+            stored.to.sandbox = sandbox.to_owned();
+            Ok(true)
+        });
+        noted.map(drop)
+    }
+
     /// Gives a move up for the user; `None` when it is too late.
     pub fn cancel(&self, project: &str, id: &str, now_ms: i64) -> Result<Option<Move>, String> {
         self.store(project, id, Event::GivenUp, now_ms, |_| Ok(()))
@@ -215,7 +226,8 @@ impl Moves {
 
 impl Move {
     fn touches(&self, place: &Place) -> bool {
-        self.from == *place || self.to == *place
+        let same = |own: &Place| own.server == place.server && own.sandbox == place.sandbox;
+        same(&self.from) || same(&self.to)
     }
 }
 
@@ -228,7 +240,7 @@ mod tests {
     use super::*;
 
     fn place(server: Option<&str>, sandbox: &str) -> Place {
-        Place { server: server.map(Into::into), sandbox: sandbox.into() }
+        Place { server: server.map(Into::into), identity: String::new(), sandbox: sandbox.into() }
     }
 
     fn moves() -> Moves {

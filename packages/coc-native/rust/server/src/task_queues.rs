@@ -35,6 +35,7 @@ use coc_native_core::forge_queue::executor::{
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::QueuePersistence;
 use coc_native_core::task_queue::{default_is_exclusive, Change, Options, TaskQueue};
+use coc_native_core::thread_moves::sides;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
@@ -318,8 +319,14 @@ impl Queue {
         }
     }
 
-    /// What to ask Node now, if anything.
-    fn next(&mut self, id: u64, store: &mut QueuePersistence, now: f64) -> Option<Ask> {
+    /// What to ask Node now, if anything. A queue that `is_held` starts nothing.
+    fn next(
+        &mut self,
+        id: u64,
+        store: &mut QueuePersistence,
+        now: f64,
+        is_held: impl Fn(&str) -> bool,
+    ) -> Option<Ask> {
         if self.asking || self.opens_at.is_none_or(|at| at > now) {
             return None;
         }
@@ -340,6 +347,9 @@ impl Queue {
                 let exclusive = default_is_exclusive(item);
                 let running = self.runs.values().filter(|run| run.exclusive == exclusive).count();
                 if running >= if exclusive { self.exclusive_limit } else { self.shared_limit } {
+                    return None;
+                }
+                if is_held(&self.repo_id) {
                     return None;
                 }
                 run = Some(Run {
@@ -689,7 +699,12 @@ impl TaskQueues {
         let State { store, queues, .. } = &mut *state;
         // Before Node opened the database there is no queue either.
         let Ok(store) = self.store(store) else { return Vec::new() };
-        let asks = queues.iter_mut().filter_map(|(id, queue)| queue.next(*id, store, now));
+        // Its thread moves to another server. Not knowing is no leave to start.
+        let is_held = |repo: &str| {
+            let held = self.chats.get().map(|database| sides::holds(&database, repo));
+            !matches!(held, Some(Ok(false)))
+        };
+        let asks = queues.iter_mut().filter_map(|(id, queue)| queue.next(*id, store, now, is_held));
         let asks = asks.collect();
         state.announce();
         asks
@@ -762,6 +777,8 @@ fn epoch_ms() -> f64 {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use coc_api_core::thread_move::SourceCommand;
+
     use super::*;
 
     const NOW: f64 = 1_750_000_000_000.0;
@@ -1019,6 +1036,18 @@ pub(crate) mod tests {
         // Node refused, for that change.
         assert!(node.queues.answered(&ask, false, None));
         assert_eq!(node.start(), "b");
+    }
+
+    #[test]
+    fn starts_nothing_while_its_thread_moves() {
+        let mut node = Node::new();
+        node.enqueue("a", "ask");
+        node.queues.place(1, "sandbox-sb1", "/repo").unwrap();
+        let sides = sides::Sides::new(node.queues.chats.get().unwrap()).unwrap();
+        sides.source("m", "sb1", &SourceCommand::Hold).unwrap();
+        assert_eq!(node.next_ask(NOW), None);
+        sides.source("m", "sb1", &SourceCommand::Release).unwrap();
+        assert_eq!(node.next_ask(NOW).unwrap().item.as_deref(), Some("a"));
     }
 
     #[test]

@@ -37,8 +37,10 @@ use coc_native_core::schedules::cron_policy::{
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::shared_runtime;
 use coc_native_core::sqlite::{Database, Error};
+use coc_native_core::store::chat_move::chats_of;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::process::get_status_and_metadata;
+use coc_native_core::thread_moves::sides;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -117,6 +119,13 @@ pub enum CronChange {
     Resume,
     /// For good; it stays listed.
     Cancel,
+}
+
+/// Whether the chat waits for a move to another server, or has moved by now.
+fn moving(database: &Database, process_id: &str) -> Result<bool, Error> {
+    let Some((_, metadata)) = chat(database, process_id)? else { return Ok(false) };
+    let workspace = metadata["workspaceId"].as_str().unwrap_or_default();
+    sides::holds(database, workspace).map_err(Error::InvalidArgument)
 }
 
 impl ChatTimers {
@@ -331,6 +340,44 @@ impl ChatTimers {
         Ok(Some(changed))
     }
 
+    /// Set the clocks of the timers that came with the chats of `workspace`.
+    pub(crate) async fn arm_workspace(&self, workspace: &str) -> Result<(), String> {
+        for timer in self.of_workspace(workspace).await? {
+            self.changed(timer).await?;
+        }
+        Ok(())
+    }
+
+    /// Cancel the timers of `workspace`, whose chats go on elsewhere.
+    pub(crate) async fn cancel_workspace(&self, workspace: &str) -> Result<(), String> {
+        for timer in self.of_workspace(workspace).await? {
+            match timer {
+                Timer::Cron(id) => drop(self.change_cron(id, CronChange::Cancel).await?),
+                Timer::Wakeup(id) => self.cancel_wakeup(id).await?,
+            }
+        }
+        Ok(())
+    }
+
+    async fn of_workspace(&self, workspace: &str) -> Result<Vec<Timer>, String> {
+        let workspace = workspace.to_owned();
+        let read = self.0.chats.transaction(move |database| {
+            cron::ensure_crons_table(database)?;
+            cron::ensure_wakeups_table(database)?;
+            let mut timers = Vec::new();
+            for chat in chats_of(database, &workspace)? {
+                let crons = cron::crons_by_process(database, &chat)?.into_iter();
+                let crons = crons.filter(|cron| cron.status == "active");
+                timers.extend(crons.map(|cron| Timer::Cron(cron.id)));
+                let wakeups = cron::wakeups_by_process(database, &chat)?.into_iter();
+                let wakeups = wakeups.filter(|wakeup| wakeup.status == "pending");
+                timers.extend(wakeups.map(|wakeup| Timer::Wakeup(wakeup.id)));
+            }
+            Ok(timers)
+        });
+        read.await
+    }
+
     pub async fn cancel_wakeup(&self, id: String) -> Result<(), String> {
         let wakeup_id = id.clone();
         let cancel = move |database: &Database| cron::cancel_wakeup(database, &wakeup_id);
@@ -454,6 +501,9 @@ impl ChatTimers {
     /// is to send the message.
     fn decide(&self, database: &Database, id: &str) -> Result<Tick, Error> {
         let Some(mut cron) = cron::get_cron(database, id)? else { return Ok(Tick::Nothing) };
+        if moving(database, &cron.process_id)? {
+            return Ok(Tick::Wait(now_ms() + TRY_AGAIN_MS));
+        }
         let process_status = chat(database, &cron.process_id)?.map(|(status, _)| status);
         let now = now_ms();
         let (wakeup_count, inflight) = {
@@ -575,6 +625,9 @@ impl ChatTimers {
         let still_wanted = self.0.chats.transaction(move |database| {
             let waiting = cron::get_wakeup(database, &wakeup_id)?.filter(|w| w.status == "pending");
             let Some(wakeup) = waiting else { return Ok(None) };
+            if moving(database, &wakeup.process_id)? {
+                return Err(Error::InvalidArgument("its thread is being moved".into()));
+            }
             let wanted = resumes(database, &wakeup)?;
             if !wanted {
                 cron::cancel_wakeup(database, &wakeup_id)?;

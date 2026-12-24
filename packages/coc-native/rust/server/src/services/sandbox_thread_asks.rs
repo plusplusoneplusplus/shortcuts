@@ -171,7 +171,7 @@ fn now() -> Js {
 
 /// `body` (`CreateSandboxRequest` as JSON) as this server makes it. `copy`
 /// for this server's own project.
-fn asked(body: &Js, copy: Option<Js>) -> Result<Asked, Answer> {
+pub(super) fn asked(body: &Js, copy: Option<Js>) -> Result<Asked, Answer> {
     let snapshot = body.prop("pluginSnapshot").stringify().unwrap_or_default();
     let extensions = Some(body.prop("projectExtensions")).filter(Js::truthy);
     let first_chat = body.prop("firstChat");
@@ -414,7 +414,8 @@ impl ThreadStarts {
         Ok(())
     }
 
-    async fn tell(&self, project: &str, id: &str) -> Result<(), String> {
+    /// The thread `id` was changed.
+    pub(super) async fn tell(&self, project: &str, id: &str) -> Result<(), String> {
         self.0.reports.changed(id, false);
         let body = json!({ "projectId": project, "id": id });
         send_event(&self.ready()?.reads.node, "sandbox-thread-changed", &body).await;

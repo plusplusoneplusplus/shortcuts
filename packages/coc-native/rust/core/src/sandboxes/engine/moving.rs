@@ -2,8 +2,8 @@
 //! packed on the source and put in the sandbox made for them on the target.
 //! The rules of each repo are [`checkout`]'s.
 //!
-//! Nothing here closes a sandbox. A move ends with the ordinary `release` that
-//! keeps what the sandbox holds, so even files left behind stay on the source.
+//! A move ends with the ordinary `release` that keeps what the sandbox holds, so
+//! even files left behind stay on the source ([`Engine::close_moved`]).
 
 use std::path::Path;
 
@@ -14,6 +14,7 @@ use crate::sandboxes::local_files::LocalFile;
 use crate::thread_moves::checkout::{self, Packed, Target};
 
 const LOCAL_FILES: &str = "local-files";
+pub(super) const MOVED: &str = "This thread was moved to another computer. Go on with it there";
 
 /// One repo of a sandbox that moves.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,6 +141,37 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         blocking(move || local_files::unpack(&files, &root)).await??;
         let now = Js::Str(inner.now().await?);
         let record = record.spread(vec![("branch", Js::str(branch)), ("updatedAt", now)]);
+        inner.save(&record).await?;
+        Ok(record)
+    }
+
+    /// On the source, once the target runs: puts the sandbox away with all it
+    /// holds. It is not brought back, as its chats go on elsewhere. Its branch
+    /// gets another name, so that the thread can come back with its own.
+    pub async fn close_moved(&self, id: &str) -> Done<Js> {
+        let inner = &self.0;
+        let _lock = inner.sandbox_locks.lock(id).await;
+        let record = inner.record(id).await?.ok_or_else(|| not_found(id))?;
+        inner.save(&record.spread(vec![("moved", Js::Bool(true))])).await?;
+        let options = Js::obj(vec![("park", Js::str("always"))]);
+        let record = match status(&record).as_str() {
+            "parked" | "removed" => inner.record(id).await?.ok_or_else(|| not_found(id))?,
+            _ => self.release(id, &ReleaseOptions::read(&options)).await?,
+        };
+        let (branch, kept) = (text(&record, "branch"), format!("coc-moved/{id}"));
+        if branch == kept {
+            return Ok(record);
+        }
+        for repo in repos(&record) {
+            let clone = worktrees::clone_of(&record, &repo)?;
+            let _lock = inner.clone_locks.lock(&clone).await;
+            let named = format!("refs/heads/{branch}");
+            if exists(&clone) && inner.git(&["show-ref", "--verify", &named], &clone).await.is_ok()
+            {
+                inner.git(&["branch", "-m", &branch, &kept], &clone).await?;
+            }
+        }
+        let record = record.spread(vec![("branch", Js::Str(kept))]);
         inner.save(&record).await?;
         Ok(record)
     }
@@ -399,15 +431,18 @@ pub(crate) mod tests {
         assert_eq!(git(&from.app(), &["status", "--porcelain"]), "M a.txt");
 
         // Closing keeps the file that was left behind, and the changes.
-        let options = Js::obj(vec![("park", Js::str("always"))]);
-        let args = Js::obj(vec![("id", Js::str("sb1")), ("options", options)]);
-        let closed = from.engine.call("release", args).await.unwrap();
-        assert_eq!(status(&closed), "parked");
+        for _ in 0..2 {
+            assert_eq!(status(&from.engine.close_moved("sb1").await.unwrap()), "parked");
+        }
         assert!(!from.app().exists());
         let kept = local_files::saved_paths(&from.engine.0.data_dir, "sb1").unwrap();
         assert!(kept.iter().any(|path| path == "left.txt"), "{kept:?}");
         let clone = rules::clone_path(&from.dir.to_string_lossy(), URL).unwrap();
-        assert_eq!(git(Path::new(&clone), &["show", "coc/task:a.txt"]), "changed");
+        assert_eq!(git(Path::new(&clone), &["show", "coc-moved/sb1:a.txt"]), "changed");
+        assert_eq!(git(Path::new(&clone), &["branch", "--list", "coc/task"]), "");
+        let restore = Js::obj(vec![("id", Js::str("sb1"))]);
+        let refused = from.engine.call("restore", restore).await.unwrap_err();
+        assert_eq!(refused.message, MOVED);
     }
 
     #[tokio::test(flavor = "multi_thread")]

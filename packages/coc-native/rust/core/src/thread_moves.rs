@@ -9,11 +9,12 @@
 //!
 //! [`records`] keeps the moves, [`runner`] carries one forward, and
 //! [`checkout`] packs a sandbox's commits and changes and puts them back;
-//! [`sessions`] does the same for a chat's AI session. [`parcel`] puts it all in the one
-//! file that travels.
+//! [`sessions`] does the same for a chat's AI session. [`parcel`] puts it all
+//! in the one file that travels, and [`sides`] is what each end stores.
 
 pub mod checkout;
 pub mod parcel;
 pub mod records;
 pub mod runner;
 pub mod sessions;
+pub mod sides;

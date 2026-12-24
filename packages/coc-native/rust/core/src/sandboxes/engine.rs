@@ -1922,6 +1922,9 @@ impl<H: Host + Send + Sync> Inner<H> {
     async fn make_ready(&self, op: &str, id: &str) -> Done<Js> {
         let _lock = self.sandbox_locks.lock(id).await;
         let record = self.record(id).await?.ok_or_else(|| not_found(id))?;
+        if record.prop("moved").truthy() {
+            return Err(refuse(409, moving::MOVED));
+        }
         let present = op == "ensureReady" && exists(&text(&record, "rootPath"));
         let operation = if op == "ensureReady" { "ensure-ready" } else { op };
         match lifecycle_route(operation, &status(&record), present) {
