@@ -807,7 +807,7 @@
     "app_stopped": "已停止",
     "app_failed": "失败",
     "appCommand": "启动应用的命令",
-    "appCommandHelp": "输入启动此应用的命令。PORT 变量中有一个可用端口；如果命令通过选项接收端口，请在该处写 {port}。",
+    "appCommandHelp": "输入启动此应用的命令。PORT 变量中有一个可用端口；如果命令通过选项接收端口，请在该处写 {port}。对于 Mac 上的 iPhone 应用，在构建、安装并启动它的命令中，请在模拟器 ID 处写 {simulator}。",
     "appRun": "运行",
     "appRestart": "重启",
     "appOutput": "输出",
