@@ -3,6 +3,7 @@
 //! `agents/claude-sdk-service.ts` makes them for a turn Node prepares. The
 //! rules are core's `claude::options` and `agent_rules`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -178,6 +179,14 @@ fn process_env(
         env.insert("ANTHROPIC_AUTH_TOKEN".into(), "coc".into());
     }
     env
+}
+
+/// What the configured proxy changes in this process's environment for the CLI.
+pub(crate) fn proxy_env(base_url: &str) -> HashMap<String, String> {
+    let own = Host::this().env;
+    let changed = process_env(own.clone(), None, base_url).into_iter();
+    let changed = changed.filter(|(key, value)| own.get(key) != Some(value));
+    changed.filter_map(|(key, value)| Some((key, value.as_str()?.to_owned()))).collect()
 }
 
 /// coc's `claudeNativePluginIds`: every plugin Claude Code would load on its

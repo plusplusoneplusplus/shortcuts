@@ -1,0 +1,454 @@
+//! What a chat turn asks about the agents' tools when no Node server runs
+//! ([`crate::own_answers`]): the entry of its model, which Claude Code to
+//! start, which version runs in WSL, and whether a provider is there. Node's
+//! words for them are in coc's `server/executors/front-turns.ts` and
+//! `server/queue/front-queue.ts`.
+//!
+//! A tool is looked for on every question, so one installed meanwhile is found.
+//! On purpose unlike Node:
+//!
+//! - A Copilot model is looked up in Copilot's own list, also when another
+//!   provider is the default.
+//! - Only native programs are started, never a tool's JavaScript.
+//! - Freehand stays Node's.
+
+use std::path::{Path, PathBuf};
+
+use coc_native_core::agent_rules;
+use coc_native_core::ralph::json::Js;
+use serde_json::{json, Value};
+
+use crate::agent_catalog::{AgentCatalog, Launch, Models};
+use crate::chat_database::ChatDatabase;
+use crate::claude_run::proxy_env;
+use crate::codex_provider::find_codex;
+use crate::copilot_clis::CliSettings;
+use crate::live_config::LiveConfig;
+use crate::services::sandbox_service::{blocking, read_records};
+use crate::stores::Stores;
+
+/// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
+const CLAUDE_VERSION: &str = "0.3.327";
+
+/// The providers' tools on this computer.
+pub struct OwnProviders {
+    settings: Option<LiveConfig>,
+    catalog: AgentCatalog,
+    chats: Option<ChatDatabase>,
+    data_dir: String,
+    /// The coc package's `dist`: the tools are in a `node_modules` above it.
+    dist: PathBuf,
+}
+
+impl OwnProviders {
+    pub fn new(stores: &Stores, data_dir: String, dist: &Path) -> Self {
+        Self {
+            settings: stores.settings.clone(),
+            catalog: stores.agent_catalog.clone().unwrap_or_default(),
+            chats: stores.chats.clone(),
+            data_dir,
+            dist: dist.to_owned(),
+        }
+    }
+
+    /// `turn-model`: the catalog's entry for `model`, missing for an unknown one.
+    pub async fn turn_model(&self, body: &Value) -> Value {
+        let (provider, id) = (text(&body["provider"]), body["model"].as_str());
+        let models = match self.models(provider).await {
+            Ok(models) => models,
+            Err(error) => return json!({ "error": error }),
+        };
+        match entry(provider, &models, id) {
+            Ok(Some(model)) => json!({ "model": value(&model) }),
+            Ok(None) => json!({}),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
+    /// The models `provider` lists, without waiting for its tool when they are
+    /// known; none when the tool can't say. The error is for a provider that
+    /// can't be used here.
+    pub async fn models(&self, provider: &str) -> Result<Models, String> {
+        self.check_enabled(provider)?;
+        let launch = self.launch(provider)?;
+        // Why a tool does not start is the turn's to report.
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(self.catalog.models(provider, &launch).await)
+    }
+
+    /// `claude-cli`: the Claude Code to start, or the `error` that stops the turn.
+    pub fn claude_cli(&self) -> Value {
+        let found = self.check_enabled("claude").and_then(|()| self.claude());
+        match found.and_then(|command| Ok((command, self.base_url("claude")?))) {
+            Ok((command, base_url)) => json!({
+                "command": command,
+                "sdkVersion": CLAUDE_VERSION,
+                "baseUrl": base_url,
+                "cocHome": self.data_dir,
+            }),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
+    /// `wsl-agent`: the version to run in WSL for a chat in `folder`, missing
+    /// when its tool runs on this computer.
+    pub async fn wsl_agent(&self, body: &Value) -> Value {
+        let (provider, folder) = (text(&body["provider"]), text(&body["folder"]));
+        let version = match self.is_sandbox_in_wsl(folder).await {
+            Ok(false) => return json!({}),
+            Ok(true) => self.version(provider),
+            Err(error) => Err(error),
+        };
+        match version {
+            Ok(version) => json!({ "version": version }),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
+    /// `queue-provider`: why a chat can't move to `provider`, null when it can.
+    pub fn unavailable(&self, provider: &str) -> Result<Value, String> {
+        let name = label(provider)?;
+        let why = if !self.enabled(provider)? {
+            Some(format!("{name} provider is disabled."))
+        } else if provider == "freehand" {
+            Some(FREEHAND.to_owned())
+        } else if provider != "copilot" && self.launch(provider)?.is_err() {
+            Some(format!("Provider '{provider}' is unavailable."))
+        } else {
+            None
+        };
+        Ok(json!({ "unavailable": why }))
+    }
+
+    fn check_enabled(&self, provider: &str) -> Result<(), String> {
+        let name = label(provider)?;
+        if !self.enabled(provider)? {
+            return Err(format!(
+                "{name} provider is currently disabled. Enable {name} in Admin settings to use it."
+            ));
+        }
+        Ok(())
+    }
+
+    fn enabled(&self, provider: &str) -> Result<bool, String> {
+        Ok(provider == "copilot" || self.setting(provider, "enabled")?.truthy())
+    }
+
+    fn base_url(&self, provider: &str) -> Result<String, String> {
+        Ok(match self.setting(provider, "baseUrl")? {
+            Js::Str(url) => url.trim().to_owned(),
+            _ => String::new(),
+        })
+    }
+
+    fn setting(&self, provider: &str, name: &str) -> Result<Js, String> {
+        let live = self.settings.as_ref().and_then(LiveConfig::snapshot);
+        let live = live.ok_or("the settings are not open here")?;
+        Ok(live.config.prop(provider).prop(name))
+    }
+
+    /// How the provider's tool starts, or why it can't. The outer error is for
+    /// one that is never started here.
+    fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
+        Ok(match provider {
+            "copilot" => CliSettings::in_folder(&self.dist)
+                .ok_or_else(|| "the home folder is not known".to_owned())
+                .and_then(|settings| settings.catalog_launch()),
+            "codex" => {
+                let proxy = self.base_url("codex")?;
+                find_codex(&self.dist).map(|program| Launch {
+                    command: program.to_string_lossy().into_owned(),
+                    args: coc_base::claude_proxy::codex_args(&proxy),
+                    proxy,
+                    ..Launch::default()
+                })
+            }
+            "claude" => {
+                let set = proxy_env(&self.base_url("claude")?);
+                self.claude().map(|command| Launch {
+                    command,
+                    set,
+                    sdk_version: CLAUDE_VERSION.into(),
+                    ..Launch::default()
+                })
+            }
+            "freehand" => return Err(FREEHAND.into()),
+            _ => return Err(format!("unknown provider: {provider}")),
+        })
+    }
+
+    /// The installed Claude Code (coc's `resolveClaudeCodeBinary`).
+    fn claude(&self) -> Result<String, String> {
+        let packages = claude_packages()?;
+        let program = if cfg!(windows) { "claude.exe" } else { "claude" };
+        let find = |name: &String| self.installed(&format!("{name}/{program}"));
+        if let Some(found) = packages.iter().find_map(find) {
+            return Ok(found.to_string_lossy().into_owned());
+        }
+        let (platform, arch) = (platform(), arch());
+        Err(format!(
+            "Claude Code is not installed (Claude Code CLI not found for {platform}-{arch} (@anthropic-ai/claude-agent-sdk-{platform}-{arch})). To enable Claude, run:\n  npm install {}@{CLAUDE_VERSION}\nThen authenticate with `claude` and restart CoC.",
+            packages[0]
+        ))
+    }
+
+    /// The version of this computer's own tool, which the one in WSL has too.
+    fn version(&self, provider: &str) -> Result<String, String> {
+        let package = match provider {
+            "claude" => return Ok(CLAUDE_VERSION.into()),
+            "codex" => "@openai/codex".to_owned(),
+            "copilot" => format!("@github/copilot-sdk-{}-{}", platform(), arch()),
+            _ => return Err(format!("{provider} does not run in WSL")),
+        };
+        let file = self.installed(&format!("{package}/package.json"));
+        let file = file.ok_or_else(|| format!("{package} is not installed"))?;
+        let about = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+        let about: Value = serde_json::from_slice(&about).unwrap_or_default();
+        about["version"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("{} has no version", file.display()))
+    }
+
+    /// `file` in the nearest `node_modules` that has it.
+    fn installed(&self, file: &str) -> Option<PathBuf> {
+        let places = self.dist.ancestors().map(|dir| dir.join("node_modules").join(file));
+        places.into_iter().find(|place| place.is_file())
+    }
+
+    /// Whether `folder` belongs to a sandbox in a WSL distribution.
+    async fn is_sandbox_in_wsl(&self, folder: &str) -> Result<bool, String> {
+        let Some(database) = self.chats.as_ref().and_then(ChatDatabase::get) else {
+            return Err("the sandboxes are in the chat database, which is not open".into());
+        };
+        let records = blocking(move || read_records(&database)).await?;
+        let roots = records.iter().map(|record| record.prop("rootPath")).collect();
+        let asked = Js::obj(vec![("dir", Js::str(folder)), ("roots", Js::Arr(roots))]);
+        Ok(agent_rules::run("wsl.agentFolder", &asked)?.truthy())
+    }
+}
+
+const FREEHAND: &str = "this CoC server runs without Node, which Freehand still needs";
+
+fn label(provider: &str) -> Result<&'static str, String> {
+    Ok(match provider {
+        "copilot" => "Copilot",
+        "codex" => "Codex",
+        "claude" => "Claude",
+        "freehand" => "Freehand",
+        _ => return Err(format!("unknown provider: {provider}")),
+    })
+}
+
+/// The entry for the model `id` (coc's `ProviderModels`): Claude's list has
+/// short names, which other ids are matched to, and an entry for no model.
+fn entry(provider: &str, models: &Models, id: Option<&str>) -> Result<Option<Js>, String> {
+    if provider == "claude" {
+        let asked = Js::obj(vec![("models", Js::Arr(models.to_vec())), ("id", Js::opt_str(id))]);
+        return Ok(match agent_rules::run("model.findClaudeModel", &asked)? {
+            Js::Num(at) => models.get(at as usize).cloned(),
+            _ => None,
+        });
+    }
+    let id = id.filter(|id| !id.is_empty());
+    Ok(id.and_then(|id| models.iter().find(|model| model.prop("id") == Js::str(id)).cloned()))
+}
+
+/// Claude Code's packages for this computer, preferred first.
+fn claude_packages() -> Result<Vec<String>, String> {
+    let asked = Js::obj(vec![
+        ("platform", Js::str(platform())),
+        ("arch", Js::str(arch())),
+        ("preferMusl", Js::Bool(cfg!(target_env = "musl"))),
+    ]);
+    match agent_rules::run("claude.binaryPackages", &asked)? {
+        Js::Arr(names) => Ok(names.iter().map(Js::js_string).collect()),
+        _ => Err("Claude Code has no package for this platform".into()),
+    }
+}
+
+/// `process.platform`.
+fn platform() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    }
+}
+
+/// `process.arch`.
+fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    }
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+fn value(entry: &Js) -> Value {
+    entry.stringify().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use coc_native_core::store::documents::Documents;
+
+    use super::*;
+    use crate::sandboxes::{COLLECTION, RECORDS_KEY};
+
+    /// The tools in a coc installed under `dir`, with `config` as its settings.
+    fn providers(dir: &Path, config: &str) -> OwnProviders {
+        let file = dir.join("config.yaml");
+        std::fs::write(&file, config).unwrap();
+        let live = LiveConfig::default();
+        live.open(file.to_str().unwrap(), None).unwrap();
+        let dist = dir.join("node_modules").join("coc").join("dist");
+        std::fs::create_dir_all(&dist).unwrap();
+        OwnProviders {
+            settings: Some(live),
+            catalog: AgentCatalog::default(),
+            chats: None,
+            data_dir: "/data".into(),
+            dist,
+        }
+    }
+
+    fn install(dir: &Path, file: &str, text: &str) -> PathBuf {
+        let file = dir.join("node_modules").join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, text).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        file
+    }
+
+    #[test]
+    fn the_claude_version_is_the_one_coc_installs() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../coc/src/agents/claude-cli/query.ts");
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(text.contains(&format!("CLAUDE_AGENT_SDK_VERSION = '{CLAUDE_VERSION}';")));
+    }
+
+    #[test]
+    fn says_which_claude_code_runs_or_why_none_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let off = providers(dir.path(), "claude:\n  enabled: false\n");
+        let why =
+            "Claude provider is currently disabled. Enable Claude in Admin settings to use it.";
+        assert_eq!(off.claude_cli(), json!({ "error": why }));
+        let disabled = json!({ "unavailable": "Claude provider is disabled." });
+        assert_eq!(off.unavailable("claude"), Ok(disabled));
+
+        let config = "claude:\n  enabled: true\n  baseUrl: http://127.0.0.1:8099\n";
+        let on = providers(dir.path(), config);
+        let error = on.claude_cli()["error"].take();
+        let package = &claude_packages().unwrap()[0];
+        let install_it = format!("npm install {package}@{CLAUDE_VERSION}");
+        assert!(error.as_str().unwrap().contains(&install_it), "{error}");
+        let missing = json!({ "unavailable": "Provider 'claude' is unavailable." });
+        assert_eq!(on.unavailable("claude"), Ok(missing));
+
+        // Found without a restart.
+        let program = if cfg!(windows) { "claude.exe" } else { "claude" };
+        let command = install(dir.path(), &format!("{package}/{program}"), "");
+        let found = json!({
+            "command": command, "sdkVersion": CLAUDE_VERSION,
+            "baseUrl": "http://127.0.0.1:8099", "cocHome": "/data",
+        });
+        assert_eq!(on.claude_cli(), found);
+        assert_eq!(on.unavailable("claude"), Ok(json!({ "unavailable": null })));
+        assert_eq!(on.unavailable("copilot"), Ok(json!({ "unavailable": null })));
+        assert!(on.unavailable("other").is_err());
+    }
+
+    #[test]
+    fn finds_the_entry_of_a_model() {
+        let model = |id: &str| Js::obj(vec![("id", Js::str(id))]);
+        let models = Models::new(vec![model("default"), model("sonnet")]);
+        let found = |provider: &str, id: Option<&str>| {
+            entry(provider, &models, id).unwrap().map(|model| model.prop("id").js_string())
+        };
+        assert_eq!(found("claude", None).as_deref(), Some("default"));
+        assert_eq!(found("claude", Some("claude-sonnet-4.6")).as_deref(), Some("sonnet"));
+        assert_eq!(found("claude", Some("other")), None);
+        assert_eq!(found("copilot", Some("sonnet")).as_deref(), Some("sonnet"));
+        assert_eq!(found("copilot", Some("claude-sonnet-4.6")), None);
+        assert_eq!(found("codex", None), None);
+    }
+
+    #[test]
+    fn the_version_in_wsl_is_that_of_this_computers_tool() {
+        let dir = tempfile::tempdir().unwrap();
+        let providers = providers(dir.path(), "{}\n");
+        assert_eq!(providers.version("claude").as_deref(), Ok(CLAUDE_VERSION));
+        assert_eq!(providers.version("codex").unwrap_err(), "@openai/codex is not installed");
+        install(dir.path(), "@openai/codex/package.json", r#"{"version":"1.2.3"}"#);
+        assert_eq!(providers.version("codex").as_deref(), Ok("1.2.3"));
+    }
+
+    #[tokio::test]
+    async fn only_a_sandboxs_folder_runs_in_wsl() {
+        let dir = tempfile::tempdir().unwrap();
+        let chats = ChatDatabase::default();
+        chats.open(dir.path().to_str().unwrap()).unwrap();
+        let mut providers = providers(dir.path(), "{}\n");
+        let asked = |folder: &str| json!({ "provider": "claude", "folder": folder });
+        let box_1 = r"\\wsl.localhost\Ubuntu\home\me\box\1";
+        let refused = providers.wsl_agent(&asked(box_1)).await;
+        assert!(refused["error"].as_str().unwrap().contains("not open"), "{refused}");
+
+        let documents = Documents::new(chats.get().unwrap(), COLLECTION).unwrap();
+        for (id, status) in [("1", "ready"), ("2", "removed")] {
+            let root = format!(r"\\wsl.localhost\Ubuntu\home\me\box\{id}");
+            let record = json!({ "id": id, "status": status, "rootPath": root });
+            documents.put(RECORDS_KEY, id, &record.to_string(), 0).unwrap();
+        }
+        providers.chats = Some(chats);
+        for (folder, inside) in [
+            (r"\\wsl$\ubuntu\home\me\box\1\app", true),
+            (r"\\wsl$\ubuntu\home\me\box\2", false),
+            (r"\\wsl$\debian\home\me\box\1", false),
+            ("/home/me/box/1", false),
+        ] {
+            let version = if inside { json!({ "version": CLAUDE_VERSION }) } else { json!({}) };
+            assert_eq!(providers.wsl_agent(&asked(folder)).await, version, "{folder}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_provider_that_is_off_has_an_error_and_a_missing_tool_no_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let ask = json!({ "provider": "codex", "model": "m" });
+        let off = providers(dir.path(), "codex:\n  enabled: false\n");
+        let error = off.turn_model(&ask).await["error"].take();
+        assert!(error.as_str().unwrap().starts_with("Codex provider is currently disabled."));
+        let on = providers(dir.path(), "codex:\n  enabled: true\n");
+        assert_eq!(on.turn_model(&ask).await, json!({}));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn asks_the_installed_tool_for_its_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let on = providers(dir.path(), "claude:\n  enabled: true\n");
+        let model = json!({ "value": "sonnet", "displayName": "Mine", "description": "" });
+        let answer = json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success", "request_id": "init-1", "response": { "models": [model] },
+            },
+        });
+        let script = format!("#!/bin/sh\necho '{answer}'\n");
+        install(dir.path(), &format!("{}/claude", claude_packages().unwrap()[0]), &script);
+        let ask = json!({ "provider": "claude", "model": "claude-sonnet-4.6" });
+        assert_eq!(on.turn_model(&ask).await["model"]["name"], "Mine");
+    }
+}

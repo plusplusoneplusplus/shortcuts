@@ -42,7 +42,6 @@ import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
 import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
-import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
@@ -580,9 +579,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Messages between this server's projects and other servers' (needs the remote servers, below).
     let projectMessages: ProjectMessages | undefined;
     const handOffs = createHandOffs({
-        jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
+        jobs: delegatedJobs, store, queue: queueFacade,
         getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
-        queueMessagingResult: result => jobNotices.queueResult(result),
         reconcileMessagingNotices: () => jobNotices.reconcile(),
         delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
@@ -1173,9 +1171,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     const ralphSessions = createRalphSessionOps({
         bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
-        onExecutionAdmitted: async (workspaceId, processId) => {
-            await handOffs.reconcileExecutionOwner(workspaceId, processId);
-        },
     });
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh

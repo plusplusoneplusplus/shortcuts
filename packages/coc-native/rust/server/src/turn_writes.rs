@@ -75,7 +75,7 @@
 //! What the final turn and the process updates say is built in Node's
 //! executors today and would have to move with it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -167,6 +167,16 @@ impl LiveTurns {
         self.forget(turn);
     }
 
+    /// When each running turn last had output, by chat, as ISO times: now while
+    /// a tool call is open (coc's `lastOutputTimes` in forge's `process-event-bus.ts`).
+    pub fn last_output_times(&self) -> HashMap<String, String> {
+        let turns = self.lock();
+        let time = |(chat, turn): (&String, &Arc<LiveTurn>)| {
+            Some((chat.clone(), iso_from_millis(turn.lock().last_output(now_millis())?)))
+        };
+        turns.iter().filter_map(time).collect()
+    }
+
     /// Drops `turn` once its events ended, unless a newer turn replaced it.
     pub fn forget(&self, turn: &Arc<LiveTurn>) {
         let mut turns = self.lock();
@@ -220,6 +230,9 @@ struct State {
     steering_closed: bool,
     /// The row each script's calls go under, by the id the script gave.
     scripts: HashMap<String, Js>,
+    /// When the last event came (epoch ms), and the tool calls still open.
+    last_event: Option<i64>,
+    open_tools: HashSet<String>,
 }
 
 impl State {
@@ -271,7 +284,26 @@ impl State {
     }
 
     fn send(&mut self, line: Line) {
+        if let Line::Event { event, .. } = &line {
+            self.last_event = Some(now_millis());
+            let call = text(event, "toolCallId");
+            match text(event, "type") {
+                "tool-start" if !call.is_empty() => {
+                    self.open_tools.insert(call.to_owned());
+                }
+                "tool-complete" | "tool-failed" => {
+                    self.open_tools.remove(call);
+                }
+                _ => {}
+            }
+        }
         self.followers.retain(|follower| follower.send(line.clone()).is_ok());
+    }
+
+    /// `None` before the first event and once the events are over.
+    fn last_output(&self, now: i64) -> Option<i64> {
+        let last = self.last_event.filter(|_| !self.closed)?;
+        Some(if self.open_tools.is_empty() { last } else { now })
     }
 
     /// coc's `appendTimelineItem`: consecutive content items merge.
@@ -1363,6 +1395,23 @@ mod tests {
         let lines = drain(&mut rx);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains(r#"{\"type\":\"chunk\",\"content\":\"x\"}"#), "{}", lines[0]);
+    }
+
+    #[test]
+    fn the_last_output_is_now_while_a_tool_call_is_open() {
+        let turns = LiveTurns::default();
+        let turn = turns.begin("p");
+        assert!(turns.last_output_times().is_empty());
+        turn.chunk("a");
+        let last = turn.lock().last_event;
+        assert_eq!(turn.lock().last_output(i64::MAX), last);
+        assert_eq!(turns.last_output_times()["p"], iso_from_millis(last.unwrap()));
+        turn.tool(&js(r#"{"type":"tool-start","toolCallId":"t1","toolName":"shell"}"#));
+        assert_eq!(turn.lock().last_output(i64::MAX), Some(i64::MAX));
+        turn.tool(&js(r#"{"type":"tool-complete","toolCallId":"t1","toolName":"shell"}"#));
+        assert_ne!(turn.lock().last_output(i64::MAX), Some(i64::MAX));
+        turn.publish(js(r#"{"type":"complete"}"#));
+        assert!(turns.last_output_times().is_empty());
     }
 
     #[test]

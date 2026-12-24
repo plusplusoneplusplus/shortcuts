@@ -360,7 +360,7 @@ function toGitHubSearchError(err: unknown): PrQueryError {
 }
 
 /** The fake API a test names (`COC_TEST_GITHUB_API`), on this machine only, as coc-native's `test_api` reads it. */
-function testGitHubApi(): string | undefined {
+export function testGitHubApi(): string | undefined {
     const url = process.env.COC_TEST_GITHUB_API;
     return url && /^http:\/\/127\.0\.0\.1:\d+$/.test(url) ? url : undefined;
 }

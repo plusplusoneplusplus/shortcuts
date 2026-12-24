@@ -29,6 +29,8 @@ use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_providers::OwnProviders;
+use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::{Answer, Handler, Registry};
@@ -65,6 +67,9 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
+    /// What Node knows of chats besides their records.
+    chat_context: Option<ChatContext>,
+    providers: OwnProviders,
     /// What the live pages hear.
     pub(crate) changes: OwnChanges,
 }
@@ -87,6 +92,8 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            chat_context: ChatContext::new(&stores),
+            providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             stores,
             served,
             changes: OwnChanges::new(data_dir.clone()),
@@ -104,6 +111,7 @@ impl OwnAnswers {
             "server-info" => self.server(body).await,
             // Node does the cloning, so nothing is being cloned.
             "project-clones" => Ok(json!({ "hostname": hostname(), "clones": [] })),
+            "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -114,6 +122,12 @@ impl OwnAnswers {
             "github-repos" => {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
+            }
+            "turn-model" => Ok(self.providers.turn_model(body).await),
+            "claude-cli" => Ok(self.providers.claude_cli()),
+            "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
+            "queue-provider" => {
+                self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
             }
             "wipe-end" => {
                 self.hear(name, body).await;

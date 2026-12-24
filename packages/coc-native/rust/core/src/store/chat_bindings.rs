@@ -78,6 +78,18 @@ impl ChatBindings {
         self.select("", &[scope])
     }
 
+    /// Every binding with its scope, the newest first.
+    pub fn newest_first(&self) -> Result<Vec<(String, ChatBinding)>> {
+        let sql = format!(
+            "SELECT workspace_id, {} AS key, task_id, created_at FROM {} ORDER BY created_at DESC",
+            self.to.key(),
+            self.to.table(),
+        );
+        let scope = |row: &Row| text_column(row, "workspace_id").unwrap_or_default().to_owned();
+        let rows = self.database.prepare(sql).all(&positional(Vec::new()))?;
+        Ok(rows.iter().map(|row| (scope(row), binding(row))).collect())
+    }
+
     /// The bindings of a scope to one chat.
     pub fn list_by_task(&self, scope: &str, task_id: &str) -> Result<Vec<ChatBinding>> {
         self.select(" AND task_id = ?", &[scope, task_id])
