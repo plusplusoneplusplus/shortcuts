@@ -27,11 +27,13 @@ pub struct CallError {
     pub message: String,
     /// The HTTP status of a refusal by the other server.
     pub status: Option<u16>,
+    /// The Connect code of that refusal (`not_found`), when it gave one.
+    pub code: Option<String>,
 }
 
 impl From<String> for CallError {
     fn from(message: String) -> Self {
-        Self { message, status: None }
+        Self { message, status: None, code: None }
     }
 }
 
@@ -100,11 +102,16 @@ impl PeerClient {
         if (200..300).contains(&status) {
             return Ok(body);
         }
-        let message = match Js::parse(&body).map(|body| body.prop("message")) {
-            Some(Js::Str(message)) if !message.is_empty() => message,
+        let error = Js::parse(&body).unwrap_or(Js::Undef);
+        let message = match error.prop("message") {
+            Js::Str(message) if !message.is_empty() => message,
             _ => format!("HTTP {status}"),
         };
-        Err(CallError { message, status: Some(status) })
+        let code = match error.prop("code") {
+            Js::Str(code) if !code.is_empty() => Some(code),
+            _ => None,
+        };
+        Err(CallError { message, status: Some(status), code })
     }
 
     /// One call whose answer is read as JSON, so that it also keeps what only

@@ -61,6 +61,7 @@ pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
 mod one_shot;
+pub mod own_start;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -116,6 +117,7 @@ pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
 pub mod without_node;
+pub mod workspace_directory;
 pub mod wsl_agent;
 
 use std::io;
@@ -205,6 +207,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::TeamsConnection, "attempts to connect are"),
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
+        (StoreId::CanvasExtensions, "chats that own canvases are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::GitStatus, "repos are"),
         (StoreId::McpSignIns, "repos that define MCP servers are"),
@@ -512,8 +515,15 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         }
     };
     let stand_in = if options.without_node {
+        let home = match own_start::Home::find(&command.extra, options.forward_stdin) {
+            Ok(home) => home,
+            Err(error) => {
+                eprintln!("{CANNOT_START}{error}");
+                return Ended::before_ready(CANNOT_START_EXIT);
+            }
+        };
         match without_node::stand_in().await {
-            Ok(addr) => Some(addr),
+            Ok(addr) => Some((addr, home)),
             Err(error) => {
                 eprintln!("[coc-server] cannot take the Node server's place: {error}");
                 return Ended::before_ready(1);
@@ -548,9 +558,17 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let chats = stores.chats.clone();
     let moving = move || chats.as_ref().is_some_and(ChatDatabase::is_opening);
     let timeout = options.ready_timeout;
+    let (opened, entry) = (stores.clone(), command.entry.clone());
+    let address = (options.host.clone(), public.port());
     let health = tokio::spawn(async move {
         match stand_in {
-            Some(addr) => Some(addr),
+            Some((addr, home)) => match own_start::open(opened, home, entry, address).await {
+                Ok(()) => Some(addr),
+                Err(error) => {
+                    eprintln!("[coc-server] cannot open the data folder: {error}");
+                    None
+                }
+            },
             None => child::wait_healthy(listening, timeout, moving).await,
         }
     });
@@ -618,6 +636,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
+                        if let Some(extensions) = &stores.canvas_extensions {
+                            extensions.connect(&node);
+                        }
                         if let Some(status) = &stores.git_status {
                             status.connect(&node);
                         }
@@ -641,6 +662,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(links) = &stores.peer_channel {
                             links.connect(&node);
+                            if let Some(starts) = &stores.thread_starts {
+                                links.start_threads(starts);
+                            }
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -681,6 +705,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
                     }
+                    if let Some(starts) = &stores.thread_starts {
+                        starts.start(&node);
+                    }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());
                     }
@@ -716,6 +743,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         ),
                         Err(error) => eprintln!("[coc-server] ServerService/GetServer failed: {error}"),
                     }
+                } else if options.without_node {
+                    break 1;
                 } else {
                     let _ = ready_tx.send(Readiness::Failed);
                     eprintln!(

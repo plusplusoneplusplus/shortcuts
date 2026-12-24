@@ -8,6 +8,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CanvasRecord } from '../canvas/canvas-store';
 import { discoverCanvasExtensions } from './discovery';
+import { FrontCanvasExtensions } from './front-canvas-extensions';
 import { resolveOwnerCanvasExtensions } from './generated-packages';
 import {
     canvasExtensionFailure, openCanvasExtensionByKey, reopenCanvasExtension, type CanvasExtensionRuntime,
@@ -74,10 +75,11 @@ export function createCanvasExtensionOps(deps: {
             const canvas = runtime.canvasStore.getCanvas(workspaceId, canvasId);
             if (!canvas || canvas.type !== 'copilot-extension') throw new CanvasExtensionOpError('not-found', 'Canvas not found');
             if (!canvas.processId) throw new CanvasExtensionOpError('failed', 'Canvas has no owning conversation');
+            const { hosts } = runtime;
+            const owner = { workspaceId, processId: canvas.processId };
             try {
-                const result = await reopenCanvasExtension({
-                    ...runtime, dataDir: deps.dataDir, processStore: deps.processStore, workspaceId, processId: canvas.processId,
-                }, canvasId, options);
+                const result = hosts instanceof FrontCanvasExtensions ? await hosts.reopen(owner, canvasId, options)
+                    : await reopenCanvasExtension({ ...runtime, hosts, dataDir: deps.dataDir, processStore: deps.processStore, ...owner }, canvasId, options);
                 return opened(runtime, workspaceId, result);
             } catch (error) {
                 if (error instanceof CanvasExtensionOpError) throw error;
@@ -88,10 +90,11 @@ export function createCanvasExtensionOps(deps: {
         async openByKey(workspaceId, processId, extensionKey) {
             const runtime = enabled();
             if (!runtime) throw new CanvasExtensionOpError('off', 'Canvas extensions are turned off');
+            const { hosts } = runtime;
+            const owner = { workspaceId, processId };
             try {
-                const result = await openCanvasExtensionByKey({
-                    ...runtime, dataDir: deps.dataDir, processStore: deps.processStore, workspaceId, processId,
-                }, extensionKey);
+                const result = hosts instanceof FrontCanvasExtensions ? await hosts.openByKey(owner, extensionKey)
+                    : await openCanvasExtensionByKey({ ...runtime, hosts, dataDir: deps.dataDir, processStore: deps.processStore, ...owner }, extensionKey);
                 return opened(runtime, workspaceId, result);
             } catch (error) {
                 if (error instanceof CanvasExtensionOpError) throw error;
@@ -102,15 +105,17 @@ export function createCanvasExtensionOps(deps: {
         async runCommand(workspaceId, processId, name, args, signal) {
             const runtime = enabled();
             if (!runtime) return false;
+            const { hosts } = runtime;
             const owner = { workspaceId, processId };
             try {
+                if (hosts instanceof FrontCanvasExtensions) return await hosts.runNamedCommand(owner, name, args, signal);
                 const extensions = await resolveOwnerCanvasExtensions({
                     ...owner, dataDir: deps.dataDir, store: deps.processStore, config: runtime.config(),
                 });
-                const registrations = await runtime.hosts.sessionRegistrations(owner, extensions);
+                const registrations = await hosts.sessionRegistrations(owner, extensions);
                 const target = registrations.find(item => item.commands.some(command => command.name === name));
                 if (!target) return false;
-                await runtime.hosts.runCommand(owner, target.extension, name, args, signal ?? new AbortController().signal);
+                await hosts.runCommand(owner, target.extension, name, args, signal ?? new AbortController().signal);
                 return true;
             } catch (error) {
                 throw failed(error);

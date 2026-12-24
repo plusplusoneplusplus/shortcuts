@@ -163,7 +163,7 @@ impl LiveConfig {
         Ok((open.snapshot.clone(), effects))
     }
 
-    fn set_address(&self, host: &str, port: f64) -> Option<Snapshot> {
+    pub fn set_address(&self, host: &str, port: f64) -> Option<Snapshot> {
         let mut open = self.lock();
         let snapshot = &mut open.as_mut()?.snapshot;
         snapshot.listens_on(host, port);

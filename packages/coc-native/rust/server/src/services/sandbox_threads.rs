@@ -166,12 +166,12 @@ impl Reads {
 }
 
 /// Reads and writes in one transaction; its text errors undo it.
-fn write<T>(threads: &Documents, change: impl FnOnce() -> Result<T, Failure>) -> Result<T, String> {
+pub(super) fn write<T>(threads: &Documents, change: impl FnOnce() -> Result<T, Failure>) -> Result<T, String> {
     let done = threads.transaction_with(change).map_err(|error| error.to_string())?;
     done.map_err(|Failure(message)| message)
 }
 
-struct Failure(String);
+pub(super) struct Failure(String);
 
 impl From<SqliteError> for Failure {
     fn from(error: SqliteError) -> Self {
@@ -185,7 +185,7 @@ impl From<String> for Failure {
     }
 }
 
-fn parse_link(id: &str, json: &str) -> Result<Js, Failure> {
+pub(super) fn parse_link(id: &str, json: &str) -> Result<Js, Failure> {
     Js::parse(json).ok_or_else(|| Failure(format!("the thread {id} is not JSON")))
 }
 
