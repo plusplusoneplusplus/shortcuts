@@ -53,7 +53,7 @@ import { PROJECT_ACCESS_ALLOW, applyProjectAccess, projectAccessOf } from '@plus
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
-import { readActiveProviderSession, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
+import { readActiveProviderSession, resolveActiveProvider, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
 import { executeImplementPlanWithPrGate } from './implement-plan-pr-gate';
 import { assertSandboxFolderExists, sandboxExecutionPaths, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 
@@ -736,7 +736,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 });
                 const auto = task.payload.trigger === 'auto';
                 try {
-                    await serverTurns().leave(task, proc.id);
+                    if (!serverTurns().compacts(resolveActiveProvider(proc), proc.workingDirectory)) await serverTurns().leave(task, proc.id);
                     // Later admitted messages are deferred queue tasks, not part of this operation's idle guard.
                     const outcome = await compactProcess(this.store, { ...proc, status: proc.status === 'queued' ? 'completed' : proc.status, pendingMessages: [] }, task.payload.customInstructions as string | undefined);
                     if (auto) await settleAutoCompaction(this.store, proc.id, task.id, { tokensBefore: outcome.tokensBefore });

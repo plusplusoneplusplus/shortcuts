@@ -22,6 +22,7 @@ import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-tur
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
+import { peerChannelFrontRegistration, type FrontPeerChannel } from './peers/front-peer-channel';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
@@ -32,6 +33,7 @@ import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './pref
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
+import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
@@ -134,6 +136,8 @@ export interface FrontRegistrationDeps {
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
+    /** The event channel to other servers when `coc-server` keeps it. */
+    peerChannel: FrontPeerChannel | undefined;
     /** What a chat turn that `coc-server` runs needs of this process. */
     turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
@@ -168,6 +172,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         mcpFrontRegistration(deps),
         pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
+        peerChannelFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         deps.projectUpkeep,
@@ -183,6 +188,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         scheduleRunsFrontRegistration(deps),
         serverBrowserFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
+        sideNotesFrontRegistration(),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),

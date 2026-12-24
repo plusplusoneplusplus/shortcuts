@@ -34,9 +34,9 @@ async function renderTree(touch: boolean) {
     }));
     render(<WorkingTree workspaceId="ws-1" />);
     await screen.findByTestId('working-tree-discard-all');
-    if (!screen.queryByTestId('delete-btn-/repo/new.ts')) {
-        fireEvent.click(screen.getByTestId('working-tree-untracked').querySelector('button')!);
-    }
+    // The untracked section starts collapsed and opens itself once it has files. Wait for that: the first
+    // <button> in the section is its "stage all" button (the header is a div), so clicking it staged files.
+    await screen.findByTestId('delete-btn-/repo/new.ts');
 }
 
 describe('WorkingTree loss confirmation', () => {

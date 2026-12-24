@@ -32,11 +32,9 @@ use crate::rpc::{self, Upstream};
 pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) {
     let changes = Changes { node: node.clone(), chats: chats.clone() };
     let of = changes.clone();
-    registry
-        .register_unary("coc.v1.ProjectService/CreateRepo", move |req| of.clone().create(req));
+    registry.register_unary("coc.v1.ProjectService/CreateRepo", move |req| of.clone().create(req));
     let of = changes.clone();
-    registry
-        .register_unary("coc.v1.ProjectService/UpdateRepo", move |req| of.clone().update(req));
+    registry.register_unary("coc.v1.ProjectService/UpdateRepo", move |req| of.clone().update(req));
     registry
         .register_unary("coc.v1.ProjectService/DeleteRepo", move |req| changes.clone().delete(req));
 }
@@ -45,7 +43,7 @@ fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-fn not_found(id: &str) -> Answer {
+pub(super) fn not_found(id: &str) -> Answer {
     ConnectError::new(Code::NotFound, format!("repo {id} not found")).into()
 }
 
@@ -181,7 +179,11 @@ impl Changes {
                 false => remove_workspace(database, &id)
                     .map_err(|error| failed("removing the repo", error))?,
             };
-            if removed == 0 { Err(not_found(&id)) } else { Ok(()) }
+            if removed == 0 {
+                Err(not_found(&id))
+            } else {
+                Ok(())
+            }
         })
         .await?;
         self.announce(&req.id, "removed").await;

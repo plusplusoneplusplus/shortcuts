@@ -337,3 +337,36 @@ async fn a_cli_that_dies_fails_the_turn() {
     let error = host.run(turn).await.0.error.unwrap();
     assert!(error.starts_with("Copilot SDK error: "), "{error}");
 }
+
+#[tokio::test]
+async fn a_history_is_shortened_on_the_chats_own_cli_or_one_for_this_alone() {
+    let host = host!();
+    let compact = |session: &str, instructions: Option<&str>| Compaction {
+        chat: "chat".into(),
+        session_id: session.into(),
+        working_directory: host.data.path().to_string_lossy().into_owned(),
+        instructions: instructions.map(str::to_owned),
+    };
+    let starts = || host.sent("connect").len();
+    // Nothing runs yet: the CLI for it is stopped again.
+    let result = host.provider.compact(&compact("s-1", None)).await.unwrap();
+    assert_eq!(result.prop("tokensRemoved"), Js::Num(900.0));
+    assert_eq!(result.prop("summaryContent"), Js::str("They said hello."));
+    assert_eq!(result.prop("contextUsage").prop("currentTokens"), Js::Num(100.0));
+    assert_eq!(host.sent("session.history.compact"), [json!({ "sessionId": "s-1" })]);
+    assert_eq!(host.sent("runtime.shutdown").len(), 1);
+
+    let mut turn = host.turn("hello");
+    turn.settings.keep_warm = true;
+    let (reply, _) = host.run(turn).await;
+    let session = reply.session_id.unwrap();
+    let before = starts();
+    host.provider.compact(&compact(&session, Some("keep names"))).await.unwrap();
+    assert_eq!(starts(), before);
+    assert_eq!(host.sent("session.history.compact")[1]["customInstructions"], "keep names");
+    assert_eq!(host.sent("session.detach").last().unwrap()["sessionId"], json!(session));
+    assert!(host.clis.clis.parked("chat").is_some());
+
+    let failed = host.provider.compact(&compact("missing", None)).await.unwrap_err();
+    assert_eq!(failed, CompactError::Failed("Session not found: missing".into()));
+}

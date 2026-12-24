@@ -50,6 +50,8 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
                     deps.onRepoChanged?.(repoId, action as ChangeAction);
                 },
             },
+            /** The open pages show other repos than before; `repoIds` is a JSON list. */
+            'open-repos-changed': { fields: ['repoIds'], handle: ({ repoIds }) => deps.activeRepos?.setFromFront(JSON.parse(repoIds) as string[]) },
         },
         queries: {
             /** The threads a project's usage counts, with the answers of the other servers they run on. */
@@ -60,8 +62,6 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             },
             /** The pull requests of each chat, as last read. */
             'chat-pull-request-states': async ({ chatIds }) => isStrings(chatIds) ? deps.usage?.pullRequests(chatIds) : undefined,
-            /** The repos the open pages show. */
-            'active-repos': async () => deps.activeRepos?.getSnapshot().activeWorkspaceIds ?? [],
             /** The git status of the repos `ids`, by id, for a repo list. */
             'repo-git-status': async ({ ids, refresh, trigger }) => {
                 if (!isStrings(ids)) {return undefined;}
