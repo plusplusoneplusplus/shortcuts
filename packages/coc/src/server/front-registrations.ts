@@ -48,6 +48,8 @@ import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { McpConfigOps } from './routes/mcp-config-ops';
+import { mcpSignInFrontRegistration } from './mcp-oauth/front-mcp-sign-ins';
+import type { McpOauthOpsContext } from './mcp-oauth/mcp-oauth-ops';
 import { mcpFrontRegistration } from './routes/mcp-front-registration';
 import type { ChangeFeed } from './rpc/change-feed';
 import { changesFrontRegistration } from './rpc/changes-front';
@@ -131,6 +133,8 @@ export interface FrontRegistrationDeps {
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
     mcpConfig: McpConfigOps;
+    /** The sign-ins to MCP servers. */
+    mcpSignIns: McpOauthOpsContext | undefined;
     /** The Slack and Telegram accounts when `coc-server` owns them. */
     accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
@@ -196,6 +200,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
+        mcpSignInFrontRegistration(deps),
         messagingCommandsFrontRegistration(deps),
         deps.messaging ?? {},
         pageSocketsFrontRegistration(deps),

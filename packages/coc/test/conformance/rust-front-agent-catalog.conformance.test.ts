@@ -338,16 +338,18 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             return lines.filter(line => !/^spawn$|"method":"(connect|runtime\.|session\.(abort|detach))/.test(line)).map(ordered);
         };
         type Asked = { response?: string; model?: string; sessionId?: string; code?: string; message?: string };
-        const one = async (request: object, node: boolean) => {
+        const one = async (request: object, node: boolean, last?: string) => {
             told();
             const { status, body, byFront } = await oneServiceAnswer(baseUrl, ExtensionService, 'queryModel', request, node);
             const { durationMs, ...answer } = JSON.parse(JSON.stringify(body).replace(ID, '<id>')) as Asked & { durationMs?: string };
             expect(byFront).toBe(!node);
             expect(durationMs === undefined).toBe(status !== 200);
+            // Nobody waits for the tool to hear that it should stop.
+            if (last) {await expect.poll(() => fs.readFileSync(toolLog(), 'utf8'), { timeout: 10_000 }).toContain(last);}
             return { status, answer, told: told() };
         };
-        const both = async (request: object) => {
-            const [node, rust] = [await one(request, true), await one(request, false)];
+        const both = async (request: object, last?: string) => {
+            const [node, rust] = [await one(request, true, last), await one(request, false, last)];
             expect(rust, JSON.stringify(request)).toEqual(node);
             return rust;
         };
@@ -387,7 +389,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
 
         it('gives up in time', async () => {
             for (const provider of ['copilot', 'codex']) {
-                const { answer } = await both({ provider, prompt: 'please wait', timeoutMs: 1 });
+                const { answer } = await both({ provider, prompt: 'please wait', timeoutMs: 1 }, provider === 'codex' ? 'turn/interrupt' : undefined);
                 expect(answer).toEqual({ code: 'unknown', message: expect.stringContaining('after 1000ms') });
             }
             // Node waits for Claude as long as it takes.
