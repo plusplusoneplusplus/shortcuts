@@ -1512,7 +1512,16 @@ describe('ChatDetail', () => {
             batchId: 'batch-1', questionId: 'q-1', question: 'Pick one?', type: 'select',
             options: [{ value: 'a', label: 'A' }], turnIndex: 1, index: 0, batchSize: 1,
         }];
-        setupStandardFetch(makeTask({ status: 'running' }), makeProcess({ status: 'running', pendingAskUser }));
+        // Like the real servers, which clear the question before they confirm the answer.
+        let answered = false;
+        const read = () => { const process = makeProcess({ status: 'running', ...(answered ? {} : { pendingAskUser }) }); return new Response(JSON.stringify({ process, conversation: process.conversation }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+        setupFetch({
+            '/skills/all': { body: { merged: [] } },
+            '/queue/': { body: { task: makeTask({ status: 'running' }) } },
+            '/processes/': read,
+            '/models': { body: [] },
+            '/rpc/coc.v1.ChatService/AnswerQuestion': () => { answered = true; return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); },
+        });
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
         await waitFor(() => expect(screen.getByTestId('ask-user-inline')).toBeTruthy());
 
@@ -1522,6 +1531,88 @@ describe('ChatDetail', () => {
 
         act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('ask-user-inline')).toBeNull();
+    });
+
+    describe('an answered ask_user batch and a read that still lists it as open', () => {
+        const pendingAskUser = [{
+            batchId: 'batch-1', questionId: 'q-1', question: 'Pick one?', type: 'select',
+            options: [{ value: 'a', label: 'A' }], turnIndex: 1, index: 0, batchSize: 1,
+        }];
+
+        // Reads and the answer are held until the test releases them, so the order is explicit.
+        async function openHeld(answerStatus = 200) {
+            const process = makeProcess({ status: 'running', pendingAskUser });
+            let hold = false;
+            const heldReads: Array<() => void> = [];
+            const heldAnswers: Array<() => void> = [];
+            const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task: makeTask({ status: 'running' }) } },
+                '/processes/': () => hold
+                    ? new Promise<Response>(resolve => heldReads.push(() => resolve(respond(200, { process, conversation: process.conversation }))))
+                    : respond(200, { process, conversation: process.conversation }),
+                '/models': { body: [] },
+                '/rpc/coc.v1.ChatService/AnswerQuestion': () => new Promise<Response>(resolve => heldAnswers.push(
+                    () => resolve(answerStatus === 200 ? respond(200, {}) : respond(answerStatus, { code: 'internal', message: 'refused' })))),
+            });
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+            await waitFor(() => expect(screen.getByTestId('ask-user-inline')).toBeTruthy());
+            hold = true;
+            const refresh = () => act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
+            const release = async (queue: Array<() => void>) => { await act(async () => { queue.splice(0).forEach(fn => fn()); await new Promise(r => setTimeout(r, 20)); }); };
+            const skipAll = () => fireEvent.click(screen.getByTestId('ask-user-skip-all-btn'));
+            return { refresh, skipAll, heldReads, heldAnswers, release };
+        }
+
+        it('keeps the card when the refresh lands before the answer', async () => {
+            const t = await openHeld();
+            t.refresh();
+            await t.release(t.heldReads);
+            expect(screen.getByTestId('ask-user-inline')).toBeTruthy();
+            t.skipAll();
+            await waitFor(() => expect(t.heldAnswers).toHaveLength(1));
+            await t.release(t.heldAnswers);
+            await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
+            await t.release(t.heldReads);
+            expect(screen.queryByTestId('ask-user-inline')).toBeNull();
+        });
+
+        it('keeps the card until the answer is accepted when the refresh lands during it, then drops it', async () => {
+            const t = await openHeld();
+            t.skipAll();
+            await waitFor(() => expect(t.heldAnswers).toHaveLength(1));
+            t.refresh();
+            await t.release(t.heldReads);
+            expect(screen.getByTestId('ask-user-inline')).toBeTruthy();
+            await t.release(t.heldAnswers);
+            await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
+            await t.release(t.heldReads);
+            expect(screen.queryByTestId('ask-user-inline')).toBeNull();
+        });
+
+        it('does not bring the card back when a read started before the answer lands after it', async () => {
+            const t = await openHeld();
+            t.refresh();
+            t.skipAll();
+            await waitFor(() => expect(t.heldAnswers).toHaveLength(1));
+            await t.release(t.heldAnswers);
+            await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
+            await t.release(t.heldReads);
+            t.refresh();
+            await t.release(t.heldReads);
+            expect(screen.queryByTestId('ask-user-inline')).toBeNull();
+        });
+
+        it('keeps the card when the server refuses the answer', async () => {
+            const t = await openHeld(500);
+            t.skipAll();
+            await waitFor(() => expect(t.heldAnswers).toHaveLength(1));
+            await t.release(t.heldAnswers);
+            t.refresh();
+            await t.release(t.heldReads);
+            expect(screen.getByTestId('ask-user-inline')).toBeTruthy();
+        });
     });
 
     // ── Rendering ──────────────────────────────────────────────────────────
