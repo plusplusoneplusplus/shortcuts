@@ -157,7 +157,7 @@ impl OwnAnswers {
     async fn queue(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         let answer = self.queues.as_ref()?.answer(name, body).await?.transpose()?;
         if let Ok(answer) = &answer {
-            if name == "queue-add" {
+            if name == "queue-add" || name == "schedule-task" {
                 if let Some(id) = answer["id"].as_str() {
                     let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
                     self.changes.tell("chat-changed", &chat);

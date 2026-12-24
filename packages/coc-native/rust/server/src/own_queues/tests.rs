@@ -292,3 +292,70 @@ async fn a_project_keeps_its_live_orchestrator() {
     server.add(task()).await;
     assert_eq!(orchestrator(), format!("queue_{first}"));
 }
+
+/// The context of a run of the schedule `s1` of the repo `repo`.
+fn run_of(schedule: &str) -> Js {
+    let context = format!(
+        r#"{{"repoId":"repo","fire":{{"trigger":"manual"}},"schedule":{schedule},"defaultModel":null}}"#
+    );
+    Js::parse(&context).unwrap()
+}
+
+async fn schedule_task(server: &Server, task: &Js) -> Value {
+    server.ask("schedule-task", json!({ "task": task.stringify() })).await
+}
+
+#[tokio::test]
+async fn a_schedule_s_new_chat_is_queued_in_its_repo() {
+    use coc_native_core::schedules::tasks::prompt_task;
+    let server = Server::new("{}");
+    let schedule = r#"{"id":"s1","name":"Nightly","target":"plans/nightly.md","mode":"ask"}"#;
+    let answer = schedule_task(&server, &prompt_task(&run_of(schedule))).await;
+    let id = answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned();
+    assert_eq!(server.queued(), [(1, "repo".into(), folder("repo"), vec![id.clone()])]);
+    let chat = server.chat(&id).unwrap();
+    assert_eq!(chat["workingDirectory"], folder("repo"));
+    assert_eq!(chat["metadata"]["workspaceId"], "repo");
+}
+
+#[tokio::test]
+async fn a_schedule_s_script_with_no_folder_is_queued_where_the_server_runs() {
+    use coc_native_core::schedules::tasks::script_task;
+    let server = Server::new("{}");
+    let schedule = r#"{"id":"s1","name":"Tidy","target":"echo hi"}"#;
+    let task = script_task(&run_of(schedule), &Js::str("run-script"));
+    let answer = schedule_task(&server, &task).await;
+    let id = answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned();
+    // The folder's queue, as Node's router finds it; the task keeps its repo
+    // and its empty folder.
+    let here = resolve(WIN32, &cwd(), &cwd());
+    assert_eq!(server.queued(), [(1, here.clone(), here, vec![id.clone()])]);
+    let kept = server.queues.0.queues.read(None, |q| q.tasks.task(&id).cloned());
+    let kept = kept[0].clone().unwrap();
+    assert_eq!(kept.prop("repoId"), Js::str("repo"));
+    assert_eq!(kept.prop("payload").prop("workingDirectory"), Js::str(""));
+    assert!(server.chat(&id).is_none());
+}
+
+#[tokio::test]
+async fn a_schedule_run_that_continues_its_chat_is_refused_clearly() {
+    use coc_native_core::schedules::tasks::follow_up_task;
+    let server = Server::new("{}");
+    let schedule = r#"{"id":"s1","name":"Item","target":"plans/item.md"}"#;
+    let task = follow_up_task(&run_of(schedule), &Js::str("queue_earlier"));
+    let answer = schedule_task(&server, &task).await;
+    assert_eq!(answer, json!({ "error": CONTINUES }));
+    assert!(server.queued().is_empty());
+}
+
+#[tokio::test]
+async fn a_schedule_task_its_queue_refuses_says_why() {
+    use coc_native_core::schedules::tasks::prompt_task;
+    let server = Server::new("{}");
+    server.ask("queue-context", json!({ "repoId": "repo", "create": true })).await;
+    server.ask("queue-change", json!({ "queue": 1, "op": "enterDrainMode", "args": [] })).await;
+    let schedule = r#"{"id":"s1","name":"Nightly","target":"plans/nightly.md"}"#;
+    let answer = schedule_task(&server, &prompt_task(&run_of(schedule))).await;
+    assert!(answer["error"].is_string(), "{answer}");
+    assert_eq!(server.queued()[0].3, Vec::<String>::new());
+}
