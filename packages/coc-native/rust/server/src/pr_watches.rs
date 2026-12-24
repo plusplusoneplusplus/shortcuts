@@ -1,0 +1,915 @@
+//! The pull request watches (CI auto-fix), when this front owns them
+//! (`COC_STORE_OWNER_PR_WATCHES=server`). For `node` they are coc's
+//! `server/triggers/trigger-manager.ts`.
+//!
+//! Both processes write the rows (`store::trigger`): Node adds, pauses, resumes
+//! and deletes them, then says which one changed (`pr_watches/changed`). A
+//! watch that is due reads its row again before it does anything, and once more
+//! after each answer it waited for.
+//!
+//! This process keeps the clocks and decides what a look at the pull request
+//! leads to (`triggers::lifecycle`). Node reads the pull request
+//! (`pr-watch-evaluate`) and reaches its chat: `pr-watch-deliver` sends the
+//! fix, `pr-watch-steer` and `pr-watch-notify` a note, `pr-watch-settled` wakes
+//! it. It tells the open pages (the `pr-watch-changed` event) and says when a
+//! fix ended (`pr_watches/done`). The four operations that can find the watch
+//! changed or the fix failed answer `{"error"}` when they did.
+//!
+//! A watch goes to Node, and an outcome comes back, as JSON text: its keys stay
+//! in the order they are stored in.
+//!
+//! The clocks start once Node is healthy ([`PrWatches::start`]) and stop when
+//! it closes (`pr_watches/stop`).
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+use coc_base::store_owner::StoreId;
+use coc_native_core::ralph::json::Js;
+use coc_native_core::sandbox_manager::date_parse;
+use coc_native_core::sqlite::{Database, Error};
+use coc_native_core::store::trigger::{self, TriggerRecord};
+use coc_native_core::triggers::lifecycle::{
+    self, ClaimExpectation, DeliveryStart, EvaluatedGate, Patch, TickGate, TickRoute, Trigger,
+};
+use serde::Deserialize;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
+
+use crate::chat_database::ChatDatabase;
+use crate::clocks::Clocks;
+use crate::internal::{argument, ChannelError, ErrorCode, Registry};
+use crate::rpc::{self, RpcError, Upstream};
+use crate::services::pull_request_cache::now_ms;
+
+/// How long to wait before a due watch that could not be read, written or
+/// passed to Node tries again.
+const TRY_AGAIN_MS: f64 = 60_000.0;
+
+#[derive(Clone)]
+pub struct PrWatches(Arc<Shared>);
+
+struct Shared {
+    chats: ChatDatabase,
+    /// What time it is, in milliseconds.
+    now: fn() -> f64,
+    /// Set once Node is healthy; no clock runs before.
+    node: OnceLock<Upstream>,
+    clocks: Clocks<String>,
+    /// The watches being looked at.
+    ticking: Mutex<HashSet<String>>,
+}
+
+/// A stored watch: a trigger as coc's `trigger-store.ts` reads it.
+#[derive(Clone)]
+struct Watch(Js);
+
+/// What the look at a pull request led to, once the rows are written.
+#[derive(Default)]
+struct Next {
+    /// What to tell the pages, in order.
+    tell: Vec<&'static str>,
+    /// Why a fix asked for by hand is not sent.
+    refused: Option<String>,
+    then: Then,
+}
+
+#[derive(Default)]
+enum Then {
+    #[default]
+    Nothing,
+    /// Send the fix the watch holds.
+    Deliver(Delivery),
+    /// Tell the chat something, once.
+    Note(Watch, KeyedText),
+    /// The pull request merged or closed; these other watches look again soon.
+    Settled(Watch, Js, Vec<String>),
+}
+
+struct Delivery {
+    watch: Watch,
+    /// The fix's receipt, and how often it was sent with this one.
+    id: String,
+    attempts: f64,
+}
+
+/// A one-time text for the chat.
+#[derive(Clone)]
+struct KeyedText {
+    key: String,
+    text: String,
+}
+
+/// Node's answer to a query that may fail on its own account.
+#[derive(Deserialize)]
+struct Answered {
+    error: Option<String>,
+    /// JSON text.
+    outcome: Option<String>,
+}
+
+impl PrWatches {
+    pub fn new(chats: ChatDatabase) -> Self {
+        Self::with_clock(chats, now_ms)
+    }
+
+    pub fn with_clock(chats: ChatDatabase, now: fn() -> f64) -> Self {
+        let node = OnceLock::new();
+        let clocks = Clocks::new(now);
+        Self(Arc::new(Shared { chats, now, node, clocks, ticking: Mutex::default() }))
+    }
+
+    /// The calls Node makes.
+    pub fn register(&self, registry: &mut Registry) {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Call {
+            id: String,
+            #[serde(default)]
+            success: bool,
+            delivery_id: Option<String>,
+            #[serde(default)]
+            reason: String,
+        }
+        let store = StoreId::PrWatches.as_str();
+        let watches = self.clone();
+        registry.register(store, "changed", move |body| {
+            let watches = watches.clone();
+            async move {
+                watches.changed(argument::<Call>(body)?.id).await;
+                Ok(Value::Null)
+            }
+        });
+        let watches = self.clone();
+        registry.register(store, "done", move |body| {
+            let watches = watches.clone();
+            async move {
+                let Call { id, success, delivery_id, .. } = argument(body)?;
+                let done = watches.patch(id, move |watch| {
+                    lifecycle::complete_action(watch, success, delivery_id.as_deref())
+                });
+                done.await.map(|()| Value::Null).map_err(failed)
+            }
+        });
+        let watches = self.clone();
+        registry.register(store, "release", move |body| {
+            let watches = watches.clone();
+            async move {
+                let Call { id, delivery_id, reason, .. } = argument(body)?;
+                let delivery_id = delivery_id.unwrap_or_default();
+                let released = watches.patch(id, move |watch| {
+                    lifecycle::release_stale_repair(watch, &delivery_id, &reason)
+                });
+                released.await.map(|()| Value::Null).map_err(failed)
+            }
+        });
+        let watches = self.clone();
+        registry.register(store, "repair_now", move |body| {
+            let watches = watches.clone();
+            async move {
+                let id = argument::<Call>(body)?.id;
+                Ok(json!({ "error": watches.tick(id, true).await.err() }))
+            }
+        });
+        let watches = self.clone();
+        registry.register(store, "stop", move |_| {
+            watches.0.clocks.stop();
+            async { Ok(Value::Null) }
+        });
+    }
+
+    /// Start a clock for every watch that polls. What came due while the server
+    /// was down is looked at now.
+    pub async fn start(self, node: Upstream) {
+        // Before the rows are read: a change from now on sets its own clock.
+        let _ = self.0.node.set(node);
+        let read = self.0.chats.transaction(|database| {
+            trigger::ensure_table(database)?;
+            let rows = trigger::get_all(database)?;
+            rows.iter().map(|row| Ok((Watch::of(row)?, row.id.clone()))).collect()
+        });
+        let watches: Vec<(Watch, String)> = match read.await {
+            Ok(watches) => watches,
+            Err(error) => return eprintln!("[coc-server] pull request watches are off: {error}"),
+        };
+        let armed = watches.into_iter().filter(|(watch, id)| self.arm(id, watch.view(), false));
+        eprintln!("[coc-server] pull request watches: {} polling", armed.count());
+    }
+
+    /// Go by a watch's row as it is now.
+    async fn changed(&self, id: String) {
+        self.0.clocks.clear(&id);
+        // `start` reads every row.
+        if self.0.node.get().is_some() {
+            self.arm_by_row(id, false).await;
+        }
+    }
+
+    /// Change a watch from outside a look at its pull request.
+    async fn patch(
+        &self,
+        id: String,
+        change: impl FnOnce(&Trigger) -> Option<Patch> + Send + 'static,
+    ) -> Result<(), String> {
+        let watch_id = id.clone();
+        let changed = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(false) };
+            let Some(patch) = change(&watch.view()?) else { return Ok(false) };
+            watch.apply(patch);
+            watch.save(database)?;
+            Ok(true)
+        });
+        if changed.await? {
+            self.tell("trigger-updated", &id).await;
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // What a person changes
+    // ------------------------------------------------------------------
+
+    /// Whether the clocks are started.
+    pub fn on(&self) -> bool {
+        self.0.node.get().is_some()
+    }
+
+    /// Set a watch to `active` or `paused`; answers it, or why it can't be.
+    /// `None`: it is gone.
+    pub async fn set_status(
+        &self,
+        id: String,
+        target: &'static str,
+    ) -> Result<Option<Result<Js, String>>, String> {
+        let (watch_id, now) = (id.clone(), (self.0.now)());
+        let changed = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(None) };
+            let change = lifecycle::set_status(&watch.view()?, target, now);
+            let change = change.map_err(Error::InvalidArgument)?;
+            watch.apply(change.patch);
+            watch.save(database)?;
+            Ok(Some((change.emit, change.error.map_or(Ok(watch.0), |why| Err(why.to_owned())))))
+        });
+        let Some((event, changed)) = changed.await? else { return Ok(None) };
+        self.changed(id.clone()).await;
+        self.tell(event, &id).await;
+        Ok(Some(changed))
+    }
+
+    /// Stop a watch and delete it; one with a fix on its way is kept, stopped,
+    /// until that lands.
+    pub async fn remove(&self, id: String) -> Result<(), String> {
+        let watch_id = id.clone();
+        let stopped = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(None) };
+            let (patch, keep) = lifecycle::remove(&watch.view()?);
+            watch.apply(patch);
+            watch.save(database)?;
+            Ok(Some(keep))
+        });
+        let Some(keep) = stopped.await? else { return Ok(()) };
+        self.changed(id.clone()).await;
+        // Node reads the row to tell the pages, so it goes only then.
+        self.tell("trigger-disarmed", &id).await;
+        if !keep {
+            self.0.chats.transaction(move |database| trigger::delete(database, &id)).await?;
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // Clocks
+    // ------------------------------------------------------------------
+
+    async fn arm_by_row(&self, id: String, failed: bool) {
+        let watch_id = id.clone();
+        let row = self.0.chats.transaction(move |database| {
+            Watch::read(database, &watch_id)?.map(|watch| watch.view()).transpose()
+        });
+        match row.await {
+            Ok(Some(watch)) => {
+                self.arm(&id, Ok(watch), failed);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("[coc-server] pull request watch {id} could not be read: {error}");
+                self.set_clock(id, (self.0.now)() + TRY_AGAIN_MS);
+            }
+        }
+    }
+
+    /// Set the clock of a watch that polls, and say whether it does; one whose
+    /// last look `failed` is not due again at once.
+    fn arm(&self, id: &str, watch: Result<Trigger, Error>, failed: bool) -> bool {
+        let Some(watch) = watch.ok().filter(lifecycle::is_watched) else { return false };
+        let now = (self.0.now)();
+        let next = watch.next_tick_at.as_deref().map(date_parse).filter(|next| !next.is_nan());
+        let interval = lifecycle::poll_interval(&watch.event);
+        let due = next.or(interval.map(|interval| now + interval)).unwrap_or(now + TRY_AGAIN_MS);
+        self.set_clock(id.to_owned(), if failed && due <= now { now + TRY_AGAIN_MS } else { due });
+        true
+    }
+
+    fn set_clock(&self, id: String, due_ms: f64) {
+        self.0.clocks.set(id.clone(), due_ms, self.clone().due(id));
+    }
+
+    async fn due(self, id: String) {
+        if let Err(error) = self.tick(id.clone(), false).await {
+            eprintln!("[coc-server] pull request watch {id}: {error}");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // A look at the pull request
+    // ------------------------------------------------------------------
+
+    /// Look at a watch's pull request and act on it; `manual` when a person
+    /// asked for a fix now, who then hears why there is none.
+    pub async fn tick(&self, id: String, manual: bool) -> Result<(), String> {
+        if !self.ticking().insert(id.clone()) {
+            return match manual {
+                true => Err("PR evaluation or repair admission is already in flight".to_owned()),
+                false => Ok(()),
+            };
+        }
+        let ticked = self.look(&id, manual).await;
+        self.ticking().remove(&id);
+        self.arm_by_row(id, ticked.is_err()).await;
+        ticked
+    }
+
+    async fn look(&self, id: &str, manual: bool) -> Result<(), String> {
+        let node = self.0.node.get().ok_or("the Node server is not ready")?;
+        if self.0.clocks.stopped() {
+            return Ok(());
+        }
+        let Some((watch, before)) = self.begin(id, manual).await? else { return Ok(()) };
+        let body = json!({ "trigger": watch.text(), "manualCi": manual });
+        let answer = ask(node, "pr-watch-evaluate", &body).await?;
+        if self.0.clocks.stopped() {
+            return Ok(());
+        }
+        if let Some(error) = answer.error {
+            self.unreadable(id).await?;
+            eprintln!("[coc-server] pull request watch {id} could not read its PR: {error}");
+            return if manual { Err(error) } else { Ok(()) };
+        }
+        let outcome = answer.outcome.as_deref().and_then(Js::parse);
+        let mut outcome = outcome.ok_or("the Node server sent no outcome")?;
+        if let Some(heads_up) = self.wanted_heads_up(id, &outcome, &before, manual).await? {
+            if self.steer(node, id, &heads_up).await? {
+                set(&mut outcome, &["event", "conflictSteerKey"], Js::str(heads_up.key));
+            }
+        }
+        let (now, watch_id) = ((self.0.now)(), id.to_owned());
+        let decided = self.0.chats.transaction(move |database| {
+            decide(database, &watch_id, outcome, &before, manual, now)
+        });
+        let next = decided.await?;
+        for event in &next.tell {
+            self.tell(event, id).await;
+        }
+        match next.then {
+            Then::Nothing => {}
+            Then::Deliver(delivery) => {
+                let sent = self.deliver(node, id, delivery).await?;
+                // A retry's failure is on the watch; by hand, the fix is new.
+                if let Err(error) = sent {
+                    eprintln!("[coc-server] pull request watch {id} could not send a fix: {error}");
+                    if manual {
+                        return Err(error);
+                    }
+                }
+            }
+            Then::Note(watch, note) => self.notify(node, id, &watch, &note).await?,
+            Then::Settled(watch, settled, recheck) => {
+                for sibling in recheck {
+                    self.arm_by_row(sibling, false).await;
+                }
+                let body = json!({ "trigger": watch.text(), "settled": settled.to_json() });
+                ask(node, "pr-watch-settled", &body).await?;
+            }
+        }
+        next.refused.map_or(Ok(()), Err)
+    }
+
+    /// The watch to look at, `None` when there is nothing to do.
+    async fn begin(&self, id: &str, manual: bool) -> Result<Option<(Watch, Trigger)>, String> {
+        let (now, watch_id) = ((self.0.now)(), id.to_owned());
+        let begun = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(None) };
+            let view = watch.view()?;
+            Ok(match lifecycle::tick_gate(&view, manual, now) {
+                TickGate::Skip => None,
+                TickGate::Evaluate => Some(Ok((watch, view))),
+                TickGate::Expire => {
+                    let (patch, event) =
+                        lifecycle::terminate(&view, "expired", "TTL exceeded", None);
+                    watch.apply(patch);
+                    watch.save(database)?;
+                    Some(Err(event))
+                }
+            })
+        });
+        match begun.await? {
+            Some(Err(event)) => {
+                self.tell(event, id).await;
+                Ok(None)
+            }
+            Some(Ok(begun)) => Ok(Some(begun)),
+            None => Ok(None),
+        }
+    }
+
+    /// Record that the provider did not answer.
+    async fn unreadable(&self, id: &str) -> Result<(), String> {
+        let (now, watch_id) = ((self.0.now)(), id.to_owned());
+        let recorded = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(false) };
+            let status =
+                "Provider read failed; check authentication, permissions or provider availability";
+            watch.set(&["event", "repairStatus"], Js::str(status));
+            watch.poll_later(now)?;
+            watch.save(database)?;
+            Ok(true)
+        });
+        if recorded.await? {
+            self.tell("trigger-updated", id).await;
+        }
+        Ok(())
+    }
+
+    /// The heads-up for a chat that is mid-turn, when the outcome has one and
+    /// still counts.
+    async fn wanted_heads_up(
+        &self,
+        id: &str,
+        outcome: &Js,
+        before: &Trigger,
+        manual: bool,
+    ) -> Result<Option<KeyedText>, String> {
+        let Some(heads_up) = keyed_text(outcome, "headsUp") else { return Ok(None) };
+        if outcome.prop("autoDisarm").truthy() {
+            return Ok(None);
+        }
+        let (watch_id, revision) = (id.to_owned(), before.revision);
+        let current = self.0.chats.transaction(move |database| {
+            Watch::read(database, &watch_id)?.map(|watch| watch.view()).transpose()
+        });
+        let gate = lifecycle::evaluated_gate(current.await?.as_ref(), revision, manual);
+        Ok((gate == EvaluatedGate::Continue).then_some(heads_up))
+    }
+
+    /// Add a conflict heads-up to the chat's running turn, once per key; whether
+    /// it landed.
+    async fn steer(&self, node: &Upstream, id: &str, note: &KeyedText) -> Result<bool, String> {
+        let watch_id = id.to_owned();
+        let read = self.0.chats.transaction(move |database| Watch::read(database, &watch_id));
+        let Some(watch) = read.await? else { return Ok(false) };
+        if !note_taken(node, "pr-watch-steer", "pr-conflict-steer", id, &watch, note).await {
+            return Ok(false);
+        }
+        self.record_note(id, "conflictSteerKey", note).await?;
+        Ok(true)
+    }
+
+    /// Post a one-time note in the chat; one that could not be posted comes
+    /// again with the next look.
+    async fn notify(
+        &self,
+        node: &Upstream,
+        id: &str,
+        watch: &Watch,
+        note: &KeyedText,
+    ) -> Result<(), String> {
+        if note_taken(node, "pr-watch-notify", "pr-repair-notice", id, watch, note).await
+            && self.record_note(id, "conflictNoticeKey", note).await?
+        {
+            self.tell("trigger-updated", id).await;
+        }
+        Ok(())
+    }
+
+    /// Whether the watch is still there to record it on.
+    async fn record_note(
+        &self,
+        id: &str,
+        field: &'static str,
+        note: &KeyedText,
+    ) -> Result<bool, String> {
+        let (watch_id, key) = (id.to_owned(), note.key.clone());
+        let recorded = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(false) };
+            watch.set(&["event", field], Js::str(key));
+            watch.save(database)?;
+            Ok(true)
+        });
+        recorded.await
+    }
+
+    /// Send the fix a watch holds and record how that went; the inner error is
+    /// Node's. When Node goes away meanwhile, the fix stays pending under the
+    /// same receipt, which a chat takes only once.
+    async fn deliver(
+        &self,
+        node: &Upstream,
+        id: &str,
+        delivery: Delivery,
+    ) -> Result<Result<(), String>, String> {
+        let Delivery { watch, id: receipt, attempts } = delivery;
+        let answer = ask(node, "pr-watch-deliver", &json!({ "trigger": watch.text() })).await?;
+        let failed = answer.error.is_some();
+        let (now, watch_id) = ((self.0.now)(), id.to_owned());
+        let recorded = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(false) };
+            let view = watch.view()?;
+            let patch = match failed {
+                true => lifecycle::delivery_failed(&view, &receipt, attempts, now),
+                false => lifecycle::delivery_admitted(&view, &receipt).map(|(patch, _)| patch),
+            };
+            let Some(patch) = patch else { return Ok(false) };
+            watch.apply(patch);
+            watch.save(database)?;
+            Ok(true)
+        });
+        if recorded.await? && failed {
+            self.tell("trigger-updated", id).await;
+        }
+        Ok(answer.error.map_or(Ok(()), Err))
+    }
+
+    // ------------------------------------------------------------------
+
+    fn ticking(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.0.ticking.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Tell the open pages that a watch changed; `event` is their name for it.
+    async fn tell(&self, event: &str, id: &str) {
+        // Before `start` no page is open.
+        if let Some(node) = self.0.node.get() {
+            rpc::send_event(node, "pr-watch-changed", &json!({ "type": event, "id": id })).await;
+        }
+    }
+}
+
+/// What the outcome of a look leads to, by the row as it is now. Everything it
+/// changes is written here, in one transaction.
+fn decide(
+    database: &Database,
+    id: &str,
+    outcome: Js,
+    before: &Trigger,
+    manual: bool,
+    now: f64,
+) -> Result<Next, Error> {
+    let mut next = Next::default();
+    let Some(mut stored) = Watch::read(database, id)? else { return Ok(next) };
+    let view = stored.view()?;
+    match lifecycle::evaluated_gate(Some(&view), before.revision, manual) {
+        EvaluatedGate::Skip => return Ok(next),
+        EvaluatedGate::Stale => {
+            stored.poll_later(now)?;
+            stored.save(database)?;
+            return Ok(next);
+        }
+        EvaluatedGate::Continue => {}
+    }
+    let mut current = stored.clone();
+    current.set(&["lastTickAt"], Js::str(iso(now)?));
+
+    let disarm = outcome.prop("autoDisarm");
+    if disarm.truthy() {
+        let text = |name: &str| disarm.prop(name).js_string();
+        let result = disarm.prop("outcome").truthy().then(|| text("outcome"));
+        current.set(&["event"], outcome.prop("event"));
+        let (patch, event) =
+            lifecycle::terminate(&view, &text("status"), &text("reason"), result.as_deref());
+        current.apply(patch);
+        current.save(database)?;
+        next.tell.push(event);
+        let settled = outcome.prop("settled");
+        if settled.truthy() {
+            let merged = settled.prop("status") == Js::str("merged");
+            let recheck = recheck_siblings(database, &current.view()?, merged, now)?;
+            next.then = Then::Settled(current, settled, recheck);
+        }
+        return Ok(next);
+    }
+
+    let fire = outcome.prop("fire").truthy();
+    let head = outcome.prop("event").prop("attemptSha");
+    let head = head.truthy().then(|| head.js_string());
+    let (route, refusal) = lifecycle::tick_route(&view, fire, head.as_deref(), manual);
+    match route {
+        TickRoute::DeliverPending => {
+            if refusal.is_none() {
+                let sending = begin_delivery(&mut current, &mut next, now)?;
+                // A retry that is not due yet is no look at the watch.
+                let mut row = if sending { current } else { stored };
+                row.poll_later(now)?;
+                row.save(database)?;
+            }
+        }
+        TickRoute::ReleaseStale { delivery_id, reason } => {
+            if let Some(patch) = lifecycle::release_stale_repair(&view, &delivery_id, &reason) {
+                eprintln!("[coc-server] pull request watch {id} skipped an outdated fix: {reason}");
+                stored.apply(patch);
+                next.tell.push("trigger-updated");
+            }
+            stored.poll_later(now)?;
+            stored.save(database)?;
+        }
+        TickRoute::Wait | TickRoute::Suppress => {
+            current.poll_later(now)?;
+            current.save(database)?;
+        }
+        TickRoute::Fire => {
+            fire_fix(database, id, stored, current, &outcome, before, manual, now, &mut next)?;
+        }
+        TickRoute::Observe => {
+            current.set(&["event"], outcome.prop("event"));
+            current.poll_later(now)?;
+            current.save(database)?;
+            if outcome.prop("retryLimitReached").truthy() || outcome.prop("changed").truthy() {
+                next.tell.push("trigger-updated");
+            }
+            if let Some(note) = keyed_text(&outcome, "notice") {
+                next.then = Then::Note(current, note);
+            }
+        }
+    }
+    next.refused = next.refused.or(refusal.map(str::to_owned));
+    Ok(next)
+}
+
+/// Take the pull request's one place for a fix and hold the fix in the watch,
+/// ready to be sent; when another has the place, say so on the watch.
+#[allow(clippy::too_many_arguments)]
+fn fire_fix(
+    database: &Database,
+    id: &str,
+    mut stored: Watch,
+    mut current: Watch,
+    outcome: &Js,
+    before: &Trigger,
+    manual: bool,
+    now: f64,
+    next: &mut Next,
+) -> Result<(), Error> {
+    let mut event = outcome.prop("event");
+    let prompt = match outcome.prop("actionPrompt") {
+        Js::Str(prompt) => prompt,
+        _ => current.0.prop("action").prop("prompt").js_string(),
+    };
+    let auto_fix = outcome.prop("prAutoFix").stringify().map(RawValue::from_string).transpose();
+    let head = event.prop("attemptSha");
+    let receipt = lifecycle::new_repair_delivery(
+        &lifecycle::random_uuid(),
+        &prompt,
+        auto_fix.map_err(invalid)?.as_deref(),
+        head.truthy().then(|| head.js_string()).as_deref(),
+    );
+    event.set("repairDelivery", parse(&receipt)?);
+    current.set(&["event"], event);
+    let kind = outcome.prop("repairKind");
+    let kind = kind.truthy().then(|| kind.js_string());
+    let all = all(database)?;
+    let latest = stored.view()?;
+    let expected = ClaimExpectation {
+        status: latest.status.clone(),
+        revision: latest.revision,
+        last_tick_at: before.last_tick_at.clone(),
+    };
+    let wanted = current.view()?.event;
+    match lifecycle::claim_writer(id, Some(&latest), &expected, &wanted, kind.as_deref(), &all) {
+        Err(blocker) => {
+            let known = latest.event.repair_status.as_deref() == Some(blocker);
+            stored.set(&["event", "repairStatus"], Js::str(blocker));
+            stored.poll_later(now)?;
+            stored.save(database)?;
+            if !known {
+                next.tell.push("trigger-updated");
+            }
+            if manual {
+                next.refused = Some(format!("A repair writer already owns this PR: {blocker}"));
+            }
+        }
+        Ok(()) => {
+            current.set(&["inFlight"], Js::Bool(true));
+            next.tell.push("trigger-fired");
+            begin_delivery(&mut current, next, now)?;
+            current.poll_later(now)?;
+            current.save(database)?;
+        }
+    }
+    Ok(())
+}
+
+/// Count one more attempt to send the fix `watch` holds; `false` when its next
+/// is not due yet.
+fn begin_delivery(watch: &mut Watch, next: &mut Next, now: f64) -> Result<bool, Error> {
+    match lifecycle::begin_delivery(&watch.view()?, now) {
+        DeliveryStart::Skip => return Ok(false),
+        DeliveryStart::Exhausted(patch) => {
+            watch.apply(patch);
+            next.tell.push("trigger-updated");
+        }
+        DeliveryStart::Attempt(patch) => {
+            watch.apply(patch);
+            if let Some(receipt) = watch.view()?.event.repair_delivery {
+                let (id, attempts) = (receipt.id, receipt.attempts);
+                next.then = Then::Deliver(Delivery { watch: watch.clone(), id, attempts });
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Have the other watches of a merged pull request's repo look again soon: what
+/// they merge into has moved.
+fn recheck_siblings(
+    database: &Database,
+    watch: &Trigger,
+    merged: bool,
+    now: f64,
+) -> Result<Vec<String>, Error> {
+    let mut recheck = Vec::new();
+    for (id, at) in lifecycle::settled_rechecks(watch, merged, &all(database)?, now) {
+        if let Some(mut sibling) = Watch::read(database, &id)? {
+            sibling.set(&["nextTickAt"], Js::str(at));
+            sibling.save(database)?;
+            recheck.push(id);
+        }
+    }
+    Ok(recheck)
+}
+
+fn all(database: &Database) -> Result<Vec<Trigger>, Error> {
+    trigger::get_all(database)?.iter().map(|row| Watch::of(row)?.view()).collect()
+}
+
+/// A stored watch as coc's `trigger-store.ts` reads it.
+pub fn watch_of(row: &TriggerRecord) -> Result<Js, Error> {
+    Watch::of(row).map(|watch| watch.0)
+}
+
+impl Watch {
+    fn read(database: &Database, id: &str) -> Result<Option<Self>, Error> {
+        trigger::get_by_id(database, id)?.as_ref().map(Self::of).transpose()
+    }
+
+    fn of(row: &TriggerRecord) -> Result<Self, Error> {
+        let nullable = |text: &Option<String>| text.clone().map_or(Js::Null, Js::Str);
+        let mut watch = Js::obj(vec![
+            ("id", Js::str(&row.id)),
+            ("workspaceId", Js::str(&row.workspace_id)),
+            ("processId", Js::str(&row.process_id)),
+            ("status", Js::str(&row.status)),
+            ("event", parse(&row.event)?),
+            ("action", parse(&row.action)?),
+            ("inFlight", Js::Bool(row.in_flight)),
+            ("createdAt", Js::str(&row.created_at)),
+            ("expiresAt", nullable(&row.expires_at)),
+            ("lastTickAt", nullable(&row.last_tick_at)),
+            ("nextTickAt", nullable(&row.next_tick_at)),
+            ("revision", Js::Num(row.revision)),
+        ]);
+        for (key, text) in [("outcome", &row.outcome), ("outcomeReason", &row.outcome_reason)] {
+            if let Some(text) = text {
+                watch.set(key, Js::str(text));
+            }
+        }
+        for (key, text) in [("binding", &row.binding), ("delivery", &row.delivery)] {
+            if let Some(text) = text {
+                watch.set(key, parse(text)?);
+            }
+        }
+        Ok(Self(watch))
+    }
+
+    fn save(&self, database: &Database) -> Result<(), Error> {
+        let text = |key: &str| match self.0.prop(key) {
+            Js::Str(text) => Some(text),
+            _ => None,
+        };
+        let json =
+            |key: &str| Some(self.0.prop(key)).filter(Js::truthy).and_then(|v| v.stringify());
+        let row = TriggerRecord {
+            id: text("id").unwrap_or_default(),
+            workspace_id: text("workspaceId").unwrap_or_default(),
+            process_id: text("processId").unwrap_or_default(),
+            status: text("status").unwrap_or_default(),
+            event: json("event").unwrap_or_default(),
+            action: json("action").unwrap_or_default(),
+            in_flight: self.0.prop("inFlight").truthy(),
+            created_at: text("createdAt").unwrap_or_default(),
+            expires_at: text("expiresAt"),
+            last_tick_at: text("lastTickAt"),
+            next_tick_at: text("nextTickAt"),
+            revision: self.0.prop("revision").to_number(),
+            binding: json("binding"),
+            outcome: text("outcome"),
+            outcome_reason: text("outcomeReason"),
+            delivery: json("delivery"),
+        };
+        trigger::update(database, &row)
+    }
+
+    fn text(&self) -> String {
+        self.0.stringify().unwrap_or_default()
+    }
+
+    /// The fields the rules read.
+    fn view(&self) -> Result<Trigger, Error> {
+        Trigger::parse(&self.text()).map_err(Error::InvalidArgument)
+    }
+
+    fn set(&mut self, path: &[&str], value: Js) {
+        set(&mut self.0, path, value);
+    }
+
+    fn apply(&mut self, patch: Patch) {
+        for op in patch {
+            let value = op
+                .value
+                .as_deref()
+                .map_or(Js::Undef, |value| Js::parse(value).expect("a patch holds JSON"));
+            self.set(&op.path, value);
+        }
+    }
+
+    /// Set the next look one interval after `now`, for a watch that goes on.
+    fn poll_later(&mut self, now: f64) -> Result<(), Error> {
+        let view = self.view()?;
+        if view.status == "active" || lifecycle::has_pending_repair(&view) {
+            let interval = lifecycle::poll_interval(&view.event).unwrap_or(f64::NAN);
+            self.set(&["nextTickAt"], Js::str(iso(now + interval)?));
+        }
+        Ok(())
+    }
+}
+
+/// `target[path[0]][…] = value`.
+fn set(target: &mut Js, path: &[&str], value: Js) {
+    let Some((key, rest)) = path.split_first() else { return };
+    if rest.is_empty() {
+        return target.set(key, value);
+    }
+    let mut inner = target.prop(key);
+    set(&mut inner, rest, value);
+    target.set(key, inner);
+}
+
+fn keyed_text(outcome: &Js, name: &str) -> Option<KeyedText> {
+    match (outcome.prop(name).prop("key"), outcome.prop(name).prop("text")) {
+        (Js::Str(key), Js::Str(text)) => Some(KeyedText { key, text }),
+        _ => None,
+    }
+}
+
+/// Ask Node for work of any length; the error says that it gave no answer.
+async fn ask(node: &Upstream, name: &str, body: &Value) -> Result<Answered, String> {
+    let answer = rpc::query_and_wait(node, name, body).await;
+    let answer = answer.map_err(|error| format!("{name}: {error}"))?;
+    serde_json::from_value(answer)
+        .map_err(|error| format!("{name}: {}", RpcError::Decode(error.to_string())))
+}
+
+/// Whether the chat took a note (or had it already). A failure leaves the note
+/// for the next look.
+async fn note_taken(
+    node: &Upstream,
+    query: &str,
+    prefix: &str,
+    id: &str,
+    watch: &Watch,
+    note: &KeyedText,
+) -> bool {
+    let receipt = lifecycle::receipt_id(prefix, id, &note.key);
+    let body = json!({ "trigger": watch.text(), "receiptId": receipt, "text": note.text });
+    match rpc::query_and_wait(node, query, &body).await {
+        Ok(taken) => taken == Value::Bool(true),
+        Err(error) => {
+            eprintln!("[coc-server] pull request watch {id}: {query} failed: {error}");
+            false
+        }
+    }
+}
+
+fn iso(ms: f64) -> Result<String, Error> {
+    lifecycle::iso_from_ms(ms).map_err(Error::InvalidArgument)
+}
+
+fn parse(text: &str) -> Result<Js, Error> {
+    Js::parse(text).ok_or_else(|| Error::InvalidArgument("a watch holds invalid JSON".to_owned()))
+}
+
+fn invalid(error: serde_json::Error) -> Error {
+    Error::InvalidArgument(error.to_string())
+}
+
+fn failed(error: String) -> ChannelError {
+    ChannelError::new(ErrorCode::Internal, error)
+}

@@ -1,7 +1,8 @@
 import { nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import type { ChatPayload, ChatMode } from '../tasks/task-types';
+import type { ChatPayload, ChatMode, ChatProvider } from '../tasks/task-types';
 import {
+    isChatFollowUp,
     isChatPayload,
     isRalphFinalCheckRepairTurn,
     normalizeChatMode,
@@ -35,6 +36,7 @@ import { createChatSkills } from '../executors/chat-skills';
 import { TitleGenerationService } from '../executors/title-generator';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { ExecutorRegistry } from '../executors/executor-registry';
+import { serverTurns, ServerTurnResult } from '../executors/server-turns';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { orchestrateFinalCheck, orchestrateRalphIteration, orchestrateSubmitCompletion } from '../ralph/orchestrate';
 import { getRalphTaskKind } from '../ralph/task-kind';
@@ -51,7 +53,7 @@ import { PROJECT_ACCESS_ALLOW, applyProjectAccess, projectAccessOf } from '@plus
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
-import { readActiveProviderSession, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
+import { readActiveProviderSession, resolveActiveProvider, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
 import { executeImplementPlanWithPrGate } from './implement-plan-pr-gate';
 import { assertSandboxFolderExists, sandboxExecutionPaths, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 
@@ -159,6 +161,8 @@ export interface QueueExecutorBridge {
     /** Chats with a provider turn running now. Synchronous (read on shutdown). */
     getLiveTurns?(): Array<{ processId: string; provider: string }>;
     cancelProcess?(processId: string): Promise<void>;
+    /** Abort the chat's live turn and session; its queued tasks stay. */
+    abortTurn?(processId: string): Promise<void>;
     steerProcess?(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary>;
     /**
      * End the background tasks of a running turn whose reply is finished, so
@@ -234,6 +238,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     private readonly aiService: ISDKService;
     private queueManager?: TaskQueueManager;
     private queueExecutor?: QueueExecutor;
+    /** Stops the running tasks that have no turn to abort, such as scripts. */
+    private readonly stops = new Map<string, AbortController>();
     private readonly executors: ExecutorRegistry;
     private readonly titleGenerationService: TitleGenerationService;
     /**
@@ -730,6 +736,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 });
                 const auto = task.payload.trigger === 'auto';
                 try {
+                    if (!serverTurns().compacts(resolveActiveProvider(proc), proc.workingDirectory)) await serverTurns().leave(task, proc.id);
                     // Later admitted messages are deferred queue tasks, not part of this operation's idle guard.
                     const outcome = await compactProcess(this.store, { ...proc, status: proc.status === 'queued' ? 'completed' : proc.status, pendingMessages: [] }, task.payload.customInstructions as string | undefined);
                     if (auto) await settleAutoCompaction(this.store, proc.id, task.id, { tokensBefore: outcome.tokensBefore });
@@ -797,9 +804,26 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const runTask = () => this.executors.runner.run(task, {
                 amendTask: (t, amendment) => this.amendTask(t, amendment),
                 cancelledTasks: this.cancelledTasks,
-                executeFollowUpFn: (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options, takePreparedSandbox()),
-                resumePendingAskUserFn: (pid) => this.resumePendingAskUser(pid, takePreparedSandbox()),
-                executeByTypeFn: (t, p) => this.executors.dispatch(t, p, takePreparedSandbox()),
+                executeFollowUpFn: async (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => {
+                    const provider = await this.serverTurnProvider(task, pid);
+                    if (provider) {
+                        return this.executors.followUpExecutor.followUpOnServer(task, {
+                            processId: pid, provider, message: msg, mode, model: mdl, turnSource: ts, userTurnPersisted: options?.userTurnPersisted,
+                        });
+                    }
+                    return this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options, takePreparedSandbox());
+                },
+                resumePendingAskUserFn: async (pid) => {
+                    const provider = await this.serverTurnProvider(task, pid);
+                    return this.resumePendingAskUser(pid, takePreparedSandbox(), provider && ((message, mode) =>
+                        this.executors.followUpExecutor.followUpOnServer(task, { processId: pid, provider, message, mode })));
+                },
+                executeByTypeFn: async (t, p) => {
+                    const pid = toQueueProcessId(t.id);
+                    const provider = await this.serverTurnProvider(t, pid);
+                    if (!provider) return this.executors.dispatch(t, p, takePreparedSandbox(), this.stopSignal(t.id));
+                    return new ServerTurnResult(await this.executors.followUpExecutor.runServerTurn(t, { processId: pid, provider, message: p }));
+                },
                 getWorkingDirectoryFn: (t) => this.executors.getWorkingDirectory(t),
                 resolveDefaultProvider: this.resolveDefaultProvider,
                 getEffortTiersForProvider: this.getEffortTiersForProvider,
@@ -835,7 +859,24 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             throw error;
         } finally {
             this.cancelledTasks.delete(task.id);
+            this.stops.delete(task.id);
         }
+    }
+
+    /**
+     * The provider of a chat turn coc-server runs, or `undefined` for one that
+     * runs here. The message's own provider, else the one the chat is on.
+     */
+    private async serverTurnProvider(task: QueuedTask, processId: string): Promise<ChatProvider | undefined> {
+        if (!isChatPayload(task.payload)) return undefined;
+        const chat = await getProcessInfo(this.store, processId);
+        const provider = resolveChatProvider(task.payload.provider) ?? resolveChatProvider(chat && readActiveProviderSession(chat).provider);
+        // coc-server starts no agent in a WSL distribution.
+        const folder = chat?.workingDirectory ?? this.executors.getWorkingDirectory(task);
+        const inWsl = resolveWorkspaceExecutionContext(folder).kind === 'wsl';
+        if (provider && !inWsl && serverTurns().takes(task, provider)) return provider;
+        await serverTurns().leave(task, processId);
+        return undefined;
     }
 
     /**
@@ -894,7 +935,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             || !payload.workspaceId || !this.dataDir) return;
         const processId = payload.processId ?? task.processId ?? toQueueProcessId(task.id);
         const process = await getProcessInfo(this.store, processId, payload.workspaceId);
-        const cancelled = this.cancelledTasks.has(task.id)
+        const cancelled = (this.cancelledTasks.has(task.id) && task.status !== 'failed')
             || (process?.metadata?.workspaceId === payload.workspaceId && process.status === 'cancelled');
         if (result.success && !cancelled) return;
         const journal = new RalphSessionStore({ dataDir: this.dataDir });
@@ -945,8 +986,17 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         this.cancelledTasks.delete(taskId);
     }
 
+    /** Fires when the task is cancelled while it runs. */
+    private stopSignal(taskId: string): AbortSignal {
+        const stop = new AbortController();
+        this.stops.set(taskId, stop);
+        if (this.cancelledTasks.has(taskId)) {stop.abort();}
+        return stop.signal;
+    }
+
     cancel(taskId: string): void {
         this.cancelledTasks.add(taskId);
+        this.stops.get(taskId)?.abort();
         // Abort the in-flight sendMessage turn (if any) so cancellation does
         // not depend on an sdkSessionId lookup. Follow-up tasks may carry an
         // auto-generated id that does not map back to a process id; that path
@@ -984,6 +1034,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         } else if (taskId) {
             this.cancelledTasks.add(taskId);
         }
+        await this.abortTurn(processId);
+    }
+
+    async abortTurn(processId: string): Promise<void> {
         // Abort by process id as well: covers turns whose queue task id is
         // auto-generated (follow-up requeues) and turns that have not yet
         // persisted an sdkSessionId.
@@ -1000,7 +1054,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const inFlight = this.inFlightTurns.get(processId);
             const provider = inFlight?.provider ?? resolveRecordedProvider(proc);
             const sessionId = !inFlight || inFlight.provider === binding.provider ? binding.sessionId : undefined;
-            if (sessionId) { await this.getAiServiceForProvider(provider).softAbortSession(sessionId); }
+            // coc-server ends the session of a turn it runs.
+            if (sessionId && !inFlight?.server) { await this.getAiServiceForProvider(provider).softAbortSession(sessionId); }
         } catch (err) {
             getLogger().debug(LogCategory.AI, `[Bridge] Failed to abort SDK session for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             throw err;
@@ -1028,7 +1083,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const binding = readActiveProviderSession(proc);
             const sessionId = inFlight?.sessionId
                 ?? (!inFlight || inFlight.provider === binding.provider ? binding.sessionId : undefined);
-            if (!sessionId) return false;
+            if (!sessionId && !inFlight?.server) return false;
             const provider = inFlight?.provider ?? resolveRecordedProvider(proc);
             // A steered message never starts a turn, so it carries the open
             // posted questions itself, as a new turn's prompt does: the user
@@ -1036,6 +1091,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const openQuestions = this.executors.getAskUserHandles(processId)?.offersAskUser
                 ? buildOpenQuestionsBlock(proc.pendingAskUser) : undefined;
             const outgoing = openQuestions ? `${openQuestions}\n\n${message}` : message;
+            if (inFlight?.server) return await inFlight.server.steer(processId, steeringId, outgoing, attachments);
+            if (!sessionId) return false;
             const service = this.getAiServiceForProvider(provider);
             const dispatch = () => attachments?.length
                 ? service.steerSession(sessionId, outgoing, attachments)
@@ -1172,7 +1229,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             pendingAskUser: remaining,
         });
         // The answered card stays on its message, showing the picks.
-        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers))
+        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers), batchQuestions)
             .catch(err => getLogger().debug(LogCategory.AI, `[Bridge] Failed to note ask_user answers for ${proc.id}: ${err instanceof Error ? err.message : String(err)}`));
         this.showNextAskUserBatch(proc.id, remaining);
 
@@ -1232,7 +1289,13 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * durable answer is consumed regardless of outcome so a further restart
      * can't re-enqueue an endless resume loop (AC-04/AC-05).
      */
-    async resumePendingAskUser(processId: string, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<void> {
+    async resumePendingAskUser(
+        processId: string,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
+        /** Runs the resumed turn; {@link executeFollowUp} unless coc-server does. */
+        run: (message: string, mode: ChatMode) => Promise<void> = (message, mode) => this.executeFollowUp(processId, message, undefined, mode,
+            undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, preparedSandbox),
+    ): Promise<void> {
         const proc = await getProcessInfo(this.store, processId);
         const pending = proc?.pendingAskUserAnswer;
         if (!proc || !pending) {
@@ -1261,8 +1324,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // executeFollowUp resumes via the persisted sdkSessionId and, on a
             // non-strict failure, marks the process failed without throwing.
             // Keep the chat's own mode (an orchestrator runs in its own mode).
-            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask',
-                undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, preparedSandbox);
+            await run(synthesized, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
         } finally {
             const after = await getProcessInfo(this.store, processId);
             // Consume the durable answer in all cases. On failure, replace the

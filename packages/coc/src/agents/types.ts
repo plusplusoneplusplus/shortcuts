@@ -71,6 +71,18 @@ export interface ServedTool {
     host: (invocation: ToolInvocation) => LlmToolHost;
 }
 
+/** The tools a `run_tool_script`'s scripts may call. */
+const scripted = new WeakMap<NonNullable<Tool<any>['handler']>, Tool<any>[]>();
+
+/** Mark a `run_tool_script` whose scripts `coc-server` can run itself, with the tools they may call. */
+export function scriptsServedByCocServer<TArgs>(tool: Tool<TArgs>, tools: Tool<any>[]): Tool<TArgs> {
+    if (tool.handler) {scripted.set(tool.handler, tools);}
+    return tool;
+}
+
+/** What {@link scriptsServedByCocServer} marked the tool with; nothing once its handler is wrapped. */
+export const scriptToolsOf = (tool: Tool<any>): Tool<any>[] | undefined => tool.handler && scripted.get(tool.handler);
+
 const served = new WeakMap<NonNullable<Tool<any>['handler']>, ServedTool>();
 
 /** Mark a tool as one `coc-server` can run itself. */
@@ -81,6 +93,27 @@ export function servedByCocServer<TArgs>(tool: Tool<TArgs>, binding: ServedTool)
 
 /** What {@link servedByCocServer} marked the tool with; nothing once its handler is wrapped. */
 export const servedToolOf = (tool: Tool<any>): ServedTool | undefined => tool.handler && served.get(tool.handler);
+
+/** Settles whether a call may run: nothing when it may, else the refusal. */
+export type ToolApproval = (args: unknown, invocation: ToolInvocation) => Promise<ToolResultObject | undefined>;
+
+const approvals = new WeakMap<NonNullable<Tool<any>['handler']>, ToolApproval>();
+
+/**
+ * Mark `gated`, which is `tool` with a handler that settles `approval` first:
+ * `coc-server` may still run it itself, once it has asked here ({@link approvalOf}).
+ */
+export function heldForApproval(tool: Tool<any>, gated: Tool<any>, approval: ToolApproval): Tool<any> {
+    const handler = gated.handler!;
+    const [binding, callable] = [servedToolOf(tool), scriptToolsOf(tool)];
+    if (binding) {served.set(handler, binding);}
+    if (callable) {scripted.set(handler, callable);}
+    approvals.set(handler, approval);
+    return gated;
+}
+
+/** What {@link heldForApproval} marked the tool with. */
+export const approvalOf = (tool: Tool<any>): ToolApproval | undefined => tool.handler && approvals.get(tool.handler);
 
 /**
  * Local implementation of the SDK's `approveAll` permission handler.

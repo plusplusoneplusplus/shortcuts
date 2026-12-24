@@ -65,6 +65,30 @@ pub struct TokenStoreScope {
     pub os_store: bool,
 }
 
+impl TokenStoreScope {
+    /// Where the tokens of `data_dir` are, for a command that runs without the
+    /// server: coc's `server/accounts/github-tokens.ts`, with the folder of
+    /// the locks made. `COC_SECRET_STORE=file` keeps tokens out of the
+    /// system's own secret store, and so does Linux without a desktop.
+    pub fn of(data_dir: &Path) -> std::io::Result<Self> {
+        let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+        let coordination_directory = data_dir.join("auth").join("github").join("locks");
+        let mut folders = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut folders, 0o700);
+        folders.recursive(true).create(&coordination_directory)?;
+        let desktop =
+            cfg!(any(target_os = "macos", windows)) || set("DISPLAY") || set("WAYLAND_DISPLAY");
+        Ok(Self {
+            namespace: data_dir.to_string_lossy().into_owned(),
+            file: data_dir.join("accounts-secrets.json"),
+            coordination_directory,
+            os_store: desktop
+                && std::env::var_os("COC_SECRET_STORE").is_none_or(|store| store != "file"),
+        })
+    }
+}
+
 /// Why there is no credential. The text goes to the person as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CredentialError {
@@ -229,16 +253,9 @@ impl Credentials {
         data_dir: &Path,
         account: &ConnectedAccount,
     ) -> Result<Secret, CredentialError> {
-        let filled = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
-        // Without both, `az` would answer for whichever account is active.
-        let (Some(tenant), Some(subscription)) =
-            (filled(&account.tenant), filled(&account.subscription))
-        else {
-            return Err(not_signed_in(account, "its Azure CLI account is not known"));
-        };
         let options = ResolveAdoAccessTokenOptions {
             data_dir: Some(data_dir.to_owned()),
-            account: Some(AdoCliAccount { upn: account.login.clone(), tenant, subscription }),
+            account: Some(azure_cli_account(account)?),
         };
         self.resolve_ado(&options).await
     }
@@ -259,6 +276,37 @@ impl Credentials {
             ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
             error => CredentialError::Failed(error.to_string()),
         })
+    }
+}
+
+fn azure_cli_account(account: &ConnectedAccount) -> Result<AdoCliAccount, CredentialError> {
+    let filled = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
+    // Without both, `az` would answer for whichever account is active.
+    match (filled(&account.tenant), filled(&account.subscription)) {
+        (Some(tenant), Some(subscription)) => {
+            Ok(AdoCliAccount { upn: account.login.clone(), tenant, subscription })
+        }
+        _ => Err(not_signed_in(account, "its Azure CLI account is not known")),
+    }
+}
+
+/// The GitHub account the resolver picks for `context` and its token, for a
+/// command that runs without the server. `None` for no account, and for an
+/// Azure DevOps one: Git keeps the machine's own helpers there.
+pub async fn github_sign_in(
+    data_dir: &Path,
+    context: &AccountContext,
+) -> Result<Option<Credential>, CredentialError> {
+    let file = read_accounts(data_dir).await?;
+    let Some(account) = picked_account(&file, context)? else { return Ok(None) };
+    match account.provider {
+        AccountProvider::Ado => azure_cli_account(&account).map(|_| None),
+        AccountProvider::Github => {
+            let scope = TokenStoreScope::of(data_dir)
+                .map_err(|error| CredentialError::Failed(error.to_string()))?;
+            let token = github_token(&scope, &account).await?;
+            Ok(Some(Credential { account, token }))
+        }
     }
 }
 

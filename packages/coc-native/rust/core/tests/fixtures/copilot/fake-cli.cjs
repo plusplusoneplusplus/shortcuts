@@ -24,15 +24,21 @@
 //   session.send       -> { messageId }, then the turn's `session.event`s,
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
+//                         a prompt with no script gets FAKE_COPILOT_SAYS, else
+//                         an echo of itself
 //   session.abort      -> an `abort` event; session.detach -> { success }
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
 //   session.plan.readSqlTodos, session.tools.getCurrentMetadata,
 //   session.mcp.oauth.login -> fixed todos, tools and a sign-in page
+//   session.history.compact -> what it removed; an error when the
+//                         instructions say `fail`
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
 //   runtime.shutdown   -> {}
+// With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
+// what the user wrote, below what CoC adds.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
 // as a JSON line (method and params, or the answer to a CLI request).
 'use strict';
@@ -71,6 +77,23 @@ function askClient(method, params) {
         waiting.set(id, message => resolve(message));
         write({ jsonrpc: '2.0', id, method, params });
     });
+}
+
+/** Call a tool of the session's first HTTP MCP server and reply with what it says. */
+async function callTool(sessionId, servers, name, args) {
+    const [serverName, server] = Object.entries(servers ?? {}).find(([, { type }]) => type === 'http');
+    const ids = { toolCallId: 't-4', mcpServerName: serverName, mcpToolName: name };
+    event(sessionId, 'assistant.turn_start', { turnId: '0' });
+    event(sessionId, 'tool.execution_start', { ...ids, toolName: `${serverName}-${name}`, arguments: args });
+    const response = await fetch(server.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...server.headers },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    const { result, error } = JSON.parse((await response.text()).replace(/^[^{]*/, ''));
+    const content = result?.content?.map(part => part.text).join('') ?? JSON.stringify(error);
+    event(sessionId, 'tool.execution_complete', { ...ids, success: !error && !result.isError, result: { content } });
+    reply(sessionId, `tool said: ${content}`);
 }
 
 /** The end of a typed prompt: what follows `complete: ` in it, once a permission was answered. */
@@ -189,6 +212,11 @@ function turn(sessionId, prompt) {
         setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
         return;
     }
+    const tool = /^call tool (\S+) (\{.*\})$/.exec(prompt);
+    if (tool) {
+        void callTool(sessionId, session.mcpServers, tool[1], JSON.parse(tool[2]));
+        return;
+    }
     if (prompt.startsWith('Inline ghost-text autocomplete')) {
         completePrompt(session, sessionId, prompt);
         return;
@@ -198,7 +226,7 @@ function turn(sessionId, prompt) {
         setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
         return;
     }
-    reply(sessionId, `echo: ${prompt}`);
+    reply(sessionId, process.env.FAKE_COPILOT_SAYS ?? `echo: ${prompt}`);
 }
 
 function onSession(id, method, params) {
@@ -211,7 +239,7 @@ function onSession(id, method, params) {
                 write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
                 return;
             }
-            sessions.set(sessionId, { model: params.model, waiting: false, shells: [], permission: undefined });
+            sessions.set(sessionId, { model: params.model, mcpServers: params.mcpServers, waiting: false, shells: [], permission: undefined });
             write({ jsonrpc: '2.0', id, result: { sessionId, workspacePath: `/ws/${sessionId}` } });
             return;
         case 'session.send':
@@ -223,7 +251,7 @@ function onSession(id, method, params) {
                 reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
-            turn(sessionId, params.prompt);
+            turn(sessionId, process.env.FAKE_COPILOT_LAST_LINE ? params.prompt.trimEnd().split('\n').pop() : params.prompt);
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });
@@ -236,6 +264,16 @@ function onSession(id, method, params) {
         case 'session.model.switchTo':
             if (session) session.model = params.modelId;
             write({ jsonrpc: '2.0', id, result: {} });
+            return;
+        case 'session.history.compact':
+            if ((params.customInstructions ?? '').includes('fail')) {
+                write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'the history could not be compacted' } });
+                return;
+            }
+            write({ jsonrpc: '2.0', id, result: {
+                success: true, tokensRemoved: 900, messagesRemoved: 1, summaryContent: 'They said hello.',
+                contextWindow: { tokenLimit: 1000, currentTokens: 100, messagesLength: 1, systemTokens: 30, conversationTokens: 60, toolDefinitionsTokens: 10 },
+            } });
             return;
         case 'session.plan.readSqlTodos':
             write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });

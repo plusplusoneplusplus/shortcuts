@@ -7,7 +7,8 @@
 //! another one: when it fails, it has failed, and only the task's own retry
 //! setting makes a new attempt.
 //!
-//! [`NodeRunner`] takes every turn no other runner does. Node runs those in its
+//! [`crate::chat_runner`] runs chat turns; [`NodeRunner`] takes every turn no
+//! other runner does. Node runs those in its
 //! executors, and keeps their time limit.
 
 use async_trait::async_trait;
@@ -66,12 +67,23 @@ pub struct NodeRunner {
     pub node: Upstream,
 }
 
+/// The last line of `run-task`.
 #[derive(Deserialize)]
 #[serde(tag = "outcome", rename_all = "lowercase")]
-enum Ended {
+pub(crate) enum Ended {
     Done { result: Option<String> },
     Failed { message: String },
     Cancelled,
+}
+
+impl From<Ended> for Outcome {
+    fn from(ended: Ended) -> Self {
+        match ended {
+            Ended::Done { result } => Self::Done(result),
+            Ended::Failed { message } => Self::Failed(message),
+            Ended::Cancelled => Self::Cancelled,
+        }
+    }
 }
 
 #[async_trait]
@@ -87,9 +99,7 @@ impl Runner for NodeRunner {
             Err(error) => Err(error),
         };
         match ended {
-            Ok(Ended::Done { result }) => Outcome::Done(result),
-            Ok(Ended::Failed { message }) => Outcome::Failed(message),
-            Ok(Ended::Cancelled) => Outcome::Cancelled,
+            Ok(ended) => ended.into(),
             Err(error) => Outcome::Failed(format!("The Node server did not run the task: {error}")),
         }
     }

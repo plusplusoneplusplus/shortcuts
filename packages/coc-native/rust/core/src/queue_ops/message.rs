@@ -253,8 +253,10 @@ fn demo_files(files: &MessageFiles) -> Result<String, Refusal> {
 /// `tmp_dir`, in the folder it names as `imageTempDir`.
 pub fn prepare(chat: &Js, body: &Js, settings: &Settings, tmp_dir: &Path) -> Result<Js, Refusal> {
     let content = body.prop("content");
-    let content =
-        text(&content).filter(|content| !content.is_empty()).ok_or_else(|| missing("content"))?;
+    // A message can be only images.
+    let has_images = matches!(body.prop("images"), Js::Arr(images) if !images.is_empty());
+    let content = text(&content).filter(|content| has_images || !content.is_empty());
+    let content = content.ok_or_else(|| missing("content"))?;
     let session = session(chat);
     let own_provider = session.prop("provider");
     let own_provider = provider(&own_provider).unwrap_or("copilot");
@@ -374,6 +376,14 @@ mod tests {
         let input = prepared(ralph, r#"{"content":"Hi"}"#).unwrap();
         assert_eq!(input.prop("chatStyle"), Js::Undef);
         assert_eq!(input.prop("metadataUpdate"), Js::Undef);
+    }
+
+    #[test]
+    fn a_message_can_be_only_images() {
+        assert!(prepared(CHAT, r#"{"content":"","images":[]}"#).is_err());
+        assert!(prepared(CHAT, r#"{"images":["data:image/png;base64,AAAA"]}"#).is_err());
+        let input = prepared(CHAT, r#"{"content":"","images":["data:image/png;base64,AAAA"]}"#);
+        assert_eq!(input.unwrap().prop("content"), Js::str(""));
     }
 
     #[test]

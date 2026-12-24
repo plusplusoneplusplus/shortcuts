@@ -20,6 +20,7 @@ import {
     CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { waitForChange } from '../helpers/watch-changes';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -305,6 +306,35 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                         .toEqual({ name, ...fromNode, text: Buffer.from(fromNode.body, 'base64').toString() });
                 }
             }
+            // A commit's chat moves with it and is archived for a new one.
+            const [oldSha, newSha] = [renamed, 'c'.repeat(40)];
+            const chats = await Promise.all([[node, nodeId], [rust, rustId]].map(async ([to, repoId]) => {
+                const front = to as RustFront;
+                const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+                try {
+                    await store.addProcess({
+                        id: 'queue_about-commit', type: 'chat', promptPreview: '', fullPrompt: '', status: 'completed', startTime: new Date(0),
+                        metadata: { type: 'chat', workspaceId: 'w', commitChat: { commitHash: oldSha, commitMessage: 'Rename' } },
+                    } as unknown as AIProcess);
+                    const answers = [];
+                    for (const op of [
+                        { bindChat: { sha: oldSha, chatId: 'about-commit' } }, { rebindChat: { oldSha, newSha } }, { rebindChat: { oldSha, newSha } },
+                        { freshChat: newSha }, { freshChat: newSha }, { bindChat: { sha: newSha, chatId: 'gone' } }, { freshChat: newSha },
+                        { bindChat: { sha: newSha, chatId: 'gone' } }, { unbindChat: newSha }, { unbindChat: newSha }, { unbindChat: 'HEAD' },
+                        { bindChat: { sha: 'ABCDEF', chatId: 'x' } }, { bindChat: { sha: newSha } }, { rebindChat: { oldSha, newSha: '' } }, { freshChat: '' },
+                    ]) {
+                        const answer = await post(front.url, `/rpc/${GitService.typeName}/Run`, json, JSON.stringify({ repoId, ...op }));
+                        const chat = await store.getProcess('queue_about-commit');
+                        answers.push({ op, status: answer.status, text: Buffer.from(answer.body, 'base64').toString(), metadata: chat?.metadata, archived: chat?.archived });
+                    }
+                    return answers;
+                } finally {
+                    store.close();
+                }
+            }));
+            expect(chats[1]).toEqual(chats[0]);
+            expect(chats[1][1]).toMatchObject({ status: 200, metadata: { commitChat: { commitHash: newSha, commitMessage: 'Rename' } } });
+            expect(chats[1][3]).toMatchObject({ status: 200, archived: true });
             // A broken repo, a detached commit, and more untracked files than are listed.
             const status = async (name: string, request: JsonObject = {}) => {
                 const send = (front: RustFront, repoId: string) => post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, ...request }));
@@ -891,7 +921,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
             // The answers above are compared, not asserted; these pin that the reads worked.
             expect(JSON.parse(text(await compare('content', GET, json, JSON.stringify({ root, path: 'src/b.ts' }))))).toEqual({
-                file: { path: 'src/b.ts', name: 'b.ts', size: '11' }, content: 'export {};\n', mimeType: 'application/typescript',
+                file: { path: 'src/b.ts', name: 'b.ts', size: '11', revision: '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881' },
+                content: 'export {};\n', mimeType: 'application/typescript',
             });
         }, 60_000);
 

@@ -105,7 +105,7 @@ impl Tools {
 
 /// Which of coc's chat executors a first message is for.
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Ask,
     Autopilot,
     Commit,
@@ -119,7 +119,7 @@ enum Kind {
 }
 
 impl Kind {
-    fn of(payload: Option<&Value>) -> Self {
+    pub(crate) fn of(payload: Option<&Value>) -> Self {
         let has = |key| chat_mode::has_context(payload, key);
         if has("taskGeneration") {
             return Kind::Task;
@@ -141,6 +141,12 @@ impl Kind {
             "ralph" => Kind::Ralph,
             _ => Kind::Ask,
         }
+    }
+
+    /// Its first turn starts no process to keep, and has nobody to ask before
+    /// a dangerous command.
+    pub(crate) fn runs_once(self) -> bool {
+        matches!(self, Kind::Commit | Kind::Note | Kind::Comments { .. } | Kind::Task)
     }
 
     fn has_style(self) -> bool {

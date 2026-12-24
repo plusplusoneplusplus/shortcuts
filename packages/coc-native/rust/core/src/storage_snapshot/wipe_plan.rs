@@ -13,17 +13,23 @@ use std::time::Duration;
 use crate::canvas::fsx::remove_managed_path;
 use crate::forge_skills::node_path::join;
 use crate::sqlite::process_reads::ProcessFilter;
-use crate::sqlite::{Database, Error, Parameters, Result};
+use crate::sqlite::{Database, Error, Parameters, Result, Value};
 use crate::store::{documents, process, schedule_run, workspace};
 
 use super::export::schedule_files;
 use super::fs::{exists, is_directory, remove_all};
-use super::layout::{list_blob_files, list_repo_files, PREFERENCES_FILE_NAME, QUEUES_FILE_NAME};
+use super::layout::{
+    list_blob_files, list_repo_files, preserved_files, PREFERENCES_FILE_NAME, QUEUES_FILE_NAME,
+};
 use super::wipe::{delete_directories, delete_file, delete_files, delete_files_missing_ok};
 
 /// Lets other work, and a write of another process, in between.
 const CLEAR_PAUSE: Duration = Duration::from_millis(5);
 const TEAMS_CHANNEL_BINDINGS: &str = "teams-channel-bindings.json";
+
+const SANDBOX_LOCAL_FILES: &str = "sandbox-local-files";
+/// The chats as they were before `coc-server` took the database over.
+const CHAT_DATABASE_BACKUP: &str = "processes.db.before-rust";
 
 const QUEUE_TABLES: [&str; 2] = ["queue_tasks", "queue_repo_state"];
 const TODO_TABLES: [&str; 3] =
@@ -77,6 +83,36 @@ pub struct WipePlan {
     mirror_files: Vec<String>,
 }
 
+/// What a wipe deletes, counted: `WipeResult` of `data-wiper.ts`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WipeSummary {
+    pub processes: i64,
+    pub workspaces: i64,
+    /// Rows of the queue tables and queue files.
+    pub queues: i64,
+    /// Schedule files and rows of finished runs.
+    pub schedules: i64,
+    pub git_ops: i64,
+    pub repo_preferences: i64,
+    /// Any preferences file.
+    pub preferences: bool,
+    pub sandbox_local_files: bool,
+    /// What is there and stays.
+    pub preserved_files: Vec<String>,
+    /// What could not be counted, and after a wipe what could not be deleted.
+    pub errors: Vec<String>,
+}
+
+impl WipeSummary {
+    /// Nothing worth a wipe: schedules, Git operations and kept files alone
+    /// don't count.
+    pub fn is_empty(&self) -> bool {
+        self.processes + self.workspaces + self.queues == 0
+            && !self.preferences
+            && !self.sandbox_local_files
+    }
+}
+
 impl WipePlan {
     pub fn read(data_dir: &str) -> std::result::Result<Self, String> {
         let repo_files = |names: &[&str]| -> std::result::Result<Vec<String>, String> {
@@ -113,6 +149,30 @@ impl WipePlan {
             todo_dirs: repo_files(&["sentinel-jobs"])?,
             mirror_files: repo_files(&["sentinel-mirror-outbox.json"])?,
         })
+    }
+
+    /// Count what [`Self::execute`] deletes.
+    pub fn summary(&self, database: &Database) -> WipeSummary {
+        let mut errors = Vec::new();
+        let (processes, workspaces) = workspace::storage_counts(database).unwrap_or_else(|why| {
+            errors.push(format!("Failed to count process store data: {why}"));
+            (0, 0)
+        });
+        let files = |found: &[String]| found.len() as i64;
+        let preferences = join(&[&self.data_dir, PREFERENCES_FILE_NAME]);
+        let runs = schedule_run::count_runs(database).unwrap_or(0.0) as i64;
+        WipeSummary {
+            processes,
+            workspaces,
+            queues: count_queue(database).unwrap_or(0) + files(&self.queue_files),
+            schedules: files(&self.schedule_files) + runs,
+            git_ops: files(&self.git_ops_files),
+            repo_preferences: files(&self.repo_preference_files),
+            preferences: exists(&preferences) || !self.repo_preference_files.is_empty(),
+            sandbox_local_files: exists(&join(&[&self.data_dir, SANDBOX_LOCAL_FILES])),
+            preserved_files: preserved_files(&self.data_dir),
+            errors,
+        }
     }
 
     /// Delete it all, and what the chat `database` holds; answers what could
@@ -161,7 +221,11 @@ impl WipePlan {
             &[join(&[&self.data_dir, TEAMS_CHANNEL_BINDINGS])],
             "Failed to delete Teams channel bindings: ",
         ));
-        if remove_all(&join(&[&self.data_dir, "sandbox-local-files"])).is_err() {
+        errors.extend(delete_files_missing_ok(
+            &[join(&[&self.data_dir, CHAT_DATABASE_BACKUP])],
+            "Failed to delete the chat database backup: ",
+        ));
+        if remove_all(&join(&[&self.data_dir, SANDBOX_LOCAL_FILES])).is_err() {
             errors.push("Failed to delete private sandbox local files".to_owned());
         }
         errors
@@ -189,6 +253,19 @@ fn empty_if_there(database: &Database, table: &str) -> Result<()> {
         empty(database, table)?;
     }
     Ok(())
+}
+
+fn count_queue(database: &Database) -> Result<i64> {
+    let mut rows = 0;
+    for table in QUEUE_TABLES {
+        let counted = database.prepare(format!("SELECT COUNT(*) AS cnt FROM {table}"));
+        if let Some(Value::Integer(count)) =
+            counted.get(&Parameters::None)?.and_then(|row| row.get("cnt").cloned())
+        {
+            rows += count;
+        }
+    }
+    Ok(rows)
 }
 
 fn clear_queue(database: &Database) -> Result<()> {

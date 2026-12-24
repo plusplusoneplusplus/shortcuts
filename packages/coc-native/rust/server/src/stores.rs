@@ -16,6 +16,7 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
 use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
@@ -29,18 +30,29 @@ use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
+use crate::peer_links::PeerLinks;
+use crate::pr_watches::PrWatches;
+use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
+use crate::schedule_runs::ScheduleRuns;
+use crate::server_browser::ServerBrowser;
 use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
+use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
+use crate::services::repo_status::RepoStatus;
 use crate::task_queues::TaskQueues;
+use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
+use crate::teams_connection::TeamsConnection;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
+use crate::transforms::Transforms;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
+use crate::whatsapp_connection::WhatsAppConnection;
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
@@ -49,24 +61,33 @@ pub struct Stores {
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
+    pub account_chats: Option<AccountChats>,
+    pub teams_connection: Option<TeamsConnection>,
+    pub whatsapp: Option<WhatsAppConnection>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
     pub page_sockets: Option<PageSockets>,
+    pub server_browser: Option<ServerBrowser>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
     pub agent_catalog: Option<AgentCatalog>,
+    /// With `agent_catalog`.
+    pub transforms: Option<Transforms>,
     /// With `agent_catalog` and the chat database.
     pub prompt_completion: Option<PromptCompletion>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
+    /// The event channel to other CoC servers (`peer_links`).
+    pub peer_channel: Option<PeerLinks>,
     pub agent_tools: Option<AgentTools>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
+    pub git_status: Option<RepoStatus>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
@@ -81,6 +102,10 @@ pub struct Stores {
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
     pub chat_timers: Option<ChatTimers>,
+    pub pr_watches: Option<PrWatches>,
+    pub schedule_runs: Option<ScheduleRuns>,
+    pub projects: Option<ProjectUpkeep>,
+    pub project_replies: Option<ProjectReplies>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
 }
@@ -93,21 +118,46 @@ impl Stores {
         // `lib.rs` refuses to start with either but not the chat database.
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
+        let projects = chats.clone().filter(|_| owned(StoreId::Projects));
+        let mcp_client = owned(StoreId::McpClient).then(McpClients::default);
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
+        let schedules = owned(StoreId::Schedules).then(FileStore::schedules);
+        let queue = queued.map(TaskQueues::new);
+        // `check_stores` refuses this one without the others.
+        let schedule_runs = match (&chats, &schedules, &queue) {
+            (Some(chats), Some(files), Some(queue)) if owned(StoreId::ScheduleRuns) => {
+                Some(ScheduleRuns::new(chats.clone(), files.clone(), queue.clone()))
+            }
+            _ => None,
+        };
+        let project_replies = match (&chats, &queue) {
+            (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
+                Some(ProjectReplies::new(chats.clone(), queue.clone()))
+            }
+            _ => None,
+        };
+        let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
-            schedules: owned(StoreId::Schedules).then(FileStore::schedules),
+            schedules,
+            schedule_runs,
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
+            account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
+            teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
+                .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
+            whatsapp: owned(StoreId::Whatsapp).then(WhatsAppConnection::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
+            // `lib.rs` refuses this one without the database, which lists the repos.
+            git_status: (chats.clone().filter(|_| owned(StoreId::GitStatus))).map(RepoStatus::new),
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
+            server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
-            mcp_client: owned(StoreId::McpClient).then(McpClients::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
@@ -116,17 +166,25 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
-            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
-                .map(AgentTools::new),
+            peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
+            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
+                let mcp = mcp_client.clone().unwrap_or_default();
+                AgentTools::new(chats, mcp, transforms.clone())
+            }),
+            mcp_client,
+            transforms,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
                 .map(ChatTimers::new),
+            pr_watches: (chats.clone().filter(|_| owned(StoreId::PrWatches))).map(PrWatches::new),
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
             settings,
-            queue: queued.map(TaskQueues::new),
+            queue,
+            projects: projects.map(ProjectUpkeep::new),
+            project_replies,
         }
     }
 
@@ -138,6 +196,15 @@ impl Stores {
         }
         if let Some(chats) = &self.teams_chats {
             chats.register(&mut registry);
+        }
+        if let Some(chats) = &self.account_chats {
+            chats.register(&mut registry);
+        }
+        if let Some(connection) = &self.teams_connection {
+            connection.register(&mut registry);
+        }
+        if let Some(whatsapp) = &self.whatsapp {
+            whatsapp.register(&mut registry);
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);
@@ -153,6 +220,9 @@ impl Stores {
         }
         if let Some(pages) = &self.page_sockets {
             pages.register(&mut registry);
+        }
+        if let Some(browser) = &self.server_browser {
+            browser.register(&mut registry);
         }
         if let Some(extensions) = &self.canvas_extensions {
             extensions.register(&mut registry);
@@ -175,6 +245,9 @@ impl Stores {
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
         }
+        if let Some(links) = &self.peer_channel {
+            links.register(&mut registry);
+        }
         if let Some(tools) = &self.agent_tools {
             tools.register_channel(&mut registry);
         }
@@ -193,6 +266,9 @@ impl Stores {
         if let Some(auto_pull) = &self.auto_pull {
             auto_pull.register(&mut registry);
         }
+        if let Some(status) = &self.git_status {
+            status.register(&mut registry);
+        }
         let pull_requests = Arc::clone(&self.pull_requests);
         registry.register("pull_requests", "refresh-list", move |body| {
             let actions = pull_requests.get().cloned();
@@ -201,6 +277,16 @@ impl Stores {
                 match actions {
                     Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
                     None => Ok(Value::Bool(false)),
+                }
+            }
+        });
+        let pull_requests = Arc::clone(&self.pull_requests);
+        registry.register("pull_requests", "checks", move |body| {
+            let actions = pull_requests.get().cloned();
+            async move {
+                match actions {
+                    Some(actions) => actions.current_checks(body).await,
+                    None => Ok(Value::Null),
                 }
             }
         });
@@ -215,6 +301,18 @@ impl Stores {
         }
         if let Some(timers) = &self.chat_timers {
             timers.register(&mut registry);
+        }
+        if let Some(watches) = &self.pr_watches {
+            watches.register(&mut registry);
+        }
+        if let Some(runs) = &self.schedule_runs {
+            runs.register(&mut registry);
+        }
+        if let Some(projects) = &self.projects {
+            projects.register(&mut registry);
+        }
+        if let Some(replies) = &self.project_replies {
+            replies.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());

@@ -4,7 +4,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import * as os from 'os';
-import { createExcludedMcpToolFilter, McpScriptScope } from '../../../src/server/llm-tools/mcp-script-tools';
+import { createExcludedMcpToolFilter, createMcpScriptTools, McpScriptScope } from '../../../src/server/llm-tools/mcp-script-tools';
+import { servedToolOf } from '../../../src/agents/types';
 import * as sdkMcp from '../../../src/server/llm-tools/sdk-mcp-client';
 import { mcpScriptScopeSuite } from './mcp-script-scope-suite';
 
@@ -47,6 +48,32 @@ describe('SDK-backed extension HTTP MCP dispatch', () => {
             await expect(s.callTool('native', 'secret', {})).rejects.toThrow('tool-not-allowed');
             expect(invoke).toHaveBeenCalledTimes(2);
         } finally { invoke.mockRestore(); }
+    });
+});
+
+describe('createMcpScriptTools', () => {
+    it('lets coc-server answer them only when it holds the connections', async () => {
+        const stream = vi.fn(async (_store: string, _op: string, _body: object, line: (line: unknown) => void) => {
+            line({ kind: 'started' });
+            await new Promise(() => {});
+        });
+        const servers = { s: { command: 'x', args: [], tools: ['*'] } };
+        const marks = (options: object) => createMcpScriptTools(new McpScriptScope({ servers, ...options })).map(servedToolOf);
+        expect(marks({})).toEqual([undefined, undefined]);
+        expect(marks({ front: { stream }, completeResults: true })).toEqual([undefined, undefined]);
+
+        const [list, call] = marks({ front: { stream }, excludedTools: ['s-y'] });
+        // The servers' settings may hold secrets.
+        expect([list!.context(), call!.context()]).toEqual([{}, {}]);
+        const opened = await Promise.all([list, call].map(tool => tool!.host({} as never)['mcp.scope']()));
+        expect(opened[0]).toBe(opened[1]);
+        expect(stream).toHaveBeenCalledOnce();
+        expect(stream.mock.calls[0][2]).toMatchObject({ scope: opened[0], excluded: ['s-y'], servers: [{ name: 's', tools: ['*'] }] });
+
+        const scope = new McpScriptScope({ servers, front: { stream } as never });
+        const [tool] = createMcpScriptTools(scope).map(servedToolOf);
+        await scope.close();
+        await expect(tool!.host({} as never)['mcp.scope']()).rejects.toThrow('MCP scope is closed');
     });
 });
 

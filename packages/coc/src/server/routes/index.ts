@@ -10,13 +10,7 @@ import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
-import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
-import {
-    archiveResolvedThreads,
-    pullRequestTaskIdsFromDatabase,
-    RESOLVED_THREAD_ARCHIVE_EVERY_MS,
-    type ResolvedThreadArchiverDeps,
-} from '../workspaces/resolved-thread-archiver';
+import { startProjectUpkeep, type ProjectUpkeep } from '../workspaces/project-upkeep';
 import { CanvasStore } from '../canvas/canvas-store';
 import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
@@ -40,7 +34,7 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
-import type { PeerChannel } from '../peers/peer-channel';
+import type { PeerLinksApi } from '../peers/front-peer-channel';
 import { createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
@@ -49,8 +43,7 @@ import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { DelegatedJobResults } from '../delegation/delegated-job-results';
-import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
+import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
 import { emitDeliveryEvents, ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
@@ -129,7 +122,6 @@ import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
-import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
@@ -152,7 +144,7 @@ import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
-import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
+import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
@@ -174,15 +166,16 @@ import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
-import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
+import type { TeamsConnection } from '../messaging/teams-messaging-manager';
 import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
 import type { MessagingConnectionOps } from '../rpc/messaging-connections';
 import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
-import type { WhatsAppMessagingManager } from '../messaging/whatsapp-messaging-manager';
+import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
 import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
+import type { MessagingCompactor } from '../messaging/messaging-commands';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
 import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';
@@ -209,12 +202,12 @@ export interface RegisterRoutesOptions {
     /** Change signals for dashboards' `changes` streams (absent in some tests). */
     changeFeed?: ChangeFeed;
     /** Typed events to and from other CoC servers (absent in some tests). */
-    peerChannel?: PeerChannel;
+    peerChannel?: PeerLinksApi;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
     /** Source status and skip log for schedules' repo-event triggers. */
-    repoEventPoller?: RepoEventPoller;
+    repoEventPoller?: Pick<RepoEventPoller, 'status' | 'skips'>;
     notesGitTimerManager: NotesGitTimerManager;
     dataDir: string;
     configPath: string | undefined;
@@ -246,7 +239,7 @@ export interface RegisterRoutesOptions {
     /** Called once those resumes are scheduled (or there is nothing to schedule them with). */
     onRestartResumesScheduled?: () => void;
     triggerStore?: TriggerStore;
-    triggerManager?: TriggerManager;
+    triggerManager?: TriggerWatches;
     triggerEmit?: TriggerEventEmit;
     mcpOauthManager?: McpOauthManager;
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
@@ -306,11 +299,15 @@ export interface RpcRouteDeps {
     chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
+    /** The agent of a chat that names none. */
+    defaultAgent: () => Promise<ChatProvider>;
     noteChats: NoteChatOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
+    /** Compacts a chat for somebody in a chat app. */
+    compactFromMessaging: MessagingCompactor;
     /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
     messagingConnections: MessagingConnectionOps;
     notesMirror: NotesMirrorOps;
@@ -341,8 +338,8 @@ export interface RpcRouteDeps {
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
-    teamsMessagingManager: TeamsMessagingManager;
-    whatsappMessagingManager: WhatsAppMessagingManager;
+    teamsMessagingManager: TeamsConnection;
+    whatsappMessagingManager: WhatsAppConnection;
     autoPullManager: AutoPulls;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
@@ -353,7 +350,9 @@ export interface RegisteredRoutes {
     teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
     teamsReactions?: { dispose(): Promise<void> };
     canvasMutations: ReturnType<typeof registerCanvasRoutes>;
+    handOffs: HandOffs;
     mcpConfig: McpConfigOps;
+    projectUpkeep: ProjectUpkeep;
     remoteServerRuntime: RemoteServerSource;
     rpc: RpcRouteDeps;
     /** The servers sandboxes here were made for, once recovery and the PR backfill are done. */
@@ -562,8 +561,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     // Messages between this server's projects and other servers' (needs the remote servers, below).
     let projectMessages: ProjectMessages | undefined;
-    const delegatedJobReviews = new DelegatedJobReviews({
-        jobs: delegatedJobs, store, queue: queueFacade,
+    const handOffs = createHandOffs({
+        jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
         getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
         queueMessagingResult: result => jobNotices.queueResult(result),
         reconcileMessagingNotices: () => jobNotices.reconcile(),
@@ -571,14 +570,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
         replyToServer: job => projectMessages?.reply(job),
     });
-    const delegatedJobResults = new DelegatedJobResults({
-        jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
-        onResult: job => delegatedJobReviews.schedule(job),
-    });
     // Quarantine interrupted outbound sends before recovered results can add new receipts.
     const delegatedResultsRestored = jobNotices.restore().catch(error =>
         console.error('[job-notices] Could not restore notices:', error))
-        .then(() => delegatedJobResults.restore()).catch(error =>
+        .then(() => handOffs.settle()).catch(error =>
         console.error('[delegated-job-results] Could not restore results:', error));
     opts.setEnqueueChat?.(async (input: CreateTaskInput): Promise<string> => {
         await prepareEnqueueTask(input);
@@ -666,8 +661,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const { events } = await delivery.deliverRemoteFollowUpOnce(projectId, chatId, receiptId, { content });
                 emitDeliveryEvents(store, chatId, events);
             },
-            settle: () => delegatedJobResults.restore(),
-            onResult: job => delegatedJobReviews.schedule(job),
+            settle: handOffs.settle,
+            onResult: handOffs.onResult,
         });
     }
     // Connectors register their completion/result transports below.
@@ -778,14 +773,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         previousNotifyProcessChange?.(event);
         if (event.type === 'process-updated' && event.process) projectNotifier.onProcessChanged(event.process);
     };
-    // Set-aside project threads come back (unread) when their reminder is due.
-    opts.backgroundScheduler?.register(threadReminderJob({
-        dataDir, store: store as unknown as Parameters<typeof threadReminderJob>[0]['store'],
-        onDue: (projectId, threadIds) => {
-            getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() });
-            projectNotifier.onRemindersDue(projectId, threadIds);
-        },
-    }));
     const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, layout: chatLayout });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, layout: chatLayout, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
@@ -978,48 +965,30 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.registerRepoId(ws.id, ws.rootPath);
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     };
-    // Every chat starts from its project: member repos' chats move into the
-    // project that owns the repo, at startup, after project changes, and
-    // every 10 minutes (chats that were running then move once they stop).
+    // Every chat starts from its project, old resolved threads are archived,
+    // and set-aside threads come back (unread) when their reminder is due.
     const projectChatsLog = getServerLogger();
-    const reconcileChats = createProjectChatReconciler({
+    const projectUpkeep = startProjectUpkeep({
         dataDir,
         store,
         canvasStore: new CanvasStore(dataDir),
-        log: message => projectChatsLog.info(message),
-    });
-    void reconcileChats();
-    opts.backgroundScheduler?.register({
-        id: 'project-chats:reconcile',
-        when: { every: PROJECT_CHATS_RECONCILE_MS },
-        enabled: () => true,
-        run: async () => { await reconcileChats(); },
-    });
-    // Archive project threads resolved longer than chat.resolvedThreadArchive.days:
-    // shortly after start, then daily.
-    const threadArchive = () => opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive;
-    const archiveThreads = (signal: AbortSignal) => archiveResolvedThreads({
-        dataDir,
-        store: store as unknown as ResolvedThreadArchiverDeps['store'],
-        settings: () => ({
-            enabled: threadArchive()?.enabled ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.enabled,
-            days: threadArchive()?.days ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.days,
+        scheduler: opts.backgroundScheduler,
+        archiveSettings: () => ({
+            ...DEFAULT_CONFIG.chat.resolvedThreadArchive,
+            ...(opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive),
         }),
-        readActiveIds: async workspaceId => {
+        activeChats: async workspaceId => {
             const snapshot = await readRepoQueueSnapshot({ bridge, store }, workspaceId);
             return new Set([...snapshot.running, ...snapshot.queued].flatMap(task =>
                 typeof task.processId === 'string' ? [task.processId] : typeof task.id === 'string' ? [toQueueProcessId(task.id)] : []));
         },
-        pullRequestTaskIds: taskIds => pullRequestTaskIdsFromDatabase(store.getDatabase?.(), taskIds),
+        onRemindersDue: (projectId, threadIds) => {
+            getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() });
+            projectNotifier.onRemindersDue(projectId, threadIds);
+        },
         log: message => projectChatsLog.info(message),
-    }, signal);
-    for (const when of [{ after: 60 * 1000 }, { every: RESOLVED_THREAD_ARCHIVE_EVERY_MS }]) {
-        opts.backgroundScheduler?.register({
-            id: `project-threads:archive-resolved:${'after' in when ? 'start' : 'daily'}`,
-            when,
-            run: async signal => { await archiveThreads(signal); },
-        });
-    }
+    });
+    const { reconcileChats } = projectUpkeep;
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
@@ -1052,6 +1021,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             payload: { ...input.payload, ...incomingImageTaskPayload(images) },
         });
     };
+    const compactFromMessaging: MessagingCompactor = (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
+        origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined);
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
@@ -1109,8 +1080,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         executeFollowUp: async (processId, message, mode) =>
             bridge.executeFollowUp(processId, message, undefined, await resolveMessagingChatMode(processId, mode)),
         getQuota: getMessagingQuota,
-        compact: (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
-            origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
+        compact: compactFromMessaging,
         remotes: workspaceDirectory,
     });
     const teamsIc3OwnCommands = opts.runtimeConfigService && createTeamsIc3OwnCommandsRuntime({
@@ -1224,8 +1194,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         send: (text, quotedId) => whatsappMessagingManager.send(text, quotedId),
         react: messageId => whatsappMessagingManager.react(messageId),
         getQuota: getMessagingQuota,
-        compact: (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
-            origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
+        compact: compactFromMessaging,
         remotes: workspaceDirectory,
         questions: questionRelay,
         getTask: taskId => queueFacade.getTask(taskId),
@@ -1267,8 +1236,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         whatsappRouter.dispose();
         whatsappRelay.dispose();
         jobNotices.dispose();
-        delegatedJobResults.dispose();
-        delegatedJobReviews.dispose();
+        handOffs.dispose();
         if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
 
@@ -1282,7 +1250,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const ralphSessions = createRalphSessionOps({
         bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
         onExecutionAdmitted: async (workspaceId, processId) => {
-            await delegatedJobResults.reconcileExecutionOwner(workspaceId, processId);
+            await handOffs.reconcileExecutionOwner(workspaceId, processId);
         },
     });
 
@@ -1657,7 +1625,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, sandboxOrigins,
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
@@ -1671,6 +1639,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 teamsIc3OwnCommandsStatus: teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
                 teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
+            compactFromMessaging,
             workspaceDirectory,
             chatMessages,
             dreams: dreamOps,
@@ -1681,6 +1650,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ralphSessions,
             chatSettings,
             chatTerminal,
+            defaultAgent: resolveConcreteDefaultProvider,
             sideNotes,
             turnActions,
             remoteServers,

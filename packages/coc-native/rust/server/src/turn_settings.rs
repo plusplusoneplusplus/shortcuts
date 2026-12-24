@@ -31,8 +31,12 @@ use crate::chat_turns::{Ask, Settings, Start};
 use crate::rpc::{self, Upstream};
 use crate::services::turn_place::{self, Asked};
 use crate::services::Answer;
+use crate::turn_prompt::Kind;
 
 const MAX_IMAGES: usize = 10;
+/// What a note chat starts on when its repo names no model.
+const NOTE_MODEL: &str = "claude-sonnet-4.6";
+
 /// `<data dir>/<this>`: the context window Claude last reported, by model id or
 /// `default`.
 const CLAUDE_WINDOWS_FILE: &str = "claude-context-windows.json";
@@ -429,7 +433,15 @@ async fn settings(
         _ => &payload["mode"],
     };
     let chat_mode = normalize_chat_mode_or_ask(Some(chat_mode));
-    let mode = if chat_mode == "ask" { "interactive" } else { "autopilot" };
+    let kind = first.then(|| Kind::of(Some(payload)));
+    let mode = match kind {
+        Some(Kind::Task) => "",
+        Some(Kind::Commit | Kind::Comments { many_files: false }) => "interactive",
+        Some(Kind::Comments { many_files: true }) => "autopilot",
+        _ if chat_mode == "ask" => "interactive",
+        _ => "autopilot",
+    };
+    let runs_once = kind.is_some_and(Kind::runs_once);
     let orchestrator = chat["metadata"]["orchestrator"] == true
         || (first && payload["context"]["orchestrator"] == true);
 
@@ -471,7 +483,10 @@ async fn settings(
     let place = turn_place::find(chats, place).await.map_err(message)?;
 
     let asked_model = match ask.start {
-        Start::First => text(&ask.config, "model"),
+        Start::First => text(&ask.config, "model").or_else(|| {
+            let model = place.note_model.as_deref().unwrap_or(NOTE_MODEL);
+            (kind == Some(Kind::Note)).then_some(model)
+        }),
         Start::FollowUp => text(payload, "model").or_else(|| text(&chat["metadata"], "model")),
         Start::Answers => text(&chat["metadata"], "model"),
     };
@@ -527,14 +542,18 @@ async fn settings(
     }
 
     let project = value_of(&place.project);
-    let attended = first
-        || chat_rules::run(&Js::obj(vec![
+    let attended = match first {
+        true => !runs_once,
+        false => chat_rules::run(&Js::obj(vec![
             ("op", Js::str("automationSource")),
             ("context", Js::from_value(&payload["context"])),
         ]))?
-        .is_nullish();
+        .is_nullish(),
+    };
     let timeout = ask.config["timeoutMs"].as_f64().filter(|_| first);
     Ok(Settings {
+        // The runner's: Node says it with the turn.
+        sign_ins: false,
         provider: provider.to_owned(),
         chat_mode: chat_mode.to_owned(),
         mode: mode.to_owned(),
@@ -561,11 +580,11 @@ async fn settings(
         codex_thread_config: compaction.get("codexThreadConfig").cloned(),
         timeout_ms: timeout.unwrap_or(context.timeout_ms),
         idle_timeout_ms: context.idle_timeout_ms,
-        keep_warm: true,
+        keep_warm: !runs_once,
         pin_warm: orchestrator,
         // Dangerous commands are stopped by the guard, not here.
         approve_permissions: true,
-        guard_commands: context.guard_commands && mode == "interactive",
+        guard_commands: context.guard_commands && mode != "autopilot",
         attended,
     })
 }

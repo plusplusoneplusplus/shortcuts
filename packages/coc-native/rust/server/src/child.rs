@@ -87,10 +87,11 @@ pub fn spawn(command: &NodeCommand, front: &FrontEnv) -> io::Result<Child> {
 
 /// Wait until the child names its port in `listening`, then poll
 /// `GET /api/health` there until it answers 2xx. Answers its address, or None
-/// when `timeout` passes first.
+/// when `timeout` passes first, not counting the time while `busy`.
 pub async fn wait_healthy(
     mut listening: watch::Receiver<Option<u16>>,
     timeout: Duration,
+    busy: impl Fn() -> bool,
 ) -> Option<SocketAddr> {
     let healthy = async {
         let port = (*listening.wait_for(Option::is_some).await.ok()?)?;
@@ -102,7 +103,20 @@ pub async fn wait_healthy(
             tokio::time::sleep(HEALTH_POLL).await;
         }
     };
-    tokio::time::timeout(timeout, healthy).await.ok().flatten()
+    let too_late = async {
+        let mut left = timeout;
+        while !left.is_zero() {
+            let step = left.min(HEALTH_POLL);
+            tokio::time::sleep(step).await;
+            if !busy() {
+                left -= step;
+            }
+        }
+    };
+    tokio::select! {
+        healthy = healthy => healthy,
+        () = too_late => None,
+    }
 }
 
 async fn health_once(addr: SocketAddr) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {

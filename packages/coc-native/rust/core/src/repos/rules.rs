@@ -385,20 +385,25 @@ fn replace_error_kind(op: &Js) -> Js {
     }
 }
 
+/// The directories of changed paths, each once.
+pub fn changed_dirs(paths: &[String]) -> Vec<String> {
+    let mut dirs: Vec<String> = Vec::new();
+    for path in paths {
+        let path = path.replace('\\', "/");
+        let dir = path.trim_end_matches('/').rsplit_once('/').map_or("", |(dir, _)| dir);
+        if !dirs.iter().any(|known| known == dir) {
+            dirs.push(dir.to_string());
+        }
+    }
+    dirs
+}
+
 /// The folders whose listings a watch batch changed (`""` is the root), or
 /// `rescan` when the watcher cannot say which.
 fn explorer_change(op: &Js) -> Js {
     let rescan = op.prop("rescan").truthy();
-    let mut dirs: Vec<String> = Vec::new();
-    if !rescan {
-        for path in items(&op.prop("paths")) {
-            let path = string(path).replace('\\', "/");
-            let dir = path.trim_end_matches('/').rsplit_once('/').map_or("", |(dir, _)| dir);
-            if !dirs.iter().any(|known| known == dir) {
-                dirs.push(dir.to_string());
-            }
-        }
-    }
+    let paths: Vec<String> = items(&op.prop("paths")).iter().map(string).collect();
+    let dirs = if rescan { vec![] } else { changed_dirs(&paths) };
     Js::obj(vec![
         ("dirs", Js::Arr(dirs.into_iter().map(Js::Str).collect())),
         ("rescan", Js::Bool(rescan)),

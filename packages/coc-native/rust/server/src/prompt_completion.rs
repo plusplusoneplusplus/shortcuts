@@ -4,14 +4,14 @@
 //! `server/processes/prompt-autocomplete-service.ts` and
 //! `prompt-suggestion-ops.ts`, which answer otherwise.
 //!
-//! History is the best earlier prompt that goes on from the text. The model
-//! is asked through one Copilot CLI that is kept for this, since starting one
-//! takes seconds; it gets no tools it could use without permission, and every
-//! permission is refused. Nothing is suggested unless the user turned it on,
-//! and a failure suggests nothing either.
+//! History is the best earlier prompt that goes on from the text. The model is
+//! that of the agent the server runs on ([`crate::one_shot`]). One Copilot CLI
+//! is kept for this, since starting one takes seconds. Copilot gets no tools it
+//! could use without permission, and every permission is refused. Nothing is
+//! suggested unless the user turned it on, and a failure suggests nothing
+//! either.
 //!
-//! Node says which agent the server runs on; one other than Copilot is asked
-//! by Node.
+//! Node says which agent that is, and asks Freehand itself.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -27,13 +27,12 @@ use coc_native_core::store::prompt_history::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::agent_catalog::Launch;
 use crate::chat_database::ChatDatabase;
 use crate::copilot_cli::CopilotCli;
-use crate::copilot_run::{Run, Shared};
+use crate::one_shot::{OneShots, Question, COPILOT_BACKSTOP};
 use crate::rpc::{self, Upstream};
 use crate::services::{failed, node_query_failed, Answer};
 
@@ -41,6 +40,7 @@ use crate::services::{failed, node_query_failed, Answer};
 const PREFIX: std::ops::RangeInclusive<usize> = 3..=500;
 const KEEP_FOUND: Duration = Duration::from_secs(30);
 const KEEP_NOTHING: Duration = Duration::from_secs(8);
+const COPILOT: &str = "copilot";
 const WARM_UP_TIMEOUT_MS: f64 = 30_000.0;
 /// Asked once at the start, so the first real one is quick.
 const WARM_UP: &str = r#"Reply with JSON only: {"completion":null}"#;
@@ -48,9 +48,9 @@ const WARM_UP: &str = r#"Reply with JSON only: {"completion":null}"#;
 /// Node's `prompt-completion` answer (coc's `server/processes/prompt-completion-front.ts`).
 #[derive(Deserialize)]
 struct Agent {
-    /// The server runs on Copilot.
-    copilot: bool,
-    /// How Copilot's tool starts, when it was asked for.
+    /// The agent the server runs on; `None` for one that only Node can ask.
+    provider: Option<String>,
+    /// How its tool starts, when that was asked for.
     launch: Option<Launch>,
 }
 
@@ -60,6 +60,12 @@ async fn ask_node(node: &Upstream, launch: bool) -> Result<Agent, Answer> {
     let answer = rpc::slow_query(node, "prompt-completion", &json!({ "launch": launch })).await;
     let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
     serde_json::from_value(answer).map_err(|error| failed(ASKING, error))
+}
+
+/// How the agent's tool starts.
+async fn launch(node: &Upstream) -> Result<Launch, String> {
+    let agent = ask_node(node, true).await.map_err(|error| format!("{error:?}"))?;
+    agent.launch.ok_or_else(|| "Node did not say how it starts".to_owned())
 }
 
 /// Where a completion may come from.
@@ -79,8 +85,7 @@ struct Inner {
     answers: Mutex<HashMap<String, (Instant, CompletePromptResponse)>>,
     /// Held while it starts.
     cli: tokio::sync::Mutex<Option<Arc<CopilotCli>>>,
-    /// Which models the account turned out not to have.
-    runs: Shared,
+    models: OneShots,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -124,16 +129,22 @@ impl Inner {
 
 impl PromptCompletion {
     pub fn new(chats: ChatDatabase) -> Self {
-        let (answers, cli, runs) = Default::default();
-        Self(Arc::new(Inner { chats, answers, cli, runs }))
+        let (answers, cli, models) = Default::default();
+        Self(Arc::new(Inner { chats, answers, cli, models }))
     }
 
     /// Start the CLI and ask it something small, when the user has this on.
     pub async fn warm_up(self, node: Upstream) {
         let Some(saved) = self.0.preference() else { return };
         let ai = ai_settings(&saved, false);
-        if ai.prop("enabled").truthy() && ask_node(&node, false).await.is_ok_and(|a| a.copilot) {
-            self.ask_model(&node, WARM_UP, text(&ai.prop("model")), WARM_UP_TIMEOUT_MS).await;
+        if !ai.prop("enabled").truthy() {
+            return;
+        }
+        let provider = ask_node(&node, false).await.ok().and_then(|agent| agent.provider);
+        // Only Copilot's CLI is kept, so only that one gains by it.
+        if provider.as_deref() == Some(COPILOT) {
+            let model = ai.prop("model");
+            self.ask_model(&node, COPILOT, WARM_UP, text(&model), WARM_UP_TIMEOUT_MS).await;
         }
     }
 
@@ -153,9 +164,10 @@ impl PromptCompletion {
         };
         let ai = ai_settings(&saved, mode == Mode::Ai);
         let ai = Some(ai).filter(|ai| mode != Mode::History && ai.prop("enabled").truthy());
-        if ai.is_some() && !ask_node(node, false).await?.copilot {
-            return Err(Answer::Decline);
-        }
+        let ai = match ai {
+            Some(ai) => Some((ask_node(node, false).await?.provider.ok_or(Answer::Decline)?, ai)),
+            None => None,
+        };
         let (this, node) = (self.clone(), node.clone());
         // On its own task: what the model says to one that went on typing is
         // kept for when the text comes back.
@@ -167,11 +179,11 @@ impl PromptCompletion {
         &self,
         node: &Upstream,
         mode: Mode,
-        ai: Option<Js>,
+        ai: Option<(String, Js)>,
         req: &CompletePromptRequest,
     ) -> Option<CompletePromptResponse> {
         let past = if mode == Mode::Ai { None } else { self.past_prompt(&req.prefix).await };
-        let Some(ai) = ai else { return past };
+        let Some((provider, ai)) = ai else { return past };
         let (model, everywhere) = (ai.prop("model"), ai.prop("includeGlobalHistory").truthy());
         let given = |id: &str| Some(id.to_owned()).filter(|id| !id.is_empty());
         let options = AutocompleteOptions {
@@ -207,7 +219,7 @@ impl PromptCompletion {
             ],
         );
         let limit = number(&ai.prop("timeoutMs"));
-        let said = self.ask_model(node, text(&prompt), text(&model), limit).await;
+        let said = self.ask_model(node, &provider, text(&prompt), text(&model), limit).await;
         let completion = said.map(|said| {
             let max = ai.prop("maxCompletionChars");
             let prefix = Js::str(&req.prefix);
@@ -260,57 +272,39 @@ impl PromptCompletion {
     async fn ask_model(
         &self,
         node: &Upstream,
+        provider: &str,
         prompt: &str,
         model: &str,
         limit: f64,
     ) -> Option<String> {
         let limit = Duration::try_from_secs_f64(limit / 1000.0).unwrap_or_default();
-        let deadline = Instant::now() + limit;
-        let (this, from) = (self.clone(), node.clone());
-        // One that is slow to start is there for the next text.
-        let cli = tokio::spawn(async move { this.cli(&from).await });
-        let cli = match tokio::time::timeout_at(deadline, cli).await.ok()?.ok()? {
-            Ok(cli) => cli,
-            Err(error) => {
-                eprintln!("[coc-server] starting Copilot to complete prompts: {error}");
-                return None;
+        let copilot = provider == COPILOT;
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: Some(model.to_owned()).filter(|model| !model.is_empty()),
+            // Copilot's is the deadline below, which also stops the model.
+            limit: if copilot { COPILOT_BACKSTOP } else { limit },
+            ..Question::default()
+        };
+        let reply = if copilot {
+            let deadline = Instant::now() + limit;
+            let (this, from) = (self.clone(), node.clone());
+            // One that is slow to start is there for the next text.
+            let cli = tokio::spawn(async move { this.cli(&from).await });
+            match tokio::time::timeout_at(deadline, cli).await.ok()?.ok()? {
+                Ok(cli) => self.0.models.ask_copilot(&cli, &question, Js::Undef, deadline).await?,
+                Err(error) => Err(error),
+            }
+        } else {
+            match launch(node).await {
+                Ok(launch) => self.0.models.ask(provider, &launch, &question).await,
+                Err(error) => Err(error),
             }
         };
-        // Behind the deadline below, which also stops the model.
-        let backstop = 2.0 * WARM_UP_TIMEOUT_MS;
-        let request = Js::obj(vec![
-            ("prompt", Js::str(prompt)),
-            ("model", Js::str(model)),
-            ("timeoutMs", Js::Num(backstop)),
-            ("idleTimeoutMs", Js::Num(backstop)),
-        ]);
-        let (lines, mut told) = mpsc::unbounded_channel();
-        let run = Run::new(cli.conn(), self.0.runs.clone(), request, lines, None);
-        // It ends the session in the CLI, also when nobody waits any more.
-        tokio::spawn(Arc::clone(&run).drive());
-        let reply = async {
-            while let Some(lines) = told.recv().await {
-                for line in lines {
-                    match line["kind"].as_str() {
-                        // Every question is for a permission.
-                        Some("ask") => run.answer(
-                            line["id"].as_u64().unwrap_or_default(),
-                            Ok(Js::obj(vec![("kind", Js::str("reject"))])),
-                        ),
-                        Some("done") => return line["result"].as_str().and_then(Js::parse),
-                        _ => {}
-                    }
-                }
-            }
-            None
-        };
-        let Ok(result) = tokio::time::timeout_at(deadline, reply).await else {
-            run.cancel();
-            return None;
-        };
-        let result = result?;
-        let response = text(&result.prop("response")).to_owned();
-        (result.prop("success").truthy() && !response.is_empty()).then_some(response)
+        let reply = reply.inspect_err(|error| {
+            eprintln!("[coc-server] asking {provider} to complete a prompt: {error}");
+        });
+        reply.ok().map(|reply| reply.text).filter(|text| !text.is_empty())
     }
 
     /// The CLI kept for this, started when there is none that runs.
@@ -320,8 +314,7 @@ impl PromptCompletion {
             return Ok(Arc::clone(cli));
         }
         *kept = None;
-        let agent = ask_node(node, true).await.map_err(|error| format!("{error:?}"))?;
-        let launch = agent.launch.ok_or("Node did not say how it starts")?;
+        let launch = launch(node).await?;
         if let Some(error) = launch.error {
             return Err(error);
         }

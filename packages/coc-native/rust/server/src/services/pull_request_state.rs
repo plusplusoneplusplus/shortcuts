@@ -29,7 +29,7 @@ use coc_native_core::repos::pr_review_state::{
 };
 use coc_native_core::schedules::js_trim;
 use coc_native_core::shared_git::resolve_canonical_origin;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBinding, ChatBindings};
 use coc_native_core::store::process::set_processes_archived;
 use coc_native_core::store::process_ops::{get_process_head_json, update_workspace_json};
@@ -161,7 +161,7 @@ impl State {
             .run(req.repo_id, move |origin| {
                 let bindings = origin.bindings()?;
                 if req.archive_bound_chat {
-                    return origin.archive_bound_chat(&bindings, &number);
+                    return archive_bound_chat(origin.database, &bindings, &origin.id, &number, chats_failed);
                 }
                 let now = iso_from_millis(now_millis());
                 match req.chat_id.is_empty() {
@@ -316,34 +316,39 @@ impl Origin<'_> {
         bindings.migrate(&self.id, &clones).map_err(chats_failed)?;
         Ok(bindings)
     }
+}
 
-    /// Unbinds the pull request's chat and archives it; answers its bare id
-    /// and its id, or nothing when the chat was deleted.
-    fn archive_bound_chat(
-        &self,
-        bindings: &ChatBindings,
-        number: &str,
-    ) -> Read<Option<(String, String)>> {
-        let bound = bindings.get(&self.id, number).map_err(chats_failed)?;
-        let task_id = bound
-            .ok_or_else(|| ConnectError::new(Code::NotFound, "Binding not found"))?
-            .task_id;
-        let mut chat = None;
-        for id in [task_id.clone(), to_queue_process_id(&task_id)] {
-            if get_process_head_json(self.database, &id, true).map_err(chats_failed)?.is_some() {
-                chat = Some(id);
-                break;
-            }
+/// The chat a binding's id names: a queued chat is kept as `queue_<task id>`.
+pub(super) fn bound_chat(database: &Database, task_id: &str) -> Result<Option<String>, SqliteError> {
+    for id in [task_id.to_owned(), to_queue_process_id(task_id)] {
+        if get_process_head_json(database, &id, true)?.is_some() {
+            return Ok(Some(id));
         }
-        let write = || {
-            if let Some(id) = &chat {
-                set_processes_archived(self.database, std::slice::from_ref(id), true)?;
-            }
-            bindings.unbind(&self.id, number)
-        };
-        self.database.transaction(write).map_err(chats_failed)?;
-        Ok(chat.map(|id| (task_id, id)))
     }
+    Ok(None)
+}
+
+/// Unbinds the chat of `key` in `scope` and archives it; answers its bound id
+/// and its own, or nothing when the chat was deleted.
+pub(super) fn archive_bound_chat(
+    database: &Database,
+    bindings: &ChatBindings,
+    scope: &str,
+    key: &str,
+    chat_failed: fn(SqliteError) -> Answer,
+) -> Read<Option<(String, String)>> {
+    let bound = bindings.get(scope, key).map_err(chat_failed)?;
+    let task_id =
+        bound.ok_or_else(|| ConnectError::new(Code::NotFound, "Binding not found"))?.task_id;
+    let chat = bound_chat(database, &task_id).map_err(chat_failed)?;
+    let write = || {
+        if let Some(id) = &chat {
+            set_processes_archived(database, std::slice::from_ref(id), true)?;
+        }
+        bindings.unbind(scope, key)
+    };
+    database.transaction(write).map_err(chat_failed)?;
+    Ok(chat.map(|id| (task_id, id)))
 }
 
 /// A registered repo's origin (`resolveWorkspaceOriginId`).
@@ -365,7 +370,7 @@ fn origin_id(database: &Database, remotes: &Remotes, repo: &Js) -> Read<String> 
 }
 
 /// Bindings hold a chat's id without `queue_`.
-fn bare(chat_id: &str) -> String {
+pub(super) fn bare(chat_id: &str) -> String {
     to_task_id(chat_id).unwrap_or_else(|| chat_id.to_owned())
 }
 

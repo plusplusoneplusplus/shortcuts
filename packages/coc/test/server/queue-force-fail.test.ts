@@ -10,7 +10,7 @@
  * for that scenario.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -109,6 +109,31 @@ describe('Queue Force-Fail', () => {
         const body = JSON.parse(res.body);
         expect(body.error).toContain('not found or not running');
     });
+
+    it('stops the script of a force-failed task before the next one in the repo starts', async () => {
+        const repo = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'queue-force-fail-repo-')));
+        const [beat, next] = ['beat', 'next'].map(file => path.join(repo, file));
+        const script = (code: string) => ({
+            type: 'run-script', priority: 'normal', config: {},
+            payload: { kind: 'run-script', workingDirectory: repo, script: `"${process.execPath}" -e "${code}" "${beat}" "${next}"` },
+        });
+        const add = async (code: string) => JSON.parse((await post(`${server!.url}/api/queue`, script(code))).body).task.id as string;
+        try {
+            const id = await add("let beat = 0; setInterval(() => require('fs').writeFileSync(process.argv[1], String(++beat)), 20)");
+            await add("const beat = () => require('fs').readFileSync(process.argv[1], 'utf8'); const was = beat(); setTimeout(() => require('fs').writeFileSync(process.argv[2], String(was !== beat())), 500)");
+            await post(`${server!.url}/api/queue/resume`, {});
+            await vi.waitFor(() => expect(fs.readFileSync(beat, 'utf8')).toMatch(/^\d+$/), 20_000);
+            expect(fs.existsSync(next)).toBe(false);
+
+            const res = await post(`${server!.url}/api/queue/${id}/force-fail`, { error: 'Lost' });
+            expect(res.status).toBe(200);
+            await vi.waitFor(() => expect(fs.readFileSync(next, 'utf8')).toBe('false'), 20_000);
+            const chat = await server!.store.getProcess(`queue_${id}`);
+            expect([chat?.status, chat?.error]).toEqual(['failed', 'Lost']);
+        } finally {
+            fs.rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        }
+    }, 60_000);
 
     // ========================================================================
     // force-fail-running

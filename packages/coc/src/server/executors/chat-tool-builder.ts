@@ -16,7 +16,7 @@ import { DEFAULT_DISABLED_LLM_TOOLS, filterDisabledLlmTools, isScriptableLlmTool
 import { createRunToolScriptTool } from '../llm-tools/run-tool-script-tool';
 import { createReactTool } from '../llm-tools/react-tool';
 import { createChecklistTool } from '../llm-tools/checklist-tool';
-import { McpScriptScope, createExcludedMcpToolFilter } from '../llm-tools/mcp-script-tools';
+import { McpScriptScope } from '../llm-tools/mcp-script-tools';
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { applyLlmToolApprovalGate, type LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { createReplyPageCommentTool } from '../llm-tools/page-comment-tools';
@@ -329,9 +329,9 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
                 completeResults: options.completeMcpResults,
                 workingDirectory: options.workingDirectory,
                 dataDir: options.dataDir,
-                isToolAllowed: createExcludedMcpToolFilter([
+                excludedTools: [
                     ...(disabledWithContextExclusions ?? []), ...(options.mcpExcludedTools ?? []),
-                ]),
+                ],
             });
             if (scope.serverNames().length > 0) {
                 mcpScope = scope;

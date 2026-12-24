@@ -184,17 +184,11 @@ function runInstall(
 
     child.on('close', (code) => {
         if (code === 0) {
-            installStates.set(provider, {
+            noteProviderInstall(provider, {
                 status: 'installed',
                 startedAt: installStates.get(provider)?.startedAt,
                 completedAt: new Date().toISOString(),
             });
-            // Re-register the provider so the running server picks it up live.
-            try {
-                reRegisterProvider(provider);
-            } catch {
-                // Re-registration failure is non-fatal; the install itself succeeded.
-            }
         } else {
             const stderr = Buffer.concat(stderrChunks).toString('utf-8').trim();
             installStates.set(provider, {
@@ -205,6 +199,30 @@ function runInstall(
             });
         }
     });
+}
+
+// ============================================================================
+// Installs that coc-server runs (rust/server/src/services/agent_providers.rs)
+// ============================================================================
+
+/** What coc-server needs to install `provider` in `cocInstallDir` itself, or why there is no such install. */
+export function providerInstallPlan(provider: string, cocInstallDir: string | undefined): object {
+    if (!cocInstallDir) {return { available: false };}
+    const spec = providerInstallSpec(provider);
+    if (!spec) {return { known: Object.keys(PROVIDER_PACKAGES) };}
+    const running = installStates.get(provider)?.status === 'installing';
+    return { spec, folder: cocInstallDir, status: isPackageInstalled(provider) ? 'installed' : running ? 'installing' : 'not-installed' };
+}
+
+/** Take over how an install in coc-server goes, and offer the provider once it is there. */
+export function noteProviderInstall(provider: string, state: ProviderInstallState): void {
+    installStates.set(provider, state);
+    if (state.status !== 'installed') {return;}
+    try {
+        reRegisterProvider(provider);
+    } catch {
+        // Re-registration failure is non-fatal; the package is present.
+    }
 }
 
 // ============================================================================
@@ -236,12 +254,7 @@ export function installProviderSdk(provider: string, cocInstallDir: string): Pro
         throw new ConnectError(`cocInstallDir does not exist: ${cocInstallDir}`, Code.Internal);
     }
     if (isPackageInstalled(provider)) {
-        installStates.set(provider, { status: 'installed' });
-        try {
-            reRegisterProvider(provider);
-        } catch {
-            // Re-registration failure is non-fatal; the package is present.
-        }
+        noteProviderInstall(provider, { status: 'installed' });
         return { status: 'installed', message: `${pkg} is already installed` };
     }
     if (installStates.get(provider)?.status === 'installing') {

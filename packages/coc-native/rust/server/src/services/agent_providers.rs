@@ -5,31 +5,43 @@
 //! settings files too.
 //!
 //! Node says which providers are turned on and whether their tools are there
-//! ([`Provider`]), and lists Freehand's models. Installing a tool and
-//! `QueryModel` stay in Node.
+//! ([`Provider`]), and lists Freehand's models and asks them. An install runs
+//! here; Node hears how it goes, since it finds and offers the tools.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use coc_api::v1::{
     AgentProvider, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
-    ListExtensionsResponse, Model, ProviderQuota, QuotaSnapshot, UpdateExtensionRequest,
+    ListExtensionsResponse, Model, ProviderQuota, QueryModelRequest, QueryModelResponse,
+    QuotaSnapshot, UpdateExtensionRequest,
 };
 use coc_native_core::agent_rules::models::{effort_tiers, merge_effort_tiers};
+use coc_native_core::child_process::inherited_env;
 use coc_native_core::config_file;
+use coc_native_core::forge_utils::js_trim;
 use coc_native_core::provider_rules;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repos::pr_review_state::date_parse;
 use coc_native_core::settings_files;
 use coc_native_core::shared_models::{get_supported_reasoning_efforts, ReasoningModelMetadata};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::git_service::invalid;
+use super::pull_request_cache::now_ms;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
 use crate::live_config;
+use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 
 const PREFIX: &str = "provider:";
+/// How old the usage a chat app shows may be.
+const QUOTA_AGE_MS: f64 = 5.0 * 60.0 * 1000.0;
 const ENABLED_MODELS: &str = "agent_provider.enabled_models";
 const MODEL_EFFORTS: &str = "agent_provider.model_efforts";
 const EFFORT_TIERS: &str = "agent_provider.effort_tiers";
@@ -276,6 +288,22 @@ async fn quota(providers: &Providers, refresh: bool) -> Result<agent_catalog::Qu
     Ok(quota)
 }
 
+/// The usage read last, read again when that is over [`QUOTA_AGE_MS`] ago.
+pub async fn recent_quota(
+    node: &Upstream,
+    catalog: &AgentCatalog,
+) -> Result<agent_catalog::Quota, String> {
+    let recent = |quota: &agent_catalog::Quota| {
+        now_ms() - date_parse(&quota.last_updated) < QUOTA_AGE_MS
+    };
+    let known = catalog.known_quota().filter(recent);
+    if let Some(quota) = known {
+        return Ok(quota);
+    }
+    let read = async { quota(&Providers::ask(node, catalog, false).await?, true).await };
+    read.await.map_err(|answer: Answer| format!("{answer:?}"))
+}
+
 pub async fn get(node: &Upstream, catalog: &AgentCatalog, id: &str) -> Result<Extension, Answer> {
     Providers::ask(node, catalog, false).await?.get(id).await
 }
@@ -342,6 +370,187 @@ impl Providers {
             _ => self.models(provider).await,
         }
     }
+}
+
+/// `id`, unless it is empty or no provider's.
+fn known(id: &str) -> Result<&str, Answer> {
+    if id.is_empty() {
+        return Err(invalid("provider is required"));
+    }
+    provider_rules::check_provider(id).map_err(|error| invalid(&error))?;
+    Ok(id)
+}
+
+/// One prompt to a provider's model, outside any chat.
+pub(crate) async fn query_model(
+    node: Upstream,
+    catalog: AgentCatalog,
+    models: OneShots,
+    req: QueryModelRequest,
+) -> Result<QueryModelResponse, Answer> {
+    let id = known(&req.provider)?.to_owned();
+    let providers = Providers::ask(&node, &catalog, false).await?;
+    let provider = providers.provider(&id)?;
+    if !provider.enabled {
+        let message = format!("{} provider is not enabled", provider.label);
+        return Err(ConnectError::new(Code::FailedPrecondition, message).into());
+    }
+    let prompt = js_trim(&req.prompt);
+    if prompt.is_empty() {
+        return Err(invalid("prompt is required"));
+    }
+    if id == "freehand" {
+        return Err(Answer::Decline);
+    }
+    let model = js_trim(&req.model);
+    let limit = provider_rules::model_query_timeout(Some(f64::from(req.timeout_ms)));
+    let question = Question {
+        prompt: prompt.to_owned(),
+        model: Some(model.to_owned()).filter(|model| !model.is_empty()),
+        mode: Some("interactive"),
+        limit: Duration::from_millis(limit as u64),
+        ..Question::default()
+    };
+    let launch = provider.launch.clone();
+    let started = Instant::now();
+    // On its own task: the tool is ended in order when the client goes away.
+    let asked = tokio::spawn(async move { models.ask(&id, &launch, &question).await });
+    let answer = asked.await.map_err(|error| failed("asking the model", error))?;
+    let answer = answer.map_err(|error| {
+        ConnectError::new(Code::Unknown, provider_rules::model_query_error(Some(&error)))
+    })?;
+    Ok(QueryModelResponse {
+        response: answer.text,
+        model: model.to_owned(),
+        session_id: answer.session_id,
+        duration_ms: started.elapsed().as_millis() as i64,
+    })
+}
+
+// ── Installs ────────────────────────────────────────────────────────────────
+
+/// The providers whose `npm install` runs here now.
+#[derive(Clone, Default)]
+pub struct Installs(Arc<Mutex<HashSet<String>>>);
+
+impl Installs {
+    fn begin(&self, id: &str) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned())
+    }
+
+    fn end(&self, id: &str) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+    }
+}
+
+/// Node's `provider-install` answer: what installs a provider's tool, and where.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallPlan {
+    /// What `npm install` is given.
+    spec: String,
+    folder: String,
+    status: String,
+}
+
+/// Tell Node, which reads the tool again once it is there.
+async fn report(node: &Upstream, id: &str, state: Value) -> bool {
+    let body = json!({ "provider": id, "state": state.to_string() });
+    rpc::send_event(node, "provider-install", &body).await
+}
+
+/// `npm install`, or why it failed.
+async fn npm_install(plan: &InstallPlan) -> Result<(), String> {
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    let mut command = tokio::process::Command::new(npm);
+    command
+        .args(["install", &plan.spec])
+        .current_dir(&plan.folder)
+        .env_clear()
+        .envs(inherited_env())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let output = command.output().await.map_err(|error| format!("Failed to start npm: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(match (stderr.trim(), output.status.code()) {
+        ("", Some(code)) => format!("npm install exited with code {code}"),
+        ("", None) => "npm install was stopped".to_owned(),
+        (stderr, _) => stderr.to_owned(),
+    })
+}
+
+/// Start installing a provider's tool. Answers at once; the list says how it goes.
+pub async fn install(
+    node: Upstream,
+    catalog: AgentCatalog,
+    installs: Installs,
+    id: &str,
+) -> Result<Extension, Answer> {
+    const ASKING: &str = "asking Node how the provider is installed";
+    let answer = rpc::query(&node, "provider-install", &json!({ "provider": id })).await;
+    let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+    if answer["available"] == false {
+        let message = "provider installs are not available on this server";
+        return Err(ConnectError::new(Code::Unimplemented, message).into());
+    }
+    if id.is_empty() {
+        return Err(invalid("provider is required"));
+    }
+    if let Some(known) = answer["known"].as_array() {
+        let known: Vec<&str> = known.iter().filter_map(|id| id.as_str()).collect();
+        let known = known.join(", ");
+        return Err(invalid(&format!("Unknown provider: {id}. Known providers: {known}")));
+    }
+    let plan: InstallPlan =
+        serde_json::from_value(answer).map_err(|error| failed(ASKING, error))?;
+    let problem = match std::fs::metadata(Path::new(&plan.folder)) {
+        Ok(folder) if folder.is_dir() => None,
+        Ok(_) => Some("is not a directory"),
+        Err(_) => Some("does not exist"),
+    };
+    if let Some(problem) = problem {
+        let message = format!("cocInstallDir {problem}: {}", plan.folder);
+        return Err(ConnectError::new(Code::Internal, message).into());
+    }
+    let mut status = "installed";
+    if plan.status != "installed" {
+        // Node may run one too, for a request it answered.
+        if plan.status == "installing" || !installs.begin(id) {
+            let message = "Install already in progress";
+            return Err(ConnectError::new(Code::AlreadyExists, message).into());
+        }
+        status = "installing";
+    }
+    let told = report(&node, id, json!({ "status": status })).await;
+    if status == "installing" {
+        if !told {
+            installs.end(id);
+            return Err(failed("installing the provider", "the Node server was not told"));
+        }
+        let (node, catalog, id) = (node.clone(), catalog.clone(), id.to_owned());
+        tokio::spawn(async move {
+            let state = match npm_install(&plan).await {
+                Ok(()) => json!({ "status": "installed" }),
+                Err(error) => json!({ "status": "install-failed", "error": error }),
+            };
+            catalog.forget_models(Some(&id));
+            report(&node, &id, state).await;
+            installs.end(&id);
+        });
+    }
+    catalog.forget_models(Some(id));
+    let providers = Providers::ask(&node, &catalog, false).await?;
+    let mut extension = providers.provider(id)?.extension();
+    if let Some(provider) = &mut extension.agent_provider {
+        provider.install_status = status.to_owned();
+    }
+    Ok(extension)
 }
 
 // ── Messages ────────────────────────────────────────────────────────────────

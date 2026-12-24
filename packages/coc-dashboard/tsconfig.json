@@ -17,7 +17,8 @@
       "@spa/ui/*": ["src/react/ui/*"],
       "@spa/ui": ["src/react/ui/index.ts"],
       "@spa/shared/*": ["src/react/shared/*"],
-      "@spa/shared": ["src/react/shared/index.ts"]
+      "@spa/shared": ["src/react/shared/index.ts"],
+      "@plusplusoneplusplus/tiptap-kit/mermaid": ["src/shared/mermaidLoader.ts"]
     }
   },
   "include": ["src/**/*"],

@@ -3,11 +3,15 @@
 //!
 //! This front owns the whole stream: the checks of the request, the
 //! heartbeats, and the tag on every event. The `changes` subscriptions come
-//! from [`ChangeFeed`] and, when it owns the chat database (`sqlite`), the
-//! `chats` ones from `watch_chats` and a chat's `activity` from `watch_chat`,
-//! its messages from `watch_messages`.
-//! The other targets are still made by Node: they run as one `Watch` between
-//! this front and Node, whose events are passed on byte for byte. When that part breaks, the client's stream ends with an error.
+//! from [`ChangeFeed`], the `files` ones from `watch_files` and, when it owns
+//! the chat database (`sqlite`), the `chats` ones from `watch_chats`, the
+//! `projects` ones from `watch_projects`, a chat's `activity` from
+//! `watch_chat`, its messages from `watch_messages` and the `notifications`
+//! from `project_notifications`.
+//! `messages` are still made by Node, which has the messaging connections:
+//! they run as one `Watch` between this front and Node, whose events are
+//! passed on byte for byte. When that part breaks, the client's stream ends
+//! with an error.
 //!
 //! The Node implementation is `createEventService` in coc-api's `events.ts`
 //! and `watchChanges` in its `change-feed.ts`; both must send the same events
@@ -20,20 +24,25 @@ use std::time::Duration;
 use bytes::Bytes;
 use coc_api::v1::{
     subscription::Target, watch_response::Event, Changed, Subscription, SubscriptionEnded,
-    WatchChatRequest, WatchChatsRequest, WatchRequest, WatchResponse,
+    WatchChatRequest, WatchChatsRequest, WatchFilesRequest, WatchProjectsRequest, WatchRequest,
+    WatchResponse,
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+use crate::chat_database::ChatDatabase;
 use crate::live::{ChangeFeed, TOPICS};
 use crate::rpc::{self, Upstream};
 use crate::streams::{self, Item};
 
 use super::chat_reads::ChatReads;
+use super::project_notifications::{ProjectNotifications, Subscription as Notified};
 use super::watch_chat::WatchedChat;
 use super::watch_chats::{Stopped, WatchedChats};
+use super::watch_files::FileWatches;
 use super::watch_messages::WatchedMessages;
+use super::watch_projects::WatchedProjects;
 use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext};
 
 pub const SERVICE: &str = "EventService";
@@ -46,8 +55,13 @@ const CHANGES_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let node = context.node.clone();
-    let chats = context.stores.chats.clone().map(|chats| ChatReads::new(chats, node.clone()));
-    let sources = Sources { feed: ChangeFeed::follow(node.clone()), node, chats };
+    let database = context.stores.chats.clone();
+    let chats = database.clone().map(|chats| ChatReads::new(chats, node.clone()));
+    let notifications =
+        database.clone().map(|chats| ProjectNotifications::follow(chats, node.clone()));
+    let feed = ChangeFeed::follow(node.clone());
+    let files = FileWatches::default();
+    let sources = Sources { node, feed, files, chats, database, notifications };
     registry.register_stream(WATCH, move |codec, request, out| {
         watch(sources.clone(), codec, request, out)
     });
@@ -58,8 +72,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 struct Sources {
     node: Upstream,
     feed: ChangeFeed,
+    files: FileWatches,
     /// The chats, when this process owns their database.
     chats: Option<Arc<ChatReads>>,
+    /// That database, which has the projects too.
+    database: Option<ChatDatabase>,
+    notifications: Option<ProjectNotifications>,
 }
 
 /// A subscription's encoded events, or the end of the whole stream.
@@ -84,6 +102,14 @@ async fn watch(
                 let feed = sources.feed.clone();
                 running.spawn(async move { watch_changes(&feed, changes.topics, events).await });
             }
+            (Some(Target::Files(request)), _) => {
+                let sources = sources.clone();
+                running.spawn(async move { watch_files(&sources, request, events).await });
+            }
+            (Some(Target::Projects(request)), Some(_)) => {
+                let sources = sources.clone();
+                running.spawn(async move { watch_projects(&sources, request, events).await });
+            }
             (Some(Target::Chats(request)), Some(chats)) => {
                 let sources = sources.clone();
                 running.spawn(async move { watch_chats(&sources, chats, request, events).await });
@@ -97,6 +123,16 @@ async fn watch(
                     }
                 });
             }
+            (Some(Target::Notifications(request)), _) => match &sources.notifications {
+                Some(all) => {
+                    let sent = all.subscribe();
+                    running.spawn(async move { watch_notifications(sent, events).await });
+                }
+                None => {
+                    let target = Some(Target::Notifications(request));
+                    from_node.push(Subscription { id: events.id, target });
+                }
+            },
             (target, _) => from_node.push(Subscription { id: events.id, target }),
         }
     }
@@ -193,6 +229,14 @@ async fn watch_changes(feed: &ChangeFeed, asked: Vec<String>, events: Tagged) {
     }
 }
 
+/// Every project notification from now on.
+async fn watch_notifications(mut sent: Notified, events: Tagged) {
+    while let Some(notification) = sent.next().await {
+        events.send(Event::Notification(notification)).await;
+    }
+    events.lost().await;
+}
+
 /// A `chats` subscription. A list this front does not model is Node's from
 /// the start; once it is followed here, it stays here.
 async fn watch_chats(
@@ -220,6 +264,46 @@ async fn watch_chats(
             Ok(found) => found,
             Err(stopped) => return stop(stopped, &events).await,
         };
+    }
+}
+
+/// The project list; that of a database of Node's is Node's.
+async fn watch_projects(sources: &Sources, request: WatchProjectsRequest, events: Tagged) {
+    let Some(database) = sources.database.clone() else {
+        return leave(&sources.node, Target::Projects(request), events).await;
+    };
+    let (mut watched, mut found) =
+        match WatchedProjects::open(database, &sources.feed, request).await {
+            Ok(opened) => opened,
+            Err(Stopped::Answer(Answer::Decline)) => {
+                return leave(&sources.node, Target::Projects(request), events).await;
+            }
+            Err(stopped) => return stop(stopped, &events).await,
+        };
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| eprintln!("[coc-server] first project list followed here"));
+    loop {
+        for event in found {
+            events.send(event).await;
+        }
+        found = match watched.next().await {
+            Ok(found) => found,
+            Err(stopped) => return stop(stopped, &events).await,
+        };
+    }
+}
+
+/// The files of a repo: `synced` once they are watched, then each change.
+async fn watch_files(sources: &Sources, request: WatchFilesRequest, events: Tagged) {
+    let mut watched = match sources.files.open(sources.node.addr, request.repo_id).await {
+        Ok(watched) => watched,
+        Err(error) => return events.fail(&error).await,
+    };
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| eprintln!("[coc-server] first files watched here"));
+    events.send(Event::Synced(true)).await;
+    loop {
+        events.send(Event::FilesChanged(watched.next().await)).await;
     }
 }
 
@@ -293,7 +377,7 @@ async fn stop(stopped: Stopped, events: &Tagged) {
         Stopped::Answer(Answer::Error(error)) => events.fail(&error).await,
         // The client comes back, and what it follows is then Node's from the start.
         Stopped::Answer(_) => {
-            let message = "the chats can no longer be followed here";
+            let message = "this can no longer be followed here";
             events.fail(&ConnectError::new(Code::Unavailable, message)).await;
         }
     }

@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use coc_native_core::agent_rules;
 use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
+use coc_native_core::dreams::iso_from_millis;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -15,11 +17,13 @@ use tokio::task::JoinSet;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
-    send_options, CocTools, Event, Links, McpTokens, Prepared, Provider, Reply, Steer,
+    send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
+    Reply, Steer,
 };
-use crate::copilot_clis::CopilotClis;
+use crate::copilot_clis::{CliRequest, CopilotClis};
 use crate::copilot_request::{self, cli_request, run_request};
 use crate::copilot_run::{Run, Shared, Writes};
+use crate::copilot_turns::Conn;
 use crate::turn_guard::Guard;
 use crate::turn_writes::TurnWrites;
 
@@ -83,17 +87,49 @@ fn parsed(line: &Value, key: &str) -> Value {
     line[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
 }
 
-fn reply(result: &Value) -> Reply {
-    let text = |key: &str| result[key].as_str().map(str::to_owned);
+/// `result` is the JSON text of a run's result.
+fn reply(result: &str) -> Reply {
+    let result = Js::parse(result).unwrap_or(Js::Undef);
+    let text = |key: &str| match result.prop(key) {
+        Js::Str(text) => Some(text),
+        _ => None,
+    };
     let failed = || text("error").unwrap_or_else(|| "Copilot did not answer".into());
+    let usage = result.prop("tokenUsage").stringify();
     Reply {
-        error: (result["success"] != true).then(failed),
+        error: (result.prop("success") != Js::Bool(true)).then(failed),
         text: text("response").unwrap_or_default(),
         session_id: text("sessionId"),
         model: text("effectiveModel"),
-        usage: Some(result["tokenUsage"].clone()).filter(|usage| !usage.is_null()),
+        usage: usage
+            .and_then(|usage| serde_json::from_str(&usage).ok())
+            .filter(|usage: &Value| !usage.is_null()),
         user_message_event_id: text("userMessageEventId"),
+        tool_calls: match result.prop("toolCalls") {
+            Js::Arr(calls) => Some(calls.iter().map(stored).collect()),
+            _ => None,
+        },
     }
+}
+
+/// A run's record of a tool call with its times as the chat stores them.
+fn stored(call: &Js) -> Js {
+    fn iso(record: &mut Js, key: &str) {
+        if let Js::Num(millis) = record.prop(key) {
+            record.set(key, Js::Str(iso_from_millis(millis as i64)));
+        }
+    }
+    let mut call = call.clone();
+    iso(&mut call, "startTime");
+    iso(&mut call, "endTime");
+    for key in ["permissionRequest", "permissionResult"] {
+        let mut record = call.prop(key);
+        if record.truthy() {
+            iso(&mut record, "timestamp");
+            call.set(key, record);
+        }
+    }
+    call
 }
 
 /// What answers the questions of a run.
@@ -139,6 +175,34 @@ async fn steer(run: &Arc<Run>, steer: Steer) {
     let _ = steer.taken.send(taken);
 }
 
+/// Shorten the session's history on `conn`. What the CLI asks meanwhile is
+/// refused: nobody follows the session.
+async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
+    let call = |method: &'static str, params: Js| async move {
+        let answer = conn.call(method, &params.stringify().unwrap_or_default()).await?;
+        Ok::<Js, String>(Js::parse(&answer).unwrap_or(Js::Undef))
+    };
+    let id = || ("sessionId", Js::str(&compaction.session_id));
+    let resume = vec![
+        id(),
+        ("config", Js::obj(Vec::new())),
+        ("requestPermission", Js::Bool(true)),
+        ("requestUserInput", Js::Bool(false)),
+    ];
+    let resume = agent_rules::run("copilot.sessionParams", &Js::obj(resume))?;
+    let resumed = call("session.resume", resume).await?.prop("sessionId");
+    if resumed != Js::str(&compaction.session_id) {
+        return Err("Copilot did not go on with the chat's session.".to_owned());
+    }
+    let instructions = Js::opt_str(compaction.instructions.as_deref());
+    let request = Js::obj(vec![id(), ("customInstructions", instructions)]);
+    let answer = call("session.history.compact", request).await;
+    if let Err(error) = call("session.detach", Js::obj(vec![id()])).await {
+        eprintln!("[coc-server] Copilot did not let go of a compacted session: {error}");
+    }
+    agent_rules::run("copilot.compactResult", &Js::obj(vec![("answer", answer?)]))
+}
+
 impl CopilotProvider {
     pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf) -> Self {
         Self { clis, chats, home, shared: Shared::default() }
@@ -149,9 +213,10 @@ impl CopilotProvider {
         let options = Js::from_value(&options);
         let tools = turn.tools.as_ref().map(coc_tools);
         let mut request = run_request(&options, tools.as_ref(), &self.home);
-        for want in ["Chunks", "Usage", "OauthNotice", "ToolInventory", "BackgroundTasks"] {
+        for want in ["Chunks", "Usage", "ToolInventory", "BackgroundTasks"] {
             request.set(&format!("wants{want}"), Js::Bool(true));
         }
+        request.set("wantsOauthNotice", Js::Bool(turn.settings.sign_ins));
         let managed = managed_servers(&request.prop("mcpServers"));
         if !managed.spread_entries().is_empty() {
             request.set("wantsMcpAuth", Js::Bool(true));
@@ -221,7 +286,7 @@ impl CopilotProvider {
                         }
                         continue;
                     }
-                    "done" => return Some(reply(&parsed(&line, "result"))),
+                    "done" => return Some(reply(line["result"].as_str().unwrap_or_default())),
                     _ => continue,
                 };
                 let _ = events.send(event);
@@ -267,6 +332,29 @@ impl Provider for CopilotProvider {
         }
         cli.release(reply.error.is_none() && !cancel.is_cancelled()).await;
         reply
+    }
+
+    async fn compact(&self, compaction: &Compaction) -> Result<Js, CompactError> {
+        // The chat's own CLI if it still runs, else one for this alone.
+        let cli = match self.clis.parked(&compaction.chat) {
+            Some(cli) => cli,
+            None => {
+                let folder = Some(compaction.working_directory.clone());
+                let request = CliRequest { working_directory: folder, ..CliRequest::default() };
+                self.clis.acquire(&request).await?
+            }
+        };
+        let compacted = compact(cli.conn(), compaction).await;
+        cli.release(compacted.is_ok()).await;
+        Ok(compacted?)
+    }
+
+    async fn leave(&self, chat: &str) {
+        self.clis.evict(chat).await;
+    }
+
+    async fn stop(&self) {
+        self.clis.stop().await;
     }
 }
 

@@ -335,7 +335,7 @@ impl CodexTurns {
         }
     }
 
-    async fn run(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
+    pub(crate) async fn run(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
         let run_id = text_field(&body, "run")?.to_owned();
         let spawn = spawn_options(&body)?;
         let input = text_field(&body, "inputJson")?.to_owned();

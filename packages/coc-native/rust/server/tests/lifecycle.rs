@@ -180,6 +180,19 @@ fn services_are_node_s_by_default() {
     assert_eq!(front.wait().code(), Some(0));
 }
 
+/// Turns taken from this queue get their tools here, or nowhere.
+#[test]
+fn queue_turns_need_the_agents_tools_here() {
+    let Some(node) = node() else { return };
+    for turns in ["COC_TURN_OWNER_COPILOT", "COC_TURN_OWNER_CLAUDE"] {
+        let owners = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_QUEUE", turns];
+        let mut front =
+            Front::start_with_env(&node, &[], &[], &owners.map(|owner| (owner, "server")));
+        assert!(front.line("[coc-server] ").contains("needs COC_STORE_OWNER_AGENT_TOOLS=server"));
+        assert_eq!(front.wait().code(), Some(2), "{turns}");
+    }
+}
+
 /// A bad service owner stops the start before anything listens.
 #[test]
 fn a_bad_service_owner_stops_the_start() {
@@ -390,6 +403,27 @@ fn a_killed_front_does_not_leave_the_child_running() {
         assert!(Instant::now() < deadline, "the child outlived coc-server");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn a_chat_database_it_cannot_move_stops_the_start_with_the_reason_last() {
+    let Some(node) = node() else { return };
+    let folder = tempfile::tempdir().unwrap();
+    let chats = folder.path().join("processes.db");
+    let damaged = "not a database. ".repeat(1024);
+    std::fs::write(&chats, &damaged).unwrap();
+    let mut front = Front::start_with_env(
+        &node,
+        &["--open-chats", folder.path().to_str().unwrap()],
+        &[],
+        &[("COC_STORE_OWNER_SQLITE", "server")],
+    );
+    let reason = front.line("[coc-server] CoC can't start: ");
+    assert!(reason.contains("Your chats are unchanged"), "{reason}");
+    assert_eq!(front.wait().code(), Some(78));
+    assert_eq!(front.lines.recv_timeout(WAIT).ok(), None);
+    assert_eq!(std::fs::read_to_string(&chats).unwrap(), damaged);
+    assert!(!folder.path().join("processes.db.before-rust").exists());
 }
 
 /// Whether `pid` runs. A dead child of a parent that never reaps it (a

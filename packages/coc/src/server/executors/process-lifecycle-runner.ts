@@ -89,6 +89,7 @@ import { bindDetectedPullRequestTargetsForProcess } from '../processes/bind-dete
 import { autoArmPrRepairs, isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
 import { isOrchestratorProcess } from './orchestrator-profile';
 import type { FollowUpTurnOptions } from './follow-up-executor';
+import { ServerTurnResult } from './server-turns';
 import {
     isChatFollowUp,
     isChatPayload,
@@ -406,7 +407,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     // stopped, not done: `completed` would report a reply that
                     // was never given.
                     const current = await getProcessInfo(this.store, payload.processId!);
-                    if (current?.status !== 'cancelling' && current?.status !== 'cancelled') {
+                    // A force-failed task keeps the chat's 'failed'.
+                    if (task.status !== 'failed' && current?.status !== 'cancelling' && current?.status !== 'cancelled') {
                         await this.store.updateProcess(payload.processId!, { status: 'cancelled', endTime: new Date() });
                     }
                 } catch (err) {
@@ -864,7 +866,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         try {
             if (opts.cancelledTasks.has(task.id) || task.status === 'cancelled') throw new Error('Task cancelled');
             const result = await opts.executeByTypeFn(task, prompt);
-            if (taskChatStyle !== undefined
+            const written = result instanceof ServerTurnResult;
+            if (taskChatStyle !== undefined && !written
                 && !(result && typeof result === 'object' && 'success' in result && result.success === false)) {
                 await recordChatStyle(
                     this.store, processId, taskChatStyle, styleBlock, process.conversationTurns?.at(-1)?.turnIndex);
@@ -885,7 +888,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
-                const appendResult = await this.appendFinalConversationTurn(
+                const appendResult = written ? undefined : await this.appendFinalConversationTurn(
                     processId,
                     (turnIndex) => {
                         return {
@@ -963,9 +966,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     }
                 }
 
-                const combinedTurns = appendResult?.allTurns ?? process.conversationTurns ?? initialTurns;
+                const writtenTurns = written ? (await this.store.getProcess(processId))?.conversationTurns : undefined;
+                const combinedTurns = appendResult?.allTurns ?? writtenTurns ?? process.conversationTurns ?? initialTurns;
 
-                const finalStatus = currentProc?.status === 'cancelled' ? 'cancelled' : 'completed';
+                // Failed already: the task was force-failed while it ran.
+                const finalStatus = currentProc?.status === 'cancelled' || currentProc?.status === 'failed' ? currentProc.status : 'completed';
                 if (!isTerminalProcessStatus(currentProc?.status)) {
                     this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
                 }

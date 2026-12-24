@@ -25,7 +25,7 @@ use tokio::task::AbortHandle;
 use super::prepare::{content, in_wsl, ready, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
-use crate::chat_turns::{Event, Links, Prepared, Provider, Reply, Steer};
+use crate::chat_turns::{CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Steer};
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
@@ -44,7 +44,7 @@ pub fn chat_run(process_id: &str) -> String {
 }
 
 /// Stops the turn when nobody follows it any more.
-struct StopOnDrop(Handle);
+pub(super) struct StopOnDrop(pub Handle);
 
 impl Drop for StopOnDrop {
     fn drop(&mut self) {
@@ -125,8 +125,9 @@ impl ClaudeProvider {
         Self { runs, node }
     }
 
-    async fn prepare(&self, turn: &Prepared) -> Result<Ready, String> {
-        if in_wsl(&turn.settings.working_directory) {
+    /// The CLI to run in `folder`, as Node says.
+    pub(super) async fn cli(&self, folder: &str) -> Result<Cli, String> {
+        if in_wsl(folder) {
             return Err("Claude chats in a WSL folder can't run in coc-server yet \
                         (COC_TURN_OWNER_CLAUDE=server)."
                 .to_owned());
@@ -134,11 +135,13 @@ impl ClaudeProvider {
         let cli = rpc::query_and_wait(&self.node, "claude-cli", &json!({}))
             .await
             .map_err(|error| format!("The Node server did not say where Claude is: {error}"))?;
-        let cli: Cli = serde_json::from_value(cli)
+        let mut cli: Cli = serde_json::from_value(cli)
             .map_err(|error| format!("The Node server did not say where Claude is: {error}"))?;
-        if let Some(error) = cli.error {
-            return Err(error);
-        }
+        cli.error.take().map_or(Ok(cli), Err)
+    }
+
+    async fn prepare(&self, turn: &Prepared) -> Result<Ready, String> {
+        let cli = self.cli(&turn.settings.working_directory).await?;
         let reply = turn_writes::Reply::of(&turn.ask.turn.process_id, self.runs.chats.as_ref())?;
         let turn = turn.clone();
         tokio::task::spawn_blocking(move || ready(&turn, &cli, &Host::this(), Some(reply)))
@@ -189,6 +192,20 @@ impl Provider for ClaudeProvider {
             "[coc-server] Claude ended the turn without taking the prompt; sending it once more"
         );
         self.attempt(turn, &mut links).await.0
+    }
+
+    async fn compact(&self, compaction: &Compaction) -> Result<Js, CompactError> {
+        // Its CLI would go on with the whole history.
+        self.runs.close_live(None, Some(&compaction.session_id));
+        self.compact_session(compaction).await
+    }
+
+    async fn leave(&self, chat: &str) {
+        self.runs.close_live(Some(chat), None);
+    }
+
+    async fn stop(&self) {
+        self.runs.close_live(None, None);
     }
 }
 

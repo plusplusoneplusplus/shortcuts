@@ -4,9 +4,11 @@
 //! The front opens it, upgrades its schema and does its WAL checkpoints. Node
 //! calls `sqlite/open` on the internal channel with its data directory before
 //! it opens the file itself: as a second writer that never migrates or
-//! checkpoints (`store::schema::join`).
+//! checkpoints (`store::schema::join`). The first time, the database moves
+//! here from Node with a backup and a check (`taking_over`).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
@@ -18,6 +20,8 @@ use serde_json::Value;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::turn_writes::LiveTurns;
 
+mod taking_over;
+
 const FILE: &str = "processes.db";
 const WATCH: Duration = Duration::from_secs(5 * 60);
 
@@ -25,11 +29,30 @@ const WATCH: Duration = Duration::from_secs(5 * 60);
 #[derive(Clone, Default)]
 pub struct ChatDatabase {
     open: Arc<Mutex<Option<(PathBuf, Database)>>>,
+    opening: Arc<Opening>,
     /// The turns this process writes to it as they stream (`turn_writes`).
     live: LiveTurns,
 }
 
+#[derive(Default)]
+struct Opening {
+    busy: AtomicBool,
+    /// Why it could not be opened, as the user reads it.
+    failure: Mutex<Option<String>>,
+}
+
 impl ChatDatabase {
+    /// Whether it is being opened, which takes minutes for a large one that has
+    /// to be backed up or upgraded.
+    pub fn is_opening(&self) -> bool {
+        self.opening.busy.load(Ordering::SeqCst)
+    }
+
+    /// Why it could not be opened, as the user reads it.
+    pub fn failure(&self) -> Option<String> {
+        self.opening.failure.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     /// `None` until the Node server called `open`.
     pub fn get(&self) -> Option<Database> {
         self.lock().as_ref().map(|(_, database)| database.clone())
@@ -45,8 +68,8 @@ impl ChatDatabase {
         self.lock().as_ref().and_then(|(path, _)| path.parent().map(Path::to_owned))
     }
 
-    /// Open and upgrade `<data_dir>/processes.db`. Again for the same
-    /// directory does nothing.
+    /// Open and upgrade `<data_dir>/processes.db`, after a backup the first
+    /// time. Again for the same directory does nothing.
     pub fn open(&self, data_dir: &str) -> Result<(), ChannelError> {
         let path = Path::new(data_dir).join(FILE);
         let mut open = self.lock();
@@ -59,11 +82,29 @@ impl ChatDatabase {
                 )),
             };
         }
-        let database = open_and_upgrade(&path)
-            .map_err(|error| ChannelError::new(ErrorCode::Internal, describe(&error)))?;
+        self.opening.busy.store(true, Ordering::SeqCst);
+        let opened = taking_over::open(&path);
+        self.opening.busy.store(false, Ordering::SeqCst);
+        let database = opened.map_err(|reason| {
+            let mut failure = self.opening.failure.lock().unwrap_or_else(PoisonError::into_inner);
+            *failure = Some(reason.clone());
+            ChannelError::new(ErrorCode::Internal, reason)
+        })?;
         watch(Arc::downgrade(&self.open));
         *open = Some((path, database));
         Ok(())
+    }
+
+    /// `work` in one transaction, which Node's writes can't come between.
+    pub async fn transaction<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Database) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, String> {
+        let database = self.get().ok_or("the chat database is not open")?;
+        tokio::task::spawn_blocking(move || database.transaction(|| work(&database)))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
     }
 
     /// Serve `open` on the internal channel.
@@ -90,24 +131,33 @@ impl ChatDatabase {
     }
 }
 
-fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
+pub(crate) fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
     let database = Database::open(path, false)?;
     schema::initialize(&database)?;
-    database.share();
-    // A WAL left large by the last run makes every read slower.
-    if let Some(left) = behind(&database, "TRUNCATE") {
-        eprintln!("[coc-server] chat database: {left} at start");
-    }
+    share(&database);
     Ok(database)
 }
 
+/// Let Node join the upgraded database.
+fn share(database: &Database) {
+    database.share();
+    // A WAL left large by the last run makes every read slower.
+    if let Some(left) = behind(database, "TRUNCATE") {
+        eprintln!("[coc-server] chat database: {left} at start");
+    }
+}
+
 /// The words coc uses for a database this release cannot upgrade.
+pub(crate) fn too_old(version: i64) -> String {
+    format!(
+        "This CoC database uses schema v{version}, written by a CoC release older than October 2026. \
+         Start CoC v3.5.59 once to upgrade it, then start this version again."
+    )
+}
+
 fn describe(error: &Error) -> String {
     match error {
-        Error::SchemaTooOld(version) => format!(
-            "This CoC database uses schema v{version}, written by a CoC release older than October 2026. \
-             Start CoC v3.5.59 once to upgrade it, then start this version again."
-        ),
+        Error::SchemaTooOld(version) => too_old(*version),
         other => format!("cannot open the chat database: {other}"),
     }
 }
@@ -134,7 +184,7 @@ fn watch(open: Weak<Mutex<Option<(PathBuf, Database)>>>) {
         loop {
             std::thread::sleep(WATCH);
             let Some(open) = open.upgrade() else { return };
-            let database = ChatDatabase { open, live: LiveTurns::default() }.get();
+            let database = ChatDatabase { open, ..Default::default() }.get();
             let left = database.and_then(|database| behind(&database, "PASSIVE"));
             match (&left, stuck) {
                 (Some(left), false) => eprintln!("[coc-server] chat database: {left}"),

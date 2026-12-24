@@ -20,8 +20,15 @@ export interface AgentLaunch {
     note?: string;
     /** Copilot: the app its Microsoft sign-in is for. */
     entraClientId?: string;
+    /** Claude: the Agent SDK version the tool is told. */
+    sdkVersion?: string;
     /** Claude: what its last turn said about the plan. */
     turnQuota?: { quotaSnapshots: object };
+}
+
+/** How a provider's tool starts, or why it can't. */
+export function launchOrError(service: { catalogLaunch(): Promise<AgentLaunch> }): Promise<AgentLaunch | { error: string }> {
+    return service.catalogLaunch().catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
 }
 
 /** A launch in `env`, said as what differs from this process's environment, which coc-server has too. */

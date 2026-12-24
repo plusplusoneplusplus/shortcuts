@@ -416,6 +416,16 @@ export declare class NativeChatLayout {
   folderOf(workspaceId: string, processId: string): string | null
 }
 
+/** The Chat Pads of the chats in one data folder. */
+export declare class NativeChatPads {
+  constructor(database: NativeDatabaseHandle, dataDir: string)
+  get(workspaceId: string, processId: string): string
+  setValue(workspaceId: string, processId: string, key: string, value: string, editor: string): string
+  /** `edit` is JSON: `{ rows, note, expectedRevision }`. */
+  replace(workspaceId: string, processId: string, edit: string): string
+  delete(workspaceId: string, processId: string): void
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeClaudeCli {
   /**
@@ -854,7 +864,7 @@ export declare class NativeDevTunnelConnectorCore {
   isCurrent(tunnelId: string, generation: number): boolean
   attemptSucceeded(tunnelId: string, generation: number, localPort: number, publicUrl: string | undefined | null, now: number): DevTunnelOutcome
   attemptFailed(tunnelId: string, generation: number, failure: DevTunnelFailure, now: number): DevTunnelOutcome
-  renewalDue(tunnelId: string, token: number, generation: number): boolean
+  timerDue(tunnelId: string, token: number, generation: number, hasPending: boolean): string
   childExit(tunnelId: string, token: number, code: number | undefined | null, signal: string | undefined | null, now: number): Array<ConnectorEffect>
   childError(tunnelId: string, token: number, message: string, now: number): Array<ConnectorEffect>
 }
@@ -7114,6 +7124,7 @@ export interface NativeConversationSearchFilter {
   limit?: number
   offset?: number
   includeArchived?: boolean
+  earlierIn?: string
 }
 
 export interface NativeConversationSearchHit {
@@ -7128,6 +7139,7 @@ export interface NativeConversationSearchHit {
   processType: string
   workspaceId: string
   startTime: string
+  timestamp: string
 }
 
 export interface NativeConversationSearchPage {

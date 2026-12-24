@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, toQueueProcessId, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { turnWrites } from '@plusplusoneplusplus/coc-native';
 import { runTurnTool } from '../../../src/agents/llm-tools/server-bridge';
 import type { SendMessageOptions } from '../../../src/agents';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
@@ -11,6 +12,7 @@ import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { ExecutorRegistry } from '../../../src/server/executors/executor-registry';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { turnToolsFrontRegistration } from '../../../src/server/executors/front-turn-tools';
+import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { TaskCommentsManager } from '../../../src/server/tasks/comments/task-comments-manager';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
@@ -118,6 +120,26 @@ describe('tools of a turn that coc-server runs', () => {
     it('nobody can approve on a turn a timer started', async () => {
         await open('t', { first: false, payload: { kind: 'chat', prompt: 'tick', processId: CHAT, context: { source: 'cron', cronId: 'c' } } });
         expect(await approve('t')).toBe('deny');
+        await end('t');
+    });
+
+    it('notes the calls of a script and its approvals on the turn coc-server writes', async () => {
+        const noted: unknown[] = [];
+        const noteOn = vi.spyOn(turnWrites(), 'noteOn').mockReturnValue({
+            approval: ({ toolName, outcome }) => noted.push([toolName, outcome]),
+            nested: event => { const { type, toolName } = event as { type: string; toolName: string }; noted.push([toolName, type]); },
+        });
+        writeRepoPreferences(dir, 'ws', { disabledLlmTools: [], approvalRequiredLlmTools: ['search_conversations'] });
+        await open('t', { payload: { kind: 'chat', mode: 'ask', prompt: 'Hi', workspaceId: 'ws' } });
+        const ran = runTurnTool('t', 'run_tool_script', { code: `await tools.search_conversations({ query: 'x' });` });
+        const questionId = await vi.waitFor(async () => (await store.getProcess(CHAT))!.pendingAskUser![0].questionId);
+        executor.getAskUserHandles(CHAT)!.answerQuestions([{ questionId, answer: 'approve-once' }]);
+        expect(await ran).toMatchObject({ isError: false });
+        expect(noteOn).toHaveBeenCalledWith(CHAT);
+        expect(noted).toEqual([
+            ['search_conversations', 'tool-start'], ['search_conversations', 'approve-once'], ['search_conversations', 'tool-complete'],
+        ]);
+        noteOn.mockRestore();
         await end('t');
     });
 

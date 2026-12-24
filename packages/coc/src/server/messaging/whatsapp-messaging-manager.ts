@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { assertNodeMayOpenStore } from '@plusplusoneplusplus/coc-native';
 import type { BotOptions, BotStatus, InboundWAMessage, WhatsAppBot, WhatsAppOutboundMedia } from '@plusplusoneplusplus/coc-native';
 
 export interface WhatsAppMessagingConfig {
@@ -33,6 +34,37 @@ export class WhatsAppNotConnectedError extends Error {
     }
 }
 
+/** Baileys credentials and configuration stay archived in `messaging/whatsapp` itself, never imported or reset. */
+const connectionDirectory = (dataDir: string) => path.join(dataDir, 'messaging', 'whatsapp', 'native');
+
+/** The saved settings of the connection. Throws when they can't be read, so a broken file never turns into another setup. */
+export function readWhatsAppConfig(dataDir: string): WhatsAppMessagingConfig {
+    try {
+        const saved: unknown = JSON.parse(fs.readFileSync(path.join(connectionDirectory(dataDir), 'config.json'), 'utf8'));
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Invalid WhatsApp configuration');
+        const record = saved as Record<string, unknown>;
+        if (typeof record.enabled !== 'boolean' || typeof record.deviceName !== 'string'
+            || !record.deviceName.trim() || (record.groupJid !== null && typeof record.groupJid !== 'string')
+            || (record.groupName !== null && typeof record.groupName !== 'string')) {
+            throw new Error('Invalid WhatsApp configuration');
+        }
+        return {
+            enabled: record.enabled,
+            deviceName: record.deviceName,
+            groupJid: record.groupJid || null,
+            groupName: record.groupName || null,
+        };
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...defaults };
+        throw new Error(`Cannot read WhatsApp configuration: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
+/** The WhatsApp connection as the rest of this server uses it, whichever process has it. */
+export type WhatsAppConnection = Pick<WhatsAppMessagingManager,
+    'getStatus' | 'getMirrorAccountKey' | 'setMessageHandler' | 'setConnectedHandler' | 'setConnectionResetHandler' | 'setDisposeHandler'
+    | 'updateConfig' | 'connect' | 'disconnect' | 'disconnectForShutdown' | 'send' | 'react' | 'listGroups' | 'createGroup' | 'dispose'>;
+
 export class WhatsAppMessagingManager {
     private readonly directory: string;
     private readonly configPath: string;
@@ -52,38 +84,15 @@ export class WhatsAppMessagingManager {
     private readonly pendingStarts = new Set<Promise<void>>();
 
     constructor(dataDir: string, options: { createBot?: BotFactory } = {}) {
-        // Keep Baileys credentials and configuration archived in their original paths.
-        // This namespace is shared with native routing, and is never imported or reset on startup.
-        this.directory = path.join(dataDir, 'messaging', 'whatsapp', 'native');
+        assertNodeMayOpenStore('whatsapp');
+        this.directory = connectionDirectory(dataDir);
         this.configPath = path.join(this.directory, 'config.json');
         this.authPath = path.join(this.directory, 'auth');
         this.createBot = options.createBot ?? (async botOptions => {
             const { WhatsAppBot } = await import('@plusplusoneplusplus/coc-native');
             return new WhatsAppBot(botOptions);
         });
-        this.config = this.loadConfig();
-    }
-
-    private loadConfig(): WhatsAppMessagingConfig {
-        try {
-            const saved: unknown = JSON.parse(fs.readFileSync(this.configPath, 'utf8'));
-            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Invalid WhatsApp configuration');
-            const record = saved as Record<string, unknown>;
-            if (typeof record.enabled !== 'boolean' || typeof record.deviceName !== 'string'
-                || !record.deviceName.trim() || (record.groupJid !== null && typeof record.groupJid !== 'string')
-                || (record.groupName !== null && typeof record.groupName !== 'string')) {
-                throw new Error('Invalid WhatsApp configuration');
-            }
-            return {
-                enabled: record.enabled,
-                deviceName: record.deviceName,
-                groupJid: record.groupJid || null,
-                groupName: record.groupName || null,
-            };
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...defaults };
-            throw new Error(`Cannot read WhatsApp configuration: ${error instanceof Error ? error.message : String(error)}`);
-        }
+        this.config = readWhatsAppConfig(dataDir);
     }
 
     getStatus(): WhatsAppMessagingStatus {

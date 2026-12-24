@@ -1,4 +1,10 @@
 {
+    "fileChangedOnDisk": "磁盘上的文件已更改。你的编辑尚未保存。",
+    "seeDiskVersion": "查看磁盘版本",
+    "reloadDiskVersion": "重新加载并放弃我的编辑",
+    "overwriteDiskVersion": "保存并覆盖磁盘版本",
+    "diskVersionIsBinary": "磁盘版本是二进制文件。",
+    "fileRevisionUnavailable": "没有文件修订号，无法安全保存。请重新加载文件或更新服务器。",
     "lastUpdatedNotYet": "上次更新：尚未更新",
     "lastUpdatedUnknown": "上次更新：未知",
     "lastUpdatedDiffSecondsSAgo": "{{diffSeconds}} 秒前更新",
@@ -7,6 +13,7 @@
     "lastUpdatedHoursDAgo": "{{hours}} 天前更新",
     "daysDHoursHLeft": "剩余 {{days}} 天 {{hours}} 小时",
     "hoursHMinutesMLeft": "剩余 {{hours}} 小时 {{minutes}} 分钟",
+    "resetPassed": "已过",
     "resetNotReported": "未报告重置时间",
     "resetAbsoluteTimestamp": "重置于 {{absolute}} · {{timestamp}}",
     "usedRequestsEntitlementRequestsUsed": "已使用 {{usedRequests}} / {{entitlementRequests}}",
@@ -472,5 +479,13 @@
     "folderCount_other": "{{count}} 个文件夹",
     "fileCount_other": "{{count}} 个文件",
     "foldersAndFiles": "{{folders}}，{{files}}",
-    "openLabel": "打开 {{label}}"
+    "openLabel": "打开 {{label}}",
+    "runCode": "运行代码",
+    "runCodeStop": "停止",
+    "runCodeDiagram": "此图表包含代码，CoC 未运行它。",
+    "runCodePicture": "此图片包含代码，CoC 未运行它。",
+    "runCodeDiagramWarning": "此图表包含其作者编写的代码。运行后，代码只会留在本页的隔离框架中，无法读取或更改 CoC 中的任何内容。请仅在信任图表来源时运行。",
+    "runCodePictureWarning": "此图片包含其作者编写的代码。运行后，代码只会留在本页的隔离框架中，无法读取或更改 CoC 中的任何内容。请仅在信任图片来源时运行。",
+    "runCodeRunning": "正在隔离框架中运行。",
+    "runCodeFailed": "无法绘制此图表：{{message}}"
 }

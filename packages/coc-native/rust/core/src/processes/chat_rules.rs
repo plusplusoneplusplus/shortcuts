@@ -413,7 +413,7 @@ fn pr_auto_fix(value: &Js) -> Option<Js> {
 }
 
 /// Which automation a queued message came from; `None` for a person's.
-fn automation_source(context: &Js) -> Option<Js> {
+pub fn automation_source(context: &Js) -> Option<Js> {
     let source = context.prop("source");
     if !matches!(text(&source), "cron" | "wakeup" | "trigger") {
         return None;

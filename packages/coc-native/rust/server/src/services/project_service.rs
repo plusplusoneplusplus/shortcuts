@@ -1,7 +1,7 @@
 //! `coc.v1.ProjectService` answered by this front while it owns the chat
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
-//! the changes to projects (`project_changes.rs`), repos (`repo_changes.rs`)
+//! the changes to projects (`project_changes.rs`, `project_pause.rs`), repos (`repo_changes.rs`)
 //! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
 //! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
 //! from their `group.json` files on every call (`coc_native_core::repo_groups`,
@@ -10,7 +10,7 @@
 //! `workspaces/workspace-ops.ts`.
 //!
 //! Left to Node: every other change. What only Node knows is asked for: the
-//! repos' git status, which it caches (`repo-git-status`), whether one writer
+//! repos' git status while it keeps that (`repo-git-status`), whether one writer
 //! per repo is on (`project-rules`), and which repos are being cloned
 //! (`project-clones`).
 
@@ -42,7 +42,8 @@ use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
-use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::repo_status::RepoStatus;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -71,9 +72,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         blocking(of.clone(), move |known| get_project(known, &request.id))
     });
     let of = chats.clone();
-    let node = context.node.clone();
+    let (node, status) = (context.node.clone(), context.stores.git_status.clone());
     registry.register_unary(LIST_REPOS, move |request: ListReposRequest| {
-        let (of, node) = (of.clone(), node.clone());
+        let (of, node, status) = (of.clone(), node.clone(), status.clone());
         async move {
             let discover = !request.discover_path.is_empty();
             let asks_access = request.access && !discover;
@@ -85,7 +86,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             })
             .await?;
             if let Some(ask) = git {
-                ask.fill(&node, &mut answer.repos[..listed]).await?;
+                ask.fill(status, &node, &mut answer.repos[..listed]).await?;
             }
             Ok(answer)
         }
@@ -93,6 +94,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     remote_repos::register(registry, &context.node, &chats);
     project_changes::register(registry, &context.node, &chats);
     repo_changes::register(registry, &context.node, &chats);
+    // Kept with the git status; Node answers while it keeps that.
+    if let Some(status) = &context.stores.git_status {
+        open_repos::register(registry, status, &chats);
+    }
     context_changes::register(registry, &context.node, &chats);
     chat_list::register(registry, &context.node, &chats);
     environment_changes::register(registry, &context.node, &chats);
@@ -272,42 +277,63 @@ fn place_of(groups: &[Group], id: &str) -> i32 {
 
 pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
     let file = known.group(id).filter(|_| known.get(id).is_some()).ok_or_else(|| not_found(id))?;
+    let place = place_of(&known.groups(), id);
+    Ok(GetProjectResponse { project: Some(project(known, id, &file, place)?) })
+}
+
+/// Every project in the user's order, with or without the archived ones.
+pub(super) async fn list_projects(
+    chats: &ChatDatabase,
+    include_archived: bool,
+) -> Read<Vec<Project>> {
+    let list = move |known: &Known| {
+        let groups = known.groups();
+        let placed = groups.iter().zip(0..);
+        placed
+            .filter(|((_, file), _)| include_archived || !file.prop("archivedAt").truthy())
+            .map(|((id, file), place)| project(known, id, file, place))
+            .collect()
+    };
+    blocking(chats.clone(), list).await
+}
+
+fn project(known: &Known, id: &str, file: &Js, place: i32) -> Read<Project> {
     let members = known.run("resolveMembers", id, vec![])?;
     let repos = items(&members).iter().map(|member| member_repo(known, member)).collect();
     let models = file.prop("models");
-    let project = Project {
+    Ok(Project {
         id: id.to_owned(),
-        name: text(&file, "name"),
-        icon: text(&file, "icon"),
-        color: text(&file, "color"),
+        name: text(file, "name"),
+        icon: text(file, "icon"),
+        color: text(file, "color"),
         pinned: file.prop("pinnedAt").truthy(),
-        archived_at: date(&file, "archivedAt")?,
+        archived_at: date(file, "archivedAt")?,
         repos,
-        instructions: text(&file, "instructions"),
+        instructions: text(file, "instructions"),
         project_chat_model: model_choice(&models.prop("orchestrator")),
         thread_model: model_choice(&models.prop("threads")),
-        project_chat_id: text(&file, "orchestratorProcessId"),
+        project_chat_id: text(file, "orchestratorProcessId"),
         updated_at: changed_at(&known.data_dir(), id),
         needs_you_count: 0,
-        usage_limit_auto_retry: flag(&file, "usageLimitAutoRetry"),
+        usage_limit_auto_retry: flag(file, "usageLimitAutoRetry"),
         run_server_id: text(&file.prop("runOn"), "serverId"),
-        saved_environment_id: text(&file, "environmentId"),
-        sort_order: place_of(&known.groups(), id),
-        adopted_at: date(&file, "adoptedAt")?,
-        thread_marks: map(&file, "threadMarks", |mark| {
+        saved_environment_id: text(file, "environmentId"),
+        sort_order: place,
+        adopted_at: date(file, "adoptedAt")?,
+        thread_marks: map(file, "threadMarks", |mark| {
             Ok(ThreadMark {
                 resolved: mark.prop("resolved").truthy(),
                 marked_at: date(mark, "at")?,
                 remind_at: date(mark, "remindAt")?,
             })
         })?,
-        sandbox_setup: map(&file, "sandboxSetup", |setup| {
+        sandbox_setup: map(file, "sandboxSetup", |setup| {
             Ok(RepoSandboxSetup { command: text(setup, "command"), copy: string_list(setup, "copy") })
         })?,
         member_chats_in_repos: file.prop("memberChatsInRepos") == Js::Bool(true),
-        pinned_files: string_list(&file, "pinnedFiles"),
-        paused_at: date(&file, "pausedAt")?,
-        paused_chat_ids: string_list(&file, "pausedChats"),
+        pinned_files: string_list(file, "pinnedFiles"),
+        paused_at: date(file, "pausedAt")?,
+        paused_chat_ids: string_list(file, "pausedChats"),
         notifications: file.get("notifications").filter(|set| set.truthy()).map(|set| {
             ProjectNotificationSettings {
                 needs_input: flag(set, "needsInput"),
@@ -315,12 +341,11 @@ pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
                 threads: flag(set, "threads"),
             }
         }),
-        pinned_threads: map(&file, "pinnedThreads", |at| {
+        pinned_threads: map(file, "pinnedThreads", |at| {
             let pin = Js::obj(vec![("at", at.clone())]);
             Ok(ThreadPin { pinned_at: date(&pin, "at")? })
         })?,
-    };
-    Ok(GetProjectResponse { project: Some(project) })
+    })
 }
 
 /// A project's repo, from `resolveMembers`.
@@ -375,10 +400,20 @@ impl GitAsk {
         Self { refresh: request.refresh, trigger: request.trigger.clone() }
     }
 
-    /// Fills `Repo.git` from Node's cache, which reads what it does not have.
-    async fn fill(self, node: &Upstream, repos: &mut [Repo]) -> Read<()> {
+    /// Fills `Repo.git` from what is kept here, or by Node while that is its.
+    async fn fill(
+        self,
+        status: Option<RepoStatus>,
+        node: &Upstream,
+        repos: &mut [Repo],
+    ) -> Read<()> {
         let what = "reading the repos' git status";
         let ids: Vec<&str> = repos.iter().map(|repo| repo.id.as_str()).collect();
+        if let Some(status) = status {
+            let read = status.read_all(&ids, self.refresh).await;
+            repos.iter_mut().zip(read).for_each(|(repo, git)| repo.git = Some(git));
+            return Ok(());
+        }
         let ask = json!({ "ids": ids, "refresh": self.refresh, "trigger": self.trigger });
         let answer = slow_query(node, GIT_QUERY, &ask).await;
         let answer = answer.map_err(|error| node_query_failed(what, error))?;

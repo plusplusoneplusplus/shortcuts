@@ -299,6 +299,20 @@ impl CopilotClis {
         }
     }
 
+    /// The running CLI kept for this key's next turn, if it has one.
+    pub fn parked(&self, key: &str) -> Option<CliLease> {
+        let mut warm = lock(&self.0.warm);
+        if !warm.scopes.is_warm(key) || warm.scopes.is_active(key) {
+            return None;
+        }
+        let started = warm.starts.get(key).and_then(|(_, start)| start.get());
+        let conn = started.and_then(|started| started.as_ref().ok());
+        let conn = Arc::clone(conn.filter(|conn| !conn.is_closed())?);
+        warm.scopes.acquire(key, false, self.now());
+        self.schedule(&mut warm);
+        Some(CliLease { clis: self.clone(), key: Some(key.to_owned()), conn })
+    }
+
     fn parked_is_dead(&self, key: &str) -> bool {
         let warm = lock(&self.0.warm);
         let start = warm.starts.get(key).filter(|_| !warm.scopes.is_active(key));
@@ -325,6 +339,17 @@ impl CopilotClis {
         if let Ok(conn) = started {
             stop(Arc::clone(conn)).await;
         }
+    }
+
+    /// Stop every parked CLI. One in a turn ends with this process.
+    pub async fn stop(&self) {
+        let keys: Vec<String> = lock(&self.0.warm).starts.keys().cloned().collect();
+        let mut stops = tokio::task::JoinSet::new();
+        for key in keys {
+            let clis = self.clone();
+            stops.spawn(async move { clis.evict(&key).await });
+        }
+        stops.join_all().await;
     }
 
     /// Wake when the next parked CLI has been idle for long enough.

@@ -198,9 +198,27 @@ export function serveThroughFront(options: ServeThroughFrontOptions): Promise<nu
         entry: options.entry ?? argv[1],
         serveArgs: childServeArgs(argv),
     });
-    const env = serveFrontEnv(options.env ?? process.env, process.ppid);
+    return waitForFront({
+        ...options,
+        args,
+        env: options.env ?? process.env,
+        isReady: options.isReady ?? (() => healthAnswers(options.host, options.port)),
+    });
+}
+
+export interface WaitForFrontOptions extends Pick<ServeThroughFrontOptions, 'binary' | 'spawnFront' | 'log' | 'probeEveryMs'> {
+    args: string[];
+    env: NodeJS.ProcessEnv;
+    isReady: () => Promise<boolean>;
+    /** coc-server says itself why it could not start, so its exit code is the answer. */
+    explainsItself?: boolean;
+}
+
+/** Start coc-server with `args`, pass signals on, and answer the exit code of `coc serve`. */
+export function waitForFront(options: WaitForFrontOptions): Promise<number> {
+    const { args, isReady } = options;
+    const env = serveFrontEnv(options.env, process.ppid);
     const log = options.log ?? (line => process.stderr.write(`${line}\n`));
-    const isReady = options.isReady ?? (() => healthAnswers(options.host, options.port));
     const probeEveryMs = options.probeEveryMs ?? 250;
     const start = options.spawnFront ?? ((binary, frontArgs, frontEnv) => spawn(binary, frontArgs, {
         env: frontEnv,
@@ -258,8 +276,13 @@ export function serveThroughFront(options: ServeThroughFrontOptions): Promise<nu
             done(cannotStart(`could not be started (${error.message})`));
         });
         front.once('exit', (code, signal) => {
-            if (ready || stopping) {
+            if (ready || stopping || (options.explainsItself && code !== null)) {
                 done(code ?? (signal ? signalExitCode(signal) : 1));
+                return;
+            }
+            // It has logged the reason itself.
+            if (code === FRONT_CANNOT_START_EXIT) {
+                done(code);
                 return;
             }
             done(cannotStart(`exited (${signal ? `signal ${signal}` : `code ${code}`}) before the server was ready`));

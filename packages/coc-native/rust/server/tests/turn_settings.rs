@@ -148,6 +148,43 @@ async fn a_first_message_uses_the_repos_defaults_and_servers() {
 }
 
 #[tokio::test]
+async fn chats_of_other_kinds_run_their_first_turn_once_with_nobody_to_ask() {
+    let setup = setup(json!({}), json!([])).await;
+    let resolve = |context: Value, mode: &str, config: Value| {
+        let payload = json!({ "kind": "chat", "prompt": "Hi", "mode": mode, "workspaceId": "r", "context": context });
+        setup.resolve(payload, config, json!({ "id": "p" }))
+    };
+    let many = json!({ "resolveDiffCommentsMulti": { "files": [] } });
+    for (context, mode, ran_as) in [
+        (json!({ "commitChat": { "commitHash": "a" } }), "autopilot", "interactive"),
+        (json!({ "noteChat": { "notePath": "a.md" } }), "ask", "interactive"),
+        (json!({ "noteChat": { "notePath": "a.md" } }), "autopilot", "autopilot"),
+        (json!({ "resolveComments": { "commentIds": [] } }), "autopilot", "interactive"),
+        (many, "ask", "autopilot"),
+        (json!({ "taskGeneration": {} }), "ask", ""),
+    ] {
+        let settings = resolve(context.clone(), mode, json!({})).await.unwrap();
+        assert_eq!(settings.mode, ran_as, "{context}");
+        assert!(!settings.keep_warm && !settings.attended, "{context}");
+        assert_eq!(settings.guard_commands, ran_as != "autopilot", "{context}");
+    }
+
+    // A note chat has a default model of its own.
+    let note = || json!({ "noteChat": { "notePath": "a.md" } });
+    let model = |config| {
+        let settings = resolve(note(), "ask", config);
+        async { settings.await.unwrap().model.unwrap() }
+    };
+    assert_eq!(model(json!({})).await, "claude-sonnet-4.6");
+    setup.write("data/repos/r/preferences.json", json!({ "lastModels": { "note": "last" } }));
+    assert_eq!(model(json!({})).await, "last");
+    let both = json!({ "lastModels": { "note": "last" }, "defaultModels": { "note": "gpt-5", "ask": "o" } });
+    setup.write("data/repos/r/preferences.json", both);
+    assert_eq!(model(json!({})).await, "gpt-5");
+    assert_eq!(model(json!({ "model": "picked" })).await, "picked");
+}
+
+#[tokio::test]
 async fn a_later_message_continues_the_session_of_its_provider_only() {
     let setup = setup(json!({}), json!([])).await;
     let follow_up = |more: Value| {

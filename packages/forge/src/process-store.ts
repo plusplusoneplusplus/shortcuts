@@ -112,6 +112,8 @@ export interface ConversationSearchResult {
     processType: string;
     workspaceId: string;
     startTime: string;
+    /** When the matching message was written (ISO). */
+    timestamp: string;
 }
 
 /**
@@ -129,6 +131,11 @@ export interface SearchFilter {
     offset?: number;
     /** Also match archived processes. Default false. */
     includeArchived?: boolean;
+    /**
+     * Search only this chat (process id), archived or not, before its latest
+     * user message. `since` and `until` then bound the messages' own times.
+     */
+    earlierIn?: string;
 }
 
 export interface PromptAutocompleteHistoryItem {
@@ -631,6 +638,8 @@ export interface ProcessStore {
      * writer keeps the live rows of (see `SqliteProcessStore.writeTurnsWith`).
      */
     noteToolApproval?(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): void;
+    /** A call a tool script made (a `ToolEvent`), for such a turn. */
+    noteNestedToolEvent?(id: string, event: object): void;
     /** When each process still producing output last did, as ISO times by id. */
     lastOutputTimes?(): Record<string, string>;
 
