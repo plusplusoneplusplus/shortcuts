@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
+const nativeBuild = readFileSync(new URL("../.github/actions/native-release-build/action.yml", import.meta.url), "utf8");
 
 /** A top-level job's body, from its `  <name>:` line to the next job's. */
 function jobBlock(name) {
@@ -76,7 +77,8 @@ test("release workflow builds the native addon on the four supported targets", (
 // The nightly main run of build-native saves the Rust cache the next tag uses.
 test("a nightly main run warms the release Rust cache and publishes nothing", () => {
     assert.match(workflow, /\n  schedule:\n\s+- cron: '[^']+'/);
-    assert.match(jobBlock("build-native"), /uses: Swatinem\/rust-cache@v2[\s\S]*key: \$\{\{ matrix\.triple \}\}/);
+    assert.match(jobBlock("build-native"), /uses: \.\/\.github\/actions\/native-release-build[\s\S]*triple: \$\{\{ matrix\.triple \}\}/);
+    assert.match(nativeBuild, /uses: Swatinem\/rust-cache@v2[\s\S]*key: \$\{\{ inputs\.triple \}\}/);
     assert.doesNotMatch(jobBlock("build-native"), /^    if:/m);
     for (const name of ["build-mac", "build-win", "build-linux", "build-docker"]) {
         assert.match(jobBlock(name), /^    if: github\.event_name != 'schedule'$/m, `${name} must not run on the schedule`);
@@ -88,7 +90,8 @@ test("a nightly main run warms the release Rust cache and publishes nothing", ()
 // own repos (submodules under sdks/); release tests only the crates that live here.
 test("release runs the in-repo Rust suites once before building the addon", () => {
     const job = jobBlock("build-native");
-    const commands = [...job.matchAll(/^\s+run: (cargo test [^\n]+)/gm)].map(match => match[1]);
+    assert.match(job, /run-tests: 'true'/);
+    const commands = [...nativeBuild.matchAll(/^\s+run: (cargo test [^\n]+)/gm)].map(match => match[1]);
     assert.equal(commands.length, 1);
     const command = commands[0];
     assert.match(command, /--locked\b/);
@@ -96,7 +99,7 @@ test("release runs the in-repo Rust suites once before building the addon", () =
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
         ["coc-native-core", "coc-server"]);
     assert.doesNotMatch(command, /--all-features|--no-default-features|--features/);
-    assert.ok(job.indexOf(command) < job.indexOf("npm run build:native -w packages/coc-native"));
+    assert.ok(nativeBuild.indexOf(command) < nativeBuild.indexOf("npm run build:native -w packages/coc-native"));
 });
 
 test("release workflow ships the symbols language server with the addon", () => {
@@ -134,7 +137,7 @@ test("release ships coc-server, the Rust front, in every desktop app", () => {
     assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\n/, "the binary must be uploaded");
     assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\.exe/, "Windows names it .exe");
     const smoke = native.indexOf("Smoke the coc-server binary");
-    assert.ok(smoke > native.indexOf("npm run build:native -w packages/coc-native"), "smoke after the build");
+    assert.ok(smoke > native.indexOf("uses: ./.github/actions/native-release-build"), "smoke after the build");
     assert.ok(smoke < native.indexOf("Upload the native binaries"), "smoke before the upload");
     assert.match(native, /--help \| grep -F "Usage: coc-server"/);
 

@@ -20,6 +20,7 @@ pub mod azure_cli;
 pub mod batch;
 pub mod canvas_extensions;
 pub mod chat_database;
+pub mod chat_delivery;
 mod chat_messages;
 pub mod chat_runner;
 mod chat_scripts;
@@ -55,6 +56,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod mcp_sign_ins;
 pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
@@ -144,6 +146,8 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
         (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+        (StoreId::ChatDelivery, StoreId::Sqlite, "the chats are there"),
+        (StoreId::ChatDelivery, StoreId::Queue, "a message gets its turn there"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
         (StoreId::Messaging, StoreId::Whatsapp, "its messages come from there"),
@@ -185,6 +189,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::GitStatus, "repos are"),
+        (StoreId::McpSignIns, "repos that define MCP servers are"),
         (StoreId::PrWatches, "pull request watches are"),
         (StoreId::Projects, "projects' chats are"),
     ];

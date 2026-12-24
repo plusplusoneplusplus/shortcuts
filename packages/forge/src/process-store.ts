@@ -463,7 +463,13 @@ export interface ProcessStore {
      */
     getDatabase(): NativeDatabase;
     addProcess(process: AIProcess): Promise<void>;
-    updateProcess(id: string, updates: Partial<AIProcess>): Promise<void>;
+    updateProcess(id: string, updates: Partial<AIProcess> & { metadata?: never }): Promise<void>;
+    /**
+     * With new `metadata`, `madeFrom` is the metadata it was made from, as it was
+     * read. Only the fields that differ between the two are written: coc-server
+     * changes others while a turn runs there.
+     */
+    updateProcess(id: string, updates: Partial<AIProcess>, madeFrom: AIProcess['metadata']): Promise<void>;
     getProcess(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
     /**
      * The process without its conversation turns, full prompt or result: one

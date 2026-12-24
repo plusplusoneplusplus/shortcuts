@@ -23,6 +23,8 @@ export function createUpdateProjectInstructionsTool({ projectId, instructions }:
     instructions: ProjectInstructionsCapability;
 }) {
     return nativeTool<{ instructions: string }>('update_project_instructions', {
+        served: true,
+        context: () => ({ projectId }),
         host: {
             'instructions.read': () => instructions.read(projectId),
             'instructions.write': (text: string) => instructions.write(projectId, text),

@@ -6,6 +6,8 @@
  */
 
 import { EventEmitter } from 'events';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PassThrough } from 'stream';
 import type { ChildProcess } from 'child_process';
 import { describe, it, expect, vi } from 'vitest';
@@ -14,7 +16,9 @@ import { shutdownServer } from '../src/lifecycle';
 import {
     DATABASE_MOVE_LIMIT_MS,
     frontArgs,
+    frontStopError,
     listenAddress,
+    oldServerEnv,
     readControlLines,
     RUST_FRONT_ENV,
     rustFrontBinary,
@@ -227,6 +231,31 @@ describe('attachOrStart through the front', () => {
         front.stderr!.emit('data', "[coc-server] CoC can't start: your chat database could not move\r\n");
         front.stderr!.emit('end');
         await failed;
+    });
+
+    it('offers the old server only where it can still open the chats', () => {
+        const hint = 'To open CoC with the old server, start it with COC_STORE_OWNER_SQLITE=node.';
+        expect(frontStopError(`the disk is full. Your chats are unchanged. ${hint}`))
+            .toMatchObject({ name: 'ChatDatabaseError', message: 'the disk is full. Your chats are unchanged.' });
+        expect(frontStopError('This CoC database uses schema v12')).toMatchObject({ name: 'Error' });
+        // The words are coc-server's.
+        const source = path.join(__dirname, '../../coc-native/rust/server/src/chat_database/taking_over.rs');
+        expect(fs.readFileSync(source, 'utf8')).toContain(hint);
+    });
+
+    it('starts the old server with every part back on Node', async () => {
+        const env = oldServerEnv({ PATH: '/bin', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_ACP: 'server' });
+        expect(env).toEqual({
+            COC_STORE_OWNER_QUEUE: 'node', COC_SERVICE_OWNER_CHAT_SERVICE: 'node', COC_TURN_OWNER_ACP: 'node', COC_STORE_OWNER_SQLITE: 'node',
+        });
+        const spawnFront = vi.fn(() => asChild(new FakeFront()));
+        let calls = 0;
+        await attachOrStart({
+            frontBinary: '/app/coc-server',
+            env,
+            deps: { probeHealth: async () => calls++ > 0, findFreePort: async () => 4000, spawnFront, probeIntervalMs: 1 },
+        });
+        expect(spawnFront).toHaveBeenCalledWith('/app/coc-server', expect.anything(), expect.objectContaining(env));
     });
 
     for (const [name, fail, reason] of [

@@ -1,6 +1,6 @@
 /** `reply_page_comment`: the agent answers a comment the user pinned to a web page in CoC's browser. */
-import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
-import { defineTool, type Tool } from '../../agents/types';
+import { llmToolDefinition, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { defineTool, servedByCocServer, type Tool } from '../../agents/types';
 import { notifyPageCommentsChanged, PageCommentStore } from '../comments/page-comments';
 
 export interface PageCommentToolDeps {
@@ -12,7 +12,7 @@ export interface PageCommentToolDeps {
 
 export function createReplyPageCommentTool({ dataDir, workspaceId, processId }: PageCommentToolDeps): Tool<any> {
     const store = new PageCommentStore(dataDir);
-    return defineTool<any>('reply_page_comment', {
+    const tool = defineTool<any>('reply_page_comment', {
         ...llmToolDefinition('reply_page_comment'),
         // The store's owner runs the tool, so its read and write are one step.
         handler: async args => {
@@ -21,4 +21,7 @@ export function createReplyPageCommentTool({ dataDir, workspaceId, processId }: 
             return result;
         },
     });
+    // The store's owner answers the agent too.
+    return storeOwner('comments') === 'server'
+        ? servedByCocServer(tool, { context: () => ({ workspaceId, processId }), host: () => ({}) }) : tool;
 }

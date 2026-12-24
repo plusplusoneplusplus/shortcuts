@@ -197,7 +197,7 @@ export class RestartResumeService {
         if (state) metadata[RESTART_RESUME_METADATA_KEY] = state;
         else if (RESTART_RESUME_METADATA_KEY in metadata) delete metadata[RESTART_RESUME_METADATA_KEY];
         else return;
-        await this.deps.store.updateProcess(processId, { metadata });
+        await this.deps.store.updateProcess(processId, { metadata }, current.metadata);
     }
 
     /** Every read here needs status and metadata only, never the turns. */

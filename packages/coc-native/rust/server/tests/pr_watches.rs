@@ -182,7 +182,7 @@ async fn every_recorded_look_leaves_the_same_rows() {
         ("pr-watch-settled", json!({}).into()),
     ])
     .await;
-    let watches = PrWatches::with_clock(chats, || BASE);
+    let watches = PrWatches::with_clock(chats, None, || BASE);
     watches.clone().start(node).await;
 
     let (mut looked, mut different) = (0, Vec::new());
@@ -273,7 +273,7 @@ impl Server {
         for row in rows {
             trigger::insert(&database, row).unwrap();
         }
-        let watches = PrWatches::new(chats.clone());
+        let watches = PrWatches::new(chats.clone(), None);
         let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
         let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
         Self { front, database, got: Mutex::default(), _data: data }

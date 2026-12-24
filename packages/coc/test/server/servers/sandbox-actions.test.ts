@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Code, ConnectError } from '@connectrpc/connect';
 import type { SandboxInfo, SandboxOverviewRow } from '@plusplusoneplusplus/coc-shared/coc';
 import { createSandboxActions } from '../../../src/server/servers/sandbox-actions';
 import { createManageSandboxTool } from '../../../src/server/llm-tools/manage-sandbox-tool';
-import { createLocalSandboxClient } from '../../../src/server/rpc/sandbox-service';
+import { createLocalSandboxClient, registerSandboxService } from '../../../src/server/rpc/sandbox-service';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { registerPeerRpc, type PeerRpcCall } from '../../../src/server/peers/peer-rpc';
 import { SandboxError } from '../../../src/server/sandboxes/sandbox-service';
 
 const NOW = '2026-12-15T10:00:00.000Z';
@@ -47,7 +48,18 @@ function localHost(check = { running: [], waiting: [], repos: [] } as any) {
 }
 
 function remotes(status = 'online') {
-    return { list: () => [{ id: 'box', label: 'ubuntu-arm', kind: 'devtunnel', status, effectiveUrl: 'http://127.0.0.1:9999' }] as any };
+    return { list: () => [{ id: 'box', label: 'ubuntu-arm', kind: 'devtunnel', status, serverIdentity: 'box-id', effectiveUrl: 'http://127.0.0.1:9999' }] as any };
+}
+
+/** The channel to a server whose sandboxes `host` has; `asked` gets the peer of each call. */
+function peersTo(host: ReturnType<typeof localHost>, asked: string[]) {
+    const router = createRpcHandler(routes => registerSandboxService(routes, { host: host as any })).router();
+    let serve!: (event: any) => Promise<unknown>;
+    registerPeerRpc({ on: (_type: string, handler: any) => { serve = handler; } } as any, () => router);
+    return { request: (async (peer: string, _type: string, payload: PeerRpcCall) => {
+        asked.push(`${peer} ${payload.path}`);
+        return serve({ from: 'mac-id', dialedIn: true, payload });
+    }) as any };
 }
 
 describe('manage_sandbox', () => {
@@ -114,17 +126,20 @@ describe('manage_sandbox', () => {
         expect(host.park).toHaveBeenLastCalledWith('sb1', { stopChats: true });
     });
 
-    it('calls a remote server\'s SandboxService at its URL', async () => {
+    it('calls a remote server\'s SandboxService over the event channel, by its identity', async () => {
         const host = localHost();
-        const remoteClient = vi.fn(() => createLocalSandboxClient({ host: host as any }));
-        const manage = createSandboxActions({ remoteServers: remotes(), remoteClient });
+        const asked: string[] = [];
+        const manage = createSandboxActions({ remoteServers: remotes(), peers: peersTo(host, asked) });
         expect(await manage({ server: 'box', action: 'delete', sandbox: 'sb9' })).toMatchObject({ server: 'box', sandbox: { id: 'sb9' } });
-        expect(remoteClient).toHaveBeenCalledWith('http://127.0.0.1:9999');
         expect(host.remove).toHaveBeenCalledWith('sb9', { force: false, purge: false });
+        expect(await manage({ server: 'box', action: 'close', sandbox: 'sb9', force: true })).toMatchObject({ server: 'box', sandbox: { id: 'sb9', state: 'parked' } });
+        expect(host.park).toHaveBeenCalledWith('sb9', { stopChats: true });
+        expect((await manage({ server: 'box', action: 'list' }) as any).sandboxes).toHaveLength(2);
+        expect(asked).toEqual(['GetSandbox', 'DeleteSandbox', 'UpdateSandbox', 'ListSandboxes'].map(method => `box-id /coc.v1.SandboxService/${method}`));
     });
 
     it('rejects bad input, unknown and offline servers, and older remotes clearly', async () => {
-        const manage = createSandboxActions({ remoteServers: remotes('offline'), remoteClient: vi.fn() });
+        const manage = createSandboxActions({ remoteServers: remotes('offline'), peers: { request: vi.fn() } });
         await expect(manage({ server: 'box', action: 'purge' })).rejects.toThrow('Unknown action');
         await expect(manage({ server: 'box', action: 'delete' })).rejects.toThrow('`sandbox` is required');
         await expect(manage({ server: 'box', action: 'delete', sandbox: '../x' })).rejects.toThrow('`sandbox` is required');
@@ -132,8 +147,7 @@ describe('manage_sandbox', () => {
         await expect(manage({ server: 'box', action: 'list' })).rejects.toThrow('reconnect it with update_remote_server');
         await expect(manage({ server: 'local', action: 'list' })).rejects.toThrow('no sandboxes');
 
-        const old = { listSandboxes: vi.fn(async () => { throw new ConnectError('nope', Code.Unimplemented); }) } as any;
-        const older = createSandboxActions({ remoteServers: remotes(), remoteClient: () => old });
+        const older = createSandboxActions({ remoteServers: remotes(), peers: { request: vi.fn(async () => undefined) } });
         await expect(older({ server: 'box', action: 'list' })).rejects.toThrow('older CoC');
     });
 

@@ -31,7 +31,7 @@ export async function syncBackgroundCommandStatus(store: StatusStore, processId:
         type: proc.metadata?.type ?? 'chat',
         ...(text ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
     };
-    await store.updateProcess(processId, { metadata });
+    await store.updateProcess(processId, { metadata }, proc.metadata);
 }
 
 /** Keep idle chats' status lines in step with the tracker. Returns the unsubscribe. */

@@ -40,9 +40,9 @@
     "@changesets/cli": "^2.30.0",
     "@github/copilot": "1.0.78",
     "@types/node": "^20.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.46.0",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.46.0",
-    "eslint": "^10.9.1",
+    "eslint": "^10.17.0",
     "js-yaml": "^4.3.2",
     "typescript": "^4.9.4",
     "vite": "8.1.7"

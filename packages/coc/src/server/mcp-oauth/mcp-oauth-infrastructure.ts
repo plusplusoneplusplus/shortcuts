@@ -1,15 +1,15 @@
 import {
-    McpOauthManager,
     startMcpOauthMaintenanceTimer,
     type McpOauthManagerOptions,
     type MaintenanceTimerHandle,
     type MaintenanceTimerOptions,
 } from '@plusplusoneplusplus/coc-native';
 import { loadDefaultMcpConfig } from '../../agents';
+import { pendingSignIns, type PendingSignIns } from './pending-sign-ins';
 import { isTeamsMcpServer } from '../messaging/teams-native-auth';
 
 export interface McpOauthInfrastructure {
-    manager: McpOauthManager;
+    manager: PendingSignIns;
     refreshTimer?: MaintenanceTimerHandle;
     dispose: () => void;
 }
@@ -32,7 +32,7 @@ export function createMcpOauthInfrastructure(
     options: CreateMcpOauthInfrastructureOptions = {},
 ): McpOauthInfrastructure {
     const { autoRefresh, ...managerOptions } = options;
-    const manager = new McpOauthManager(managerOptions);
+    const manager = pendingSignIns(managerOptions);
     const refreshTimer = autoRefresh?.enabled
         ? startMcpOauthMaintenanceTimer({
             homeDir: autoRefresh.homeDir,

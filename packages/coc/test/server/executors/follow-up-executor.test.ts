@@ -1192,7 +1192,7 @@ describe('FollowUpExecutor', () => {
                 mode: 'autopilot',
                 previousMode: 'ask',
             }),
-        }));
+        }), expect.anything());
     });
 
     it('does not update metadata when mode is unchanged', async () => {
@@ -1619,7 +1619,7 @@ describe('FollowUpExecutor', () => {
             metadata: expect.objectContaining({
                 model: 'gpt-5.4',
             }),
-        }));
+        }), expect.anything());
     });
 
     it('keeps the known model when a turn reports none', async () => {

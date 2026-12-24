@@ -5,7 +5,8 @@
 //! calls `sqlite/open` on the internal channel with its data directory before
 //! it opens the file itself: as a second writer that never migrates or
 //! checkpoints (`store::schema::join`). The first time, the database moves
-//! here from Node with a backup and a check (`taking_over`).
+//! here from Node; that and every later upgrade makes a checked backup first
+//! (`taking_over`).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +22,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::turn_writes::LiveTurns;
 
 mod taking_over;
+pub(crate) use taking_over::{moved, open as open_backed_up};
 
 const FILE: &str = "processes.db";
 const WATCH: Duration = Duration::from_secs(5 * 60);
@@ -68,8 +70,8 @@ impl ChatDatabase {
         self.lock().as_ref().and_then(|(path, _)| path.parent().map(Path::to_owned))
     }
 
-    /// Open and upgrade `<data_dir>/processes.db`, after a backup the first
-    /// time. Again for the same directory does nothing.
+    /// Open and upgrade `<data_dir>/processes.db`, after a backup when there is
+    /// something to upgrade. Again for the same directory does nothing.
     pub fn open(&self, data_dir: &str) -> Result<(), ChannelError> {
         let path = Path::new(data_dir).join(FILE);
         let mut open = self.lock();
@@ -177,15 +179,26 @@ fn behind(database: &Database, mode: &str) -> Option<String> {
         .then(|| format!("{copied} of {log} WAL frames copied back, an old read is still open"))
 }
 
-/// Say when checkpoints stop keeping up, and when they do again.
+/// Say when checkpoints stop keeping up, and when they do again. Delete an old
+/// backup.
 fn watch(open: Weak<Mutex<Option<(PathBuf, Database)>>>) {
     let _ = std::thread::Builder::new().name("coc-chat-database-watch".into()).spawn(move || {
         let mut stuck = false;
+        let mut tried = false;
         loop {
             std::thread::sleep(WATCH);
             let Some(open) = open.upgrade() else { return };
-            let database = ChatDatabase { open, ..Default::default() }.get();
-            let left = database.and_then(|database| behind(&database, "PASSIVE"));
+            let open = ChatDatabase { open, ..Default::default() }.lock().clone();
+            let Some((path, database)) = open else { continue };
+            // Once: the check reads the whole database.
+            if !tried && taking_over::backup_is_old(&path) {
+                tried = true;
+                match taking_over::delete_backup(&path) {
+                    Ok(()) => eprintln!("[coc-server] chat database: deleted its old backup"),
+                    Err(error) => eprintln!("[coc-server] chat database: kept its backup: {error}"),
+                }
+            }
+            let left = behind(&database, "PASSIVE");
             match (&left, stuck) {
                 (Some(left), false) => eprintln!("[coc-server] chat database: {left}"),
                 (None, true) => eprintln!("[coc-server] chat database: checkpoints caught up"),

@@ -71,7 +71,7 @@ export async function reconcileRalphGoal(initialProcess: AIProcess, deps: {
         if (patch) {
             await deps.store.updateProcess(process.id, { metadata: {
                 ...process.metadata, type: process.metadata?.type ?? 'chat', ...patch,
-            } });
+            } }, process.metadata);
         }
         return state;
     });

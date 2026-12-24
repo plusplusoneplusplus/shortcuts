@@ -64,6 +64,7 @@ impl Setup {
         teams.add_user(ANN, "Ann Lee");
         let sign_in = Arc::new(SignIn(Mutex::new(Some(ME))));
         let network = Network {
+            sign_in: None,
             tokens: sign_in.clone(),
             http: Arc::new(server.clone()),
             live: Arc::new(server),

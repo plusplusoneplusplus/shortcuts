@@ -1,7 +1,7 @@
 /**
  * `manage_sandbox`: list, close or delete the sandboxes a CoC server hosts,
- * this one (`local`) or a registered remote, over each server's own
- * `SandboxService` (ListSandboxes, GetSandbox close check, UpdateSandbox,
+ * this one (`local`) or a registered remote (over the event channel), through
+ * each server's own `SandboxService` (ListSandboxes, GetSandbox close check, UpdateSandbox,
  * DeleteSandbox). New actions add a member to {@link SANDBOX_ACTIONS}.
  *
  * `delete` without `force` first asks the host what deleting would cut short
@@ -10,10 +10,11 @@
  * runs, even with `force`.
  */
 
-import { Code, ConnectError, type Client } from '@connectrpc/connect';
+import { ConnectError, type Client } from '@connectrpc/connect';
 import { runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
-import { createCocClient, createCocTransport, SandboxService, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
-import type { RemoteServerSource } from './workspace-directory';
+import { createCocClient, SandboxService, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
+import type { PeerChannel } from '../peers/peer-channel';
+import { remoteTransport, type RemoteServerSource } from './workspace-directory';
 
 export const SANDBOX_ACTIONS = ['list', 'close', 'delete'] as const;
 export type SandboxAction = typeof SANDBOX_ACTIONS[number];
@@ -58,9 +59,8 @@ export interface SandboxActionsOptions {
     remoteServers?: RemoteServerSource;
     /** This server's own SandboxService; absent when it has none. */
     localClient?: () => SandboxClient | undefined;
-    /** A remote's SandboxService at its base URL (tests replace it). */
-    remoteClient?: (baseUrl: string) => SandboxClient;
-    fetchImpl?: typeof fetch;
+    /** The event channel: every call to a remote goes through it. */
+    peers?: Pick<PeerChannel, 'request'>;
     /** Per call. Default 20s (a delete removes worktrees). */
     timeoutMs?: number;
 }
@@ -72,25 +72,22 @@ export function sandboxRow(sandbox: Sandbox): SandboxRow {
 }
 
 function rpcText(err: unknown): string {
-    if (err instanceof ConnectError) {
-        if (err.code === Code.Unimplemented) {return 'this server runs an older CoC without the sandbox API; update it first';}
-        return err.rawMessage;
-    }
+    if (err instanceof ConnectError) {return err.rawMessage;}
     return err instanceof Error ? err.message : String(err);
 }
 
 export function createSandboxActions(options: SandboxActionsOptions): ManageSandbox {
     const timeoutMs = options.timeoutMs ?? 20_000;
-    const remoteClient = options.remoteClient
-        ?? ((baseUrl: string) => createCocClient(SandboxService, createCocTransport({ baseUrl, fetch: options.fetchImpl ?? fetch })));
 
     return async args => {
+        const servers = options.remoteServers?.list() ?? [];
         const { server: serverId, sandbox: id, effectiveUrl } = runRemoteServerOp<{ server: string; sandbox: string; effectiveUrl?: string }>({
             op: 'sandboxRequest', action: args.action, actions: SANDBOX_ACTIONS, server: args.server, sandbox: args.sandbox,
-            servers: options.remoteServers?.list() ?? [],
+            servers,
         });
         const action = args.action as SandboxAction;
-        const client = effectiveUrl ? remoteClient(effectiveUrl) : options.localClient?.();
+        const remote = effectiveUrl ? servers.find(server => server.id === serverId) : undefined;
+        const client = remote ? createCocClient(SandboxService, remoteTransport(options.peers, remote, timeoutMs)) : options.localClient?.();
         if (!client) {throw new Error('This server has no sandboxes.');}
         try {
             if (action === 'list') {

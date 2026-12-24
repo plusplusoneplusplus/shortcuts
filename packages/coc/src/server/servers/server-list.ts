@@ -3,17 +3,19 @@
  * `local`, then each registered remote CoC server) with its connection state
  * and sandbox capacity, so an agent can pick a `server` for a sandbox thread.
  *
- * Capacity comes from each server's own `SandboxService.GetSandboxCapacity`. Listing
+ * Capacity comes from each server's own `SandboxService.GetSandboxCapacity`,
+ * asked over the event channel. Listing
  * never connects an idle tunnel, and rows never carry paths, URLs or
  * credentials (the disk location is dropped).
  */
 
-import { Code, ConnectError } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, SandboxService } from '@plusplusoneplusplus/coc-api';
+import { ConnectError } from '@connectrpc/connect';
+import { createCocClient, SandboxService } from '@plusplusoneplusplus/coc-api';
 import { runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import { capacityJson } from '../sandboxes/sandbox-messages';
 import type { SandboxHostLoad, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import type { RemoteServerSource } from './workspace-directory';
+import type { PeerChannel } from '../peers/peer-channel';
+import { remoteTransport, type RemoteServerSource } from './workspace-directory';
 
 export const LOCAL_SERVER_ROW_ID = 'local';
 
@@ -62,7 +64,8 @@ export interface ServerListOptions {
     /** This server's manager status, answered for its own projects. */
     localStatus?: () => Promise<SandboxManagerStatus>;
     localName?: () => string;
-    fetchImpl?: typeof fetch;
+    /** The event channel: every call to a remote goes through it. */
+    peers?: Pick<PeerChannel, 'request'>;
     /** Per-remote timeout. Default 4s. */
     timeoutMs?: number;
 }
@@ -89,7 +92,6 @@ function errorText(err: unknown): string {
 }
 
 export function createServerList(options: ServerListOptions): () => Promise<ServerListRow[]> {
-    const fetchImpl = options.fetchImpl ?? fetch;
     const timeoutMs = options.timeoutMs ?? 4_000;
 
     async function localRow(): Promise<ServerListRow> {
@@ -102,14 +104,11 @@ export function createServerList(options: ServerListOptions): () => Promise<Serv
         }
     }
 
-    async function remoteStatus(baseUrl: string): Promise<SandboxManagerStatus> {
-        const client = createCocClient(SandboxService, createCocTransport({ baseUrl, fetch: fetchImpl }));
+    async function remoteStatus(server: ReturnType<RemoteServerSource['list']>[number]): Promise<SandboxManagerStatus> {
+        const client = createCocClient(SandboxService, remoteTransport(options.peers, server, timeoutMs));
         try {
             return capacityJson(await client.getSandboxCapacity({}, { timeoutMs }));
         } catch (err) {
-            if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
-                throw new Error('this server runs an older CoC without sandbox status');
-            }
             throw new Error(err instanceof ConnectError ? err.rawMessage : errorText(err));
         }
     }
@@ -122,7 +121,7 @@ export function createServerList(options: ServerListOptions): () => Promise<Serv
                 const row: ServerListRow = { id: server.id, name: server.label || server.id, kind: server.kind, connection: toConnection(server.status) };
                 if (row.connection !== 'online' || !server.effectiveUrl) {return row;}
                 try {
-                    return { ...row, sandboxes: summarizeSandboxStatus(await remoteStatus(server.effectiveUrl)) };
+                    return { ...row, sandboxes: summarizeSandboxStatus(await remoteStatus(server)) };
                 } catch (err) {
                     return { ...row, error: `Sandbox status unavailable: ${errorText(err)}` };
                 }

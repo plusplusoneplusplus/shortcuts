@@ -32,7 +32,7 @@ export async function recordImplementationPrAnnotation(
                 ...(process.metadata ?? { type: process.type }),
                 implementationPr: annotation,
             },
-        });
+        }, process.metadata);
         return true;
     } catch (error) {
         getLogger().warn(

@@ -45,7 +45,7 @@ export function createRalphGrillingApprovalOps(deps: { dataDir?: string; store: 
                     await grilling.write(state);
                     await deps.store.updateProcess(proc.id, { metadata: { ...proc.metadata!, ralphLaunchedSession: {
                         ...execution, executionProcessId: execution.processId, launchedAt: new Date().toISOString(),
-                    } } });
+                    } } }, proc.metadata);
                     await deps.onExecutionAdmitted?.(workspaceId, proc.id);
                     return ({ admitted: true });
                 }

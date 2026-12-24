@@ -21,7 +21,7 @@ use coc_native_core::plugins::state::{is_enabled, read_state};
 use coc_native_core::processes::{auto_compact, chat_rules};
 use coc_native_core::queue_support::image_blobs::load_images;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::store::process_ops::update_process_json;
+use coc_native_core::store::process_ops::change_process_json;
 use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -395,8 +395,9 @@ async fn metadata(
     let database = chats.get().ok_or("The chat database is not open in coc-server.")?;
     let id = ask.turn.process_id.clone();
     let update = Json::Obj(vec![("metadata".to_owned(), planned.clone())]).stringify();
+    let made_from = metadata.as_ref().map(Json::stringify).unwrap_or_default();
     let saved = tokio::task::spawn_blocking(move || {
-        update_process_json(&database, &id, &update, &["metadata".to_owned()])
+        change_process_json(&database, &id, &update, &["metadata".to_owned()], &made_from)
     });
     let saved = saved.await.map_err(|error| error.to_string())?;
     saved.map_err(|error| format!("The chat's compaction setting could not be saved: {error}"))?;

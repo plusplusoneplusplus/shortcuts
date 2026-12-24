@@ -13,11 +13,16 @@ test("rust-toolchain.toml pins an exact release", () => {
     assert.match(pin ?? "", /^\d+\.\d+\.\d+$/, "channel must be an exact version such as 1.100.1, not stable");
 });
 
-test("every workflow installs the pinned Rust release", () => {
+test("every workflow and shared action installs the pinned Rust release", () => {
     const dir = new URL(".github/workflows/", root);
+    const actions = new URL(".github/actions/", root);
+    const files = [
+        ...readdirSync(dir).filter((f) => f.endsWith(".yml")).map((f) => [f, new URL(f, dir)]),
+        ...readdirSync(actions).map((name) => [`${name}/action.yml`, new URL(`${name}/action.yml`, actions)]),
+    ];
     let steps = 0;
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".yml"))) {
-        const lines = readFileSync(new URL(file, dir), "utf8").split("\n");
+    for (const [file, url] of files) {
+        const lines = readFileSync(url, "utf8").split("\n");
         lines.forEach((line, i) => {
             const uses = line.match(/uses: dtolnay\/rust-toolchain@(\S+)/);
             if (!uses) return;

@@ -78,7 +78,7 @@ describe('compactProcess', () => {
         expect(store.updateProcess).toHaveBeenLastCalledWith('proc-1', expect.objectContaining({
             status: 'completed',
             metadata: expect.objectContaining({ compaction: expect.objectContaining({ state: 'failed' }) }),
-        }));
+        }), expect.anything());
     });
 
     it('runs the compaction in the chat\'s working directory', async () => {
@@ -98,11 +98,11 @@ describe('compactProcess', () => {
         const outcome = await compactProcess(store, makeProcess(), '  focus on relay  ');
         expect(compactSession).toHaveBeenCalledWith('sess-1', '  focus on relay  ');
         expect(outcome).toEqual({ result, tokensBefore: 82_000, tokensAfter: 14_000 });
-        expect(store.updateProcess).toHaveBeenNthCalledWith(1, 'proc-1', expect.objectContaining({ status: 'running' }));
+        expect(store.updateProcess).toHaveBeenNthCalledWith(1, 'proc-1', expect.objectContaining({ status: 'running' }), expect.anything());
         expect(store.updateProcess).toHaveBeenLastCalledWith('proc-1', expect.objectContaining({
             status: 'completed', currentTokens: 14_000,
             metadata: expect.objectContaining({ workspaceId: 'ws-1', compaction: expect.objectContaining({ state: 'completed' }) }),
-        }));
+        }), expect.anything());
         const build = store.appendConversationTurn.mock.calls[0][1];
         expect(build(3)).toMatchObject({ role: 'assistant', displayOnly: true, turnIndex: 3 });
     });
@@ -136,7 +136,7 @@ describe('compactProcess', () => {
                 autoCompact: { enabled: false, thresholdTokens: 800 },
                 compaction: expect.objectContaining({ customInstructions }),
             }),
-        }));
+        }), expect.anything());
     });
 
     describe('of a chat that coc-server runs', () => {

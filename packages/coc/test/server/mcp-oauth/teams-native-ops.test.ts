@@ -70,9 +70,9 @@ describe('Teams native authentication through MCP sign-in ops', () => {
         expect(fixture.legacyRead).not.toHaveBeenCalled();
     });
 
-    it('starts native sign-in for missing credentials and preserves workspace ownership', async () => {
+    it.each(['InteractionRequired', 'LoginRequired'] as const)('starts native sign-in for missing credentials (%s) and preserves workspace ownership', async code => {
         const f = await setup();
-        fixture.getToken.mockRejectedValueOnce(new AuthError('InteractionRequired'));
+        fixture.getToken.mockRejectedValueOnce(new AuthError(code));
         const response = await f.post('/api/mcp-oauth/start', { serverName: 'Microsoft Teams', workspaceId: 'workspace-fixture' });
         expect(response.status).toBe(200);
         expect(await response.json()).toMatchObject({ requestId: 'native-request', alreadyAuthenticated: false });

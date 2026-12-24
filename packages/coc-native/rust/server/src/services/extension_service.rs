@@ -4,7 +4,8 @@
 //! list of canvas extensions, the built-in prompts (`built_in_prompts`), a
 //! repo's language servers (`language_servers`), skills with the folders they
 //! are read from (`skills`), a repo's MCP servers (`mcp_servers`) while
-//! this front owns the chat database, and the agent providers
+//! this front owns the chat database, the sign-ins to them (`mcp_auth`) while
+//! it keeps those, and the agent providers
 //! (`agent_providers`) while it owns the agent catalog.
 //!
 //! The rules are `coc_native_core`'s, which the Node server runs through the
@@ -49,7 +50,7 @@ use super::git_service::{flag, invalid, items, string, text, time};
 use super::mcp_servers::McpServers;
 use super::plugin_store::Plugins;
 use super::skills::{self, Skills};
-use super::{agent_providers, built_in_prompts, failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{agent_providers, built_in_prompts, failed, language_servers, mcp_auth, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::agent_catalog::AgentCatalog;
 use crate::one_shot::OneShots;
 use crate::rpc::{self, Upstream};
@@ -96,6 +97,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         registry.register_unary("coc.v1.ExtensionService/QueryModel", move |req| {
             agent_providers::query_model(node.clone(), catalog.clone(), models.clone(), req)
         });
+    }
+    if let (Some(sign_ins), Some(chats)) = (&stores.mcp_sign_ins, &stores.chats) {
+        mcp_auth::register(registry, sign_ins, &mcp, chats, node);
     }
     let delete_node = node.clone();
     registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {

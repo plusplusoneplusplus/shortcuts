@@ -175,5 +175,5 @@ export async function persistChatStyleOnUserTurn(
             type: current.metadata?.type ?? 'chat',
             chatStyleContext: buildChatStyleContext(style, block, turns[index].turnIndex, turns.at(-1)!.turnIndex),
         },
-    });
+    }, current.metadata);
 }

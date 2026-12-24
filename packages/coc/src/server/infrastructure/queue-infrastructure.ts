@@ -16,6 +16,7 @@ import { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { QueueLink } from '../queue/queue-link';
 import { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
 import { defaultIsExclusive } from '../queue/queue-executor-bridge';
+import { frontChatLock, processOperationAdmission } from '../processes/process-operation-admission';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { ExecutionServerOptions } from '../types';
 import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-contracts';
@@ -63,7 +64,7 @@ export function createQueueInfrastructure(
     queueConfig: QueueRuntimeConfig,
     getWsServer: () => ProcessWebSocketServer,
     getCronInfra?: () => import('../executors/executor-runtime-contracts').CronInfraDeps | undefined,
-    getMcpOauthManager?: () => import('../mcp-oauth').McpOauthManager | undefined,
+    getMcpOauthManager?: () => import('../mcp-oauth').PendingSignIns | undefined,
     provider?: 'copilot' | 'codex' | 'claude' | 'freehand',
     resolveAiServiceForProvider?: (provider: import('../tasks/task-types').ChatProvider) => import('../../agents').ISDKService,
     getGlobalSystemPrompt?: () => string | undefined,
@@ -96,6 +97,8 @@ export function createQueueInfrastructure(
     const queueLink = storeOwner('queue') === 'server'
         ? new QueueLink(registry, { maxHistorySize, repoIdOf: rootPath => bridge.getRepoIdForPath(rootPath) })
         : undefined;
+    // Before anything changes a chat: coc-server sends messages to chats too.
+    if (storeOwner('chat_delivery') === 'server') {processOperationAdmission.alsoHold(frontChatLock());}
 
     // The one place the late-bound capability set is assembled. Every layer
     // below (router → CLITaskExecutor → ExecutorRegistry → chat executors)

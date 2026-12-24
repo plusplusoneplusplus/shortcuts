@@ -378,7 +378,7 @@ async function run(SqliteProcessStore, dir) {
             const events = [];
             store.onProcessChange = (e) => events.push(e.type);
             let error;
-            try { await store.updateProcess('u', updates); } catch (err) { error = String(err.message); }
+            try { await store.updateProcess('u', updates, (await store.getProcess('u'))?.metadata); } catch (err) { error = String(err.message); }
             store.onProcessChange = undefined;
             out.updates.push({
                 name,
