@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use coc_native_core::agent_rules::models::resolve_for_provider;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers;
 use coc_native_core::repo_groups::values::is_group_id;
@@ -34,6 +35,12 @@ const GET_SERVER: &str = "coc.v1.ServerService/GetServer";
 const LIST_EXTENSIONS: &str = "coc.v1.ExtensionService/ListExtensions";
 const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
 const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
+const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
+const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
+const CREATE_AUTOMATION: &str = "coc.v1.AutomationService/CreateAutomation";
+const GET_EXTENSION: &str = "coc.v1.ExtensionService/GetExtension";
+/// The providers a chat can record (`VALID_CHAT_PROVIDERS`).
+const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
 
 /// In what a server that does not take a call fails it with.
 const OLDER: &str = "runs an older CoC that cannot take calls from this server";
@@ -95,6 +102,26 @@ fn is_older(error: &CallError) -> bool {
     error.status.is_none() && error.message.contains(OLDER)
 }
 
+/// coc-api's `httpStatusOf`: the status the server sent with a refusal, else
+/// the usual one for its Connect code; none for a failure of the channel.
+fn http_status(error: &CallError) -> Option<u16> {
+    error.status?;
+    Some(error.http.unwrap_or(match error.code.as_deref() {
+        Some("invalid_argument") => 400,
+        Some("not_found") => 404,
+        Some("failed_precondition" | "aborted") => 409,
+        Some("permission_denied") => 403,
+        Some("unimplemented") => 501,
+        Some("unavailable") => 503,
+        _ => 500,
+    }))
+}
+
+fn is_timeout(error: &CallError) -> bool {
+    error.code.as_deref() == Some("deadline_exceeded")
+        || error.message.starts_with("no answer in time")
+}
+
 /// What a failed directory operation tells the agent: coc's `orFailed`
 /// (`{failed: {message, kind?, server?}}`).
 #[derive(Debug, PartialEq)]
@@ -102,11 +129,14 @@ pub struct Failed {
     pub message: String,
     /// `offline` or `unknown` (a stop whose outcome can't be read).
     pub kind: Option<(&'static str, String)>,
+    /// For a start or follow-up: whether the other server may have taken it
+    /// (`not-started`, `rejected` or `uncertain`; `RemoteChatAdmissionError`).
+    pub dispatch: Option<String>,
 }
 
 impl Failed {
     fn plain(message: impl Into<String>) -> Self {
-        Self { message: message.into(), kind: None }
+        Self { message: message.into(), kind: None, dispatch: None }
     }
 
     /// The server has no reachable endpoint or did not answer
@@ -114,18 +144,43 @@ impl Failed {
     fn offline(server: &str, detail: Option<&str>) -> Self {
         let detail = detail.map(|detail| format!(" ({detail})")).unwrap_or_default();
         let message = format!("Remote server \"{server}\" is offline{detail}");
-        Self { message, kind: Some(("offline", server.to_owned())) }
+        Self { message, kind: Some(("offline", server.to_owned())), dispatch: None }
     }
 
     /// A stop was sent, and what came of it can't be read (`RemoteStopUnknownError`).
     fn unknown(server: &str) -> Self {
         let message = format!("Remote server \"{server}\" did not confirm the stop");
-        Self { message, kind: Some(("unknown", server.to_owned())) }
+        Self { message, kind: Some(("unknown", server.to_owned())), dispatch: None }
+    }
+
+    /// Not taken by the other server, or not known to be (`state`).
+    fn admission(message: impl Into<String>, state: &str) -> Self {
+        Self { message: message.into(), kind: None, dispatch: Some(state.to_owned()) }
+    }
+
+    fn not_started(message: impl Into<String>) -> Self {
+        Self::admission(message, "not-started")
+    }
+
+    /// coc's `admissionError`: what a failure to take a chat or follow-up
+    /// means (`status`: none for a failure of the channel).
+    fn refused(label: Option<&str>, status: Option<u16>, follow_up: bool, mode: bool) -> Self {
+        let mut args = vec![("followUp", Js::Bool(follow_up)), ("modeChange", Js::Bool(mode))];
+        args.extend(label.map(|label| ("label", Js::str(label))));
+        args.extend(status.map(|status| ("status", Js::Num(f64::from(status)))));
+        let refusal = rule("refusal", args).unwrap_or(Js::Undef);
+        Self::admission(
+            refusal.prop("message").js_string(),
+            &refusal.prop("dispatchState").js_string(),
+        )
     }
 
     /// As the tool reads it.
     pub fn js(&self) -> Js {
         let mut failed = vec![("message", Js::str(&self.message))];
+        if let Some(state) = &self.dispatch {
+            failed.push(("dispatchState", Js::str(state)));
+        }
         if let Some((kind, server)) = &self.kind {
             failed.push(("kind", Js::str(*kind)));
             failed.push(("server", Js::str(server)));
@@ -409,5 +464,256 @@ impl Directory {
             return Err(still_running());
         }
         Ok(answer("stopped", after.status))
+    }
+
+    /// coc's `startRemoteChat`: a chat (`kind` `queue`, the CreateChat task
+    /// body) or a Ralph run (`ralph`) on server `serverId`.
+    pub async fn start_chat(&self, request: &Js) -> Result<Js, Failed> {
+        let id = request.prop("serverId").js_string();
+        let servers = self.servers.list();
+        let Some(server) = servers.iter().find(|server| server.prop("id") == Js::str(&id)).cloned()
+        else {
+            let known = rule(
+                "unknownServer",
+                vec![("servers", Js::Arr(servers)), ("serverId", Js::str(&id))],
+            );
+            let known = known.unwrap_or(Js::Undef).js_string();
+            return Err(Failed::not_started(format!("{known} The chat was not started.")));
+        };
+        let label = name(&server);
+        if !server.prop("effectiveUrl").truthy() {
+            return Err(Failed::not_started(format!(
+                "Remote server \"{label}\" is offline (no reachable endpoint). The chat was not started."
+            )));
+        }
+        let not_started = |error: CallError| {
+            Failed::not_started(format!("{}. The chat was not started.", error.message))
+        };
+        let lists = self.client(&server, LIST_WAIT).map_err(not_started)?;
+        let starts = self.client(&server, START_WAIT).map_err(not_started)?;
+        let (kind, body) = (request.prop("kind"), request.prop("body"));
+        let ralph = kind == Js::str("ralph");
+        let grilling = ralph && body.prop("entryPoint") == Js::str("grill");
+        if grilling {
+            let asked = json!({ "ralph": { "capabilities": {} } });
+            let capabilities = lists.json(CREATE_AUTOMATION, &asked).await;
+            let can = match &capabilities {
+                Ok(answer) => {
+                    let capabilities = answer.prop("ralph").prop("capabilities");
+                    capabilities.prop("version") == Js::Num(1.0)
+                        && capabilities.prop("grilling") == Js::Bool(true)
+                }
+                Err(error) if is_older(error) => {
+                    return Err(Failed::not_started(format!(
+                        "{} No launch was attempted.",
+                        error.message
+                    )));
+                }
+                Err(_) => false,
+            };
+            if !can {
+                return Err(Failed::not_started(format!(
+                    "Remote server \"{label}\" cannot admit native Ralph grilling. No launch was attempted."
+                )));
+            }
+        }
+        if !self.unchanged(&server) {
+            return Err(Failed::not_started(
+                "Remote destination changed before admission. The chat was not started.",
+            ));
+        }
+        let answer = if ralph {
+            let launch = rule("ralphLaunch", vec![("body", body)]).unwrap_or(Js::Undef);
+            let asked = Js::obj(vec![("ralph", Js::obj(vec![("launch", launch)]))]);
+            let asked: serde_json::Value =
+                serde_json::from_str(&asked.to_json()).unwrap_or_default();
+            starts.json(CREATE_AUTOMATION, &asked).await.map(|answer| answer.prop("ralph"))
+        } else {
+            let asked = Js::obj(vec![("task", body)]);
+            let asked: serde_json::Value =
+                serde_json::from_str(&asked.to_json()).unwrap_or_default();
+            starts.json(CREATE_CHAT, &asked).await.map(|answer| answer.prop("chat"))
+        };
+        let answer = answer.map_err(|error| match is_older(&error) {
+            // An older server dropped the call unhandled, so nothing started there.
+            true => Failed::not_started(format!("{} The chat was not started.", error.message)),
+            // Channel errors stay out of the message (they may name private endpoints).
+            false => Failed::refused(Some(&label), error.status, false, false),
+        })?;
+        let admitted = rule(
+            "admittedChat",
+            vec![
+                ("ralph", Js::Bool(ralph)),
+                ("grilling", Js::Bool(grilling)),
+                ("label", Js::str(&label)),
+                ("answer", answer),
+            ],
+        )
+        .map_err(|message| Failed::admission(message, "uncertain"))?;
+        let mut started = vec![("serverIdentity".to_owned(), server.prop("serverIdentity"))];
+        if let Js::Obj(fields) = admitted {
+            started.extend(fields.into_iter().filter(|(_, value)| *value != Js::Undef));
+        }
+        Ok(Js::Obj(started))
+    }
+
+    /// coc's `postRemoteChat`: a follow-up to chat `processId` on server
+    /// `serverId`, checked against the chat's own provider first.
+    pub async fn post_chat(&self, request: &Js) -> Result<Js, Failed> {
+        let id = request.prop("serverId").js_string();
+        let servers = self.servers.list();
+        let Some(server) = servers.iter().find(|server| server.prop("id") == Js::str(&id)).cloned()
+        else {
+            let known = rule(
+                "unknownServer",
+                vec![("servers", Js::Arr(servers)), ("serverId", Js::str(&id))],
+            );
+            let known = known.unwrap_or(Js::Undef).js_string();
+            return Err(Failed::not_started(format!("{known} No follow-up was sent.")));
+        };
+        let label = name(&server);
+        if !server.prop("effectiveUrl").truthy() {
+            return Err(Failed::not_started(format!(
+                "Remote server \"{label}\" is registered but offline (no reachable endpoint). No follow-up was sent."
+            )));
+        }
+        let (workspace, chat) = (request.prop("workspaceId"), request.prop("processId"));
+        if !is_remote_id(&workspace) || !is_remote_id(&chat) {
+            return Err(Failed::not_started(
+                "An exact remote workspace and process identity are required. No follow-up was sent.",
+            ));
+        }
+        let (workspace, chat) = (workspace.js_string(), chat.js_string());
+        let mode = text(request, "mode").filter(|mode| !mode.is_empty());
+        let mut model = text(request, "model").filter(|model| !model.is_empty());
+        let tier = text(request, "effortTier").filter(|tier| !tier.is_empty());
+        let mut effort = None;
+        let mut step = "server health";
+        let checked = async {
+            let lists = self.client(&server, LIST_WAIT)?;
+            step = "ChatService.GetChat";
+            let asked = json!({ "id": chat, "view": "CHAT_VIEW_RECORD", "workspaceId": workspace });
+            let found = lists.json(GET_CHAT, &asked).await?.prop("chat");
+            if !self.unchanged(&server) {
+                return Err(CallError::from(
+                    "Remote destination changed during discovery".to_owned(),
+                ));
+            }
+            let detail = found.prop("detail");
+            let kind = text(&detail, "type").filter(|kind| !kind.is_empty());
+            let owned = found.truthy()
+                && text(&found, "id").as_deref() == Some(chat.as_str())
+                && text(&found.prop("metadata"), "workspaceId").as_deref()
+                    == Some(workspace.as_str())
+                && kind.as_deref().unwrap_or("chat") == "chat"
+                && !found.prop("archived").truthy();
+            if !owned {
+                return Err(CallError::from("Exact remote chat owner unavailable".to_owned()));
+            }
+            let recorded = match detail.prop("activeProviderSession").prop("provider") {
+                Js::Undef | Js::Null => found.prop("metadata").prop("provider"),
+                provider => provider,
+            };
+            let provider = text(&Js::obj(vec![("p", recorded)]), "p")
+                .filter(|provider| PROVIDERS.contains(&provider.as_str()));
+            if (model.is_some() || tier.is_some()) && provider.is_none() {
+                return Err(CallError::from("Remote provider unavailable".to_owned()));
+            }
+            if let (None, Some(tier), Some(provider)) = (&model, &tier, &provider) {
+                // Read the owning server's configured mapping, never this one's.
+                step = "ExtensionService.GetExtension";
+                let asked = json!({ "id": format!("provider:{provider}") });
+                let extension = lists.json(GET_EXTENSION, &asked).await?;
+                if !self.unchanged(&server) {
+                    return Err(CallError::from(
+                        "Remote destination changed during discovery".to_owned(),
+                    ));
+                }
+                let tiers = extension.prop("extension").prop("agentProvider").prop("effortTiers");
+                let found = rule("effortTier", vec![("tiers", tiers), ("tier", Js::str(tier))]);
+                let found = found.unwrap_or(Js::Undef);
+                if !found.truthy() {
+                    return Err(CallError::from("Remote effort tier unavailable".to_owned()));
+                }
+                model = text(&found, "model");
+                effort = text(&found, "reasoningEffort");
+            }
+            if let (Some(model), Some(provider)) = (&model, &provider) {
+                let resolved = resolve_for_provider(&Js::str(provider), &Js::str(model))
+                    .map_err(CallError::from)?;
+                if resolved.prop("coerced") == Js::Bool(true) {
+                    return Err(CallError::from("Incompatible remote model".to_owned()));
+                }
+            }
+            Ok(())
+        };
+        if let Err(error) = checked.await {
+            if is_older(&error) {
+                return Err(Failed::not_started(format!(
+                    "{} No follow-up was sent.",
+                    error.message
+                )));
+            }
+            let reason = if is_timeout(&error) { "timed out" } else { "failed" };
+            return Err(Failed::not_started(format!(
+                "Remote follow-up verification {reason} at {step} ({}). No follow-up was sent.",
+                error.message
+            )));
+        }
+        let mut options = serde_json::Map::new();
+        if let Some(mode) = &mode {
+            options.insert("mode".into(), json!(mode));
+            options.insert("modeBoundary".into(), json!(true));
+        }
+        if let Some(model) = &model {
+            options.insert("model".into(), json!(model));
+        }
+        if let Some(effort) = &effort {
+            options.insert("reasoningEffort".into(), json!(effort));
+        }
+        if let Js::Arr(attachments) = request.prop("attachments") {
+            if !attachments.is_empty() {
+                let attachments = Js::Arr(attachments).to_json();
+                options.insert(
+                    "attachments".into(),
+                    serde_json::from_str(&attachments).unwrap_or_default(),
+                );
+            }
+        }
+        let enqueue = request.prop("deliveryMode") == Js::str("enqueue");
+        options.insert("deliveryMode".into(), json!(if enqueue { "enqueue" } else { "immediate" }));
+        // SendMessage (`delivery_only`): the answer is the message handler's
+        // acknowledgment. The key makes a resend of this one request land
+        // once; nothing here resends on its own.
+        let asked = json!({
+            "chatId": chat, "text": request.prop("content").js_string(), "workspaceId": workspace,
+            "deliveryOnly": true, "idempotencyKey": uuid::Uuid::new_v4().to_string(), "options": options,
+        });
+        let starts = self.client(&server, START_WAIT).map_err(|error| {
+            Failed::not_started(format!("{}. No follow-up was sent.", error.message))
+        })?;
+        let sent = starts
+            .json(SEND_MESSAGE, &asked)
+            .await
+            .map_err(|error| Failed::refused(None, http_status(&error), true, mode.is_some()))?;
+        let delivery = sent.prop("delivery");
+        let turn = delivery.prop("turnIndex");
+        let whole = matches!(turn, Js::Num(n) if n.fract() == 0.0 && n >= -1.0 && n.abs() <= 9_007_199_254_740_991.0);
+        if text(&delivery, "processId").as_deref() != Some(chat.as_str()) || !whole {
+            return Err(Failed::admission(
+                "Remote follow-up admission is uncertain: owner or acknowledgment unavailable. Do not send a duplicate follow-up.",
+                "uncertain",
+            ));
+        }
+        let mut posted = vec![
+            ("serverIdentity", server.prop("serverIdentity")),
+            ("processId", Js::str(&chat)),
+            ("turnIndex", turn),
+        ];
+        let how = delivery.prop("delivery");
+        if how == Js::str("steered") || how == Js::str("queued") {
+            posted.push(("delivery", how));
+        }
+        Ok(Js::obj(posted))
     }
 }
