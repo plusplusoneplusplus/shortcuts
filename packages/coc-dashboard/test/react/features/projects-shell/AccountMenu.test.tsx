@@ -45,7 +45,7 @@ describe('buildUsageRows', () => {
             ['copilot', 'Copilot', 81],
             ['codex', 'Codex', null],
         ]);
-        expect(rows[0].detail).toBe('5h · Reset 2026-12-12 14:10 · 2h 10m left');
+        expect(rows[0].detail).toBe('5h · Reset Dec 12, 2026, 2:10 PM · 2h 10m left');
         expect(rows[2].detail).toBe('Unlimited');
         expect(rows).toHaveLength(3);
     });
