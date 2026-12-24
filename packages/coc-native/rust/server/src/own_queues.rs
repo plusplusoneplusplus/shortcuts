@@ -103,7 +103,7 @@ impl OwnQueues {
         let work = match name {
             "queue-context" => Inner::context,
             "queue-change" => Inner::change,
-            "queue-add" => Inner::add_query,
+            "queue-add" => return Some(self.add_query(body).await),
             "queue-cancel" => Inner::cancel,
             "queue-start" => Inner::start,
             "queue-new-chat" => Inner::new_chat,
@@ -111,6 +111,16 @@ impl OwnQueues {
         };
         let body = body.clone();
         Some(self.blocking(move |inner| work(inner, &body)).await)
+    }
+
+    /// `queue-add` `{task}`: `task` is JSON text, which keeps the order of its keys.
+    async fn add_query(&self, body: &Value) -> Answer {
+        let task = body["task"].as_str().and_then(Js::parse);
+        let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
+        Ok(Some(match self.add(task).await? {
+            Ok(id) => json!({ "id": id }),
+            Err(refused) => json!({ "refused": refused }),
+        }))
     }
 
     /// Queue a task that is checked and prepared; its id, or why its queue
@@ -353,16 +363,6 @@ impl Inner {
             "tiers": js_value(&tiers),
             "models": null,
         })))
-    }
-
-    /// `queue-add` `{task}`: `task` is JSON text, which keeps the order of its keys.
-    fn add_query(&self, body: &Value) -> Answer {
-        let task = body["task"].as_str().and_then(Js::parse);
-        let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
-        Ok(Some(match self.add(task)? {
-            Ok(id) => json!({ "id": id }),
-            Err(refused) => json!({ "refused": refused }),
-        }))
     }
 
     fn add(&self, mut task: Js) -> Result<Result<String, String>, String> {
