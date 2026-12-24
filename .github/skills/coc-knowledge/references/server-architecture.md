@@ -29,7 +29,7 @@
 
 ## Life of a chat turn
 
-1. An RPC, tool, schedule or connector admits a task to the workspace's queue. `MultiRepoQueueRouter` keeps a queue per workspace, so one paused or busy repo never blocks another.
+1. An RPC, tool, schedule or connector admits a task to the workspace's queue. `MultiRepoQueueRouter` keeps a queue per workspace, so one paused or busy repo never blocks another. Chat creation saves the conversation before answering; messages sent before dispatch wait behind its first turn.
 2. The executor builds the turn: tools, system message, model and effort, working directory. First turns and follow-ups share this path.
 3. The [agent provider](sdk-wrapper.md) runs it in a fresh or resumed session. Output streams to the store and to subscribed clients.
 4. The turn settles: usage, title, notifications, pending follow-ups, and any report to a parent chat.

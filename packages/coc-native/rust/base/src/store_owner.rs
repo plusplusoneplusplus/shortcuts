@@ -83,6 +83,9 @@ pub enum StoreId {
     /// The ports phones come in through and the gate that checks them
     /// (`rust/server/src/phone_ports.rs`), with `tailnet.json` and `tunnel-phone.json`.
     PhonePorts,
+    /// The dashboard's page, scripts and other files, and the icon
+    /// (`rust/server/src/web_pages.rs`). Any process reads the files.
+    WebPages,
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
@@ -165,7 +168,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 38] = [
+    pub const ALL: [StoreId; 39] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -176,6 +179,7 @@ impl StoreId {
         StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::PhonePorts,
+        StoreId::WebPages,
         StoreId::Voice,
         StoreId::Sandboxes,
         StoreId::Terminals,
@@ -219,6 +223,7 @@ impl StoreId {
             StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::PhonePorts => "phone_ports",
+            StoreId::WebPages => "web_pages",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
@@ -261,8 +266,8 @@ impl StoreId {
 }
 
 /// Whether an environment variable is one of the Rust switches
-/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*` and the two
-/// front ones). They belong to the CoC server alone: what it starts must not
+/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*`, the two
+/// front ones and `COC_SERVER_WITHOUT_NODE`). They belong to the CoC server alone: what it starts must not
 /// inherit them, or a CoC started there would run with them too (coc's
 /// `server/owner-switches.ts`).
 pub fn is_rust_switch(name: &str) -> bool {
@@ -270,7 +275,8 @@ pub fn is_rust_switch(name: &str) -> bool {
     ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"]
         .iter()
         .any(|prefix| name.starts_with(prefix))
-        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT"].contains(&name.as_str())
+        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT", "COC_SERVER_WITHOUT_NODE"]
+            .contains(&name.as_str())
 }
 
 impl fmt::Display for StoreId {
@@ -427,6 +433,7 @@ mod tests {
                 "whatsapp",
                 "pairings",
                 "phone_ports",
+                "web_pages",
                 "voice",
                 "sandboxes",
                 "terminals",
@@ -466,6 +473,7 @@ mod tests {
             "COC_TURN_OWNER_X",
             "coc_service_owner_y",
             "COC_SERVE_RUST_FRONT",
+            "COC_SERVER_WITHOUT_NODE",
         ] {
             assert!(is_rust_switch(name), "{name}");
         }

@@ -62,6 +62,7 @@ use crate::proxy::ProxyBody;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 use crate::streams::{self, Item, Items};
+use crate::web_pages;
 use crate::websocket::SocketHandler;
 
 // The `mod` lines of `src/services/`, `SERVED` and `register_owned`,
@@ -289,6 +290,7 @@ pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Option<Items> + Send + Sync
 
 /// A plain HTTP request that this front answers itself.
 pub struct HttpCall {
+    pub path: String,
     pub query: Option<String>,
     pub headers: HeaderMap,
     pub body: Bytes,
@@ -396,6 +398,9 @@ impl Registry {
         if let Some(browser) = &stores.server_browser {
             browser.accept(&mut registry);
         }
+        if let Some(pages) = &stores.web_pages {
+            pages.serve(&mut registry);
+        }
         registry
     }
 
@@ -484,7 +489,8 @@ impl Registry {
         self.body_limits.insert(method.to_owned(), limit);
     }
 
-    /// Answer the plain HTTP requests for `path` here.
+    /// Answer the plain HTTP requests for `path` here; [`web_pages::EVERY_PAGE`]
+    /// stands for all of the dashboard's.
     pub fn register_http<F, Fut>(&mut self, method: Method, path: &str, handler: F)
     where
         F: Fn(HttpCall) -> Fut + Send + Sync + 'static,
@@ -514,7 +520,9 @@ impl Registry {
         if self.http.is_empty() || !is_local(headers, peer) {
             return None;
         }
-        self.http.get(&format!("{method} {}", uri.path())).cloned()
+        let route = self.http.get(&format!("{method} {}", uri.path()));
+        let page = || self.http.get(&format!("GET {}", web_pages::EVERY_PAGE));
+        route.or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
     }
 
     /// Answer the WebSockets of `path` here.
@@ -822,7 +830,7 @@ pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
 pub fn add_http_cors(headers: &mut HeaderMap, request: &HeaderMap) {
     if let Some(origin) = request.get(header::ORIGIN) {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
-        headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+        headers.append(header::VARY, HeaderValue::from_static("Origin"));
         headers.insert(header::ACCESS_CONTROL_ALLOW_CREDENTIALS, HeaderValue::from_static("true"));
     }
     headers.insert(

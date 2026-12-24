@@ -8,6 +8,7 @@ import { nativeTool } from './native-tool';
 
 export function createManageSandboxTool(manage: ManageSandbox) {
     const tool = nativeTool<SandboxActionArgs>('manage_sandbox', {
+        served: true,
         description: MANAGE_SANDBOX_DESCRIPTION,
         host: { 'sandboxes.manage': manage },
     });

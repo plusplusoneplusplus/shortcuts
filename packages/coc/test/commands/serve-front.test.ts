@@ -43,6 +43,8 @@ describe('serveStart', () => {
         expect(log.mock.calls[0][0]).toContain("coc-server can't start: COC_SERVICE_OWNER_COMMENT_SERVICE, COC_STORE_OWNER_COMMENTS need coc-server");
         expect(env.COC_STORE_OWNER_COMMENTS).toBe('server');
         expect(serveStart({ COC_STORE_OWNER_SQLITE: 'node' }, find, log)).toBeUndefined();
+        expect(serveStart({ COC_SERVER_WITHOUT_NODE: '0' }, find, log)).toBeUndefined();
+        expect(serveStart({ COC_SERVER_WITHOUT_NODE: '1' }, find, log)).toEqual({ exitCode: FRONT_CANNOT_START_EXIT });
     });
 
     it('logs nothing when it is off or a binary is found', () => {

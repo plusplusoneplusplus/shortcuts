@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { callNativeTool } from '../../../src/server/llm-tools/native-tool';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
-import { createSendToConversationTool, firstTask, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
+import { createSendToConversationTool, firstTask, sendBinding, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { chatImageId } from '../../helpers/chat-image-id';
 import type { ServerListRow } from '../../../src/server/servers/server-list';
 
@@ -371,6 +371,18 @@ describe('send_message attachments', () => {
         const { sendMessage, deliver } = makeTools();
         await sendMessage.handler!({ thread: 'queue_target', content: 'here is the screenshot', attachments: [PNG_ID] }, invocation);
         expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_target', attachments: [wire] }));
+    });
+
+    it('attaches the images coc-server names again with the operation that sends them', async () => {
+        const { store, enqueueChat, deliver: sendMessage } = makeTools();
+        const { invocationHost } = sendBinding({ store, workspaceId: 'ws-1', enqueueChat, sendMessage, parentProcessId: PARENT });
+        const host = invocationHost!(invocation) as Record<string, (...args: unknown[]) => Promise<unknown>>;
+        await host['chats.post']({ processId: 'queue_target', content: 'see' }, [PNG_ID]);
+        expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ attachments: [wire] }));
+        await host['chats.post']({ processId: 'queue_target', content: 'none' }, null);
+        expect(sendMessage.mock.calls[1][0]).not.toHaveProperty('attachments');
+        await expect(host['chats.post']({ processId: 'queue_target', content: 'gone' }, ['no-such.png'])).rejects.toThrow();
+        expect(sendMessage).toHaveBeenCalledTimes(2);
     });
 
     it('passes image ids to a sandbox thread, which resolves them when its first message goes out', async () => {

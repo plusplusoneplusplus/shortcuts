@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Attachment } from '../../agents';
-import type { AIProcess } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ChatRelaySource } from '@plusplusoneplusplus/forge';
 import { DEFAULT_CHAT_STYLE, pasteThreshold, processMessageAttachments, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
@@ -193,9 +193,12 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
     }
 
     /** Add a message coc-server sends to the chat's running turn, once per receipt; whether the turn took it. */
-    async function steerOnce(id: string, workspaceId: string, receipt: string, content: string): Promise<boolean> {
-        return !!bridge && new ProcessMessageDeliveryService({ store, bridge }).steerNoticeOnce(workspaceId, id, receipt, content, true);
+    async function steerOnce(id: string, workspaceId: string, receipt: string, content: string, relayFrom?: ChatRelaySource): Promise<boolean> {
+        return !!bridge && new ProcessMessageDeliveryService({ store, bridge }).steerNoticeOnce(workspaceId, id, receipt, content, relayFrom ? { relayFrom } : {});
     }
+
+    /** Bring back the sandbox of a chat that coc-server gives a message, or throw. */
+    const prepareWorkspace = (workspaceId: string | undefined): Promise<void> => prepareWorkspaceForSend(ctx.prepareChatWorkspace, workspaceId);
 
     /** Deliver a message that coc-server checked and prepared (core `queue_ops/message.rs`). */
     async function deliverPrepared(id: string, workspaceId: string, input: FollowUpMessageInput): Promise<ChatMessageDelivery> {
@@ -401,7 +404,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         return deliver(proc, deliveryInput);
     }
 
-    return { retargetNote, sendMessage, messageSettings, steerOnce, deliverPrepared };
+    return { retargetNote, sendMessage, messageSettings, steerOnce, prepareWorkspace, deliverPrepared };
 }
 
 export type ChatMessageOps = ReturnType<typeof createChatMessageOps>;
