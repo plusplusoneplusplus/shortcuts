@@ -1,6 +1,6 @@
-//! Where this process's log lines go: to stderr, and when no Node server keeps
-//! the logs (`without_node`) also to `coc-service.ndjson` in the log folder and
-//! to the recent lines that `WatchLogs` shows ([`ServerLogs`]).
+//! Where this process's log lines go: to stderr, and to the recent lines that
+//! `WatchLogs` shows ([`ServerLogs`]) when this process keeps those. Without a
+//! Node server (`without_node`) also to `coc-service.ndjson` in the log folder.
 //!
 //! The file is the one Node writes (coc's `pino-setup.ts`), in the same form.
 //! A line is plain text here, so its `[tag]` becomes the component, and one
@@ -113,7 +113,17 @@ static LOG: OnceLock<Log> = OnceLock::new();
 /// Keep the lines from now on. Only for a process without a Node server, which
 /// writes the same file otherwise.
 pub fn open(place: &LogPlace, recent: Option<ServerLogs>) -> Result<(), String> {
-    LOG.set(Log::open(place, recent)?).map_err(|_| "the log is open already")?;
+    keep_in(Log::open(place, recent)?)
+}
+
+/// Show the lines from now on among the recent ones, beside those of the Node
+/// server, which writes the file.
+pub fn show(recent: ServerLogs) -> Result<(), String> {
+    keep_in(Log { file: None, recent: Some(recent) })
+}
+
+fn keep_in(log: Log) -> Result<(), String> {
+    LOG.set(log).map_err(|_| "the log is open already")?;
     coc_base::lines::keep_with(|line| {
         if let Some(log) = LOG.get() {
             log.keep(line);
