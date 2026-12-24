@@ -100,7 +100,8 @@ impl ReactionsStatus {
     /// stopped: what it still finds out must not cover what comes after it.
     fn of(&self, stop: &CancellationToken) -> Option<MutexGuard<'_, Shown>> {
         // Asked under the lock, as `restart` comes after the stop.
-        Some(lock(&self.0)).filter(|_| !stop.is_cancelled())
+        let shown = lock(&self.0);
+        (!stop.is_cancelled()).then_some(shown)
     }
 
     fn restart(&self, state: &'static str) {

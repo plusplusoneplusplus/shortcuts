@@ -287,12 +287,12 @@ async fn a_new_chat_is_queued_under_an_id_chosen_here() {
     shown["attachments"] = json!(["img_0"]);
     let refused = server.send_from("queue_b", shown.clone()).await;
     assert!(refused.to_string().contains("attachment id: img_0"), "{refused}");
-    assert_eq!(server.asked("queue-add").len(), 1);
+    assert!(server.asked("queue-add").is_empty());
     shown["attachments"] = json!([block.split('"').nth(1).unwrap()]);
     let sent = server.send_from("queue_b", shown).await;
     let added = server.asked("queue-add");
-    assert_eq!(added.len(), 2, "{sent}");
-    let task: Value = serde_json::from_str(added[1]["task"].as_str().unwrap()).unwrap();
+    assert_eq!(added.len(), 1, "{sent}");
+    let task: Value = serde_json::from_str(added[0]["task"].as_str().unwrap()).unwrap();
     assert_eq!(task["payload"]["images"], json!([IMAGE]), "{task}");
     drop(server);
 
