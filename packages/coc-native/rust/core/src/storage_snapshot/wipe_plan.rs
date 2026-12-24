@@ -5,7 +5,7 @@
 //! The files are listed before anything is deleted. What can't be deleted is
 //! reported and the rest carried on. Whatever writes these files or rows must
 //! have stopped: Node's queue is reset and its canvas extensions are closed
-//! first (coc's `server/admin/import-front.ts`).
+//! first (coc's `server/admin/admin-front.ts`).
 
 use std::thread::sleep;
 use std::time::Duration;

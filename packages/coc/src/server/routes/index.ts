@@ -35,7 +35,7 @@ import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerLinksApi } from '../peers/front-peer-channel';
-import { createProjectMessages, type ProjectMessages } from '../peers/project-messages';
+import { createProjectMessageDelivery, createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
@@ -44,7 +44,7 @@ import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
-import { emitDeliveryEvents, ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
+import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
@@ -118,6 +118,7 @@ import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-proje
 import { pluginSnapshotForSandbox } from '../sandboxes/sandbox-plugin-snapshot';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
+import { closeWarm } from '../executors/orchestrator-profile';
 import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
@@ -666,7 +667,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, peers: opts.peerChannel });
     const messagedProjectChat = createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message');
     if (opts.peerChannel) {
-        const delivery = new ProcessMessageDeliveryService({ store, bridge });
         projectMessages = createProjectMessages({
             channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServerRuntime, ready: delegatedResultsRestored,
             projectChat: async projectId => {
@@ -674,10 +674,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const chat = chatId ? await store.getProcess(chatId, projectId) : undefined;
                 return chat?.type === 'chat' && !chat.archived ? chatId : undefined;
             },
-            deliver: async (projectId, chatId, receiptId, content) => {
-                const { events } = await delivery.deliverRemoteFollowUpOnce(projectId, chatId, receiptId, { content });
-                emitDeliveryEvents(store, chatId, events);
-            },
+            deliver: createProjectMessageDelivery(store, new ProcessMessageDeliveryService({ store, bridge })),
             settle: handOffs.settle,
             onResult: handOffs.onResult,
         });
@@ -1472,10 +1469,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId })),
-        closeWarm: async processId => {
-            await Promise.all(sdkServiceRegistry.getProviderNames()
-                .map(name => sdkServiceRegistry.get(name)?.evictWarm?.({ warmKey: processId }).catch(() => undefined)));
-        },
+        closeWarm: processId => closeWarm([processId], sdkServiceRegistry),
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
@@ -1643,6 +1637,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();
+                    if (action === 'removed') {
+                        void store.getProcessIds({ workspaceId }).then(ids => closeWarm(ids, sdkServiceRegistry))
+                            .catch(error => getServerLogger().warn({ err: error }, 'Could not close the removed project warm chats'));
+                    }
                 },
                 onRepoChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });

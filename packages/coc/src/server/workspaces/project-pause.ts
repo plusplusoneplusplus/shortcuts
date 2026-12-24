@@ -143,12 +143,15 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
         front: projectPauseFrontRegistration(deps),
 
         async pause(projectId) {
-            requireProject(projectId);
+            const project = requireProject(projectId);
             const workspaces = await workspacesOf(deps, projectId);
             // Hold new turns first, so nothing starts between the stop and the hold.
             await each(workspaces, 'pause queue', deps.pauseQueue);
             const running = (await Promise.all(workspaces.map(runningChats))).flat();
             const stopped = await each(running, 'stop chat', deps.cancelChat);
+            if (project.orchestratorProcessId) {
+                await each([project.orchestratorProcessId], 'close warm chat', id => deps.closeWarm?.(id) ?? Promise.resolve());
+            }
             await setRepoGroupPaused(deps.dataDir, projectId, { pausedAt: (deps.now?.() ?? new Date()).toISOString(), pausedChats: stopped });
             log(`[ProjectPause] paused ${projectId}: ${workspaces.length} queue(s), ${stopped.length} chat(s) stopped`);
         },

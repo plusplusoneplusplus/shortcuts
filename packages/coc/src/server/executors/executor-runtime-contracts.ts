@@ -43,6 +43,7 @@ import type { PendingSignIns } from '../mcp-oauth';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
+import type { FrontPrWatches } from '../triggers/front-pr-watches';
 import type { TriggerWatches } from '../triggers/trigger-manager';
 import type { ServerTurns } from './server-turns';
 import type { TurnPerformanceRecorder } from './turn-performance-tracker';
@@ -78,6 +79,8 @@ export interface CronInfraDeps {
 export interface TriggerInfraDeps {
     manager: TriggerWatches;
     createTrigger?: CreateTriggerFn;
+    /** `manager` when coc-server owns the watches: it also looks for the PRs a turn opened. */
+    frontWatches?: Pick<FrontPrWatches, 'turnEnded'>;
     /** Live `pullRequests.autoRepairProjectThreads`: auto-fix on by default for project threads' PRs. */
     autoRepairProjectThreads?: () => boolean;
 }

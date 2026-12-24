@@ -6,7 +6,8 @@
  * coc-server, which reads the row and sets the clock. When a watch is due it
  * asks this process for the repo, reads the pull request, decides, and asks
  * this process to reach the watch's chat; with
- * `COC_STORE_OWNER_CHAT_DELIVERY=server` only to add to a turn that runs.
+ * `COC_STORE_OWNER_CHAT_DELIVERY=server` only to add to a turn that runs. When
+ * a chat's turn ends it also looks for the pull requests the chat opened.
  * Watches travel as JSON text, so their keys stay in the order they are stored
  * in.
  */
@@ -60,6 +61,19 @@ export class FrontPrWatches implements TriggerWatches {
     async repairNow(id: string): Promise<void> {
         const { error } = await this.channel.call<{ error: string | null }>('pr_watches', 'repair_now', { id }, REPAIR_NOW_TIMEOUT_MS);
         if (error) {throw new Error(error);}
+    }
+
+    /**
+     * A chat's turn ended: the pull requests it opened are bound to it, and with
+     * `autoFix` those of a project's thread are watched. Never throws, since the
+     * turn has its result; the chat's next turn looks at all of them again.
+     */
+    async turnEnded(chatId: string, autoFix: boolean): Promise<void> {
+        try {
+            await this.channel.call('pr_watches', 'turn_ended', { chatId, autoFix });
+        } catch (error) {
+            getLogger().warn(LogCategory.AI, `[PrWatches] The pull requests of ${chatId} were not all bound and watched: ${message(error)}`);
+        }
     }
 
     async repo(workspaceId: string, originId: string): Promise<object> {

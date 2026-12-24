@@ -1216,10 +1216,10 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);
 });
 
-test("a new push to a pull request cancels its superseded run without waiting for it; main pushes queue in one group, never cancelled", () => {
+test("a new push to a pull request cancels its superseded run without waiting for it; a rerun of the same commit replaces it; main pushes queue in one group, never cancelled", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.run_id || (github.event_name == 'push' && 'main') || github.sha }}",
-        "cancel-in-progress": false,
+        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || github.sha }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
     const changes = jobOf("changes");
     assert.equal(changes.permissions.actions, "write");
@@ -1261,7 +1261,16 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
 test("closing a pull request cancels its CI runs", () => {
     const cancel = loadWorkflow("ci-cancel-closed-pr.yml");
     assert.deepEqual(cancel.on, { pull_request: { branches: ["main"], types: ["closed"] } });
-    assert.equal(cancel.concurrency, undefined, "ci.yml's pull request groups are per run; joining one cancels nothing");
+    // Joining the group of the last commit's ci.yml run cancels it at once,
+    // without waiting for a runner behind the runs it should cancel.
+    assert.deepEqual(cancel.concurrency, {
+        group: "ci-pull_request-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}",
+        "cancel-in-progress": true,
+    });
+    const prGroup = ciWorkflow.concurrency.group
+        .replace("${{ github.event_name }}", "pull_request")
+        .replace(/\$\{\{ github\.event_name == 'pull_request' && format\('\{0\}-\{1\}', ([^,]+), ([^)]+)\) \|\|.*\}\}$/, "${{ $1 }}-${{ $2 }}");
+    assert.equal(prGroup, cancel.concurrency.group, "the close workflow must name ci.yml's pull request group exactly");
     assert.equal(cancel.permissions.actions, "write");
     const step = cancel.jobs.cancel.steps.find((s) => s.run?.includes("scripts/ci/cancel-runs.mjs"));
     assert.equal(step.run, 'node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO"', "every unfinished run, not only older ones");

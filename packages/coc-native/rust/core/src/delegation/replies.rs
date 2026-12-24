@@ -12,6 +12,7 @@ use crate::messaging::request_answer::{
 };
 use crate::ralph::json::Js;
 use crate::shared_reference::{chat_link_units, constants};
+use crate::store::queue_persistence::INTERRUPTED_BY_RESTART;
 
 const INSTRUCTIONS: &str = "\
 <coc-thread-result>
@@ -147,7 +148,7 @@ fn pending() -> Js {
 /// What became of the job's message; `None` while it is not over.
 pub fn settled(job: &Js, request: &Request) -> Option<Settled> {
     let id = string(&job.prop("child").prop("requestId"));
-    if let Some(task) = request.task {
+    if let Some(task) = request.task.filter(|task| !cut_off(request.chat, task, &id)) {
         // A task that waits or runs wins over what the chat says.
         return is_terminal(&status(task)).then(|| ended(job, request, &id));
     }
@@ -176,6 +177,12 @@ pub fn settled(job: &Js, request: &Request) -> Option<Settled> {
         delivery: failed("Follow-up request unavailable during startup recovery."),
         ..finished(job, request, "failed", summary, Some(reason.into()), None)
     })
+}
+
+/// Whether a restart cut the task off before its message became the turn: the
+/// message still waits for another one.
+fn cut_off(chat: Option<&Js>, task: &Js, id: &str) -> bool {
+    task.prop("error") == Js::str(INTERRUPTED_BY_RESTART) && waits(chat, id)
 }
 
 /// The result of a request that is over.
@@ -261,7 +268,7 @@ pub enum Received {
 pub fn received(receipt: &str, chat: Option<&Js>, task: Option<&Js>) -> Received {
     let delivered =
         || Js::obj(vec![("state", Js::str("delivered")), ("receiptId", Js::str(receipt))]);
-    if let Some(task) = task {
+    if let Some(task) = task.filter(|task| !cut_off(chat, task, receipt)) {
         let status = status(task);
         return match status.as_str() {
             "completed" => Received::Over(delivered()),

@@ -841,6 +841,24 @@ describe('remote project chats', () => {
             expect(start).not.toHaveBeenCalled();
         });
 
+        it.each([['the same server', 'remote-identity'], ['another server', 'another-identity']])('keeps a waiting thread while the remote has yet to identify itself again, then asks %s only if it is the one asked before', async (_case, identity) => {
+            await overChannel({ start: async () => { throw new Error('off'); } }).start(groupId, { content: 'Go' });
+            const start = vi.fn(async () => { throw new Error('still off'); });
+            const atNewAddress = overChannel({ start }, null);
+            await atNewAddress.advance();
+            await vi.waitFor(async () => expect((await atNewAddress.list(groupId))[0]).toMatchObject({
+                state: 'preparing', error: 'Devbox has not answered yet, asking again (it has not identified itself again yet)',
+            }));
+            expect(start).not.toHaveBeenCalled();
+
+            const identified = overChannel({ start }, identity);
+            await identified.advance();
+            await vi.waitFor(async () => expect((await identified.list(groupId))[0]).toMatchObject(identity === 'remote-identity'
+                ? { state: 'preparing', error: expect.stringContaining('still off') }
+                : { state: 'failed', error: expect.stringContaining('different CoC server') }));
+            expect(start).toHaveBeenCalledTimes(identity === 'remote-identity' ? 1 : 0);
+        });
+
         it('keeps the thread and says why when the remote does not answer', async () => {
             const waiting = await overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' });
             expect(waiting).toMatchObject({

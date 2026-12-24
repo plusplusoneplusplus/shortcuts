@@ -611,7 +611,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // triggerInfra is created after queue infra (like cronInfra), so read it
         // lazily through this closure.
         () => triggerInfra ? {
-            manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger,
+            manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger, frontWatches: triggerInfra.frontWatches,
             autoRepairProjectThreads: () => runtimeConfigService.config.pullRequests?.autoRepairProjectThreads !== false,
         } : undefined,
         // Late-bound enqueue capability for the `send_message` tool;

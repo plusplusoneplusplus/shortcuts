@@ -93,6 +93,16 @@ describe('CodexSDKService — pinned warm clients', () => {
         await warmSend(svc, PROCESS_B, { pinWarm: true });
         expect(pinned(KEY_B)).toBe(true);
     });
+
+    it('lists and evicts a warm client by chat key', async () => {
+        svc = makeWarmService();
+        await warmSend(svc, PROCESS_A);
+        await warmSend(svc, PROCESS_B);
+        expect(svc.warmClientKeys().sort()).toEqual([PROCESS_A, PROCESS_B]);
+        await svc.evictWarm({ warmKey: PROCESS_A });
+        expect(svc.warmClientKeys()).toEqual([PROCESS_B]);
+        expect(svc.getWarmStatus({ warmKey: PROCESS_A })).toBe('cold');
+    });
 });
 
 describe('CodexSDKService.onWarmStatusChange — bridges registry transitions (AC-01b)', () => {
