@@ -220,6 +220,26 @@ describe('useRepoGitData', () => {
         expect(box.view).toEqual({ type: 'working-tree-all' });
     });
 
+    it('selects the commit an action asked for when a newer read overtakes its refresh', async () => {
+        const [a, b] = [commit('aaaaaaaaaaaa'), commit('bbbbbbbbbbbb')];
+        const git = clientFor(WS).git;
+        git.listCommits.mockResolvedValue({ commits: [a] });
+        const { box, bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        for (const [options, selected] of [[{ selectHash: b.hash }, { type: 'commit', commit: b }], [undefined, null]] as const) {
+            box.view = null;
+            let refresh!: (value: any) => void;
+            git.listCommits.mockImplementationOnce(() => new Promise(r => { refresh = r; }));
+            act(() => result.current.refreshAll(options));
+            // The server says that the repo changed.
+            await act(async () => { await result.current.fetchCommits(true); });
+            await act(async () => { refresh({ commits: [b, a] }); });
+            expect(box.view).toEqual(selected);
+        }
+        expect(result.current.commits).toEqual([a]);
+    });
+
     it.each(['resolve', 'reject'])('discards a former workspace refresh that settles with %s', async outcome => {
         const a = commit('aaaaaaaaaaaa');
         const b = commit('bbbbbbbbbbbb');

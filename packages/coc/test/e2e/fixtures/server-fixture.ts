@@ -170,12 +170,11 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             telegramMockAddress,
         });
 
-        if (front) {Object.defineProperty(server, 'url', { value: front.url });}
-        // The page's server is coc-server when there is one, so closing the
-        // server closes both. A test may have closed it before the teardown does.
+        Object.defineProperty(server, 'url', { value: front.url });
+        // The page's server is coc-server, so closing the server closes both. A test may have closed it before the teardown does.
         const close = server.close;
         let closed: Promise<void> | undefined;
-        server.close = () => closed ??= close().then(() => front?.close());
+        server.close = () => closed ??= close().then(() => front.close());
         const unregisterSeedStore = registerSeedStore(server.url, store);
         await use({ server, mockAI, tmpDir });
 
