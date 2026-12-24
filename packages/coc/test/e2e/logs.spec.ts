@@ -1,8 +1,8 @@
 /**
  * Tests the Logs tab: navigation, rendering, level filtering, search, and
  * the history endpoint. Log entries are injected directly via captureEntry()
- * which shares the same module singleton as the test server; that hands them to
- * the test's own coc-server, which starts without any.
+ * which shares the Node log buffer with the test server. Tests that inspect
+ * entries keep logs in Node so coc-server's own logs do not affect them.
  */
 
 import type { Page } from '@playwright/test';
@@ -10,7 +10,11 @@ import { test, expect } from './fixtures/server-fixture';
 
 // Import captureEntry from the compiled server module.
 // This is the same singleton used by the running test server.
-const { captureEntry } = require('../../dist/server/index');
+const { captureEntry, clearLogBuffer } = require('../../dist/server/index');
+
+test.afterEach(() => {
+    clearLogBuffer();
+});
 
 /** Navigate to the Admin page so the Tools sidebar rows become clickable. */
 async function openAdminTools(page: Page): Promise<void> {
@@ -60,7 +64,10 @@ test.describe('Logs tab — navigation', () => {
 // ── Empty state ────────────────────────────────────────────────────────────
 
 test.describe('Logs view — empty state', () => {
+    test.use({ switches: { COC_STORE_OWNER_LOGS: 'node' } });
+
     test('shows empty state when there are no entries', async ({ page, serverUrl }) => {
+        clearLogBuffer();
         await page.goto(serverUrl + '/#logs');
 
         await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
@@ -73,6 +80,8 @@ test.describe('Logs view — empty state', () => {
 // ── Log rendering ──────────────────────────────────────────────────────────
 
 test.describe('Logs view — rendering fake log data', () => {
+    test.use({ switches: { COC_STORE_OWNER_LOGS: 'node' } });
+
     test('history entries are rendered in the log list', async ({ page, serverUrl }) => {
         // Inject log entries before navigating
         captureEntry(fakeEntry({ level: 'info', msg: 'Server started successfully', component: 'http' }));
@@ -116,6 +125,8 @@ test.describe('Logs view — rendering fake log data', () => {
 // ── Level filter ───────────────────────────────────────────────────────────
 
 test.describe('Logs view — level filter', () => {
+    test.use({ switches: { COC_STORE_OWNER_LOGS: 'node' } });
+
     test('filter button "Warn+" hides debug and info entries', async ({ page, serverUrl }) => {
         captureEntry(fakeEntry({ level: 'debug', msg: 'Debug message' }));
         captureEntry(fakeEntry({ level: 'info', msg: 'Info message' }));
@@ -172,6 +183,8 @@ test.describe('Logs view — level filter', () => {
 // ── Search ─────────────────────────────────────────────────────────────────
 
 test.describe('Logs view — free-text search', () => {
+    test.use({ switches: { COC_STORE_OWNER_LOGS: 'node' } });
+
     test('typing in search box filters log entries', async ({ page, serverUrl }) => {
         captureEntry(fakeEntry({ msg: 'Token limit exceeded for model GPT-4' }));
         captureEntry(fakeEntry({ msg: 'Handling incoming HTTP request' }));
@@ -220,6 +233,8 @@ test.describe('Logs view — pause / resume', () => {
 // ── Clear ──────────────────────────────────────────────────────────────────
 
 test.describe('Logs view — clear button', () => {
+    test.use({ switches: { COC_STORE_OWNER_LOGS: 'node' } });
+
     test('clicking Clear removes all displayed log entries', async ({ page, serverUrl }) => {
         captureEntry(fakeEntry({ msg: 'Entry to clear A' }));
         captureEntry(fakeEntry({ msg: 'Entry to clear B' }));

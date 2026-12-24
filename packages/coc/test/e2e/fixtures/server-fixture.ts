@@ -49,6 +49,8 @@ export interface ServerFixture {
     slackApiUrl: string | undefined;
     /** A mock Telegram's address, to use instead of Telegram. */
     telegramMockAddress: string | undefined;
+    /** Override coc-server ownership switches for this test. */
+    switches: Record<string, string>;
 }
 
 /**
@@ -119,8 +121,9 @@ export async function patchApiResponses(page: Page): Promise<void> {
 export const test = base.extend<ServerFixture & { _context: ServerContext }>({
     slackApiUrl: [undefined, { option: true }],
     telegramMockAddress: [undefined, { option: true }],
+    switches: [{}, { option: true }],
 
-    _context: async ({ slackApiUrl, telegramMockAddress }, use) => {
+    _context: async ({ slackApiUrl, telegramMockAddress, switches }, use) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-'));
 
         // Write memory-config.json so memory routes use the temp dir instead of ~/.coc/memory
@@ -142,7 +145,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             }),
         );
 
-        const front = await startE2EFront(tmpDir);
+        const front = await startE2EFront(tmpDir, switches);
         const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const mockAI = createE2EMockSDKService();
 
