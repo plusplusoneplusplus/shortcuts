@@ -27,9 +27,21 @@ export async function readChatHistory(
     workspaceId?: string,
     options?: ProcessHistoryOptions,
 ): ReturnType<ProcessStore['getProcessHistory']> {
-    const result = await store.getProcessHistory(id, workspaceId, options);
-    if (result) return result;
-    return isQueueProcessId(id)
-        ? store.getProcessHistory(toTaskId(id), workspaceId, options)
-        : undefined;
+    let result = await store.getProcessHistory(id, workspaceId, options)
+        ?? (isQueueProcessId(id) ? await store.getProcessHistory(toTaskId(id), workspaceId, options) : undefined);
+    if (result?.process.metadata?.initialTurnPending === true && result.page.totalTurns === 0 && options?.light) {
+        // Include the prompt, still with a bounded page if execution started meanwhile.
+        result = await store.getProcessHistory(result.process.id, workspaceId, { ...options, light: false });
+    }
+    if (!result || result.process.metadata?.initialTurnPending !== true || result.page.totalTurns !== 0) return result;
+
+    // The queued task owns the first turn until execution prepares its context.
+    // Show its admitted prompt without writing a second copy into the transcript.
+    const { process } = result;
+    const turn = { role: 'user' as const, content: process.fullPrompt, timestamp: process.startTime, turnIndex: 0, timeline: [] };
+    const turns = options?.beforeTurnIndex === undefined || options.beforeTurnIndex > 0 ? [turn] : [];
+    return {
+        process,
+        page: { ...result.page, turns, oldestTurnIndex: turns.length ? 0 : null, totalTurns: 1 },
+    };
 }

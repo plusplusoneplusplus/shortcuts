@@ -46,7 +46,7 @@ use crate::services::Code;
 use crate::task_queues::Ended;
 use crate::teams_chats::client::{ChatClient, Failure};
 use crate::teams_chats::region;
-use crate::teams_connection::{follow_notifications, notification_failure, TeamsConnection};
+use crate::teams_connection::{follow_notifications, notifications_json, TeamsConnection};
 use crate::teams_replies::{Compliance, NotSent, SourceChat, Trigger, Workplace};
 use crate::whatsapp_answers::Chats;
 
@@ -106,11 +106,8 @@ impl Default for OwnCommandsStatus {
 impl OwnCommandsStatus {
     pub fn shown(&self) -> Value {
         let shown = lock(&self.0);
-        let (state, error) = shown.notifications;
-        let error =
-            error.map(|code| json!({ "code": code, "message": notification_failure(code) }));
         let mut status =
-            json!({ "state": shown.state, "trouter": { "state": state, "error": error } });
+            json!({ "state": shown.state, "trouter": notifications_json(shown.notifications) });
         let mut set = |key: &str, value: Option<Value>| {
             if let Some(value) = value {
                 status[key] = value;
@@ -579,7 +576,7 @@ fn kind_name(kind: ChatKind) -> &'static str {
 
 /// A message as the core reads it, in the shape of the Node binding's
 /// `TeamsIc3Message`.
-fn message(chat_id: &str, detail: &MessageDetail) -> Val {
+pub(crate) fn message(chat_id: &str, detail: &MessageDetail) -> Val {
     let metadata = &detail.metadata;
     let (kind, author) = match &metadata.author {
         Some(Author::User(id)) => ("user", Some(id.as_str())),

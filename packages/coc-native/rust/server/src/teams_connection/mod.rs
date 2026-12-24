@@ -420,12 +420,7 @@ impl TeamsConnection {
                 "channelReadBackend": "graph",
                 "outboundBackend": "graph",
                 "enableTrouter": settings.enable_trouter,
-                "notificationStatus": {
-                    "state": notifications,
-                    "error": failure.map(|code| json!({
-                        "code": code, "message": notification_failure(code),
-                    })),
-                },
+                "notificationStatus": notifications_json((notifications, failure)),
                 "ic3Region": settings.ic3_region,
                 "enabled": settings.enabled,
                 "status": state.status,
@@ -883,7 +878,13 @@ fn idle_notifications(settings: &Settings) -> &'static str {
     }
 }
 
-pub(crate) fn notification_failure(code: &str) -> &'static str {
+/// The state of the live notifications and what is wrong, as Admin shows it.
+pub(crate) fn notifications_json((state, failure): (&str, Option<&str>)) -> Value {
+    let error = failure.map(|code| json!({ "code": code, "message": notification_failure(code) }));
+    json!({ "state": state, "error": error })
+}
+
+fn notification_failure(code: &str) -> &'static str {
     match code {
         "credentials" => "IC3 credential unavailable or invalid; verify Azure CLI sign-in and reader account identity",
         "authentication" => "Trouter authentication rejected; verify IC3 account permissions",
