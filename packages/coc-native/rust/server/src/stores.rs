@@ -378,7 +378,7 @@ impl Stores {
             async move {
                 let repo = body["repoId"].as_str().unwrap_or_default();
                 match actions {
-                    Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
+                    Some(actions) => actions.refresh_list(repo).await.map(|()| Value::Bool(true)),
                     None => Ok(Value::Bool(false)),
                 }
             }
