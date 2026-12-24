@@ -9,7 +9,7 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
-import { importFrontRegistration, type ImportFrontDeps } from './admin/import-front';
+import { adminFrontRegistration, type AdminFrontDeps } from './admin/admin-front';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
@@ -80,7 +80,7 @@ import { serverBrowserFrontRegistration, type FrontServerBrowser } from './serve
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
     /** The steps of an import that are this server's. */
-    admin: ImportFrontDeps['admin'];
+    admin: AdminFrontDeps['admin'];
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
@@ -174,6 +174,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     return [
         accountChatsFrontRegistration(deps),
         accountsFrontRegistration(deps),
+        adminFrontRegistration(deps),
         agentProvidersFrontRegistration(deps),
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
@@ -191,7 +192,6 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         dreamsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
-        importFrontRegistration(deps),
         kustoFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),

@@ -76,6 +76,7 @@ pub mod repo_events;
 pub mod rpc;
 pub mod sandboxes;
 pub mod schedule_runs;
+mod serve_loop;
 pub mod server_browser;
 pub mod server_logs;
 pub mod services;
@@ -356,6 +357,7 @@ impl Ended {
 
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
+    serve_loop::take();
     let found = || {
         let exe = std::env::current_exe().ok();
         let cwd = std::env::current_dir().ok();

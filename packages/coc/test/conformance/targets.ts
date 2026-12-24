@@ -241,6 +241,8 @@ export interface RustFront {
     log(): string;
     /** Kill coc-server without a word, and wait until its Node child has stopped too. The data stays. */
     kill(): Promise<void>;
+    /** Its exit code, once `stop` made both servers end by themselves. The data stays. */
+    endedBy(stop: () => Promise<void>): Promise<number | null>;
     close(): Promise<void>;
 }
 
@@ -324,6 +326,13 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
             const gone = new Promise(resolve => child.once('close', resolve));
             child.kill('SIGKILL');
             await gone;
+        },
+        async endedBy(stop) {
+            closing = true;
+            const gone = new Promise(resolve => child.once('close', resolve));
+            await stop();
+            await gone;
+            return exited;
         },
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
