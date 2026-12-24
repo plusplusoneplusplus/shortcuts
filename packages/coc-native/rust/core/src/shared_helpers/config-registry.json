@@ -1834,6 +1834,25 @@
       "hasDefault": true
     },
     {
+      "key": "features.reviewTesting",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "reviewTestingEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Adds a Review button to pull requests. Claude, Codex or Copilot looks for bugs in the change, following the rules in the repo's REVIEW.md if it has one.",
+        "label": "AI review",
+        "order": 56,
+        "tab": "ai",
+        "testId": "toggle-review-testing-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "features.moveThreads",
       "default": false,
       "runtime": "live",

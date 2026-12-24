@@ -121,6 +121,22 @@ describe('PeerChannel between two servers', () => {
         await vi.waitFor(() => expect(received).toEqual({ event }));
     });
 
+    it('ends the streams it serves when it closes, so their peers dial again at once', async () => {
+        const pending = vi.fn().mockResolvedValue([]);
+        const channel = new PeerChannel('home', null, () => ({ pending, close: async () => {} }) as never);
+        const abort = new AbortController();
+        const stream = channel.stream('remote', 0, 'e', abort.signal, { heartbeatMs: 60_000 });
+        cleanups.push(async () => { abort.abort(); await stream.return(undefined); });
+        expect((await stream.next()).value).toEqual({ heartbeat: true });
+        const next = stream.next();
+        await vi.waitFor(() => expect(pending).toHaveBeenCalledTimes(1));
+        await channel.close();
+        await expect(next).resolves.toEqual({ done: true, value: undefined });
+        // One opened after the close ends before its first beat.
+        const late = channel.stream('remote', 0, 'e', new AbortController().signal);
+        await expect(late.next()).resolves.toEqual({ done: true, value: undefined });
+    });
+
     it('carries events both ways, in order, and answers requests', async () => {
         const remote = open('remote-id', null);
         const home = open('home-id', null);
