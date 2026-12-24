@@ -1,7 +1,7 @@
 /**
  * What the user sends after Stop comes after the stopped reply: Stop waits for
- * a Node turn's reply to be stored, and the chat stays locked for it, with no
- * time limit, when that takes longer than Stop waits.
+ * a Node turn's reply to be stored. Stop stores it itself, before it answers;
+ * if it cannot, the chat stays locked for the turn's own write, with no time limit.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
@@ -97,6 +97,56 @@ describe('a message sent right after Stop', () => {
         expect(await roles()).toEqual(['user: first']);
         stoppedReplies().done('p1');
         await sent;
+    });
+
+    describe('when Stop stores the reply itself', () => {
+        /** What a turn's writer does: store the stopped reply once, if the turn has not. */
+        const writer = (text = 'stopped') => vi.fn(async (running: { isOpen(): boolean; record(r: never): void }) => {
+            if (!running.isOpen()) return;
+            const stored = await store.appendConversationTurn('p1', index => ({ ...turn('assistant', text, index), interrupted: true }));
+            running.record(stored as never);
+        });
+
+        it('stores it before Stop answers, and the chat is free at once', async () => {
+            const write = writer();
+            stoppedReplies().begin('p1', write);
+            const stop = cancelConversation(store, bridge, 'p1');
+            await vi.advanceTimersByTimeAsync(0);
+            await expect(stop).resolves.toMatchObject({ cancelled: true });
+            expect(await roles()).toEqual(['user: first', 'assistant: stopped']);
+            await send('second');
+            expect(await roles()).toEqual(['user: first', 'assistant: stopped', 'user: second']);
+            expect(write).toHaveBeenCalledTimes(1);
+            // The turn's own final write reuses it.
+            expect(stoppedReplies().result('p1')).toBeDefined();
+        });
+
+        it('stores an empty reply too, and does not wait for slow processes', async () => {
+            bridge.cancelProcess = vi.fn(() => new Promise<void>(resolve => { setTimeout(resolve, 20_000); }));
+            stoppedReplies().begin('p1', writer(''));
+            const stop = cancelConversation(store, bridge, 'p1');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(await roles()).toEqual(['user: first', 'assistant: ']);
+            await vi.advanceTimersByTimeAsync(20_000);
+            await expect(stop).resolves.toMatchObject({ cancelled: true });
+        });
+
+        it('falls back to waiting for the turn when the write fails, and says so', async () => {
+            const error = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+            stoppedReplies().begin('p1', vi.fn(async () => { throw new Error('disk full'); }));
+            const stop = cancelConversation(store, bridge, 'p1');
+            await vi.advanceTimersByTimeAsync(5_000);
+            await stop;
+            expect(error.mock.calls.some(([line]) => String(line).includes('disk full'))).toBe(true);
+            error.mockRestore();
+            const sent = send('second');
+            await vi.advanceTimersByTimeAsync(600_000);
+            expect(await roles()).toEqual(['user: first']);
+            await store.appendConversationTurn('p1', index => ({ ...turn('assistant', 'stopped', index), interrupted: true }));
+            stoppedReplies().done('p1');
+            await sent;
+            expect(await roles()).toEqual(['user: first', 'assistant: stopped', 'user: second']);
+        });
     });
 
     it('does not wait when no turn of the chat runs', async () => {

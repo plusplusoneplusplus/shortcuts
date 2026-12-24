@@ -111,15 +111,23 @@ export async function cancelConversation(
             await store.updateProcess(canonicalId, { status: 'cancelling' });
         }
         process.stderr.write(`[Process] cancel id=${canonicalId} prevStatus=${status}\n`);
-        stored = stoppedReplies().stored(canonicalId);
         let timer: ReturnType<typeof setTimeout> | undefined;
+        // Starting the cancel aborts the turn at once; the processes can take
+        // long to end, so the stopped reply is stored without waiting for them.
+        const cancelling = Promise.race([
+            bridge.cancelProcess(canonicalId),
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new APIError(504, 'Conversation cancellation timed out.', 'CANCEL_TIMEOUT')), CANCEL_TIMEOUT_MS);
+            }),
+        ]);
+        cancelling.catch(() => undefined);
+        const replyStored = await stoppedReplies().store(canonicalId, error => {
+            process.stderr.write(`[Process] stopped reply not stored id=${canonicalId}: ${error instanceof Error ? error.message : String(error)}\n`);
+        });
+        // Not stored here: the turn stores it, and the chat stays locked until it does.
+        if (!replyStored) stored = stoppedReplies().stored(canonicalId);
         try {
-            await Promise.race([
-                bridge.cancelProcess(canonicalId),
-                new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => reject(new APIError(504, 'Conversation cancellation timed out.', 'CANCEL_TIMEOUT')), CANCEL_TIMEOUT_MS);
-                }),
-            ]);
+            await cancelling;
         } finally {
             if (timer !== undefined) clearTimeout(timer);
         }
@@ -151,12 +159,12 @@ export async function cancelConversation(
         return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled',
             ...(restoredMessages.length ? { restoredMessages } : {}) };
     };
-    // What the user sends next must come after the stopped reply. Stop does
-    // not wait for it for long, but the chat stays locked until it is stored,
-    // with no time limit: a timeout would let the next message overtake the
-    // reply. The wait ends when the turn ends, whatever way (the turn always
-    // settles the reply in its `finally`). A restart drops the lock with the
-    // turn, so no reply can arrive after it.
+    // What the user sends next must come after the stopped reply. Stop stores
+    // the reply before it answers (and before the chat's lock is let go), so
+    // that message, or a restart, finds it stored. Only when it could not be
+    // stored here does the chat stay locked, with no time limit (a timeout
+    // would let the next message overtake the reply), until the turn ends and
+    // has stored it; a turn always settles its reply in its `finally`.
     return new Promise((resolve, reject) => {
         void processOperationAdmission.runExclusive(canonicalId, async () => {
             let result: ConversationCancellationResult | undefined;

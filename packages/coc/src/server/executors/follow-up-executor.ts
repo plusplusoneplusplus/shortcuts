@@ -662,7 +662,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         let chatCtx: ChatTurnContext | undefined;
         let inventoryCapture: Awaited<ReturnType<FollowUpExecutor['beginToolInventoryCapture']>>;
 
-        const turnAbort = this.registerTurnAbortController(processId, continuation.provider);
+        const turnAbort = this.registerTurnAbortController(processId, continuation.provider, undefined, () => ({
+            ...(turnSource ? { turnSource } : {}),
+            ...turnProviderAttribution(sessionProvider, turnSegmentId),
+        }));
         let imagesAccepted = false;
         try {
             inventoryCapture = await this.beginToolInventoryCapture(

@@ -48,6 +48,7 @@ import {
 import {
     mergeConsecutiveContentItems,
     toQueueProcessId,
+    type ConversationTurn,
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
@@ -361,7 +362,13 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * signal can be passed to the SDK unconditionally. `server` runs the turn
      * when it is coc-server's.
      */
-    protected registerTurnAbortController(processId: string, provider: ChatProvider, server?: ServerTurns): AbortController {
+    protected registerTurnAbortController(
+        processId: string,
+        provider: ChatProvider,
+        server?: ServerTurns,
+        /** What the stopped reply records beyond its text, as the turn's own reply does. */
+        attribution?: () => Partial<ConversationTurn>,
+    ): AbortController {
         const controller = new AbortController();
         // A new turn is new work: drop any status line (intent, todo step,
         // tool activity, "reply finished, still running") an earlier turn or
@@ -375,7 +382,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
         });
-        if (!server) {stoppedReplies().begin(processId);}
+        if (!server) {stoppedReplies().begin(processId, this.stoppedReplyWriter(processId, attribution));}
         this.runtime.onTurnStarted?.(processId);
         return controller;
     }
@@ -1392,7 +1399,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const processId = toQueueProcessId(task.id);
         const payload = { ...task.payload } as unknown as ChatPayload;
         const provider = payload.provider ?? this.provider;
-        const turnAbort = this.registerTurnAbortController(processId, provider);
+        // Set once the turn knows its provider segment.
+        const attribution: { current?: () => Partial<ConversationTurn> } = {};
+        const turnAbort = this.registerTurnAbortController(processId, provider, undefined, () => attribution.current?.() ?? {});
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
             const sandbox = await executionSandbox(payload.workspaceId ?? task.repoId, this.runtime.prepareChatWorkspace, preparedSandbox);
@@ -1404,7 +1413,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 payload.workspaceId,
             );
             // The turn fills in its own copy of the payload (sandbox paths, images).
-            return await this.executeTurn({ ...task, payload: payload as unknown as Record<string, unknown> }, prompt, turnAbort, inventoryCapture);
+            return await this.executeTurn({ ...task, payload: payload as unknown as Record<string, unknown> }, prompt, turnAbort, inventoryCapture, attribution);
         } finally {
             inventoryCapture?.dispose();
             this.releaseTurnAbortController(processId, turnAbort);
@@ -1414,6 +1423,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     private async executeTurn(
         task: QueuedTask, prompt: string, turnAbort: AbortController,
         inventoryCapture?: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>,
+        attribution?: { current?: () => Partial<ConversationTurn> },
     ): Promise<ChatModeExecutionResult> {
         const processId = toQueueProcessId(task.id);
         const payload = task.payload as unknown as ChatPayload;
@@ -1488,6 +1498,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // provider reports its session. Handed back with the result so the
         // lifecycle runner can attribute the assistant turn it appends.
         let turnSegmentId: string | undefined;
+        if (attribution) {attribution.current = () => turnProviderAttribution(taskProvider, turnSegmentId);}
         let imagesAccepted = false;
         try {
             await assertIncomingImageFiles(payloadRecord.attachments, payloadImages, preBuiltTempDir,

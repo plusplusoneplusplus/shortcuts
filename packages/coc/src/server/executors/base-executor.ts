@@ -26,7 +26,7 @@ import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-use
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { TurnPerformanceTracker } from './turn-performance-tracker';
 import type { TurnPerformanceRecorder, TurnSettlementContext } from './turn-performance-tracker';
-import { stoppedReplies } from './stopped-replies';
+import { stoppedReplies, type RunningTurn } from './stopped-replies';
 import {
     ProcessSessionRegistry,
     type InteractiveAskUserHandles,
@@ -553,6 +553,9 @@ export abstract class BaseExecutor {
         options?: Parameters<ProcessStore['appendConversationTurn']>[2],
     ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined> {
         return this.chainTurnWrite(processId, async () => {
+            // Stop already stored this turn's reply: it is the only one.
+            const stopped = stoppedReplies().result(processId);
+            if (stopped) {return stopped;}
             const streaming = this.sessions.getStreaming(processId);
             streaming.turnFinalized = true;
             try {
@@ -560,6 +563,37 @@ export abstract class BaseExecutor {
             } finally {
                 stoppedReplies().done(processId);
             }
+        });
+    }
+
+    /**
+     * The writer Stop uses to store a Node turn's stopped reply at once, in
+     * the same write chain and with the same store call as the turn's own
+     * final append (which then reuses it). Stores nothing if the turn already
+     * stored its reply.
+     */
+    protected stoppedReplyWriter(
+        processId: string,
+        attribution?: () => Partial<ConversationTurn>,
+    ): (turn: RunningTurn) => Promise<void> {
+        return (turn) => this.chainTurnWrite(processId, async () => {
+            if (!turn.isOpen()) {return;}
+            const partial = this.capturePartialTurn(processId);
+            let extra: Partial<ConversationTurn> = {};
+            try { extra = attribution?.() ?? {}; } catch { /* not known yet: the turn has not got that far */ }
+            this.sessions.getStreaming(processId).turnFinalized = true;
+            const stored = await this.store.appendConversationTurn(processId, (turnIndex) => ({
+                role: 'assistant' as const,
+                content: partial.content,
+                timestamp: new Date(),
+                turnIndex,
+                timeline: partial.timeline,
+                interrupted: true,
+                interruptionReason: USER_STOP_INTERRUPTION_REASON,
+                ...(partial.suggestions ? { suggestions: partial.suggestions } : {}),
+                ...extra,
+            }), { filterStreaming: true });
+            if (stored) {turn.record(stored);}
         });
     }
 
