@@ -323,6 +323,69 @@ fn bundled_sqlite_has_fts5() {
 }
 
 #[test]
+fn process_search_quotes_user_text_and_preserves_phrases() {
+    let database = Database::open(":memory:", false).unwrap();
+    database
+        .exec(
+            "CREATE VIRTUAL TABLE documents USING fts5(content, tokenize='unicode61 remove_diacritics 2');
+             INSERT INTO documents VALUES
+               ('alpha beta node.js 100% C++ don''t /tmp/file AND OR NOT NEAR'),
+               ('beta alpha'),
+               ('我喜欢中文搜索');",
+        )
+        .unwrap();
+    let count = |raw: &str| {
+        let query = sanitize_fts_query(raw);
+        if query.is_empty() {
+            return 0;
+        }
+        let row = database
+            .prepare("SELECT count(*) AS n FROM documents WHERE documents MATCH ?")
+            .get(&positional([Value::Text(query)]))
+            .unwrap_or_else(|error| panic!("query {raw:?}: {error}"))
+            .unwrap();
+        match row.get("n") {
+            Some(Value::Integer(n)) => *n,
+            other => panic!("unexpected count: {other:?}"),
+        }
+    };
+    for ch in (b'!'..=b'~').map(char::from).filter(char::is_ascii_punctuation) {
+        assert_eq!(
+            count(&format!("alpha{ch}beta")),
+            if ch == '"' { 2 } else { 1 },
+            "{ch:?} between words"
+        );
+        assert_eq!(count(&ch.to_string()), 0, "{ch:?} alone");
+    }
+    for query in [
+        "node.js",
+        "100%",
+        "C++",
+        "don't",
+        "/tmp/file",
+        "AND",
+        "OR",
+        "NOT",
+        "NEAR",
+        "alpha + beta",
+        "alpha\0beta",
+    ] {
+        assert_eq!(
+            count(query),
+            if query == "alpha + beta" || query == "alpha\0beta" { 2 } else { 1 },
+            "{query:?}"
+        );
+    }
+    assert_eq!(count("\"alpha beta\""), 1);
+    assert_eq!(count("\"beta alpha\""), 1);
+    assert_eq!(count("\"alpha missing\""), 0);
+    assert_eq!(count("\"alpha beta"), 2);
+    assert_eq!(count("😀"), 0);
+    assert_eq!(count("中文"), 0);
+    assert_eq!(count("我喜欢中文搜索"), 1);
+}
+
+#[test]
 fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
     let directory = tempdir().unwrap();
     let database = Database::open(directory.path().join("search.db"), false).unwrap();
@@ -341,9 +404,12 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1, '2026-01-01');
         INSERT INTO conversation_search(rowid, content) VALUES (1, 'search search search'), (2, 'search interrupted');
     ").unwrap();
-    assert_eq!(sanitize_fts_query(" \"search*\" (rust)-^:"), "search rust");
-    assert_eq!(sanitize_fts_query("\u{FEFF} search\u{00A0}\u{2028}rust\u{FEFF} "), "search rust");
-    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "search\u{0085}rust");
+    assert_eq!(sanitize_fts_query(" \"search*\" (rust)-^:"), "\"search*\" \"(rust)-^:\"");
+    assert_eq!(
+        sanitize_fts_query("\u{FEFF} search\u{00A0}\u{2028}rust\u{FEFF} "),
+        "\"search\" \"rust\""
+    );
+    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "\"search\u{0085}rust\"");
     let filter =
         SearchFilter { workspace_id: Some("ws-a".into()), limit: 50, ..SearchFilter::default() };
     let page = search_conversations(&database, "search*", &filter).unwrap();

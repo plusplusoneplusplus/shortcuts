@@ -79,7 +79,7 @@ import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native'
 import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
-import { createCiChecksFetcher } from './triggers/ci-checks-fetcher';
+import { createCiChecksFetcher, createCiRepoScope } from './triggers/ci-checks-fetcher';
 import { createCiInfraRerunner, createCiLogFetcher } from './triggers/ci-log-fetcher';
 import { createMcpOauthInfrastructure } from './mcp-oauth';
 import type { CronInfrastructure } from './infrastructure/cron-infrastructure';
@@ -804,6 +804,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             } catch { /* best-effort broadcast */ }
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
+        ciRepoScope: createCiRepoScope({ dataDir, store }),
         ciLogFetcher: createCiLogFetcher({ dataDir }),
         ciInfraRerunner: createCiInfraRerunner({ dataDir }),
         // A thread waiting on its PR (a pending wake-up) continues as soon as it merges.

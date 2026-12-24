@@ -8,13 +8,13 @@
 //! that Teams refused is tried again later, a few times.
 //!
 //! Not used yet: Node answers until it no longer reads the receipts itself.
-//! It also takes on the requests and gives chats up, both under the lock it
-//! has for each chat.
 //!
 //! [`teams_delivery`]: coc_native_core::messaging::teams_delivery
 
+pub mod bindings;
 mod notices;
 mod questions;
+pub mod requests;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};

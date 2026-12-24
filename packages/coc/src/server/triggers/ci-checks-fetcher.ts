@@ -17,7 +17,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { fetchOriginPullRequestChecksHeadless } from '../repos/pr-routes';
+import { fetchOriginPullRequestChecksHeadless, headlessPullRequestScope, type HeadlessPullRequestRepoOptions } from '../repos/pr-routes';
 import type { CiCheckSnapshot, CiPrChecksSnapshot } from '@plusplusoneplusplus/coc-native';
 import type { CiChecksFetcher } from './ci-failure-evaluator';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
@@ -30,6 +30,21 @@ export interface CreateCiChecksFetcherOptions {
     store?: ProcessStore;
 }
 
+/** Where the pull requests of a watch's origin are read from. */
+function repoOptions({ dataDir, store }: CreateCiChecksFetcherOptions, { workspaceId, originId }: { workspaceId: string; originId: string }): HeadlessPullRequestRepoOptions {
+    // A sandbox workspace is the sandbox root, not a repo: read the PR
+    // through the sandbox's own repo for this origin.
+    if (!isSandboxWorkspaceId(workspaceId)) {return { dataDir, store, workspaceId, originId };}
+    const repo = store ? sandboxRepoInfoForOrigin(readSandboxRecordByWorkspace(store, workspaceId), originId) : undefined;
+    if (!repo) {throw new Error(`Sandbox workspace ${workspaceId} has no repo for origin ${originId}`);}
+    return { dataDir, store, workspaceId, originId, repo };
+}
+
+/** The repo of a watch, for coc-server to read its pull request itself. */
+export function createCiRepoScope(options: CreateCiChecksFetcherOptions) {
+    return async (watch: { workspaceId: string; originId: string }) => headlessPullRequestScope(repoOptions(options, watch));
+}
+
 /**
  * Create a {@link CiChecksFetcher} bound to a data directory + process store.
  * The returned fetcher resolves the PR checks snapshot for a given
@@ -37,21 +52,7 @@ export interface CreateCiChecksFetcherOptions {
  */
 export function createCiChecksFetcher(options: CreateCiChecksFetcherOptions): CiChecksFetcher {
     return async ({ workspaceId, originId, prId }): Promise<CiPrChecksSnapshot> => {
-        // A sandbox workspace is the sandbox root, not a repo: read the PR
-        // through the sandbox's own repo for this origin.
-        let repo;
-        if (isSandboxWorkspaceId(workspaceId)) {
-            repo = options.store ? sandboxRepoInfoForOrigin(readSandboxRecordByWorkspace(options.store, workspaceId), originId) : undefined;
-            if (!repo) {throw new Error(`Sandbox workspace ${workspaceId} has no repo for origin ${originId}`);}
-        }
-        const snapshot = await fetchOriginPullRequestChecksHeadless({
-            dataDir: options.dataDir,
-            workspaceId,
-            originId,
-            prId,
-            store: options.store,
-            ...(repo ? { repo } : {}),
-        });
+        const snapshot = await fetchOriginPullRequestChecksHeadless({ ...repoOptions(options, { workspaceId, originId }), prId });
 
         const checks: CiCheckSnapshot[] = snapshot.checks.map((check) => ({
             id: check.id,

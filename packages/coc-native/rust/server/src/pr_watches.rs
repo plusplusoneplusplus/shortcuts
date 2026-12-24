@@ -8,8 +8,9 @@
 //! after each answer it waited for.
 //!
 //! This process keeps the clocks and decides what a look at the pull request
-//! leads to (`triggers::lifecycle`). Node reads the pull request
-//! (`pr-watch-evaluate`) and reaches its chat: `pr-watch-deliver` sends the
+//! leads to (`triggers::lifecycle`). It reads the pull request itself
+//! ([`crate::watch_checks`]), except one that only Node may read
+//! (`pr-watch-evaluate`). Node reaches the chat: `pr-watch-deliver` sends the
 //! fix, `pr-watch-steer` and `pr-watch-notify` a note, `pr-watch-settled` wakes
 //! it. It tells the open pages (the `pr-watch-changed` event) and says when a
 //! fix ended (`pr_watches/done`). The four operations that can find the watch
@@ -41,6 +42,7 @@ use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::pull_request_cache::now_ms;
+use crate::watch_checks::{NotRead, WatchChecks};
 
 /// How long to wait before a due watch that could not be read, written or
 /// passed to Node tries again.
@@ -55,6 +57,7 @@ struct Shared {
     now: fn() -> f64,
     /// Set once Node is healthy; no clock runs before.
     node: OnceLock<Upstream>,
+    checks: OnceLock<WatchChecks>,
     clocks: Clocks<String>,
     /// The watches being looked at.
     ticking: Mutex<HashSet<String>>,
@@ -114,9 +117,9 @@ impl PrWatches {
     }
 
     pub fn with_clock(chats: ChatDatabase, now: fn() -> f64) -> Self {
-        let node = OnceLock::new();
+        let (node, checks) = (OnceLock::new(), OnceLock::new());
         let clocks = Clocks::new(now);
-        Self(Arc::new(Shared { chats, now, node, clocks, ticking: Mutex::default() }))
+        Self(Arc::new(Shared { chats, now, node, checks, clocks, ticking: Mutex::default() }))
     }
 
     /// The calls Node makes.
@@ -182,6 +185,7 @@ impl PrWatches {
     /// was down is looked at now.
     pub async fn start(self, node: Upstream) {
         // Before the rows are read: a change from now on sets its own clock.
+        let _ = self.0.checks.set(WatchChecks::new(node.clone()));
         let _ = self.0.node.set(node);
         let read = self.0.chats.transaction(|database| {
             trigger::ensure_table(database)?;
@@ -345,18 +349,18 @@ impl PrWatches {
             return Ok(());
         }
         let Some((watch, before)) = self.begin(id, manual).await? else { return Ok(()) };
-        let body = json!({ "trigger": watch.text(), "manualCi": manual });
-        let answer = ask(node, "pr-watch-evaluate", &body).await?;
+        let judged = self.judge(node, &watch, manual).await?;
         if self.0.clocks.stopped() {
             return Ok(());
         }
-        if let Some(error) = answer.error {
-            self.unreadable(id).await?;
-            eprintln!("[coc-server] pull request watch {id} could not read its PR: {error}");
-            return if manual { Err(error) } else { Ok(()) };
-        }
-        let outcome = answer.outcome.as_deref().and_then(Js::parse);
-        let mut outcome = outcome.ok_or("the Node server sent no outcome")?;
+        let mut outcome = match judged {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                self.unreadable(id).await?;
+                eprintln!("[coc-server] pull request watch {id} could not read its PR: {error}");
+                return if manual { Err(error) } else { Ok(()) };
+            }
+        };
         if let Some(heads_up) = self.wanted_heads_up(id, &outcome, &before, manual).await? {
             if self.steer(node, id, &heads_up).await? {
                 set(&mut outcome, &["event", "conflictSteerKey"], Js::str(heads_up.key));
@@ -392,6 +396,30 @@ impl PrWatches {
             }
         }
         next.refused.map_or(Ok(()), Err)
+    }
+
+    /// The `EvaluationOutcome` of a watch's pull request as it is now, or why
+    /// it could not be read.
+    async fn judge(
+        &self,
+        node: &Upstream,
+        watch: &Watch,
+        manual: bool,
+    ) -> Result<Result<Js, String>, String> {
+        let checks = self.0.checks.get().ok_or("the Node server is not ready")?;
+        match checks.evaluate(&watch.0, manual, (self.0.now)()).await {
+            Ok(outcome) => return Ok(Ok(outcome)),
+            Err(NotRead::Provider(error)) => return Ok(Err(error)),
+            Err(NotRead::Failed(error)) => return Err(error),
+            Err(NotRead::Node) => {}
+        }
+        let body = json!({ "trigger": watch.text(), "manualCi": manual });
+        let answer = ask(node, "pr-watch-evaluate", &body).await?;
+        if let Some(error) = answer.error {
+            return Ok(Err(error));
+        }
+        let outcome = answer.outcome.as_deref().and_then(Js::parse);
+        Ok(Ok(outcome.ok_or("the Node server sent no outcome")?))
     }
 
     /// The watch to look at, `None` when there is nothing to do.
