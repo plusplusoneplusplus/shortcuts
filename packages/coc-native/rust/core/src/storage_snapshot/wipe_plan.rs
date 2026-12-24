@@ -28,6 +28,8 @@ const CLEAR_PAUSE: Duration = Duration::from_millis(5);
 const TEAMS_CHANNEL_BINDINGS: &str = "teams-channel-bindings.json";
 
 const SANDBOX_LOCAL_FILES: &str = "sandbox-local-files";
+/// The chats as they were before `coc-server` took the database over.
+const CHAT_DATABASE_BACKUP: &str = "processes.db.before-rust";
 
 const QUEUE_TABLES: [&str; 2] = ["queue_tasks", "queue_repo_state"];
 const TODO_TABLES: [&str; 3] =
@@ -218,6 +220,10 @@ impl WipePlan {
         errors.extend(delete_files_missing_ok(
             &[join(&[&self.data_dir, TEAMS_CHANNEL_BINDINGS])],
             "Failed to delete Teams channel bindings: ",
+        ));
+        errors.extend(delete_files_missing_ok(
+            &[join(&[&self.data_dir, CHAT_DATABASE_BACKUP])],
+            "Failed to delete the chat database backup: ",
         ));
         if remove_all(&join(&[&self.data_dir, SANDBOX_LOCAL_FILES])).is_err() {
             errors.push("Failed to delete private sandbox local files".to_owned());

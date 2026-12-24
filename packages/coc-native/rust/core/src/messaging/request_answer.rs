@@ -45,32 +45,36 @@ pub fn request_answer(turns: &[Js], user: Option<usize>) -> Option<&Js> {
     replies(turns, user).0.rfind(|turn| !turn.prop("interrupted").truthy())
 }
 
+/// Whether another user turn follows the request at `user`.
+pub fn request_closed(turns: &[Js], user: usize) -> bool {
+    replies(turns, Some(user)).1
+}
+
+/// The turn that shows that the request at `user` failed, if one does.
+pub fn failed_turn(turns: &[Js], user: usize) -> Option<&Js> {
+    // Text of a turn that did not fail is the answer, not a reason.
+    replies(turns, Some(user)).0.next_back().filter(|turn| {
+        turn.prop("interrupted").truthy()
+            || matches!(turn.get("interruptionReason"), Some(Js::Str(_)))
+            || matches!(turn.get("content"), Some(Js::Str(text)) if text.starts_with("Error: "))
+    })
+}
+
 /// What may be said of why the request failed; never a raw error or a partial
 /// answer. `process_error` counts only while no later user turn follows.
 pub fn request_failure(turns: &[Js], user: Option<usize>, process_error: Option<&str>) -> String {
-    if user.is_none() {
-        return FAILED.into();
-    }
-    let text = |turn: &'_ Js, key: &str| match turn.get(key) {
+    let Some(user) = user else { return FAILED.into() };
+    let failed = failed_turn(turns, user);
+    let text = |key: &str| match failed?.get(key) {
         Some(Js::Str(text)) => Some(text.clone()),
         _ => None,
     };
-    let (mut settled, closed) = replies(turns, user);
-    let evidence = settled.next_back().map(|turn| {
-        let interrupted = turn.prop("interrupted").truthy();
-        (interrupted, text(turn, "interruptionReason"), text(turn, "content"))
-    });
-    // Text of a turn that did not fail is the answer, not a reason.
-    let evidence = evidence.filter(|(interrupted, reason, content)| {
-        let error = content.as_ref().is_some_and(|content| content.starts_with("Error: "));
-        *interrupted || reason.is_some() || error
-    });
-    let (_, reason, content) = evidence.unwrap_or_default();
+    let (reason, content) = (text("interruptionReason"), text("content"));
     let failure = Failure {
         interruption_reason: reason.as_deref(),
         content: content.as_deref(),
         process_error,
-        closed,
+        closed: request_closed(turns, user),
     };
     failure_text(&failure, &FAILURE_TEXT.map(|(_, text)| text.to_owned()))
 }

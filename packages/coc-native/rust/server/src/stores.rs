@@ -33,6 +33,7 @@ use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
 use crate::pr_watches::PrWatches;
+use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
@@ -107,6 +108,7 @@ pub struct Stores {
     pub pr_watches: Option<PrWatches>,
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
+    pub project_replies: Option<ProjectReplies>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
 }
@@ -132,6 +134,12 @@ impl Stores {
             _ => None,
         };
         let kusto = Kusto::default();
+        let project_replies = match (&chats, &queue) {
+            (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
+                Some(ProjectReplies::new(chats.clone(), queue.clone()))
+            }
+            _ => None,
+        };
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
@@ -181,6 +189,7 @@ impl Stores {
             settings,
             queue,
             projects: projects.map(ProjectUpkeep::new),
+            project_replies,
         }
     }
 
@@ -306,6 +315,9 @@ impl Stores {
         }
         if let Some(projects) = &self.projects {
             projects.register(&mut registry);
+        }
+        if let Some(replies) = &self.project_replies {
+            replies.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());

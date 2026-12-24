@@ -330,6 +330,9 @@ impl Front {
         if let Some(runs) = &stores.schedule_runs {
             tokio::spawn(runs.clone().start(node.clone()));
         }
+        if let Some(replies) = &stores.project_replies {
+            tokio::spawn(replies.clone().start(node.clone()));
+        }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
         let (listening, _) = watch::channel(None);

@@ -23,6 +23,9 @@ const why = process.platform === 'win32' ? 'the fake CLIs are scripts, not execu
 const REPO = 'ws-turns';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
+/** How the question starts whether a goal is met. */
+const GOAL_CHECK = 'You check whether an AI coding agent has met a goal.';
+
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
 type Sent = { pid?: number; method?: string; params?: Record<string, unknown> | unknown[] };
@@ -128,11 +131,12 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * How the Claude CLI was started for turns and to compact, and what it was
-     * sent in them: the ones for titles and models have no MCP servers and no hook.
+     * sent in them, checks of a goal too: the ones for titles and models have no MCP servers and no hook.
      */
     claude(): Sent[] {
         const all = this.log('claude.log');
         const turns = new Set(all.filter(({ method, params }) => (method === 'start' && Object.values(params!).includes('--mcp-config'))
+            || (method === 'user' && JSON.stringify(params).includes(GOAL_CHECK))
             || (method === 'initialize' && JSON.stringify(params).includes('PostCompact'))).map(({ pid }) => pid));
         return all.filter(({ pid }) => turns.has(pid)).map(({ method, params }) => ({
             method,
@@ -345,6 +349,47 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, /^session\./);
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
+
+    describe.each(['copilot', 'claude'])('/goal in a %s chat', provider => {
+        // Which CLI Node starts for a check depends on what other chats left running.
+        const about = provider === 'claude' ? /./ : /^session\./;
+        const timeline = (host: Host, id: string) => host.turns(id).map(turn => turn.timeline);
+
+        it('goes on until the check says that it is met, in a first message and in a later one', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('/goal use a tool', ChatMode.UNSPECIFIED, provider);
+                await host.settled(id, 'completed', 2);
+                await host.send(id, '/goal say it twice');
+                await host.settled(id, 'completed', 4);
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 6);
+                return [words(host, id), timeline(host, id)];
+            }, about);
+            expect(JSON.stringify(seen)).toMatch(/Show more\..*That is so\./);
+        }, 60_000);
+
+        it.each([['impossible', 'have what never is'], ['without a verdict', 'mumble'], ['failing', 'break it']])('ends or goes on with a check that is %s', async (_name, goal) => {
+            await same(async host => {
+                const id = await host.create(`/goal ${goal}`, ChatMode.UNSPECIFIED, provider);
+                await host.settled(id, 'completed', 2);
+                return [words(host, id), timeline(host, id)];
+            }, about);
+        }, 60_000);
+
+        it('stops while it is checked', async () => {
+            const seen = await same(async host => {
+                const before = (provider === 'claude' ? host.claude() : host.sent()).length;
+                const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
+                const sent = () => JSON.stringify(provider === 'claude' ? host.claude().slice(before) : host.sent().slice(before));
+                await until(() => expect(sent()).toContain(GOAL_CHECK));
+                await host.client(ChatService).stopChat({ id });
+                await host.settled(id, 'cancelled', 2);
+                return [words(host, id), timeline(host, id)];
+                // Node lets the check go on.
+            }, /^session\.(create|send)$|^user$/);
+            expect(JSON.stringify(seen)).toContain('goal-1');
+        }, 60_000);
+    });
 
     const NOTE = { context: { noteChat: { notePath: 'Plans/a.md', noteTitle: 'A' } } };
 
