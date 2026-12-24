@@ -1,6 +1,6 @@
 //! What follows a chat turn that ran here (`turn_after.rs`): the compaction,
 //! the messages that waited, the plan file and the cron or pull request watch
-//! that sent the message, against a real chat database and queue and a fake
+//! that sent the message, and the chat's title, against a real chat database and queue and a fake
 //! Node that records the queue changes it is asked for.
 
 mod common;
@@ -13,12 +13,15 @@ use coc_native_core::store::process_ops::{
 use coc_native_core::store::trigger::{self, TriggerRecord};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_delivery::ChatDelivery;
+use coc_server::chat_runner::Providers;
 use coc_server::chat_timers::ChatTimers;
+use coc_server::chat_turns::{Links, Prepared, Provider, Reply};
+use coc_server::one_shot::{Question, Reply as Answer};
 use coc_server::pr_watches::PrWatches;
 use coc_server::rpc::Upstream;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::task_queues::TaskQueues;
-use coc_server::turn_after::{Ended, TurnAfter};
+use coc_server::turn_after::{Ended, Naming, TurnAfter};
 use coc_server::turns::Turn;
 use common::queue::Queue;
 use common::{node_answering, NodeAnswer, Seen};
@@ -614,4 +617,129 @@ async fn a_ralph_repair_turn_that_did_not_finish_the_loop_tells_its_cron_nothing
     cron::insert_cron(&setup.database, &due_cron()).unwrap();
     setup.done(&payload).await;
     assert_eq!(cron::get_cron(&setup.database, "c").unwrap().unwrap().tick_count, 1.0);
+}
+
+// ----------------------------------------------------------------------
+// The chat's title
+// ----------------------------------------------------------------------
+
+/// A provider that only answers questions, and keeps them.
+struct Namer {
+    text: &'static str,
+    model: Option<&'static str>,
+    asked: std::sync::Arc<std::sync::Mutex<Vec<Question>>>,
+}
+
+#[async_trait::async_trait]
+impl Provider for Namer {
+    async fn run(&self, _turn: &Prepared, _links: Links) -> Reply {
+        unreachable!("only asked questions")
+    }
+
+    async fn answer(&self, question: Question, base_url: &str) -> Result<Answer, String> {
+        assert_eq!(base_url, "http://codex.example");
+        self.asked.lock().unwrap().push(question);
+        Ok(Answer {
+            text: self.text.into(),
+            model: self.model.map(Into::into),
+            ..Answer::default()
+        })
+    }
+}
+
+type Asked = std::sync::Arc<std::sync::Mutex<Vec<Question>>>;
+
+fn namer(
+    name: &'static str,
+    text: &'static str,
+    model: Option<&'static str>,
+) -> (Providers, Asked) {
+    let asked = Asked::default();
+    let namer = Namer { text, model, asked: asked.clone() };
+    (vec![(name, std::sync::Arc::new(namer) as std::sync::Arc<dyn Provider>)], asked)
+}
+
+fn naming() -> Naming {
+    let mut environment = serde_json::Map::new();
+    environment.insert("CODEX_KEY".into(), json!("k"));
+    Naming {
+        provider: "codex".into(),
+        codex_base_url: "http://codex.example".into(),
+        environment: Some(environment),
+    }
+}
+
+fn queued_task() -> Value {
+    json!({
+        "id": "a", "type": "chat", "priority": "normal",
+        "payload": { "kind": "chat", "prompt": "Fix the build", "workspaceId": "w1" },
+        "config": {}, "displayName": "Fix the build",
+    })
+}
+
+impl Setup {
+    /// Name the chat, and wait until that is over.
+    async fn name(&self, providers: Providers, naming: Naming) {
+        self.after.name_chat(&self.node, CHAT, providers.clone(), naming);
+        // A second call while it names the chat does nothing.
+        self.after.name_chat(&self.node, CHAT, providers, Naming::default());
+        for _ in 0..200 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            let seen = self.seen.lock().unwrap();
+            if seen.iter().any(|(path, _)| path.ends_with("/query/queue-change")) {
+                return;
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_is_named_by_its_provider_s_cheapest_model_and_its_task_after_it() {
+    let turns = json!([user(0, "Fix the build", json!({})), assistant(1, json!([]))]);
+    let setup = start(json!({}), turns).await;
+    setup.queue.change("enqueue", json!([queued_task()])).await;
+    let (providers, asked) = namer("codex", "\"Fix the build.\"", None);
+    setup.name(providers, naming()).await;
+    assert_eq!(setup.chat()["title"], "Fix the build");
+    assert!(setup.told_changed());
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].model.as_deref(), Some("gpt-6-luna"));
+    assert_eq!(asked[0].effort.as_deref(), Some("low"));
+    assert_eq!(asked[0].environment.as_ref().unwrap()["CODEX_KEY"], "k");
+    assert!(!asked[0].work);
+    assert!(asked[0].prompt.contains("Fix the build"));
+    assert_eq!(
+        setup.asked(),
+        [("updateTask".to_owned(), json!(["a", { "displayName": "Fix the build" }]))]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_titled_chat_is_not_asked_about_and_its_task_takes_the_custom_title() {
+    let turns = json!([user(0, "Fix the build", json!({}))]);
+    let setup = start(json!({ "title": "Build", "customTitle": "Mine" }), turns).await;
+    setup.queue.change("enqueue", json!([queued_task()])).await;
+    let (providers, asked) = namer("codex", "Other", None);
+    setup.name(providers, naming()).await;
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(setup.chat()["title"], "Build");
+    assert_eq!(setup.asked(), [("updateTask".to_owned(), json!(["a", { "displayName": "Mine" }]))]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_title_stays_unset_when_its_provider_is_not_here_or_another_model_answers() {
+    let turns = json!([user(0, "Fix the build", json!({}))]);
+    let setup = start(json!({}), turns).await;
+    setup.queue.change("enqueue", json!([queued_task()])).await;
+    // Claude does not run here: nobody else is asked.
+    let (providers, asked) = namer("claude", "Title", None);
+    setup.name(providers, naming()).await;
+    assert!(asked.lock().unwrap().is_empty());
+    // Codex answers with another model than the one asked for.
+    let (providers, asked) = namer("codex", "Title", Some("gpt-big"));
+    setup.name(providers, naming()).await;
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert!(setup.chat().get("title").is_none_or(Value::is_null), "{}", setup.chat());
+    assert_eq!(setup.asked(), Vec::new());
 }
