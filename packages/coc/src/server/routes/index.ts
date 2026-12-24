@@ -43,8 +43,7 @@ import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { DelegatedJobResults } from '../delegation/delegated-job-results';
-import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
+import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
 import { emitDeliveryEvents, ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
@@ -346,6 +345,7 @@ export interface RegisteredRoutes {
     teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
     teamsReactions?: { dispose(): Promise<void> };
     canvasMutations: ReturnType<typeof registerCanvasRoutes>;
+    handOffs: HandOffs;
     mcpConfig: McpConfigOps;
     projectUpkeep: ProjectUpkeep;
     remoteServerRuntime: RemoteServerSource;
@@ -556,8 +556,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     // Messages between this server's projects and other servers' (needs the remote servers, below).
     let projectMessages: ProjectMessages | undefined;
-    const delegatedJobReviews = new DelegatedJobReviews({
-        jobs: delegatedJobs, store, queue: queueFacade,
+    const handOffs = createHandOffs({
+        jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
         getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
         queueMessagingResult: result => jobNotices.queueResult(result),
         reconcileMessagingNotices: () => jobNotices.reconcile(),
@@ -565,14 +565,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
         replyToServer: job => projectMessages?.reply(job),
     });
-    const delegatedJobResults = new DelegatedJobResults({
-        jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
-        onResult: job => delegatedJobReviews.schedule(job),
-    });
     // Quarantine interrupted outbound sends before recovered results can add new receipts.
     const delegatedResultsRestored = jobNotices.restore().catch(error =>
         console.error('[job-notices] Could not restore notices:', error))
-        .then(() => delegatedJobResults.restore()).catch(error =>
+        .then(() => handOffs.settle()).catch(error =>
         console.error('[delegated-job-results] Could not restore results:', error));
     opts.setEnqueueChat?.(async (input: CreateTaskInput): Promise<string> => {
         await prepareEnqueueTask(input);
@@ -660,8 +656,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const { events } = await delivery.deliverRemoteFollowUpOnce(projectId, chatId, receiptId, { content });
                 emitDeliveryEvents(store, chatId, events);
             },
-            settle: () => delegatedJobResults.restore(),
-            onResult: job => delegatedJobReviews.schedule(job),
+            settle: handOffs.settle,
+            onResult: handOffs.onResult,
         });
     }
     // Connectors register their completion/result transports below.
@@ -1235,8 +1231,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         whatsappRouter.dispose();
         whatsappRelay.dispose();
         jobNotices.dispose();
-        delegatedJobResults.dispose();
-        delegatedJobReviews.dispose();
+        handOffs.dispose();
         if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
 
@@ -1250,7 +1245,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const ralphSessions = createRalphSessionOps({
         bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
         onExecutionAdmitted: async (workspaceId, processId) => {
-            await delegatedJobResults.reconcileExecutionOwner(workspaceId, processId);
+            await handOffs.reconcileExecutionOwner(workspaceId, processId);
         },
     });
 
@@ -1625,7 +1620,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,

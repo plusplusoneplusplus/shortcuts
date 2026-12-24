@@ -88,6 +88,8 @@ export interface FrontRegistrationDeps {
     projects: ProjectFrontDeps;
     /** What coc-server asks and tells while it keeps projects tidy. */
     projectUpkeep: FrontRegistration;
+    /** What coc-server asks while it brings back the replies to messages between projects. */
+    projectReplies: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
@@ -167,6 +169,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        deps.projectReplies,
         deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),

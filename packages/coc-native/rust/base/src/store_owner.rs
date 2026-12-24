@@ -134,10 +134,14 @@ pub enum StoreId {
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
     Projects,
+    /// What brings the replies to messages between projects back to the chat that
+    /// asked (`rust/server/src/project_replies.rs`). Needs `Sqlite` and `Queue`
+    /// moved too.
+    ProjectReplies,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 30] = [
+    pub const ALL: [StoreId; 31] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -168,6 +172,7 @@ impl StoreId {
         StoreId::PrWatches,
         StoreId::ScheduleRuns,
         StoreId::Projects,
+        StoreId::ProjectReplies,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -203,6 +208,7 @@ impl StoreId {
             StoreId::PrWatches => "pr_watches",
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
+            StoreId::ProjectReplies => "project_replies",
         }
     }
 
@@ -402,7 +408,8 @@ mod tests {
                 "chat_timers",
                 "pr_watches",
                 "schedule_runs",
-                "projects"
+                "projects",
+                "project_replies"
             ]
         );
     }
