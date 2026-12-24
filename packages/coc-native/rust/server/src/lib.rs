@@ -45,6 +45,7 @@ mod data_transfer;
 pub mod file_store;
 pub mod incoming_images;
 pub mod internal;
+pub mod job_notices;
 pub mod json;
 pub mod language_servers;
 pub mod live;

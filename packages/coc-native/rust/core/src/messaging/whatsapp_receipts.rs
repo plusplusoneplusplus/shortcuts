@@ -9,7 +9,7 @@
 //! CoC no longer releases a chat from the bridge. Receipts an older version
 //! released, or was releasing, only keep their messages known.
 
-use super::files::replace_file;
+use super::saved_rows::{Row, SavedRows};
 use super::whatsapp_state::{read_receipts, WhatsAppSelection};
 use crate::ralph::json::Js;
 use crate::storage_snapshot::layout::repo_data_path;
@@ -18,8 +18,7 @@ use crate::storage_snapshot::layout::repo_data_path;
 const MAX_QUESTION_IDS: usize = 50;
 
 /// Names a receipt for as long as [`Receipts`] is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ReceiptKey(u64);
+pub type ReceiptKey = super::saved_rows::RowKey;
 
 /// One receipt, as saved.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,17 +82,21 @@ impl Receipt {
     }
 }
 
-struct Workspace {
-    id: String,
-    rows: Vec<(ReceiptKey, Receipt)>,
+impl Row for Receipt {
+    fn from_saved(row: Js) -> Self {
+        Self(row)
+    }
+
+    fn saved(&self) -> &Js {
+        &self.0
+    }
 }
 
+const FILE: &str = "whatsapp-native-bindings.json";
+
 pub struct Receipts {
-    data_dir: String,
     selection: WhatsAppSelection,
-    /// In the order they were read.
-    workspaces: Vec<Workspace>,
-    last_key: u64,
+    rows: SavedRows<Receipt>,
 }
 
 impl Receipts {
@@ -106,55 +109,27 @@ impl Receipts {
             "state.json",
         ]);
         let selection = WhatsAppSelection::open(&file)?;
-        Ok(Self { data_dir: data_dir.into(), selection, workspaces: Vec::new(), last_key: 0 })
+        let rows = SavedRows::new(data_dir, FILE, |data_dir, workspace_id| {
+            read_receipts(&repo_data_path(data_dir, workspace_id, FILE), workspace_id)
+        });
+        Ok(Self { selection, rows })
     }
 
     pub fn selection(&mut self) -> &mut WhatsAppSelection {
         &mut self.selection
     }
 
-    fn file(&self, workspace_id: &str) -> String {
-        repo_data_path(&self.data_dir, workspace_id, "whatsapp-native-bindings.json")
-    }
-
     /// Reads a workspace's receipts, once.
     pub fn load(&mut self, workspace_id: &str) -> Result<(), String> {
-        self.rows(workspace_id).map(drop)
-    }
-
-    fn rows(&mut self, workspace_id: &str) -> Result<&mut Vec<(ReceiptKey, Receipt)>, String> {
-        let known = self.workspaces.iter().position(|workspace| workspace.id == workspace_id);
-        let at = match known {
-            Some(at) => at,
-            None => {
-                let saved = read_receipts(&self.file(workspace_id), workspace_id)?;
-                let Some(Js::Arr(saved)) = Js::parse(&saved) else { return Err(saved) };
-                let rows = saved.into_iter().map(|row| (self.key(), Receipt(row))).collect();
-                self.workspaces.push(Workspace { id: workspace_id.into(), rows });
-                self.workspaces.len() - 1
-            }
-        };
-        Ok(&mut self.workspaces[at].rows)
-    }
-
-    fn key(&mut self) -> ReceiptKey {
-        self.last_key += 1;
-        ReceiptKey(self.last_key)
-    }
-
-    fn save(&self, workspace_id: &str) -> Result<(), String> {
-        let of = self.workspaces.iter().find(|workspace| workspace.id == workspace_id);
-        let rows = of.into_iter().flat_map(|workspace| &workspace.rows);
-        let rows = Js::Arr(rows.map(|(_, row)| row.0.clone()).collect());
-        replace_file(&self.file(workspace_id), &rows.to_json())
+        self.rows.of(workspace_id).map(drop)
     }
 
     pub fn entries(&self) -> impl Iterator<Item = (ReceiptKey, &Receipt)> {
-        self.workspaces.iter().flat_map(|of| &of.rows).map(|(key, row)| (*key, row))
+        self.rows.entries()
     }
 
     pub fn get(&self, key: ReceiptKey) -> Option<&Receipt> {
-        self.entries().find(|(own, _)| *own == key).map(|(_, row)| row)
+        self.rows.get(key)
     }
 
     /// The receipt a message belongs to, be it a request, an answer or a notice.
@@ -178,16 +153,7 @@ impl Receipts {
         key: ReceiptKey,
         change: impl FnOnce(&mut Receipt),
     ) -> Result<(), String> {
-        let rows = self.workspaces.iter_mut().flat_map(|of| {
-            let id = &of.id;
-            of.rows.iter_mut().map(move |(own, row)| (id, own, row))
-        });
-        let Some((workspace, _, row)) = { rows }.find(|(_, own, _)| **own == key) else {
-            return Ok(());
-        };
-        change(row);
-        let workspace = workspace.clone();
-        self.save(&workspace)
+        self.rows.change(key, change)
     }
 
     /// Takes on a new receipt, unless its message is known already.
@@ -201,19 +167,13 @@ impl Receipts {
         let releasing = |row: &Receipt| {
             row.text("processId") == chat && row.optional("releaseState") == Some("releasing")
         };
-        if self.rows(&workspace)?.iter().any(|(_, row)| releasing(row)) {
+        if self.rows.of(&workspace)?.iter().any(|(_, row)| releasing(row)) {
             return Err("WhatsApp conversation binding release is pending".into());
         }
         if receipt.released() {
             return Err("Cannot admit a released WhatsApp binding".into());
         }
-        let key = self.key();
-        self.rows(&workspace)?.push((key, receipt));
-        if let Err(error) = self.save(&workspace) {
-            self.rows(&workspace)?.pop();
-            return Err(error);
-        }
-        Ok(Some(key))
+        self.rows.add(&workspace, receipt).map(Some)
     }
 
     /// Takes a receipt back: what it stood for did not happen.
@@ -223,12 +183,12 @@ impl Receipts {
             return Err("Cannot discard a releasing WhatsApp binding".into());
         }
         let workspace = receipt.text("workspaceId").to_owned();
-        let rows = self.rows(&workspace)?;
+        let rows = self.rows.of(&workspace)?;
         let Some(at) = rows.iter().position(|(own, _)| *own == key) else { return Ok(()) };
         let row = rows.remove(at);
-        let saved = self.save(&workspace);
+        let saved = self.rows.save(&workspace);
         if saved.is_err() {
-            self.rows(&workspace)?.insert(at, row);
+            self.rows.of(&workspace)?.insert(at, row);
         }
         saved
     }
@@ -238,8 +198,7 @@ impl Receipts {
         let saved = self.change(key, |row| row.0.remove("admissionPending"));
         if saved.is_err() {
             // Still pending, so that it is saved another time.
-            let rows = self.workspaces.iter_mut().flat_map(|of| &mut of.rows);
-            if let Some((_, row)) = { rows }.find(|(own, _)| *own == key) {
+            if let Some(row) = self.rows.get_mut(key) {
                 row.0.set("admissionPending", Js::Bool(true));
             }
         }
@@ -280,8 +239,8 @@ impl Receipts {
             ("status", Js::str("delivered")),
             ("notice", Js::Bool(true)),
         ]));
-        let key = self.key();
-        self.rows(workspace_id)?.push((key, notice));
-        self.save(workspace_id)
+        let key = self.rows.key();
+        self.rows.of(workspace_id)?.push((key, notice));
+        self.rows.save(workspace_id)
     }
 }
