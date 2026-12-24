@@ -8,7 +8,8 @@
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encodeAutomationId } from '@plusplusoneplusplus/coc-api';
-import { NativeCronStore, NativeDatabase, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
+import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
@@ -34,6 +35,10 @@ const watch = (id: string, over: Partial<Trigger> = {}, event: object = {}): Tri
     event: { type: 'condition-monitor', monitor: 'ci-failure', originId: 'gh_nobody_nothing', prId: '1', pollIntervalMs: HOUR, lastSeenChecks: {}, ...event },
     action: { type: 'send-message', processId: 'chat-b', prompt: 'Fix it', mode: 'autopilot' }, ...over,
 } as Trigger);
+
+const ORIGIN = resolveCanonicalOriginId({ remoteUrl: 'https://github.com/acme/app.git', workspaceId: REPO });
+/** Chats with the pull request they own; those of the sandbox own none yet. */
+const OWNERS = [['maker', REPO, '21'], ['maker2', REPO, '22'], ['guest', 'sandbox-s1', ''], ['guest2', 'sandbox-s1', '']];
 
 const CRONS = [
     cron('plain'), cron('ran', { lastTickAt: NOW, tickCount: 3, consecutiveFailures: 1, model: 'opus' }),
@@ -86,6 +91,15 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
             for (const entry of WAKEUPS) {wakeups.insert(entry);}
             for (const entry of WATCHES) {watches.insert(entry);}
         });
+        const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
+        for (const [id, workspace, pr] of OWNERS) {
+            db.prepare("INSERT INTO processes (id, type, prompt_preview, full_prompt, status, start_time, workspace_id, metadata, working_directory) VALUES (?, 'chat', '', '', 'completed', ?, ?, ?, ?)")
+                .run(`queue_${id}`, NOW, workspace, JSON.stringify({ type: 'chat', workspaceId: workspace }), front.dataDir);
+            if (pr) {new PullRequestChatBindingStore(db).bind(ORIGIN, pr, id);}
+        }
+        const sandbox = { id: 's1', title: 'S', status: 'ready', branch: 'coc/s1', rootPath: path.join(front.dataDir, 's1'), workspaceId: 'sandbox-s1', createdAt: NOW, repos: [{ name: 'app', url: 'https://github.com/acme/app.git', path: path.join(front.dataDir, 's1', 'app') }] };
+        new DocumentCollection(db, 'sandboxes').put('_server', 's1', sandbox);
+        db.close();
         front = await start(front.dataDir);
         expect(await call('CreateAutomation', { repoId: REPO, automation: { name: 'Daily', action: { prompt: 'go' }, triggers: [{ cron: { expression: '0 3 1 1 *' } }] } })).toMatch(/^200/);
     }, 180_000);
@@ -124,5 +138,32 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
             }
         }
         expect(rows((crons, wakeups, watches) => [crons.getById('twin')?.status, wakeups.getById('twin')?.status, watches.getById('twin') ?? null])).toEqual(['cancelled', 'cancelled', null]);
+    }, 60_000);
+
+    it('creates pull request watches like the Node server', async () => {
+        /** What a request for a chat answers and leaves; the other server gets the same for the chat's twin. */
+        const create = async (chat: string, pr: string, over: object, node: boolean) => {
+            const [name, number] = node ? [`${chat}2`, String(Number(pr) + 1)] : [chat, pr];
+            const pullRequest = { originId: ORIGIN, prId: pr && number, fixConflicts: 'wide' in over };
+            const answer = await call('CreateAutomation', {
+                repoId: REPO, chatId: `queue_${name}`, automation: { triggers: [{ pullRequest }] }, ...over, wide: undefined,
+            }, node);
+            const left = rows((crons, wakeups, watches) => watches.getAll().filter(({ processId }) => processId === `queue_${name}`));
+            const id = left[0]?.id ?? 'none';
+            return `${answer}\n${JSON.stringify(left)}`.replaceAll(encodeAutomationId(left[0]?.workspaceId ?? REPO, `chat-watch:${id}`), 'KEY').replaceAll(id, 'ID')
+                .replaceAll(`queue_${name}"`, 'queue_CHAT"').replace(/\b([234])[12]\b/g, 'PR$1')
+                .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => `+${Math.round((Date.parse(value) - Date.now()) / 60_000)}min`);
+        };
+        const cases: [string, string, object][] = [
+            ['maker', '21', {}], ['maker', '21', {}], ['maker', '21', { wide: true }], ['maker', '21', { runOnce: true }], ['maker', '', {}], ['maker', '31', {}],
+            ['maker', '21', { repoId: 'ws-other' }], ['maker', '21', { automation: { triggers: [] } }], ['maker', '21', { automation: undefined }], ['maker', '21', { validateOnly: true }],
+            ['nobody', '21', {}], ['guest', '41', { repoId: 'sandbox-s1' }], ['guest', '41', { repoId: 'sandbox-s1', runOnce: true }], ['guest', '21', { repoId: 'sandbox-s1' }],
+        ];
+        for (const [chat, pr, over] of cases) {
+            const server = await create(chat, pr, over, false);
+            expect(server, `${chat} ${pr} ${JSON.stringify(over)}`).toBe(await create(chat, pr, over, true));
+        }
+        const made = rows((crons, wakeups, watches) => watches.getAll().filter(({ event }) => event.type === 'condition-monitor' && event.originId === ORIGIN));
+        expect(made.map(({ processId }) => processId).sort()).toEqual(['queue_guest', 'queue_guest2', 'queue_maker', 'queue_maker2']);
     }, 60_000);
 });

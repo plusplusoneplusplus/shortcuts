@@ -14,6 +14,7 @@ use std::time::Duration;
 use coc_native_core::codex::client::INTERRUPT_GRACE;
 use coc_native_core::codex::options::{APPROVAL_POLICY, SANDBOX_MODE};
 use coc_native_core::codex::service::normalize_model;
+use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::mcp_config::{self, McpSource};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
@@ -25,6 +26,7 @@ use crate::agent_catalog::Launch;
 use crate::claude_run::Runs;
 use crate::codex_turns::CodexTurns;
 use crate::copilot_cli::CopilotCli;
+use crate::copilot_request::configured_servers;
 use crate::copilot_run::{Run, Shared};
 use crate::copilot_turns::Conn;
 use crate::proxy_check;
@@ -34,6 +36,8 @@ pub(crate) const STUCK: Duration = Duration::from_secs(60);
 /// How much longer than the client's own grace a stopped Codex turn may take
 /// to end before the answer stops waiting for it.
 const STOP_SLACK: Duration = Duration::from_secs(1);
+/// How long a Copilot turn may go without a sign of life.
+const IDLE: Duration = Duration::from_secs(60 * 60);
 /// The limit of a Copilot question whose caller has a deadline of its own,
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
@@ -44,11 +48,14 @@ pub(crate) struct Question {
     pub model: Option<String>,
     /// The chat mode it runs in; `None` for a caller that has none.
     pub mode: Option<&'static str>,
-    /// Where Copilot works.
-    pub folder: Option<String>,
     /// Files for Copilot, as `session.send` takes them.
     pub attachments: Js,
     pub limit: Duration,
+    /// It may use every tool, as nobody is there to allow one. `false` for one
+    /// that only answers.
+    pub work: bool,
+    /// Where it runs.
+    pub folder: Option<String>,
 }
 
 #[derive(Default)]
@@ -89,12 +96,15 @@ impl OneShots {
             }
         };
         if provider == "codex" {
-            return self.ask_codex(launch, question).await.unwrap_or_else(|| Err(late()));
+            return self.ask_codex(launch.codex(), &launch.proxy, question).await;
         }
         if provider != "copilot" {
             return timeout(question.limit, answer).await.unwrap_or_else(|_| Err(late()));
         }
-        let servers = global_mcp_servers().await;
+        let servers = match question.folder.clone() {
+            Some(folder) => folder_mcp_servers(folder).await,
+            None => global_mcp_servers().await,
+        };
         // The turn ends by the limit itself, in Node's words.
         let deadline = Instant::now() + question.limit + STUCK;
         let answer = self.ask_new_copilot(launch, question, servers, deadline).await;
@@ -134,12 +144,13 @@ impl OneShots {
             ("prompt", Js::str(&question.prompt)),
             ("model", given(question.model.as_deref())),
             ("mode", given(question.mode)),
-            ("workingDirectory", given(question.folder.as_deref())),
             ("mcpServers", mcp_servers),
+            ("workingDirectory", given(question.folder.as_deref())),
             ("attachments", question.attachments.clone()),
-            ("timeoutMs", limit.clone()),
-            ("idleTimeoutMs", limit),
+            ("timeoutMs", limit),
+            ("idleTimeoutMs", Js::Num(question.limit.min(IDLE).as_millis() as f64)),
         ]);
+        let allowed = if question.work { "approve-once" } else { "reject" };
         let (lines, mut told) = mpsc::unbounded_channel();
         let run = Run::new(cli, self.copilot.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
@@ -151,7 +162,7 @@ impl OneShots {
                         // Every question is for a permission.
                         Some("ask") => run.answer(
                             line["id"].as_u64().unwrap_or_default(),
-                            Ok(Js::obj(vec![("kind", Js::str("reject"))])),
+                            Ok(Js::obj(vec![("kind", Js::str(allowed))])),
                         ),
                         Some("done") => return line["result"].as_str().and_then(Js::parse),
                         _ => {}
@@ -180,22 +191,22 @@ impl OneShots {
         })
     }
 
-    /// Codex's answer, or `None` when it has none within the question's
-    /// limit. A turn past the limit is interrupted, and the answer waits for it
-    /// to end, as Node's does: the model has been told to stop by then.
-    async fn ask_codex(
+    /// The answer of a Codex process that starts with `spawn`, unless a
+    /// question before it still keeps one. Its requests go to `proxy`, if any.
+    /// A turn past the question's limit is interrupted, and the answer waits
+    /// for it to end, as Node's does: the model has been told to stop by then.
+    pub async fn ask_codex(
         &self,
-        launch: &Launch,
+        spawn: CodexAppServerSpawnOptions,
+        proxy: &str,
         question: &Question,
-    ) -> Option<Result<Reply, String>> {
+    ) -> Result<Reply, String> {
+        let late = || format!("Request timed out after {}ms", question.limit.as_millis());
         let deadline = Instant::now() + question.limit;
-        if !launch.proxy.is_empty() {
-            let checked = timeout_at(deadline, proxy_check::check(&launch.proxy)).await.ok()?;
-            if let Err(problem) = checked {
-                return Some(Err(problem.into_text()));
-            }
+        if !proxy.is_empty() {
+            let checked = timeout_at(deadline, proxy_check::check(proxy)).await;
+            checked.map_err(|_| late())?.map_err(|problem| problem.into_text())?;
         }
-        let spawn = launch.codex();
         let env: Map<String, Value> =
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
         let run = uuid::Uuid::new_v4().to_string();
@@ -208,6 +219,7 @@ impl OneShots {
                 "model": normalize_model(question.model.as_deref()),
                 "sandboxMode": SANDBOX_MODE,
                 "approvalPolicy": APPROVAL_POLICY,
+                "workingDirectory": question.folder,
             },
             "inputJson": json!(question.prompt).to_string(),
         });
@@ -215,7 +227,7 @@ impl OneShots {
         // the turn too, but without waiting for it.
         let mut lines = match self.codex.run(turn).await {
             Ok(lines) => lines,
-            Err(error) => return Some(Err(error.message)),
+            Err(error) => return Err(error.message),
         };
         let mut session_id = String::new();
         let answer = async {
@@ -233,14 +245,24 @@ impl OneShots {
             Err("Codex ended without a result".to_owned())
         };
         if let Ok(answer) = timeout_at(deadline, answer).await {
-            return Some(answer);
+            return answer;
         }
         // The client gives an interrupted turn INTERRUPT_GRACE to end, then
         // ends it itself.
         self.codex.stop(&run);
         let ended = async { while lines.recv().await.is_some() {} };
         let _ = timeout(INTERRUPT_GRACE + STOP_SLACK, ended).await;
-        None
+        Err(late())
+    }
+}
+
+/// The MCP servers of a session in `folder`, if there are any.
+async fn folder_mcp_servers(folder: String) -> Js {
+    let home = coc_base::paths::home_dir().unwrap_or_default();
+    let servers = tokio::task::spawn_blocking(move || configured_servers(&folder, &home)).await;
+    match servers {
+        Ok(servers) if !servers.is_empty() => Js::from_value(&Value::Object(servers)),
+        _ => Js::Undef,
     }
 }
 
