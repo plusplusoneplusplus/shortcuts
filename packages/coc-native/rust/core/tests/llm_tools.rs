@@ -274,8 +274,10 @@ fn calls_match_the_typescript_tools() {
         for (key, value) in case.prop("context").spread_entries() {
             ctx.set(&key, value);
         }
+        // The plan of a question, which coc then carried out.
+        let op = if tool == "ask_user" { "askUser.plan" } else { &tool };
         let result =
-            run_ready(&tool, &case.prop("args"), &ctx, &host).expect("golden hosts answer at once");
+            run_ready(op, &case.prop("args"), &ctx, &host).expect("golden hosts answer at once");
         let (value, error) = match result {
             Ok(value) => (value, Js::Undef),
             Err(err) => (Js::Undef, Js::Str(err.message)),
