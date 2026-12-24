@@ -10,6 +10,10 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use coc_native_core::sqlite::{Database, Row, Value};
+use coc_native_core::store::process::insert_process;
+use coc_native_core::store::schema;
+
 const BIN: &str = env!("CARGO_BIN_EXE_coc-server");
 const WAIT: Duration = Duration::from_secs(30);
 
@@ -344,6 +348,26 @@ fn opens_its_data_folder_without_node() {
     let pasted = std::fs::File::create(&old_paste).unwrap();
     pasted.set_modified(std::time::SystemTime::now() - day).unwrap();
     drop(pasted);
+    let outputs = data.join("repos").join("ws").join("outputs");
+    std::fs::create_dir_all(&outputs).unwrap();
+    for chat in ["kept", "gone"] {
+        std::fs::write(outputs.join(format!("{chat}.md")), "output").unwrap();
+    }
+    let database = Database::open(data.join("processes.db").to_str().unwrap(), false).unwrap();
+    schema::initialize(&database).unwrap();
+    let chat: Row = [
+        ("id", "kept"),
+        ("workspace_id", "ws"),
+        ("status", "completed"),
+        ("type", "chat"),
+        ("start_time", "2026-01-01T00:00:00.000Z"),
+        ("last_event_at", "2026-01-01T00:00:00.000Z"),
+    ]
+    .map(|(column, value)| (column.to_owned(), Value::Text(value.to_owned())))
+    .into_iter()
+    .collect();
+    insert_process(&database, &chat, &[]).unwrap();
+    drop(database);
     let entry = dist.join("index.js");
     let front = Front::start_with_env(
         "no-such-node",
@@ -405,6 +429,8 @@ fn opens_its_data_folder_without_node() {
     let roots = std::fs::read_to_string(data.join("accounts-git-roots.json")).unwrap();
     assert!(roots.contains(&format!(r#""repoId":{}"#, repo["id"])), "{roots}");
     assert!(!old_paste.exists());
+    assert!(outputs.join("kept.md").exists());
+    assert!(!outputs.join("gone.md").exists(), "its chat is gone");
 
     // The log is where Node's is.
     let log = std::fs::read_to_string(data.join("logs").join("coc-service.ndjson")).unwrap();
@@ -434,7 +460,7 @@ fn opens_its_data_folder_without_node() {
     ask("SettingService/UpdateSettings", turn_on);
     appears(&data.join("repos").join("my_work").join("notes").join("Action Items.md"));
 
-    assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &0.into()));
+    assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
     // What this server asks itself is not for its clients.

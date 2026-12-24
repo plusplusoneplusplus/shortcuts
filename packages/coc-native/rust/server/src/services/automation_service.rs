@@ -32,7 +32,7 @@ use coc_api::v1::{
 };
 use coc_base::store_owner::StoreId;
 use coc_native_core::comments::stored::is_valid_workspace_id;
-use coc_native_core::cron::{describe_cron, next_cron_time, resolve_time_zone};
+use coc_native_core::cron::{inspect_cron, resolve_time_zone, CronClock};
 use coc_native_core::dreams::now_millis;
 use coc_native_core::repo_groups::values::GROUP_ID_PREFIX;
 use coc_native_core::schedules::fire::create_api_token;
@@ -40,7 +40,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::repo_event_store::RepoEventStore;
 use coc_native_core::schedules::repo_on::repo_on_block_error;
 use coc_native_core::schedules::request::{
-    normalize_schedule_mode, parse_schedule_create_body, parse_schedule_update_body, Field,
+    normalize_schedule_mode, parse_schedule_create_body_in, parse_schedule_update_body_in, Field,
 };
 use coc_native_core::schedules::store_service::{Destination, RepoSchedules};
 use coc_native_core::schedules::{js_trim, truthy};
@@ -299,18 +299,20 @@ fn automation(
     let mut triggers = Vec::new();
     let mut next_run_at = None;
     if !cron.is_empty() {
+        // An expression saved before the check existed stays, with its reason.
+        let report = inspect_cron(cron, now_millis(), &resolve_time_zone(time_zone));
         if status == "active" {
-            let next = next_cron_time(cron, now_millis(), &resolve_time_zone(time_zone))
-                .map_err(|_| Answer::Decline)?;
-            next_run_at = next.map(|ms| Timestamp {
+            next_run_at = report.next_ms.map(|ms| Timestamp {
                 seconds: ms.div_euclid(1000),
                 nanos: ms.rem_euclid(1000) as i32 * 1_000_000,
             });
         }
         let kind = Kind::Cron(CronTrigger {
             expression: cron.to_owned(),
-            text: describe_cron(cron),
+            text: if report.error.is_some() { String::new() } else { report.description },
             time_zone: time_zone.to_owned(),
+            error: report.error.unwrap_or_default(),
+            still_runs: report.still_runs,
         });
         triggers.push(AutomationTrigger { kind: Some(kind) });
     }
@@ -802,10 +804,13 @@ impl Service {
             return Err(Answer::Decline);
         }
         check_params(&wanted)?;
-        let entry =
-            new_entry(parse_schedule_create_body(&schedule_body(&wanted, None)).map_err(invalid)?);
         let (workspace, time_zone) = self.workspace(&workspace).await?;
-        let schedules = self.schedules(&workspace)?;
+        let clock = CronClock::in_zone(Some(&time_zone));
+        let entry = new_entry(
+            parse_schedule_create_body_in(&schedule_body(&wanted, None), &clock)
+                .map_err(invalid)?,
+        );
+        let schedules = self.schedules(&workspace)?.in_time_zone(Some(&time_zone));
         let entry = blocking(move || schedules.create(&entry, now_millis() as f64))
             .await?
             .map_err(invalid)?;
@@ -851,8 +856,11 @@ impl Service {
             check_triggers(&wanted)?;
         }
         if !plain.is_empty() {
-            let updates = parse_schedule_update_body(&schedule_body(&wanted, Some(&plain)))
-                .map_err(invalid)?;
+            let clock = CronClock::in_zone(Some(&time_zone));
+            let updates =
+                parse_schedule_update_body_in(&schedule_body(&wanted, Some(&plain)), &clock)
+                    .map_err(invalid)?;
+            let schedules = schedules.clone().in_time_zone(Some(&time_zone));
             let events = updates.iter().find(|(key, _)| key == "events");
             if let Some((_, events)) = events.filter(|_| is_repo(&entry)) {
                 check_on_block(events.as_ref())?;
@@ -861,7 +869,9 @@ impl Service {
             let now = now_millis() as f64;
             entry = blocking(move || schedules.update(&target, &updates, now))
                 .await?
-                .map_err(|_| internal())?
+                .map_err(|error| {
+                    if error.starts_with("Invalid cron expression") { invalid(error) } else { internal() }
+                })?
                 .ok_or_else(|| not_found(&wanted.id))?;
             self.changed(&workspace.id, &id).await;
         }

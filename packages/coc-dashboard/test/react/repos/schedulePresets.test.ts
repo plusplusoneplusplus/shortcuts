@@ -66,9 +66,11 @@ describe('inferPresetFromCron', () => {
         expect(result.dayOfWeek).toBe('5');
     });
 
-    it('falls back to custom for complex cron', () => {
-        const result = inferPresetFromCron('*/15 * * * *');
-        expect(result.preset).toBe('hourly');
+    it('opens as custom a cron its preset would rewrite when saved', () => {
+        for (const cron of ['*/15 * * * *', '0/15 * * * *', '1,60 * * * *', '0 9 * * 1,8']) {
+            expect(inferPresetFromCron(cron).preset, cron).toBe('custom');
+        }
+        expect(inferPresetFromCron('15 * * * *').preset).toBe('hourly');
     });
 
     it('falls back to custom for non-standard patterns', () => {

@@ -21,6 +21,8 @@ import { attachmentsPayload } from './chat-service';
  */
 export interface SandboxServiceDeps {
     host?: SandboxHost;
+    /** Settles once `host` has recovered its sandboxes; never rejects. */
+    recovered?: Promise<unknown>;
     threads?: RemoteProjectChats;
     /** A project's pinned threads (ISO pin time by thread id, `Project.pinned_threads`), for ListSandboxThreads. */
     pinnedThreads?: (projectId: string) => Readonly<Record<string, string>> | undefined;
@@ -226,9 +228,11 @@ export function sandboxFrontRegistration(
         },
         queries: {
             'sandbox-context': createSandboxContextQuery(deps),
-            /** The disk warnings of GetSandboxCapacity, given the free space coc-server measured. */
-            'sandbox-disk-warnings': async ({ freeBytes }) =>
-                deps.host?.diskWarnings(typeof freeBytes === 'number' ? freeBytes : undefined),
+            /** Answers once this server's sandboxes are recovered: coc-server's regular checks start then. */
+            'sandbox-recovered': async () => {
+                await deps.recovered;
+                return { host: deps.host !== undefined };
+            },
             /** Stop the chats of a sandbox coc-server is about to close. */
             'sandbox-stop-chats': async ({ id }) => {
                 if (typeof id !== 'string' || !deps.host) {return undefined;}
@@ -241,8 +245,6 @@ export function sandboxFrontRegistration(
                 await deps.host.purgeChats(id);
                 return {};
             },
-            /** Close the sandboxes whose work is done, when coc-server found no free slot for a new one. */
-            'sandbox-release-finished': async () => deps.host ? { released: await deps.host.releaseFinished() } : undefined,
             /** The ignored files a local sandbox copies in with a repo it adds. */
             'sandbox-copy-source': async ({ id, repo }) => {
                 if (typeof id !== 'string' || typeof repo !== 'string' || !deps.host) {return undefined;}

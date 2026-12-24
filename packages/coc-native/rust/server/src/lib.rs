@@ -64,6 +64,7 @@ pub mod live_config;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
 pub mod messaging;
+pub mod messaging_admission;
 pub mod messaging_channel;
 pub mod messaging_commands;
 mod one_shot;
@@ -87,6 +88,8 @@ pub mod question_relay;
 pub mod remote_servers;
 pub mod repo_events;
 pub mod rpc;
+mod sandbox_checks;
+mod sandbox_pull_requests;
 pub mod sandboxes;
 pub mod schedule_runs;
 pub mod server_browser;
@@ -750,6 +753,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(sandboxes) = stores.sandboxes.clone() {
+                        tokio::spawn(sandboxes.check_regularly());
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);

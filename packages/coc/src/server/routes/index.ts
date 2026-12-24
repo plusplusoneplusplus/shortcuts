@@ -1243,6 +1243,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             diskWarningMinFreeBytes: () => (sandboxesConfig()?.diskWarningMinFreeGb ?? 25) * 1024 ** 3,
             diskWarningMaxSandboxBytes: () => (sandboxesConfig()?.diskWarningMaxSandboxGb ?? 30) * 1024 ** 3,
             hostName: () => opts.hostname || '',
+            idleDays: () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays,
             prewarm: () => sandboxesConfig()?.prewarm ?? DEFAULT_CONFIG.sandboxes.prewarm,
             maxBusy: () => sandboxesConfig()?.maxBusy ?? DEFAULT_CONFIG.sandboxes.maxBusy,
             minAvailableMemBytes: () => (sandboxesConfig()?.minFreeMemoryGb ?? DEFAULT_CONFIG.sandboxes.minFreeMemoryGb) * 1024 ** 3,
@@ -1294,51 +1295,54 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // After recovery, record PRs that sandbox chats opened before PRs were
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
         const recovered = sandboxService.recover().catch(() => undefined)
-            .then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); })
             .then(() => backfillSandboxPullRequests(sandboxService, store))
             .catch(() => undefined);
         // The servers sandboxes here were made for, once recovered: the server tells each to read them again.
         sandboxOrigins = recovered.then(async () => (await sandboxService.list()).filter(sb => !sb.local).map(sb => sb.origin?.server))
             .catch(() => []);
-        // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
-        void recovered.then(() => sandboxService.prewarm()).catch(() => undefined);
-        const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
-        opts.backgroundScheduler?.register({
-            id: 'sandboxes:disk-warning-check',
-            when: { every: 60 * 1000 },
-            enabled: () => true,
-            run: () => sandboxService.checkDiskWarnings(),
-        });
-        opts.backgroundScheduler?.register({
-            id: 'sandboxes:disk-scan',
-            when: { every: 30 * 60 * 1000 },
-            enabled: () => true,
-            run: () => sandboxService.scanDiskUsage(),
-        });
-        opts.backgroundScheduler?.register({
-            id: 'sandboxes:idle-sweep',
-            when: { every: 60 * 60 * 1000 },
-            // Local sandboxes (this server's own projects) are swept even with hosting off.
-            // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
-            enabled: () => true,
-            run: async () => {
-                await sandboxService.sweepIdle(idleDays());
-                await sandboxService.prewarm();
-            },
-        });
-        // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
-        // "Ready for review" within a minute; dashboards re-list every 5s.
-        // Then sandboxes whose PRs have all merged or closed, and whose
-        // threads are idle, are closed (branch kept) so they free their slot.
-        opts.backgroundScheduler?.register({
-            id: 'sandboxes:pr-state',
-            when: { every: SANDBOX_PR_STATE_POLL_MS },
-            enabled: () => true,
-            run: async () => {
-                await sandboxService.refreshPullRequestStates();
-                await sandboxService.releaseFinished();
-            },
-        });
+        sandboxRpc.recovered = recovered;
+        // coc-server looks at sandboxes it owns itself (`sandbox_checks.rs`).
+        if (!sandboxService.checks) {
+            void recovered.then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); });
+            // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
+            void recovered.then(() => sandboxService.prewarm()).catch(() => undefined);
+            opts.backgroundScheduler?.register({
+                id: 'sandboxes:disk-warning-check',
+                when: { every: 60 * 1000 },
+                enabled: () => true,
+                run: () => sandboxService.checkDiskWarnings(),
+            });
+            opts.backgroundScheduler?.register({
+                id: 'sandboxes:disk-scan',
+                when: { every: 30 * 60 * 1000 },
+                enabled: () => true,
+                run: () => sandboxService.scanDiskUsage(),
+            });
+            opts.backgroundScheduler?.register({
+                id: 'sandboxes:idle-sweep',
+                when: { every: 60 * 60 * 1000 },
+                // Local sandboxes (this server's own projects) are swept even with hosting off.
+                // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
+                enabled: () => true,
+                run: async () => {
+                    await sandboxService.sweepIdle(sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays);
+                    await sandboxService.prewarm();
+                },
+            });
+            // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
+            // "Ready for review" within a minute; dashboards re-list every 5s.
+            // Then sandboxes whose PRs have all merged or closed, and whose
+            // threads are idle, are closed (branch kept) so they free their slot.
+            opts.backgroundScheduler?.register({
+                id: 'sandboxes:pr-state',
+                when: { every: SANDBOX_PR_STATE_POLL_MS },
+                enabled: () => true,
+                run: async () => {
+                    await sandboxService.refreshPullRequestStates();
+                    await sandboxService.releaseFinished();
+                },
+            });
+        }
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
         const threadRunReporter = createThreadRunReporter({

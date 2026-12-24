@@ -71,7 +71,7 @@ pub struct Kept {
 
 impl Machines {
     /// The other servers, when this process keeps them and the channel to them.
-    pub(super) fn remotes(&self) -> Option<Directory> {
+    pub fn remotes(&self) -> Option<Directory> {
         let (servers, peers) = (self.servers.clone()?, self.peers.clone()?);
         Some(Directory::new(servers, peers, Arc::clone(&self.kept.listed)))
     }
@@ -282,9 +282,7 @@ enum Host {
 impl Host {
     async fn list(&self) -> Result<ListSandboxesResponse, ToolError> {
         match self {
-            Host::Here(reads) => {
-                list_sandboxes(reads.chats.clone(), reads.node.clone()).await.map_err(refused)
-            }
+            Host::Here(reads) => list_sandboxes(reads.clone()).await.map_err(refused),
             Host::There(server) => {
                 Ok(server.call(LIST_SANDBOXES, &ListSandboxesRequest::default()).await?)
             }

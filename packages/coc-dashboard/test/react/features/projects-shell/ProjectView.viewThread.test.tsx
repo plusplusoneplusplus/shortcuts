@@ -109,6 +109,24 @@ function renderProject(status?: { working: number; needsYou: number; queued: num
 }
 
 describe('Projects look — "View thread" in the orchestrator', () => {
+    it('opens a linked thread even when the wide panel was closed', async () => {
+        window.localStorage.setItem('coc-projects-shell-panel-open', '0');
+        window.location.hash = '#repos/group-p/chats?thread=queue_missing';
+        renderProject();
+        await screen.findByTestId('mock-chat-detail-queue_missing');
+        expect(screen.getByTestId('projects-side-panel').style.display).toBe('');
+        window.localStorage.removeItem('coc-projects-shell-panel-open');
+    });
+
+    it('keeps an unlisted thread link in the panel on a narrow screen', async () => {
+        setWide(false);
+        window.location.hash = '#repos/group-p/chats?thread=queue_missing';
+        renderProject();
+        await screen.findByTestId('mock-chat-detail-queue_missing');
+        expect(window.location.hash).toBe('#repos/group-p/chats?thread=queue_missing');
+        expect(screen.getByTestId('projects-side-panel').style.display).toBe('');
+    });
+
     it('opens a sandbox thread in the Threads tab and stays in the project', async () => {
         renderProject();
         const link = await screen.findByText('View thread');

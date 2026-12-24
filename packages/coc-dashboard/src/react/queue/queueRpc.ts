@@ -25,7 +25,8 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
         return await work();
     } catch (error) {
         if (error instanceof ConnectError) {
-            throw new Error(error.code === Code.NotFound ? tr('tasks.taskNotFound') : error.rawMessage || error.message);
+            throw Object.assign(new Error(error.code === Code.NotFound ? tr('tasks.taskNotFound') : error.rawMessage || error.message),
+                error.code === Code.NotFound ? { status: 404 } : {});
         }
         throw error;
     }

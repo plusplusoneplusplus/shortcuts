@@ -12,6 +12,7 @@ use super::sql::{
     text_column,
 };
 use super::tool_output;
+use crate::shared_runtime::RESIDUAL_PREFIX;
 use crate::sqlite::process_reads::{
     where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
 };
@@ -456,6 +457,16 @@ pub fn update_process(
     values.push(text(id));
     let sql = format!("UPDATE processes SET {} WHERE id = ?", clauses.join(", "));
     Ok(database.prepare(sql).run(&positional(values))?.changes)
+}
+
+/// Take the "still running" status line off every chat that isn't running: the
+/// commands it names ended with the process that watched them. Returns the
+/// number of chats changed.
+pub fn clear_residual_statuses(database: &Database) -> Result<u64> {
+    let sql = "UPDATE processes SET metadata = json_remove(metadata, '$.liveStatus') \
+         WHERE status NOT IN ('running', 'cancelling') AND CASE WHEN json_valid(metadata) \
+         THEN instr(json_extract(metadata, '$.liveStatus.text'), ?) = 1 END";
+    Ok(database.prepare(sql).run(&positional(vec![text(RESIDUAL_PREFIX)]))?.changes)
 }
 
 /// Apply the Verus-proved status write rule (`coc_api_core::chat_status`):

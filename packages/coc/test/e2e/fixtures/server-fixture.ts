@@ -21,6 +21,7 @@ import { createE2EMockSDKService, type E2EMockAIControls } from './mock-ai';
 import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { registerSeedStore } from './seed';
+import { startE2EFront } from './rust-front';
 export { safeRmSync } from '../../helpers/safe-rm';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
@@ -141,6 +142,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             }),
         );
 
+        const front = await startE2EFront(tmpDir);
         const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const mockAI = createE2EMockSDKService();
 
@@ -168,11 +170,13 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             telegramMockAddress,
         });
 
+        if (front) {Object.defineProperty(server, 'url', { value: front.url });}
         const unregisterSeedStore = registerSeedStore(server.url, store);
         await use({ server, mockAI, tmpDir });
 
         unregisterSeedStore();
         await server.close();
+        await front?.close();
         // Allow Windows to release file handles before cleanup
         await new Promise(r => setTimeout(r, process.platform === 'win32' ? 500 : 0));
         safeRmSync(tmpDir);

@@ -32,6 +32,10 @@ describe.skipIf(why)('the server log in the Rust front', () => {
         const before = entries(streams[0]).length;
         await createCocClient(ServerService, createCocTransport({ baseUrl: front.url })).getServer({});
         await fetch(`${front.url}/no-such-page`);
+        // Logged by Node, whatever else coc-server answers itself.
+        await fetch(`${front.url}/rpc/coc.v1.ChatService/CreateChat?node`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'hello' }),
+        });
         await until('a new line', () => streams.every(s => entries(s).length > before));
         // What is logged by the end of the last round reaches both within one.
         await new Promise(resolve => setTimeout(resolve, 1_000));
