@@ -551,14 +551,20 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 let answers = opened.map_err(|error| format!("open the data folder: {error}"));
                 let taken = match answers {
                     Ok(answers) => {
-                        let taken = without_node::stand_in(answers).await;
-                        taken.map_err(|error| format!("take the Node server's place: {error}"))
+                        let answers = Arc::new(answers);
+                        let taken = without_node::stand_in(Arc::clone(&answers)).await;
+                        taken
+                            .map(|addr| (addr, Some(answers)))
+                            .map_err(|error| format!("take the Node server's place: {error}"))
                     }
                     Err(error) => Err(error),
                 };
                 taken.map_err(|error| eprintln!("[coc-server] cannot {error}")).ok()
             }
-            None => child::wait_healthy(listening, timeout, moving).await,
+            None => {
+                let healthy = child::wait_healthy(listening, timeout, moving).await;
+                healthy.map(|addr| (addr, None))
+            }
         }
     });
     tokio::pin!(health);
@@ -592,7 +598,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
             healthy = &mut health, if !health_done => {
                 health_done = true;
-                if let Ok(Some(upstream)) = healthy {
+                if let Ok(Some((upstream, own_answers))) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
@@ -658,7 +664,11 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
                         }
-                        services::Registry::for_owners(&owners, &node, &stores)
+                        let mut services = services::Registry::for_owners(&owners, &node, &stores);
+                        if let Some(answers) = &own_answers {
+                            answers.serve_health(&mut services);
+                        }
+                        services
                     });
                     if let Some(links) = &stores.peer_channel {
                         links.answer_calls(services);

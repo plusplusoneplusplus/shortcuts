@@ -383,6 +383,16 @@ fn opens_its_data_folder_without_node() {
     let root = serde_json::json!({ "kind": "ROOT_KIND_REPO", "id": repo["id"] });
     let file = serde_json::json!({ "root": root, "path": "a.txt" });
     assert_eq!(ask("FileService/GetFile", &file.to_string())["content"], "hi");
+
+    let (status, health) = get(port, "/api/health");
+    assert_eq!(status, 200, "{health}");
+    let health: serde_json::Value = serde_json::from_str(&health).unwrap();
+    assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &0.into()));
+    assert_eq!(health["serverIdentity"], server["identity"]);
+
+    // What this server asks itself is not for its clients.
+    let (status, body) = post_json(localhost, port, "/__coc_internal/v1/query/data-dir", "{}");
+    assert_eq!(status, 501, "{body}");
 }
 
 #[test]

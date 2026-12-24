@@ -37,7 +37,7 @@ const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "the start chores: the Global and My Work workspaces, bundled skills, the Git credential helper's repos",
     "bringing back the chats a restart cut off",
-    "/api/health, /api/raw, CoC's own MCP server at /mcp and schedules fired from outside",
+    "/api/raw, CoC's own MCP server at /mcp and schedules fired from outside",
     "callers that are not on this computer, and calls in encodings only Node reads",
     "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
     "log files",
@@ -70,10 +70,10 @@ pub fn missing(
 }
 
 /// Take the Node server's place on a loopback port, until the runtime ends.
-pub async fn stand_in(answers: OwnAnswers) -> io::Result<SocketAddr> {
+pub async fn stand_in(answers: Arc<OwnAnswers>) -> io::Result<SocketAddr> {
     let listener = internal::bind_loopback().await?;
     let addr = listener.local_addr()?;
-    tokio::spawn(serve(listener, Arc::new(answers)));
+    tokio::spawn(serve(listener, answers));
     Ok(addr)
 }
 
@@ -115,12 +115,16 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
     }
 }
 
-/// The answer to a question this process knows.
+/// The answer to a question this process knows. Only this process may ask: a
+/// client's request, passed on by the front, always says where it came from.
 async fn own_answer(
     answers: &OwnAnswers,
     req: &Request<()>,
     body: Incoming,
 ) -> Option<Response<Full<Bytes>>> {
+    if req.headers().contains_key("x-forwarded-for") {
+        return None;
+    }
     let path = req.uri().path();
     if let Some(method) = path.strip_prefix("/rpc/") {
         let codec = Codec::of(req.headers().get(header::CONTENT_TYPE)?.to_str().ok()?)?;
@@ -186,7 +190,7 @@ fn refusal(req: &Request<()>, message: &str) -> Response<Full<Bytes>> {
     json_answer(StatusCode::NOT_IMPLEMENTED, body)
 }
 
-fn json_answer(status: StatusCode, body: String) -> Response<Full<Bytes>> {
+pub(crate) fn json_answer(status: StatusCode, body: String) -> Response<Full<Bytes>> {
     answered(status, "application/json", body.into())
 }
 

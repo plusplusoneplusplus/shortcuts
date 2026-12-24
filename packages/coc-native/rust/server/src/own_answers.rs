@@ -11,11 +11,16 @@
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
 use coc_base::logging::hostname;
 use coc_native_core::remote_servers::identity;
+use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::store::process::count_processes;
+use http_body_util::BodyExt;
+use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
@@ -23,6 +28,7 @@ use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::without_node::json_answer;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
@@ -39,6 +45,9 @@ pub struct OwnAnswers {
     identity: String,
     host: String,
     started_at: String,
+    started: Instant,
+    /// This program's file.
+    program: String,
     build: Build,
 }
 
@@ -53,6 +62,8 @@ impl OwnAnswers {
     ) -> Result<Self, String> {
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
+            started: Instant::now(),
+            program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             build: Build::read(dist)?,
             calls: calls(&stores, &data_dir),
@@ -79,6 +90,54 @@ impl OwnAnswers {
             }),
             _ => return None,
         })
+    }
+
+    /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).
+    pub fn serve_health(self: &Arc<Self>, registry: &mut Registry) {
+        let answers = Arc::clone(self);
+        registry.register_http(Method::GET, "/api/health", move |_| {
+            let answers = Arc::clone(&answers);
+            async move {
+                let (status, body) = match answers.health().await {
+                    Ok(health) => (StatusCode::OK, health),
+                    Err(error) => {
+                        eprintln!("[coc-server] answering /api/health failed: {error}");
+                        (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
+                    }
+                };
+                json_answer(status, body.to_string())
+                    .map(|body| body.map_err(|never| match never {}).boxed())
+            }
+        });
+    }
+
+    async fn health(&self) -> Result<Value, String> {
+        let count = |database: &_| count_processes(database, &ProcessFilter::default());
+        let chats = match &self.stores.chats {
+            Some(chats) => Some(chats.transaction(count).await?),
+            None => None,
+        };
+        // What was a file to load for Node is part of this program.
+        let here = json!({ "loaded": true, "binaryPath": self.program });
+        Ok(json!({
+            "status": "ok",
+            "serverIdentity": self.identity,
+            "followUpModeBoundary": true,
+            "uptime": self.started.elapsed().as_secs_f64(),
+            "processCount": chats,
+            "nativeFileIndex": here,
+            "nativeNotesIndex": here,
+            "nativeContentSearch": here,
+            "nativeGit": here,
+            "dashboardBuild": self.dashboard_build().await?,
+        }))
+    }
+
+    async fn dashboard_build(&self) -> Result<String, String> {
+        match &self.stores.web_pages {
+            Some(pages) => pages.build_id().await,
+            None => Ok(String::new()),
+        }
     }
 
     /// The handler of the API call `method`, when it is answered here.
@@ -123,10 +182,6 @@ impl OwnAnswers {
                 return Err(format!("this CoC server runs without Node, which {what} still needs"));
             }
         }
-        let dashboard = match &self.stores.web_pages {
-            Some(pages) => pages.build_id().await?,
-            None => String::new(),
-        };
         let served = self.served.get();
         let methods = served.map(|served| served.methods()).unwrap_or_default();
         let methods: Vec<&str> =
@@ -139,7 +194,7 @@ impl OwnAnswers {
             "apiVersion": API_VERSION,
             "dataDir": self.data_dir,
             "methods": methods,
-            "dashboardBuild": dashboard,
+            "dashboardBuild": self.dashboard_build().await?,
             "bindAddress": self.host,
             "timeZone": time_zone(),
         }))
