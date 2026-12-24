@@ -310,9 +310,15 @@ fn start(
     Ok((launch, initialize.to_string()))
 }
 
+/// Who said how the CLI starts for a question.
+pub(super) enum Asker<'a> {
+    Catalog(&'a Launch),
+    Turns(&'a Cli),
+}
+
 /// One question outside any chat: a new session in no folder, without CoC's
 /// tools and MCP servers.
-pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, String> {
+pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, String> {
     let host = Host::this();
     let plan = plan_session(&SessionInput {
         model: asked.model.clone(),
@@ -333,10 +339,17 @@ pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, Str
         "permissionMode": plan.permission_mode,
     });
     let options = options.as_object().cloned().unwrap_or_default();
-    let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
-    let command = (launch.command.as_str(), &launch.args[..]);
-    let (launch, initialize) =
-        start(command, options, env, &launch.sdk_version, None, None, AFTER_TOOL)?;
+    let (command, env, sdk_version) = match asker {
+        Asker::Catalog(launch) => {
+            let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
+            ((launch.command.as_str(), &launch.args[..]), env, &launch.sdk_version)
+        }
+        Asker::Turns(cli) => {
+            let env = process_env(host.env.clone(), None, &cli.base_url);
+            ((cli.command.as_str(), &[][..]), env, &cli.sdk_version)
+        }
+    };
+    let (launch, initialize) = start(command, options, env, sdk_version, None, None, AFTER_TOOL)?;
     Ok(Request {
         launch,
         initialize: Some(initialize),

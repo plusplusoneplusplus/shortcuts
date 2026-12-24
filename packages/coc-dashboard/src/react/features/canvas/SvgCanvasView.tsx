@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarkdownView } from '../../shared/MarkdownView';
+import { RunCode } from '../../shared/run-code/RunCode';
 import { sanitizeSvg } from '../../shared/svg/sanitizeSvg';
 import { useZoomPan } from '../../hooks/ui/useZoomPan';
 import { tr } from '../../../i18n';
@@ -113,7 +114,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
 
             <div
                 ref={containerRef}
-                className={`${surface === 'rendered' ? 'block' : 'hidden'} relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]`}
+                className={`${surface === 'rendered' ? 'block' : 'hidden'} [&[hidden]]:hidden relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]`}
                 data-testid="svg-canvas-viewport"
                 data-scale={state.scale}
                 data-translate-x={state.translateX}
@@ -128,6 +129,10 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                     </div>
                 )}
             </div>
+
+            {surface === 'rendered' && sanitized.ok && (
+                <RunCode kind="svg" source={source} picture={() => containerRef.current} fill />
+            )}
 
             <div className={`${surface === 'source' ? 'block' : 'hidden'} flex-1 overflow-auto p-3`} data-testid="svg-canvas-source-view">
                 <MarkdownView html={sourceHtml} />
