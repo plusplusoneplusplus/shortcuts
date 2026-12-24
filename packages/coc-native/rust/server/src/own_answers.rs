@@ -7,7 +7,8 @@
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
 //! [`crate::own_turn_tools`], what ends a chat's work in
 //! [`crate::own_chat_ends`], what shortens its history in
-//! [`crate::own_chat_histories`], the other changes to a chat in
+//! [`crate::own_chat_histories`], the user's answers to posted questions in
+//! [`crate::own_questions`], the other changes to a chat in
 //! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
@@ -46,7 +47,9 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
+use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
@@ -105,8 +108,11 @@ pub struct OwnAnswers {
     limits: Option<UsageLimits>,
     ends: Option<ChatEnds>,
     edits: Option<ChatEdits>,
+    /// Links to other CoC servers.
+    peers: Option<OwnPeers>,
     chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
+    questions: Option<ChatQuestions>,
     restart: Notify,
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
@@ -148,6 +154,7 @@ impl OwnAnswers {
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
+            questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
             turn_tools,
             chat_context: ChatContext::new(&stores),
@@ -164,6 +171,7 @@ impl OwnAnswers {
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
+            peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
@@ -190,6 +198,14 @@ impl OwnAnswers {
         self.recovery.as_ref().map_or(Ok(()), |recovery| recovery.settle(&continued))
     }
 
+    /// Open the links to other CoC servers; they dial once [`Self::begin`].
+    pub async fn open_links(&self) -> Result<(), String> {
+        match &self.peers {
+            Some(peers) => peers.open().await,
+            None => Ok(()),
+        }
+    }
+
     /// Get the chats' canvas extensions going, which `node` runs.
     pub async fn start_extensions(&self, node: &OsStr) {
         if let Some(canvases) = &self.canvases {
@@ -199,6 +215,9 @@ impl OwnAnswers {
 
     /// Go on with what was brought back, now that this server is ready.
     pub async fn begin(&self) {
+        if let Some(peers) = &self.peers {
+            peers.start();
+        }
         self.chat_apps.connect().await;
         if let Some(histories) = self.histories.clone() {
             let changes = self.changes.clone();
@@ -262,6 +281,8 @@ impl OwnAnswers {
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "peer-event" => Ok(self.peers.as_ref()?.event(body).await),
+            "project-reply-send" => self.peers.as_ref()?.reply(body).await,
             "restart" => {
                 self.note_cut_off("restart");
                 self.restart.notify_one();
@@ -269,6 +290,15 @@ impl OwnAnswers {
             }
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
+            "project-rules" => {
+                let features = self.stores.settings.as_ref()?.snapshot()?.config.prop("features");
+                let servers = self.stores.remote_servers.as_ref().map(|servers| servers.list());
+                let ids = servers.unwrap_or_default().into_iter();
+                Ok(json!({
+                    "exclusiveWriter": features.prop("repoGroupExclusiveWriter") == Js::Bool(true),
+                    "serverIds": ids.map(|server| server.prop("id").js_string()).collect::<Vec<_>>(),
+                }))
+            }
             "project-clones" => {
                 Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
             }
@@ -392,13 +422,20 @@ impl OwnAnswers {
         if settled.is_some() {
             return settled;
         }
+        let chat = body["chatId"].as_str().unwrap_or_default();
+        if let Some((answer, open)) = self.questions.as_ref()?.act(body).await {
+            if let Some(open) = open {
+                self.turn_tools.cards.show_open(chat, &open);
+                self.work_changed(chat).await;
+            }
+            return Some(answer);
+        }
         if let Some(answer) = self.recovery.as_ref()?.act(body).await {
             return Some(answer);
         }
         if let Some(answer) = self.limits.as_ref()?.act(body).await {
             return Some(answer);
         }
-        let chat = body["chatId"].as_str().unwrap_or_default();
         let answer = match self.edits.as_ref()?.act(body).await {
             Some(answer) => {
                 // The copy that was made.
@@ -567,6 +604,14 @@ impl OwnAnswers {
 
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if let ("peer-given-up", Some(peers)) = (name, &self.peers) {
+            peers.given_up(body).await;
+            return true;
+        }
+        // Only Node's copy of the list needs it.
+        if name == "remote-servers-listed" {
+            return true;
+        }
         if self.chat_apps.hear(name, body).await.is_some() {
             return true;
         }

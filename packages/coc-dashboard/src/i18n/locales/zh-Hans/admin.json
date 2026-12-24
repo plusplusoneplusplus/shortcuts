@@ -1020,5 +1020,21 @@
     "storageAccountsDescription": "通过指向您自己云存储中副本的链接共享产物。",
     "connectName": "连接 {{name}}",
     "enterTheCodeThatVerificationUriShows": "在 <link>{{verificationUri}}</link> 登录，然后输入其显示的代码",
-    "signInCode": "登录代码"
+    "signInCode": "登录代码",
+    "storageLinks": "链接",
+    "storageLinksExpiring": "链接 7 天内有效",
+    "storageLinksPermanent": "链接在您停止共享前一直有效",
+    "storageLinksPermanentHint": "必须允许任何人读取文件，但不能列出文件。CoC 会检查这一点，不会更改您的设置。",
+    "storageBucket": "存储桶",
+    "storageContainer": "容器",
+    "storageRegion": "区域",
+    "storageAccessKeyId": "访问密钥 ID",
+    "storageSecretAccessKey": "秘密访问密钥",
+    "storageAccountName": "存储账户名称",
+    "storageAccountKey": "账户密钥",
+    "storageServiceAccountKey": "服务账号密钥（JSON 文件的内容）",
+    "storageAddress": "终结点（仅当不是常用地址时填写，例如 Cloudflare R2 或 MinIO）",
+    "storagePublicAddress": "公开地址（仅当文件在其他地址打开时填写，例如您自己的域名）",
+    "storageKeyRights": "密钥必须能够写入、读取和删除文件。它保存在此服务器上，AI 永远不会获得它。",
+    "storageChecking": "正在用测试文件试用…"
 }

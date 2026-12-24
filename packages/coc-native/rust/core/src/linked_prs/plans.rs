@@ -19,6 +19,48 @@ pub struct Plan {
     pub main_branch: String,
     /// In the order they merge.
     pub parts: Vec<PlanPart>,
+    /// The project chat that proposed it, which hears how it goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<String>,
+    /// The [`news`](Plan::news) that chat got last, and how many it got.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
+    #[serde(default)]
+    pub times_told: u32,
+}
+
+impl Plan {
+    /// What the user has to know now: that every part has merged, or which
+    /// ones are stuck.
+    pub fn news(&self) -> Option<String> {
+        let title = |part: &PlanPart| match &part.pull_request {
+            Some(url) => format!("[{}]({url})", part.title),
+            None => part.title.clone(),
+        };
+        let list = |lines: Vec<String>| lines.join("\n");
+        if self.parts.iter().all(|part| part.merged) {
+            let parts = self.parts.iter().map(|part| format!("- {}", title(part)));
+            let count = self.parts.len();
+            return Some(format!(
+                "All {count} linked pull requests of \"{}\" have merged into {}:\n\n{}",
+                self.title,
+                self.main_branch,
+                list(parts.collect())
+            ));
+        }
+        let stuck = self.parts.iter().filter_map(|part| {
+            part.stuck_reason().map(|reason| format!("- {}: {reason}", title(part)))
+        });
+        let stuck: Vec<String> = stuck.collect();
+        (!stuck.is_empty()).then(|| {
+            format!(
+                "Linked pull requests of \"{}\" are stuck. Try again or stop them on the project \
+                 page.\n\n{}",
+                self.title,
+                list(stuck)
+            )
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +101,17 @@ pub struct PlanPart {
     /// Its thread can't work any more.
     #[serde(default)]
     pub lost: bool,
+    /// The last push of its moved commits, until GitHub shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pushed: Option<Pushed>,
+}
+
+/// GitHub goes on answering with the old commit for a moment after a push.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pushed {
+    /// The pull request's tip before the push, and after it.
+    pub before: String,
+    pub head: String,
 }
 
 impl PlanPart {
@@ -163,6 +216,22 @@ impl Plans {
         self.with_part(project, id, part, now_ms, |part| {
             part.try_again();
             Ok(())
+        })
+    }
+
+    /// Notes what the plan's chat was told last; `None` once that is over.
+    pub fn told(
+        &self,
+        project: &str,
+        id: &str,
+        news: Option<String>,
+        now_ms: i64,
+    ) -> Result<(), String> {
+        self.step(|| {
+            let mut plan = self.get(project, id)?.ok_or("The plan was stopped")?;
+            plan.times_told += u32::from(news.is_some());
+            plan.told = news;
+            self.put(project, &plan, now_ms)
         })
     }
 
