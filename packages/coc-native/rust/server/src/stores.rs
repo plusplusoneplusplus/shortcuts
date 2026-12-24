@@ -444,6 +444,12 @@ impl GitOps {
         open.as_ref().map(|(_, store)| Arc::clone(store))
     }
 
+    /// Open the store without Node, with as many jobs as Node keeps (coc-native's
+    /// `GitOpsStore`).
+    pub fn open_in(&self, data_dir: &str) -> Result<(), ChannelError> {
+        self.open(&serde_json::json!({ "dataDir": data_dir, "maxJobs": 10 })).map(drop)
+    }
+
     fn open(&self, body: &Value) -> Result<Arc<GitOpsStore>, ChannelError> {
         let invalid = |message| ChannelError::new(ErrorCode::InvalidArgument, message);
         let data_dir = body["dataDir"].as_str().ok_or_else(|| invalid("dataDir is missing"))?;
