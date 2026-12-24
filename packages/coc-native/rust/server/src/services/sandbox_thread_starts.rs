@@ -383,18 +383,16 @@ impl Reads {
             ("available", some_of(wanted(&record.prop("available")))),
             ("title", record.prop("title")),
         ];
-        if server != LOCAL {
-            let known = json!({ "serverId": server });
-            let known = self.ask_threads("sandbox-thread-host", known).await?;
-            let host = from_node(&known["host"])?;
-            let (snapshot, extensions) = self.extras(project, true).await?;
-            let machine = known["machine"].as_str().map_or(Js::Undef, Js::str);
-            body.extend([
-                ("origin", origin(project, &host, plan.instructions, machine)),
-                ("projectExtensions", extensions),
-                ("pluginSnapshot", snapshot.prop("snapshot")),
-            ]);
-        }
+        let known = json!({ "serverId": server });
+        let known = self.ask_threads("sandbox-thread-host", known).await?;
+        let host = from_node(&known["host"])?;
+        let (snapshot, extensions) = self.extras(project, server != LOCAL).await?;
+        let machine = known["machine"].as_str().map_or(Js::Undef, Js::str);
+        body.extend([
+            ("origin", origin(project, &host, plan.instructions, machine)),
+            ("projectExtensions", extensions),
+            ("pluginSnapshot", snapshot.prop("snapshot")),
+        ]);
         Ok(Js::obj(body))
     }
 

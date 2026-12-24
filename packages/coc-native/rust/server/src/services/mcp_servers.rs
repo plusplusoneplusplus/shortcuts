@@ -387,6 +387,26 @@ pub(super) fn of_chat(known: &Known, id: &str, folder: &str, home: &str) -> Js {
     run.expect("runtimeMcpServers is an operation")
 }
 
+/// The MCP servers of repo `id`, each with where it is defined, and the names
+/// of those that are on (`None`: all).
+pub async fn listed(
+    chats: &ChatDatabase,
+    id: String,
+    home: String,
+) -> Result<(Vec<(String, String)>, Option<Vec<String>>), Answer> {
+    with_database(chats, move |database, data_dir| {
+        let known = Known::read(database, data_dir)?;
+        let Some(own) = known.get(&id).filter(|own| !text(own, "rootPath").is_empty()) else {
+            return Ok(Default::default());
+        };
+        let enabled = strings(&own.prop("enabledMcpServers"));
+        let servers = Repo::find(&known, &id, home)?.resolve(&known).servers;
+        let named = |(name, server): &(String, Js)| (name.clone(), text(server, "source"));
+        Ok((servers.js_entries().into_iter().map(named).collect(), enabled))
+    })
+    .await
+}
+
 /// What a project adds to its threads' sandboxes on this server: its own
 /// servers, and the names of those it turned off.
 pub(super) fn of_project(known: &Known, id: &str, home: &str) -> Option<Js> {

@@ -1,14 +1,19 @@
-//! Saves the images of one message for the chat turn it starts.
+//! Saves the images of one message for the chat turn it starts, and checks
+//! them again before that turn.
 
+use std::fs::{canonicalize, File};
+use std::io::Read;
 use std::path::Path;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 
 use super::pending_images::MAX_IMAGES;
 use crate::attachments::{
-    process_message, remove_temp, Payload, SavedFile, Upload, MAX_ATTACHMENT_BYTES,
+    parse_image_data_url, process_message, remove_temp, Payload, SavedFile, Upload,
+    MAX_ATTACHMENT_BYTES,
 };
 use crate::canvas::fsx::{mkdir_p, Failure};
+use crate::connector::media::{has_raster_image_signature, is_raster_image_mime_type};
 use crate::ralph::json::Js;
 use crate::storage_snapshot::layout::repo_data_path;
 
@@ -139,6 +144,65 @@ fn fill(dir: &str, images: Vec<Image>) -> Result<IncomingImages, Refusal> {
     Ok(IncomingImages { dir: dir.to_owned(), files: saved.files, shown, accepted })
 }
 
+/// Whether a turn's `files` in `dir` are still the images [`save`] put there:
+/// complete, in the repo's own folder, not behind links, and the same as those
+/// the history has (`shown`). They may have waited in the queue for long.
+pub fn intact(
+    data_dir: &str,
+    workspace_id: &str,
+    dir: &str,
+    files: &[&str],
+    shown: &[&str],
+) -> bool {
+    check(workspace_id, shown.len()).is_ok()
+        && files.len() == shown.len()
+        && all_intact(data_dir, workspace_id, dir, files, shown).is_some()
+}
+
+fn all_intact(
+    data_dir: &str,
+    workspace_id: &str,
+    dir: &str,
+    files: &[&str],
+    shown: &[&str],
+) -> Option<()> {
+    let (dir, root) = (Path::new(dir), repo_data_path(data_dir, workspace_id, "attachments"));
+    let root = Path::new(&root);
+    // Folders above the data folder may be links; nothing in it may be.
+    let real_root = canonicalize(data_dir).ok()?.join(root.strip_prefix(data_dir).ok()?);
+    let real_dir = real_root.join(dir.file_name()?);
+    if dir.parent() != Some(root) || canonicalize(dir).ok()? != real_dir {
+        return None;
+    }
+    let mut left = MAX_BATCH_BYTES;
+    for (file, shown) in files.iter().zip(shown) {
+        let file = Path::new(file);
+        if shown.len() > left.div_ceil(3) * 4 + 64 {
+            return None;
+        }
+        let (mime_type, extension, bytes) = parse_image_data_url(shown)?;
+        let named = file.extension()?.to_str()?.to_ascii_lowercase();
+        let usable = is_raster_image_mime_type(&mime_type)
+            && has_raster_image_signature(&mime_type, &bytes)
+            && bytes.len() <= left
+            && (named == extension || (named == "jpeg" && extension == "jpg"))
+            && file.parent() == Some(dir)
+            && canonicalize(file).ok()? == real_dir.join(file.file_name()?)
+            && file.is_file();
+        if !usable {
+            return None;
+        }
+        // One byte more shows that the file has grown.
+        let mut saved = Vec::with_capacity(bytes.len() + 1);
+        File::open(file).ok()?.take(bytes.len() as u64 + 1).read_to_end(&mut saved).ok()?;
+        if saved != bytes {
+            return None;
+        }
+        left -= bytes.len();
+    }
+    Some(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +261,81 @@ mod tests {
         let dir = saved.dir.clone();
         saved.discard();
         assert!(!Path::new(&dir).exists());
+    }
+
+    #[test]
+    fn saved_images_stay_usable_until_something_changes_them() {
+        let data = tempfile::tempdir().unwrap();
+        let data = data.path().to_str().unwrap();
+        let jpeg = Image { mime_type: "image/jpeg".into(), bytes: vec![255, 216, 255, 1] };
+        let saved = save(data, "ws", vec![png(), jpeg]).unwrap();
+        let files: Vec<&str> = saved.files.iter().map(|file| file.path.as_str()).collect();
+        let shown: Vec<&str> = saved.shown.iter().map(String::as_str).collect();
+        let ok = |files: &[&str], shown: &[&str]| intact(data, "ws", &saved.dir, files, shown);
+        assert!(ok(&files, &shown));
+
+        assert!(!ok(&[], &[]));
+        assert!(!ok(&files, &shown[..1]));
+        assert!(!ok(&[files[1], files[0]], &shown));
+        for bad in ["", "data:image/png;base64,invalid", "data:text/plain;base64,AA=="] {
+            assert!(!ok(&files[..1], &[bad]), "{bad}");
+        }
+        // Another repo's, or a folder that is not where images are saved.
+        assert!(!intact(data, "other", &saved.dir, &files, &shown));
+        assert!(!intact(data, "../ws", &saved.dir, &files, &shown));
+        let elsewhere = Path::new(data).join("incoming-1");
+        fs::create_dir(&elsewhere).unwrap();
+        let outside = elsewhere.join("image-1.png");
+        fs::write(&outside, png().bytes).unwrap();
+        let outside = outside.to_str().unwrap();
+        assert!(!intact(data, "ws", elsewhere.to_str().unwrap(), &[outside], &shown[..1]));
+        assert!(!ok(&[outside], &shown[..1]));
+
+        let gif = Path::new(&saved.dir).join("image.gif");
+        fs::copy(files[0], &gif).unwrap();
+        assert!(!ok(&[gif.to_str().unwrap()], &shown[..1]));
+        for bytes in [&b"changed"[..], &[&png().bytes[..], b"more"].concat()] {
+            fs::write(files[0], bytes).unwrap();
+            assert!(!ok(&files, &shown));
+        }
+        fs::remove_file(files[0]).unwrap();
+        assert!(!ok(&files, &shown));
+    }
+
+    #[test]
+    fn the_images_of_a_message_have_a_limit_together() {
+        let data = tempfile::tempdir().unwrap();
+        let data = data.path().to_str().unwrap();
+        let mut large = png();
+        large.bytes.resize(MAX_BATCH_BYTES / 2 + 1, 0);
+        let saved = save(data, "ws", vec![large]).unwrap();
+        let (file, shown) = (&*saved.files[0].path, &*saved.shown[0]);
+        assert!(intact(data, "ws", &saved.dir, &[file], &[shown]));
+        assert!(!intact(data, "ws", &saved.dir, &[file, file], &[shown, shown]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_refused_in_the_data_folder_but_not_above_it() {
+        use std::os::unix::fs::symlink;
+        let above = tempfile::tempdir().unwrap();
+        let real = above.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let data = above.path().join("data");
+        symlink(&real, &data).unwrap();
+        let data = data.to_str().unwrap();
+        let saved = save(data, "ws", vec![png()]).unwrap();
+        let (file, shown) = (&*saved.files[0].path, [&*saved.shown[0]]);
+        assert!(intact(data, "ws", &saved.dir, &[file], &shown));
+
+        let link = Path::new(&saved.dir).join("link.png");
+        symlink(file, &link).unwrap();
+        assert!(!intact(data, "ws", &saved.dir, &[link.to_str().unwrap()], &shown));
+
+        let root = real.join("repos/ws/attachments");
+        let moved = above.path().join("moved");
+        fs::rename(&root, &moved).unwrap();
+        symlink(&moved, &root).unwrap();
+        assert!(!intact(data, "ws", &saved.dir, &[file], &shown));
     }
 }
