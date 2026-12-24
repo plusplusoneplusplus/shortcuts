@@ -1157,6 +1157,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         projectUpkeep: projectUpkeep.front,
         projectReplies: handOffs.front,
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        compactFromMessaging: rpcDeps.compactFromMessaging,
         chatActs: rpcDeps,
         chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,

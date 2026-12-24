@@ -66,6 +66,7 @@ pub struct NativeConversationSearchFilter {
     pub limit: Option<i32>,
     pub offset: Option<i32>,
     pub include_archived: Option<bool>,
+    pub earlier_in: Option<String>,
 }
 
 #[napi(object)]
@@ -81,6 +82,7 @@ pub struct NativeConversationSearchHit {
     pub process_type: String,
     pub workspace_id: String,
     pub start_time: String,
+    pub timestamp: String,
 }
 
 #[napi(object)]
@@ -268,6 +270,7 @@ impl Task for ConversationSearchTask {
                     process_type: hit.process_type,
                     workspace_id: hit.workspace_id,
                     start_time: hit.start_time,
+                    timestamp: hit.timestamp,
                 })
                 .collect(),
         })
@@ -458,6 +461,7 @@ impl NativeDatabaseHandle {
                 limit: filter.limit.unwrap_or(50) as i64,
                 offset: filter.offset.unwrap_or(0) as i64,
                 include_archived: filter.include_archived.unwrap_or(false),
+                earlier_in: filter.earlier_in,
             })
             .unwrap_or_else(|| SearchFilter { limit: 50, ..SearchFilter::default() });
         AsyncTask::new(ConversationSearchTask { database: self.database.clone(), query, filter })

@@ -175,6 +175,7 @@ import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/what
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
 import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
+import type { MessagingCompactor } from '../messaging/messaging-commands';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
 import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';
@@ -305,6 +306,8 @@ export interface RpcRouteDeps {
     extensions: ExtensionServiceDeps;
     filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
+    /** Compacts a chat for somebody in a chat app. */
+    compactFromMessaging: MessagingCompactor;
     /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
     messagingConnections: MessagingConnectionOps;
     notesMirror: NotesMirrorOps;
@@ -1018,6 +1021,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             payload: { ...input.payload, ...incomingImageTaskPayload(images) },
         });
     };
+    const compactFromMessaging: MessagingCompactor = (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
+        origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined);
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
@@ -1075,8 +1080,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         executeFollowUp: async (processId, message, mode) =>
             bridge.executeFollowUp(processId, message, undefined, await resolveMessagingChatMode(processId, mode)),
         getQuota: getMessagingQuota,
-        compact: (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
-            origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
+        compact: compactFromMessaging,
         remotes: workspaceDirectory,
     });
     const teamsIc3OwnCommands = opts.runtimeConfigService && createTeamsIc3OwnCommandsRuntime({
@@ -1190,8 +1194,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         send: (text, quotedId) => whatsappMessagingManager.send(text, quotedId),
         react: messageId => whatsappMessagingManager.react(messageId),
         getQuota: getMessagingQuota,
-        compact: (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
-            origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
+        compact: compactFromMessaging,
         remotes: workspaceDirectory,
         questions: questionRelay,
         getTask: taskId => queueFacade.getTask(taskId),
@@ -1636,6 +1639,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 teamsIc3OwnCommandsStatus: teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
                 teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
+            compactFromMessaging,
             workspaceDirectory,
             chatMessages,
             dreams: dreamOps,
