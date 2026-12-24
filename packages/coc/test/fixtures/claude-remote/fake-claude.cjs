@@ -17,7 +17,7 @@
 //   /compact  the PostCompact hooks, a manual boundary and the result; with
 //            `nothing` in the text only the result, as for a short chat, and
 //            with `fail` exit 2
-//   other    `echo: <text>`; a check of a `/goal` is answered by goalVerdict
+//   other    `echo: <text>`; the loops CoC runs get loop-replies.cjs's answers
 // With FAKE_CLAUDE_LAST_LINE set, only the last line of the text counts, and
 // sessions have the id they were started with. FAKE_CLAUDE_LOG names a file
 // that gets the arguments, CoC's environment markers and every message
@@ -28,7 +28,7 @@
 
 const path = require('path');
 
-const { goalVerdict, withoutGoal } = require(path.resolve(__dirname, '../../../../coc-native/rust/core/tests/fixtures/goal-verdict.cjs'));
+const { loopReply, withoutGoal } = require(path.resolve(__dirname, '../../../../coc-native/rust/core/tests/fixtures/loop-replies.cjs'));
 
 const lastLine = !!process.env.FAKE_CLAUDE_LAST_LINE;
 const argument = name => process.argv[process.argv.indexOf(name) + 1];
@@ -70,7 +70,7 @@ function textOf(content) {
     if (typeof content === 'string') content = [{ type: 'text', text: content }];
     const texts = (content || []).filter(block => block.type === 'text').map(block => block.text);
     const text = texts[texts.length - 1] || '';
-    return goalVerdict(text) ?? (lastLine ? withoutGoal(text.trim().split('\n').at(-1)) : text);
+    return loopReply(text) ?? (lastLine ? withoutGoal(text.trim().split('\n').at(-1)) : text);
 }
 
 async function onUser(message) {

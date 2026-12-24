@@ -297,7 +297,7 @@ impl GoalChecker for ChatModel<'_> {
         let provider = self.turns.provider(&self.settings.provider);
         let provider = provider.ok_or("the chat's provider does not run here")?;
         let limit = Duration::from_millis(turn_goal::CHECK_TIMEOUT_MS);
-        provider.answer(prompt, self.settings.model.as_deref(), limit).await
+        provider.answer(prompt, self.settings, limit).await
     }
 }
 
