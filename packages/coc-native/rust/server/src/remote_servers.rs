@@ -578,7 +578,13 @@ impl RemoteServers {
     async fn test(&self, input: &Js) -> Result<Js, Refusal> {
         let mut server = create_input(input).map_err(Refusal::Invalid)?;
         server.set("id", Js::str("test"));
-        Ok(self.probe(&server, true).await)
+        let health = self.probe(&server, true).await;
+        // The test's own `ssh` would hold the local port, so the server
+        // added after it could not forward there.
+        if text(&server, "kind") == "ssh" {
+            self.disconnect_ssh("test");
+        }
+        Ok(health)
     }
 
     async fn reconnect(&self, id: &str) -> Result<Js, Refusal> {
