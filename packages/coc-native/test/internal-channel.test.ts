@@ -317,7 +317,11 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
 
     beforeEach(async () => {
         expect(fs.existsSync(fixture)).toBe(true);
-        front = spawn(binary!, ['--port', '0', '--node', process.execPath, '--entry', fixture], { stdio: ['ignore', 'ignore', 'pipe'] });
+        front = spawn(binary!, ['--port', '0', '--node', process.execPath, '--entry', fixture], {
+            stdio: ['ignore', 'ignore', 'pipe'],
+            // The tests ask the stand-in child on paths that are web pages here.
+            env: { ...process.env, COC_STORE_OWNER_WEB_PAGES: 'node' },
+        });
         exited = new Promise(resolve => front!.on('exit', code => resolve(code)));
         let stderr = '';
         publicPort = await new Promise<number>((resolve, reject) => {

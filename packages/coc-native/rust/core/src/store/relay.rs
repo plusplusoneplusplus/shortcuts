@@ -78,6 +78,19 @@ pub fn user_turns(database: &Database, process_id: &str, marker: &str) -> Result
     Ok(rows.iter().map(turn).collect())
 }
 
+/// Whether a person wrote the chat's last message: no timer, trigger or other
+/// chat did, and it is no thread's result, whose request starts with `receipt`.
+pub fn person_wrote_last(database: &Database, process_id: &str, receipt: &str) -> Result<bool> {
+    let row = database
+        .prepare(
+            "SELECT turn_source IS NULL AND instr(COALESCE(relay_request_id, ''), ?) <> 1 AS person \
+             FROM conversation_turns WHERE process_id = ? AND role = 'user' \
+             ORDER BY turn_index DESC LIMIT 1",
+        )
+        .get(&positional(vec![text(receipt), text(process_id)]))?;
+    Ok(row.and_then(|row| integer(&row, "person")) == Some(1))
+}
+
 /// A queued pending message carries the relay request.
 pub fn has_relay_pending_message(
     database: &Database,

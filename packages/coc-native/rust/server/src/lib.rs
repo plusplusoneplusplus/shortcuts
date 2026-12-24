@@ -75,6 +75,7 @@ pub mod one_shot;
 pub mod own_answers;
 mod own_cards;
 mod own_changes;
+pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
@@ -88,7 +89,7 @@ mod own_skills;
 pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
-mod owner_defaults;
+pub mod owner_defaults;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -132,6 +133,7 @@ pub mod task_queues;
 pub mod teams_answers;
 pub mod teams_chats;
 pub mod teams_connection;
+pub mod teams_launches;
 pub mod teams_mcp_tokens;
 pub mod teams_own_commands;
 pub mod teams_reactions;
@@ -863,7 +865,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     ready = true;
                     if let Some(file) = &options.ready_file {
-                        if let Err(error) = std::fs::write(file, "") {
+                        if let Err(error) = std::fs::write(file, format!("{public}\n")) {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }

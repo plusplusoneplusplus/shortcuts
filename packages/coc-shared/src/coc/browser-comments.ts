@@ -61,7 +61,12 @@ export interface BrowserAnnotationImage {
 }
 
 export type BrowserAnnotationDeliveryEvent = Exclude<BrowserAnnotationEvent, BrowserAnnotationSelection>
-    | (BrowserAnnotationSelection & { image?: BrowserAnnotationImage });
+    | (BrowserAnnotationSelection & {
+        image?: BrowserAnnotationImage;
+        /** Why this selection's picture could not be taken. The page's editor shows it and offers a retry; its
+         * comment cannot be saved without a picture. */
+        captureError?: string;
+    });
 
 /** One saved page comment, as drawn on its page. */
 export interface BrowserPin {
