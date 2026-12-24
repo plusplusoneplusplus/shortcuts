@@ -220,6 +220,7 @@ export interface ChatDetailProps {
      * dead end to show or a stale route to leave; without it the read error stays on screen with a reload button.
      */
     onNotFound?: (taskId: string) => void;
+    unavailableAction?: { kind: 'new' | 'close'; onClick: () => void };
     /**
      * Leaves the chat after the header's Delete removed it (clear the selection,
      * route to the list or landing page). Delete is offered only when set.
@@ -232,7 +233,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, unavailableAction, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client: a remote clone's chat reads/writes go to its own server; a local clone keeps the default
     // origin client. All process/queue/notes/canvas/skill calls below are scoped to this chat's workspace.
     const routedClient = useCocClient(workspaceId);
@@ -295,7 +296,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return () => { readScope.active = false; };
     }, [readScope]);
     const [readError, setReadError] = useState<{
-        scope: typeof readScope; message: string; recovery: 'load' | 'refresh'; processId?: string;
+        scope: typeof readScope; message: string; recovery: 'load' | 'refresh'; processId?: string; notFound?: boolean;
     } | null>(null);
     const [readPending, setReadPending] = useState(false);
     const [loadVersion, setLoadVersion] = useState(0);
@@ -1356,6 +1357,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
 
         (async () => {
+            let queueFound = false;
             try {
                 // If taskId is already a processId (history item or processId-keyed selection),
                 // try loading from /processes/ first.
@@ -1396,7 +1398,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         return;
                     }
 
-                    const processData = await getOwnerProcess(pid);
+                    let processData;
+                    try {
+                        processData = await getOwnerProcess(pid);
+                    } catch (err) {
+                        if (!isNotFoundError(err)) throw err;
+                    }
                     if (loadCounterRef.current !== loadId) return;
                     const loadedProcess = processData?.process ?? null;
 
@@ -1420,6 +1427,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 const queueData = await readQueueTask(client, bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
+                queueFound = !!loadedTask;
+                if (queueFound) setReadError(null);
 
                 if (!loadedTask?.processId && loadedTask?.status === 'queued') {
                     setTask(loadedTask);
@@ -1509,8 +1518,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
             } catch (err: any) {
                 if (loadCounterRef.current !== loadId || err instanceof ObsoleteChatReadError) return;
-                setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? tr('chat.failedToLoadChat') });
-                if (isNotFoundError(err)) onNotFoundRef.current?.(taskId);
+                const notFound = !queueFound && isNotFoundError(err);
+                setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? tr('chat.failedToLoadChat'), notFound });
+                if (notFound) onNotFoundRef.current?.(taskId);
             } finally {
                 if (loadCounterRef.current === loadId) {
                     setLoading(false);
@@ -1964,6 +1974,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [hideHeader, headerMetadata, taskId]);
 
     const showMiniMap = !loading && variant !== 'floating' && !isMobile;
+
+    if (currentReadError?.notFound && unavailableAction) {
+        return (
+            <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="chat-unavailable">
+                <div>{tr('chat.thisChatIsNotAvailable')}</div>
+                <button type="button" onClick={unavailableAction.onClick} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white">
+                    {unavailableAction.kind === 'new' ? tr('projects.startANewChat') : tr('common.close')}
+                </button>
+            </div>
+        );
+    }
 
     return (
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>

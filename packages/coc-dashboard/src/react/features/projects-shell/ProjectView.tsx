@@ -78,6 +78,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
+    NEW_GLOBAL_CHAT_HASH,
     chatHash,
     findChatForTask,
     isThreadResolved,
@@ -773,6 +774,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     if (lookupRef) lookupRef.current = group ? lookup : null;
     const openKey = openId ? lookup(openId) ?? openId : null;
     const open = openKey ? rows.find(i => i.id === openKey) ?? (pendingRestart?.item.id === openKey ? pendingRestart.item : null) : null;
+    const unlistedChat = openId && !open && !openId.startsWith('sandbox:') && (!group || sandbox.chats !== null) && !sandbox.error && !serverOffline ? openId : null;
     const openWorkspace = taskWorkspaceId(chats, openId, pendingRestart?.item.id === openId ? pendingRestart.workspaceId : scopeWorkspace(scope));
     const openProcess = (id: string) => {
         if (!open) return;
@@ -862,9 +864,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                     <CanvasTabGuestProvider guest={canvasGuest}>
                     <ChatArtifactOpenerProvider value={openChatArtifact}>
                     {open.linkId && project
-                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} />
+                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} onUnavailable={back} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover unavailableAction={{ kind: 'close', onClick: back }} />}
                     </ChatArtifactOpenerProvider>
                     </CanvasTabGuestProvider>
                 </UnifiedPanelHostProvider>
@@ -895,7 +897,8 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     return (
         <>
         {threadView}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
+        {unlistedChat && <ChatDetail key={`${selection}|${unlistedChat}`} taskId={unlistedChat} workspaceId={openWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader unavailableAction={{ kind: 'close', onClick: back }} />}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open || unlistedChat ? { display: 'none' } : undefined}>
             <ArtifactStrip artifacts={stripArtifacts}
                 sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
                 onOpen={a => {
@@ -1561,6 +1564,18 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
     const threadLookupRef = useRef<ThreadLookup | null>(null);
     const [threadsRequest, setThreadsRequest] = useState(0);
+    const groupSelection = groupScope?.selectionId;
+    useEffect(() => {
+        if (!groupSelection || !wide) return undefined;
+        const follow = () => {
+            if (!panelThreadFromHash(window.location.hash)) return;
+            setPanelOpen(true);
+            setThreadsRequest(request => request + 1);
+        };
+        follow();
+        window.addEventListener('hashchange', follow);
+        return () => window.removeEventListener('hashchange', follow);
+    }, [groupSelection, wide, setPanelOpen]);
     // A thread opened where the project chat normally is: say so, and offer the way back.
     const groupProject = groupScope;
     const repoProject = scope.kind === 'project' && scope.project.kind === 'repo' ? scope.project : null;
@@ -1671,8 +1686,12 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             if (!threadId) return;
             // A chat id (an older link) may name a sandbox chat: wait for the sandbox links before deciding.
             const page = threadId.startsWith('sandbox:') ? panelThreadPageHash(selection, threadId)
-                : projectThreadPageHash(selection, threadId, chats, sandboxLinks ?? [])
-                    ?? (sandboxLinks || sandboxLinksError ? panelThreadPageHash(selection, threadId) : null);
+                : projectThreadPageHash(selection, threadId, chats, sandboxLinks ?? []);
+            if (!page && !threadId.startsWith('sandbox:') && (sandboxLinks || sandboxLinksError)) {
+                setNarrowPanelOpen(true);
+                setThreadsRequest(request => request + 1);
+                return;
+            }
             if (!page) return;
             setNarrowPanelOpen(false);
             window.location.replace(page);
@@ -1704,6 +1723,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                                 {!wide && !showsThread && !repoProject && <NarrowPanelButton onOpen={openNarrowPanel} />}
                             </>}>
                                 <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
+                                    unavailableAction={{ kind: 'new', onClick: () => { window.location.hash = NEW_GLOBAL_CHAT_HASH; } }}
                                     onChatDeleted={() => { window.location.hash = newChatHash(selection); }} />
                             </ChatHeaderAccessoryProvider>
                           </>

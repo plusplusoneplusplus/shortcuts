@@ -1,4 +1,5 @@
 {
+    "thisChatIsNotAvailable": "This chat is not available. It may have been deleted.",
     "auto": "Auto",
     "loadingAgentProviders": "Loading agent providers",
     "agentSelectedLabelClickToSwitch": "Agent: {{selectedLabel}} (click to switch)",

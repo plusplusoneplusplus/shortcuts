@@ -30,8 +30,9 @@ vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ use
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { useChatHeaderAccessory } = await import('../../../../src/react/features/chat/ChatHeaderExtraActions');
-    return { ChatDetail: ({ taskId, workspaceId, onOpenProcess }: any) => (
-        <>{useChatHeaderAccessory()}<button data-testid="restart-local" data-task={taskId} data-ws={workspaceId} onClick={() => onOpenProcess('queue_restart')}>Restart local</button></>
+    return { ChatDetail: ({ taskId, workspaceId, onOpenProcess, unavailableAction }: any) => (
+        <>{useChatHeaderAccessory()}<button data-testid="restart-local" data-task={taskId} data-ws={workspaceId} onClick={() => onOpenProcess('queue_restart')}>Restart local</button>
+            {unavailableAction && <button data-testid="unavailable-close" onClick={unavailableAction.onClick}>Close</button>}</>
     ) };
 });
 
@@ -45,6 +46,16 @@ const chats = buildChats([{ id: 'c1', workspaceId: 'group-p', title: 'Fix the bu
 const load = (over: Partial<ChatsLoad> = {}): ChatsLoad => ({ loaded: true, error: null, retry: vi.fn(), ...over });
 
 describe('ThreadsPane load states', () => {
+    it('opens an unlisted linked chat and closes it without the thread parameter', async () => {
+        sandboxChats.current = [];
+        window.location.hash = '#repos/group-p/chats?thread=queue_missing';
+        render(<ThreadsPane scope={scope} chats={[]} chatsLoad={load()} taskId={null} />);
+        expect((await screen.findByTestId('restart-local')).getAttribute('data-task')).toBe('queue_missing');
+        fireEvent.click(screen.getByTestId('unavailable-close'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/chats'));
+        sandboxChats.current = null;
+    });
+
     it('shows Loading, not the empty message, while the first read is out', () => {
         render(<ThreadsPane scope={scope} chats={[]} chatsLoad={load({ loaded: false })} taskId={null} />);
         expect(screen.getByTestId('projects-panel-threads-loading').textContent).toBe('Loading…');
