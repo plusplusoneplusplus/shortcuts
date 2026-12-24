@@ -13,6 +13,8 @@ describe('what coc-server asks for a Ralph session', () => {
     const ralphSessions = {
         enqueueTask: vi.fn(async () => { steps.push('queued'); return 'task-1'; }),
         publishStopped: vi.fn(),
+        executionAdmitted: vi.fn(async () => undefined),
+        capabilities: () => ({ grilling: true, version: 1, approvedStart: true }),
     };
     const queueLink = { stored: async () => { steps.push('stored'); } } as unknown as QueueLink;
     const front = () => ralphFrontRegistration({ dataDir, ralphSessions, queueLink });
@@ -26,6 +28,8 @@ describe('what coc-server asks for a Ralph session', () => {
         expect(ralphSessions.enqueueTask).toHaveBeenCalledWith(task);
         expect(steps).toEqual(['queued', 'stored']);
         expect(await front().queries!['ralph-enqueue']({ task })).toBeUndefined();
+        ralphSessions.enqueueTask.mockRejectedValueOnce(new Error('no provider'));
+        expect(await front().queries!['ralph-enqueue']({ task: '{}' })).toEqual({ refused: 'no provider' });
     });
 
     it('tells the listener of a session that changed, and of none that is gone', async () => {
@@ -40,6 +44,13 @@ describe('what coc-server asks for a Ralph session', () => {
             unregisterRalphSessionChangeListener(dataDir);
         }
         expect(heard.mock.calls.map(([record]) => record.sessionId)).toEqual(['a']);
+    });
+
+    it('says whether Ralph is on, and passes on where an approved goal runs', async () => {
+        expect(await front().queries!['ralph-capabilities']({})).toEqual({ grilling: true, version: 1, approvedStart: true });
+        expect(await front().queries!['ralph-admitted']({ workspaceId: 'ws', processId: 'p' })).toBe(true);
+        expect(ralphSessions.executionAdmitted).toHaveBeenCalledWith('ws', 'p');
+        expect(await front().queries!['ralph-admitted']({ workspaceId: 'ws' })).toBeUndefined();
     });
 
     it('passes on that the user stopped a session', async () => {

@@ -10,6 +10,7 @@ use coc_api::v1::{ListWorktreesRequest, ListWorktreesResponse, RunResponse, Work
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
 use coc_native_core::workspaces::OpError;
 use coc_native_core::worktrees::Worktrees;
 use serde::Deserialize;
@@ -36,8 +37,10 @@ struct Setting {
 }
 
 /// The stored worktrees; `None` while the setting is off.
-async fn open(chats: &ChatDatabase, node: &Upstream) -> Result<Option<Worktrees>, Answer> {
-    let database = chats.get().ok_or(Answer::Decline)?;
+pub(super) async fn open(
+    database: Database,
+    node: &Upstream,
+) -> Result<Option<Worktrees>, Answer> {
     let setting: Setting = query_as(node, "git-worktrees", &json!({}))
         .await
         .map_err(|error| node_query_failed("asking whether worktrees are on", error))?;
@@ -55,7 +58,7 @@ async fn list(
     req: ListWorktreesRequest,
 ) -> Result<ListWorktreesResponse, Answer> {
     repo_root(node.addr, &req.repo_id).await?;
-    let Some(worktrees) = open(&chats, &node).await? else {
+    let Some(worktrees) = open(chats.get().ok_or(Answer::Decline)?, &node).await? else {
         return Ok(ListWorktreesResponse::default());
     };
     let records = tokio::task::spawn_blocking(move || worktrees.list(&req.repo_id));
@@ -77,7 +80,7 @@ pub(super) async fn remove(
     if id.is_empty() {
         return Err(invalid("Missing worktree ID"));
     }
-    let Some(worktrees) = open(chats, node).await? else {
+    let Some(worktrees) = open(chats.get().ok_or(Answer::Decline)?, node).await? else {
         return Err(invalid("Git worktree execution is not enabled"));
     };
     let safe_directory = safe_directory::entry_for(&root).await;

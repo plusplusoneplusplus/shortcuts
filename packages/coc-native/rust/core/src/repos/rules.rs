@@ -46,7 +46,7 @@ pub fn run(op: &Js) -> Result<Js, String> {
 
 /// The opt-in `worktree` field of a launch: `{ value }` with the request, `{}`
 /// when omitted or `enabled: false`, or `{ error }`, a client-facing message.
-fn worktree_request(raw: &Js) -> Js {
+pub fn worktree_request(raw: &Js) -> Js {
     let error = |message: String| Js::obj(vec![("error", Js::Str(message))]);
     let request = |base_ref: Option<&str>| {
         let value = Js::obj(vec![("enabled", true.into()), ("baseRef", Js::opt_str(base_ref))]);

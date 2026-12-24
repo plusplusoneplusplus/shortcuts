@@ -61,7 +61,6 @@ use coc_native_core::skills::effective::find_effective_skills_folder;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
-use tokio::time::timeout;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{CocTools, Event, Links, Prepared, Provider, Reply, Settings, Steer};
@@ -720,10 +719,10 @@ impl Provider for CodexProvider {
             ..Question::default()
         };
         let proxy = settings.codex_base_url.as_str();
+        // The answer keeps to the limit itself, and stops the turn past it.
         let answer =
             self.questions.ask_codex(self.launch.spawn(proxy, None, None)?, proxy, &question);
-        let late = |_| Err(format!("Request timed out after {}ms", limit.as_millis()));
-        timeout(limit, answer).await.unwrap_or_else(late).map(|reply| reply.text)
+        answer.await.map(|reply| reply.text)
     }
 
     async fn leave(&self, chat: &str) {

@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
-use coc_native_core::processes::waiting_message::Note;
+use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::iso_from_ms;
@@ -707,7 +707,7 @@ impl PrWatches {
             source.set("prAutoFix", fix.prop("prAutoFix"));
         }
         let text = fix.prop("prompt").js_string();
-        let note = Note { receipt, text: &text, model: None, source, repair: true };
+        let note = Note { receipt, text: &text, model: None, source, kind: Kind::Fix };
         delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await
     }
 

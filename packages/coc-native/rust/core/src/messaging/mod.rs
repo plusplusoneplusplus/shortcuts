@@ -58,6 +58,7 @@ pub mod teams_history;
 pub mod teams_own_commands;
 pub mod teams_reactions;
 pub mod teams_receipts;
+pub mod teams_rich_text;
 pub mod teams_state;
 pub mod topics;
 pub mod whatsapp;

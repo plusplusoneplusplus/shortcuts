@@ -291,6 +291,40 @@ async fn a_stopped_turn_ends_and_its_cli_is_not_kept() {
 }
 
 #[tokio::test]
+async fn a_stop_at_any_point_aborts_the_session_before_letting_go_of_it() {
+    let host = host!();
+    let log = host.data.path().join("cli.log");
+    let methods = || {
+        let log = std::fs::read_to_string(&log).unwrap_or_default();
+        // A line being written is not read yet.
+        let messages = log.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        messages.filter_map(|m| m["method"].as_str().map(str::to_owned)).collect::<Vec<_>>()
+    };
+    for after in
+        ["session.create", "session.mode.set", "session.tools.getCurrentMetadata", "session.send"]
+    {
+        std::fs::remove_file(&log).ok();
+        let running = host.start(host.turn("please wait"), Decision::Deny);
+        let deadline = tokio::time::Instant::now() + WAIT;
+        while !methods().iter().any(|method| method == after) {
+            assert!(tokio::time::Instant::now() < deadline, "no {after}: {:?}", methods());
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        running.cancel.cancel();
+        let (reply, _) = running.end().await;
+        assert_eq!(reply.error.as_deref(), Some("Copilot SDK error: Request aborted"), "{after}");
+        let told = methods();
+        let last = |name: &str| told.iter().rposition(|method| method == name);
+        let abort =
+            last("session.abort").unwrap_or_else(|| panic!("no abort after {after}: {told:?}"));
+        // No prompt goes out after the abort, and the session is let go of only then.
+        assert!(last("session.send").is_none_or(|send| send < abort), "{after}: {told:?}");
+        assert!(last("session.detach").is_some_and(|detach| abort < detach), "{after}: {told:?}");
+        assert_eq!(told.last().map(String::as_str), Some("runtime.shutdown"), "{after}: {told:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_later_message_resumes_or_fails_when_it_must() {
     let host = host!();
     let mut turn = host.turn("again");

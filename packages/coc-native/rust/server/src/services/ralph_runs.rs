@@ -10,7 +10,7 @@
 //! (`ralph-session-changed`) and tells whatever waits for a session that the
 //! user stopped it (`ralph-stopped`); see coc's `server/ralph/front-ralph.ts`.
 //!
-//! Left to Node: starting a session, and what follows a finished task.
+//! `ralph_starts` starts a session. Left to Node: what follows a finished task.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -56,11 +56,11 @@ pub fn session_of(key: &str) -> Option<&str> {
     key.strip_prefix(KEY).filter(|session| !session.is_empty())
 }
 
-fn invalid(message: impl Into<String>) -> Answer {
+pub(super) fn invalid(message: impl Into<String>) -> Answer {
     refuse(Code::InvalidArgument, message)
 }
 
-fn conflict(message: impl Into<String>) -> Answer {
+pub(super) fn conflict(message: impl Into<String>) -> Answer {
     refuse(Code::FailedPrecondition, message)
 }
 
@@ -68,27 +68,27 @@ fn no_session() -> Answer {
     refuse(Code::NotFound, "Ralph session not found")
 }
 
-fn units(text: &str) -> usize {
+pub(super) fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     iso_from_millis(now_millis())
 }
 
 /// Whether `id` is one folder name: both ids are part of a session's path.
-fn is_folder(id: &str) -> bool {
+pub(super) fn is_folder(id: &str) -> bool {
     !id.is_empty() && id != "." && id != ".." && !id.contains(['/', '\\', '\0'])
 }
 
 /// The AI a request asks for, or the one a session's task gets.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Selection {
-    provider: Option<String>,
-    model: Option<String>,
-    effort: Option<String>,
-    tier: Option<String>,
-    auto: bool,
+pub(super) struct Selection {
+    pub(super) provider: Option<String>,
+    pub(super) model: Option<String>,
+    pub(super) effort: Option<String>,
+    pub(super) tier: Option<String>,
+    pub(super) auto: bool,
 }
 
 /// What the last iteration's chat says of where and with what it ran.
@@ -109,7 +109,7 @@ fn one_of(value: &str, allowed: &[&str], field: &str, plural: &str) -> Read<Opti
     }
 }
 
-fn asked_ai(ai: Option<&RalphAiSelection>) -> Read<Selection> {
+pub(super) fn asked_ai(ai: Option<&RalphAiSelection>) -> Read<Selection> {
     let Some(ai) = ai else { return Ok(Selection::default()) };
     let model = js_trim(&ai.model);
     Ok(Selection {
@@ -174,7 +174,7 @@ fn count(record: &Js, key: &str) -> Read<f64> {
     })
 }
 
-fn is_phase(record: &Js, phase: &str) -> bool {
+pub(super) fn is_phase(record: &Js, phase: &str) -> bool {
     text(record, "phase") == phase
 }
 
@@ -279,15 +279,15 @@ fn show_phase(database: &Database, chat: &str, phase: &str) -> Read<bool> {
 
 /// One session of one repo.
 #[derive(Clone)]
-struct Session {
-    data_dir: String,
-    repo: String,
-    id: String,
+pub(super) struct Session {
+    pub(super) data_dir: String,
+    pub(super) repo: String,
+    pub(super) id: String,
 }
 
 impl Session {
     /// One operation on the session's files.
-    async fn store(
+    pub(super) async fn store(
         &self,
         op: &'static str,
         args: Vec<(&'static str, Js)>,
@@ -299,7 +299,7 @@ impl Session {
         blocking(move || Ok(session_store::run(&data_dir, &op, &now()))).await
     }
 
-    async fn read(&self, op: &'static str) -> Read<Js> {
+    pub(super) async fn read(&self, op: &'static str) -> Read<Js> {
         let read = self.store(op, Vec::new()).await?;
         read.map_err(|error| failed("reading the Ralph session", error.message))
     }
@@ -310,7 +310,7 @@ impl Session {
     }
 
     /// A line in the journal that the action does not depend on.
-    async fn mark(&self, op: &'static str, args: Vec<(&'static str, Js)>) -> Read<()> {
+    pub(super) async fn mark(&self, op: &'static str, args: Vec<(&'static str, Js)>) -> Read<()> {
         if let Err(error) = self.store(op, args).await? {
             eprintln!("[Ralph] {op} failed for {}: {}", self.id, error.message);
         }
@@ -333,7 +333,7 @@ type Turns = HashMap<(String, String), Weak<Turn>>;
 
 #[derive(Clone)]
 pub struct RalphRuns {
-    node: Upstream,
+    pub(super) node: Upstream,
     store: FileStore,
     /// `None` while Node owns the task queues or the chat database.
     queue: Option<Arc<ChatQueue>>,
@@ -346,29 +346,29 @@ impl RalphRuns {
         Self { node, store, queue, turns: Arc::default() }
     }
 
-    fn data_dir(&self) -> Read<String> {
+    pub(super) fn data_dir(&self) -> Read<String> {
         self.store.data_dir().map(str::to_owned).ok_or(Answer::Decline)
     }
 
-    fn queue(&self) -> Read<&Arc<ChatQueue>> {
+    pub(super) fn queue(&self) -> Read<&Arc<ChatQueue>> {
         self.queue.as_ref().ok_or(Answer::Decline)
     }
 
-    fn database(&self) -> Read<Database> {
+    pub(super) fn database(&self) -> Read<Database> {
         Ok(self.queue()?.reads.store()?.database)
     }
 
-    fn session(&self, repo: &str, id: &str) -> Read<Session> {
+    pub(super) fn session(&self, repo: &str, id: &str) -> Read<Session> {
         if !is_folder(repo) || !is_folder(id) {
             return Err(no_session());
         }
         Ok(Session { data_dir: self.data_dir()?, repo: repo.to_owned(), id: id.to_owned() })
     }
 
-    fn turn(&self, session: &Session) -> Arc<Turn> {
+    pub(super) fn turn(&self, repo: &str, id: &str) -> Arc<Turn> {
         let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
         turns.retain(|_, turn| turn.strong_count() > 0);
-        let turn = turns.entry((session.repo.clone(), session.id.clone())).or_default();
+        let turn = turns.entry((repo.to_owned(), id.to_owned())).or_default();
         turn.upgrade().unwrap_or_else(|| {
             let new = Arc::new(Turn::default());
             *turn = Arc::downgrade(&new);
@@ -499,7 +499,7 @@ impl RalphRuns {
         // What the request itself has wrong comes before a missing session.
         let request = Request::of(action)?;
         let session = self.session(repo, id)?;
-        let turn = self.turn(&session);
+        let turn = self.turn(repo, id);
         let _held = turn.lock().await;
         let record = session.record().await?;
         let done = match request {
@@ -525,20 +525,26 @@ impl RalphRuns {
         Ok((automation(after), result))
     }
 
+    /// How many iterations a session of the repo has by default.
+    pub(super) async fn own_limit(&self, repo: &str) -> Read<f64> {
+        let default = f64::from(RALPH_DEFAULT_MAX_ITERATIONS);
+        if repo.is_empty() {
+            return Ok(default);
+        }
+        let file = repo_data_path(&self.data_dir()?, repo, "preferences.json");
+        blocking(move || {
+            let preferences = read_repo_preferences(&file, &ToolPolicy::current());
+            let own = preferences.get("maxRalphIterations").and_then(Val::stringify);
+            Ok(own.and_then(|own| own.parse().ok()).unwrap_or(default))
+        })
+        .await
+    }
+
     /// The session's limit with `add` more iterations, or the repo's number.
     async fn raised(&self, session: &Session, record: &Js, add: Option<f64>) -> Read<(f64, f64)> {
         let add = match add {
             Some(add) => add,
-            None => {
-                let file = repo_data_path(&session.data_dir, &session.repo, "preferences.json");
-                blocking(move || {
-                    let preferences = read_repo_preferences(&file, &ToolPolicy::current());
-                    let own = preferences.get("maxRalphIterations").and_then(Val::stringify);
-                    let own = own.and_then(|own| own.parse().ok());
-                    Ok(own.unwrap_or(f64::from(RALPH_DEFAULT_MAX_ITERATIONS)))
-                })
-                .await?
-            }
+            None => self.own_limit(&session.repo).await?,
         };
         let most = count(record, "maxIterations")? + add;
         if most > HARD_CAP {
@@ -549,21 +555,35 @@ impl RalphRuns {
         Ok((add, most))
     }
 
-    async fn changed(&self, session: &Session) {
+    pub(super) async fn changed(&self, session: &Session) {
         let body = json!({ "workspaceId": session.repo, "sessionId": session.id });
         send_event(&self.node, "ralph-session-changed", &body).await;
     }
 
-    async fn enqueue(&self, task: Result<Js, String>, why: &'static str) -> Read<String> {
+    /// Puts `task` in the queue; answers its id, or why Node refused it.
+    pub(super) async fn queue_task(&self, task: &Js) -> Read<Result<String, String>> {
+        let body = json!({ "task": task.stringify() });
+        let queued = query_and_wait(&self.node, "ralph-enqueue", &body).await;
+        let queued = queued.map_err(|error| node_query_failed("queueing a Ralph task", error))?;
+        if let Some(why) = queued["refused"].as_str() {
+            return Ok(Err(why.to_owned()));
+        }
+        let id = queued["id"].as_str().map(str::to_owned);
+        id.map(Ok).ok_or_else(|| failed("queueing a Ralph task", "Node named no task"))
+    }
+
+    pub(super) async fn enqueue(
+        &self,
+        task: Result<Js, String>,
+        why: &'static str,
+    ) -> Read<String> {
         let refused = |error: String| {
             eprintln!("[Ralph] {why}: {error}");
             refuse(Code::Internal, why)
         };
-        let task = task.map_err(refused)?.stringify();
-        let queued = query_and_wait(&self.node, "ralph-enqueue", &json!({ "task": task })).await;
-        let queued = queued.map_err(|error| refused(format!("{error:?}")))?;
-        let id = queued["id"].as_str().map(str::to_owned);
-        id.ok_or_else(|| refused("Node named no task".into()))
+        // `queue_task` has logged its own errors.
+        let queued = self.queue_task(&task.map_err(refused)?).await;
+        queued.map_err(|_| refuse(Code::Internal, why))?.map_err(refused)
     }
 
     /// Queue iteration `iteration` of a session, whose limit is `most`.
