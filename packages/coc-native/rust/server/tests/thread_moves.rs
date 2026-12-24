@@ -37,6 +37,10 @@ use tokio::net::{TcpListener, TcpStream};
 
 const REPO: &str = "https://github.com/acme/app";
 const PROJECT: &str = "group-p";
+const FILES: &str = "SandboxService/ListThreadLocalFiles";
+const CREATE: &str = "SandboxService/CreateThreadMove";
+const LIST: &str = "SandboxService/ListThreadMoves";
+const DELETE: &str = "SandboxService/DeleteThreadMove";
 const AT: &str = "2026-01-01T00:00:00.000Z";
 const EVERY: Duration = Duration::from_millis(100);
 
@@ -564,15 +568,41 @@ async fn a_move_that_is_refused_or_cancelled_leaves_the_thread_as_it_was() {
     assert_eq!((done.phase, why), (Phase::Cancelled, Some("Moving threads is turned off there")));
     assert!(there.records().is_empty());
     as_it_was(&here);
+    // The user sees why, until they put it away.
+    let project = json!({ "projectId": PROJECT });
+    let failed = json!({
+        "id": begun.id, "sandboxId": first, "serverId": far, "state": "THREAD_MOVE_STATE_FAILED",
+        "error": "Moving threads is turned off there",
+    });
+    assert_eq!(here.front.rpc(LIST, project.clone()).await, json!({ "moves": [failed] }));
+    let this = json!({ "projectId": PROJECT, "id": begun.id });
+    assert_eq!(here.front.rpc(DELETE, this).await, json!({}));
+    assert_eq!(here.front.rpc(LIST, project.clone()).await, json!({}));
     there.switch(true);
+
+    // A file that is too big can only stay.
+    let app = here.app(&first);
+    std::fs::write(app.join("big"), vec![b'x'; 6 * 1024 * 1024]).unwrap();
+    let thread = json!({ "projectId": PROJECT, "threadId": "rc1" });
+    let files = json!({ "files": [
+        { "path": "app/.env", "sizeBytes": "5" },
+        { "path": "app/big", "sizeBytes": "6291456", "tooBig": true },
+    ] });
+    assert_eq!(here.front.rpc(FILES, thread.clone()).await, files);
+    let too_big = here.moves.begin(PROJECT, "rc1", &far, vec![]).await.unwrap_err();
+    assert_eq!(too_big, "The local files are too big to move. Leave some out");
+    std::fs::write(app.join("big"), "stays").unwrap();
 
     // A chat that works is waited for, until the user gives up.
     here.chat(&first, "running");
-    let begun = here.moves.begin(PROJECT, "rc1", &far, vec![]).await.unwrap();
+    let create = json!({ "projectId": PROJECT, "threadId": "rc1", "serverId": far });
+    let begun = here.front.rpc(CREATE, create).await["move"].clone();
+    assert_eq!(begun["state"], "THREAD_MOVE_STATE_PREPARING");
+    let id = begun["id"].as_str().unwrap();
     let mut seen = None;
     for _ in 0..600 {
         seen = here.moves.list(PROJECT).await.unwrap().into_iter().find(|known| {
-            known.id == begun.id && known.phase == Phase::Pausing && known.failing.is_some()
+            known.id == id && known.phase == Phase::Pausing && known.failing.is_some()
         });
         if seen.is_some() {
             break;
@@ -581,8 +611,8 @@ async fn a_move_that_is_refused_or_cancelled_leaves_the_thread_as_it_was() {
     }
     assert_eq!(seen.unwrap().failing.unwrap().error, "Its chats are still working");
     assert!(!holds(&here.database, &format!("sandbox-{first}")).unwrap());
-    assert!(here.moves.cancel(PROJECT, &begun.id).await.unwrap());
-    let done = here.moved(&begun.id).await;
+    assert!(here.moves.cancel(PROJECT, id).await.unwrap());
+    let done = here.moved(id).await;
     assert_eq!((done.phase, done.gave_up), (Phase::Cancelled, None));
     assert_eq!(there.record(&done.to.sandbox)["status"], "removed");
     assert!(there.has_chat().is_none());

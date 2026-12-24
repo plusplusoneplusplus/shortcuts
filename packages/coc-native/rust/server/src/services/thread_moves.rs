@@ -19,11 +19,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use coc_api::v1::{
+    CreateThreadMoveRequest, CreateThreadMoveResponse, DeleteThreadMoveRequest,
+    DeleteThreadMoveResponse, ListThreadLocalFilesRequest, ListThreadLocalFilesResponse,
+    ListThreadMovesRequest, ListThreadMovesResponse, ThreadLocalFile, ThreadMove, ThreadMoveState,
+};
 use coc_api_core::thread_move::{Event, Source, SourceCommand, Target, TargetCommand};
 use coc_native_core::cli_sessions::default_session_state_dir;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandboxes::engine::MovingRepo;
+use coc_native_core::sandboxes::local_files::{fits, LocalFile};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::thread_moves::parcel::{Homes, Side};
 use coc_native_core::thread_moves::records::{Move, Moves, Phase, Place};
@@ -44,6 +50,7 @@ use super::sandbox_service::blocking;
 use super::sandbox_thread_asks::{asked, ThreadStarts};
 use super::sandbox_threads::{parse_link, LOCAL};
 use super::sandbox_writes::{status_is, NotMade};
+use super::{Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_timers::ChatTimers;
 use crate::live_config::LiveConfig;
@@ -57,6 +64,10 @@ pub const THREAD_MOVE: &str = "thread.move";
 /// The parcel of a move, with `{ move, name }`.
 pub const THREAD_MOVE_PARCEL: &str = "thread.move.parcel";
 const SWITCH: &str = "moveThreads";
+const LIST_LOCAL_FILES: &str = "coc.v1.SandboxService/ListThreadLocalFiles";
+const CREATE: &str = "coc.v1.SandboxService/CreateThreadMove";
+const LIST: &str = "coc.v1.SandboxService/ListThreadMoves";
+const DELETE: &str = "coc.v1.SandboxService/DeleteThreadMove";
 /// How long between two looks at the moves.
 pub const EVERY: Duration = Duration::from_secs(2);
 /// How long an ask is waited for before it is asked again.
@@ -68,6 +79,7 @@ const ON_ITS_WAY: Duration = Duration::from_secs(30 * 60);
 const NOT_OPEN: &str = "the chat database is not open yet";
 const TURNED_OFF: &str = "Moving threads is turned off there";
 const WORKING: &str = "Its chats are still working";
+const OLDER: &str = "That computer runs an older CoC. Update it first";
 
 type Done<T> = Result<T, Failed>;
 
@@ -86,6 +98,8 @@ fn for_good(error: impl std::fmt::Display) -> Failed {
 enum Ask {
     /// The source's sandbox as it is stored.
     Look { sandbox: String },
+    /// Its ignored files.
+    LocalFiles { sandbox: String },
     /// Makes the sandbox of `body` (`CreateSandboxRequest` as JSON); its id.
     Make { body: String },
     /// Whether the sandbox is ready.
@@ -166,6 +180,77 @@ struct Inner {
 #[derive(Clone)]
 pub struct ThreadMoves(Arc<Inner>);
 
+/// What the dashboard shows and does, of `SandboxService`.
+pub(super) fn register(registry: &mut Registry, moves: &ThreadMoves) {
+    let of = moves.clone();
+    registry.register_unary(LIST_LOCAL_FILES, move |request: ListThreadLocalFilesRequest| {
+        let of = of.clone();
+        async move {
+            let files = of.local_files(&request.project_id, &request.thread_id).await;
+            let (_, files) = files.map_err(refused)?;
+            let file = |file: LocalFile| ThreadLocalFile {
+                too_big: file.too_big(),
+                size_bytes: file.size as i64,
+                path: file.path,
+            };
+            Ok(ListThreadLocalFilesResponse { files: files.into_iter().map(file).collect() })
+        }
+    });
+    let of = moves.clone();
+    registry.register_unary(CREATE, move |request: CreateThreadMoveRequest| {
+        let of = of.clone();
+        async move {
+            let CreateThreadMoveRequest { project_id, thread_id, server_id, leave_out } = request;
+            let begun = of.begin(&project_id, &thread_id, &server_id, leave_out).await;
+            Ok(CreateThreadMoveResponse { r#move: message(begun.map_err(refused)?) })
+        }
+    });
+    let of = moves.clone();
+    registry.register_unary(LIST, move |request: ListThreadMovesRequest| {
+        let of = of.clone();
+        async move {
+            let known = of.list(&request.project_id).await.map_err(refused)?;
+            Ok(ListThreadMovesResponse { moves: known.into_iter().filter_map(message).collect() })
+        }
+    });
+    let of = moves.clone();
+    registry.register_unary(DELETE, move |request: DeleteThreadMoveRequest| {
+        let of = of.clone();
+        async move {
+            let DeleteThreadMoveRequest { project_id, id } = request;
+            let gone = of.forget_finished(&project_id, &id).await.map_err(refused)?;
+            if !gone && !of.cancel(&project_id, &id).await.map_err(refused)? {
+                return Err(refused("The thread runs on the other computer already".into()));
+            }
+            Ok(DeleteThreadMoveResponse {})
+        }
+    });
+}
+
+fn refused(error: String) -> Answer {
+    ConnectError::new(Code::FailedPrecondition, error).into()
+}
+
+/// A move under way or given up; those that are done, or that the user
+/// cancelled, need nobody.
+fn message(known: Move) -> Option<ThreadMove> {
+    let state = match known.phase {
+        Phase::Preparing => ThreadMoveState::Preparing,
+        Phase::Pausing | Phase::Copying => ThreadMoveState::Copying,
+        Phase::Continuing | Phase::Closing => ThreadMoveState::Finishing,
+        Phase::GoingBack => ThreadMoveState::Cancelling,
+        Phase::Cancelled if known.gave_up.is_some() => ThreadMoveState::Failed,
+        Phase::Cancelled | Phase::Moved => return None,
+    };
+    Some(ThreadMove {
+        sandbox_id: known.at().sandbox.clone(),
+        server_id: known.to.server.unwrap_or_else(|| LOCAL.to_owned()),
+        error: known.gave_up.or(known.failing.map(|failing| failing.error)).unwrap_or_default(),
+        id: known.id,
+        state: state.into(),
+    })
+}
+
 /// The providers' session folders of this process's user.
 pub fn homes() -> Homes {
     let var = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
@@ -180,6 +265,12 @@ pub fn homes() -> Homes {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn why(failed: Failed) -> String {
+    match failed {
+        Failed::ForNow(error) | Failed::ForGood(error) => error,
+    }
 }
 
 /// Whether `name` can't lead out of the folder it is used in.
@@ -267,15 +358,10 @@ impl ThreadMoves {
         server: &str,
         leave_out: Vec<String>,
     ) -> Result<Move, String> {
-        if !self.0.parts.settings.feature(SWITCH) {
-            return Err("Moving threads is turned off on this server".into());
+        let (from, files) = self.local_files(project, thread).await?;
+        if !fits(files.iter().filter(|file| !leave_out.contains(&file.path))) {
+            return Err("The local files are too big to move. Leave some out".into());
         }
-        let link = self.reads()?.thread(project, thread).await.map_err(reason)?;
-        let sandbox = text(&link.prop("sandboxId"));
-        if link.prop("state") != Js::str("started") || sandbox.is_empty() {
-            return Err("The thread has not started yet".into());
-        }
-        let from = self.place(&text(&link.prop("serverId")), sandbox)?;
         let to = self.place(server, String::new())?;
         let (moves, project) = (self.moves()?, project.to_owned());
         let id = format!("mv{}", Uuid::new_v4().simple());
@@ -285,6 +371,44 @@ impl ThreadMoves {
         let begun = begun.await?;
         self.0.changed.notify_one();
         Ok(begun)
+    }
+
+    /// Where the thread is, and the ignored files there.
+    pub async fn local_files(
+        &self,
+        project: &str,
+        thread: &str,
+    ) -> Result<(Place, Vec<LocalFile>), String> {
+        if !self.0.parts.settings.feature(SWITCH) {
+            return Err("Moving threads is turned off on this server".into());
+        }
+        let link = self.reads()?.thread(project, thread).await.map_err(reason)?;
+        let sandbox = text(&link.prop("sandboxId"));
+        if link.prop("state") != Js::str("started") || sandbox.is_empty() {
+            return Err("The thread has not started yet".into());
+        }
+        let place = self.place(&text(&link.prop("serverId")), sandbox)?;
+        let id = Uuid::new_v4().simple().to_string();
+        let ask = Ask::LocalFiles { sandbox: place.sandbox.clone() };
+        let (request, since) = (Request { r#move: id, ask }, Instant::now());
+        loop {
+            let error = match self.ask(&place, &request).await {
+                Ok(Reply::Done(files)) => return Ok((place, read(files).map_err(why)?)),
+                Ok(Reply::Working) => "That computer takes too long to answer".to_owned(),
+                Ok(Reply::Later(error)) | Err(Failed::ForNow(error)) => error,
+                Ok(Reply::Refused(error)) | Err(Failed::ForGood(error)) => return Err(error),
+            };
+            if since.elapsed() > PATIENCE {
+                return Err(error);
+            }
+            tokio::time::sleep(AGAIN).await;
+        }
+    }
+
+    /// Forgets a finished move.
+    pub async fn forget_finished(&self, project: &str, id: &str) -> Result<bool, String> {
+        let (moves, project, id) = (self.moves()?, project.to_owned(), id.to_owned());
+        blocking(move || moves.forget(&project, &id)).await
     }
 
     /// Gives the move up; false when its chats run on the other server by now.
@@ -334,9 +458,7 @@ impl ThreadMoves {
         }
         let Shared { meta, path } =
             serde_json::from_str(payload).map_err(|error| error.to_string())?;
-        let to = self.parcel(&meta.r#move, &meta.name).map_err(|failed| match failed {
-            Failed::ForNow(error) | Failed::ForGood(error) => error,
-        })?;
+        let to = self.parcel(&meta.r#move, &meta.name).map_err(why)?;
         let (sides, from) = (self.sides()?, from.to_owned());
         blocking(move || {
             if !sides.expects_parcel(&meta.r#move, &from)? {
@@ -353,6 +475,22 @@ impl ThreadMoves {
                 .map_err(|error| error.to_string())
         })
         .await
+    }
+
+    /// Has the server of `place` do what `request` asks.
+    async fn ask(&self, place: &Place, request: &Request) -> Done<Reply> {
+        let payload = serde_json::to_string(request).map_err(for_good)?;
+        if place.server.is_none() {
+            let Request { r#move: of, ask } = serde_json::from_str(&payload).map_err(for_good)?;
+            return Ok(self.asked(None, &of, ask).await);
+        }
+        let links = &self.0.parts.links;
+        match links.request(&place.identity, THREAD_MOVE, &payload, ASK_TIMEOUT).await {
+            Ok(Some(answer)) => serde_json::from_str(&answer).map_err(for_good),
+            Ok(None) => Err(for_good(OLDER)),
+            Err(error) if error.contains("no event channel") => Err(for_good(OLDER)),
+            Err(error) => Err(Failed::ForNow(error)),
+        }
     }
 
     /// Does `ask`, or says that it is still at it. It goes on when whoever
@@ -401,6 +539,11 @@ impl ThreadMoves {
             Ask::Look { sandbox } => {
                 let record = self.record(from, &sandbox).await?;
                 Ok(json!({ "record": record.stringify() }))
+            }
+            Ask::LocalFiles { sandbox } => {
+                self.record(from, &sandbox).await?;
+                let files = self.side()?.engine.local_files(&sandbox).await;
+                written(files.map_err(|error| for_now(error.message))?)
             }
             Ask::Make { body } => self.make(from, of, &body).await,
             Ask::Ready => {
@@ -705,32 +848,13 @@ impl Home {
     /// move goes another way meanwhile.
     async fn ask<T: DeserializeOwned>(&self, what: &Move, place: &Place, ask: Ask) -> Done<T> {
         let request = Request { r#move: what.id.clone(), ask };
-        let payload = serde_json::to_string(&request).map_err(for_good)?;
         loop {
-            let reply = match place.server {
-                None => {
-                    let Request { ask, .. } = serde_json::from_str(&payload).map_err(for_good)?;
-                    self.moves.asked(None, &what.id, ask).await
-                }
-                Some(_) => self.ask_server(place, &payload).await?,
-            };
-            match reply {
+            match self.moves.ask(place, &request).await? {
                 Reply::Done(done) => return read(done),
                 Reply::Working => self.still(what).await?,
                 Reply::Later(error) => return Err(Failed::ForNow(error)),
                 Reply::Refused(error) => return Err(Failed::ForGood(error)),
             }
-        }
-    }
-
-    async fn ask_server(&self, place: &Place, payload: &str) -> Done<Reply> {
-        let links = &self.moves.0.parts.links;
-        let older = || for_good("That computer runs an older CoC. Update it first");
-        match links.request(&place.identity, THREAD_MOVE, payload, ASK_TIMEOUT).await {
-            Ok(Some(answer)) => serde_json::from_str(&answer).map_err(for_good),
-            Ok(None) => Err(older()),
-            Err(error) if error.contains("no event channel") => Err(older()),
-            Err(error) => Err(Failed::ForNow(error)),
         }
     }
 

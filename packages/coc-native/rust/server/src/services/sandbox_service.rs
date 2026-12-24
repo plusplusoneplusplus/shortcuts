@@ -72,7 +72,9 @@ use super::chat_send::Sends;
 use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, time};
 use super::sandbox_reads::Reads;
 use super::sandbox_thread_asks::ThreadStarts;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{
+    failed, node_query_failed, thread_moves, Answer, Code, ConnectError, Registry, ServiceContext,
+};
 use crate::rpc::{query, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
@@ -168,6 +170,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(DELETE_SANDBOX_THREAD, move |request: DeleteSandboxThreadRequest| {
         threads.clone().delete_thread(request)
     });
+    if let Some(moves) = &context.stores.thread_moves {
+        thread_moves::register(registry, moves);
+    }
     registry.register_unary(GET_CAPACITY, move |_: GetSandboxCapacityRequest| {
         let reads = reads.clone();
         async move { reads.capacity().await }

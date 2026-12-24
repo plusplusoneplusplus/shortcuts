@@ -206,5 +206,9 @@ export function createMockSandboxService(
             threads.splice(at, 1);
             return {};
         },
+        listThreadLocalFiles: () => ({ files: [] }),
+        createThreadMove: () => { throw new ConnectError('Moving threads is turned off on this server', Code.FailedPrecondition); },
+        listThreadMoves: () => ({ moves: [] }),
+        deleteThreadMove: () => ({}),
     };
 }

@@ -48,6 +48,8 @@ interface DashboardConfig {
     chatPadEnabled?: boolean;
     /** Big tasks as linked pull requests (feature flag `features.linkedPullRequests`, default off). */
     linkedPullRequestsEnabled?: boolean;
+    /** Moving threads to another computer (feature flag `features.moveThreads`, default off). */
+    moveThreadsEnabled?: boolean;
     /** Whether opt-in Git worktree execution is enabled (feature flag). */
     gitWorktreeExecutionEnabled?: boolean;
     /**
@@ -329,6 +331,11 @@ export function isChatPadEnabled(): boolean {
 /** Big tasks as linked pull requests are opt-in (`features.linkedPullRequests`). */
 export function isLinkedPullRequestsEnabled(): boolean {
     return getConfig().linkedPullRequestsEnabled === true;
+}
+
+/** Moving threads to another computer is opt-in (`features.moveThreads`). */
+export function isMoveThreadsEnabled(): boolean {
+    return getConfig().moveThreadsEnabled === true;
 }
 
 /** Returns true when opt-in Git worktree execution is enabled on the active server. */

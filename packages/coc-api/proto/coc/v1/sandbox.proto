@@ -41,6 +41,18 @@ service SandboxService {
   rpc ApplySandboxThread(ApplySandboxThreadRequest) returns (ApplySandboxThreadResponse);
   // DeleteSandboxThread forgets the link; a deleted sandbox's chats are purged on its host.
   rpc DeleteSandboxThread(DeleteSandboxThreadRequest) returns (DeleteSandboxThreadResponse);
+
+  // Moving a thread to another computer with its chats and code changes, for
+  // coc-server only, while features.moveThreads is on.
+  // ListThreadLocalFiles is the ignored files, such as .env, that go along.
+  rpc ListThreadLocalFiles(ListThreadLocalFilesRequest) returns (ListThreadLocalFilesResponse);
+  // CreateThreadMove begins to move the thread's sandbox with all its chats.
+  rpc CreateThreadMove(CreateThreadMoveRequest) returns (CreateThreadMoveResponse);
+  // ListThreadMoves is the project's moves under way, and those CoC gave up.
+  rpc ListThreadMoves(ListThreadMovesRequest) returns (ListThreadMovesResponse);
+  // DeleteThreadMove cancels a move, or forgets one that was given up. It is
+  // refused once the thread runs on the other computer.
+  rpc DeleteThreadMove(DeleteThreadMoveRequest) returns (DeleteThreadMoveResponse);
 }
 
 enum SandboxState {
@@ -725,3 +737,73 @@ message DeleteSandboxThreadRequest {
 }
 
 message DeleteSandboxThreadResponse {}
+
+message ListThreadLocalFilesRequest {
+  string project_id = 1;
+  // SandboxThread.id.
+  string thread_id = 2;
+}
+
+message ListThreadLocalFilesResponse {
+  repeated ThreadLocalFile files = 1;
+}
+
+message ThreadLocalFile {
+  // Relative to the sandbox's folder, with "/".
+  string path = 1;
+  int64 size_bytes = 2;
+  // It can only stay.
+  bool too_big = 3;
+}
+
+message CreateThreadMoveRequest {
+  string project_id = 1;
+  string thread_id = 2;
+  // As SandboxThread.server_id.
+  string server_id = 3;
+  // Paths of the local files that stay.
+  repeated string leave_out = 4;
+}
+
+message CreateThreadMoveResponse {
+  ThreadMove move = 1;
+}
+
+message ThreadMove {
+  string id = 1;
+  // The sandbox its threads are in now (SandboxThread.sandbox_id).
+  string sandbox_id = 2;
+  // Where it goes.
+  string server_id = 3;
+  ThreadMoveState state = 4;
+  // Why it was given up, or what it waits for before it tries again.
+  string error = 5;
+}
+
+enum ThreadMoveState {
+  THREAD_MOVE_STATE_UNSPECIFIED = 0;
+  // The other computer gets ready; the chats go on.
+  THREAD_MOVE_STATE_PREPARING = 1;
+  // The chats are paused and copied.
+  THREAD_MOVE_STATE_COPYING = 2;
+  // The thread runs on the other computer; the old sandbox is being closed.
+  THREAD_MOVE_STATE_FINISHING = 3;
+  THREAD_MOVE_STATE_CANCELLING = 4;
+  // Given up; the thread is where it was.
+  THREAD_MOVE_STATE_FAILED = 5;
+}
+
+message ListThreadMovesRequest {
+  string project_id = 1;
+}
+
+message ListThreadMovesResponse {
+  repeated ThreadMove moves = 1;
+}
+
+message DeleteThreadMoveRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message DeleteThreadMoveResponse {}
