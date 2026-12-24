@@ -1,0 +1,70 @@
+# A trial on one branch only; never merged.
+name: Windows agent turn trial
+on:
+  push:
+    branches: ['claude/windows-turn-trial-c-179811140430305']
+permissions:
+  contents: read
+concurrency:
+  group: claude/windows-turn-trial-c-179811140430305
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/connector
+          shared-key: native-rust-checks
+          save-if: false
+      - name: Lint and test stopping a script
+        shell: bash
+        working-directory: packages/coc-native/rust
+        run: |
+          cargo test --locked -p coc-server --lib shell_scripts -- --nocapture
+          cargo clippy --locked -p coc-server --all-targets -- -D warnings
+  trial:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
+          shared-key: coc-native-release
+          save-if: false
+      - run: npm run build:native:core -w packages/coc-native
+      - shell: bash
+        run: |
+          git checkout -- packages/coc-native/src packages/coc-shared/src packages/coc-core/src
+          (cd packages/coc-native && npx tsc)
+          for p in coc-shared coc-api coc-core forge coc; do npm run build -w packages/$p || exit 1; done
+      - name: Agent turns
+        working-directory: packages/coc
+        shell: bash
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          bin=$(ls ../coc-native/coc-server.*.exe)
+          export COC_SERVER_BIN=$(cygpath -wa "$bin")
+          npx vitest run test/conformance/rust-front-chat-turns.conformance.test.ts
