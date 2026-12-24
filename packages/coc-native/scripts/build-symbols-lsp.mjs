@@ -40,8 +40,19 @@ export function symbolsLspBinaryName(platform = process.platform, arch = process
 }
 
 /** Arguments for `cargo build` of a bin crate in the `rust/` workspace. */
+/**
+ * The workspace's binaries, built by one cargo command. Cargo picks the
+ * features of shared crates (coc-native-core, tokio, reqwest, ...) per
+ * command, and coc-server asks for more of them than the language server, so
+ * two commands compiled coc-native-core and its stack twice (Dec 24 CI: 2.7
+ * minutes on Linux, 4.9 on Windows). Built together they compile once, and the
+ * second binary's command finds everything fresh.
+ */
+export const BINARY_CRATES = ['coc-symbols-lsp', 'coc-server'];
+
 export function cargoArgs({ profile, target, crate = CRATE }) {
-    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', crate];
+    const crates = BINARY_CRATES.includes(crate) ? BINARY_CRATES : [crate];
+    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), ...crates.flatMap(name => ['-p', name])];
     if (profile === 'release') args.push('--release');
     if (target) args.push('--target', target);
     return args;

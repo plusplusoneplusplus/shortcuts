@@ -23,7 +23,7 @@ use coc_api::v1::automation_trigger::Kind;
 use coc_api::v1::{
     ApiTrigger, Automation, AutomationAction, AutomationActionKind, AutomationChatPolicy,
     AutomationRun, AutomationRunStatus, AutomationSource, AutomationState, AutomationTrigger,
-    CreateAutomationRequest, CreateAutomationResponse, CronTrigger, DeleteAutomationRequest,
+    CheckCronExpressionRequest, CheckCronExpressionResponse, CreateAutomationRequest, CreateAutomationResponse, CronTrigger, DeleteAutomationRequest,
     DeleteAutomationResponse, GetAutomationRequest, GetAutomationResponse,
     ListAutomationRunsRequest, ListAutomationRunsResponse, ListAutomationsRequest,
     ListAutomationsResponse, RepoEventFilter, RepoEventSkip, RepoEventSource, RepoEventTrigger,
@@ -71,6 +71,7 @@ pub const UPDATE: &str = "coc.v1.AutomationService/UpdateAutomation";
 pub const DELETE: &str = "coc.v1.AutomationService/DeleteAutomation";
 pub const RUN: &str = "coc.v1.AutomationService/RunAutomation";
 pub const LIST_RUNS: &str = "coc.v1.AutomationService/ListAutomationRuns";
+pub const CHECK_CRON: &str = "coc.v1.AutomationService/CheckCronExpression";
 
 /// Node's `schedule-changed` event and `schedule-context` query
 /// (`server/front-events.ts`).
@@ -111,10 +112,29 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(UPDATE, update);
     method!(DELETE, delete);
     method!(RUN, run);
+    registry.register_unary(CHECK_CRON, |request| async move { Ok(check_cron(request)) });
     if let Some(chats) = &service.chats {
         dream_cards::register(registry, &context.node, chats);
         method!(LIST_RUNS, list_runs);
     }
+}
+
+/// `checkCronExpression`: the form's check of an expression, in the zone of
+/// this computer. A new or changed expression is strict, so a refused one has
+/// no next run.
+fn check_cron(req: CheckCronExpressionRequest) -> CheckCronExpressionResponse {
+    let time_zone = crate::own_answers::time_zone();
+    let report = inspect_cron(&req.expression, now_millis(), &resolve_time_zone(&time_zone));
+    let Some(error) = report.error else {
+        let next_run_at = report.next_ms.map(timestamp);
+        return CheckCronExpressionResponse { error: String::new(), text: report.description, next_run_at, time_zone };
+    };
+    CheckCronExpressionResponse { error, time_zone, ..Default::default() }
+}
+
+/// Milliseconds since the epoch as a timestamp.
+fn timestamp(ms: i64) -> Timestamp {
+    Timestamp { seconds: ms.div_euclid(1000), nanos: ms.rem_euclid(1000) as i32 * 1_000_000 }
 }
 
 fn invalid(message: impl Into<String>) -> Answer {
@@ -293,10 +313,7 @@ fn automation(
         // An expression saved before the check existed stays, with its reason.
         let report = inspect_cron(cron, now_millis(), &resolve_time_zone(time_zone));
         if status == "active" {
-            next_run_at = report.next_ms.map(|ms| Timestamp {
-                seconds: ms.div_euclid(1000),
-                nanos: ms.rem_euclid(1000) as i32 * 1_000_000,
-            });
+            next_run_at = report.next_ms.map(timestamp);
         }
         let kind = Kind::Cron(CronTrigger {
             expression: cron.to_owned(),
