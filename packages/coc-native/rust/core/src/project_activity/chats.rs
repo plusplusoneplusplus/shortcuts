@@ -125,6 +125,17 @@ impl ProjectChats {
         Ok(out)
     }
 
+    /// The pull requests a task is bound to, newest first, as `(origin id,
+    /// number)`.
+    pub fn pull_requests_of(&self, task: &str) -> Result<Vec<(String, String)>> {
+        let rows = self.all(
+            "SELECT workspace_id AS origin, pr_id AS number FROM pull_request_chat_bindings
+             WHERE task_id = ? ORDER BY created_at DESC",
+            &[task],
+        )?;
+        Ok(rows.iter().map(|row| (text(row, "origin"), text(row, "number"))).collect())
+    }
+
     /// Brings chat ownership in line with the projects: moves the idle chats
     /// of each repo in `owners` (repo → project) into its project, and moves
     /// chats back to a registered repo whose reason to move went away. Each
