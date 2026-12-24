@@ -288,7 +288,16 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
                     const onError = repoOnBlockError(parsed.value.events ?? []);
                     if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
                 }
-                const next = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+                let next;
+                try {
+                    next = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+                } catch (error) {
+                    // The store refuses a changed wrong cron; the front reports it as a bad request.
+                    if (error instanceof Error && error.message.includes('Invalid cron expression')) {
+                        throw new ConnectError(error.message, Code.InvalidArgument);
+                    }
+                    throw error;
+                }
                 if (!next) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
                 updated = next;
             }
