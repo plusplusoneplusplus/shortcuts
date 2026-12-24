@@ -324,5 +324,5 @@ fn joining_never_upgrades_the_schema() {
     schema::join(&guest).unwrap();
     owner.exec("PRAGMA user_version = 47").unwrap();
     assert!(matches!(schema::join(&guest), Err(Error::NotUpgraded(47))));
-    assert_eq!(schema::schema_version(&owner).unwrap(), 47);
+    assert_eq!(owner.schema_version().unwrap(), 47);
 }

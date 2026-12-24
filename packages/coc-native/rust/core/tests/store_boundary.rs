@@ -10,9 +10,6 @@ use regex::Regex;
 /// Databases of their own, which stay SQLite files on this computer.
 const OWN_FILES: [&str; 2] = ["core/src/peer_channel/", "core/src/symbol_index/"];
 
-/// Moves to `store` after the change to it that is under way.
-const TO_MOVE: [&str; 1] = ["server/src/chat_delivery.rs"];
-
 fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
@@ -40,8 +37,7 @@ fn only_the_store_holds_sql() {
     let mut outside = Vec::new();
     for file in files {
         let name = file.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
-        let allowed = ["core/src/store/", "core/src/sqlite/"].iter().chain(&OWN_FILES);
-        let mut allowed = allowed.chain(&TO_MOVE);
+        let mut allowed = ["core/src/store/", "core/src/sqlite/"].iter().chain(&OWN_FILES);
         // Unit tests in files of their own.
         let test = name.rsplit('/').any(|part| part.starts_with("tests"));
         if test || allowed.any(|allowed| name.starts_with(allowed)) {
@@ -56,4 +52,26 @@ fn only_the_store_holds_sql() {
         }
     }
     assert!(outside.is_empty(), "SQL outside core/src/store: {}", outside.join(", "));
+}
+
+/// The files that talk to the SQLite library; everything else goes through
+/// `Database`, which can then use another one.
+#[test]
+fn only_the_driver_uses_the_sqlite_library() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    for package in ["core", "server", "napi"] {
+        sources(&root.join(package).join("src"), &mut files);
+    }
+    let driver =
+        ["core/src/sqlite/mod.rs", "core/src/sqlite/reader.rs", "core/src/sqlite/backup.rs"];
+    let mut users = Vec::new();
+    for file in files {
+        let name = file.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
+        let allowed = driver.iter().chain(&OWN_FILES).any(|allowed| name.starts_with(allowed));
+        if !allowed && fs::read_to_string(&file).unwrap().contains("rusqlite::") {
+            users.push(name);
+        }
+    }
+    assert!(users.is_empty(), "rusqlite outside the driver: {}", users.join(", "));
 }
