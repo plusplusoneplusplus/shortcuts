@@ -32,6 +32,7 @@ use crate::mcp_client::McpClients;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
+use crate::phone_ports::PhonePorts;
 use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
@@ -66,6 +67,8 @@ pub struct Stores {
     pub teams_connection: Option<TeamsConnection>,
     pub whatsapp: Option<WhatsAppConnection>,
     pub pairings: Option<PhonePairings>,
+    /// The ways in for phones, and their gate.
+    pub phone_ports: Option<PhonePorts>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
@@ -152,6 +155,7 @@ impl Stores {
                 .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
             whatsapp: owned(StoreId::Whatsapp).then(WhatsAppConnection::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
             // `lib.rs` refuses this one without the database, which lists the repos.
@@ -213,6 +217,9 @@ impl Stores {
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);
+        }
+        if let Some(ports) = &self.phone_ports {
+            ports.register(&mut registry);
         }
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);

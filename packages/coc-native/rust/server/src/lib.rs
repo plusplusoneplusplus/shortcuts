@@ -60,6 +60,7 @@ mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
+pub mod phone_ports;
 pub mod pr_watches;
 pub mod project_replies;
 pub mod prompt_completion;
@@ -104,12 +105,14 @@ pub mod whatsapp_connection;
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
 use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::{ChatTurns, Providers};
@@ -117,12 +120,13 @@ use crate::child::{FrontEnv, NodeCommand};
 use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
-use crate::proxy::Readiness;
+use crate::phone_ports::PhonePorts;
+use crate::proxy::{Front, Readiness};
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 
 /// How often the log says how many calls were answered here and left to Node.
-const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
+const TALLY_EVERY: Duration = Duration::from_secs(600);
 
 /// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
@@ -468,8 +472,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
     // Built once the child has named its address, which handlers may call.
     let local = Arc::new(OnceLock::new());
-    let proxy =
-        tokio::spawn(proxy::serve_with(listener, secret.clone(), ready_rx, Arc::clone(&local)));
+    let gate = stores.phone_ports.as_ref().map(PhonePorts::gate);
+    let front = Front::new(secret.clone(), ready_rx, Arc::clone(&local), gate);
+    if let Some(ports) = &stores.phone_ports {
+        ports.connect(&front);
+    }
+    let public_port = front.serve(listener, None, CancellationToken::new(), Duration::ZERO);
+    let proxy = tokio::spawn(public_port);
     // Moving a large chat database takes minutes.
     let chats = stores.chats.clone();
     let moving = move || chats.as_ref().is_some_and(ChatDatabase::is_opening);

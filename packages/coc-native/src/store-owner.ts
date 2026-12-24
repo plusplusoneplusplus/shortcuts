@@ -14,11 +14,11 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 /** The stores that have an owner switch. */
-export type StoreId = 'notes_index' | 'comments' | 'schedules' | 'accounts' | 'teams_chats' | 'account_chats' | 'teams_connection' | 'whatsapp' | 'pairings' | 'voice' | 'sandboxes' | 'terminals' | 'language_servers' | 'page_sockets' | 'server_browser' | 'canvas_extensions' | 'mcp_client' | 'tool_scripts' | 'agent_catalog' | 'chat_skills' | 'remote_servers' | 'agent_tools' | 'logs' | 'sqlite' | 'git_ops' | 'git_status' | 'settings' | 'queue' | 'chat_timers' | 'pr_watches' | 'schedule_runs' | 'projects' | 'peer_channel' | 'project_replies';
+export type StoreId = 'notes_index' | 'comments' | 'schedules' | 'accounts' | 'teams_chats' | 'account_chats' | 'teams_connection' | 'whatsapp' | 'pairings' | 'phone_ports' | 'voice' | 'sandboxes' | 'terminals' | 'language_servers' | 'page_sockets' | 'server_browser' | 'canvas_extensions' | 'mcp_client' | 'tool_scripts' | 'agent_catalog' | 'chat_skills' | 'remote_servers' | 'agent_tools' | 'logs' | 'sqlite' | 'git_ops' | 'git_status' | 'settings' | 'queue' | 'chat_timers' | 'pr_watches' | 'schedule_runs' | 'projects' | 'peer_channel' | 'project_replies';
 /** The process that opens a store. */
 export type StoreOwner = 'node' | 'server';
 
-export const STORE_IDS: readonly StoreId[] = ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'teams_connection', 'whatsapp', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'server_browser', 'canvas_extensions', 'mcp_client', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'git_status', 'settings', 'queue', 'chat_timers', 'pr_watches', 'schedule_runs', 'projects', 'peer_channel', 'project_replies'];
+export const STORE_IDS: readonly StoreId[] = ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'teams_connection', 'whatsapp', 'pairings', 'phone_ports', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'server_browser', 'canvas_extensions', 'mcp_client', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'git_status', 'settings', 'queue', 'chat_timers', 'pr_watches', 'schedule_runs', 'projects', 'peer_channel', 'project_replies'];
 
 interface NativeStoreOwnerAddon {
     storeOwners: typeof Bindings.storeOwners;

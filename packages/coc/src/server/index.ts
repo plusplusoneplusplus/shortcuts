@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
+import { frontPhonePorts, openFrontPhonePorts } from './front-phone-ports';
 import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
@@ -1087,6 +1088,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let pairingPort: PairingPort | undefined;
     let tunnelPhonePort: TunnelPhonePort | undefined;
     const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
+    const phonePorts = storeOwner('phone_ports') === 'server' ? frontPhonePorts() : undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
@@ -1096,12 +1098,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
         getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
         scheduler: backgroundScheduler,
-        tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-        pairingPort: {
+        tailnet: phonePorts?.tailnet ?? { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+        pairingPort: phonePorts?.pairingPort ?? {
             ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
             close: () => pairingPort?.close() ?? Promise.resolve(),
         },
-        tunnelPhonePort: useDedicatedPhonePort ? {
+        tunnelPhonePort: useDedicatedPhonePort ? phonePorts?.tunnelPhonePort ?? {
             ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
         } : undefined,
     };
@@ -1208,14 +1210,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
     // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
+    // While coc-server owns the ports it has checked them, and this checks tailnet peers again.
     const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
     installRequestBoundary(server);
-    pairingPort = createPairingPort(server, phoneGate);
-    server.on('close', () => { void pairingPort?.close(); });
+    if (!phonePorts) {
+        pairingPort = createPairingPort(server, phoneGate);
+        server.on('close', () => { void pairingPort?.close(); });
+    }
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
-    if (useDedicatedPhonePort) {
+    if (useDedicatedPhonePort && !phonePorts) {
         tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => front?.port ?? (server.address() as AddressInfo).port);
         server.on('close', () => { void tunnelPhonePort?.close(); });
     }
@@ -1312,12 +1317,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
     if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
     if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
     }
-    tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
-    server.on('close', () => { void tailnet?.close(); });
+    if (!phonePorts) {
+        tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+        server.on('close', () => { void tailnet?.close(); });
+    }
     void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
         process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
     });
