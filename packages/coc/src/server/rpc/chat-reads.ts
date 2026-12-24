@@ -52,6 +52,11 @@ async function connect<T>(work: () => Promise<T>): Promise<T> {
     }
 }
 
+export function chatSearchError(error: unknown): ConnectError {
+    if (error instanceof ConnectError) {return error;}
+    return new ConnectError(`searching the messages failed: ${error instanceof Error ? error.message : String(error)}`, Code.Internal);
+}
+
 const statusFilter = (values: string[]): AIProcessStatus[] | undefined => {
     const valid = values.filter(s => STATUSES.has(s)) as AIProcessStatus[];
     return valid.length ? valid : undefined;
@@ -180,7 +185,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             ...(req.until ? { until: timestampDate(req.until) } : {}),
             limit, offset: Math.max(0, req.offset),
         };
-        const { results, total } = await connect(() => reads.search(req.query, filter));
+        const { results, total } = await connect(() => reads.search(req.query, filter)).catch(error => { throw chatSearchError(error); });
         return {
             total,
             results: results.map(hit => {
