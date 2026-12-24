@@ -88,6 +88,14 @@ describe('useEditTurn', () => {
         expect(sendEdited).toHaveBeenCalledWith('edited text', [IMAGE_ATTACHMENT]);
     });
 
+    it('resends the original file block unchanged after an edit', async () => {
+        const text = 'Read\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const { view, sendEdited } = setup();
+        act(() => view.result.current.startEdit(2));
+        await act(async () => { await view.result.current.submitEdit(2, { text, attachments: [] }); });
+        expect(sendEdited).toHaveBeenCalledWith(text, []);
+    });
+
     it('closes the editor and reports no error on success', async () => {
         const { view, restoreComposer, onError } = setup();
         act(() => view.result.current.startEdit(2));

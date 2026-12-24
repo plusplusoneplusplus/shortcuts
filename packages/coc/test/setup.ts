@@ -8,6 +8,7 @@
 
 import { vi, expect } from 'vitest';
 import { setDefaultResultOrder } from 'node:dns';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import * as matchers from '@testing-library/jest-dom/matchers';
 
 expect.extend(matchers);
@@ -15,6 +16,10 @@ expect.extend(matchers);
 // Keep localhost listeners and clients on the same address family in every
 // fork worker. macOS can otherwise time out on ::1 before trying IPv4.
 setDefaultResultOrder('ipv4first');
+// Node drops a connection to localhost that is not up within 250 ms and tries
+// the host's other address, where nothing listens. A server starting in the
+// same process can hold the event loop longer than that on a busy runner.
+setDefaultAutoSelectFamilyAttemptTimeout(10_000);
 
 // Mock @excalidraw/excalidraw — the package imports open-color.json without
 // `type: "json"` import assertions, which fails on Node.js ≥ 24. Since tests

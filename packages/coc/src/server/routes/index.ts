@@ -1477,7 +1477,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     opts.backgroundScheduler?.register({
         id: 'threads:auto-resolve',
         when: { every: THREAD_RESOLVE_POLL_MS },
-        enabled: () => true,
+        // Otherwise coc-server does it (`thread_resolves.rs`).
+        enabled: () => storeOwner('projects') === 'node',
         run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
     });
     const projectUsage = createProjectUsageOps({

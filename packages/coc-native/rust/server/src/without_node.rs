@@ -94,7 +94,7 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
                 let answer = match own_answer(&answers, &req, body).await {
                     Some(answer) => answer,
                     None => {
-                        let what = asked_for(&req);
+                        let what = asked_for(&answers, &req);
                         let news = asked
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -184,7 +184,7 @@ async fn own_answer(
 
 /// The request as the log and the errors name it. A path may hold ids and
 /// file names, so only its first two parts are told.
-fn asked_for(req: &Request<()>) -> String {
+fn asked_for(answers: &OwnAnswers, req: &Request<()>) -> String {
     let path = req.uri().path();
     if let Some(call) = path.strip_prefix(internal::PATH_PREFIX) {
         return match call.split_once('/') {
@@ -193,7 +193,11 @@ fn asked_for(req: &Request<()>) -> String {
         };
     }
     if let Some(method) = path.strip_prefix("/rpc/") {
-        return method.to_owned();
+        // A service here may leave a kind of request to Node.
+        return match answers.serves(method) {
+            true => format!("some kind of request to {method}"),
+            false => method.to_owned(),
+        };
     }
     let known: Vec<&str> = path.split('/').skip(1).take(2).collect();
     format!("{} /{}", req.method(), known.join("/"))

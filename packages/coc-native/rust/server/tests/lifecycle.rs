@@ -535,6 +535,12 @@ fn opens_its_data_folder_without_node() {
     assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
+    // An answered call may still have requests that only Node reads.
+    let method = "coc.v1.ServerService/GetServer";
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "[");
+    assert_eq!(status, 501, "{body}");
+    assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
+
     // What this server asks itself is not for its clients.
     for path in ["query/data-dir", "stream/changes"] {
         let path = format!("/__coc_internal/v1/{path}");

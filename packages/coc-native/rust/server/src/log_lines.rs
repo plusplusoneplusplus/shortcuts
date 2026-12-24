@@ -4,8 +4,8 @@
 //!
 //! The file is the one Node writes (coc's `pino-setup.ts`), in the same form.
 //! A line is plain text here, so its `[tag]` becomes the component, and one
-//! that tells of a failure is a warning. Lines of the libraries below this
-//! crate only go to stderr.
+//! that tells of a failure is a warning. `coc-native-core`'s lines come here
+//! too ([`coc_base::lines`]).
 
 use std::fs::OpenOptions;
 use std::path::PathBuf;
@@ -27,7 +27,7 @@ const STORE: &str = "coc-service";
 /// `eprintln!` of the whole crate, in place of the standard one: the line also
 /// goes to the log, once that is [`open`].
 macro_rules! eprintln {
-    ($($text:tt)*) => { $crate::log_lines::line(&format!($($text)*)) };
+    ($($text:tt)*) => { ::coc_base::lines::line(&format!($($text)*)) };
 }
 
 /// What `coc serve` and the config file say about the log.
@@ -113,15 +113,13 @@ static LOG: OnceLock<Log> = OnceLock::new();
 /// Keep the lines from now on. Only for a process without a Node server, which
 /// writes the same file otherwise.
 pub fn open(place: &LogPlace, recent: Option<ServerLogs>) -> Result<(), String> {
-    LOG.set(Log::open(place, recent)?).map_err(|_| "the log is open already".into())
-}
-
-/// Write one line.
-pub fn line(line: &str) {
-    std::eprintln!("{line}");
-    if let Some(log) = LOG.get() {
-        log.keep(line);
-    }
+    LOG.set(Log::open(place, recent)?).map_err(|_| "the log is open already")?;
+    coc_base::lines::keep_with(|line| {
+        if let Some(log) = LOG.get() {
+            log.keep(line);
+        }
+    });
+    Ok(())
 }
 
 /// `[component] message`.

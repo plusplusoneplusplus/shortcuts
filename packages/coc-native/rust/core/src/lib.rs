@@ -7,6 +7,12 @@
 //! without a JavaScript runtime. The addon in `../napi` wraps these modules,
 //! one thin N-API module per capability.
 
+/// `eprintln!` of the whole crate, in place of the standard one: the line also
+/// goes to the log of the process, when it keeps one.
+macro_rules! eprintln {
+    ($($text:tt)*) => { coc_base::lines::line(&format!($($text)*)) };
+}
+
 pub mod accounts;
 pub mod acp;
 pub mod ado;
