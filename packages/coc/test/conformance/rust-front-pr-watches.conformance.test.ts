@@ -123,9 +123,10 @@ describe.skipIf(why !== undefined)(`Rust front pull request watches${why ? ` [sk
                 const read = () => use(watches => ids.map(id => watches.getById(id)!));
                 await vi.waitFor(() => {
                     for (const row of read()) {expect(row.status !== 'active' || (row.lastTickAt ?? '') !== '' || JSON.stringify(row.event).includes('Provider read failed'), JSON.stringify(row)).toBe(true);}
-                    expect(read()[3].event).toHaveProperty('repairDelivery.lastError');
+                    // Sending a fix fails, since the chats do not exist; it is tried again later.
+                    for (const row of read().slice(2, 4)) {expect(row.event).toHaveProperty('repairDelivery.retryAt');}
                 }, { timeout: 60_000, interval: 100 });
-                const named = JSON.stringify(read()).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'UUID').replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME');
+                const named = JSON.stringify(read()).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'UUID').replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME').replace(/"retryAt":\d+/g, '"retryAt":0');
                 return { rows: JSON.parse(named) as Trigger[], requests: github.takeRequests() };
             } finally {
                 await front.close();
