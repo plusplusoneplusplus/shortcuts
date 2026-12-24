@@ -324,7 +324,8 @@ pub fn first_chat(args: &Js) -> ToolResult {
     ]))
 }
 
-/// The server and project a create request names as the sandbox's owner.
+/// The server and project a create request names as the sandbox's owner, and
+/// the name that server goes by.
 pub fn origin(args: &Js) -> ToolResult {
     let origin = args.prop("origin");
     let name = |key: &str| {
@@ -347,5 +348,6 @@ pub fn origin(args: &Js) -> ToolResult {
         ("server", server),
         ("project", name("project")),
         ("instructions", instructions),
+        ("label", name("label")),
     ]))
 }
