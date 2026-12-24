@@ -1,7 +1,7 @@
 //! One chat (`GetChat`) and the project and global chat lists (`ListChats`)
 //! of `chat_service`: the stored part is read from the chat database, the part
 //! only Node knows is asked for with the `chat-context` query (coc's
-//! `server/rpc/chat-context.ts`). Whole records, one repo's list and the index
+//! `server/rpc/chat-context.ts`; `chat_context` without Node). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
 //! Left to Node: a chat still in the queue, job previews, a queued task's own data and the project feed.
@@ -49,7 +49,7 @@ const CONTEXT_CHATS: usize = 250;
 const SUMMARY_IDS: usize = 500;
 
 /// A chat Node is asked about.
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
     pub id: String,
@@ -63,7 +63,7 @@ impl Asked {
 }
 
 /// How much of a chat Node is asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Parts {
     /// What a list row carries.

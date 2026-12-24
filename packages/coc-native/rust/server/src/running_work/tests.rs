@@ -114,6 +114,9 @@ async fn an_idle_chat_names_what_it_left_running_until_that_is_stopped() {
     let last = told(&node, "background-commands").pop().unwrap();
     let left: Value = serde_json::from_str(last["commands"].as_str().unwrap()).unwrap();
     assert_eq!((&last["chatId"], left), (&json!("idle"), json!([named("b", b)])));
+    assert_eq!(work.chats(), ["idle", "other"]);
+    assert_eq!(work.of_chat("idle"), [("b".to_owned(), Some("run b".to_owned()), b)]);
+    assert!(work.of_chat("none").is_empty());
 
     assert_eq!(work.stop("idle").await, Ok(true));
     assert!(!SystemHost.is_running(b));

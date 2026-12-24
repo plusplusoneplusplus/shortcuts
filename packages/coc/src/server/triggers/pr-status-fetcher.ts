@@ -27,6 +27,7 @@ import {
     resolveAdoAccessTokenValue,
     type PrStatusSnapshot,
 } from '@plusplusoneplusplus/coc-native';
+import { testGitHubApi } from '../git/query-pull-requests-service';
 import { readProvidersConfig } from '../providers/providers-config';
 import type { PrIdentity } from './trigger-types';
 import { AccountNotSignedInError, getAccountsService, type AccountsService } from '../accounts/accounts-service';
@@ -78,7 +79,7 @@ async function createService(dataDir: string, pr: PrIdentity): Promise<IPullRequ
     if (plan.provider === 'github') {
         const token = credentials.githubToken ?? (await readProvidersConfig(dataDir)).providers.github?.token;
         if (!token) throw new PrCredentialsError('GitHub is not signed in on this server');
-        return createGitHubPullRequestsAdapter({ token, owner: plan.owner!, repo: plan.repo! });
+        return createGitHubPullRequestsAdapter({ token, owner: plan.owner!, repo: plan.repo!, baseUrl: testGitHubApi() });
     }
     const token = await resolveAdoAccessTokenValue({ dataDir, account: credentials.adoAccount });
     return createAdoPullRequestsAdapter({ orgUrl: plan.orgUrl, token, project: plan.project!, repo: plan.repo! });

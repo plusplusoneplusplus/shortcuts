@@ -63,10 +63,15 @@ pub async fn bind(
         }
         Ok(bound)
     });
-    bound.await.map_err(|answer| match answer {
+    bound.await.map_err(reason)
+}
+
+/// Why `with_database` has no answer.
+pub(super) fn reason(answer: Answer) -> String {
+    match answer {
         Answer::Error(error) => error.message,
         _ => "the chat database is not open".to_owned(),
-    })
+    }
 }
 
 fn bindings_failed(error: impl std::fmt::Display) -> Answer {
