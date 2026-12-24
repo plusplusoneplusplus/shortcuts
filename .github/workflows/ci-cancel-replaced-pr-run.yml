@@ -10,7 +10,8 @@
 # ci.yml run with cancel-in-progress, so GitHub cancels that run the moment the
 # push arrives, as ci-cancel-closed-pr.yml does on close. Its one job never
 # runs, so it needs no runner and never waits in the queue it is meant to
-# drain. Full runs on a pinned commit and nightly runs use other groups.
+# drain. Full runs on a pinned commit and nightly runs use other groups, and
+# the changes job's cancel script stays as a second line.
 name: Cancel CI of replaced pull request commits
 
 on:
