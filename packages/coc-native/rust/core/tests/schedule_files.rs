@@ -88,7 +88,12 @@ fn a_user_schedule_is_created_changed_and_removed() {
     assert_eq!(cleared.unwrap().get("model"), None);
 
     let bad = place.run("update", &format!("{{'id':'{id}','updates':[['cron','nope']]}}"));
-    assert_eq!(bad.unwrap_err(), "Invalid cron expression: expected 5 fields, got 1");
+    assert_eq!(
+        bad.unwrap_err(),
+        "Invalid cron expression: Expected five fields (minute hour day month weekday), got 1"
+    );
+    let hour = place.run("update", &format!("{{'id':'{id}','updates':[['cron','0 25 * * *']]}}"));
+    assert_eq!(hour.unwrap_err(), "Invalid cron expression: Hour must be 0 to 23");
     assert_eq!(place.run("update", "{'id':'sch_none','updates':[]}"), Ok(Json::Null));
 
     let with_api =
@@ -235,4 +240,100 @@ fn an_unknown_operation_is_refused() {
     let place = Place::new();
     assert!(!OPS.contains(&"nope"));
     assert_eq!(place.run("nope", "{}").unwrap_err(), "schedules: unknown operation nope");
+}
+
+#[test]
+fn a_schedule_saved_with_a_wrong_cron_can_still_be_changed_and_corrected() {
+    let place = Place::new();
+    let made = place.run("create", NEW).unwrap();
+    let id = text(&made, "id");
+    // Saved before the check existed: the file is read as it is.
+    let file = place.user_file(&id);
+    let wrong = fs::read_to_string(&file).unwrap().replace("0 9 * * *", "0 25 * * *");
+    fs::write(&file, wrong).unwrap();
+    assert_eq!(text(&place.schedules().get(&id, NOW).unwrap().unwrap(), "cron"), "0 25 * * *");
+
+    // Renaming or pausing does not touch the cron, so it is not re-checked.
+    let renamed = place
+        .run(
+            "update",
+            &format!("{{'id':'{id}','updates':[['name','Renamed'],['status','paused']]}}"),
+        )
+        .unwrap();
+    assert_eq!(
+        (text(&renamed, "name"), text(&renamed, "cron")),
+        ("Renamed".into(), "0 25 * * *".into())
+    );
+    // A new wrong value is refused with the reason; a right one replaces it.
+    let again = place.run("update", &format!("{{'id':'{id}','updates':[['cron','0 9 31 2 *']]}}"));
+    assert!(again.unwrap_err().contains("never exists"));
+    let fixed = place
+        .run("update", &format!("{{'id':'{id}','updates':[['cron','0 9 * * MON']]}}"))
+        .unwrap();
+    assert_eq!(text(&fixed, "cron"), "0 9 * * MON");
+
+    // A repo file with a wrong cron stays loaded, and can be renamed too.
+    place.write_repo_file("late.yaml", "name: Late\non:\n  schedule: '0 99 * * *'\ntarget: x\n");
+    let renamed = place.run("update", "{'id':'repo:late','updates':[['name','Later']]}").unwrap();
+    assert_eq!(
+        (text(&renamed, "name"), text(&renamed, "cron")),
+        ("Later".into(), "0 99 * * *".into())
+    );
+    let bad = place.run("update", "{'id':'repo:late','updates':[['cron','61 * * * *']]}");
+    assert_eq!(bad.unwrap_err(), "Invalid cron expression: Minute must be 0 to 59");
+}
+
+#[test]
+fn a_saved_form_the_check_refuses_is_kept_and_renamed_but_not_created_or_changed_to() {
+    let place = Place::new();
+    for cron in ["0/15 * * * *", "1,60 * * * *", "0 9 * * 1,8"] {
+        let made = place.run("create", NEW).unwrap();
+        let id = text(&made, "id");
+        let file = place.user_file(&id);
+        fs::write(&file, fs::read_to_string(&file).unwrap().replace("0 9 * * *", cron)).unwrap();
+        assert_eq!(text(&place.schedules().get(&id, NOW).unwrap().unwrap(), "cron"), cron);
+        // Unchanged, so not re-checked.
+        let renamed = place
+            .run(
+                "update",
+                &format!("{{'id':'{id}','updates':[['name','Renamed'],['cron','{cron}']]}}"),
+            )
+            .unwrap();
+        assert_eq!(
+            (text(&renamed, "name"), text(&renamed, "cron")),
+            ("Renamed".into(), cron.into())
+        );
+        // Refused as a new schedule, and when changed to it.
+        assert!(
+            place
+                .run("create", &NEW.replace("0 9 * * *", cron))
+                .unwrap_err()
+                .starts_with("Invalid cron expression: "),
+            "{cron}"
+        );
+        let other = place.run("create", NEW).unwrap();
+        let change = format!("{{'id':'{}','updates':[['cron','{cron}']]}}", text(&other, "id"));
+        assert!(
+            place.run("update", &change).unwrap_err().starts_with("Invalid cron expression: "),
+            "{cron}"
+        );
+    }
+}
+
+#[test]
+fn creating_with_a_wrong_cron_is_refused_with_the_reason() {
+    let place = Place::new();
+    for (cron, reason) in [
+        ("0 25 * * *", "Hour must be 0 to 23"),
+        ("0 9 * * 5-1", "goes backwards"),
+        ("@daily", "@daily"),
+    ] {
+        let entry = NEW.replace("0 9 * * *", cron);
+        let err = place.run("create", &entry).unwrap_err();
+        assert!(
+            err.starts_with("Invalid cron expression: ") && err.contains(reason),
+            "{cron}: {err}"
+        );
+    }
+    assert!(place.run("create", &NEW.replace("0 9 * * *", "0 9 * * mon")).is_ok());
 }

@@ -353,7 +353,8 @@ async fn changes_a_chat_and_tells_node() {
     let renamed = json!({ "chatId": "idle", "change": "renamed" });
     assert_eq!(events(&front), [("chat-changed".to_owned(), renamed)]);
     update("idle", "pinned", json!({})).await;
-    assert_eq!(events(&front), [], "lists read a pin from the database");
+    let listed = ("chat-list-changed".to_owned(), json!({}));
+    assert_eq!(events(&front), [listed], "the lists show the pin");
 
     // One transaction: the title of a refused change is not kept.
     let refused = json!({ "title": "Other", "folderId": "none" });

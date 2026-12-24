@@ -18,6 +18,7 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { observed } from './observe';
+import { localTimeZone } from './cron';
 import type { RepoEventTrigger } from './generated-helper-types';
 import type { RepoItemSnapshot } from './schedule-store';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
@@ -96,8 +97,8 @@ function bodyText(body: unknown): string {
     return JSON.stringify(body);
 }
 
-function parse<T>(kind: 'create' | 'update', body: unknown): ScheduleParseResult<T> {
-    const wire = JSON.parse(loadNativeScheduleRequests().scheduleRequestParse(kind, bodyText(body))) as WireResult;
+function parse<T>(kind: 'create' | 'update', body: unknown, timeZone: string): ScheduleParseResult<T> {
+    const wire = JSON.parse(loadNativeScheduleRequests().scheduleRequestParse(kind, bodyText(body), timeZone)) as WireResult;
     if (!wire.ok) return wire;
     const value: Record<string, unknown> = {};
     for (const entry of wire.entries) value[entry[0]] = entry.length === 2 ? entry[1] : undefined;
@@ -108,21 +109,21 @@ function parse<T>(kind: 'create' | 'update', body: unknown): ScheduleParseResult
  * Validate a create body. Kept separate from `parseScheduleCreateBody` so the
  * `{ valid, error }` contract stays available to callers.
  */
-export function validateScheduleInput(body: any): { valid: boolean; error?: string } {
-    return JSON.parse(loadNativeScheduleRequests().scheduleRequestParse('validate', bodyText(body)));
+export function validateScheduleInput(body: any, timeZone: string = localTimeZone()): { valid: boolean; error?: string } {
+    return JSON.parse(loadNativeScheduleRequests().scheduleRequestParse('validate', bodyText(body), timeZone));
 }
 
 /** Validate and normalize a POST body into schedule create input. */
-export function parseScheduleCreateBody(body: any): ScheduleParseResult<ScheduleCreateInput> {
-    return parse<ScheduleCreateInput>('create', body);
+export function parseScheduleCreateBody(body: any, timeZone: string = localTimeZone()): ScheduleParseResult<ScheduleCreateInput> {
+    return parse<ScheduleCreateInput>('create', body, timeZone);
 }
 
 /**
  * Validate and normalize a PATCH body into a sparse update: only keys the
  * body has appear, so an omitted field never clears a stored value.
  */
-export function parseScheduleUpdateBody(body: any): ScheduleParseResult<ScheduleUpdateInput> {
-    return parse<ScheduleUpdateInput>('update', body);
+export function parseScheduleUpdateBody(body: any, timeZone: string = localTimeZone()): ScheduleParseResult<ScheduleUpdateInput> {
+    return parse<ScheduleUpdateInput>('update', body, timeZone);
 }
 
 /** A mode a REST caller may set (`ralph` is reachable only through repo YAML). */

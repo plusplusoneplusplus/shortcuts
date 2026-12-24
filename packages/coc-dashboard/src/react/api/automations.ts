@@ -35,12 +35,16 @@ export interface SchedulesApi {
     createApiToken(workspaceId: string, scheduleId: string): Promise<{ token: string; schedule: Schedule }>;
     deleteApiToken(workspaceId: string, scheduleId: string): Promise<{ schedule: Schedule }>;
     events(workspaceId: string, scheduleId: string): Promise<ScheduleEventsResponse>;
+    /** What the server says about a cron expression: the reason it is wrong, or its description and next run. */
+    checkCron(expression: string, options?: { signal?: AbortSignal }): Promise<CronCheck>;
     refine(
         workspaceId: string,
         request: { instructions: string; hint?: string; model?: string },
         options?: { signal?: AbortSignal },
     ): Promise<{ refined: string; raw: string }>;
 }
+
+export interface CronCheck { error: string; text: string; nextRun: string | null; timeZone: string }
 
 const LIST_OPS = new Set(['one_of', 'not_one_of']);
 const iso = (t: Parameters<typeof timestampDate>[0] | undefined) => t ? timestampDate(t).toISOString() : undefined;
@@ -82,6 +86,7 @@ export function scheduleOf(a: Automation): Schedule {
         targetType: action?.kind === AutomationActionKind.SCRIPT ? 'script' : 'prompt',
         cron: cron?.kind.case === 'cron' ? cron.kind.value.expression : null,
         cronDescription: cron?.kind.case === 'cron' ? (language !== 'en' && describeCron(cron.kind.value.expression)) || cron.kind.value.text || null : null,
+        ...(cron?.kind.case === 'cron' && cron.kind.value.error ? { cronError: cron.kind.value.error, ...(cron.kind.value.stillRuns ? { cronStillRuns: true } : {}) } : {}),
         ...(cron?.kind.case === 'cron' && cron.kind.value.timeZone ? { cronTimeZone: cron.kind.value.timeZone } : {}),
         api: api?.kind.case === 'api' ? { createdAt: iso(api.kind.value.createdAt) ?? '' } : null,
         events: a.triggers.flatMap(t => t.kind.case === 'repoEvent' ? [{
@@ -231,6 +236,10 @@ export function schedulesApi(client: Pick<CocClient, 'options'>): SchedulesApi {
                     at: iso(s.at) ?? '', event: s.event as RepoEventKind, action: s.action, summary: s.summary, url: s.url, reason: s.reason as RepoEventSkipReason,
                 })),
             };
+        },
+        async checkCron(expression: string, options: { signal?: AbortSignal } = {}): Promise<CronCheck> {
+            const res = await rpc.checkCronExpression({ expression }, options);
+            return { error: res.error, text: res.text, nextRun: iso(res.nextRunAt) ?? null, timeZone: res.timeZone };
         },
         /** AI rewrite of a prompt routine's instructions, in the workspace's folder. */
         async refine(

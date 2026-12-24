@@ -22,9 +22,10 @@ export interface NativeCronAddon {
     validateCronExpression: typeof Bindings.validateCronExpression;
     nextCronTimeMs: typeof Bindings.nextCronTimeMs;
     describeCronExpression: typeof Bindings.describeCronExpression;
+    inspectCronExpression: typeof Bindings.inspectCronExpression;
 }
 
-const FUNCTIONS = ['validateCronExpression', 'nextCronTimeMs', 'describeCronExpression'] as const;
+const FUNCTIONS = ['validateCronExpression', 'nextCronTimeMs', 'describeCronExpression', 'inspectCronExpression'] as const;
 
 function isCronAddon(addon: unknown): addon is NativeCronAddon {
     const candidate = addon as NativeCronAddon | null;
@@ -65,12 +66,13 @@ export function localTimeZone(): string {
 }
 
 /**
- * Throw an `Error` naming the problem when `expr` is not a five-field cron
- * expression. Like the parser it replaced, fields are read with `parseInt`
- * rules and only the field count (or a zero step) is an error.
+ * Throw an `Error` giving the reason when `expr` would never run: a wrong
+ * field count, a value out of range, an unknown word, a backwards range, a
+ * zero step, or a day that does not exist (31 February). `MON`-`SUN` and
+ * `JAN`-`DEC` are names. Every new or changed expression passes this.
  */
-export function validateCronExpression(expr: string): void {
-    loadNativeCron().validateCronExpression(expr);
+export function validateCronExpression(expr: string, timeZone: string = localTimeZone()): void {
+    loadNativeCron().validateCronExpression(expr, timeZone);
 }
 
 /**
@@ -78,12 +80,43 @@ export function validateCronExpression(expr: string): void {
  * when nothing matches within 366 days. Throws as
  * {@link validateCronExpression} does.
  */
-export function nextCronTime(expr: string, after: Date = new Date()): Date | null {
-    const next = loadNativeCron().nextCronTimeMs(expr, after.getTime(), localTimeZone());
+export function nextCronTime(expr: string, after: Date = new Date(), timeZone: string = localTimeZone()): Date | null {
+    const next = loadNativeCron().nextCronTimeMs(expr, after.getTime(), timeZone);
     return next === null || next === undefined ? null : new Date(next);
 }
 
 /** A short English summary of `expr` ("Every day at 09:00"), or `expr` itself. */
 export function describeCron(expr: string): string {
     return loadNativeCron().describeCronExpression(expr);
+}
+
+/** What to show about a cron expression; see {@link inspectCron}. */
+export interface CronReport {
+    /** Why a new or changed expression like this is refused, or null when accepted. */
+    error: string | null;
+    /** Refused, yet the saved expression still runs as the scheduler reads it (`0/15 * * * *`). */
+    stillRuns: boolean;
+    /** The expression in words (the expression itself when it is refused). */
+    description: string;
+    /**
+     * The first run after `after` as the scheduler reads the expression, or
+     * null when there is none within a year. A saved expression keeps its run
+     * even when `error` is set; callers that check a new one treat `error` as
+     * no run.
+     */
+    next: Date | null;
+}
+
+/**
+ * Check `expr` for display: never throws, so a schedule saved before the check
+ * existed still shows and can be corrected: its reason, and its next run when it still runs.
+ */
+export function inspectCron(expr: string, after: Date = new Date(), timeZone: string = localTimeZone()): CronReport {
+    const report = loadNativeCron().inspectCronExpression(expr, after.getTime(), timeZone);
+    return {
+        error: report.error ?? null,
+        stillRuns: report.stillRuns === true,
+        description: report.description,
+        next: report.nextMs === null || report.nextMs === undefined ? null : new Date(report.nextMs),
+    };
 }
