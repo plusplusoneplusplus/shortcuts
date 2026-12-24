@@ -11,6 +11,8 @@ use async_trait::async_trait;
 use auth::{Account, AuthError, ErrorCode};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
 use coc_server::teams_answers::{SendFailure, Target, TeamsChannel};
@@ -106,6 +108,7 @@ impl TokenSource for Tokens {
 struct Node {
     threads: Value,
     known: Value,
+    parts: Value,
     /// Why it can't take a message.
     refuses: Option<String>,
     found: Vec<Value>,
@@ -118,6 +121,7 @@ struct Setup {
     front: Front,
     dir: tempfile::TempDir,
     connection: TeamsConnection,
+    chats: ChatDatabase,
 }
 
 fn post(id: &str, at: &str, html: &str) -> Value {
@@ -159,7 +163,7 @@ impl Setup {
         let pace = Pace { active: short, idle: short, idle_after: short };
         let connection = TeamsConnection::new(chats.clone(), Some(network), pace);
         let stores = Stores {
-            chats: Some(chats),
+            chats: Some(chats.clone()),
             teams_connection: Some(connection.clone()),
             ..Stores::default()
         };
@@ -179,6 +183,8 @@ impl Setup {
                     node.threads.clone()
                 }),
             ),
+            ("teams-connection-parts", answer(|node, _| node.parts.clone())),
+            ("teams-connection-connect", answer(|_, _| json!({ "error": "no answers" }))),
             ("teams-channel-known", answer(|node, _| node.known.clone())),
             (
                 "teams-channel-message",
@@ -189,7 +195,7 @@ impl Setup {
             ),
         ]);
         let front = Front::start_with("MESSAGING_SERVICE", stores, answers, None).await;
-        let setup = Setup { graph, node, front, dir, connection };
+        let setup = Setup { graph, node, front, dir, connection, chats };
         setup.sign_in(ME);
         setup.call("configure", json!({ "dataDir": setup.dir.path(), "hostname": "host" })).await;
         setup.call("update", json!({ "tenantId": TENANT, "enabled": true })).await;
@@ -211,6 +217,11 @@ impl Setup {
         let mut answer = self.front.store(&format!("teams_connection/{op}"), body).await;
         assert!(answer["result"].is_object(), "{op}: {answer}");
         answer["result"].take()
+    }
+
+    /// Asks the service on the public port as a client does.
+    async fn ask(&self, method: &str, body: Value) -> Value {
+        self.front.rpc(&format!("MessagingService/{method}"), body).await
     }
 
     async fn connect(&self) -> Value {
@@ -480,4 +491,148 @@ async fn makes_a_team_and_channel_that_do_not_exist() {
     assert_eq!(connected["status"]["shown"]["status"], "connected", "{connected}");
     assert_eq!(setup.graph.got(made)[0]["displayName"], "Coc");
     assert_eq!(setup.graph.got(&channel)[0]["displayName"], "CoC-host");
+}
+
+fn refusal(code: &str, message: &str) -> Value {
+    json!({ "code": code, "message": message })
+}
+
+#[tokio::test]
+async fn admin_reads_and_changes_the_settings() {
+    let setup = Setup::new().await;
+    setup.node.lock().unwrap().parts = json!({
+        "features": { "oauthAvailable": true, "teamsBridgeObservabilityEnabled": false },
+        "reactions": { "status": "idle" },
+    });
+    let teams = "MESSAGING_PROVIDER_TEAMS";
+    let got = setup.ask("GetMessagingConnection", json!({ "provider": teams })).await;
+    let status = &got["status"];
+    assert_eq!((&status["enabled"], &status["oauthAvailable"]), (&json!(true), &json!(true)));
+    assert_eq!(
+        (&got["reactions"]["status"], &got["ic3OwnCommands"]),
+        (&json!("idle"), &Value::Null)
+    );
+
+    let update = |config: Value| {
+        setup.ask("UpdateMessagingConnection", json!({ "provider": teams, "config": config }))
+    };
+    let changed = update(json!({ "ic3Region": "emea", "botName": 5, "other": 1 })).await;
+    assert_eq!(changed["status"]["ic3Region"], "emea", "{changed}");
+    assert_eq!(
+        (&setup.saved()["ic3Region"], &setup.saved()["botName"]),
+        (&json!("emea"), &json!("CoC"))
+    );
+    let nothing = "Provide config fields or reconnect";
+    assert_eq!(update(json!({})).await, refusal("invalid_argument", nothing));
+    let none = "Provide a Teams configuration field";
+    assert_eq!(update(json!({ "botName": 5 })).await, refusal("invalid_argument", none));
+    let guid = "tenantId must be a GUID";
+    assert_eq!(update(json!({ "tenantId": "x" })).await, refusal("invalid_argument", guid));
+    let reconnect = json!({ "provider": teams, "reconnect": true });
+    let refused = setup.ask("UpdateMessagingConnection", reconnect).await;
+    assert_eq!(refused, refusal("internal", "no answers"));
+}
+
+#[tokio::test]
+async fn admin_reads_the_attempts_to_connect() {
+    let setup = Setup::new().await;
+    let teams = "MESSAGING_PROVIDER_TEAMS";
+    let list = |body: Value| setup.ask("ListMessagingConnectionAttempts", body);
+    setup.node.lock().unwrap().parts = json!({ "features": {} });
+    let off = refusal("not_found", "Teams connection history is unavailable");
+    assert_eq!(list(json!({ "provider": teams })).await, off);
+
+    setup.node.lock().unwrap().parts =
+        json!({ "features": { "teamsBridgeObservabilityEnabled": true } });
+    setup.connect().await;
+    setup.connect().await;
+    let whatsapp = list(json!({ "provider": "MESSAGING_PROVIDER_WHATSAPP" })).await;
+    assert_eq!(whatsapp, refusal("invalid_argument", "only Teams has this"));
+    let page = list(json!({ "provider": teams, "limit": 1 })).await;
+    assert_eq!((&page["total"], &page["nextOffset"]), (&json!(2), &json!(1)));
+    assert_eq!(page["attempts"].as_array().unwrap().len(), 1);
+    let last = list(json!({ "provider": teams, "offset": 1 })).await;
+    assert_eq!(last["nextOffset"], -1);
+    let ended = &last["attempts"][0];
+    assert_eq!((&ended["result"], &ended["phases"]), (&json!("superseded"), &Value::Null));
+    let many = list(json!({ "provider": teams, "limit": 101 })).await;
+    assert_eq!(many, refusal("invalid_argument", "Invalid Teams history pagination"));
+
+    let get = |id: &str| {
+        let body = json!({ "provider": teams, "id": id });
+        setup.ask("GetMessagingConnectionAttempt", body)
+    };
+    let attempt = get(ended["id"].as_str().unwrap()).await["attempt"].take();
+    assert_eq!((&attempt["id"], &attempt["pollDegraded"]), (&ended["id"], &json!(false)));
+    let stages = attempt["phases"].as_array().unwrap();
+    assert_eq!(stages.last().unwrap()["stage"], "connected");
+    assert!(attempt["totals"].is_object());
+    assert_eq!(get("x").await, refusal("invalid_argument", "Invalid Teams attempt ID"));
+    assert_eq!(get(ME).await, refusal("not_found", "Teams attempt not found"));
+}
+
+#[tokio::test]
+async fn admin_binds_the_channel_to_a_chat() {
+    let setup = Setup::new().await;
+    let root = setup.dir.path().to_str().unwrap().to_owned();
+    let saved = setup.chats.transaction(move |database| {
+        let repo = json!({ "id": "repo", "name": "repo", "rootPath": root });
+        register_workspace_json(database, &repo.to_string())?;
+        for (id, mode, status, title) in [
+            ("a", "ask", "completed", Some("A chat")),
+            ("b", "autopilot", "completed", None),
+            ("c", "ask", "failed", None),
+            ("d", "ask", "completed", None),
+        ] {
+            let chat = json!({
+                "id": id, "type": "chat", "status": status, "title": title,
+                "promptPreview": id, "fullPrompt": id, "startTime": BEFORE,
+                "metadata": { "type": "chat", "workspaceId": "repo", "mode": mode },
+            });
+            insert_process_json(database, &chat.to_string(), "[]")?;
+        }
+        Ok(())
+    });
+    saved.await.unwrap();
+
+    let list = |repo: &str| setup.ask("ListChannelBindingChats", json!({ "repoId": repo }));
+    let mut listed = list("repo").await;
+    assert_eq!(listed["nextOffset"], -1);
+    let mut chats: Vec<Value> = std::mem::take(listed["chats"].as_array_mut().unwrap());
+    chats.sort_by_key(|chat| chat["chatId"].to_string());
+    let chat = |id: &str, title: &str| json!({ "repoId": "repo", "chatId": id, "title": title });
+    assert_eq!(chats, [chat("a", "A chat"), chat("d", "d")]);
+    let missing = refusal("invalid_argument", "Select an available workspace");
+    assert_eq!(list("other").await, missing);
+    assert_eq!(list("").await, refusal("invalid_argument", "Invalid chat pagination"));
+
+    let get = || setup.ask("GetChannelBinding", json!({}));
+    let set = |id: &str, expected: Value| {
+        let mut body = json!({ "binding": { "repoId": "repo", "chatId": id } });
+        body.as_object_mut().unwrap().extend(expected.as_object().unwrap().clone());
+        setup.ask("UpdateChannelBinding", body)
+    };
+    let apart = "Connect Teams before configuring the channel binding";
+    assert_eq!(get().await, refusal("failed_precondition", apart));
+    assert_eq!(set("a", json!({})).await, refusal("failed_precondition", apart));
+    setup.connect().await;
+    assert_eq!(get().await, json!({}));
+    let bound = set("a", json!({ "expectUnbound": true })).await;
+    assert_eq!(bound["binding"], json!({ "repoId": "repo", "chatId": "a" }));
+    assert_eq!(get().await, json!({ "binding": chat("a", "A chat") }));
+
+    let changed = "The channel binding changed. Reload the page before saving.";
+    let stale = json!({ "expected": { "repoId": "repo", "chatId": "d" } });
+    for expected in [json!({ "expectUnbound": true }), stale] {
+        assert_eq!(set("d", expected).await, refusal("failed_precondition", changed));
+    }
+    let unable =
+        "Unable to bind this channel. Select an available Ask chat in the chosen workspace.";
+    assert_eq!(set("b", json!({})).await, refusal("invalid_argument", unable));
+    let ours = json!({ "expected": { "repoId": "repo", "chatId": "a" } });
+    assert_eq!(set("d", ours).await["binding"]["chatId"], "d");
+
+    let gone = |database: &Database| database.exec("UPDATE processes SET status = 'failed'");
+    setup.chats.transaction(gone).await.unwrap();
+    assert_eq!(get().await, json!({ "binding": chat("d", "d"), "unavailable": true }));
 }
