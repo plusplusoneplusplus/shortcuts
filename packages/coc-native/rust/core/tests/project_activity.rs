@@ -257,6 +257,7 @@ fn chat_lists_page_as_the_typescript_paged_them() {
 }
 
 fn database() -> Database {
+    // Tables made here; SQLite only, whose functions need no schema.
     let database = Database::open(":memory:", false).unwrap();
     database
         .exec(

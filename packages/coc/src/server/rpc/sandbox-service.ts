@@ -53,7 +53,10 @@ const sandboxId = (id: string) => {
  * `machineName` names this server in a local sandbox thread's run location
  * (its configured name or short host name).
  */
-export function createSandboxService(deps: SandboxServiceDeps, machineName: () => string = serverMachineName): ServiceImpl<typeof SandboxService> {
+/** Without what only coc-server serves: moving threads to another computer. */
+type NodeSandboxMethods = Omit<ServiceImpl<typeof SandboxService>, 'listThreadLocalFiles' | 'createThreadMove' | 'listThreadMoves' | 'deleteThreadMove'>;
+
+export function createSandboxService(deps: SandboxServiceDeps, machineName: () => string = serverMachineName): NodeSandboxMethods {
     const host = () => {
         if (!deps.host) {throw new ConnectError('This server does not host sandboxes', Code.Unavailable);}
         return deps.host;

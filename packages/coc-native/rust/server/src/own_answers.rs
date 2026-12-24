@@ -48,7 +48,6 @@ use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
-use crate::queue_place::SANDBOX_PREFIX;
 use crate::restart_recovery::RestartRecovery;
 use crate::running_work::head;
 use crate::services::chat_context::ChatContext;
@@ -57,6 +56,7 @@ use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
 use crate::usage_limits::UsageLimits;
@@ -97,6 +97,7 @@ pub struct OwnAnswers {
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
     turns: Option<TurnStarts>,
+    places: TurnPlaces,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     ends: Option<ChatEnds>,
@@ -129,6 +130,7 @@ impl OwnAnswers {
             providers.clone(),
             served.clone(),
         );
+        let places = TurnPlaces::new(&stores, &data_dir, changes.clone());
         let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
             started: Instant::now(),
@@ -144,14 +146,15 @@ impl OwnAnswers {
             turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
-                .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
+                .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
             sandboxes: OwnSandboxes::new(
                 &stores,
                 served.clone(),
                 changes.clone(),
                 (data_dir.clone(), identity.clone()),
             ),
-            turns: TurnStarts::new(&stores, &data_dir),
+            turns: TurnStarts::new(&stores, &data_dir, places.clone()),
+            places,
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
@@ -251,8 +254,9 @@ impl OwnAnswers {
             }
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
-            // Node does the cloning, so nothing is being cloned.
-            "project-clones" => Ok(json!({ "hostname": hostname(), "clones": [] })),
+            "project-clones" => {
+                Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
+            }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
@@ -280,11 +284,14 @@ impl OwnAnswers {
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
-            // Only a sandbox can have been put aside.
-            "message-prepare" => match body["workspaceId"].as_str() {
-                Some(id) if id.starts_with(SANDBOX_PREFIX) => return None,
-                _ => Ok(json!({})),
-            },
+            "message-prepare" => {
+                let repo = body["workspaceId"].as_str().unwrap_or_default();
+                Ok(self.places.folders.before_message(repo).await)
+            }
+            "queue-workspace" => {
+                let repo = body["workspaceId"].as_str().unwrap_or_default();
+                Ok(self.places.folders.before_queueing(repo).await)
+            }
             // What a message to a chat of the repo gets when it doesn't say.
             "message-settings" => {
                 let repo = body["workspaceId"].as_str()?;
@@ -312,7 +319,12 @@ impl OwnAnswers {
                 self.hear(name, body).await;
                 Ok(json!({}))
             }
-            "turn-context" | "turn-event" | "turn-ended" => {
+            "turn-context" => {
+                let answer = self.turns.as_ref()?.answer(name, body).await?.transpose();
+                self.turn_prepared(body).await;
+                return answer;
+            }
+            "turn-event" | "turn-ended" => {
                 return self.turns.as_ref()?.answer(name, body).await?.transpose();
             }
             // `true` when the chat took them.
@@ -329,6 +341,20 @@ impl OwnAnswers {
             }
             _ => return self.queue(name, body).await,
         })
+    }
+
+    /// What follows from the answer to `turn-context`.
+    async fn turn_prepared(&self, body: &Value) {
+        if self.places.clones.took_new() {
+            self.hear("repo-changed", &json!({})).await;
+        }
+        let turns = self.ends.as_ref().and_then(|ends| ends.turns.get()).cloned();
+        let (left, chat) = (body["left"].as_str(), body["chatId"].as_str());
+        if let (Some(turns), Some(left), Some(chat)) = (turns, left, chat) {
+            // The agent it ran on until now would stay up for good.
+            let (left, chat) = (left.to_owned(), chat.to_owned());
+            tokio::spawn(async move { turns.leave(&left, &chat).await });
+        }
     }
 
     /// `chat-act`: what the person does to a chat.

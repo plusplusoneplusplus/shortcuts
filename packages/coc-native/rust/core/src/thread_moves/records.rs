@@ -101,7 +101,8 @@ impl Moves {
         Documents::new(database, COLLECTION).map(Self).map_err(|error| error.to_string())
     }
 
-    /// Stores a new move. A sandbox has one move at a time.
+    /// Stores a new move in place of the sandbox's finished ones. A sandbox has
+    /// one move at a time.
     pub fn start(
         &self,
         project: &str,
@@ -122,8 +123,8 @@ impl Moves {
             if moves.iter().any(|known| !known.phase.finished() && known.touches(&new.from)) {
                 return Err("The thread is being moved already".into());
             }
-            if moves.iter().any(|known| known.id == new.id) {
-                return Err(format!("There is already a move {}", new.id));
+            for old in moves.iter().filter(|known| known.touches(&new.from)) {
+                self.delete(project, &old.id)?;
             }
             self.put(project, &new, now_ms)?;
             Ok(new)
@@ -179,6 +180,14 @@ impl Moves {
         self.store(project, id, Event::GivenUp, now_ms, |_| Ok(()))
     }
 
+    /// Forgets a finished move; false when it is not finished.
+    pub fn forget(&self, project: &str, id: &str) -> Result<bool, String> {
+        self.step(|| match self.get(project, id)? {
+            Some(known) if !known.phase.finished() => Ok(false),
+            _ => self.delete(project, id).map(|()| true),
+        })
+    }
+
     /// Notes that the step of `phase` failed, unless the move went on since.
     pub fn failed(
         &self,
@@ -218,6 +227,10 @@ impl Moves {
         self.0.transaction_with(work).map_err(|error| error.to_string())?
     }
 
+    fn delete(&self, project: &str, id: &str) -> Result<(), String> {
+        self.0.delete(project, id).map(drop).map_err(|error| error.to_string())
+    }
+
     fn put(&self, project: &str, stored: &Move, now_ms: i64) -> Result<(), String> {
         let text = serde_json::to_string(stored).map_err(|error| error.to_string())?;
         self.0.put(project, &stored.id, &text, now_ms).map_err(|error| error.to_string())
@@ -225,6 +238,14 @@ impl Moves {
 }
 
 impl Move {
+    /// Where the chats are.
+    pub fn at(&self) -> &Place {
+        match rules::switched(&self.phase.rule()) {
+            true => &self.to,
+            false => &self.from,
+        }
+    }
+
     fn touches(&self, place: &Place) -> bool {
         let same = |own: &Place| own.server == place.server && own.sandbox == place.sandbox;
         same(&self.from) || same(&self.to)
@@ -262,7 +283,13 @@ mod tests {
 
         moves.cancel("p", "a", 2).unwrap().unwrap();
         moves.store("p", "a", Event::WentBack, 3, |_| Ok(())).unwrap().unwrap();
-        assert_eq!(start(&moves, "a").unwrap_err(), "There is already a move a");
+        start(&moves, "b").unwrap();
+        assert_eq!(moves.get("p", "a").unwrap(), None);
+        assert!(!moves.forget("p", "b").unwrap());
+        moves.cancel("p", "b", 4).unwrap().unwrap();
+        moves.store("p", "b", Event::WentBack, 5, |_| Ok(())).unwrap().unwrap();
+        assert!(moves.forget("p", "b").unwrap());
+        assert_eq!(moves.list("p").unwrap(), []);
         start(&moves, "b").unwrap();
         assert_eq!(moves.projects().unwrap(), ["p"]);
     }
