@@ -434,6 +434,19 @@ impl Texts {
         }
     }
 
+    /// The style of a new chat, for the kinds that have one.
+    fn first_style(&self, task_type: &str, kind: Kind, payload: Option<&Value>) -> Option<Style> {
+        (task_type == "chat" && kind.has_style()).then(|| {
+            let asked = as_str(get(payload, "chatStyle")).filter(|style| is_style(style));
+            let default = match &self.default_style {
+                Js::Str(style) => Some(style.as_str()),
+                _ => None,
+            };
+            let name = style_or_default(asked.or(default));
+            Style { block: self.block(&name), name }
+        })
+    }
+
     /// The `<chat-style>` block of a style that has a text.
     fn block(&self, style: &str) -> Option<String> {
         let prompts = self.style_prompts.spread_entries().into_iter();
@@ -448,6 +461,12 @@ impl Texts {
         (!focus.is_empty())
             .then(|| format!("<chat-style>\nSelected style: {label}.\n{focus}\n</chat-style>"))
     }
+}
+
+/// The style that a new chat starts with, by the settings `config`.
+pub(crate) fn first_style(config: &Js, task_type: &str, payload: &Value) -> Option<Style> {
+    let payload = Some(payload);
+    Texts::of(config).first_style(task_type, Kind::of(payload), payload)
 }
 
 fn is_style(style: &str) -> bool {
@@ -490,15 +509,7 @@ impl Writer<'_> {
     fn first(&self, first: First) -> Result<Prompt, String> {
         let First { kind, text, iteration, task_rules } = first;
         let payload = Some(&self.ask.payload);
-        let style = (self.ask.turn.task_type == "chat" && kind.has_style()).then(|| {
-            let asked = as_str(get(payload, "chatStyle")).filter(|style| is_style(style));
-            let default = match &self.texts.default_style {
-                Js::Str(style) => Some(style.as_str()),
-                _ => None,
-            };
-            let name = style_or_default(asked.or(default));
-            Style { block: self.texts.block(&name), name }
-        });
+        let style = self.texts.first_style(&self.ask.turn.task_type, kind, payload);
         let block = style.as_ref().and_then(|style| style.block.as_deref());
         let text = before(block, text);
         let browser = match get(payload, "resumedFrom") {

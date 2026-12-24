@@ -18,6 +18,9 @@
 //! attempt, the pause after a failure. Those are changes too, so Node makes
 //! them first (`queue-change`, coc's `server/queue/front-queue.ts`).
 //!
+//! Without a Node server, [`crate::own_queues`] answers those questions and
+//! makes the changes right here ([`TaskQueues::make`]).
+//!
 //! Who waits for tasks to end [listens](TaskQueues::listen).
 
 use std::collections::{BTreeMap, HashSet};
@@ -26,7 +29,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
-use coc_native_core::forge_queue::executor::{failure_plan, task_timeout_ms, FailurePlan};
+use coc_native_core::forge_queue::executor::{
+    failure_plan, marker_pause_until, task_timeout_ms, FailurePlan,
+};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::QueuePersistence;
 use coc_native_core::task_queue::{default_is_exclusive, Change, Options, TaskQueue};
@@ -171,8 +176,13 @@ impl Queue {
         let Some(Js::Arr(args)) = Js::parse(&op.args) else {
             return Err("the arguments are not a list".into());
         };
+        self.run(&op.op, &args, op.made.as_deref(), op.now).map(drop)
+    }
+
+    /// Run an operation; answers what it does in Node's queue manager.
+    fn run(&mut self, op: &str, args: &[Js], made: Option<&str>, now: f64) -> Result<Js, String> {
         let number = |at: usize| args.get(at).map(Js::to_number).filter(|n| n.is_finite());
-        match op.op.as_str() {
+        match op {
             // The queue's options, first of all.
             "open" => {
                 let max_history_size = number(0).ok_or("a history size is needed")?;
@@ -185,21 +195,48 @@ impl Queue {
             "startProcessing" => {
                 let limit = |at| number(at).map(|limit| limit as usize).ok_or("a limit is needed");
                 (self.shared_limit, self.exclusive_limit) = (limit(1)?, limit(2)?);
-                self.opens_at = Some(op.now + number(0).unwrap_or(0.0));
+                self.opens_at = Some(now + number(0).unwrap_or(0.0));
             }
             // A repo's folder moved: the operation's path says where to.
             "moved" => {}
             "stopProcessing" => self.opens_at = None,
             name => {
-                self.tasks.apply(name, &args, op.made.as_deref(), op.now)?;
+                let answer = self.tasks.apply(name, args, made, now)?;
                 if name == "cancelTask" {
                     let id = args.first().map(Js::js_string).unwrap_or_default();
                     let stopped = self.runs.values().filter(|run| run.task == id);
                     stopped.for_each(|run| run.cancel.cancel());
                 }
+                return Ok(answer);
             }
         }
-        Ok(())
+        Ok(Js::Undef)
+    }
+
+    /// [`Self::run`], as the next change of a queue nobody else changes.
+    fn change(&mut self, op: &str, args: &[Js]) -> Result<Js, String> {
+        let made = uuid::Uuid::new_v4().to_string();
+        let answer = self.run(op, args, Some(&made), epoch_ms())?;
+        self.applied += 1;
+        Ok(answer)
+    }
+
+    /// Start the waiting task `item`, or pause as the marker of that id says.
+    /// Whether a task started.
+    fn start_item(&mut self, item: &str) -> Result<bool, String> {
+        let found = self.tasks.items().find(|waiting| text(waiting, "id") == item);
+        let Some(found) = found else { return Ok(false) };
+        if found.get("kind").is_none() {
+            return Ok(!self.change("markStarted", &[Js::str(item)])?.is_nullish());
+        }
+        let pause = match text(found, "scope") {
+            "autopilot" => "pauseAutopilot",
+            _ => "pause",
+        };
+        let until = marker_pause_until(given_number(found, "durationHours"), epoch_ms());
+        self.change("removePauseMarker", &[Js::str(item)])?;
+        self.change(pause, &[Js::opt_num(until)])?;
+        Ok(true)
     }
 
     /// The task of this attempt, while it is still the attempt's: not stopped,
@@ -547,6 +584,66 @@ impl TaskQueues {
         let (follower, events) = mpsc::unbounded_channel();
         self.lock().followers.push(follower);
         events
+    }
+
+    /// Say whose the queue `queue` is from now on, and in which folder it works.
+    pub(crate) fn place(&self, queue: u64, repo_id: &str, root_path: &str) -> Result<(), String> {
+        let mut state = self.lock();
+        let State { store, queues, .. } = &mut *state;
+        let queue = queues.entry(queue).or_default();
+        if queue.repo_id != repo_id || queue.root_path != root_path {
+            queue.repo_id = repo_id.to_owned();
+            queue.root_path = root_path.to_owned();
+            let path = self.store(store)?.repo_path_changed(repo_id, root_path);
+            path.map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Make one change of a queue here and store it, where no Node server makes
+    /// it first. Answers what the operation does in Node's queue manager.
+    pub(crate) fn make(&self, queue: u64, op: &str, args: &[Js]) -> Result<Js, String> {
+        self.own(queue, |queue| match args.first().map(|task| text(task, "id")) {
+            // Sent again: it is queued already.
+            Some(id) if op == "enqueue" && queue.open.contains(id) => Ok(Js::str(id)),
+            _ => queue.change(op, args),
+        })
+    }
+
+    /// Start what [`Ask`] names, if the queue has not changed since it knew
+    /// `seen` changes; whether that started a task or a pause.
+    pub(crate) fn start_next(&self, queue: u64, seen: u64, item: &str) -> Result<bool, String> {
+        self.own(queue, |queue| match queue.applied == seen && queue.opens_at.is_some() {
+            true => queue.start_item(item),
+            false => Ok(false),
+        })
+    }
+
+    /// The repos that had a queue earlier, with their folders.
+    pub(crate) fn repo_paths(&self) -> Result<Vec<(String, String)>, String> {
+        let mut state = self.lock();
+        let store = self.store(&mut state.store)?;
+        store.load_repo_paths().map_err(|error| error.to_string())
+    }
+
+    fn own<T>(
+        &self,
+        id: u64,
+        change: impl FnOnce(&mut Queue) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut state = self.lock();
+        let State { store, queues, .. } = &mut *state;
+        let store = self.store(store)?;
+        let queue = queues.get_mut(&id).ok_or_else(|| format!("there is no queue {id}"))?;
+        let changed = change(queue);
+        // Also for a refusal: a pause marker can be gone by then.
+        let saved = queue.save(store);
+        state.announce();
+        drop(state);
+        self.changed.notify_one();
+        let changed = changed?;
+        saved.map_err(|error| format!("The task queue could not be saved: {error}"))?;
+        Ok(changed)
     }
 
     fn apply(&self, ops: &[Op]) -> Result<(), String> {

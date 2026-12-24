@@ -320,6 +320,10 @@ export interface TurnContextGuidance {
     THREAD_TESTS_GUIDANCE: string;
     /** How project threads are told to use `set_thread_resolved`. */
     THREAD_RESOLVE_GUIDANCE: string;
+    /** A page the agent builds is opened in the browser. */
+    OPEN_PAGE_GUIDANCE: string;
+    /** What the chat of a commit is told of `add_diff_comment`. */
+    ADD_DIFF_COMMENT_GUIDANCE: string;
 }
 
 let turnGuidance: TurnContextGuidance | undefined;
@@ -330,7 +334,7 @@ function readTurnGuidance(): TurnContextGuidance {
 const TURN_GUIDANCE_NAMES = [
     'PROJECT_ARTIFACT_GUIDANCE', 'UI_SCREENSHOT_GUIDANCE', 'THREAD_BLOCKED_GUIDANCE', 'THREAD_REPLY_GUIDANCE',
     'THREAD_SLICES_GUIDANCE', 'THREAD_CLEANUP_GUIDANCE', 'THREAD_OWN_TASK_GUIDANCE', 'THREAD_TESTS_GUIDANCE',
-    'THREAD_RESOLVE_GUIDANCE',
+    'THREAD_RESOLVE_GUIDANCE', 'OPEN_PAGE_GUIDANCE', 'ADD_DIFF_COMMENT_GUIDANCE',
 ] as const;
 
 /** The project thread guidance texts, read from the addon on first use. */

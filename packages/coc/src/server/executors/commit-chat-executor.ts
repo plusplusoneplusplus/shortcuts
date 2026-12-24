@@ -11,7 +11,7 @@
  */
 
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { NativeAddonLoadError, TURN_CONTEXT_GUIDANCE } from '@plusplusoneplusplus/coc-native';
 import type { AgentMode } from '../../agents';
 import type {
     ProcessStore,
@@ -77,7 +77,7 @@ export class CommitChatExecutor extends ChatBaseExecutor {
                 getWsServer: this.getWsServer,
             });
             tools.push(tool);
-            toolGuidance += ADD_DIFF_COMMENT_SUFFIX;
+            toolGuidance += `\n\n${TURN_CONTEXT_GUIDANCE.ADD_DIFF_COMMENT_GUIDANCE}`;
         }
 
         // Standard chat tools
@@ -137,13 +137,6 @@ export class CommitChatExecutor extends ChatBaseExecutor {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-const ADD_DIFF_COMMENT_SUFFIX =
-    '\n\nYou have access to the `add_diff_comment` tool. ' +
-    'Use it to leave review comments anchored to specific lines in the commit diff. ' +
-    'When you identify bugs, issues, suggestions, or noteworthy patterns, call this tool ' +
-    'with the file path, line numbers, and your comment. The comment will appear in the ' +
-    'diff review panel for the user to browse and manage.';
 
 /**
  * Resolve the parent commit hash for a given commit.

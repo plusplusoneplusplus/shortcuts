@@ -33,7 +33,7 @@ pub enum Decision {
 }
 
 impl Decision {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::ApproveOnce => "approve-once",
             Self::ApproveSession => "approve-session",
@@ -52,8 +52,9 @@ pub trait Approver: Send + Sync {
 /// Chats with the rules they approved, the oldest first.
 type Approved = VecDeque<(String, HashSet<String>)>;
 
-/// The rules each chat approved for its session. One for the whole server:
-/// they outlive a turn.
+/// The rules each chat approved for its session, or its tools
+/// ([`crate::own_turn_tools`]). One of each for the whole server: they outlive a
+/// turn.
 #[derive(Clone, Default)]
 pub struct Approvals(Arc<Mutex<Approved>>);
 
@@ -62,11 +63,11 @@ impl Approvals {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn has(&self, chat: &str, rule: &str) -> bool {
+    pub(crate) fn has(&self, chat: &str, rule: &str) -> bool {
         self.lock().iter().any(|(id, rules)| id == chat && rules.contains(rule))
     }
 
-    fn add(&self, chat: &str, rule: &str) {
+    pub(crate) fn add(&self, chat: &str, rule: &str) {
         let mut chats = self.lock();
         if let Some((_, rules)) = chats.iter_mut().find(|(id, _)| id == chat) {
             rules.insert(rule.to_owned());
