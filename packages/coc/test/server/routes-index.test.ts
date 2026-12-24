@@ -601,7 +601,6 @@ describe('registerAllRoutes', () => {
                 'taskAdded', 'taskStarted',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
-                'ralphSessionComplete',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 // Teams IC3 own-command replies, subscribed even while the feature is off.
                 'taskCompleted', 'taskFailed', 'taskCancelled',
