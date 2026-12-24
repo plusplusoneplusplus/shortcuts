@@ -94,6 +94,9 @@ require(${JSON.stringify(COC_ENTRY)});
             'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n' + this.config);
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
+        // A start asks CLIs of its own for the models; the last may still be shutting down, which no chat is to count.
+        const told = (method: string) => this.sent().filter(line => line.method === method).length;
+        await until(() => expect(told('runtime.shutdown')).toBe(told('connect')));
     }
 
     /** Start the servers, once they are not running. */
