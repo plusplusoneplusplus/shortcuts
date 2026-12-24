@@ -305,6 +305,7 @@ impl Stores {
                     .with_machines(machines)
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_linked_plans(linked_plans.clone())
                     .with_browsers(browsers)
             }),
             mcp_client,
