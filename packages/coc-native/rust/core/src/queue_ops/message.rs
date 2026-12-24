@@ -173,7 +173,7 @@ pub fn mode_refusal(chat: &Js, mode: &str) -> Option<&'static str> {
 }
 
 /// The mode notice shown above the message, when its turn will carry one.
-fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
+pub fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
     let turn = |turn: &Js| {
         let keys = ["role", "displayOnly", "timestamp", "chatModeContext"];
         let mut slim: Vec<_> = keys.map(|key| (key, turn.prop(key))).into();

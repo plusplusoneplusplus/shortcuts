@@ -17,10 +17,12 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { DelegationShapeError, type DelegatedJob, type DelegatedJobResult } from '@plusplusoneplusplus/coc-native';
+import { DelegationShapeError, internalChannel, storeOwner, type StoreOwner, type DelegatedJob, type DelegatedJobResult } from '@plusplusoneplusplus/coc-native';
 import type { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { getServerLogger } from '../logging/server-logger';
-import { ReviewDeliveryRejectedError } from '../processes/process-message-delivery-service';
+import {
+    emitDeliveryEvents, RemoteFollowUpRejectedError, ReviewDeliveryRejectedError, type ProcessMessageDeliveryService,
+} from '../processes/process-message-delivery-service';
 import { RemoteChatAdmissionError, type RemoteServerSource } from '../servers/workspace-directory';
 import type { PeerChannel } from './peer-channel';
 
@@ -90,6 +92,24 @@ export interface ProjectMessages {
     send(input: ProjectMessageInput): Promise<ProjectMessageSent>;
     /** Queue the result of a received message for its sender. */
     reply(job: DelegatedJob): void;
+}
+
+/**
+ * Posts a received message into its chat: `delivery` does, or `coc-server` with
+ * `COC_STORE_OWNER_CHAT_DELIVERY=server` (`rust/server/src/chat_delivery.rs`).
+ */
+export function createProjectMessageDelivery(
+    store: ProcessStore, delivery: Pick<ProcessMessageDeliveryService, 'deliverRemoteFollowUpOnce'>,
+    owner: StoreOwner = storeOwner('chat_delivery'),
+): ProjectMessageDeps['deliver'] {
+    if (owner === 'server') return async (workspaceId, chatId, receipt, content) => {
+        const { refused } = await internalChannel().call<{ refused: string | null }>('chat_delivery', 'receive', { workspaceId, chatId, receipt, content });
+        if (refused) throw new RemoteFollowUpRejectedError(refused);
+    };
+    return async (workspaceId, chatId, receipt, content) => {
+        const { events } = await delivery.deliverRemoteFollowUpOnce(workspaceId, chatId, receipt, { content });
+        emitDeliveryEvents(store, chatId, events);
+    };
 }
 
 const receivedJobId = (from: string, jobId: string) => `peer:${from}:${jobId}`;
