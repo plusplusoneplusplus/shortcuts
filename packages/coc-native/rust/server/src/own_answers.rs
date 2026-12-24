@@ -5,8 +5,9 @@
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
-//! [`crate::own_turn_tools`], and what ends a chat's work in
-//! [`crate::own_chat_ends`].
+//! [`crate::own_turn_tools`], what ends a chat's work in
+//! [`crate::own_chat_ends`], and the other changes to a chat in
+//! [`crate::own_chat_edits`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -31,11 +32,14 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
+use crate::agent_tools::Machines;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
+use crate::own_mcp::{self, ChatTools};
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
@@ -43,6 +47,7 @@ use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::queue_place::SANDBOX_PREFIX;
 use crate::restart_recovery::RestartRecovery;
+use crate::running_work::head;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
@@ -92,6 +97,7 @@ pub struct OwnAnswers {
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     ends: Option<ChatEnds>,
+    edits: Option<ChatEdits>,
     restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -116,7 +122,9 @@ impl OwnAnswers {
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
+            served.clone(),
         );
+        let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
             started: Instant::now(),
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
@@ -125,7 +133,8 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
-            queues: OwnQueues::new(&stores, &data_dir, queues),
+            edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
+            queues,
             turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
@@ -240,21 +249,11 @@ impl OwnAnswers {
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
             "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
-            "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
-            "chat-act" => match self.turn_tools.answer_card(body).await {
-                Some(answer) => answer,
-                None => match self.recovery.as_ref()?.act(body).await {
-                    Some(answer) => answer,
-                    None => match self.limits.as_ref()?.act(body).await {
-                        Some(answer) => answer,
-                        None => {
-                            let answer = self.ends.as_ref()?.act(body).await?;
-                            self.work_ended(body["chatId"].as_str().unwrap_or_default()).await;
-                            answer
-                        }
-                    },
-                },
-            },
+            "agent-tool-op" => {
+                let cancel = |id, workspace| self.cancel_chat(id, workspace).boxed();
+                Ok(self.turn_tools.operation(body, &cancel).await)
+            }
+            "chat-act" => return self.act(body).await,
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
@@ -305,12 +304,41 @@ impl OwnAnswers {
         })
     }
 
+    /// `chat-act`: what the person does to a chat.
+    async fn act(&self, body: &Value) -> Option<Result<Value, String>> {
+        let settled = self.turn_tools.answer_card(body).await;
+        if settled.is_some() {
+            return settled;
+        }
+        if let Some(answer) = self.recovery.as_ref()?.act(body).await {
+            return Some(answer);
+        }
+        if let Some(answer) = self.limits.as_ref()?.act(body).await {
+            return Some(answer);
+        }
+        let chat = body["chatId"].as_str().unwrap_or_default();
+        let answer = match self.edits.as_ref()?.act(body).await {
+            Some(answer) => {
+                // The copy that was made.
+                let copies = matches!(body["act"].as_str(), Some("fork" | "move"));
+                let copy = answer.as_ref().ok().and_then(|answer| answer["done"].as_str());
+                if let Some(copy) = copy.filter(|_| copies) {
+                    self.changes.tell("chat-changed", &json!({ "chatId": copy }));
+                }
+                answer
+            }
+            None => self.ends.as_ref()?.act(body).await?,
+        };
+        self.work_changed(chat).await;
+        Some(answer)
+    }
+
     /// Stop `chat` as its Stop button does.
     fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
         async move {
             let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
             let stopped = ends.stop(&chat).await;
-            self.work_ended(&chat).await;
+            self.work_changed(&chat).await;
             match stopped? {
                 Stopped::Refused { message, .. } => Err(message),
                 Stopped::Done(_) | Stopped::Idle(_) => Ok(()),
@@ -319,8 +347,61 @@ impl OwnAnswers {
         .boxed()
     }
 
-    /// The pages see that work of `chat` ended; empty for that of any chat.
-    async fn work_ended(&self, chat: &str) {
+    /// `chats.cancel` of an agent's tool (coc's `cancelConversation`): how the
+    /// chat is now, or the `code` and message of what was in the way.
+    async fn cancel_chat(&self, id: String, workspace: Option<String>) -> Result<Js, String> {
+        let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
+        let failed = |code: &str, message: &str| {
+            Js::from_value(&json!({ "failed": { "message": message, "code": code } }))
+        };
+        let asked = id.clone();
+        let mut found = self
+            .read(move |database| head(database, &asked).map_err(|error| error.to_string()))
+            .await?;
+        // A chat has the id of its first task, and may go by that.
+        let mut chat = id;
+        if found.is_none() {
+            chat = match chat.strip_prefix(QUEUE_PREFIX) {
+                Some(task) => task.to_owned(),
+                None => format!("{QUEUE_PREFIX}{chat}"),
+            };
+            let asked = chat.clone();
+            found = self
+                .read(move |database| head(database, &asked).map_err(|error| error.to_string()))
+                .await?;
+        }
+        let Some(found) = found else { return Ok(failed("NOT_FOUND", "Conversation not found")) };
+        let owner = found.prop("metadata").prop("workspaceId");
+        if workspace.is_some_and(|asked| owner != Js::Str(asked)) {
+            return Ok(failed("NOT_FOUND", "Conversation not found"));
+        }
+        let stopped = ends.stop(&chat).await;
+        self.work_changed(&chat).await;
+        let (cancelled, more) = match stopped? {
+            Stopped::Done(more) => (true, more),
+            Stopped::Idle(_) => (false, json!({})),
+            Stopped::Refused { code, message, .. } => return Ok(failed(code, &message)),
+        };
+        let asked = chat.clone();
+        let now = self
+            .read(move |database| head(database, &asked).map_err(|error| error.to_string()))
+            .await?;
+        let mut done = vec![
+            ("processId", Js::Str(chat)),
+            ("workspaceId", owner),
+            ("cancelled", Js::Bool(cancelled)),
+            ("status", now.map_or(Js::Undef, |chat| chat.prop("status"))),
+        ];
+        for key in ["backgroundTasksStopped", "restoredMessages"] {
+            if let Some(value) = more.get(key) {
+                done.push((key, Js::from_value(value)));
+            }
+        }
+        Ok(Js::obj(done))
+    }
+
+    /// The pages see that `chat` or its work changed; empty for any chat.
+    async fn work_changed(&self, chat: &str) {
         if !chat.is_empty() {
             self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;
         }
@@ -486,6 +567,21 @@ impl OwnAnswers {
         tokio::task::spawn_blocking(move || work(&database))
             .await
             .map_err(|error| error.to_string())?
+    }
+
+    /// Serve `/mcp`; `forced` as in [`own_mcp::serve`].
+    pub fn serve_mcp(&self, registry: &mut Registry, forced: bool) {
+        let machines = Machines {
+            servers: self.stores.remote_servers.clone(),
+            peers: self.stores.peer_channel.clone(),
+            ..Default::default()
+        };
+        let tools = ChatTools {
+            served: self.served.clone(),
+            agent_tools: self.stores.agent_tools.clone(),
+            remotes: machines.remotes(),
+        };
+        own_mcp::serve(registry, tools, self.stores.settings.clone(), forced);
     }
 
     /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).

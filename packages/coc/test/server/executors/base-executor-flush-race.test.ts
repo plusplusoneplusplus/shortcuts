@@ -126,6 +126,27 @@ describe('BaseExecutor flush/finalize race', () => {
         expect(turns.some(t => t.streaming)).toBe(false);
     });
 
+    it('the final append of a first turn waits for a flush that its cleaned-up session left', async () => {
+        executor.seedBuffer(PID, 'partial');
+        // A flush the database is slow to take.
+        const upsert = store.upsertStreamingTurn!.bind(store);
+        let letGo!: () => void;
+        const slow = new Promise<void>(resolve => { letGo = resolve; });
+        store.upsertStreamingTurn = async (...args) => { await slow; await upsert(...args); };
+        const flush = executor.flush(PID, true);
+        await Promise.resolve();
+
+        // The executor cleans up its session before the lifecycle runner stores the reply.
+        executor.cleanup(PID);
+        const appended = executor.appendFinal(PID, 'final answer');
+        letGo();
+        await Promise.all([flush, appended]);
+
+        const turns = await getTurns(store, PID);
+        expect(turns.map(({ content, streaming }) => [content, streaming ?? false]))
+            .toEqual([['First question', false], ['final answer', false]]);
+    });
+
     it('flushing an active (unfinalized) turn still persists the streaming turn', async () => {
         executor.seedBuffer(PID, 'streaming now');
 

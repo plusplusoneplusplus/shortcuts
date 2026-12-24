@@ -17,13 +17,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::notes_files::paths::{normalize_relative_note_path, note_section_path};
-use coc_native_core::queue_ops::create::{chat_mode, provider};
+use coc_native_core::queue_ops::create::{chat_mode, provider, Settings};
+use coc_native_core::queue_ops::input::OpError;
 use coc_native_core::queue_ops::repo_paths::{resolve, RepoIdPaths};
+use coc_native_core::queue_ops::restart::{move_waiting, NOT_WAITING};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::shared_reference::is_style;
 use coc_native_core::shared_runtime;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::note_chat;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
@@ -36,7 +38,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, object, slice, string, text};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::live_config::LiveConfig;
-use crate::running_work::RunningWork;
+use crate::running_work::{head, update, RunningWork};
 use crate::services::extension_service::disabled_tools;
 use crate::services::project_changes::claim_orchestrator;
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -212,6 +214,17 @@ impl OwnQueues {
     pub async fn renamed(&self, chat: &str) -> Result<(), String> {
         let chat = chat.to_owned();
         self.blocking(move |inner| inner.renamed(&chat)).await
+    }
+
+    /// Give the waiting chat of `task` the provider `to`, or let it be picked
+    /// when the chat starts (`auto`). Whether `to` is there is for the caller
+    /// to find out.
+    pub async fn set_provider(
+        &self,
+        task: String,
+        to: String,
+    ) -> Result<Result<(), OpError>, String> {
+        self.blocking(move |inner| inner.set_provider(&task, &to)).await
     }
 
     async fn blocking<T: Send + 'static>(
@@ -442,6 +455,51 @@ impl Inner {
         let changed =
             Js::obj(vec![("displayName", Js::str(shown)), ("customTitle", Js::str(names[0]))]);
         self.queues.make(queue, "updateTask", &[Js::str(task), changed]).map(drop)
+    }
+
+    fn set_provider(&self, id: &str, to: &str) -> Result<Result<(), OpError>, String> {
+        let error =
+            |status, message: &str| Ok(Err(OpError { status, message: message.to_owned() }));
+        let Some(queue) = self.queue_of(id) else { return error(404, "Task not found") };
+        let auto_routing = self.settings.feature("autoAgentProviderRouting");
+        if to == "auto" && !auto_routing {
+            return error(400, "Auto provider routing is disabled");
+        }
+        let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
+        let default = config.prop("defaultProvider");
+        let default = provider(&default).unwrap_or("copilot");
+        let settings = Settings {
+            auto_routing,
+            default_provider: default.to_owned(),
+            browser: false,
+            tiers: config.prop("models").prop("providers").prop(to).prop("effortTiers"),
+            models: None,
+        };
+        let mut moved = Js::Undef;
+        let done = self.queues.edit_waiting(queue, id, |task| {
+            moved = move_waiting(task, to, &settings)?;
+            Ok(moved.clone())
+        })?;
+        match done {
+            None => return error(409, NOT_WAITING),
+            Some(Err(refused)) => return Ok(Err(refused)),
+            Some(Ok(())) => {}
+        }
+        // The chat's record names them until its first turn starts.
+        let (chat, database) = (format!("{QUEUE_PREFIX}{id}"), self.database()?);
+        let shown = || {
+            let head = head(&database, &chat)?;
+            let mut metadata = head.map_or(Js::Undef, |head| head.prop("metadata"));
+            if is_true(&metadata, "initialTurnPending") {
+                let named = moved.prop("payload").prop("provider");
+                metadata.set("provider", provider(&named).map_or(Js::str(default), Js::str));
+                metadata.set("model", moved.prop("config").prop("model"));
+                update(&database, &chat, vec![("metadata", metadata)])?;
+            }
+            Ok(())
+        };
+        database.transaction(shown).map_err(|error: Error| error.to_string())?;
+        Ok(Ok(()))
     }
 
     /// `queue-cancel` `{task}`
