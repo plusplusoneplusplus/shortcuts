@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { captureProcessTree, loadNativeProcessTree, terminateProcessTree } from '../src/process-tree';
+import { captureProcessTree, loadNativeProcessTree, processStartedAt, terminateProcessTree } from '../src/process-tree';
 
 describe('process tree capability', () => {
     it('loads', () => {
@@ -23,6 +23,20 @@ describe('process tree capability', () => {
 
     it('does nothing with an empty snapshot', async () => {
         expect(await terminateProcessTree({ rootPid: 1, members: [] })).toEqual({ signalled: [], survivors: [] });
+    });
+
+    it('tells when a process started, the same each time, and nothing once it is gone', async () => {
+        const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+        const exited = new Promise(resolve => child.once('exit', resolve));
+        try {
+            const started = await processStartedAt(child.pid!);
+            expect(started).toMatch(/\d/);
+            expect(await processStartedAt(child.pid!)).toBe(started);
+        } finally {
+            child.kill('SIGKILL');
+        }
+        await exited;
+        expect(await processStartedAt(child.pid!).catch(() => null)).toBeNull();
     });
 });
 

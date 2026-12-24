@@ -382,12 +382,14 @@ async fn stop_ends_the_agent_and_what_it_started() {
     let mut turn = distro.turn("claude", "hold on");
     turn.settings.keep_warm = true;
     turn.settings.pin_warm = true;
-    let (cancel, run) = distro.start(claude, turn);
+    let (cancel, run) = distro.start(claude.clone(), turn);
     distro.until("the prompt arrives", || distro.read("claude.log").contains("hold on")).await;
     assert!(distro.left_runs("claude"));
     cancel.cancel();
     let reply = tokio::time::timeout(WAIT, run).await.expect("the turn ends").unwrap();
     assert!(reply.error.is_some());
+    // A stopped turn replies first; the runner then waits for its processes.
+    tokio::time::timeout(WAIT, claude.work_ended("c")).await.expect("the processes end");
     assert!(!distro.left_runs("claude"));
 
     let codex = distro.codex();
