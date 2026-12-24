@@ -1,5 +1,6 @@
 //! Bounded, transcript-free reads for relays and ownership checks.
 
+use super::search_index::THREAD_RESULT_PREFIX;
 use super::sql::{integer, positional, text, text_column, truthy};
 use crate::ralph::json::Js;
 use crate::repo_groups::values::date_parse;
@@ -202,4 +203,40 @@ pub fn get_relay_request_projection(
         });
         Ok(RelayProjection { found: true, pending, closed: next.is_some(), answer, failure })
     })
+}
+
+/// A thread's report as its project chat holds it.
+pub struct ThreadReport {
+    pub content: String,
+    pub receipt: String,
+    pub timestamp: String,
+}
+
+/// The messages of a project's chat that hold results of its threads.
+pub fn thread_reports(
+    database: &Database,
+    workspace_id: &str,
+    process_id: &str,
+) -> Result<Vec<ThreadReport>> {
+    let rows = database
+        .prepare(
+            "SELECT t.content, t.relay_request_id AS receipt, t.timestamp \
+             FROM conversation_turns t JOIN processes p ON p.id = t.process_id \
+             WHERE p.workspace_id = ? AND t.process_id = ? AND t.role = 'user' \
+               AND t.relay_request_id LIKE 'thread-report-%' AND t.content LIKE ?",
+        )
+        .all(&positional(vec![
+            text(workspace_id),
+            text(process_id),
+            text(&format!("%{THREAD_RESULT_PREFIX}%")),
+        ]))?;
+    let column = |row: &Row, name| text_column(row, name).unwrap_or_default().to_owned();
+    Ok(rows
+        .iter()
+        .map(|row| ThreadReport {
+            content: column(row, "content"),
+            receipt: column(row, "receipt"),
+            timestamp: column(row, "timestamp"),
+        })
+        .collect())
 }

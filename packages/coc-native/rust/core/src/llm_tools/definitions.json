@@ -447,12 +447,14 @@
     }
   },
   "list_remote_servers": {
+    "description": "List the machines a thread can run on: this one (`id: \"local\"`) and each registered remote CoC server. Each row has `id`, `name`, `kind`, `connection` (`online` | `connecting` | `not-connected` | `offline`) and, when the server answered, `sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), `perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host (a server that is not signed in to a repo's host cannot clone it), and `machine`: `cpus`, `loadAvg1m`, `memGb`, `busySandboxes` (preparing or running a chat) of `maxBusy`, and `busy` when it has no room for another thread now. Prefer a machine without `busy` and with spare CPUs and memory for heavy (build/compile) work; do not stack heavy threads on a small machine. `error` says why `sandboxes` is missing. From a project chat, `projectDefault: true` marks the server the project's threads run on by default. A remote that is `offline` or `not-connected` can be reconnected with update_remote_server. Read-only.",
     "parameters": {
       "type": "object",
       "properties": {}
     }
   },
   "update_remote_server": {
+    "description": "Run an action on this machine's link to a remote CoC server. `server` is an id from list_remote_servers (not `local`). `action`: `reconnect` re-establishes the SSH forward or Dev Tunnel connection when the server shows `offline` or `not-connected`, then checks health once. It never restarts the remote server or touches its threads or sandboxes. Returns `connection` after the attempt and `error` if it is still not online. At most one action per server every 30s.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -474,6 +476,7 @@
     }
   },
   "manage_sandbox": {
+    "description": "List, close or delete the sandboxes a CoC server hosts. `server` is `local` (this machine, the default) or a remote id from list_remote_servers. `list` returns every sandbox there (any project or machine that made it): id, title, state, usedBy, project, branch, repos, chat counts (running, waiting on the user), pull requests, size and last activity. `close` parks one (`sandbox` id): its worktrees are removed and its branch kept, so messaging its thread brings it back; `force` also stops chats still running in it. `delete` removes it for good, branch included. Without `force` it first checks and refuses (with `blockers`) when chats run or wait on the user, or a repo has uncommitted changes or commits no remote branch has; with `force` it deletes anyway, but never while a chat runs. Prefer `close` unless the work is merged or unwanted. project_threads rows give each sandbox thread's `server` and `sandbox`.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -571,6 +574,18 @@
       "required": [
         "thread_id"
       ]
+    }
+  },
+  "set_thread_resolved.ownThread": {
+    "description": "Resolve this thread when its work is finished and nothing is left for the user: it leaves the project's open threads. It resolves after this turn ends, once all of its pull requests have merged (a PR closed without merging keeps it open). resolved: false cancels a request made earlier.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "resolved": {
+          "type": "boolean",
+          "description": "true (default) to resolve, false to cancel an earlier request."
+        }
+      }
     }
   },
   "search_conversations": {
@@ -1791,6 +1806,52 @@
           "description": "Short note on what it is for in the project (at most 280 characters)."
         }
       }
+    }
+  },
+  "propose_linked_pull_requests": {
+    "description": "Propose splitting one large task into pull requests that build on each other, for one GitHub repo of this project. It posts a card with the parts and returns at once: nothing starts until the user picks Start there, and their pick arrives later as a new message. From then on CoC does the rest: it starts a thread for each part when the part below it has a pull request, updates the later parts when an earlier one changes, and merges each into the main branch as soon as its turn comes and its checks pass. Use it when the pieces of a task depend on each other and each is worth its own pull request, or when the user asks for linked or stacked pull requests; this is how dependent pieces are split. For pieces that don't depend on each other start ordinary threads, and for a task small enough for one pull request start one thread. Read enough of the code first to know the parts are right.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The whole task in a few words."
+        },
+        "repo": {
+          "type": "string",
+          "description": "The URL of the project's repo to change. Omit for the project's first writable repo."
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 2,
+          "description": "In the order they merge. Main must work after each merge.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "What this part does, in a few words."
+              },
+              "brief": {
+                "type": "string",
+                "description": "What its thread is asked to do. The thread sees neither this chat nor the other parts, so give the user's goal in their own words, what this part covers, and what it can rely on from the part below."
+              },
+              "builds_on": {
+                "type": "integer",
+                "description": "The number (from 1) of the one earlier part whose changes it needs. Omit when it needs none: it then starts from the main branch, in parallel."
+              }
+            },
+            "required": [
+              "title",
+              "brief"
+            ]
+          }
+        }
+      },
+      "required": [
+        "title",
+        "parts"
+      ]
     }
   }
 }

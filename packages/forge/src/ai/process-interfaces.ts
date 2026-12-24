@@ -710,6 +710,8 @@ export interface ProcessDecision {
     recommended: number;
     reason?: string;
     state: 'open' | 'answered' | 'closed';
+    /** What the first option starts, on the card of `propose_linked_pull_requests`. */
+    linkedPlan?: { projectId: string; plan: object };
     /** Index of the chosen option when answered. */
     chosen?: number;
     answeredBy?: 'user' | 'agent';

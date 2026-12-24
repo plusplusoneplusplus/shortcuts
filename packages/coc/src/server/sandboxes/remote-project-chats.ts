@@ -64,6 +64,7 @@ import { peerTransport } from '../peers/peer-rpc';
 import { sandboxJson } from './sandbox-messages';
 import { threadParentKey, threadRunSummary } from './thread-run-reports';
 import { processFromChat } from '../rpc/chat-detail';
+import { serverMachineName } from './machine-name';
 
 const COLLECTION = 'remote-project-chats';
 const ADVANCE_JOB_ID = 'remote-project-chats:advance';
@@ -534,7 +535,7 @@ export class RemoteProjectChats {
                 .map(item => ({ name: item.name, files: item.pinnedFiles ?? [] }))
             : [];
         const instructions = rule<string>('instructions', { folders, pins, instructions: group!.instructions });
-        const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
+        const origin = { server: this.options.serverIdentity, project: projectId, label: serverMachineName(), ...(instructions ? { instructions } : {}) };
         let attachmentWarning: string | undefined;
         const firstChat = (): CreateSandboxRequest['firstChat'] => {
             const prepared = prepareFirstMessageAttachments(content, { paths: forwardPaths, images: images.attachments, attachments: request.attachments });

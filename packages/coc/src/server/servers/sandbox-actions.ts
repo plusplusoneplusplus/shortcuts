@@ -111,14 +111,3 @@ export function createSandboxActions(options: SandboxActionsOptions): ManageSand
         }
     };
 }
-
-/** Tool description shared by the chat tool and the `/mcp` tool. */
-export const MANAGE_SANDBOX_DESCRIPTION =
-    'List, close or delete the sandboxes a CoC server hosts. `server` is `local` (this machine, the default) or a remote id from list_remote_servers. '
-    + '`list` returns every sandbox there (any project or machine that made it): id, title, state, usedBy, project, branch, repos, chat counts '
-    + '(running, waiting on the user), pull requests, size and last activity. '
-    + '`close` parks one (`sandbox` id): its worktrees are removed and its branch kept, so messaging its thread brings it back; '
-    + '`force` also stops chats still running in it. '
-    + '`delete` removes it for good, branch included. Without `force` it first checks and refuses (with `blockers`) when chats run or wait on the user, '
-    + 'or a repo has uncommitted changes or commits no remote branch has; with `force` it deletes anyway, but never while a chat runs. '
-    + 'Prefer `close` unless the work is merged or unwanted. project_threads rows give each sandbox thread\'s `server` and `sandbox`.';

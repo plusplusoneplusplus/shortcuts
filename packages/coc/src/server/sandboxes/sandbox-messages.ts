@@ -162,7 +162,7 @@ export function sandboxMessage(s: SandboxInfo): Sandbox {
         })),
         availableRepoDetails: (s.available ?? []).map(repoSpecMessage),
         origin: s.origin ? create(SandboxOriginSchema, {
-            server: s.origin.server, project: s.origin.project ?? '', instructions: s.origin.instructions ?? '',
+            server: s.origin.server, project: s.origin.project ?? '', instructions: s.origin.instructions ?? '', label: s.origin.label ?? '',
         }) : undefined,
         updatedAt: time(s.updatedAt), requestId: s.requestId ?? '',
         firstChat: s.firstChat ? create(SandboxFirstChatStatusSchema, {
@@ -280,7 +280,7 @@ export function createSandboxRequestMessage(body: CreateSandboxRequest): Omit<Cr
         available: (body.available ?? []).map(repoSpecMessage),
         title: body.title ?? '',
         origin: body.origin ? create(SandboxOriginSchema, {
-            server: body.origin.server, project: body.origin.project ?? '', instructions: body.origin.instructions ?? '',
+            server: body.origin.server, project: body.origin.project ?? '', instructions: body.origin.instructions ?? '', label: body.origin.label ?? '',
         }) : undefined,
         requestId: body.requestId ?? '',
         firstChat: body.firstChat ? create(SandboxFirstChatSchema, {
@@ -344,7 +344,7 @@ export function createSandboxRequestJson(req: CreateSandboxRequestMessage): Crea
         ...(req.available.length ? { available: req.available.map(repoSpecJson) } : {}),
         ...opt('title', req.title),
         ...(req.origin ? { origin: {
-            server: req.origin.server, ...opt('project', req.origin.project), ...opt('instructions', req.origin.instructions),
+            server: req.origin.server, ...opt('project', req.origin.project), ...opt('instructions', req.origin.instructions), ...opt('label', req.origin.label),
         } } : {}),
         ...opt('requestId', req.requestId),
         ...(fc ? { firstChat: {
@@ -390,7 +390,7 @@ export function sandboxJson(s: Sandbox): SandboxInfo {
             url: r.url, name: r.name, readOnly: r.readOnly, ...opt('baseRef', r.baseRef), ...opt('setupCommand', r.setupCommand),
         })) } : {}),
         ...(s.origin ? { origin: {
-            server: s.origin.server, ...opt('project', s.origin.project), ...opt('instructions', s.origin.instructions),
+            server: s.origin.server, ...opt('project', s.origin.project), ...opt('instructions', s.origin.instructions), ...opt('label', s.origin.label),
         } } : {}),
         createdAt: iso(s.createdAt) ?? '', updatedAt: iso(s.updatedAt) ?? iso(s.activityAt) ?? '',
         ...opt('error', s.error), ...opt('parkedAt', iso(s.parkedAt)), ...opt('requestId', s.requestId),

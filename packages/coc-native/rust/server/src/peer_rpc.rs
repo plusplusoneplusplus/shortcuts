@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::rpc::{self, RpcError, Upstream};
-use crate::services::{Answer, Codec, Registry};
+use coc_api::v1::GetServerResponse;
+
+use crate::services::{self, Answer, Codec, Registry};
 
 /// The event type of a call.
 pub const EVENT: &str = "rpc.call";
@@ -128,6 +130,27 @@ fn answered(status: u16, headers: Vec<(String, String)>, body: &[u8]) -> String 
     .to_string()
 }
 
+/// `answer` of `method` as another server may see it: a server's own paths
+/// (data folder, settings file, database, voice binary) stay here. Node's
+/// `getServer` leaves them out for such a caller too.
+fn for_peer(method: &str, codec: Codec, answer: Bytes) -> Bytes {
+    if method != "coc.v1.ServerService/GetServer" {
+        return answer;
+    }
+    let Ok(mut response) = services::decode::<GetServerResponse>(codec, answer.clone()) else {
+        return answer;
+    };
+    if let Some(server) = response.server.as_mut() {
+        server.data_dir.clear();
+        server.config_file_path.clear();
+        server.voice = None;
+        if let Some(stats) = server.data_stats.as_mut() {
+            stats.db_path.clear();
+        }
+    }
+    services::encode(codec, &response)
+}
+
 /// Runs a checked call: with this front's handler when it has one, otherwise
 /// with Node's router. Answers `PeerRpcAnswer` JSON.
 pub async fn run(
@@ -146,7 +169,7 @@ pub async fn run(
         match answer {
             Answer::Message(bytes) => {
                 let headers = vec![("content-type".to_owned(), codec.content_type().to_owned())];
-                return Ok(answered(200, headers, &bytes));
+                return Ok(answered(200, headers, &for_peer(method, codec, bytes)));
             }
             Answer::Error(error) => {
                 let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
@@ -189,6 +212,33 @@ mod tests {
         let body = base64::engine::general_purpose::STANDARD.encode(body);
         json!({ "path": path, "header": { "Content-Type": content_type }, "body": body })
             .to_string()
+    }
+
+    #[test]
+    fn another_server_does_not_learn_this_servers_paths() {
+        use coc_api::v1::{Server, ServerDataStats};
+        let server = Server {
+            name: "box".into(),
+            data_dir: "/data".into(),
+            config_file_path: "/data/config.yaml".into(),
+            data_stats: Some(ServerDataStats { db_path: "/data/db".into(), ..Default::default() }),
+            voice: Some(Default::default()),
+            ..Default::default()
+        };
+        let answer = GetServerResponse { server: Some(server) };
+        for codec in [Codec::Json, Codec::Proto] {
+            let bytes = services::encode(codec, &answer);
+            let method = "coc.v1.ServerService/GetServer";
+            let seen: GetServerResponse =
+                services::decode(codec, for_peer(method, codec, bytes.clone())).unwrap();
+            let seen = seen.server.unwrap();
+            assert_eq!(seen.name, "box");
+            assert!(seen.data_dir.is_empty() && seen.config_file_path.is_empty());
+            assert!(seen.voice.is_none());
+            assert!(seen.data_stats.unwrap().db_path.is_empty());
+            let other = "coc.v1.ChatService/GetChat";
+            assert_eq!(for_peer(other, codec, bytes.clone()), bytes);
+        }
     }
 
     #[test]

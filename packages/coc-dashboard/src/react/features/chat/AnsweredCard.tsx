@@ -37,7 +37,7 @@ export function AnsweredQuestion({ question, picks, muted, note, testId, answerT
                             <div className={muted
                                 ? 'text-[13.5px] text-[#6b6b6b] dark:text-[#a8a8a8]'
                                 : 'text-[13.5px] font-semibold text-[#1e1e1e] dark:text-[#f0f0f0]'}>{pick.label}</div>
-                            {pick.description && <div className="mt-0.5 text-[12.5px] text-[#6b6b6b] dark:text-[#a8a8a8]">{pick.description}</div>}
+                            {pick.description && <div className="mt-0.5 whitespace-pre-line text-[12.5px] text-[#6b6b6b] dark:text-[#a8a8a8]">{pick.description}</div>}
                             {note}
                         </div>
                         {!muted && (

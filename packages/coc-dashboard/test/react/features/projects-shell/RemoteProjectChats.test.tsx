@@ -63,7 +63,9 @@ import {
     parseCopyPatterns,
     remoteChatLabel,
     remoteChatNote,
+    runServerLabel,
 } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
+import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { buildProjectSections, parseShellRoute, remoteChatHash } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const project = buildProjectSections([{ id: 'group-a', name: 'A', virtual: true }])[0].projects[0];
@@ -210,6 +212,20 @@ describe('RemoteComposer', () => {
         fireEvent.click(screen.getByTestId('projects-remote-send'));
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/remote-chats/rc9'));
         expect(sandboxRpc.createSandboxThread).toHaveBeenCalledWith({ projectId: 'group-a', content: 'fix it', mode: 'ask' }, undefined);
+    });
+
+    it("names the server by its label before the project has a thread there", () => {
+        resetRemoteConnectionStoreForTests();
+        try {
+            render(<RemoteComposer project={project} serverId="bb" serverLabel="bb" />);
+            expect(screen.getByText('bb, in its own new sandbox')).toBeInTheDocument();
+            act(() => { setRemoteServerStatuses([{ serverId: 'bb', label: 'Build box', status: 'online' }]); });
+            expect(screen.getByText('Build box, in its own new sandbox')).toBeInTheDocument();
+            expect(runServerLabel('bb', [])).toBe('Build box');
+            expect(runServerLabel('cc', [])).toBe('cc');
+        } finally {
+            resetRemoteConnectionStoreForTests();
+        }
     });
 
     it('shows the server error', async () => {

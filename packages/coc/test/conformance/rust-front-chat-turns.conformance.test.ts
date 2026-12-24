@@ -124,6 +124,7 @@ require(${JSON.stringify(COC_ENTRY)});
             USERPROFILE: path.join(this.dir, 'home'),
             COPILOT_GITHUB_TOKEN: 'fake',
             FAKE_COPILOT_LOG: path.join(this.dir, 'cli.log'),
+            FAKE_COPILOT_LOG_CLI: '1',
             FAKE_COPILOT_LAST_LINE: '1',
             ANTHROPIC_API_KEY: 'fake',
             FAKE_CLAUDE_LOG: path.join(this.dir, 'claude.log'),
@@ -194,6 +195,24 @@ require(${JSON.stringify(COC_ENTRY)});
      * of a session's aborts since its last prompt is kept.
      */
     sent(): Sent[] {
+        return this.sentTo().map(({ cli: _cli, ...line }) => line);
+    }
+
+    /**
+     * {@link sent} after its first `count` lines, but for what still ends chats of
+     * before: the end of a session that was open then, and of a CLI told nothing else.
+     */
+    sentSince(count: number): Sent[] {
+        const all = this.sentTo();
+        const session = ({ params }: Sent) => (params as { sessionId?: unknown } | undefined)?.sessionId;
+        const earlier = new Set(all.slice(0, count).map(session).filter(Boolean));
+        const lines = all.slice(count).filter(line => !earlier.has(session(line)));
+        const told = new Set(lines.filter(({ method }) => method !== 'runtime.shutdown').map(({ cli }) => cli));
+        return lines.filter(({ cli }) => told.has(cli)).map(({ cli: _cli, ...line }) => line);
+    }
+
+    /** {@link sent}, with the process that was told. */
+    private sentTo(): (Sent & { cli?: string })[] {
         const aborted = new Set<unknown>();
         return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
             .filter(({ method, params }) => {
@@ -486,11 +505,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             const known = new Set(host.chats());
             const seen = await play(host);
             const stored = host.chats().filter(id => !known.has(id)).map(id => host.stored(id, racy));
-            const sent = [...host.sent().slice(copilot), ...host.claude().slice(claude), ...[...host.codex()].flatMap(([name, lines]) => lines.slice(codex.get(name)?.length ?? 0))];
+            const sent = [...host.sentSince(copilot), ...host.claude().slice(claude), ...[...host.codex()].flatMap(([name, lines]) => lines.slice(codex.get(name)?.length ?? 0))];
             return host.plain({ seen, stored, sent: sent.filter(({ method }) => about.test(method ?? '')) });
         }));
         expect(server.sent).toEqual(node.sent);
-        expect(server.seen).toEqual(node.seen);
+        // Tasks are compared in the order of their times, which a clock that is set back would change.
+        const times = () => JSON.stringify(pair.map(host => host.query('SELECT id, created_at, started_at, completed_at FROM queue_tasks ORDER BY rowid DESC LIMIT 6')));
+        expect(server.seen, `the last tasks of both: ${times()}`).toEqual(node.seen);
         expect(server.stored).toEqual(node.stored);
         return node.seen;
     }
@@ -554,6 +575,32 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             return host.chat(id).error;
         });
     }, 60_000);
+
+    describe.each(['copilot', 'claude', 'codex'])('a %s chat goes on after a later message', provider => {
+        /** The chat's error, and whether it was marked as one that can't go on. */
+        async function fails(host: Host, text: string) {
+            const id = await host.create('hello', ChatMode.UNSPECIFIED, provider);
+            await host.settled(id, 'completed', 2);
+            await host.send(id, text);
+            await host.settled(id, 'failed', 4);
+            const { error, metadata } = host.chat(id);
+            expect(JSON.parse(String(metadata))).not.toHaveProperty('stoppedChatResume');
+            await host.send(id, 'hello');
+            await host.settled(id, 'completed', 6);
+            return [String(error), words(host, id)] as const;
+        }
+
+        it.each([['failed', 'please fail', /./], ['hit a usage limit', 'hit the limit', /usage limit/]])('%s', async (_name, text, why) => {
+            const [error] = await same(host => fails(host, text));
+            expect(error).toMatch(why);
+        }, 60_000);
+
+        // Node words the error of a program that died in its own way.
+        it('ended with its program dying', async () => {
+            const [, said] = await fails(hosts[1], 'crash now');
+            expect(said.at(-1)).toEqual(['assistant', 'echo: hello']);
+        }, 60_000);
+    });
 
     it('asks nobody before a harmless command, and stores the tool call', async () => {
         await same(async host => {
@@ -722,7 +769,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             });
             /** As {@link same}, with the tasks that were queued and how the chat list groups the chats. */
             const sameRun = <T>(play: (host: Host) => Promise<T>, sent: RegExp) => same(async host => {
-                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY rowid');
+                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY created_at, id');
                 const groups = () => host.query('SELECT group_id, type, title, status, hidden, extra, completed_at IS NOT NULL AS ended FROM task_groups ORDER BY rowid');
                 const known = new Set([...tasks(), ...groups()].map(({ id, group_id }) => id ?? group_id));
                 const seen = await play(host);

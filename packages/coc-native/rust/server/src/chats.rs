@@ -33,7 +33,7 @@ use crate::chat_messages::{image_attachment, open_question, units, visible};
 use crate::json::json_struct;
 use crate::services::failed;
 
-pub use detail::Whole;
+pub use detail::{is_task_group, Whole};
 
 /// The workspace of chats outside any project or repo.
 pub const GLOBAL_WORKSPACE: &str = "global-workspace-00";
