@@ -1117,12 +1117,14 @@ fn promotable(chat: &Js, turns: &Js) -> Read<Option<String>> {
 
 /// From the first `## Goal` of a reply on.
 fn goal_section(reply: &str) -> Option<&str> {
-    let at = reply.match_indices("##").find(|(at, _)| {
-        let rest = &reply[at + 2..];
-        let word = js_trim_start(rest);
-        word.len() < rest.len() && word.starts_with("Goal")
+    // Not `match_indices`, which skips the second `##` of a `###`.
+    let from = reply.char_indices().map(|(at, _)| &reply[at..]).find(|from| {
+        from.strip_prefix("##").is_some_and(|rest| {
+            let word = js_trim_start(rest);
+            word.len() < rest.len() && word.starts_with("Goal")
+        })
     });
-    at.map(|(at, _)| js_trim(&reply[at..]))
+    from.map(js_trim)
 }
 
 fn js_trim_start(text: &str) -> &str {
