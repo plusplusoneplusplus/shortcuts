@@ -33,7 +33,7 @@ use crate::streams;
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening the stores in the data folder, which Node's first calls name",
+    "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "the start chores: this server's identity, the Global and My Work workspaces, bundled skills, the Git credential helper's repos",
     "bringing back the chats a restart cut off",
     "/api/health, /api/raw, CoC's own MCP server at /mcp and schedules fired from outside",

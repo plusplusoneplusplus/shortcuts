@@ -867,20 +867,8 @@ impl BoundHost<'_> {
                 tools.database(move |database| workspace_name(database, &id)).await
             }
             "git.remoteUrl" => remote_url(next().js_string()).await.map(Js::Str),
-            "pullRequests.create" => {
-                let input = next();
-                match tools.0.pull_requests.create(tools.node()?, input.clone()).await? {
-                    Some(answer) => Ok(answer),
-                    None => self.host.node(op, vec![input]).await,
-                }
-            }
-            "pullRequests.query" => {
-                let asked = next();
-                match tools.0.lookup.query(tools.node()?, &asked).await? {
-                    Some(answer) => Ok(Js::Str(answer)),
-                    None => self.host.node(op, vec![asked]).await,
-                }
-            }
+            "pullRequests.create" => tools.0.pull_requests.create(tools.node()?, next()).await,
+            "pullRequests.query" => tools.0.lookup.query(tools.node()?, &next()).await.map(Js::Str),
             "tavily.apiKey" => match tools.0.chats.data_dir() {
                 Some(data_dir) => Ok(web_search::api_key(&data_dir).await),
                 None => Err(database_closed()),

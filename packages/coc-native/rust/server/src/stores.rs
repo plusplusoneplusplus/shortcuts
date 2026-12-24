@@ -384,7 +384,7 @@ impl Stores {
             async move {
                 let repo = body["repoId"].as_str().unwrap_or_default();
                 match actions {
-                    Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
+                    Some(actions) => actions.refresh_list(repo).await.map(|()| Value::Bool(true)),
                     None => Ok(Value::Bool(false)),
                 }
             }
@@ -473,6 +473,12 @@ impl GitOps {
     pub fn store(&self) -> Option<Arc<GitOpsStore>> {
         let open = self.open.lock().unwrap_or_else(|p| p.into_inner());
         open.as_ref().map(|(_, store)| Arc::clone(store))
+    }
+
+    /// Open the store without Node, with as many jobs as Node keeps (coc-native's
+    /// `GitOpsStore`).
+    pub fn open_in(&self, data_dir: &str) -> Result<(), ChannelError> {
+        self.open(&serde_json::json!({ "dataDir": data_dir, "maxJobs": 10 })).map(drop)
     }
 
     fn open(&self, body: &Value) -> Result<Arc<GitOpsStore>, ChannelError> {

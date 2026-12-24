@@ -125,18 +125,26 @@ impl WebPages {
         Self { live, options: Arc::default(), files: Arc::default(), start }
     }
 
+    /// `dist` is the built dashboard, `host` the address that the server
+    /// listens on; the language is saved in `data_dir`.
+    pub fn open(&self, data_dir: PathBuf, dist: PathBuf, host: &str) -> Result<(), String> {
+        let options = Options { data_dir, dist, host: host.to_owned() };
+        match *self.options.get_or_init(|| options.clone()) == options {
+            true => Ok(()),
+            false => Err("the dashboard is open with other settings".into()),
+        }
+    }
+
     /// Serve `open`.
     pub fn register(&self, registry: &mut internal::Registry) {
         let pages = self.clone();
         registry.register(StoreId::WebPages.as_str(), "open", move |body| {
             let pages = pages.clone();
             async move {
-                let options: Options = internal::argument(body)?;
-                if *pages.options.get_or_init(|| options.clone()) != options {
-                    let message = "the dashboard is open with other settings";
-                    return Err(ChannelError::new(ErrorCode::Internal, message));
-                }
-                Ok(Value::Null)
+                let Options { data_dir, dist, host } = internal::argument(body)?;
+                let opened = pages.open(data_dir, dist, &host);
+                let failed = |message| ChannelError::new(ErrorCode::Internal, message);
+                opened.map(|()| Value::Null).map_err(failed)
             }
         });
     }

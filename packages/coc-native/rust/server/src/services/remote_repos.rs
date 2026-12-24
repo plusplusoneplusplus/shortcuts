@@ -3,10 +3,10 @@
 //! `server/workspaces/remote-repo-listing.ts`; what is made of a provider's
 //! answer is `coc_native_core::project_activity`'s, which Node runs too.
 //!
-//! Left to Node: an Azure DevOps listing that names no account and for whose
-//! organization none is picked. It uses the Azure CLI's active account, which
-//! only Node may do.
+//! An Azure DevOps listing that names no account, and for whose organization
+//! none is connected, uses the Azure CLI's active account.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -344,12 +344,22 @@ impl Listing {
         let account = if login.is_empty() {
             let remote_url = format!("{ADO}/{org}");
             let context = AccountContext { remote_url, ..Default::default() };
-            picked_account(&file, &context).map_err(no_credential)?.ok_or(Answer::Decline)?
+            picked_account(&file, &context).map_err(no_credential)?
         } else {
-            named_account(&file, ADO_HOST, login).map_err(no_credential)?
+            Some(named_account(&file, ADO_HOST, login).map_err(no_credential)?)
         };
-        let token = self.credentials.ado_token(data_dir, &account).await.map_err(no_credential)?;
-        Ok(AdoAccess { account: account.id, token })
+        let token = self.credentials.ado_token(data_dir, account.as_ref()).await;
+        let token = token.map_err(no_credential)?;
+        let account = account.map_or_else(
+            || {
+                // `az account set` can change who that is.
+                let mut hash = DefaultHasher::new();
+                token.expose().hash(&mut hash);
+                format!("active {}", hash.finish())
+            },
+            |account| account.id,
+        );
+        Ok(AdoAccess { account, token })
     }
 
     async fn ado_organizations(
@@ -469,7 +479,7 @@ mod tests {
     fn listing(fetch: AccountsFetch) -> Listing {
         let tokens = Credentials::with_ado_tokens(Arc::new(|request| {
             Box::pin(async move {
-                let user = request.account.expect("only a chosen account").upn;
+                let user = request.account.map_or("active".to_owned(), |account| account.upn);
                 Ok(AccessToken {
                     access_token: format!("token-of-{user}"),
                     expires_at: i64::MAX / 4000,
@@ -601,11 +611,13 @@ mod tests {
         let damaged = accounts("{");
         assert_eq!(code(listing.list(damaged.path(), github("")).await), Code::Internal);
         assert_eq!(code(listing.list(damaged.path(), ado("", 0, "", "")).await), Code::Internal);
-        // With no account at all, only Node may ask the Azure CLI's active one.
+        assert_eq!(*calls.lock().unwrap(), [""; 0]);
+        // With no account at all it is the Azure CLI's active one.
         let none = tempfile::tempdir().unwrap();
         let answer = listing.list(none.path(), ado("", 0, "", "")).await;
-        assert_eq!(answer, Err(Answer::Decline));
-        assert_eq!(*calls.lock().unwrap(), [""; 0]);
+        assert_eq!(code(answer), Code::Unavailable, "the provider has no answer");
+        let calls = calls.lock().unwrap();
+        assert!(calls.len() == 1 && calls[0].contains("token-of-active"), "{calls:?}");
     }
 
     #[tokio::test(start_paused = true)]

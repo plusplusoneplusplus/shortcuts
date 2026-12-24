@@ -16,7 +16,7 @@ pub struct Place {
     pub data_dir: String,
     /// `undefined` for no file, and for one without settings.
     pub config: Js,
-    config_file: String,
+    pub config_file: String,
 }
 
 impl Place {

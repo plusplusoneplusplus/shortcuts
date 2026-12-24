@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -184,6 +185,8 @@ impl Server {
         self.until("a task", || !self.asked().is_empty()).await;
         self.settle().await;
         let mut asked = self.asked();
+        // This Node stores no task, so the sender and the start both ask for it.
+        asked.dedup_by_key(|task| task["id"].clone());
         assert_eq!(asked.len(), 1, "{asked:?}");
         asked.remove(0)
     }
@@ -510,4 +513,33 @@ async fn a_stopped_chat_only_shows_the_result() {
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0]["displayOnly"], true);
     assert_eq!((server.waiting().len(), server.asked().len()), (0, 0));
+}
+
+#[tokio::test]
+async fn a_message_whose_task_was_cut_off_gets_it_again() {
+    for stopped in [false, true] {
+        let data = folder(|_| {});
+        let first = start(&data, answers(true)).await;
+        let node = &first.front.node;
+        let kind = Kind::Chat { mode: None, effort: None };
+        let said = Message { note: Note { kind, ..fix("said").note }, ..fix("said") };
+        first.delivery.accept(node, &said).await.unwrap().unwrap();
+        first.delivery.hand_over(node, &fix("fix")).await.unwrap().unwrap();
+        assert_eq!(first.waiting().len(), 2);
+        if stopped {
+            first.set("status", "cancelled");
+        }
+        drop(first);
+
+        // Their tasks had started, so Node's start removed them.
+        let second = start(&data, answers(true)).await;
+        second.until("the tasks", || !second.asked().is_empty()).await;
+        second.settle().await;
+        let ids: BTreeSet<_> =
+            second.asked().iter().map(|task| task["id"].as_str().unwrap().to_owned()).collect();
+        // Only what a chat said goes on with a stopped chat.
+        let left: &[&str] = if stopped { &["said"] } else { &["fix", "said"] };
+        assert_eq!(ids, left.iter().map(|id| format!("pending-{CHAT}-{id}")).collect());
+        assert_eq!(second.waiting().len(), 2);
+    }
 }
