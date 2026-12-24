@@ -41,6 +41,8 @@ prost-types = "0.14"
 # The patterns of chat text, read as JavaScript reads them; coc-native-core's
 # version.
 regress = { version = "0.12", features = ["utf16"] }
+# This machine's Tailscale address (`phone_ports`).
+if-addrs = { version = "0.16", default-features = false }
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"
