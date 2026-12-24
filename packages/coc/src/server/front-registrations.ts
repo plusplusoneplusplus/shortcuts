@@ -55,6 +55,7 @@ import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-s
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleRunsFrontRegistration } from './schedule/front-schedules';
@@ -134,6 +135,8 @@ export interface FrontRegistrationDeps {
     teamsChats: FrontTeamsChats | undefined;
     /** The Teams channel bridge when `coc-server` owns it. */
     teamsConnection: FrontTeamsConnection | undefined;
+    /** The messaging connections as Admin shows them. */
+    messagingConnections: MessagingConnectionOps;
     /** The WhatsApp connection when `coc-server` owns it. */
     whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
