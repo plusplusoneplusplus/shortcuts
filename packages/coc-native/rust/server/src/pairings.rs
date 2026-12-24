@@ -7,31 +7,42 @@
 //! Phones only ever reach Node: through the tailnet, the loopback port that
 //! SSH one-time keys forward to and the Dev Tunnel phone port, all behind
 //! its phone gate (coc's `server/phone-gate.ts`, which reads `devices.json`).
-//! So `CreateDevice` and `RenewTunnelAccess` stay there and use the store over
-//! the internal channel, as does `CreatePairing` for Dev Tunnels, whose tokens
-//! come from an adapter of the host. The other methods are answered here
-//! (`register`): `CreatePairing` asks Node to open the way in for the phone
+//! The registry leaves every call that bears a phone's mark to Node too. Node
+//! hands on the two calls that phones make, `CreateDevice` and
+//! `RenewTunnelAccess`, once its gate has let them in (`call`); what proves
+//! the phone is the secret in the request, not where it came from.
+//!
+//! With `ServerService` here, its device methods are answered directly
+//! (`register`). A pairing asks Node to open the way in for the phone
 //! (`pairing-door`), and Node is told when no window is left
-//! (`pairing-idle`), to close it. The registry leaves a phone's own calls to
-//! Node, which refuses them.
+//! (`pairing-idle`), to close it.
+//!
+//! Dev Tunnel tokens are made here with the `devtunnel` tool that this machine
+//! is signed in with. They go to the phone alone: nothing keeps or logs them.
+//! A server with another Dev Tunnel profile never opens this store, so its
+//! phones stay Node's.
 //!
 //! Node's side is coc's `server/rpc/{device-service,front-pairings}.ts`.
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use auth::pairing::{
-    system_clock, OpenedPairing, PairingConfig, PairingError, PairingErrorKind, PairingMode,
-    Pairings, StoredDevice, DEFAULT_WINDOW_MS,
+    system_clock, tunnel, OpenedPairing, PairingConfig, PairingError, PairingErrorKind,
+    PairingMode, Pairings, StoredDevice, DEFAULT_WINDOW_MS,
 };
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use coc_api::v1::pairing_payload::Connection;
 use coc_api::v1::{
-    CreatePairingRequest, CreatePairingResponse, DeleteDeviceRequest, DeleteDeviceResponse,
-    DeletePairingRequest, DeletePairingResponse, Device, ListDevicesRequest, ListDevicesResponse,
-    PairingMode as Mode, PairingPayload, SshPairing, TailscalePairing,
+    CreateDeviceRequest, CreateDeviceResponse, CreatePairingRequest, CreatePairingResponse,
+    DeleteDeviceRequest, DeleteDeviceResponse, DeletePairingRequest, DeletePairingResponse, Device,
+    ListDevicesRequest, ListDevicesResponse, PairingMode as Mode, PairingPayload,
+    RenewTunnelAccessRequest, RenewTunnelAccessResponse, SshPairing, TailscalePairing,
+    TunnelPairing,
 };
+use coc_api::{Message, Name};
 use coc_base::store_owner::StoreId;
 use coc_native_core::schedules::js_trim;
 use prost_types::Timestamp;
@@ -54,7 +65,7 @@ const QR_PREFIX: &str = "coc-pair:";
 type Operation = fn(&Pairings, &Value) -> Result<Value, PairingError>;
 
 /// Node calls these with a JSON body.
-const OPERATIONS: [(&str, Operation); 9] = [
+const OPERATIONS: [(&str, Operation); 6] = [
     ("window", |pairings, body| {
         let window = pairings.open(mode(body)?, port(body)?)?;
         let ssh = window.ssh.map(|ssh| {
@@ -75,18 +86,6 @@ const OPERATIONS: [(&str, Operation); 9] = [
         Ok(Value::Null)
     }),
     ("has-open-windows", |pairings, _| Ok(pairings.has_open_windows().into())),
-    ("peek", |pairings, body| Ok(mode_name(pairings.peek(text(body, "secret")?)?).into())),
-    ("claim", |pairings, body| {
-        let key = body["publicKey"].as_str();
-        let claimed =
-            pairings.claim(text(body, "secret")?, text(body, "name")?, key, port(body)?)?;
-        Ok(json!({ "device": device_json(&claimed.device), "deviceSecret": claimed.device_secret }))
-    }),
-    ("authenticate", |pairings, body| {
-        let device =
-            pairings.authenticate(text(body, "id")?, text(body, "secret")?, mode(body)?)?;
-        Ok(device_json(&device))
-    }),
     ("list", |pairings, _| Ok(pairings.list().iter().map(device_json).collect())),
     ("remove", |pairings, body| pairings.remove(text(body, "id")?).map(|()| Value::Null)),
 ];
@@ -104,9 +103,18 @@ struct OpenOptions {
 #[derive(Clone, Default)]
 pub struct PhonePairings {
     open: Arc<Mutex<Option<(PathBuf, Pairings)>>>,
+    node: Arc<OnceLock<Upstream>>,
+    /// Held while the way in opens or closes: it must not close between
+    /// Node opening it and the window being there.
+    door: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl PhonePairings {
+    /// The Node server, which has the ways in for phones.
+    pub fn connect(&self, node: &Upstream) {
+        let _ = self.node.set(node.clone());
+    }
+
     /// Runs `work` off the async threads; `None` until Node has opened the store.
     async fn run<T: Send + 'static>(
         &self,
@@ -118,6 +126,12 @@ impl PhonePairings {
             open.as_ref().map(|(_, pairings)| work(pairings))
         })
         .await
+    }
+
+    /// `None` until Node has opened the store.
+    fn data_dir(&self) -> Option<PathBuf> {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.as_ref().map(|(data_dir, _)| data_dir.clone())
     }
 
     /// Opening also removes the one-time SSH keys a crashed run left behind.
@@ -161,6 +175,11 @@ impl PhonePairings {
                 opened.map_err(broken)?.map(|()| Value::Null)
             }
         });
+        let store = self.clone();
+        registry.register(id, "call", move |body| {
+            let store = store.clone();
+            async move { store.call(&body).await }
+        });
         for (op, operation) in OPERATIONS {
             let store = self.clone();
             registry.register(id, op, move |body| {
@@ -178,6 +197,39 @@ impl PhonePairings {
             });
         }
     }
+}
+
+impl PhonePairings {
+    /// A phone's call that Node's gate let in: `{ method, request }`, the
+    /// request as Connect JSON. Answers the response as text, or
+    /// `{ code, message }`.
+    async fn call(&self, body: &Value) -> Result<Value, ChannelError> {
+        let node = self.node.get().ok_or_else(|| {
+            ChannelError::new(ErrorCode::Internal, "the server is still starting")
+        })?;
+        let service = Service { node: node.clone(), store: self.clone() };
+        let request = body["request"].as_str().unwrap_or_default();
+        let answer = match body["method"].as_str() {
+            Some("CreateDevice") => text_of(service.create_device(read(request)?).await),
+            Some("RenewTunnelAccess") => text_of(service.renew_tunnel_access(read(request)?).await),
+            _ => return Err(invalid("not a call of a phone")),
+        };
+        match answer {
+            Ok(response) => Ok(response),
+            Err(Answer::Error(error)) => {
+                Ok(json!({ "code": error.code.as_str(), "message": error.message }))
+            }
+            Err(_) => Err(invalid("the pairings are not open")),
+        }
+    }
+}
+
+fn read<Req: Message + Name + Default>(request: &str) -> Result<Req, ChannelError> {
+    json::decode(request.as_bytes()).ok_or_else(|| invalid("not a request of this method"))
+}
+
+fn text_of<Res: Message + Name>(response: Result<Res, Answer>) -> Result<Value, Answer> {
+    response.map(|response| json::encode(&response).into())
 }
 
 fn invalid(message: &str) -> ChannelError {
@@ -236,7 +288,7 @@ fn device_json(device: &StoredDevice) -> Value {
 
 /// Serve the methods of `coc.v1.ServerService` answered here.
 pub fn register(registry: &mut Registry, node: &Upstream, store: &PhonePairings) {
-    let service = Service { node: node.clone(), store: store.clone(), door: Arc::default() };
+    let service = Service { node: node.clone(), store: store.clone() };
     macro_rules! serve {
         ($method:literal, $handler:ident) => {
             let handler = service.clone();
@@ -250,6 +302,8 @@ pub fn register(registry: &mut Registry, node: &Upstream, store: &PhonePairings)
     serve!("DeletePairing", delete_pairing);
     serve!("ListDevices", list_devices);
     serve!("DeleteDevice", delete_device);
+    serve!("CreateDevice", create_device);
+    serve!("RenewTunnelAccess", renew_tunnel_access);
 }
 
 /// Node's answer to `pairing-door`: what the QR code says about this server,
@@ -267,6 +321,10 @@ struct Door {
     /// SSH: the loopback port that serves only `CreateDevice`; 0 without one.
     #[serde(default)]
     pairing_port: u16,
+    /// Dev Tunnel: the loopback port phones reach through the tunnel; 0 when
+    /// they reach the server's own.
+    #[serde(default)]
+    phone_port: u16,
     /// Tailscale: where this server listens for phones.
     #[serde(default)]
     url: String,
@@ -277,9 +335,6 @@ struct Door {
 struct Service {
     node: Upstream,
     store: PhonePairings,
-    /// Held while the way in opens or closes: it must not close between
-    /// Node opening it and the window being there.
-    door: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Service {
@@ -290,6 +345,21 @@ impl Service {
     ) -> Result<T, Answer> {
         let done = self.store.run(work).await.map_err(|error| failed(what, error))?;
         done.ok_or(Answer::Decline)?.map_err(refused)
+    }
+
+    /// What the phone needs to know about this server, with its way in open.
+    async fn door(&self, mode: PairingMode) -> Result<Door, Answer> {
+        rpc::query_as(&self.node, DOOR_QUERY, &json!({ "mode": mode_name(mode) }))
+            .await
+            .map_err(|error| node_query_failed("opening the way in for the phone", error))
+    }
+
+    /// A connect token for this server's Dev Tunnel.
+    async fn tunnel_access(&self, door: &Door) -> Result<tunnel::TunnelAccess, Answer> {
+        let data_dir = self.store.data_dir().ok_or(Answer::Decline)?;
+        let (port, phone_port) = (door.port, door.phone_port);
+        let access = tokio::task::spawn_blocking(move || mint(&data_dir, port, phone_port)).await;
+        access.map_err(|error| failed("making a Dev Tunnel token", error))?.map_err(refused)
     }
 
     async fn create_pairing(
@@ -305,25 +375,28 @@ impl Service {
             }
             Mode::Ssh => PairingMode::Ssh,
             Mode::Tailscale => PairingMode::Tailscale,
-            // Its token comes from the host's adapter in Node.
-            Mode::DevTunnel => return Err(Answer::Decline),
+            Mode::DevTunnel => PairingMode::Tunnel,
         };
-        let _door = self.door.lock().await;
+        // Making a token takes a while, and a Dev Tunnel's way in stays open.
+        let _door = match mode {
+            PairingMode::Tunnel => None,
+            _ => Some(self.store.door.lock().await),
+        };
         // Nothing is opened in Node for a store that isn't open here.
         self.run("reading the pairings", |_| Ok(())).await?;
-        let door = json!({ "mode": mode_name(mode) });
-        let what = "opening the way in for the phone";
-        let door: Door = rpc::query_as(&self.node, DOOR_QUERY, &door)
-            .await
-            .map_err(|error| node_query_failed(what, error))?;
+        let door = self.door(mode).await?;
         if let Some(error) = door.error {
             return refuse(Code::FailedPrecondition, &error);
         }
+        let access = match mode {
+            PairingMode::Tunnel => Some(self.tunnel_access(&door).await?),
+            _ => None,
+        };
         let forwards_to = if door.pairing_port > 0 { door.pairing_port } else { door.port };
         let OpenedPairing { id, secret, expires_at_ms, ssh } =
             self.run("opening the pairing", move |p| p.open(mode, forwards_to)).await?;
-        let connection = match ssh {
-            Some(ssh) => Connection::Ssh(SshPairing {
+        let connection = match (ssh, access) {
+            (Some(ssh), _) => Connection::Ssh(SshPairing {
                 host,
                 port: if req.ssh_port == 0 { 22 } else { req.ssh_port },
                 user: match js_trim(&req.ssh_user) {
@@ -335,12 +408,14 @@ impl Service {
                 remote_port: door.port.into(),
                 pairing_port: door.pairing_port.into(),
             }),
-            None => Connection::Tailscale(TailscalePairing { url: door.url }),
+            (_, Some(access)) => Connection::Tunnel(TunnelPairing {
+                url: access.url,
+                token: access.token,
+                token_expires_at: time(access.expires_at_ms),
+            }),
+            _ => Connection::Tailscale(TailscalePairing { url: door.url }),
         };
-        let expires_at = Some(Timestamp {
-            seconds: (expires_at_ms / 1000) as i64,
-            nanos: (expires_at_ms % 1000) as i32 * 1_000_000,
-        });
+        let expires_at = time(expires_at_ms);
         self.sweep_at(expires_at_ms);
         let payload = PairingPayload {
             version: 1,
@@ -360,23 +435,78 @@ impl Service {
         let left = expires_at_ms.saturating_sub(system_clock()()) + 1;
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(left)).await;
-            let _ = service.close(|pairings| pairings.sweep()).await;
+            let _ = service.close(Pairings::sweep).await;
         });
     }
 
     /// Ends windows with `work`; Node closes its pairing port after the last.
-    async fn close(&self, work: impl FnOnce(&Pairings) + Send + 'static) -> Result<(), Answer> {
-        let _door = self.door.lock().await;
-        let open = self
+    async fn close<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Pairings) -> T + Send + 'static,
+    ) -> Result<T, Answer> {
+        let _door = self.store.door.lock().await;
+        let (done, open) = self
             .run("closing the pairing", move |pairings| {
-                work(pairings);
-                Ok(pairings.has_open_windows())
+                Ok((work(pairings), pairings.has_open_windows()))
             })
             .await?;
         if !open {
             rpc::send_event(&self.node, IDLE_EVENT, &json!({})).await;
         }
-        Ok(())
+        Ok(done)
+    }
+
+    /// Registers the phone that scanned a QR code. On a task of its own: a
+    /// phone that goes away can't leave its window half used up.
+    async fn create_device(
+        &self,
+        req: CreateDeviceRequest,
+    ) -> Result<CreateDeviceResponse, Answer> {
+        let service = self.clone();
+        let created = tokio::spawn(async move { service.claim(req).await }).await;
+        created.map_err(|error| failed("registering the phone", error))?
+    }
+
+    async fn claim(&self, req: CreateDeviceRequest) -> Result<CreateDeviceResponse, Answer> {
+        let secret = req.pairing_secret.clone();
+        let mode = self.run("reading the pairing", move |p| p.peek(&secret)).await?;
+        let door = self.door(mode).await?;
+        // First, so that the code still works when there is no token.
+        let access = match mode {
+            PairingMode::Tunnel => Some(self.tunnel_access(&door).await?),
+            _ => None,
+        };
+        let claimed = self.close(move |pairings| {
+            let key = (mode == PairingMode::Ssh).then_some(&*req.public_key);
+            pairings.claim(&req.pairing_secret, &req.name, key, door.port)
+        });
+        let claimed = claimed.await?.map_err(refused)?;
+        Ok(CreateDeviceResponse {
+            device: Some(device(claimed.device)?),
+            device_secret: claimed.device_secret,
+            tunnel_token_expires_at: access.as_ref().and_then(|a| time(a.expires_at_ms)),
+            tunnel_token: access.map(|access| access.token).unwrap_or_default(),
+        })
+    }
+
+    async fn renew_tunnel_access(
+        &self,
+        req: RenewTunnelAccessRequest,
+    ) -> Result<RenewTunnelAccessResponse, Answer> {
+        let known = self.run("reading the paired phones", move |pairings| {
+            let tunnel = PairingMode::Tunnel;
+            Ok(pairings.authenticate(&req.device_id, &req.device_secret, tunnel).is_ok())
+        });
+        if !known.await? {
+            return Err(ConnectError::new(Code::PermissionDenied, "unknown device").into());
+        }
+        let door = self.door(PairingMode::Tunnel).await?;
+        let access = self.tunnel_access(&door).await?;
+        Ok(RenewTunnelAccessResponse {
+            token: access.token,
+            expires_at: time(access.expires_at_ms),
+            url: access.url,
+        })
     }
 
     async fn delete_pairing(
@@ -400,6 +530,41 @@ impl Service {
         self.run("removing the phone", move |pairings| pairings.remove(&req.id)).await?;
         Ok(DeleteDeviceResponse {})
     }
+}
+
+/// Finds the Dev Tunnel that shares this server's `port` and makes a token for
+/// it with the `devtunnel` tool: one that reaches only `phone_port`, unless
+/// that is 0. As coc-native's `devtunnel/capabilities/coc.ts`, a phone port
+/// whose own token can't be had gets one for the whole tunnel.
+fn mint(data_dir: &Path, port: u16, phone_port: u16) -> Result<tunnel::TunnelAccess, PairingError> {
+    let env: HashMap<_, _> = std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
+    let deps = tunnel::TunnelDeps {
+        data_dir,
+        port,
+        cli: tunnel::find_devtunnel_cli(&env),
+        env,
+        run: &tunnel::run_cli,
+        list_processes: &tunnel::list_process_command_lines,
+        now_ms: system_clock()(),
+    };
+    if phone_port == 0 {
+        return tunnel::mint_tunnel_access(&deps);
+    }
+    let fetch = &tunnel::fetch_port_connect_token;
+    let access = tunnel::mint_phone_access(&deps, phone_port, fetch, true)?;
+    if let Some(reason) = access.fallback_reason {
+        eprintln!(
+            "[devices] phone port token unavailable ({reason}); handed out a tunnel-wide token"
+        );
+    }
+    let (url, token, expires_at_ms) = (access.url, access.token, access.expires_at_ms);
+    Ok(tunnel::TunnelAccess { url, token, expires_at_ms })
+}
+
+fn time(ms: u64) -> Option<Timestamp> {
+    Some(Timestamp { seconds: (ms / 1000) as i64, nanos: (ms % 1000) as i32 * 1_000_000 })
 }
 
 fn refused(error: PairingError) -> Answer {

@@ -447,6 +447,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(browser) = &stores.server_browser {
                             browser.connect(&node);
                         }
+                        if let Some(pairings) = &stores.pairings {
+                            pairings.connect(&node);
+                        }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
