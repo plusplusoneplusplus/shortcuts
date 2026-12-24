@@ -1,0 +1,84 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import { ShareMenu } from '../../../src/react/features/canvas/components/ShareMenu';
+import { rpcError, rpcFetch } from '../../helpers/rpc-fetch';
+
+let handlers: Record<string, (body: any) => unknown>;
+const fetch = rpcFetch(Object.fromEntries(
+    ['ListShares', 'ListStorageAccounts', 'CreateShare', 'UpdateShare', 'DeleteShare'].map(method => [`ShareService/${method}`, (body: any) => handlers[method](body)]),
+));
+const client = { options: { baseUrl: '', apiBasePath: '/api', fetch } } as unknown as CocClient;
+const ANYONE = 'SHARE_AUDIENCE_ANYONE';
+const ORGANIZATION = 'SHARE_AUDIENCE_ORGANIZATION';
+const home = { id: 'home', login: 'ada@outlook.example', audiences: [ANYONE] };
+const work = { id: 'work', login: 'ada@contoso.example', audiences: [ORGANIZATION, ANYONE] };
+
+describe('ShareMenu', () => {
+    let share: Record<string, unknown> | undefined;
+    beforeEach(() => {
+        share = undefined;
+        handlers = {
+            ListShares: () => ({ shares: share ? [share] : [] }),
+            ListStorageAccounts: () => ({ accounts: [home, work] }),
+            CreateShare: body => ({ share: share = { ...body, url: 'https://drive.example/1' } }),
+            UpdateShare: () => ({ share: share = { ...share, isOutOfDate: false } }),
+            DeleteShare: () => { share = undefined; return {}; },
+        };
+    });
+    const menu = (revision = '1') => <ShareMenu client={client} documentId="doc" revision={revision} />;
+    const text = (id: string) => screen.getByTestId(id).textContent;
+
+    it('shares with the chosen account and people, updates the copy and stops', async () => {
+        const view = render(menu());
+        fireEvent.click(await screen.findByTestId('canvas-panel-share'));
+        fireEvent.change(await screen.findByTestId('share-account'), { target: { value: 'work' } });
+        const who = screen.getByTestId('share-who') as HTMLSelectElement;
+        expect([...who.options].map(option => option.text)).toEqual(['People in your organization with the link can view', 'Anyone with the link can view']);
+        fireEvent.click(screen.getByTestId('share-create'));
+        expect(((await screen.findByTestId('share-link')) as HTMLInputElement).value).toBe('https://drive.example/1');
+        expect(share).toMatchObject({ documentId: 'doc', accountId: 'work', audience: ORGANIZATION });
+        expect(text('share-audience')).toContain('ada@contoso.example');
+        expect(text('canvas-panel-share')).toBe('Shared');
+        expect(screen.queryByTestId('share-update')).toBeNull();
+
+        share = { ...share, isOutOfDate: true };
+        view.rerender(menu('2'));
+        fireEvent.click(await screen.findByTestId('share-update'));
+        await waitFor(() => expect(screen.queryByTestId('share-out-of-date')).toBeNull());
+        fireEvent.click(screen.getByTestId('share-stop'));
+        await screen.findByTestId('share-create');
+        expect(text('canvas-panel-share')).toBe('Share');
+    });
+
+    it('shows an error, and a copy left halfway can be removed', async () => {
+        handlers.CreateShare = () => {
+            share = { documentId: 'doc', accountId: 'home' };
+            throw rpcError('unavailable', 'OneDrive is busy');
+        };
+        const view = render(menu());
+        fireEvent.click(await screen.findByTestId('canvas-panel-share'));
+        fireEvent.click(await screen.findByTestId('share-create'));
+        expect((await screen.findByTestId('share-error')).textContent).toContain('OneDrive is busy');
+        view.rerender(menu('2'));
+        fireEvent.click(await screen.findByTestId('share-stop'));
+        await screen.findByTestId('share-create');
+        expect(text('canvas-panel-share')).toBe('Share');
+    });
+
+    it('sends a person without an account to the settings', async () => {
+        handlers.ListStorageAccounts = () => ({});
+        render(menu());
+        fireEvent.click(await screen.findByTestId('canvas-panel-share'));
+        expect((await screen.findByTestId('share-connect')).getAttribute('href')).toBe('#admin/settings/providers');
+    });
+
+    it('is hidden where the server cannot share', async () => {
+        const list = vi.fn(() => { throw rpcError('unimplemented', 'no'); });
+        handlers.ListShares = list;
+        const { container } = render(menu());
+        await waitFor(() => expect(list).toHaveBeenCalled());
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        expect(container.innerHTML).toBe('');
+    });
+});

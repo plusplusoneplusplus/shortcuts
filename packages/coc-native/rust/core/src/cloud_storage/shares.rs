@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use super::{Audience, CloudStorage, Link, StorageError, Upload};
-use crate::canvas::file::artifact_file;
+use crate::canvas::file::ArtifactFile;
 use crate::canvas::{fsx, js};
 use crate::transcripts::json::{field_str, Json};
 
@@ -55,7 +55,7 @@ pub enum ShareError {
     NotShared,
     /// Shared with another account or provider than the one at hand.
     OtherAccount,
-    /// A canvas, or an artifact that can't be read.
+    /// An artifact that can't be read.
     NotShareable,
     /// The list can't be read or written.
     List(String),
@@ -113,18 +113,18 @@ impl Shares {
         Ok(self.list()?.into_iter().find(|share| share.is_of(workspace_id, artifact_id)))
     }
 
-    /// Stores a copy of `record` and makes a link to it. When the link fails,
+    /// Stores `file`, which shows `record`, and makes a link to it. When the link fails,
     /// the copy goes again.
     pub async fn share(
         &self,
         storage: &dyn CloudStorage,
         workspace_id: &str,
         record: &Json,
+        file: ArtifactFile<'_>,
         audience: Audience,
     ) -> Result<Share, ShareError> {
         let _changing = self.changing.lock().await;
         let artifact_id = field_str(Some(record), "id").ok_or(ShareError::NotShareable)?;
-        let file = artifact_file(record).ok_or(ShareError::NotShareable)?;
         let revision = revision(record).ok_or(ShareError::NotShareable)?;
         if self.find(workspace_id, artifact_id)?.is_some() {
             return Err(ShareError::AlreadyShared);
@@ -164,12 +164,13 @@ impl Shares {
         Ok(share)
     }
 
-    /// Makes the shared copy show `record` as it is now. The link stays.
+    /// Makes the shared copy show `record` as it is now, as `file`. The link stays.
     pub async fn update(
         &self,
         storage: &dyn CloudStorage,
         workspace_id: &str,
         record: &Json,
+        file: ArtifactFile<'_>,
     ) -> Result<Share, ShareError> {
         let _changing = self.changing.lock().await;
         let artifact_id = field_str(Some(record), "id").ok_or(ShareError::NotShareable)?;
@@ -177,7 +178,6 @@ impl Shares {
         if share.link.is_none() {
             return Err(ShareError::NotShared);
         }
-        let file = artifact_file(record).ok_or(ShareError::NotShareable)?;
         share.revision = revision(record).ok_or(ShareError::NotShareable)?;
         storage.replace(&share.file_id, file.content_type, &file.bytes).await?;
         self.put(&share)?;
@@ -247,6 +247,8 @@ fn revision(record: &Json) -> Option<u64> {
 mod tests {
     use mock_onedrive::{PERSONAL, WORK};
 
+    use crate::canvas::file::artifact_file;
+
     use super::super::mocked::{drive_of, mock};
     use super::super::StorageErrorKind;
     use super::*;
@@ -261,6 +263,10 @@ mod tests {
         Json::parse(&record.to_string()).unwrap()
     }
 
+    fn file(record: &Json) -> ArtifactFile<'_> {
+        artifact_file(record).unwrap()
+    }
+
     fn setup() -> (tempfile::TempDir, Shares) {
         let dir = tempfile::tempdir().unwrap();
         let shares = Shares::new(dir.path());
@@ -273,10 +279,10 @@ mod tests {
         let drive = drive_of(&fake, &PERSONAL);
         let (dir, shares) = setup();
         let first = artifact(1, "# One");
-        let share = shares.share(&drive, WS, &first, Audience::Anyone).await.unwrap();
+        let share = shares.share(&drive, WS, &first, file(&first), Audience::Anyone).await.unwrap();
         let url = share.link.clone().unwrap().url;
         assert_eq!(fake.state().opened(&url).unwrap(), b"# One");
-        let again = shares.share(&drive, WS, &first, Audience::Anyone).await;
+        let again = shares.share(&drive, WS, &first, file(&first), Audience::Anyone).await;
         assert_eq!(again, Err(ShareError::AlreadyShared));
 
         // A change reaches the copy only when the person updates it.
@@ -285,7 +291,7 @@ mod tests {
         assert_eq!(known, share);
         assert!(!known.is_out_of_date(&first) && known.is_out_of_date(&second));
         assert_eq!(fake.state().opened(&url).unwrap(), b"# One");
-        let updated = shares.update(&drive, WS, &second).await.unwrap();
+        let updated = shares.update(&drive, WS, &second, file(&second)).await.unwrap();
         assert!(!updated.is_out_of_date(&second));
         assert_eq!(updated.link, share.link);
         assert_eq!(fake.state().opened(&url).unwrap(), b"# Two");
@@ -304,8 +310,8 @@ mod tests {
         let (_dir, shares) = setup();
         let record = artifact(1, "# One");
         let (one, two) = tokio::join!(
-            shares.share(&drive, "a", &record, Audience::Anyone),
-            shares.share(&drive, "b", &record, Audience::Anyone),
+            shares.share(&drive, "a", &record, file(&record), Audience::Anyone),
+            shares.share(&drive, "b", &record, file(&record), Audience::Anyone),
         );
         assert_ne!(one.unwrap().file_id, two.unwrap().file_id);
         shares.stop(&drive, "a", "plan-1").await.unwrap();
@@ -319,7 +325,8 @@ mod tests {
         let drive = drive_of(&fake, &WORK);
         let (_dir, shares) = setup();
         fake.state().trouble.fail_links = Some(403);
-        let refused = shares.share(&drive, WS, &artifact(1, "x"), Audience::Anyone).await;
+        let record = artifact(1, "x");
+        let refused = shares.share(&drive, WS, &record, file(&record), Audience::Anyone).await;
         let Err(ShareError::Storage(error)) = refused else { panic!("{refused:?}") };
         assert_eq!(error.kind, StorageErrorKind::Forbidden);
         assert!(fake.state().names().is_empty());
@@ -334,9 +341,12 @@ mod tests {
         let record = artifact(1, "x");
         fake.state().trouble.fail_links = Some(503);
         fake.state().trouble.fail = Some(("DELETE", 503));
-        shares.share(&drive, WS, &record, Audience::Anyone).await.unwrap_err();
+        shares.share(&drive, WS, &record, file(&record), Audience::Anyone).await.unwrap_err();
         assert_eq!(shares.find(WS, "plan-1").unwrap().unwrap().link, None);
-        assert_eq!(shares.update(&drive, WS, &record).await, Err(ShareError::NotShared));
+        assert_eq!(
+            shares.update(&drive, WS, &record, file(&record)).await,
+            Err(ShareError::NotShared)
+        );
         shares.stop(&drive, WS, "plan-1").await.unwrap_err();
 
         fake.state().trouble.fail = None;
@@ -350,37 +360,28 @@ mod tests {
         let fake = mock().await;
         let (_dir, shares) = setup();
         let record = artifact(1, "x");
-        shares.share(&drive_of(&fake, &PERSONAL), WS, &record, Audience::Anyone).await.unwrap();
+        shares
+            .share(&drive_of(&fake, &PERSONAL), WS, &record, file(&record), Audience::Anyone)
+            .await
+            .unwrap();
         let other = drive_of(&fake, &WORK);
-        let update = shares.update(&other, WS, &record).await;
+        let update = shares.update(&other, WS, &record, file(&record)).await;
         assert_eq!(update, Err(ShareError::OtherAccount));
         assert_eq!(shares.stop(&other, WS, "plan-1").await, Err(ShareError::OtherAccount));
         assert_eq!(fake.state().link_count(), 1);
     }
 
     #[tokio::test]
-    async fn a_canvas_is_not_shared() {
-        let fake = mock().await;
-        let (_dir, shares) = setup();
-        let kusto = r#"{"id":"k","type":"kusto","revision":1,"content":"{}"}"#;
-        let refused = shares
-            .share(&drive_of(&fake, &PERSONAL), WS, &Json::parse(kusto).unwrap(), Audience::Anyone)
-            .await;
-        assert_eq!(refused, Err(ShareError::NotShareable));
-        assert!(fake.state().names().is_empty());
-    }
-
-    #[tokio::test]
     async fn a_damaged_list_is_an_error_and_stays_as_it_is() {
         let fake = mock().await;
         let (dir, shares) = setup();
-        let file = dir.path().join(SHARES_FILE);
-        std::fs::write(&file, "{ \"shares\": [").unwrap();
+        let (list, record) = (dir.path().join(SHARES_FILE), artifact(1, "x"));
+        std::fs::write(&list, "{ \"shares\": [").unwrap();
         let refused = shares
-            .share(&drive_of(&fake, &PERSONAL), WS, &artifact(1, "x"), Audience::Anyone)
+            .share(&drive_of(&fake, &PERSONAL), WS, &record, file(&record), Audience::Anyone)
             .await;
         assert!(matches!(refused, Err(ShareError::List(_))), "{refused:?}");
         assert!(fake.state().names().is_empty());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ \"shares\": [");
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "{ \"shares\": [");
     }
 }

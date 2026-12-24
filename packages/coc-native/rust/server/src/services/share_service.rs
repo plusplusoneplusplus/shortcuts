@@ -15,6 +15,7 @@ use coc_api::v1::{
     ListStorageAccountsResponse, Share, ShareAudience, StorageAccount, StorageProvider,
     StorageSignIn, StorageSignInState, UpdateShareRequest, UpdateShareResponse,
 };
+use coc_native_core::canvas::file::{artifact_file, ArtifactFile};
 use coc_native_core::canvas::ids::is_valid_canvas_id;
 use coc_native_core::canvas::CanvasStore;
 use coc_native_core::cloud_storage::shares::{self, ShareError, Shares};
@@ -26,6 +27,7 @@ use super::file_artifacts::{document, document_id};
 use super::file_roots::Roots;
 use super::file_service::{blocking, required};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use crate::server_browser::pdf;
 use crate::storage_accounts::microsoft::App;
 use crate::storage_accounts::{self as accounts, SignInState, StorageAccounts};
 
@@ -170,6 +172,20 @@ fn artifact(id: &str) -> Result<(String, String), Answer> {
 
 fn gone(id: &str) -> Answer {
     refuse(Code::NotFound, format!("document {id} not found"))
+}
+
+/// The file that people get to see. Storage providers show the source of a web
+/// page instead of the page, so an HTML artifact is shared as a PDF.
+async fn shown(record: &Json) -> Result<ArtifactFile<'_>, Answer> {
+    let file = artifact_file(record).ok_or_else(|| refused(ShareError::NotShareable))?;
+    if file.kind != "html" {
+        return Ok(file);
+    }
+    let bytes = pdf::print(&String::from_utf8_lossy(&file.bytes)).await.map_err(|error| {
+        let message = format!("The page can't be turned into a PDF to share: {error}");
+        refuse(Code::FailedPrecondition, message)
+    })?;
+    Ok(ArtifactFile { content_type: "application/pdf", extension: "pdf", bytes, ..file })
 }
 
 impl Sharing {
@@ -318,8 +334,9 @@ impl Sharing {
             refuse(Code::InvalidArgument, "This account can't share with the people you chose")
         })?;
         let record = self.record(&workspace, &id).await?;
+        let file = shown(&record).await?;
         let shares = &self.open().await?.shares;
-        let share = shares.share(storage.as_ref(), &workspace, &record, audience).await;
+        let share = shares.share(storage.as_ref(), &workspace, &record, file, audience).await;
         let share = share_of(share.map_err(refused)?, Some(&record));
         Ok(CreateShareResponse { share: Some(share) })
     }
@@ -331,8 +348,9 @@ impl Sharing {
         let (workspace, id) = artifact(&request.document_id)?;
         let storage = self.shared_with(&workspace, &id).await?;
         let record = self.record(&workspace, &id).await?;
+        let file = shown(&record).await?;
         let shares = &self.open().await?.shares;
-        let share = shares.update(storage.as_ref(), &workspace, &record).await;
+        let share = shares.update(storage.as_ref(), &workspace, &record, file).await;
         let share = share_of(share.map_err(refused)?, Some(&record));
         Ok(UpdateShareResponse { share: Some(share) })
     }

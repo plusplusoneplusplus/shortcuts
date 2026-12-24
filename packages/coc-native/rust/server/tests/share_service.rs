@@ -263,6 +263,38 @@ async fn what_cannot_be_shared_says_why() {
     assert_eq!(server.rpc("DeleteShare", json!({ "documentId": note })).await, json!({}));
 }
 
+/// Where no Chrome or Chromium can start, it is refused with the reason.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_page_is_shared_as_the_pdf_of_what_it_shows() {
+    let server = Server::start().await;
+    let account = server.connect(&PERSONAL).await;
+    // Something on this machine that the page must not get to.
+    let private = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    private.set_nonblocking(true).unwrap();
+    let url = format!("http://{}/", private.local_addr().unwrap());
+    let content = format!(
+        "<p id=a></p><img src='{url}'><iframe src='{url}'></iframe>\
+         <script>a.textContent='Drawn'; fetch('{url}', {{mode:'no-cors'}}); \
+         new WebSocket('{url}'.replace('http','ws')); open('{url}')</script>"
+    );
+    let page = server.artifact(&format!(
+        r#""type":"html","title":"Report","content":{},"editor":"user""#,
+        json!(content)
+    ));
+    let share =
+        server.rpc("CreateShare", json!({ "documentId": page, "accountId": account })).await;
+    if share["code"] == "failed_precondition" {
+        let message = share["message"].as_str().unwrap();
+        assert!(message.contains("Chrom"), "{message}");
+        return;
+    }
+    let url = share["share"]["url"].as_str().unwrap_or_else(|| panic!("{share}"));
+    assert!(server.mock.state().opened(url).unwrap().starts_with(b"%PDF"));
+    assert_eq!(server.mock.state().names(), ["Report.pdf"]);
+    let reached = private.accept();
+    assert!(reached.is_err(), "the page reached {reached:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_microsoft_app_there_is_no_such_service() {
     assert_eq!(MOCK_ENV, mock_onedrive::ENV);

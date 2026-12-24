@@ -1,9 +1,9 @@
 /**
- * Settings > Providers > Accounts: the GitHub and Azure DevOps accounts this server can use, the host defaults, and
- * owner/organization rules.
+ * Settings > Providers > Accounts: the GitHub, Azure DevOps and OneDrive accounts this server can use, the host
+ * defaults, and owner/organization rules.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { SettingsCard } from '../SettingsCard';
 import { useAdminServer } from '../adminTarget';
@@ -16,16 +16,15 @@ import {
     type SignInSession,
     type TokenAccessView,
 } from './accountsApi';
-import { groupAccountsByHost, normalizeRulePatternDraft, ruleHost, secondsLeft, sourceLabel } from './accountsModel';
+import { DeviceCodePanel } from './DeviceCodePanel';
+import { OneDriveCard } from './OneDriveCard';
+import { groupAccountsByHost, normalizeRulePatternDraft, ruleHost, sourceLabel } from './accountsModel';
 import { tr } from '../../../i18n';
-import { Tr } from '../../../i18n/Tr';
 
 interface AccountsSectionProps {
     onError: (msg: string) => void;
     onSuccess: (msg: string) => void;
 }
-
-const POLL_MS = 2000;
 
 /** Tolerate partial responses (older servers, test doubles) so the cards never crash. */
 function normalizeState(s: Partial<AccountsState> | null | undefined): AccountsState {
@@ -112,6 +111,8 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
                 <AzureAdd api={api} connected={state?.accounts ?? []} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
 
+            <OneDriveCard onError={onError} onSuccess={onSuccess} />
+
             {state && (
                 <RulesCard rules={state.rules} accounts={state.accounts}
                     onSave={rules => run(() => api.setRules(rules), tr('admin.accountRulesSaved'))} />
@@ -152,56 +153,6 @@ function AccountRow({ account, checking, onCheck, onDefault, onRemove }: {
                         <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setConfirm(false)}>{tr('admin.keep')}</button>
                     </>
                     : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setConfirm(true)} aria-label={tr('admin.removeLogin', { login: account.login })} data-testid="account-remove">{tr('common.remove')}</button>}
-            </div>
-        </div>
-    );
-}
-
-/** Polls a sign-in session until it ends; shows the device code meanwhile. */
-function DeviceCodePanel({ api, session, onDone, onCancel }: {
-    api: ReturnType<typeof accountsApi>;
-    session: SignInSession;
-    onDone: (session: SignInSession) => void;
-    onCancel: () => void;
-}) {
-    const [current, setCurrent] = useState(session);
-    const [now, setNow] = useState(Date.now());
-    const done = useRef(onDone);
-    done.current = onDone;
-    useEffect(() => {
-        let live = true;
-        const timer = setInterval(async () => {
-            setNow(Date.now());
-            try {
-                const next = await api.getSignIn(session.id);
-                if (!live) return;
-                setCurrent(next);
-                if (next.status.state === 'done' || next.status.state === 'failed') {
-                    clearInterval(timer);
-                    done.current(next);
-                }
-            } catch { /* keep polling; the server may be restarting */ }
-        }, POLL_MS);
-        return () => { live = false; clearInterval(timer); };
-    }, [api, session.id]);
-
-    const status = current.status;
-    return (
-        <div className="ar-row" data-testid="device-code-panel">
-            <div className="ar-label-block">
-                {status.state === 'waiting' ? <>
-                    <div className="ar-name"><Tr k="admin.enterThisCodeAtVerificationUri" vars={{ verificationUri: status.verificationUri }} tags={{ link: <a href={status.verificationUri} target="_blank" rel="noreferrer" data-testid="device-code-link" /> }} /></div>
-                    <div style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 22, letterSpacing: 2, margin: '6px 0' }} data-testid="device-code">{status.userCode}</div>
-                    <div className="ar-hint">{tr('admin.waitingForApprovalTheCodeExpires', { expiresAt: Math.ceil(secondsLeft(status.expiresAt, now) / 60) })}</div>
-                </> : <div className="ar-hint">{tr('admin.startingSignIn')}</div>}
-            </div>
-            <div className="ar-control" style={{ gap: 6 }}>
-                {status.state === 'waiting' && (
-                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" data-testid="device-code-copy"
-                        onClick={() => void navigator.clipboard?.writeText(status.userCode)}>{tr('admin.copyCode')}</button>
-                )}
-                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" data-testid="device-code-cancel"
-                    onClick={() => { void api.cancelSignIn(session.id).catch(() => undefined); onCancel(); }}>{tr('common.cancel')}</button>
             </div>
         </div>
     );

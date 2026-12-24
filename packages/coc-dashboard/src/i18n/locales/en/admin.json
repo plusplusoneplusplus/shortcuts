@@ -1028,5 +1028,8 @@
     "telegramPassword": "Two-step verification password",
     "telegramPasswordHint": "Your hint: {{hint}}",
     "telegramStartAgain": "Start again",
-    "telegramSendCode": "Send code"
+    "telegramSendCode": "Send code",
+    "oneDriveAccounts": "OneDrive accounts",
+    "oneDriveAccountsDescription": "Share artifacts with a link to a copy in your own OneDrive. Personal and work accounts both work.",
+    "connectOneDrive": "Connect OneDrive"
 }

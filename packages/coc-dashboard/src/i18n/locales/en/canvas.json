@@ -168,5 +168,21 @@
     "nRows_other": "{{n}} rows",
     "countColumns_one": "{{count}} column",
     "countColumns_other": "{{count}} columns",
-    "theServer": "The server"
+    "theServer": "The server",
+    "share": "Share",
+    "shared": "Shared",
+    "shareCreate": "Create link",
+    "sharing": "Creating…",
+    "shareWithAnyone": "Anyone with the link can view",
+    "shareWithOrganization": "People in your organization with the link can view",
+    "shareLink": "Link",
+    "shareOutOfDate": "The artifact changed. The link still shows the older version.",
+    "shareUpdate": "Update shared copy",
+    "shareStop": "Stop sharing",
+    "shareHalfway": "Sharing stopped halfway, and a copy without a link was left in your storage.",
+    "shareNeedsAccount": "A copy goes to your own OneDrive, and the link opens it.",
+    "shareConnect": "Connect OneDrive",
+    "shareAccount": "Account",
+    "shareWho": "Who can open it",
+    "shareFailed": "Sharing failed"
 }

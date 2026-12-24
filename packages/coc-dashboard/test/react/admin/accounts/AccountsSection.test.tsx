@@ -8,8 +8,10 @@ const mocks = vi.hoisted(() => ({
     handlers: {} as Record<string, (body: any) => unknown>,
     requests: [] as Array<{ method: string; body: any }>,
 }));
-const fetch = rpcFetch(Object.fromEntries(
-    ['ListAccounts', 'CreateAccount', 'CheckAccountAccess', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
+const fetch = rpcFetch({
+    // The OneDrive card, tested on its own, hides itself.
+    'ShareService/ListStorageAccounts': () => { throw rpcError('unimplemented', 'no'); },
+    ...Object.fromEntries(['ListAccounts', 'CreateAccount', 'CheckAccountAccess', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
         `SettingService/${method}`,
         (body: any) => {
             const key = method === 'CreateAccount' ? `CreateAccount:${Object.keys(body)[0]}` : method === 'ListAccounts' && body.azureCli ? 'ListAccounts:azureCli' : method;
@@ -18,8 +20,8 @@ const fetch = rpcFetch(Object.fromEntries(
             if (!handler) {throw new Error(`unexpected ${key}`);}
             return handler(body);
         },
-    ]),
-));
+    ])),
+});
 // Stable like the real admin target, so effects keyed on it run once.
 const server = { client: { options: { baseUrl: '', apiBasePath: '/api', fetch } } };
 vi.mock('../../../../src/react/admin/adminTarget', () => ({
