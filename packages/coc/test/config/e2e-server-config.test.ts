@@ -29,9 +29,11 @@ describe('E2E server boot config', () => {
             expect(resolved.effortLevels.enabled).toBe(false);
             expect(buildRuntimeFeatureFlags(resolved).effortLevelsEnabled).toBe(false);
 
-            // The pin is a targeted override — other feature defaults (deep-merged
-            // from DEFAULT_CONFIG) must survive, e.g. projectsShell.
-            expect(resolved.features.projectsShell).toBe(DEFAULT_CONFIG.features.projectsShell);
+            // Most specs drive the classic look; the new look's specs turn it on.
+            expect(resolved.features.projectsShell).toBe(false);
+
+            // The pins are targeted: other feature defaults must survive.
+            expect({ ...resolved.features, projectsShell: DEFAULT_CONFIG.features.projectsShell }).toEqual(DEFAULT_CONFIG.features);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

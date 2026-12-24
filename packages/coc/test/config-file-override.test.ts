@@ -56,6 +56,18 @@ describe('config file override', () => {
         await service.updateConfig({ 'features.projectsShell': true } as never);
         expect(fs.readFileSync(dataDirConfig, 'utf8')).toContain('projectsShell: true');
     });
+
+    it('has the new look on by default and keeps it off once someone turns it off', async () => {
+        const dataDirConfig = configFilePathForDataDir(tmp);
+        fs.writeFileSync(dataDirConfig, 'model: from-data-dir\n');
+        setConfigFilePathOverride(dataDirConfig);
+        expect(getResolvedConfigWithSource().resolved.features.projectsShell).toBe(true);
+
+        await new RuntimeConfigService().updateConfig({ 'features.projectsShell': false } as never);
+
+        expect(fs.readFileSync(dataDirConfig, 'utf8')).toContain('projectsShell: false');
+        expect(getResolvedConfigWithSource().resolved.features.projectsShell).toBe(false);
+    });
 });
 
 describe('resolveServeConfigPath', () => {

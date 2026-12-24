@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::{AskError, Handle, Out, Request, Session};
+use super::{AskError, Ending, Handle, Out, Request, Session};
 use crate::claude_turns::{lock, Query};
 
 const ABORTED: &str = "Claude Code process aborted by user";
@@ -128,6 +128,8 @@ struct Turn<'a> {
     /// even if the CLI exits hard while closing.
     tasks_stopped: bool,
     ending: Option<JoinHandle<()>>,
+    /// Where `ending` goes when the turn is over first.
+    ends: Ending,
     /// The CLI's open questions, by its request id.
     questions: Arc<Mutex<HashMap<String, u64>>>,
 }
@@ -169,6 +171,7 @@ pub(super) async fn run(
         idle_timed_out: false,
         tasks_stopped: false,
         ending: None,
+        ends: handle.ending.clone(),
         questions: Arc::default(),
     };
     let end = match turn.push_message(&request.content, Some(&prompt)) {
@@ -665,9 +668,12 @@ impl Turn<'_> {
                 self.session.query.close().await;
             }
         }
-        // Stop reports done only once the chat's processes are gone.
         if let Some(ending) = self.ending.take() {
-            let _ = ending.await;
+            match self.aborted {
+                // What there was of the reply is stored meanwhile.
+                true => *lock(&self.ends) = Some(ending),
+                false => drop(ending.await),
+            }
         }
         (done, keep.then_some(self.session.lines))
     }
