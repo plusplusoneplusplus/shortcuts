@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::{AgentTools, Machines, Messages, Timers};
+use crate::agent_tools::{AgentTools, Browsers, Machines, Messages, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
@@ -219,6 +219,11 @@ impl Stores {
             peers: peer_channel.clone(),
             ..Default::default()
         };
+        let page_sockets = owned(StoreId::PageSockets).then(PageSockets::default);
+        let server_browser = owned(StoreId::ServerBrowser).then(ServerBrowser::default);
+        // Both, or Node runs the agents' `browser` tool.
+        let browsers = page_sockets.clone().zip(server_browser.clone());
+        let browsers = browsers.map(|(desktop, server)| Browsers { desktop, server });
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules,
@@ -239,8 +244,8 @@ impl Stores {
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
-            page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
-            server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
+            page_sockets,
+            server_browser,
             canvas_extensions: canvas_extensions.clone(),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog,
@@ -259,6 +264,7 @@ impl Stores {
                     .with_machines(machines)
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_browsers(browsers)
             }),
             mcp_client,
             transforms,

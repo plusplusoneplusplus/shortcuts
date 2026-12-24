@@ -5,7 +5,8 @@
 //! `coc_native_core::server_browser`, which the addon runs when Node owns the
 //! browser.
 //!
-//! Node runs the agents, so it calls `execute`: a stream of one line that
+//! The agents' commands come from `agent_tools/browser.rs`, or from Node, which
+//! calls `execute`: a stream of one line that
 //! stays open while the command runs, since a caller that goes away stops it.
 //! It tells whether the browser may run over its `browser-updates` stream.
 //! When that breaks the setting is unknown, so the browser stops and every
@@ -34,7 +35,7 @@ use std::time::Duration;
 use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
@@ -210,6 +211,23 @@ impl ServerBrowser {
                 tokio::spawn(async move { browser.stop().await });
             }
         }
+    }
+
+    /// Whether agents use this browser; `None` while Node's settings are unknown.
+    pub fn enabled(&self) -> Option<bool> {
+        self.viewers.settings().map(|settings| settings.enabled)
+    }
+
+    /// Runs an agent's command; dropping this stops it.
+    pub async fn execute(&self, request: Js) -> Result<Js, String> {
+        let (caller, _open) = mpsc::channel(1);
+        let browser = Arc::clone(&self.browser);
+        let (done, answer) = oneshot::channel();
+        // Its own task: what Chromium was asked is always waited for.
+        tokio::spawn(async move {
+            let _ = done.send(agent::execute(&browser, &request, &caller).await);
+        });
+        answer.await.unwrap_or_else(|_| Err("The browser command failed".to_owned()))
     }
 
     /// Ends Chromium, and gives it a moment to clean up.
