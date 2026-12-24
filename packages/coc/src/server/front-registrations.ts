@@ -28,6 +28,7 @@ import { languageServerContextFrontRegistration } from './language-servers/front
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
+import { messagingCommandsFrontRegistration, type MessagingCommandsFrontDeps } from './messaging/front-messaging-commands';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { teamsConnectionFrontRegistration, type FrontTeamsConnection } from './messaging/front-teams-connection';
 import { whatsappFrontRegistration, type FrontWhatsApp } from './messaging/front-whatsapp';
@@ -94,8 +95,12 @@ export interface FrontRegistrationDeps {
     projects: ProjectFrontDeps;
     /** What coc-server asks and tells while it keeps projects tidy. */
     projectUpkeep: FrontRegistration;
+    /** What coc-server asks while it brings back the replies to messages between projects. */
+    projectReplies: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
-    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
+    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'] & MessagingCommandsFrontDeps['workspaceDirectory'];
+    /** Compacts a chat for somebody in a chat app. */
+    compactFromMessaging: MessagingCommandsFrontDeps['compactFromMessaging'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */
@@ -180,11 +185,13 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
+        messagingCommandsFrontRegistration(deps),
         pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         peerChannelFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        deps.projectReplies,
         deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),

@@ -30,7 +30,7 @@ use crate::rpc::{self, Upstream};
 pub const LIST: &str = "coc.v1.AutomationService/ListDreamCards";
 pub const UPDATE: &str = "coc.v1.AutomationService/UpdateDreamCard";
 /// The schedule id half of a repo's dreams automation id.
-const AUTOMATION_KEY: &str = "dreams";
+pub const AUTOMATION_KEY: &str = "dreams";
 const ARTIFACT_TYPES: [&str; 5] = ["skill-hardening-task", "note", "memory", "work-item", "other"];
 
 pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) {
