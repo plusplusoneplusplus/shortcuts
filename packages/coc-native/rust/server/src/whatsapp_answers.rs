@@ -9,6 +9,7 @@
 //!
 //! Not used yet: Node answers until it no longer reads the receipts itself.
 
+mod notices;
 mod questions;
 
 use std::collections::HashSet;
@@ -41,6 +42,10 @@ const HEADER_LIMIT: usize = 140;
 
 #[async_trait]
 impl MessagingChannel for WhatsAppConnection {
+    fn enabled(&self) -> bool {
+        self.is_enabled()
+    }
+
     fn connected(&self) -> bool {
         self.is_ready()
     }
