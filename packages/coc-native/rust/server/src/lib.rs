@@ -72,6 +72,7 @@ pub mod messaging_commands;
 pub mod notes_sync;
 pub mod one_shot;
 pub mod own_answers;
+mod own_browser;
 mod own_cards;
 mod own_changes;
 mod own_chat_edits;

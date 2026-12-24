@@ -283,6 +283,13 @@ impl ServerBrowser {
         self.apps.tool(&chat_key(field("workspaceId"), field("processId")), args).await
     }
 
+    /// Closes a deleted chat's tabs, stops its app and forgets what its pages stored.
+    pub async fn close_chat(&self, workspace: &str, process: &str) -> Result<(), String> {
+        let key = chat_key(workspace, process);
+        self.apps.forget(&key).await;
+        self.browser.close_chat(&key).await
+    }
+
     /// Ends the apps and Chromium, and gives it a moment to clean up.
     pub async fn stop(&self) {
         self.apps.stop_all().await;
@@ -312,9 +319,7 @@ impl ServerBrowser {
             let this = this.clone();
             async move {
                 let field = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-                let key = chat_key(&field("workspaceId"), &field("processId"));
-                this.apps.forget(&key).await;
-                let closed = this.browser.close_chat(&key).await;
+                let closed = this.close_chat(&field("workspaceId"), &field("processId")).await;
                 closed.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
                 Ok(Value::Null)
             }

@@ -114,7 +114,7 @@ fn refuse(
 /// for [`own_answer`].
 fn own_stream(req: &Request<()>) -> Option<&str> {
     let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?.strip_prefix("stream/")?;
-    let own = matches!(name, "changes" | "run-task");
+    let own = matches!(name, "changes" | "run-task" | "page-updates" | "browser-updates");
     (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
 }
 
@@ -129,6 +129,13 @@ async fn answer_stream(
         let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
         let body = serde_json::from_slice(&body).unwrap_or_default();
         let lines = answers.run_task(body)?;
+        let lines = stream::unfold(lines, move |mut lines| async move {
+            Some((line(lines.recv().await?), lines))
+        });
+        return Some(Response::new(StreamBody::new(lines).boxed_unsync()));
+    }
+    if let "page-updates" | "browser-updates" = name {
+        let lines = answers.browser.follow(name)?;
         let lines = stream::unfold(lines, move |mut lines| async move {
             Some((line(lines.recv().await?), lines))
         });
