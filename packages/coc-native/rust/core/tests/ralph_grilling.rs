@@ -99,6 +99,8 @@ fn snapshot(root: &str, masked: bool) -> BTreeMap<String, Value> {
         let mut names: Vec<String> = fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            // Not in the recording: it came with the second server process.
+            .filter(|name| name != "ralph-sessions.lock")
             .collect();
         names.sort();
         for name in names {

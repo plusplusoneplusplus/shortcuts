@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::ralph::session_store::{run, session_paths, StoreErrorKind};
@@ -73,6 +74,10 @@ fn snapshot(data_dir: &Path) -> BTreeMap<String, Value> {
         for entry in entries {
             let mut segs = rel.to_vec();
             segs.push(entry.file_name().to_string_lossy().into_owned());
+            // Not in the recording: it came with the second server process.
+            if entry.file_name() == "ralph-sessions.lock" {
+                continue;
+            }
             if entry.file_type().unwrap().is_dir() {
                 out.insert(format!("{}/", segs.join("/")), Value::Null);
                 walk(&entry.path(), &segs, out);
@@ -359,4 +364,51 @@ fn concurrent_updates_keep_every_change_and_leave_no_temp_files() {
         progress.matches("\n## Iteration ").count() as u64,
         golden["concurrent"]["progressSections"].as_u64().unwrap()
     );
+}
+
+const HOLD: &str = "COC_TEST_HOLD_RALPH_LOCK";
+
+/// Not a test of its own: the process that
+/// `a_process_that_died_with_the_lock_blocks_nothing` starts and kills.
+#[test]
+fn holds_the_lock_until_killed() {
+    let Ok(path) = std::env::var(HOLD) else { return };
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.lock().unwrap();
+    fs::write(format!("{path}.held"), "").unwrap();
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn a_process_that_died_with_the_lock_blocks_nothing() {
+    let (_guard, root) = temp_root();
+    let data_dir = root.to_string_lossy().into_owned();
+    let init = json!({"op": "initSession", "init": {"originalGoal": "g", "maxIterations": 3}});
+    run(&data_dir, &op_js(&init), "now").unwrap();
+    let lock = root.join("repos").join(WS).join("ralph-sessions.lock");
+    fs::write(&lock, "left behind").unwrap();
+
+    let mut holder = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "holds_the_lock_until_killed"])
+        .env(HOLD, &lock)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let held = PathBuf::from(format!("{}.held", lock.display()));
+    let started = Instant::now();
+    while !held.exists() {
+        assert!(started.elapsed() < Duration::from_secs(30), "the other process has no lock");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let (done, saved) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let most = json!({"op": "setMaxIterations", "value": 8});
+        done.send(run(&data_dir, &op_js(&most), "now").unwrap().to_json()).unwrap();
+    });
+    // It waits while the other process lives, and saves once that is gone.
+    assert!(saved.recv_timeout(Duration::from_millis(300)).is_err());
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    let record = saved.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(record.contains(r#""maxIterations":8"#), "{record}");
 }
