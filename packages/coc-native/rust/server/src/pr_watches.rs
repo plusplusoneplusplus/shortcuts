@@ -412,6 +412,11 @@ impl PrWatches {
     // What a person changes
     // ------------------------------------------------------------------
 
+    /// The server that the started clocks ask.
+    pub(crate) fn node(&self) -> Option<&Upstream> {
+        self.0.node.get()
+    }
+
     /// Whether the clocks are started.
     pub fn on(&self) -> bool {
         self.0.node.get().is_some()

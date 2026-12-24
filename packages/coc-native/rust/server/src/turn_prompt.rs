@@ -376,6 +376,16 @@ struct First {
     task_rules: Option<String>,
 }
 
+/// The message that goes on with a chat whose questions got their answers
+/// (`record`) after its turn had ended.
+pub(crate) fn answers_text(record: Js) -> Result<String, String> {
+    let record = Js::obj(vec![("record", record)]);
+    match run_ready("askUser.resumeMessage", &record, &Js::Undef, &NoHost) {
+        Some(Ok(Js::Str(text))) => Ok(text),
+        _ => Err("The answers to the chat's questions are gone.".to_owned()),
+    }
+}
+
 impl Message {
     fn of(ask: &Ask) -> Result<Self, String> {
         let payload = Some(&ask.payload);
@@ -394,12 +404,7 @@ impl Message {
             Start::FollowUp => Message::Later { text: ask.text().to_owned() },
             Start::Answers => {
                 let record = Js::from_value(&ask.chat["pendingAskUserAnswer"]);
-                let record = Js::obj(vec![("record", record)]);
-                let text = run_ready("askUser.resumeMessage", &record, &Js::Undef, &NoHost);
-                match text {
-                    Some(Ok(Js::Str(text))) => Message::Later { text },
-                    _ => return Err("The answers to the chat's questions are gone.".to_owned()),
-                }
+                Message::Later { text: answers_text(record)? }
             }
         })
     }

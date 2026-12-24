@@ -1,3 +1,5 @@
+mod follow_up;
+
 use coc_native_core::store::process_ops::register_workspace_json;
 use coc_native_core::store::tool_inventory::read_inventory;
 
