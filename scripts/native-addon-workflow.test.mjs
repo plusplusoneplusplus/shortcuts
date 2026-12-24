@@ -1297,6 +1297,31 @@ test("closing a pull request cancels its CI runs", () => {
     assert.ok(!ciWorkflow.on.pull_request.types.includes("closed"), "ci.yml must not run on close");
 });
 
+// A new push replaces the pull request's run for the previous commit. ci.yml's
+// changes job cancels it only once it gets a runner, so in a full queue the old
+// run kept its runners for many minutes. ci-cancel-replaced-pr-run.yml joins
+// the old commit's group and cancels it at once, without needing a runner.
+test("a push cancels the pull request's run for the commit it replaced, without a runner", () => {
+    const cancel = loadWorkflow("ci-cancel-replaced-pr-run.yml");
+    assert.deepEqual(cancel.on, { pull_request: { branches: ["main"], types: ["synchronize"] } });
+    assert.deepEqual(cancel.concurrency, {
+        group: "ci-pull_request-${{ github.event.pull_request.number }}-${{ github.event.before }}",
+        "cancel-in-progress": true,
+    });
+    const prGroup = ciWorkflow.concurrency.group
+        .replace("${{ github.event_name }}", "pull_request")
+        .replace(/\$\{\{ github\.event_name == 'pull_request' && format\('\{0\}-\{1\}', ([^,]+), ([^)]+)\) \|\|.*\}\}$/, "${{ $1 }}-${{ $2 }}");
+    assert.equal(
+        prGroup.replace("github.event.pull_request.head.sha", "github.event.before"),
+        cancel.concurrency.group,
+        "the workflow must name ci.yml's pull request group of the previous head commit exactly",
+    );
+    assert.ok(ciWorkflow.on.pull_request.types.includes("synchronize"), "ci.yml runs on every push to a pull request");
+    assert.deepEqual(Object.keys(cancel.jobs), ["replaced"]);
+    assert.equal(cancel.jobs.replaced.if, false, "the job must never take a runner");
+    assert.deepEqual(cancel.permissions, {});
+});
+
 // A manual run can leave macOS out, to see a commit's Linux and Windows
 // results without the five macOS runners. Its checks attach to the commit, so
 // its gate must never carry the required check's name: a green `ci` there
