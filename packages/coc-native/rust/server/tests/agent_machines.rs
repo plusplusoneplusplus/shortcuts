@@ -329,6 +329,35 @@ impl Inbound for Chats {
                     json!({ "processId": body["chatId"], "turnIndex": 3, "delivery": "queued" });
                 (200, json!({ "delivery": delivery }))
             }
+            "ListChats" => {
+                assert_eq!(body["allWorkspaces"], true);
+                assert_eq!(body["type"], "chat");
+                let detail = |title: &str| {
+                    json!({ "workspaceId": body["workspaceId"], "status": "completed",
+                    "type": "chat", "promptPreview": "p", "generatedTitle": title })
+                };
+                let chats = json!([
+                    { "id": "c1", "createdAt": "2026-12-24T06:00:00Z", "detail": detail("Fix it") },
+                    { "id": "c2", "createdAt": "2026-12-24T06:00:01.5Z", "archived": true, "detail": detail("") },
+                ]);
+                (200, json!({ "chats": chats, "total": 7 }))
+            }
+            "ListMessages" => {
+                assert_eq!(body["pageSize"], 200);
+                let call = json!({ "name": "grep", "status": "completed", "args": { "q": "x" }, "result": "ok" });
+                let messages = json!([
+                    { "id": "m0", "turn": { "role": "TURN_ROLE_USER", "content": "hi" } },
+                    { "id": "m1", "turn": { "turnIndex": 1, "role": "TURN_ROLE_ASSISTANT", "content": "yo", "toolCalls": [call] } },
+                    { "id": "m2" },
+                ]);
+                (200, json!({ "messages": messages, "totalTurns": 5 }))
+            }
+            "GetChat" if id == "t1" => {
+                let detail = json!({ "status": "running", "generatedTitle": "Read me", "promptPreview": "p" });
+                let metadata = json!({ "workspaceId": body["workspaceId"] });
+                let chat = json!({ "id": id, "createdAt": "2026-12-24T05:00:00Z", "metadata": metadata, "detail": detail });
+                (200, json!({ "chat": chat }))
+            }
             "GetChat" if id == "codex1" => {
                 let detail = json!({ "status": "completed", "activeProviderSession": { "provider": "codex" } });
                 let chat = json!({ "id": id, "metadata": { "workspaceId": body["workspaceId"] }, "detail": detail });
@@ -545,4 +574,85 @@ async fn chats_are_started_and_followed_up_on_another_server_over_the_channel() 
     assert_eq!(ended.dispatch.as_deref(), Some("rejected"));
     let lost = directory.post_chat(&post("codex1", "lost", json!({}))).await.unwrap_err();
     assert_eq!(lost.dispatch.as_deref(), Some("uncertain"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chats_on_another_server_are_listed_and_read_over_the_channel() {
+    let server = start().await;
+    let remote = Remote::start("there").await;
+    server.front.store("remote_servers/open", json!({})).await;
+    let address = format!("http://127.0.0.1:{}", remote.port);
+    let input = json!({ "input": { "kind": "url", "label": "Far box", "url": address } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    let directory =
+        Directory::new(server.servers.clone(), server.links.clone(), Default::default());
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let other = PeerChannel::open(options, Arc::new(Chats::default())).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: server.front.url() }]);
+    let mut ready = false;
+    for _ in 0..500 {
+        ready = directory.auto_routing(&id).await == Ok(true);
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(ready);
+    let js = |value: Value| coc_native_core::ralph::json::Js::parse(&value.to_string()).unwrap();
+    let as_json = |js: coc_native_core::ralph::json::Js| -> Value {
+        serde_json::from_str(&js.to_json()).unwrap()
+    };
+
+    let filter = json!({ "limit": 50, "offset": 0, "since": "2026-12-01T00:00:00.000Z" });
+    let page = as_json(directory.chat_summaries(&id, "ws1", &js(filter)).await.unwrap());
+    assert_eq!(page["total"], 7);
+    assert_eq!(page["target"]["serverIdentity"], "there");
+    assert_eq!(
+        page["entries"],
+        json!([
+            { "id": "c1", "workspaceId": "ws1", "status": "completed", "type": "chat",
+              "startTime": "2026-12-24T06:00:00.000Z", "promptPreview": "p", "title": "Fix it" },
+            { "id": "c2", "workspaceId": "ws1", "status": "completed", "type": "chat",
+              "startTime": "2026-12-24T06:00:01.500Z", "promptPreview": "p", "archived": true },
+        ])
+    );
+    // A page read from another server than the first page is refused.
+    let moved = json!({ "limit": 50, "offset": 0, "serverIdentity": "someone else" });
+    let moved = directory.chat_summaries(&id, "ws1", &js(moved)).await.unwrap_err();
+    assert_eq!(moved, "Remote destination changed during discovery");
+    let few = directory.chat_summaries(&id, "ws1", &js(json!({ "limit": 1, "offset": 0 }))).await;
+    assert_eq!(few.unwrap_err(), "Invalid remote chat summaries response");
+
+    // As the tools see it: an undefined field is no field.
+    fn defined(value: Value) -> Value {
+        match value {
+            Value::Object(fields) => Value::Object(
+                fields
+                    .into_iter()
+                    .filter(|(_, value)| *value != json!({ "$undefined": true }))
+                    .map(|(key, value)| (key, defined(value)))
+                    .collect(),
+            ),
+            Value::Array(items) => Value::Array(items.into_iter().map(defined).collect()),
+            other => other,
+        }
+    }
+    let read = defined(as_json(directory.chat_turns(&id, "ws1", "t1").await.unwrap()));
+    assert_eq!(
+        read,
+        json!({
+            "title": "Read me", "status": "running", "startTime": "2026-12-24T05:00:00.000Z", "totalTurns": 5,
+            "turns": [
+                { "role": "user", "content": "hi", "turnIndex": 0 },
+                { "role": "assistant", "content": "yo", "turnIndex": 1,
+                  "toolCalls": [{ "name": "grep", "args": { "q": "x" }, "status": "completed", "result": "ok" }] },
+            ],
+        })
+    );
+    let gone = directory.chat_turns(&id, "ws1", "gone").await.unwrap();
+    assert_eq!(gone, coc_native_core::ralph::json::Js::Undef);
+    let offline = directory.chat_turns("nobody", "ws1", "t1").await.unwrap_err();
+    assert_eq!(offline, "Remote server \"nobody\" is offline");
 }
