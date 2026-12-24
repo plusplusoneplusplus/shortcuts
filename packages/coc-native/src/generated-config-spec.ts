@@ -213,6 +213,7 @@ export const CONFIG_SPEC = {
     },
     "features": {
         "linkedPullRequests": setting({ "default": false, "runtime": "live", "value": {"kind":"boolean"} }),
+        "moveThreads": setting({ "default": false, "runtime": "live", "value": {"kind":"boolean"} }),
         "gitCommitLookup": setting({ "default": false, "sourceTracked": false, "value": {"kind":"boolean"} }),
         "chatPad": setting({ "default": false, "runtime": "live", "runtimeFlag": "chatPadEnabled", "ui": {"badge":"experimental","group":"review","hint":"A sticky note at the top-right of each chat where the AI saves key facts (IDs, accounts, times) with the pad_set tool. You can copy, edit, add and delete rows.","label":"Chat Pad","order":35,"tab":"chat","testId":"toggle-chat-pad-enabled"}, "value": {"kind":"boolean"} }),
         "autoAgentProviderRouting": setting({ "default": false, "runtime": "restartRequired", "runtimeFlag": "autoAgentProviderRoutingEnabled", "value": {"kind":"boolean"} }),
