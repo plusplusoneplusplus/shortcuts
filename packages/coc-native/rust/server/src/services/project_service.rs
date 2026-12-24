@@ -42,7 +42,7 @@ use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
-use super::{artifacts_folder, chat_list, context_changes, environment_changes, failed, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{artifacts_folder, chat_list, context_changes, environment_changes, failed, linked_plans, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use super::repo_status::RepoStatus;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
@@ -104,6 +104,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     environment_changes::register(registry, &context.node, &chats);
     project_usage::register(registry, &context.node, &chats);
     artifacts_folder::register(registry, &chats);
+    if let Some(plans) = &context.stores.linked_plans {
+        linked_plans::register(registry, plans);
+    }
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request: ListContextItemsRequest| {
         let items = context_items(chats.clone(), node.clone(), request.project_id);

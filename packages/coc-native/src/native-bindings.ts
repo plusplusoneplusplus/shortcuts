@@ -1061,7 +1061,7 @@ export declare class NativePeerChannel {
    * Queue an event for `peer`; returns its id. Sending again with the same
    * `id` is the same event.
    */
-  send(peer: string, eventType: string, payloadJson: string, coalesceKey?: string | undefined | null, id?: string | undefined | null): string
+  send(peer: string, eventType: string, payloadJson: string, coalesceKey?: string | undefined | null, id?: string | undefined | null): Promise<string>
   /**
    * Send one event straight to a dialed peer and resolve with its
    * handler's result (`null` when it gave none).
@@ -1097,19 +1097,19 @@ export declare class NativePeerChannel {
    */
   receive(sender: string, event: NativePeerEvent): Promise<string | null>
   /** Events queued for `peer` after `afterSeq` of `epoch`, oldest first. */
-  pending(peer: string, afterSeq: number, epoch: string, limit: number): Array<NativePeerEvent>
+  pending(peer: string, afterSeq: number, epoch: string, limit: number): Promise<Array<NativePeerEvent>>
   /**
    * Refuses (with why) a call named for another identity; an empty `to`
    * (an older sender) is accepted.
    */
   addressed(to: string): void
-  ack(peer: string, upToSeq: number): void
+  ack(peer: string, upToSeq: number): Promise<void>
   /** Events given up on, newest first. */
-  dead(limit: number): Array<NativeDeadPeerEvent>
+  dead(limit: number): Promise<Array<NativeDeadPeerEvent>>
   /** Give up on expired events now. */
-  expire(): Array<NativeDeadPeerEvent>
+  expire(): Promise<Array<NativeDeadPeerEvent>>
   status(): Array<NativePeerLink>
-  close(): void
+  close(): Promise<void>
 }
 
 /** One connection's batches of images waiting for instructions. */

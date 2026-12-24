@@ -12,13 +12,18 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use coc_api::v1::{
+    DeleteLinkedPlanRequest, DeleteLinkedPlanResponse, LinkedPartState, LinkedPlan, LinkedPlanPart,
+    ListLinkedPlansRequest, ListLinkedPlansResponse, RetryLinkedPlanPartRequest,
+    RetryLinkedPlanPartResponse,
+};
 use coc_native_core::dreams::now_millis;
 use coc_native_core::linked_prs::moves::{self, Move, Moved};
 use coc_native_core::linked_prs::plans::{Plan, PlanPart, Plans};
 use coc_native_core::linked_prs::runner::{
     advance, Host, PullRequestState, Sandbox, SeenPullRequest, Thread,
 };
-use coc_native_core::linked_prs::Checks;
+use coc_native_core::linked_prs::{Checks, PartState};
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::file::read as read_group;
@@ -37,6 +42,7 @@ use super::sandbox_service::{blocking, chat_facts};
 use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_threads::LOCAL;
 use super::sandbox_writes::{detached, status_is};
+use super::{failed, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Message};
 use crate::live_config::LiveConfig;
@@ -45,6 +51,9 @@ use crate::sandboxes::{RepoPullRequests, Sandboxes};
 
 const NOT_OPEN: &str = "the chat database is not open yet";
 const SWITCH: &str = "linkedPullRequests";
+const LIST: &str = "coc.v1.ProjectService/ListLinkedPlans";
+const RETRY: &str = "coc.v1.ProjectService/RetryLinkedPlanPart";
+const DELETE: &str = "coc.v1.ProjectService/DeleteLinkedPlan";
 /// How long between two looks at the plans.
 pub const EVERY: Duration = Duration::from_secs(30);
 /// How often in a row a plan is looked at while each look finds more to do.
@@ -61,6 +70,67 @@ pub struct LinkedPlans {
     pub settings: LiveConfig,
     /// [`EVERY`], but in tests.
     pub every: Duration,
+}
+
+/// What the project page shows and does: `ListLinkedPlans`,
+/// `RetryLinkedPlanPart` and `DeleteLinkedPlan` of `ProjectService`.
+pub(super) fn register(registry: &mut Registry, plans: &LinkedPlans) {
+    let of = plans.clone();
+    registry.register_unary(LIST, move |request: ListLinkedPlansRequest| {
+        let of = of.clone();
+        async move {
+            let plans = of.open(request.project_id).await;
+            let plans = plans.map_err(|error| failed("reading the linked pull requests", error))?;
+            Ok(ListLinkedPlansResponse { plans: plans.into_iter().map(message).collect() })
+        }
+    });
+    let of = plans.clone();
+    registry.register_unary(RETRY, move |request: RetryLinkedPlanPartRequest| {
+        let of = of.clone();
+        async move {
+            let RetryLinkedPlanPartRequest { project_id, plan_id, part_id } = request;
+            let retry =
+                move |plans: Plans| plans.try_again(&project_id, &plan_id, &part_id, now_millis());
+            let done = of.with_plans(retry).await;
+            done.map_err(|error| failed("trying the part again", error))?;
+            Ok(RetryLinkedPlanPartResponse {})
+        }
+    });
+    let of = plans.clone();
+    registry.register_unary(DELETE, move |request: DeleteLinkedPlanRequest| {
+        let of = of.clone();
+        async move {
+            let remove = move |plans: Plans| plans.remove(&request.project_id, &request.plan_id);
+            let done = of.with_plans(remove).await;
+            done.map_err(|error| failed("stopping the linked pull requests", error))?;
+            Ok(DeleteLinkedPlanResponse {})
+        }
+    });
+}
+
+fn message(plan: Plan) -> LinkedPlan {
+    let part = |part: PlanPart| {
+        let state = match part.state {
+            PartState::Waiting => LinkedPartState::Waiting,
+            PartState::Working => LinkedPartState::Working,
+            PartState::Ready => LinkedPartState::Ready,
+            PartState::Merged => LinkedPartState::Merged,
+            PartState::Stuck => LinkedPartState::Stuck,
+        };
+        LinkedPlanPart {
+            stuck_reason: part.stuck_reason().unwrap_or_default().to_owned(),
+            id: part.id,
+            title: part.title,
+            state: state.into(),
+            thread_id: part.thread.map(|id| format!("sandbox:{id}")).unwrap_or_default(),
+            pull_request_url: part.pull_request.unwrap_or_default(),
+        }
+    };
+    LinkedPlan {
+        id: plan.id,
+        title: plan.title,
+        parts: plan.parts.into_iter().map(part).collect(),
+    }
 }
 
 impl LinkedPlans {
@@ -103,7 +173,7 @@ impl LinkedPlans {
             Ok(found) => found,
             Err(error) => return vec![error],
         };
-        let open = found.into_iter().filter(|(_, plan)| plan.parts.iter().any(|part| !part.merged));
+        let open = found.into_iter().filter(|(_, plan)| is_open(plan));
         let carried = open.map(|(project, plan)| {
             let host = ServerHost {
                 reads: reads.clone(),
@@ -175,8 +245,7 @@ impl LinkedPlans {
         if !self.settings.feature(SWITCH) {
             return Err("Linked pull requests are turned off on this server".into());
         }
-        let plans = self.plans()?;
-        blocking(move || {
+        self.with_plans(move |plans| {
             let plan = plan.stringify().unwrap_or_default();
             let plan: Plan = serde_json::from_str(&plan).map_err(|error| error.to_string())?;
             match plans.get(&project, &plan.id)? {
@@ -187,9 +256,31 @@ impl LinkedPlans {
         .await
     }
 
+    /// The plans of `project` with work left; none while the switch is off.
+    async fn open(&self, project: String) -> Result<Vec<Plan>, String> {
+        if !self.settings.feature(SWITCH) {
+            return Ok(vec![]);
+        }
+        let mut plans = self.with_plans(move |plans| plans.list(&project)).await?;
+        plans.retain(is_open);
+        Ok(plans)
+    }
+
+    async fn with_plans<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(Plans) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let plans = self.plans()?;
+        blocking(move || work(plans)).await
+    }
+
     fn plans(&self) -> Result<Plans, String> {
         Plans::new(self.chats.get().ok_or(NOT_OPEN)?)
     }
+}
+
+fn is_open(plan: &Plan) -> bool {
+    plan.parts.iter().any(|part| !part.merged)
 }
 
 /// This server for the plan `id` of `project`.
@@ -334,12 +425,12 @@ impl Host for ServerHost {
 
     async fn change(
         &self,
-        part: &str,
+        was: &PlanPart,
         change: impl FnOnce(&mut PlanPart) + Send + 'static,
     ) -> Result<(), String> {
-        let (plans, part) = (self.plans.clone(), part.to_owned());
+        let (plans, was) = (self.plans.clone(), was.clone());
         let (project, id) = (self.project.clone(), self.id.clone());
-        blocking(move || plans.change_part(&project, &id, &part, now_millis(), change)).await
+        blocking(move || plans.change_part(&project, &id, &was, now_millis(), change)).await
     }
 
     fn new_thread_id(&self) -> String {

@@ -425,6 +425,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return {};
         },
         getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
+        listLinkedPlans: (req) => { store.project(req.projectId); return { plans: [] }; },
+        retryLinkedPlanPart: () => { throw new ConnectError('The plan was stopped', Code.Internal); },
+        deleteLinkedPlan: () => ({}),
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));

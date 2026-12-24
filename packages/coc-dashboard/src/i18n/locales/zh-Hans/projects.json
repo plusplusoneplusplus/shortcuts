@@ -730,5 +730,11 @@
     "moveArtifacts": "移动产物",
     "missingArtifactsStay": "找不到当前文件夹，因此无法移动其中的产物。新文件夹从空开始，旧文件夹中的内容不会改动。",
     "noArtifactsToMove": "还没有要移动的产物。",
-    "movesCountArtifacts_other": "移动此项目及其在同一台电脑上的线程的 {{count}} 个产物（{{size}}）。"
+    "movesCountArtifacts_other": "移动此项目及其在同一台电脑上的线程的 {{count}} 个产物（{{size}}）。",
+    "linkedPartReady": "就绪",
+    "linkedPartMerged": "已合并",
+    "linkedPartStuck": "受阻",
+    "couldNotChangeTheLinkedPlan": "无法更改关联的拉取请求",
+    "stopLinkedPlanTitle": "停止“{{title}}”？",
+    "stopLinkedPlanBody": "CoC 不再启动、更新或合并它的各个部分。它的线程和拉取请求会保留。"
 }
