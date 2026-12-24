@@ -29,6 +29,8 @@
 //! record runs the handler again on the repeat, so handlers must be safe to
 //! run twice for one event id. Undelivered events are given up on after 24
 //! hours, by age only.
+//! Unqueued read-only RPC requests need no run-once record; their receiver
+//! identifies them using [`rpc`], never a flag supplied by the sender.
 //!
 //! Data over 256 KB goes with [`PeerChannel::share`] (see [`data`]).
 //!
@@ -40,6 +42,7 @@
 pub mod client;
 pub mod data;
 pub mod routing;
+pub mod rpc;
 pub mod store;
 pub mod wire;
 
@@ -498,10 +501,10 @@ async fn receive(
     let _turn = lock.lock().await;
     let store = &shared.store;
     let (epoch, seq, id) = (event.epoch.clone(), event.seq, event.id.clone());
-    match store.admit(sender, &epoch, seq, &id)? {
+    match store.admit_event(sender, &event)? {
         Received::Duplicate(result) => {
             // Counted too, so a stream resumes after it.
-            store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
+            store.commit_event(sender, &event, result.as_deref(), now_ms())?;
             Ok(result)
         }
         Received::Run if event.r#type == data::DATA_READY => {
@@ -525,8 +528,9 @@ async fn receive(
             Ok(None)
         }
         Received::Run => {
+            let record = event.clone();
             let result = shared.inbound.handle(sender, event).await?;
-            store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
+            store.commit_event(sender, &record, result.as_deref(), now_ms())?;
             Ok(result)
         }
     }
@@ -607,6 +611,10 @@ fn expire(shared: &Shared) -> Result<Vec<DeadEvent>, String> {
     if !dead.is_empty() {
         shared.inbound.given_up(dead.clone());
     }
+    // Failure to reclaim free pages must not stop delivery or expiry.
+    if let Err(e) = shared.store.compact() {
+        eprintln!("[peer-channel] compaction skipped; will retry after cleanup or restart: {e}");
+    }
     Ok(dead)
 }
 
@@ -627,6 +635,7 @@ impl Link {
 async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>) {
     let mut links: HashMap<String, Link> = HashMap::new();
     let mut expiry = tokio::time::interval(shared.options.expire_every);
+    let mut maintenance: Option<tokio::task::JoinHandle<()>> = None;
     loop {
         tokio::select! {
             command = commands.recv() => match command {
@@ -676,8 +685,18 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                 }
             },
             _ = expiry.tick() => {
-                if let Err(e) = expire(&shared) {
-                    eprintln!("[peer-channel] expiry failed: {e}");
+                if maintenance.as_ref().is_none_or(|task| task.is_finished()) {
+                    if let Some(task) = maintenance.take() {
+                        if let Err(e) = task.await {
+                            eprintln!("[peer-channel] maintenance worker failed: {e}");
+                        }
+                    }
+                    let shared = shared.clone();
+                    maintenance = Some(tokio::task::spawn_blocking(move || {
+                        if let Err(e) = expire(&shared) {
+                            eprintln!("[peer-channel] expiry failed: {e}");
+                        }
+                    }));
                 }
                 // Data whose handler failed, or that came in before a restart.
                 let shared = shared.clone();
@@ -687,6 +706,11 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
     }
     for (_, link) in links.drain() {
         link.stop();
+    }
+    if let Some(task) = maintenance {
+        if let Err(e) = task.await {
+            eprintln!("[peer-channel] maintenance worker failed: {e}");
+        }
     }
 }
 

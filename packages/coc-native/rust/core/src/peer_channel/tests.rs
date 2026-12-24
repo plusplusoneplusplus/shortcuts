@@ -152,11 +152,13 @@ fn start_fake(state: State) -> String {
 struct Recorder {
     handled: Mutex<Vec<(String, String)>>,
     fail_first: Mutex<bool>,
+    answer: Option<String>,
 }
 
 impl Inbound for Recorder {
     fn handle(&self, sender: &str, event: PeerEvent) -> HandleFuture {
         let fail = std::mem::take(&mut *self.fail_first.lock());
+        let answer = self.answer.clone();
         if !fail {
             self.handled.lock().push((sender.to_owned(), event.id));
         }
@@ -166,7 +168,7 @@ impl Inbound for Recorder {
             } else {
                 // Long enough for a second copy of the event to arrive meanwhile.
                 tokio::time::sleep(Duration::from_millis(5)).await;
-                Ok(None)
+                Ok(answer)
             }
         })
     }
@@ -295,6 +297,75 @@ fn receive_runs_each_event_once_whichever_path_brings_it() {
     runtime.block_on(channel.receive("remote", fresh)).unwrap();
     let handled: Vec<_> = recorder.handled.lock().iter().map(|(_, id)| id.clone()).collect();
     assert_eq!(handled, ["a", "b", "d"]);
+}
+
+#[test]
+fn read_requests_leave_no_seen_row_but_queued_reads_keep_their_record_and_cursor() {
+    let recorder =
+        Arc::new(Recorder { answer: Some("x".repeat(512 * 1024)), ..Default::default() });
+    let channel = PeerChannel::open(options(None), recorder.clone()).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let mut read = event("read", 0);
+    read.r#type = "rpc.call".into();
+    read.payload_json = serde_json::json!({
+        "path": "/coc.v1.ChatService/ListChats", "body": "", "header": {}
+    })
+    .to_string();
+    for _ in 0..2 {
+        assert_eq!(
+            runtime.block_on(channel.receive("remote", read.clone())).unwrap(),
+            recorder.answer
+        );
+    }
+    assert_eq!(recorder.handled.lock().len(), 2);
+    assert_eq!(channel.shared.store.admit("remote", "", 0, "read").unwrap(), Received::Run);
+
+    read.id = "queued-read".into();
+    read.seq = 1;
+    for _ in 0..2 {
+        runtime.block_on(channel.receive("remote", read.clone())).unwrap();
+    }
+    assert_eq!(recorder.handled.lock().len(), 3);
+    assert_eq!(channel.shared.store.inbox("remote").unwrap(), ("f1".into(), 1));
+    read.epoch = "after-restart".into();
+    runtime.block_on(channel.receive("remote", read)).unwrap();
+    assert_eq!(recorder.handled.lock().len(), 3);
+    assert_eq!(channel.shared.store.inbox("remote").unwrap(), ("after-restart".into(), 1));
+}
+
+#[test]
+fn a_lost_changing_call_answer_is_replayed_without_running_it_again_even_after_restart() {
+    struct ChangingCall(Mutex<u32>);
+    impl Inbound for ChangingCall {
+        fn handle(&self, _: &str, _: PeerEvent) -> HandleFuture {
+            let mut runs = self.0.lock();
+            *runs += 1;
+            let answer = serde_json::json!({
+                "status": 200, "header": {}, "trailer": {}, "body": runs.to_string()
+            })
+            .to_string();
+            Box::pin(async move { Ok(Some(answer)) })
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("peer-channel.db");
+    let handler = Arc::new(ChangingCall(Mutex::new(0)));
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let mut call = event("changing-call", 0);
+    call.r#type = "rpc.call".into();
+    call.payload_json = serde_json::json!({
+        "path": "/coc.v1.ChatService/SendMessage", "header": {}, "body": ""
+    })
+    .to_string();
+    let first = {
+        let channel = PeerChannel::open(options(Some(path.clone())), handler.clone()).unwrap();
+        // The receiver commits, but the transport loses this answer.
+        runtime.block_on(channel.receive("remote", call.clone())).unwrap()
+    };
+    let channel = PeerChannel::open(options(Some(path)), handler.clone()).unwrap();
+    let resent = runtime.block_on(channel.receive("remote", call)).unwrap();
+    assert_eq!(resent, first);
+    assert_eq!(*handler.0.lock(), 1);
 }
 
 #[test]

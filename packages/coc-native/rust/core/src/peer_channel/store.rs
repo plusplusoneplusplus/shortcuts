@@ -4,8 +4,9 @@
 //! - `outbox`: events this server still has to get to a peer, in send order
 //!   (`seq`) per peer. A row leaves only when the peer accepted it (Deliver)
 //!   or acked it (Stream), or when it expires into `dead`.
-//! - `seen`: events this server handled, by sender and id, with the handler's
-//!   result, so a repeat is answered again without running the handler.
+//! - `seen`: events this server handled, except unqueued read-only RPCs, by
+//!   sender and id, with the handler's result, so a repeat is answered again
+//!   without running the handler.
 //! - `inbox`: per sender, the sending database's epoch and the highest `seq`
 //!   handled from it ([`coc_api_core::peer_delivery`] decides with it), so a
 //!   repeat is told apart by number and a new stream resumes after it.
@@ -17,11 +18,29 @@
 //! The rules (what runs, when an event is given up, how long a record is
 //! kept) are `coc_api_core::peer_delivery`, proved with Verus.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
+use coc_api::v1::PeerEvent;
 use coc_api_core::peer_delivery::{self, Admit};
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension};
+
+#[cfg(test)]
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[cfg(test)]
+struct LockTimer<'a> {
+    started: Instant,
+    max: &'a AtomicU64,
+}
+
+#[cfg(test)]
+impl Drop for LockTimer<'_> {
+    fn drop(&mut self) {
+        self.max.fetch_max(self.started.elapsed().as_micros() as u64, Ordering::Relaxed);
+    }
+}
 
 /// Events not delivered within this long are given up on (Yiheng, 2026-12-22).
 pub const EVENT_TTL_MS: i64 = peer_delivery::EVENT_TTL_MS as i64;
@@ -29,6 +48,8 @@ pub const EVENT_TTL_MS: i64 = peer_delivery::EVENT_TTL_MS as i64;
 pub const SEEN_TTL_MS: i64 = peer_delivery::SEEN_TTL_MS as i64;
 /// Dead events are kept this long for inspection.
 pub const DEAD_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+const MAX_COMPACT_LIVE_BYTES: i64 = 8 * 1024 * 1024;
+const COMPACT_RESERVE_BYTES: i64 = 16 * 1024 * 1024;
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -58,6 +79,8 @@ CREATE TABLE IF NOT EXISTS inbox (
     seq INTEGER NOT NULL,
     seen_ms INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS seen_seen_ms ON seen(seen_ms);
+CREATE INDEX IF NOT EXISTS inbox_seen_ms ON inbox(seen_ms);
 DROP TABLE IF EXISTS cursor;
 CREATE TABLE IF NOT EXISTS data_out (
     id TEXT PRIMARY KEY,
@@ -89,6 +112,10 @@ CREATE TABLE IF NOT EXISTS dead (
     reason TEXT NOT NULL,
     dead_ms INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS data_in_created_ms ON data_in(created_ms);
+CREATE INDEX IF NOT EXISTS data_out_created_ms ON data_out(created_ms);
+CREATE INDEX IF NOT EXISTS dead_dead_ms ON dead(dead_ms);
+CREATE INDEX IF NOT EXISTS outbox_created_ms ON outbox(created_ms);
 "#;
 
 /// One queued event.
@@ -116,6 +143,9 @@ pub struct DeadEvent {
 pub struct Store {
     conn: Mutex<Connection>,
     epoch: String,
+    path: Option<PathBuf>,
+    #[cfg(test)]
+    max_maintenance_lock_us: AtomicU64,
 }
 
 /// Milliseconds for the proved rules, which count from 0.
@@ -134,7 +164,9 @@ impl Store {
         }
         let conn = Connection::open(path).map_err(err)?;
         conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(err)?;
-        Self::ready(conn)
+        let mut store = Self::ready(conn)?;
+        store.path = Some(path.to_owned());
+        Ok(store)
     }
 
     pub fn open_in_memory() -> Result<Self, String> {
@@ -147,7 +179,13 @@ impl Store {
         // numbers may repeat ones a peer already counted) never has an
         // event skipped: the peer's count for an older epoch doesn't apply.
         let epoch = uuid::Uuid::new_v4().simple().to_string();
-        Ok(Self { conn: Mutex::new(conn), epoch })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            epoch,
+            path: None,
+            #[cfg(test)]
+            max_maintenance_lock_us: AtomicU64::new(0),
+        })
     }
 
     /// This open database's id, sent with every queued event.
@@ -283,36 +321,55 @@ impl Store {
     /// old records of handled events and dead events. Returns the events
     /// given up on. Only time gives an event up, never a count of tries.
     pub fn expire(&self, now_ms: i64) -> Result<Vec<DeadEvent>, String> {
+        let mut dead = Vec::new();
+        loop {
+            let (given_up, changed) = self.expire_batch(now_ms)?;
+            dead.extend(given_up);
+            if changed == 0 {
+                return Ok(dead);
+            }
+            // Release the connection between bounded transactions, including
+            // while draining a database with several GB of legacy answers.
+            std::thread::yield_now();
+        }
+    }
+
+    fn expire_batch(&self, now_ms: i64) -> Result<(Vec<DeadEvent>, usize), String> {
         let mut conn = self.conn.lock();
+        #[cfg(test)]
+        let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
         let tx = conn.transaction().map_err(err)?;
         let mut given_up = Vec::new();
         {
             let mut stmt = tx
                 .prepare(
-                    "SELECT seq, peer, id, type, payload, created_at, attempts, last_error, created_ms FROM outbox",
+                    "SELECT seq, peer, id, type, payload, created_at, attempts, last_error, created_ms FROM outbox WHERE created_ms <= ?1 AND ?2 >= ?3 ORDER BY created_ms LIMIT 1",
                 )
                 .map_err(err)?;
             let rows = stmt
-                .query_map([], |row| {
-                    let attempts: i64 = row.get(6)?;
-                    let last_error: Option<String> = row.get(7)?;
-                    let created_ms: i64 = row.get(8)?;
-                    let reason = format!("not delivered within 24 h ({attempts} attempts)");
-                    let reason = match last_error {
-                        Some(e) if !e.is_empty() => format!("{reason}; last error: {e}"),
-                        _ => reason,
-                    };
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        reason,
-                        created_ms,
-                    ))
-                })
+                .query_map(
+                    params![now_ms.saturating_sub(EVENT_TTL_MS), now_ms, EVENT_TTL_MS],
+                    |row| {
+                        let attempts: i64 = row.get(6)?;
+                        let last_error: Option<String> = row.get(7)?;
+                        let created_ms: i64 = row.get(8)?;
+                        let reason = format!("not delivered within 24 h ({attempts} attempts)");
+                        let reason = match last_error {
+                            Some(e) if !e.is_empty() => format!("{reason}; last error: {e}"),
+                            _ => reason,
+                        };
+                        Ok((
+                            row.get::<_, i64>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
+                            row.get::<_, String>(4)?,
+                            row.get::<_, String>(5)?,
+                            reason,
+                            created_ms,
+                        ))
+                    },
+                )
                 .map_err(err)?;
             for row in rows {
                 let (seq, peer, id, event_type, payload, created_at, reason, created_ms) =
@@ -331,14 +388,24 @@ impl Store {
             tx.execute("DELETE FROM outbox WHERE seq = ?1", params![seq]).map_err(err)?;
         }
         // The same cut as `peer_delivery::keep_seen`, done in SQL.
-        tx.execute("DELETE FROM seen WHERE seen_ms < ?1", params![now_ms - SEEN_TTL_MS])
+        let mut changed = given_up.len();
+        changed += tx.execute(
+            "DELETE FROM seen WHERE rowid IN (SELECT rowid FROM seen WHERE seen_ms < ?1 ORDER BY seen_ms LIMIT 1)",
+            params![now_ms.saturating_sub(SEEN_TTL_MS)],
+        )
             .map_err(err)?;
-        tx.execute("DELETE FROM inbox WHERE seen_ms < ?1", params![now_ms - SEEN_TTL_MS])
+        changed += tx.execute(
+            "DELETE FROM inbox WHERE rowid IN (SELECT rowid FROM inbox WHERE seen_ms < ?1 ORDER BY seen_ms LIMIT 1)",
+            params![now_ms.saturating_sub(SEEN_TTL_MS)],
+        )
             .map_err(err)?;
-        tx.execute("DELETE FROM dead WHERE dead_ms < ?1", params![now_ms - DEAD_TTL_MS])
+        changed += tx.execute(
+            "DELETE FROM dead WHERE rowid IN (SELECT rowid FROM dead WHERE dead_ms < ?1 ORDER BY dead_ms LIMIT 1)",
+            params![now_ms.saturating_sub(DEAD_TTL_MS)],
+        )
             .map_err(err)?;
         tx.commit().map_err(err)?;
-        Ok(given_up
+        let dead = given_up
             .into_iter()
             .map(|(_, peer, id, event_type, _, created_at, reason)| DeadEvent {
                 peer,
@@ -347,7 +414,58 @@ impl Store {
                 created_at,
                 reason,
             })
-            .collect())
+            .collect();
+        Ok((dead, changed))
+    }
+
+    /// VACUUM copies only live pages. Never rewrite a large live database or
+    /// require disk space proportional to the old, mostly empty file.
+    pub fn compact(&self) -> Result<bool, String> {
+        self.compact_with_space(|parent| {
+            crate::sandbox_manager::free_space(parent).map_err(|e| e.to_string())
+        })
+    }
+
+    fn compact_with_space(
+        &self,
+        space: impl FnOnce(&Path) -> Result<f64, String>,
+    ) -> Result<bool, String> {
+        let Some(path) = &self.path else { return Ok(false) };
+        let conn = self.conn.lock();
+        #[cfg(test)]
+        let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+        let page_size: i64 = conn.query_row("PRAGMA page_size", [], |r| r.get(0)).map_err(err)?;
+        let pages: i64 = conn.query_row("PRAGMA page_count", [], |r| r.get(0)).map_err(err)?;
+        let free: i64 = conn.query_row("PRAGMA freelist_count", [], |r| r.get(0)).map_err(err)?;
+        let live_bytes = (pages - free) * page_size;
+        if pages * page_size <= MAX_COMPACT_LIVE_BYTES {
+            // Finish a small VACUUM whose checkpoint was deferred by a reader.
+            conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
+            return Ok(false);
+        }
+        if pages * page_size < COMPACT_RESERVE_BYTES
+            || free < pages - pages / 4
+            || live_bytes > MAX_COMPACT_LIVE_BYTES
+        {
+            return Ok(false);
+        }
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let available = space(parent)?;
+        if available < (live_bytes * 2 + COMPACT_RESERVE_BYTES) as f64 {
+            eprintln!("[peer-channel] skipping VACUUM: not enough free disk space; will retry after cleanup or restart");
+            return Ok(false);
+        }
+        let started = Instant::now();
+        conn.execute_batch("VACUUM").map_err(err)?;
+        // A busy reader can defer truncation; later cleanup passes retry it.
+        conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
+        eprintln!(
+            "[peer-channel] compacted {} bytes ({} live bytes) in {:?}",
+            pages * page_size,
+            live_bytes,
+            started.elapsed()
+        );
+        Ok(true)
     }
 
     /// Events given up on, newest first.
@@ -386,6 +504,26 @@ impl Store {
 
     /// Whether to run `sender`'s event, by [`peer_delivery::admit`]: a
     /// repeat is answered with the first run's result instead.
+    pub fn admit_event(&self, sender: &str, event: &PeerEvent) -> Result<Received, String> {
+        if super::rpc::unrecorded_read(event) {
+            return Ok(Received::Run);
+        }
+        self.admit(sender, &event.epoch, event.seq, &event.id)
+    }
+
+    pub fn commit_event(
+        &self,
+        sender: &str,
+        event: &PeerEvent,
+        result: Option<&str>,
+        now_ms: i64,
+    ) -> Result<(), String> {
+        if super::rpc::unrecorded_read(event) {
+            return Ok(());
+        }
+        self.commit(sender, &event.epoch, event.seq, &event.id, result, now_ms)
+    }
+
     pub fn admit(&self, sender: &str, epoch: &str, seq: i64, id: &str) -> Result<Received, String> {
         let conn = self.conn.lock();
         let seen: Option<Option<String>> = conn
@@ -560,24 +698,42 @@ impl Store {
     /// incoming after `SEEN_TTL_MS`. Their rows are removed; the caller
     /// removes their files.
     pub fn expire_data(&self, now_ms: i64) -> Result<ExpiredData, String> {
+        let (mut out, mut gone) = (Vec::new(), Vec::new());
+        loop {
+            let (batch_out, batch_gone) = self.expire_data_batch(now_ms)?;
+            if batch_out.is_empty() && batch_gone.is_empty() {
+                return Ok((out, gone));
+            }
+            out.extend(batch_out);
+            gone.extend(batch_gone);
+            std::thread::yield_now();
+        }
+    }
+
+    fn expire_data_batch(&self, now_ms: i64) -> Result<ExpiredData, String> {
         let mut conn = self.conn.lock();
+        #[cfg(test)]
+        let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
         let tx = conn.transaction().map_err(err)?;
         let out: Vec<DataOut> = {
             let mut stmt = tx
-                .prepare("SELECT id, peer, size, sha256, created_ms FROM data_out")
+                .prepare("SELECT id, peer, size, sha256, created_ms FROM data_out WHERE created_ms <= ?1 AND ?2 >= ?3 ORDER BY created_ms LIMIT 1")
                 .map_err(err)?;
             let rows = stmt
-                .query_map([], |row| {
-                    Ok((
-                        DataOut {
-                            id: row.get(0)?,
-                            peer: row.get(1)?,
-                            size: row.get(2)?,
-                            sha256: row.get(3)?,
-                        },
-                        row.get::<_, i64>(4)?,
-                    ))
-                })
+                .query_map(
+                    params![now_ms.saturating_sub(EVENT_TTL_MS), now_ms, EVENT_TTL_MS],
+                    |row| {
+                        Ok((
+                            DataOut {
+                                id: row.get(0)?,
+                                peer: row.get(1)?,
+                                size: row.get(2)?,
+                                sha256: row.get(3)?,
+                            },
+                            row.get::<_, i64>(4)?,
+                        ))
+                    },
+                )
                 .map_err(err)?;
             let mut out = Vec::new();
             for row in rows {
@@ -593,14 +749,18 @@ impl Store {
         }
         let gone: Vec<(String, String)> = {
             let mut stmt =
-                tx.prepare("SELECT sender, id FROM data_in WHERE created_ms < ?1").map_err(err)?;
+                tx.prepare("SELECT sender, id FROM data_in WHERE created_ms < ?1 ORDER BY created_ms LIMIT 1").map_err(err)?;
             let rows = stmt
-                .query_map(params![now_ms - SEEN_TTL_MS], |row| Ok((row.get(0)?, row.get(1)?)))
+                .query_map(params![now_ms.saturating_sub(SEEN_TTL_MS)], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
                 .map_err(err)?;
             rows.collect::<Result<_, _>>().map_err(err)?
         };
-        tx.execute("DELETE FROM data_in WHERE created_ms < ?1", params![now_ms - SEEN_TTL_MS])
-            .map_err(err)?;
+        for (sender, id) in &gone {
+            tx.execute("DELETE FROM data_in WHERE sender = ?1 AND id = ?2", params![sender, id])
+                .map_err(err)?;
+        }
         tx.commit().map_err(err)?;
         Ok((out, gone))
     }
@@ -657,6 +817,7 @@ pub enum Received {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn put(store: &Store, peer: &str, id: &str, now: i64) -> String {
         store.enqueue(peer, id, "t", "{}", "2026-12-22T00:00:00Z", now, None).unwrap()
@@ -783,6 +944,211 @@ mod tests {
         store.expire(SEEN_TTL_MS + 1).unwrap();
         assert_eq!(store.admit("s", "e2", 0, "a").unwrap(), Received::Run);
         assert_eq!(store.inbox("s").unwrap(), (String::new(), 0));
+    }
+
+    #[test]
+    fn expiry_finds_old_rows_through_covering_timestamp_indexes() {
+        let store = Store::open_in_memory().unwrap();
+        let conn = store.conn.lock();
+        for (table, column, index) in [
+            ("seen", "seen_ms", "seen_seen_ms"),
+            ("inbox", "seen_ms", "inbox_seen_ms"),
+            ("dead", "dead_ms", "dead_dead_ms"),
+            ("data_in", "created_ms", "data_in_created_ms"),
+            ("data_out", "created_ms", "data_out_created_ms"),
+            ("outbox", "created_ms", "outbox_created_ms"),
+        ] {
+            let plan: String = conn
+                .query_row(
+                    &format!("EXPLAIN QUERY PLAN SELECT rowid FROM {table} WHERE {column} < ?1"),
+                    [1],
+                    |row| row.get(3),
+                )
+                .unwrap();
+            assert!(plan.contains("COVERING INDEX") && plan.contains(index), "{plan}");
+            let plan: String = conn
+                .query_row(
+                    &format!("EXPLAIN QUERY PLAN DELETE FROM {table} WHERE {column} < ?1"),
+                    [1],
+                    |row| row.get(3),
+                )
+                .unwrap();
+            assert!(plan.contains(index) && !plan.contains("SCAN"), "{plan}");
+        }
+        let plan: Vec<String> = conn.prepare(
+            "EXPLAIN QUERY PLAN DELETE FROM seen WHERE rowid IN (SELECT rowid FROM seen WHERE seen_ms < ?1 ORDER BY seen_ms LIMIT 1)"
+        ).unwrap().query_map([1], |row| row.get(3)).unwrap()
+            .collect::<Result<_, _>>().unwrap();
+        assert!(plan.iter().any(|line| line.contains("COVERING INDEX seen_seen_ms")), "{plan:?}");
+        assert!(plan.iter().all(|line| !line.contains("SCAN seen")), "{plan:?}");
+    }
+
+    fn legacy_cleanup_and_compaction(rows: usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let now = SEEN_TTL_MS + 1;
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            let old_schema = SCHEMA
+                .lines()
+                .filter(|line| !line.starts_with("CREATE INDEX"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            conn.execute_batch(&old_schema).unwrap();
+            // Fixture construction only; production durability is unchanged.
+            conn.execute_batch("PRAGMA journal_mode = DELETE; PRAGMA synchronous = OFF;").unwrap();
+            let tx = conn.transaction().unwrap();
+            let answer = "x".repeat(512 * 1024);
+            {
+                let mut insert = tx.prepare(
+                    "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', ?1, ?2, 0)"
+                ).unwrap();
+                for id in 0..rows {
+                    insert.execute(params![id.to_string(), answer]).unwrap();
+                }
+            }
+            tx.execute(
+                "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', 'changing', 'first answer', ?1), ('remote', 'unclassified', 'keep me', ?1)",
+                [now],
+            ).unwrap();
+            tx.execute(
+                "INSERT INTO outbox (peer, id, type, payload, created_at, created_ms) VALUES ('remote', 'waiting', 'thread.start', '{}', 'x', ?1)",
+                [now],
+            ).unwrap();
+            tx.execute(
+                "INSERT INTO inbox (sender, epoch, seq, seen_ms) VALUES ('remote', 'before', 9, ?1)",
+                [now],
+            ).unwrap();
+            tx.commit().unwrap();
+        }
+        let before = std::fs::metadata(&path).unwrap().len();
+        let opened = Instant::now();
+        let store = Store::open(&path).unwrap();
+        let open_time = opened.elapsed();
+        assert!(!store.compact().unwrap(), "must not copy the large live database");
+        // A non-expired legacy answer must remain, whatever its shape.
+        assert_eq!(
+            store.admit("remote", "", 0, "0").unwrap(),
+            Received::Duplicate(Some("x".repeat(512 * 1024)))
+        );
+        assert!(store.expire(SEEN_TTL_MS).unwrap().is_empty());
+        assert_eq!(
+            store.admit("remote", "", 0, "0").unwrap(),
+            Received::Duplicate(Some("x".repeat(512 * 1024)))
+        );
+        let cleanup = Instant::now();
+        assert!(store.expire(now).unwrap().is_empty());
+        let cleanup_time = cleanup.elapsed();
+        let before_skip = std::fs::metadata(&path).unwrap().len();
+        assert!(!store.compact_with_space(|_| Ok(0.0)).unwrap());
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), before_skip);
+        assert!(store.compact().unwrap());
+        let after = std::fs::metadata(&path).unwrap().len();
+        assert!(after < before / 4, "{before} -> {after}");
+        assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
+        assert_eq!(store.inbox("remote").unwrap(), ("before".into(), 9));
+        for (id, answer) in [("changing", "first answer"), ("unclassified", "keep me")] {
+            assert_eq!(
+                store.admit("remote", "", 0, id).unwrap(),
+                Received::Duplicate(Some(answer.into()))
+            );
+        }
+        let max_lock = Duration::from_micros(store.max_maintenance_lock_us.load(Ordering::Relaxed));
+        eprintln!(
+            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; cleanup={cleanup_time:?}; max maintenance lock held={max_lock:?}"
+        );
+        assert!(max_lock < Duration::from_secs(1), "maintenance lock held {max_lock:?}");
+        drop(store);
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.pending("remote", 0, 10).unwrap()[0].id, "waiting");
+        assert_eq!(
+            reopened.admit("remote", "", 0, "changing").unwrap(),
+            Received::Duplicate(Some("first answer".into()))
+        );
+        assert!(!reopened.compact().unwrap());
+    }
+
+    #[test]
+    fn an_old_large_file_shrinks_without_losing_waiting_events_or_live_records() {
+        legacy_cleanup_and_compaction(64);
+    }
+
+    #[test]
+    fn a_running_channel_reclaims_space_on_its_cleanup_timer_without_a_restart() {
+        use super::super::{HandleFuture, Inbound, Options, PeerChannel};
+        use std::sync::Arc;
+
+        struct Noop;
+        impl Inbound for Noop {
+            fn handle(&self, _: &str, _: PeerEvent) -> HandleFuture {
+                Box::pin(async { Ok(None) })
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let mut options = Options::new("local", Some(path.clone()));
+        options.expire_every = Duration::from_millis(20);
+        let channel = PeerChannel::open(options, Arc::new(Noop)).unwrap();
+        let store = &channel.shared.store;
+        let now = jiff::Timestamp::now().as_millisecond();
+        let answer = "x".repeat(512 * 1024);
+        for id in 0..64 {
+            store.commit("remote", "", 0, &id.to_string(), Some(&answer), now).unwrap();
+        }
+        put(store, "remote", "waiting", now);
+        store.commit("remote", "", 0, "changing", Some("first answer"), now).unwrap();
+        store.conn.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        let before = std::fs::metadata(&path).unwrap().len();
+        store
+            .conn
+            .lock()
+            .execute("UPDATE seen SET seen_ms = 0 WHERE id != 'changing'", [])
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while std::fs::metadata(&path).unwrap().len() >= before / 4 {
+            assert!(Instant::now() < deadline, "running channel did not compact its file");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
+        assert_eq!(
+            store.admit("remote", "", 0, "changing").unwrap(),
+            Received::Duplicate(Some("first answer".into()))
+        );
+        channel.close();
+    }
+
+    #[test]
+    fn a_reader_can_defer_the_checkpoint_but_later_cleanup_reclaims_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let store = Store::open(&path).unwrap();
+        store.conn.lock().execute_batch(
+            "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('s', 'old', zeroblob(33554432), 0);
+             PRAGMA wal_checkpoint(TRUNCATE);"
+        ).unwrap();
+        store.commit("s", "", 0, "changing", Some("first answer"), SEEN_TTL_MS + 1).unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.execute_batch("BEGIN; SELECT count(*) FROM seen;").unwrap();
+        let before = std::fs::metadata(&path).unwrap().len();
+        store.expire(SEEN_TTL_MS + 1).unwrap();
+        assert!(store.compact().unwrap());
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), before);
+        reader.execute_batch("ROLLBACK").unwrap();
+        drop(reader);
+        store.compact().unwrap();
+        assert!(std::fs::metadata(&path).unwrap().len() < before / 4);
+        assert_eq!(
+            store.admit("s", "", 0, "changing").unwrap(),
+            Received::Duplicate(Some("first answer".into()))
+        );
+    }
+
+    /// Run in CI or by hand, never against a real channel database:
+    /// cargo test -p coc-native-core peer_store_five_gib -- --ignored --nocapture
+    #[test]
+    #[ignore = "5 GiB temporary-file benchmark"]
+    fn peer_store_five_gib() {
+        legacy_cleanup_and_compaction(10_240);
     }
 
     #[test]
