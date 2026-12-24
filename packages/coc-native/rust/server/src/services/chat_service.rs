@@ -41,8 +41,8 @@ use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, text};
 use crate::chat_messages::{
-    add_file_edits, has_strayed_steer, limit_outputs, limit_turn_outputs, number_attachments, pinned_at, turn_index,
-    whole_turn, Chat, Read,
+    add_file_edits, has_strayed_steer, limit_outputs, limit_turn_outputs, number_attachments,
+    pinned_at, turn_index, whole_turn, Chat, Read,
 };
 use crate::internal;
 use crate::services::ServiceContext;

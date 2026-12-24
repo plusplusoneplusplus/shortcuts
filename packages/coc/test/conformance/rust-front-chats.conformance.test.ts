@@ -145,6 +145,9 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         for (const over of [
             {}, { toolOutputMaxBytes: 0 }, { toolOutputMaxBytes: 200, omitAttachmentData: true }, { toolOutputMaxBytes: 60, keepToolNames: ['mcp__x__Bash', 'Edit'] },
             { view: 'MESSAGE_VIEW_FULL' }, { view: 'MESSAGE_VIEW_FULL', toolOutputMaxBytes: 100, pageSize: 3 },
+            // The dashboard's history read: cut Message.turn and the parts, keep named tools whole, no attachment bytes.
+            { view: 'MESSAGE_VIEW_FULL', toolOutputMaxBytes: 4, keepToolNames: ['mcp__x__Bash', 'task', 'apply_patch'], omitAttachmentData: true, pageSize: 30 },
+            { view: 'MESSAGE_VIEW_FULL', toolOutputMaxBytes: 0, omitAttachmentData: true },
         ]) {await same({ chatId, ...over });}
         for (const view of ['MESSAGE_VIEW_UNSPECIFIED', 'MESSAGE_VIEW_FULL']) {
             let pageToken = '';
@@ -196,6 +199,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         store.pinTurn(id, 0, at(500).toISOString());
         store.pinTurn(id, 2, at(400).toISOString());
         await same({ chatId: id, pinnedOnly: true, toolOutputMaxBytes: 10 });
+        await same({ chatId: id, pinnedOnly: true, view: 'MESSAGE_VIEW_FULL', toolOutputMaxBytes: 4, omitAttachmentData: true });
         const full = await same({ chatId: id, pinnedOnly: true, view: 'MESSAGE_VIEW_FULL' });
         expect(full.messages).toHaveLength(2);
     });
