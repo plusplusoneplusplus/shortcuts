@@ -102,6 +102,8 @@ coc-base = { path = "../base" }
 jsonschema = { version = "0.33", default-features = false }
 # Plugin tarballs from GitHub are gzip; already in the tree under gix.
 zlib-rs = "0.6"
+html5ever = "0.40.1"
+markup5ever_rcdom = "0.40.1"
 
 [dev-dependencies]
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive

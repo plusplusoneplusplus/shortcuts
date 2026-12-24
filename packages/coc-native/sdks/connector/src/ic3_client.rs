@@ -6,10 +6,12 @@ use crate::ic3_policy::{
     ic3_direct_target_valid, ic3_failure_mapping, ic3_source_chat_valid, ic3_source_reaction,
     ic3_thread_root_valid, is_guid, is_js_space, SELF_CHAT,
 };
+#[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(feature = "napi")]
 use serde_json::Value;
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3Refusal {
     pub message: String,
     pub code: String,
@@ -28,7 +30,7 @@ fn blank(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim_matches(is_js_space).is_empty())
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3SendCheck {
     /// `None` when the target is a bare chat id.
     pub destination_kind: Option<String>,
@@ -45,7 +47,7 @@ pub struct NativeIc3SendCheck {
 }
 
 /// The first rule a send breaks before any credential is read.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_send_check(check: NativeIc3SendCheck) -> Option<NativeIc3Refusal> {
     let destination = check.destination_kind.is_some();
     if check.has_reply
@@ -85,7 +87,7 @@ pub fn ic3_send_check(check: NativeIc3SendCheck) -> Option<NativeIc3Refusal> {
 }
 
 /// A reply into a source chat needs a pinned account, a live access check and a valid target.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_source_reply_check(
     chat_id: String,
     thread_root_id: Option<String>,
@@ -108,7 +110,7 @@ pub fn ic3_source_reply_check(
 }
 
 /// A source-message reaction needs a known emoji, a pinned account and a real target.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_source_reaction_check(
     reaction: String,
     pinned: bool,
@@ -135,7 +137,7 @@ pub fn ic3_source_reaction_check(
     None
 }
 
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_channel_reaction_check(
     channel_id: Option<String>,
     message_id: Option<String>,
@@ -147,7 +149,7 @@ pub fn ic3_channel_reaction_check(
 }
 
 /// Milliseconds to wait before another acknowledgment attempt; `None` means give up.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_reaction_retry_wait(
     attempt: u32,
     retryable: bool,
@@ -161,7 +163,7 @@ pub fn ic3_reaction_retry_wait(
     (wait.is_finite() && wait <= 60_000.0).then_some(wait)
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3RunFailureInput {
     pub aborted: bool,
     pub timed_out: bool,
@@ -174,7 +176,7 @@ pub struct NativeIc3RunFailureInput {
     pub retry_after_ms: Option<f64>,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3RunFailure {
     /// The caller rethrows its own operation error unchanged.
     pub passthrough: bool,
@@ -197,7 +199,7 @@ fn failure(message: &str, code: &str, outcome: &str) -> NativeIc3RunFailure {
 }
 
 /// How a failed attempt is reported. Anything after a write started may have been delivered.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_run_failure(input: NativeIc3RunFailureInput) -> NativeIc3RunFailure {
     let outcome = if input.write_started {
         "unknown"
@@ -243,7 +245,7 @@ pub fn ic3_run_failure(input: NativeIc3RunFailureInput) -> NativeIc3RunFailure {
 }
 
 /// A token's claims against the pinned account and the sender the write needs.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_credential_check(
     object_id: Option<String>,
     tenant_id: Option<String>,
@@ -274,7 +276,7 @@ fn same(left: Option<&str>, right: &str) -> bool {
 }
 
 /// Both tenant and object claims equal the pinned account.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_accounts_match(
     tenant_id: Option<String>,
     object_id: Option<String>,
@@ -286,17 +288,18 @@ pub fn ic3_accounts_match(
 }
 
 /// A pinned account is two GUIDs.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_account_pin_valid(tenant_id: String, object_id: String) -> bool {
     is_guid(&tenant_id) && is_guid(&object_id)
 }
 
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_region_valid(region: String) -> bool {
     matches!(region.as_str(), "amer" | "emea" | "apac")
 }
 
 /// `action_json` is a `TeamsAction`; returns `supported`, `unsupported` or `unavailable`.
+#[cfg(feature = "napi")]
 #[napi]
 pub fn ic3_support(action_json: String, connection_id: String, disposed: bool) -> String {
     if disposed {
