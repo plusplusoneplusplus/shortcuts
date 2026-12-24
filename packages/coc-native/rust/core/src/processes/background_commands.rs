@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::io;
 use std::time::Duration;
 
-use crate::child_process;
 use crate::process_tree::{self, ProcessHost, ProcessRow, Snapshot, SystemHost, DEFAULT_GRACE};
 
 const UNKNOWN: &str = "This command cannot be stopped here: its process could not be identified.";
@@ -20,8 +19,8 @@ const STILL_RUNS: &str = "The background command is still running after Stop.";
 /// (Windows: `taskkill /F` returns first), so it gets this many looks to go.
 const EXIT_LOOKS: usize = 80;
 const EXIT_LOOK: Duration = Duration::from_millis(25);
-/// PowerShell can take many seconds to start on a busy machine.
-const BIRTHS_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(not(windows))]
+const BIRTHS_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The machine, as far as commands need it; tests supply a fake.
 pub trait CommandHost: ProcessHost {
@@ -37,27 +36,22 @@ impl CommandHost for SystemHost {
         process_tree::is_running(pid)
     }
 
+    #[cfg(windows)]
     fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
-        let list = |separator: &str, prefix: &str| {
-            let each = pids.iter().map(|pid| format!("{prefix}{pid}"));
-            each.collect::<Vec<_>>().join(separator)
-        };
-        let text = if cfg!(windows) {
-            let script = format!(
-                "Get-CimInstance Win32_Process -Filter \"{}\" | ForEach-Object {{ \"{{0}} {{1}}\" -f $_.ProcessId,$_.CreationDate.ToUniversalTime().Ticks }}",
-                list(" or ", "ProcessId = ")
-            );
-            let args = ["-NoProfile", "-NonInteractive", "-Command", &script].map(String::from);
-            child_process::output_text("powershell.exe", &args, BIRTHS_TIMEOUT)?
-        } else {
-            let args = ["-p", &list(",", ""), "-o", "pid=,lstart="].map(String::from);
-            child_process::output_text("ps", &args, BIRTHS_TIMEOUT)?
-        };
-        Ok(parse_births(&text))
+        let birth = |pid: &u32| Some((*pid, process_tree::started_at(*pid)?.to_string()));
+        Ok(pids.iter().filter_map(birth).collect())
+    }
+
+    #[cfg(not(windows))]
+    fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
+        let pids: Vec<_> = pids.iter().map(u32::to_string).collect();
+        let args = ["-p", &pids.join(","), "-o", "pid=,lstart="].map(String::from);
+        Ok(parse_births(&crate::child_process::output_text("ps", &args, BIRTHS_TIMEOUT)?))
     }
 }
 
 /// `<pid> <birth>` lines.
+#[cfg(not(windows))]
 fn parse_births(text: &str) -> HashMap<u32, String> {
     let line = |line: &str| {
         let (pid, birth) = line.trim().split_once(char::is_whitespace)?;
@@ -277,11 +271,31 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_lines_of_both_systems() {
-        let births =
-            parse_births("  12 Thu Dec 24 10:00:00 2026\r\n7 638000000000000000\nx y\n9 \n");
+    fn a_real_process_keeps_its_birth_until_it_ends() {
+        // Waits for its stdin, which stays open until `kill`.
+        let program = if cfg!(windows) { "sort" } else { "cat" };
+        let mut command = std::process::Command::new(program);
+        command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        let birth = SystemHost.births(&[pid]).unwrap().remove(&pid);
+        assert!(birth.is_some());
+        #[cfg(windows)]
+        assert!(process_tree::started_at(std::process::id()) < process_tree::started_at(pid));
+        assert_eq!(SystemHost.births(&[pid]).unwrap().remove(&pid), birth);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        // `child` still holds the ended process open on Windows.
+        assert_eq!(SystemHost.births(&[pid]).unwrap_or_default().remove(&pid), None);
+        assert!(!SystemHost.is_running(pid));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn reads_the_lines_of_ps() {
+        let births = parse_births("  12 Thu Dec 24 10:00:00 2026\r\n7 later\nx y\n9 \n");
         assert_eq!(births.len(), 2);
         assert_eq!(births[&12], "Thu Dec 24 10:00:00 2026");
-        assert_eq!(births[&7], "638000000000000000");
+        assert_eq!(births[&7], "later");
     }
 }

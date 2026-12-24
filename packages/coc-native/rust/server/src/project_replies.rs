@@ -308,6 +308,36 @@ async fn with_ledger<T: Send + 'static>(
     chats.transaction(change).await
 }
 
+/// The tasks of `workspace` whose result another server still waits for.
+pub(crate) fn awaited_tasks(
+    database: &Database,
+    data_dir: &str,
+    workspace: &str,
+) -> Result<HashSet<String>, String> {
+    let read = || {
+        let documents = Documents::new(database.clone(), COLLECTION)?;
+        let (workspace, data_dir) = (workspace.to_owned(), data_dir.to_owned());
+        let ledger = Ledger { database, documents, workspace, data_dir };
+        let mut awaited = HashSet::new();
+        for job in ledger.jobs()? {
+            let (child, ended) = (job.prop("child"), job.prop("terminal").truthy());
+            let (request, process) = (child.prop("requestId"), child.prop("processId"));
+            if job.prop("replyTo").truthy() && !ended {
+                let request = request.js_string();
+                awaited.insert(format!("pending-{}-{request}", process.js_string()));
+                awaited.insert(request);
+            } else if job.prop("remote").truthy()
+                && ended
+                && ["pending", "queued"].contains(&delivery_state(&job).as_str())
+            {
+                awaited.insert(ledger.run("replies.receipt", vec![("job", job)])?.js_string());
+            }
+        }
+        Ok::<_, Error>(awaited)
+    };
+    read().map_err(|error| error.to_string())
+}
+
 /// A workspace's rows, inside a transaction.
 struct Ledger<'a> {
     database: &'a Database,
