@@ -16,8 +16,10 @@ use bytes::{Bytes, BytesMut};
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{StoreOwner, StoreOwners};
 use coc_base::turn_owner::TurnOwners;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use futures_util::stream;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::{Frame, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
@@ -37,7 +39,7 @@ const NOT_MOVED: &[&str] = &[
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp",
     "calls with a compressed body",
-    "usage limits, what chats that hang or leave commands running need, telling pages about changed notes, dreams, sandbox checks",
+    "usage limits, what chats that hang or leave commands running need, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -86,7 +88,10 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
             let service = service_fn(|req: Request<Incoming>| async {
                 let (parts, body) = req.into_parts();
                 let req = Request::from_parts(parts, ());
-                Ok::<_, Infallible>(match own_answer(&answers, &req, body).await {
+                if let Some(stream) = own_stream(&answers, &req) {
+                    return Ok::<_, Infallible>(stream);
+                }
+                let answer = match own_answer(&answers, &req, body).await {
                     Some(answer) => answer,
                     None => {
                         let what = asked_for(&answers, &req);
@@ -102,13 +107,33 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
                             &format!("this CoC server runs without Node, which {what} still needs"),
                         )
                     }
-                })
+                };
+                Ok(answer.map(BodyExt::boxed_unsync))
             });
             let connection = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service);
             let _ = connection.await;
         });
     }
+}
+
+/// The stream of changes, a line of JSON for those that belong together (coc's
+/// `rpc/changes-front.ts`). It ends for a reader that falls behind, which then
+/// knows that it missed some.
+fn own_stream(
+    answers: &OwnAnswers,
+    req: &Request<()>,
+) -> Option<Response<UnsyncBoxBody<Bytes, Infallible>>> {
+    let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?;
+    if name != "stream/changes" || req.headers().contains_key("x-forwarded-for") {
+        return None;
+    }
+    let lines = stream::unfold(answers.changes.follow(), |mut changes| async move {
+        let signals = changes.recv().await.ok()?;
+        let line = serde_json::json!(*signals).to_string() + "\n";
+        Some((Ok(Frame::data(line.into())), changes))
+    });
+    Some(Response::new(StreamBody::new(lines).boxed_unsync()))
 }
 
 /// The answer to a question this process knows. Only this process may ask: a
