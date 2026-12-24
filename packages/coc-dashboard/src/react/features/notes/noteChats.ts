@@ -21,12 +21,11 @@ export async function createNoteChat(client: Pick<CocClient, 'options'>, workspa
         : undefined;
     // Lay the generic composer context down first, then overlay the Notes-owned
     // reserved keys so an overlapping caller context can never override or drop the
-    // note binding, Lens metadata, or extracted skills (AC-07 reserved-key merge).
+    // note binding or extracted skills (AC-07 reserved-key merge).
     const context: Record<string, unknown> = {
         ...(request.context ?? {}),
         ...(request.autoProviderRouting ? { autoProviderRouting: { requested: true } } : {}),
         ...(noteChat ? { noteChat } : {}),
-        ...(request.lensChat ? { lensChat: request.lensChat } : {}),
         ...(request.skills && request.skills.length > 0 ? { skills: [...request.skills] } : {}),
     };
     const task = {

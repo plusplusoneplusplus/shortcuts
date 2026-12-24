@@ -11,10 +11,8 @@ import { resetNewChatSeedContext } from '../../../src/react/features/chat/newCha
 
 const mounts = vi.fn();
 const unmounts = vi.fn();
-let lensEnabled = true;
 vi.mock('../../../src/react/utils/config', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/utils/config')>(),
-    isCommitChatLensEnabled: () => lensEnabled,
 }));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isDesktop: true, isMobile: false, isTablet: false }),
@@ -86,12 +84,10 @@ beforeEach(() => {
     resetActiveChatAttach();
     resetNewChatSeedContext();
     vi.clearAllMocks();
-    lensEnabled = true;
 });
 
 describe('commit review lifetime', () => {
-    it.each(['lens', 'pinned', 'legacy'] as const)('%s preserves the chat across overview and file navigation', placement => {
-        lensEnabled = placement !== 'legacy';
+    it.each(['lens', 'pinned'] as const)('%s preserves the chat across overview and file navigation', placement => {
         const view = render(<RepoGitDetailPane {...props({ type: 'commit', commit })} />);
         fireEvent.click(screen.getByText('Toggle chat'));
         if (placement === 'pinned') fireEvent.click(screen.getByText('Pin chat'));
@@ -138,8 +134,7 @@ describe('commit review lifetime', () => {
 });
 
 describe('inline commit attachment owner', () => {
-    it.each(['lens', 'pinned', 'legacy'] as const)('%s routes clone selections and resets a colliding server owner', placement => {
-        lensEnabled = placement !== 'legacy';
+    it.each(['lens', 'pinned'] as const)('%s routes clone selections and resets a colliding server owner', placement => {
         const first = { ...props(file('src/a.ts')), attachmentDestinationId: 'remote:one:ws-a' };
         const view = render(<RepoGitDetailPane {...first} />);
         const open = () => {

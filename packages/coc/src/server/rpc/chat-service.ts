@@ -1202,7 +1202,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (req.summarizeChatIds.length > 0) {
                 const { taskId } = await queueCall(() => queueOps().summarize({
                     processIds: [...req.summarizeChatIds], workspaceId: req.projectId, userPrompt: req.text || undefined,
-                    ...(req.lensChat ? { lensChat: { inherited: true, source: 'features.commitChatLens' } } : {}),
                 }));
                 return createFromQueue({ task: { id: taskId } });
             }

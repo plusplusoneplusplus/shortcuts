@@ -6,7 +6,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: true }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: true }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({

@@ -200,7 +200,7 @@
     "archiveInstead": "Archive instead",
     "couldNotDeleteTheProject": "Could not delete the project.",
     "deleteProject": "Delete project",
-    "thisRemovesTheProjectFromCoC": "This removes the project from CoC. Its chats, threads and files are <b>not</b> deleted: the chats stay searchable, and its repos stay registered.",
+    "thisRemovesTheProjectFromCoC": "This removes the project from CoC. Its chats, threads and files are <b>not</b> deleted: the chats stay searchable, and its repos stay registered. Its sandboxes on that server are removed; if one still holds work, nothing is deleted and you see which one.",
     "youCantUndoThisFromThe": "You can't undo this from the app. To just hide the project, archive it instead.",
     "plugins": "Plugins",
     "noPluginsInstalledYet": "No plugins installed yet.",

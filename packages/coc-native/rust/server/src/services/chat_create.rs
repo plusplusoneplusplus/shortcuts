@@ -408,7 +408,7 @@ impl ChatQueue {
                 chats.extend(whole_chat(get_process_json(&database, &id))?);
             }
             let asked = req.summarize_chat_ids.len();
-            summary(&chats, asked, &req.project_id, &req.text, req.lens_chat).map_err(refused)
+            summary(&chats, asked, &req.project_id, &req.text).map_err(refused)
         })
         .await?;
         let task = self.add_task(spec, None).await?;

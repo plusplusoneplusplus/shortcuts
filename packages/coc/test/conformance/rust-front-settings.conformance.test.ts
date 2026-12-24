@@ -104,7 +104,7 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
         await get(USER);
         await save(USER, { theme: 'dark', nope: 1, activityFilters: { a: 1 } });
         await get(USER, ['theme', 'nope']);
-        await save(USER, { reposSidebarCollapsed: true }, ['theme']);
+        await save(USER, { diffWordWrap: true }, ['theme']);
         for (const scope of [REPO, PROJECT]) {
             await get(scope);
             await save(scope, { lastEffort: 'high', autoPull: { enabled: true, intervalMinutes: 30 }, sync: { gitRemote: '', intervalMinutes: 5 } });

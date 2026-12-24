@@ -141,10 +141,6 @@ function AppInner() {
                 activityFilters: prefRes.activityFilters,
             },
         });
-        if (typeof prefRes.reposSidebarCollapsed === 'boolean') {
-            appDispatch({ type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: prefRes.reposSidebarCollapsed });
-            try { localStorage.setItem('coc-repos-sidebar-collapsed', String(prefRes.reposSidebarCollapsed)); } catch { /* SSR / test */ }
-        }
     }, [appDispatch]);
 
     const loadGlobalPreferences = useCallback(async (markFailure: boolean) => {

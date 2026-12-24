@@ -13,7 +13,7 @@ import { ConversationArea } from '../../src/react/features/chat/ConversationArea
 import { getLatestProgressNote, progressNoteText } from '../../src/react/features/chat/conversation/latestProgressNote';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
-const displaySettings = { showReportIntent: false, toolCompactness: 3 as 0 | 1 | 2 | 3, groupSingleLineMessages: true };
+const displaySettings = { toolCompactness: 3 as 0 | 1 | 2 | 3, groupSingleLineMessages: true };
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => displaySettings,
     invalidateDisplaySettings: vi.fn(),

@@ -16,7 +16,6 @@ function chatState(overrides: Partial<PopOutChatPresentationState> = {}): PopOut
         chatOpen: true,
         presentation: 'side-panel',
         isPinned: false,
-        lensEnabled: false,
         isDesktop: true,
         ...overrides,
     };
@@ -25,11 +24,10 @@ function chatState(overrides: Partial<PopOutChatPresentationState> = {}): PopOut
 afterEach(cleanup);
 
 describe('usesFramedSidePanel', () => {
-    it('is true only when the lens is enabled, pinned, and on desktop', () => {
-        expect(usesFramedSidePanel(chatState({ lensEnabled: true, isPinned: true }))).toBe(true);
-        expect(usesFramedSidePanel(chatState({ lensEnabled: true, isPinned: true, isDesktop: false }))).toBe(false);
-        expect(usesFramedSidePanel(chatState({ lensEnabled: true }))).toBe(false);
-        expect(usesFramedSidePanel(chatState({ isPinned: true }))).toBe(false);
+    it('is true only when pinned on desktop', () => {
+        expect(usesFramedSidePanel(chatState({ isPinned: true }))).toBe(true);
+        expect(usesFramedSidePanel(chatState({ isPinned: true, isDesktop: false }))).toBe(false);
+        expect(usesFramedSidePanel(chatState())).toBe(false);
     });
 });
 
@@ -53,7 +51,7 @@ describe('PopOutReviewChatSidePanel', () => {
         expect(screen.queryByTestId('popout-chat-container')).toBeNull();
     });
 
-    it('uses the legacy right column by default', () => {
+    it('uses the plain right column by default', () => {
         render(slot(chatState()));
         expect(screen.getByTestId('popout-chat-container')).toBeTruthy();
         expect(screen.getByTestId('plain')).toBeTruthy();
@@ -61,7 +59,7 @@ describe('PopOutReviewChatSidePanel', () => {
     });
 
     it('uses the framed panel when the chat is pinned back from the lens', () => {
-        render(slot(chatState({ lensEnabled: true, isPinned: true })));
+        render(slot(chatState({ isPinned: true })));
         expect(screen.getByTestId('framed')).toBeTruthy();
         expect(screen.queryByTestId('plain')).toBeNull();
     });

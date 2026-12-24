@@ -16,7 +16,7 @@ use crate::shared_runtime::RESIDUAL_PREFIX;
 use crate::sqlite::process_reads::{
     where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
 };
-use crate::sqlite::{Database, Error, Result, Row, Value};
+use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
 use coc_api_core::chat_status::{self, Status};
 use std::time::{Duration, Instant};
 
@@ -216,6 +216,17 @@ const LIGHT_PROCESS_BY_ID: &str =
 
 pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
+}
+
+/// A chat's status and its metadata's JSON text.
+pub fn get_status_and_metadata(database: &Database, id: &str) -> Result<Option<(String, String)>> {
+    let row = database
+        .prepare("SELECT status, metadata FROM processes WHERE id = ?")
+        .get(&positional(vec![text(id)]))?;
+    Ok(row.map(|row| {
+        let column = |name| text_column(&row, name).unwrap_or_default().to_owned();
+        (column("status"), column("metadata"))
+    }))
 }
 
 /// Every turn of a process, soft-deleted ones included.
@@ -520,6 +531,40 @@ fn guard_status_write(
         return Ok(None);
     }
     Ok(Some(assignments.iter().filter(|(column, _)| column != "status").cloned().collect()))
+}
+
+fn chat_ids(database: &Database, condition: &str) -> Result<Vec<String>> {
+    let sql = format!("SELECT id FROM processes WHERE {condition}");
+    let rows = database.prepare(sql).all(&Parameters::None)?;
+    Ok(rows.iter().filter_map(|row| text_column(row, "id")).map(str::to_owned).collect())
+}
+
+/// The chats marked as running or stopping.
+pub fn chats_marked_running(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "status IN ('running', 'cancelling')")
+}
+
+/// The chats whose person answered a question that no turn took yet.
+pub fn chats_with_stored_answer(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "json_extract(metadata, '$.__pendingAskUserAnswer') IS NOT NULL")
+}
+
+/// The finished chats with a plan to continue after a restart.
+pub fn chats_with_restart_plan(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "status IN ('completed', 'cancelled') \
+         AND json_extract(metadata, '$.restartResume') IS NOT NULL",
+    )
+}
+
+/// The chats with a status line that are not running.
+pub fn idle_chats_with_status_line(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "status NOT IN ('running', 'cancelling') \
+         AND json_extract(metadata, '$.liveStatus.text') IS NOT NULL",
+    )
 }
 
 /// Set or clear `pinned_at`.

@@ -4,7 +4,8 @@
 //! `server/rpc/chat-context.ts`; `chat_context` without Node). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
-//! Left to Node: a chat still in the queue, job previews, a queued task's own data and the project feed.
+//! Left to Node: a chat still in the queue, job previews, a queued task's own data and, without
+//! the task queues here, the project feed (`chat_feed`).
 //!
 //! The streaming reply put over the stored turns (`live`) is Node's, except
 //! for a turn this process writes (`crate::turn_writes`): that one is taken
@@ -168,7 +169,7 @@ pub struct ChatReads {
 /// The open database and the data directory it is in.
 pub struct Store {
     pub database: Database,
-    data_dir: PathBuf,
+    pub data_dir: PathBuf,
 }
 
 impl Store {
@@ -267,9 +268,6 @@ impl ChatReads {
     }
 
     pub async fn list(self: Arc<Self>, req: ListChatsRequest) -> Result<ListChatsResponse, Answer> {
-        if req.project_feed.is_some() {
-            return Err(Answer::Decline);
-        }
         if req.all_workspaces {
             return self.index(req).await;
         }

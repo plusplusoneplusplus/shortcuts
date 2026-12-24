@@ -324,8 +324,10 @@ pub fn overview(
         }
         let server = origin.prop("server");
         if !local && server.truthy() {
+            // A label saved here for that server, else the name it gave.
             let label = context.server_labels.get(&server.js_string());
-            entry.push(("serverLabel", label.map_or(Js::Undef, Js::from_value)));
+            let label = label.map_or_else(|| origin.prop("label"), Js::from_value);
+            entry.push(("serverLabel", Some(label).filter(Js::truthy).unwrap_or(Js::Undef)));
         }
         sandboxes.push(Js::obj(entry));
     }

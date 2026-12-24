@@ -25,7 +25,7 @@ import { createMockFetch } from './test-utils';
 // ── Mocks ──────────────────────────────────────────────────────────────
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
     invalidateDisplaySettings: vi.fn(),
 }));
 

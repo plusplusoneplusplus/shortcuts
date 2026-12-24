@@ -13,7 +13,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import { formatScriptResponse } from '../../../coc/src/server/task-strategies/run-script-strategy';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({

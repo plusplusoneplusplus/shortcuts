@@ -13,9 +13,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { NoteTreeNode, NotesRootEntry } from '../../../../src/react/features/notes/notesApi';
 import { NotesView, NOTES_CONTAINER_WIDE_WIDTH } from '../../../../src/react/features/notes/NotesView';
+import { getReviewChatOpenStorageKey } from '../../../../src/react/features/git/commits/commitChatPlacement';
 import { notesSidebarCollapsedStorageKey } from '../../../../src/react/features/notes/editor/NotesSidebarCollapse';
 
-const CHAT_OPEN_KEY = 'coc-notes-chat-panel-open-ws1';
+const CHAT_OPEN_KEY = getReviewChatOpenStorageKey({ type: 'notes', workspaceId: 'ws1' });
 
 const mocks = vi.hoisted(() => ({
     dispatch: vi.fn(),

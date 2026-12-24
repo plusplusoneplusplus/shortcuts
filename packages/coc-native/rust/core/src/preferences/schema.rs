@@ -472,13 +472,6 @@ fn prompt_autocomplete(v: &Val) -> R {
     some(shape.finish())
 }
 
-fn html_embed(v: &Val) -> R {
-    let mut shape = Shape::new(v)?;
-    let enabled = shape.get("enabled");
-    shape.field("enabled", enabled.map_or(Err(()), boolean))?;
-    some(shape.finish())
-}
-
 fn global(v: &Val) -> Result<Val, ()> {
     let progress = |v: &Val| {
         Ok(drop_if_empty(caught_fields(
@@ -504,7 +497,6 @@ fn global(v: &Val) -> Result<Val, ()> {
         &[
             ("theme", &theme),
             ("language", &language),
-            ("reposSidebarCollapsed", &boolean),
             ("gitGroupOrder", &plain_list),
             ("repoTabOrder", &plain_list),
             ("recentRemotes", &recent),
@@ -515,7 +507,6 @@ fn global(v: &Val) -> Result<Val, ()> {
             ("activityFilters", &global_activity_filters),
             ("diffWordWrap", &boolean),
             ("linkHandlers", &links),
-            ("htmlEmbed", &html_embed),
             ("promptAutocomplete", &prompt_autocomplete),
         ],
     )

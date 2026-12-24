@@ -4,7 +4,8 @@
 //! drives like any other.
 //!
 //! A chat has one app. It stops with the chat, with the browser, and once
-//! nobody has used it for a while. The command that worked is kept for each
+//! nobody has used it for a while. One that names an iPhone Simulator gets it
+//! first ([`simulator`](super::simulator)). The command that worked is kept for each
 //! repository, in `<dataDir>/app-commands.json`.
 
 use std::collections::HashMap;
@@ -29,6 +30,7 @@ use tokio::time::{sleep, timeout, Instant};
 use tokio_util::sync::CancellationToken;
 
 use super::browser::Browser;
+use super::simulator::{self, Simulator, Simulators};
 use super::{js, ToJs};
 use crate::pull_request_opener::remote_url;
 use crate::rpc::{self, Upstream};
@@ -38,10 +40,14 @@ const COMMANDS_FILE: &str = "app-commands.json";
 const OFF: &str = "App previews are turned off on this server (Admin > Browser)";
 /// How long an app may take until something answers on its port.
 const START_LIMIT: Duration = Duration::from_secs(180);
+/// The same where the command builds an app for a simulator first.
+const BUILD_LIMIT: Duration = Duration::from_secs(30 * 60);
 const PORT_POLL: Duration = Duration::from_millis(200);
 /// How often a running app's chat is looked up.
 const CHAT_POLL: Duration = Duration::from_secs(60);
 const IDLE: Duration = Duration::from_secs(30 * 60);
+/// The same for a simulator, which takes much of a Mac's memory.
+const SIMULATOR_IDLE: Duration = Duration::from_secs(10 * 60);
 /// The output that is kept.
 const MOST_OUTPUT: usize = 64 * 1024;
 /// The end of it that an agent gets.
@@ -106,6 +112,9 @@ struct App {
     output: Mutex<Output>,
     stop: CancellationToken,
     used: Mutex<Instant>,
+    /// The simulator it runs in, and whether the next run takes that over.
+    simulator: OnceLock<String>,
+    hands_over: AtomicBool,
 }
 
 impl App {
@@ -119,6 +128,8 @@ impl App {
             output: Mutex::default(),
             stop: CancellationToken::new(),
             used: Mutex::new(Instant::now()),
+            simulator: OnceLock::new(),
+            hands_over: AtomicBool::new(false),
         })
     }
 
@@ -187,6 +198,7 @@ pub struct Apps {
     apps: Mutex<HashMap<String, Arc<App>>>,
     /// Starting, one at a time.
     launch: Queue<()>,
+    simulators: Simulators,
     /// Hears the key of a chat whose app changed or wrote something.
     changed: mpsc::UnboundedSender<String>,
 }
@@ -262,6 +274,7 @@ impl Apps {
             runs: AtomicU64::new(1),
             apps: Mutex::default(),
             launch: Queue::default(),
+            simulators: Simulators::default(),
             changed,
         })
     }
@@ -338,15 +351,15 @@ impl Apps {
             };
         }
         if let Some(before) = &before {
+            before.hands_over.store(command.contains(simulator::PLACEHOLDER), Ordering::SeqCst);
             before.end().await;
         }
         let port =
             free_port(before.map(|before| before.port)).map_err(|error| error.to_string())?;
         let run = self.runs.fetch_add(1, Ordering::Relaxed);
-        let child = spawn(&command, &folder, port)?;
         let app = App::new(chat, run, command, port, Status::Starting);
         self.apps().insert(chat.to_owned(), Arc::clone(&app));
-        tokio::spawn(Arc::clone(self).supervise(Arc::clone(&app), child, place));
+        tokio::spawn(Arc::clone(self).supervise(Arc::clone(&app), folder, place));
         // Turned off just before it was listed here.
         if !self.is_on() {
             app.stop.cancel();
@@ -427,11 +440,48 @@ impl Apps {
         let view = view_id(chat);
         let tab = self.browser.tabs(chat).into_iter().find(|tab| tab.view() == view);
         answer.set("tab", tab.map(|tab| tab.id.clone()).to_js());
+        answer.set("simulator", app.simulator.get().cloned().to_js());
         answer.set("output", Js::str(app.output().tail(AGENT_OUTPUT)));
         Ok(answer)
     }
 
-    async fn supervise(self: Arc<Self>, app: Arc<App>, mut child: Child, place: Chat) {
+    /// One run of `app`, from its start to its end.
+    async fn supervise(self: Arc<Self>, app: Arc<App>, folder: String, place: Chat) {
+        let mut simulator = None;
+        let ended = match self.simulator(&app).await {
+            Ok(Some((command, taken))) => {
+                simulator = taken;
+                match spawn(&command, &folder, app.port) {
+                    Ok(child) => self.run(&app, child, &place).await,
+                    Err(error) => Status::Failed(error),
+                }
+            }
+            Ok(None) => Status::Stopped,
+            Err(error) => Status::Failed(error),
+        };
+        if let Some(simulator) = simulator {
+            if !app.hands_over.load(Ordering::SeqCst) {
+                simulator.shut_down().await;
+            }
+        }
+        app.status.send_replace(ended);
+        self.notify(&app.chat);
+    }
+
+    /// The command to run, with the simulator it names; `None` once stopped.
+    async fn simulator(&self, app: &App) -> Result<Option<(String, Option<Simulator>)>, String> {
+        if !app.command.contains(simulator::PLACEHOLDER) {
+            return Ok(Some((app.command.clone(), None)));
+        }
+        app.output().push("[CoC] Starting the iPhone Simulator\n");
+        self.notify(&app.chat);
+        let Some(simulator) = self.simulators.start(&app.stop).await? else { return Ok(None) };
+        let _ = app.simulator.set(simulator.udid().to_owned());
+        Ok(Some((simulator.command(&app.command), Some(simulator))))
+    }
+
+    /// Runs the command until it ends or has to.
+    async fn run(self: &Arc<Self>, app: &Arc<App>, mut child: Child, place: &Chat) -> Status {
         let started = Started::by(&child);
         let output =
             child.stdout.take().map(|out| tokio::spawn(self.clone().read(app.clone(), out)));
@@ -443,15 +493,14 @@ impl Apps {
                 Err(error) => error.to_string(),
             }),
             () = app.stop.cancelled() => Status::Stopped,
-            ended = self.follow(&app, &place) => ended,
+            ended = self.follow(app, place) => ended,
         };
         started.end().await;
         let _ = child.wait().await;
         // Its last words; a process that got away could hold the pipes open.
         let read = join_all(output.into_iter().chain(errors));
         let _ = timeout(Duration::from_secs(1), read).await;
-        app.status.send_replace(ended);
-        self.notify(&app.chat);
+        ended
     }
 
     /// Shows the app once it answers. Returns how it has to end.
@@ -461,12 +510,15 @@ impl Apps {
                 sleep(PORT_POLL).await;
             }
         };
-        if timeout(START_LIMIT, up).await.is_err() {
+        let simulator = app.simulator.get().is_some();
+        let (limit, idle) =
+            if simulator { (BUILD_LIMIT, SIMULATOR_IDLE) } else { (START_LIMIT, IDLE) };
+        if timeout(limit, up).await.is_err() {
             return Status::Failed(format!(
                 "Nothing answered on port {} within {} seconds. The app must listen on the port in \
                  the PORT variable; put {{port}} in the command if it takes the port as an option",
                 app.port,
-                START_LIMIT.as_secs(),
+                limit.as_secs(),
             ));
         }
         let tab = match self.browser.open_tab(&app.chat, Some(&view_id(&app.chat))).await {
@@ -486,7 +538,7 @@ impl Apps {
             sleep(CHAT_POLL).await;
             let used = *app.used.lock().unwrap_or_else(PoisonError::into_inner);
             let over = self.chat(&app.chat).await.is_ok_and(|chat| !chat.known || chat.done);
-            if over || used.elapsed() > IDLE {
+            if over || used.elapsed() > idle {
                 return Status::Stopped;
             }
         }
@@ -583,5 +635,33 @@ mod tests {
         app.output().push("b");
         let second = r#"{"type":"appOutput","text":"b","more":true}"#;
         assert_eq!(texts(apps.news("c", &mut seen)), [second]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_app_s_simulator_ends_with_it_unless_the_next_run_takes_it() {
+        use super::simulator::tests::{asked, mac};
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().to_string_lossy().into_owned();
+        let (changed, _changes) = mpsc::unbounded_channel();
+        let apps = Apps {
+            simulators: mac(folder.path()),
+            ..Arc::into_inner(Apps::new(Browser::new(changed.clone()), changed)).unwrap()
+        };
+        let apps = Arc::new(apps);
+        for hands_over in [true, false] {
+            let command = "echo for {simulator}; exit 3".to_owned();
+            let app = App::new("c", 1, command, free_port(None).unwrap(), Status::Starting);
+            app.hands_over.store(hands_over, Ordering::SeqCst);
+            let place = Chat { known: true, done: false, folder: None, data_dir: path.clone() };
+            apps.clone().supervise(app.clone(), path.clone(), place).await;
+            assert_eq!(
+                *app.status.borrow(),
+                Status::Failed("The app ended: exit status: 3".into())
+            );
+            assert_eq!(app.output().text, "[CoC] Starting the iPhone Simulator\nfor OWN\n");
+            let ended = asked(folder.path()).contains(&"shutdown OWN".to_owned());
+            assert_eq!(ended, !hands_over);
+        }
     }
 }

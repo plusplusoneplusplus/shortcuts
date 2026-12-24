@@ -14,6 +14,8 @@ service ProjectService {
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   // DeleteProject removes the project. Its chats stay, as chats with no project.
+  // The server's sandboxes made for it go too; FAILED_PRECONDITION names those
+  // that still hold work, and nothing is deleted.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
   // ListRepos returns the repos and folders this server knows, for adding
   // context to a project; with git, each repo's cached git summary (branch,

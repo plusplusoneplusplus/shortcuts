@@ -3181,6 +3181,8 @@ export const ProjectService: GenService<{
   },
   /**
    * DeleteProject removes the project. Its chats stay, as chats with no project.
+   * The server's sandboxes made for it go too; FAILED_PRECONDITION names those
+   * that still hold work, and nothing is deleted.
    *
    * @generated from rpc coc.v1.ProjectService.DeleteProject
    */

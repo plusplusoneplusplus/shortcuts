@@ -229,7 +229,7 @@
     }
   },
   "app_preview": {
-    "description": "Runs the app this chat works on, in the chat's folder, and shows its page to the user beside the chat. start runs a shell command (again if it already runs), waits until the app answers, and returns its url and the browser tab that shows it. Then check your work there with the browser tool (select that tab). output returns the state and the last output; stop ends the app. The app gets a free port in the PORT variable; write {port} in the command when it takes the port as an option, as in: npm run dev -- --port {port}",
+    "description": "Runs the app this chat works on, in the chat's folder, and shows its page to the user beside the chat. start runs a shell command (again if it already runs), waits until the app answers, and returns its url and the browser tab that shows it. Then check your work there with the browser tool (select that tab). output returns the state and the last output; stop ends the app. The app gets a free port in the PORT variable; write {port} in the command when it takes the port as an option, as in: npm run dev -- --port {port}. An iPhone app runs on a Mac: write {simulator} where the command takes the simulator's id, as in: xcodebuild -scheme App -destination id={simulator} -derivedDataPath build build && xcrun simctl install {simulator} build/Build/Products/Debug-iphonesimulator/App.app && xcrun simctl launch {simulator} com.example.app. CoC starts that simulator, and shows its screen once the command has ended. Use the app there with npx --yes serve-sim@0.1.50 and one of: ax --refs (what is on the screen), tap @e1, type <text>, screenshot <file>; each with -d <the simulator in the answer>",
     "parameters": {
       "type": "object",
       "properties": {
