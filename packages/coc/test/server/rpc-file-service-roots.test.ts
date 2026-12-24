@@ -84,6 +84,56 @@ describe('FileService repo root', () => {
         await expect(client().deleteFile({ root: { kind: RootKind.REPO, id: 'virtual' }, path: 'a' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
+    it('checks the revision read, preserves newer disk content, and returns each saved revision', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-repo-revision-'));
+        const target = path.join(dir, 'a.txt');
+        const rpc = fileRpcClient({ tree: {
+            ...tree,
+            resolveRepoRoot: async () => dir,
+            readBlob: async () => {
+                const bytes = fs.readFileSync(target);
+                const binary = bytes.includes(0);
+                return { content: bytes.toString(binary ? 'base64' : 'utf8'), encoding: binary ? 'base64' : 'utf-8', mimeType: 'text/plain' };
+            },
+            writeBlob: async (_id: string, _path: string, content: string) => { fs.writeFileSync(target, content); },
+        } as RepoTreeService });
+        const get = () => rpc.getFile({ root: repo, path: 'a.txt' });
+        const save = (content: string, baseRevision: string) => rpc.updateFile({
+            root: repo, path: 'a.txt', content, baseRevision, updateMask: { paths: ['content'] },
+        });
+        try {
+            fs.writeFileSync(target, 'one');
+            const first = (await get()).file!.revision;
+            expect(first).toBe('7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed');
+            fs.writeFileSync(target, 'newer');
+            const newer = (await get()).file!.revision;
+            expect(newer).not.toBe(first);
+            for (const stale of [first, 'stale']) {
+                await expect(save('mine', stale)).rejects.toMatchObject({ code: Code.Aborted });
+                expect(fs.readFileSync(target, 'utf8')).toBe('newer');
+            }
+            const second = (await save('two', newer)).file!.revision;
+            expect(second).toBe((await get()).file!.revision);
+            const third = (await save('three', second)).file!.revision;
+            expect(third).not.toBe(second);
+            expect(third).toBe((await get()).file!.revision);
+            const concurrent = await Promise.allSettled([save('left', third), save('right', third)]);
+            expect(concurrent.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+            expect(concurrent.find(result => result.status === 'rejected')).toMatchObject({ reason: { code: Code.Aborted } });
+            fs.unlinkSync(target);
+            await expect(save('mine', third)).rejects.toMatchObject({ code: Code.Aborted });
+            expect(fs.existsSync(target)).toBe(false);
+            const forced = (await save('forced', '')).file!.revision;
+            expect(fs.readFileSync(target, 'utf8')).toBe('forced');
+            const binary = (await save('with\0nul', forced)).file!.revision;
+            expect((await get()).binary).toBe(true);
+            expect((await get()).file!.revision).toBe(binary);
+            await save('text again', binary);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('searches names with scores and text with context, one result per line', async () => {
         const byName = await client().searchFiles({ root: repo, query: 'idx', limit: 500, showIgnored: true });
         expect(byName.results[0]).toMatchObject({ path: 'src/index.ts', line: 0, text: 'index.ts', score: 9 });

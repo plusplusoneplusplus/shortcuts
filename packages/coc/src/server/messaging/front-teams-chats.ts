@@ -14,7 +14,7 @@ import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplu
 import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
 import { liveQueue } from './live-queue';
-import type { TeamsMessagingManager } from './teams-messaging-manager';
+import type { TeamsConnection } from './teams-messaging-manager';
 
 /** Longer than `coc-server` gives Teams for a send with images. */
 const CALL_TIMEOUT_MS = 200_000;
@@ -32,7 +32,7 @@ export type TeamsChannelMethods = Methods<typeof CHANNEL_METHODS[number]>;
 
 export interface FrontTeamsChatsOptions {
     dataDir: string;
-    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'adoptIc3Region' | 'onIc3RegionChange'>;
+    teams: Pick<TeamsConnection, 'getIc3Region' | 'adoptIc3Region' | 'onIc3RegionChange'>;
     enabled: boolean;
     channel?: Pick<InternalChannelClient, 'call'>;
 }
@@ -60,7 +60,7 @@ export class FrontTeamsChats {
 
     /** `coc-server` found the user's region; done once it uses it. */
     async regionFound(region: string): Promise<void> {
-        this.options.teams.adoptIc3Region(region as Parameters<TeamsMessagingManager['adoptIc3Region']>[0]);
+        await this.options.teams.adoptIc3Region(region as Parameters<TeamsConnection['adoptIc3Region']>[0]);
         await this.told;
     }
 

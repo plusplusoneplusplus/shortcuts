@@ -14,8 +14,8 @@
 //! up here, and the web is searched here ([`web_search`]); the few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
-//! (`agent-tool-call`). A tool the user has to approve is one of those, since
-//! the question is asked there. The scripts of a turn that runs here run here
+//! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
+//! which asks the user, has said so (`agent-tool-approval`). The scripts of a turn that runs here run here
 //! too ([`scripts`]).
 //!
 //! The rules that keep changes to one chat's decision cards apart hold one lock
@@ -39,6 +39,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::process_reads::{ProcessFilter, RecentFilter};
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter, SearchHit};
 use coc_native_core::sqlite::{Database, Error as SqliteError};
+use coc_native_core::store::chat_pads::{ChatPads, PadError};
 use coc_native_core::store::process_index::{recent_json, summaries_json, ReplyPreviews};
 use coc_native_core::store::process_ops::{
     get_conversation_turns_json, get_process_head_json, get_workspaces_json, update_process_json,
@@ -47,11 +48,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
+use crate::decisions;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
+use crate::transforms::Transforms;
 
 /// What Node may run here by name (`run`).
 const SHARED: [&str; 3] =
@@ -69,6 +72,10 @@ pub struct Tool {
     /// Set for a tool answered here: the ids the model may not choose, such as
     /// `processId`. Without it Node runs the tool.
     pub context: Option<Value>,
+    /// The user has to approve each call. Node asks: a tool that runs there
+    /// does it itself.
+    #[serde(default)]
+    pub approval: bool,
     /// Set for a `run_tool_script` whose scripts run here.
     #[serde(default)]
     pub scripts: Option<scripts::Scripts>,
@@ -115,6 +122,7 @@ struct Inner {
     mcp: McpClients,
     pull_requests: Opener,
     lookup: Lookup,
+    transforms: Option<Transforms>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -149,14 +157,16 @@ fn tool_result(value: &Js) -> Value {
 }
 
 impl AgentTools {
-    /// `mcp` holds the MCP connections of the scripts that run here.
-    pub fn new(chats: ChatDatabase, mcp: McpClients) -> Self {
+    /// `mcp` holds the MCP connections of the scripts that run here. With
+    /// `transforms` the model of `system_one` is asked here, else by Node.
+    pub fn new(chats: ChatDatabase, mcp: McpClients, transforms: Option<Transforms>) -> Self {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
             mcp,
             pull_requests: Opener::default(),
             lookup: Lookup::default(),
+            transforms,
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
@@ -264,10 +274,13 @@ impl AgentTools {
                     (offered.turn.clone(), tool, offered.stop.clone())
                 };
                 match (turn, tool) {
-                    (Some(turn), Some(Tool { scripts: Some(scripts), .. })) => {
-                        self.run_script(&turn, scripts, &arguments, &stop).await
-                    }
-                    (Some(turn), Some(tool)) => self.call(&turn, &tool, &arguments).await,
+                    (Some(turn), Some(mut tool)) => match tool.scripts.take() {
+                        Some(scripts) => match self.approve(&turn, &tool, None, &arguments).await {
+                            Ok(()) => self.run_script(&turn, scripts, &arguments, &stop).await,
+                            Err(refusal) => refusal,
+                        },
+                        None => self.call(&turn, &tool, None, &arguments).await,
+                    },
                     (Some(_), None) => text_result(format!("Unknown tool: {name}"), true),
                     (None, _) => {
                         let ended = format!("The turn has ended; cannot call tool \"{name}\"");
@@ -278,9 +291,35 @@ impl AgentTools {
         }
     }
 
+    /// Settle whether a call may run here; the refusal is its answer. Anything
+    /// but a clear yes refuses. `id` is the call's row on the live turn.
+    async fn approve(
+        &self,
+        turn: &str,
+        tool: &Tool,
+        id: Option<&str>,
+        arguments: &Value,
+    ) -> Result<(), Value> {
+        if !tool.approval {
+            return Ok(());
+        }
+        let call = json!({ "turn": turn, "id": id, "name": tool.name, "arguments": arguments });
+        match self.ask_node("agent-tool-approval", &call).await {
+            Ok(answer) if answer["allowed"] == true => Ok(()),
+            Ok(refusal) if refusal["content"].is_array() => Err(refusal),
+            Ok(_) => Err(text_result("the CoC server did not say whether the call may run", true)),
+            Err(error) => Err(text_result(error.message, true)),
+        }
+    }
+
     /// Run one tool of a turn. Answers an MCP `CallToolResult`; a failure is
     /// one with `isError`.
-    pub async fn call(&self, turn: &str, tool: &Tool, arguments: &Value) -> Value {
+    async fn call(&self, turn: &str, tool: &Tool, id: Option<&str>, arguments: &Value) -> Value {
+        if tool.context.is_some() {
+            if let Err(refusal) = self.approve(turn, tool, id, arguments).await {
+                return refusal;
+            }
+        }
         let result = match &tool.context {
             Some(context) => {
                 let (args, context) = (Js::from_value(arguments), Js::from_value(context));
@@ -626,6 +665,33 @@ impl BoundHost<'_> {
                 None => Err(ToolError::new("the chat database is not open yet")),
             },
             "tavily.search" => web_search::search(self.context, &next()).await,
+            "pad.set" => {
+                let (key, value) = (next(), next());
+                let chat = self.chat.clone();
+                let workspace = self.context.prop("workspaceId").js_string();
+                let data_dir = tools.0.chats.data_dir().unwrap_or_default();
+                let set = tools.database(move |database| {
+                    let pads = ChatPads::new(database.clone(), data_dir.to_string_lossy())?;
+                    match pads.set_value(&workspace, &chat, &key, value, "ai") {
+                        Err(PadError::Database(error)) => Err(error),
+                        Err(PadError::Invalid(message)) => Ok(Err(message)),
+                        Ok(set) => Ok(Ok(set)),
+                    }
+                });
+                set.await?.map_err(|message| ToolError {
+                    message,
+                    name: Some("PadValidationError".to_owned()),
+                    host_id: None,
+                })
+            }
+            "decisions.evaluate" => match (&tools.0.transforms, tools.0.node.get()) {
+                (Some(transforms), Some(node)) => {
+                    let (state, questions) = (next(), next());
+                    let folder = self.context.prop("workingDirectory").js_string();
+                    Ok(decisions::evaluate(transforms, node, state, questions, &folder).await)
+                }
+                _ => self.host.node(op, args.collect()).await,
+            },
             _ => self.host.node(op, args.collect()).await,
         }
     }

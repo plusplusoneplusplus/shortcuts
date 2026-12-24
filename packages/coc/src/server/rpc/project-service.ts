@@ -14,6 +14,7 @@ import {
 import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { reportOpenRepo } from '../git/repo-git-status';
 import type { TokenUsage as ForgeTokenUsage } from '../../agents';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
@@ -678,7 +679,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (repoId && !(await store.getWorkspaces()).some(w => w.id === repoId)) {
                 throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);
             }
-            return { activeRepoIds: tracker.reportActiveWorkspace({ clientId, workspaceId: repoId || null }).activeWorkspaceIds };
+            return { activeRepoIds: await reportOpenRepo(tracker, clientId, repoId) };
         },
 
         async deleteProject(req) {

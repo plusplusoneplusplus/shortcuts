@@ -5,15 +5,32 @@
 mod common;
 
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::chat_pads::ChatPads;
 use coc_native_core::store::process_ops::insert_process_json;
-use common::{Front, NodeAnswer};
+use common::{copilot_saying, Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
-/// Node, which runs any tool it is asked for and knows one other operation.
-fn node() -> [(&'static str, NodeAnswer); 2] {
+/// Node, which runs any tool it is asked for, knows one other operation, and
+/// says of a call to approve what its `emoji` stands for.
+fn node() -> Answers {
     let result = json!({ "content": [{ "type": "text", "text": "from Node" }], "isError": false });
     let op = json!(json!({ "error": { "message": "the other server is off" } }).to_string());
-    [("agent-tool-call", result.into()), ("agent-tool-op", op.into())]
+    let approval = NodeAnswer::reply(|body| {
+        let call: Value = serde_json::from_str(body).unwrap();
+        let refusal = json!({ "content": [{ "type": "text", "text": "denied" }], "isError": true });
+        let answer = match call["arguments"]["emoji"].as_str() {
+            Some("👍") => json!({ "allowed": true }),
+            Some("👎") => refusal,
+            _ => json!({ "allowed": "true" }),
+        };
+        json!({ "result": answer }).to_string()
+    });
+    [
+        ("agent-tool-call", result.into()),
+        ("agent-tool-op", op.into()),
+        ("agent-tool-approval", approval),
+    ]
+    .into()
 }
 
 fn tool(name: &str, context: Value) -> Value {
@@ -54,8 +71,12 @@ struct Server {
 impl Server {
     /// With one finished chat, `chat`.
     async fn start() -> Server {
+        Self::beside(node()).await
+    }
+
+    async fn beside(node: Answers) -> Server {
         let data = tempfile::tempdir().unwrap();
-        let front = Front::with_agent_tools(node()).await;
+        let front = Front::with_agent_tools(node).await;
         front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
         let chat = json!({
@@ -127,6 +148,60 @@ async fn each_tool_runs_where_its_turn_registered_it() {
 }
 
 #[tokio::test]
+async fn the_pad_is_written_here() {
+    let mut node = node();
+    node.insert("agent-tool-op", json!("{}").into());
+    let server = Server::beside(node).await;
+    let context = json!({ "processId": "chat", "workspaceId": "ws" });
+    let agent = server.register("one", json!([tool("pad_set", context)])).await;
+    let set = |key: &str, value: &str| agent.call("pad_set", json!({ "key": key, "value": value }));
+    for (key, value) in [("Incident", "1"), ("incident", "2"), ("Owner", "Ann")] {
+        let said = set(key, value).await;
+        assert!(!said.starts_with("error"), "{said}");
+    }
+    let long = set(&"k".repeat(65), "v").await;
+    assert!(long.contains("64"), "{long}");
+    assert!(server.node_got().iter().all(|name| name == "agent-tool-op"), "only the page is told");
+
+    let database = Database::open(server.data.path().join("processes.db"), false).unwrap();
+    let pads = ChatPads::new(database, server.data.path().to_string_lossy()).unwrap();
+    let pad = pads.get("ws", "chat").ok().unwrap();
+    let pad: Value = serde_json::from_str(&pad.stringify().unwrap()).unwrap();
+    let rows = pad["rows"].as_array().unwrap().iter();
+    let rows: Vec<_> =
+        rows.map(|row| json!([row["key"], row["value"], row["updatedBy"]])).collect();
+    assert_eq!(rows, [json!(["Incident", "2", "ai"]), json!(["Owner", "Ann", "ai"])]);
+}
+
+#[tokio::test]
+async fn a_judgment_is_asked_of_copilot_here() {
+    let good = json!({ "answers": { "ok": { "type": "noul", "value": 0.9 } } }).to_string();
+    let launch = json!({ "error": "not set up" });
+    let cases = [
+        (copilot_saying(&good), "\"value\":0.9"),
+        (copilot_saying("I think so"), "DECISION_INVALID_OUTPUT"),
+        (
+            json!({ "transport": "sdk", "launch": launch }).into(),
+            "Copilot is unavailable: not set up",
+        ),
+    ];
+    for (copilot, expected) in cases {
+        let mut node = node();
+        node.insert("copilot-transform", copilot);
+        let server = Server::beside(node).await;
+        let folder = json!({ "workingDirectory": server.data.path() });
+        let agent = server.register("one", json!([tool("system_one", folder)])).await;
+        let args = json!({
+            "sources": [{ "text": "All 12 tests pass." }],
+            "questions": { "ok": { "type": "noul", "instructions": "Do the tests pass?" } },
+        });
+        let said = agent.call("system_one", args).await;
+        assert!(said.contains(expected), "{said}");
+        assert!(server.node_got().iter().all(|name| name == "copilot-transform"));
+    }
+}
+
+#[tokio::test]
 async fn tools_belong_to_the_running_turn() {
     let server = Server::start().await;
     let agent = server.register("one", json!([tool("react", json!({}))])).await;
@@ -192,6 +267,37 @@ async fn a_slow_web_search_times_out() {
     let agent = server.register("one", json!([tool("tavily_web_search", context)])).await;
     let answer = agent.call("tavily_web_search", json!({ "query": "q" })).await;
     assert!(answer.contains("Tavily request timed out after 100ms"), "{answer}");
+}
+
+#[tokio::test]
+async fn a_tool_to_approve_runs_here_only_after_a_clear_yes() {
+    let server = Server::start().await;
+    let approved = |name: &str, context: Value| {
+        let mut tool = tool(name, context);
+        tool["approval"] = json!(true);
+        tool
+    };
+    let tools = json!([approved("react", json!({})), approved("ask_user", Value::Null)]);
+    let agent = server.register("one", tools).await;
+    let react = |emoji: &str| agent.call("react", json!({ "emoji": emoji }));
+
+    assert!(!react("👍").await.starts_with("error"));
+    let asked = server.front.node_got();
+    let asked: Value = serde_json::from_str(&asked[0].1).unwrap();
+    assert_eq!((&asked["turn"], &asked["name"]), (&json!("one"), &json!("react")));
+    assert_eq!(asked["arguments"], json!({ "emoji": "👍" }), "what the user is shown is what runs");
+
+    assert_eq!(react("👎").await, "error: denied");
+    let unclear = "error: the CoC server did not say whether the call may run";
+    assert_eq!(react("🎉").await, unclear);
+
+    // Node settles its own tools as it runs them.
+    server.front.node_got();
+    assert_eq!(agent.call("ask_user", json!({})).await, "from Node");
+    assert_eq!(server.node_got(), ["agent-tool-call"]);
+
+    server.front.set_node_down(true);
+    assert!(react("👍").await.starts_with("error: the CoC server did not answer"));
 }
 
 #[tokio::test]

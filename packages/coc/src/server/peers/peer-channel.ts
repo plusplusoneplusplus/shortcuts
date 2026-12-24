@@ -30,7 +30,7 @@ import {
     type NativePeerInbound,
     type NativePeerLink,
 } from '@plusplusoneplusplus/coc-native';
-import { getServerLogger } from '../logging/server-logger';
+import { PeerHandlers, parsePeerJson as parse } from './peer-handlers';
 
 /** A received event as a handler sees it. */
 export interface PeerEventIn<T = unknown> {
@@ -111,25 +111,14 @@ interface WaitingRequest {
 }
 const STREAM_BATCH = 100;
 
-function parse(json: string): unknown {
-    if (!json) {return undefined;}
-    try {
-        return JSON.parse(json);
-    } catch {
-        return json;
-    }
-}
-
 function errorText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
 export class PeerChannel {
-    private readonly handlers = new Map<string, PeerHandler>();
+    private readonly handlers = new PeerHandlers();
     /** Open streams waiting for events, by peer. */
     private readonly wakers = new Map<string, Set<() => void>>();
-    private readonly givenUpListeners = new Map<string, (event: NativeDeadPeerEvent) => Promise<void> | void>();
-    private readonly unknownTypes = new Set<string>();
     /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
     private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[] }>();
     /** Requests sent on a stream, by id, until their answer comes. */
@@ -143,10 +132,7 @@ export class PeerChannel {
     public constructor(public readonly identity: string, dataDir: string | null, native?: (onEvent: (inbound: NativePeerInbound) => void, onGivenUp: (events: NativeDeadPeerEvent[]) => void) => PeerChannelNative) {
         const onEvent = (inbound: NativePeerInbound) => { void this.onNativeEvent(inbound); };
         const onGivenUp = (events: NativeDeadPeerEvent[]) => {
-            for (const e of events) {
-                getServerLogger().child({ component: 'peer-channel' }).warn({ peer: e.peer, id: e.id, type: e.type, reason: e.reason }, 'Gave up delivering an event');
-                void this.tellGivenUp(e);
-            }
+            for (const e of events) {void this.handlers.givenUp(e);}
         };
         this.native = native
             ? native(onEvent, onGivenUp)
@@ -155,23 +141,12 @@ export class PeerChannel {
 
     /** Handle `type`; one handler per type. */
     public on<T>(type: string, handler: PeerHandler<T>): void {
-        if (this.handlers.has(type)) {throw new Error(`A handler for peer event "${type}" is already registered`);}
-        this.handlers.set(type, handler as PeerHandler);
+        this.handlers.on(type, handler);
     }
 
     /** Called for each event of `type` this server gave up delivering, after 24 hours; one listener per type. */
     public onGivenUp(type: string, listener: (event: NativeDeadPeerEvent) => Promise<void> | void): void {
-        if (this.givenUpListeners.has(type)) {throw new Error(`A listener for given-up "${type}" events is already registered`);}
-        this.givenUpListeners.set(type, listener);
-    }
-
-    /** A failing listener must not hide the other events of its batch. */
-    private async tellGivenUp(event: NativeDeadPeerEvent): Promise<void> {
-        try {
-            await this.givenUpListeners.get(event.type)?.(event);
-        } catch (error) {
-            getServerLogger().child({ component: 'peer-channel' }).error({ err: error, id: event.id, type: event.type }, 'Could not handle an undelivered event');
-        }
+        this.handlers.onGivenUp(type, listener);
     }
 
     /**
@@ -284,25 +259,10 @@ export class PeerChannel {
         this.native.close();
     }
 
-    /** Run the handler for one event; resolves with its result as JSON. */
-    private async dispatch(sender: string, event: NativePeerEvent): Promise<string | undefined> {
-        const handler = this.handlers.get(event.type);
-        if (!handler) {
-            // Acked as handled, so a newer sender never blocks this server.
-            if (!this.unknownTypes.has(event.type)) {
-                this.unknownTypes.add(event.type);
-                getServerLogger().child({ component: 'peer-channel' }).info({ type: event.type, from: sender }, 'No handler for peer event type; dropping');
-            }
-            return undefined;
-        }
-        const dialedIn = this.dialedIn.has(`${sender}\0${event.id}`);
-        const result = await handler({ id: event.id, type: event.type, payload: parse(event.payloadJson), from: sender, createdAt: event.createdAt, dialedIn });
-        return result === undefined ? undefined : JSON.stringify(result);
-    }
-
     private async onNativeEvent(inbound: NativePeerInbound): Promise<void> {
         try {
-            const result = await this.dispatch(inbound.sender, inbound.event);
+            const { sender, event } = inbound;
+            const result = await this.handlers.dispatch(sender, event, this.dialedIn.has(`${sender}\0${event.id}`));
             this.native.complete(inbound.token, result ?? null, null);
         } catch (error) {
             this.native.complete(inbound.token, null, errorText(error));

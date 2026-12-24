@@ -415,6 +415,16 @@ export declare class NativeChatLayout {
   folderOf(workspaceId: string, processId: string): string | null
 }
 
+/** The Chat Pads of the chats in one data folder. */
+export declare class NativeChatPads {
+  constructor(database: NativeDatabaseHandle, dataDir: string)
+  get(workspaceId: string, processId: string): string
+  setValue(workspaceId: string, processId: string, key: string, value: string, editor: string): string
+  /** `edit` is JSON: `{ rows, note, expectedRevision }`. */
+  replace(workspaceId: string, processId: string, edit: string): string
+  delete(workspaceId: string, processId: string): void
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeClaudeCli {
   /**

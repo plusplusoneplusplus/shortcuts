@@ -213,8 +213,8 @@ beforeEach(() => {
     vi.clearAllMocks();
     clearUnifiedDiffSources();
     mockExplorerApi.searchFiles.mockResolvedValue({ results: [] });
-    mockExplorerApi.readBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain' });
-    mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+    mockExplorerApi.readBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+    mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
     localStorage.clear();
     clearUnifiedPanelState();
     clearUnifiedTreeState();
@@ -277,7 +277,7 @@ describe('UnifiedRightPanel — file tabs (AC-04)', () => {
 
         fireEvent.change(screen.getByTestId('mock-monaco-textarea'), { target: { value: 'edited' } });
         fireEvent.click(screen.getByTestId('save-btn'));
-        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(MEMBER, 'src/a.ts', 'edited'));
+        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(MEMBER, 'src/a.ts', 'edited', undefined, 'r1'));
     });
 
     it('shows a hidden tab\'s unsaved edits in the strip, and clears them when it closes', async () => {

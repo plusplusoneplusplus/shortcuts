@@ -42,13 +42,13 @@ function saveRegistry() {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    mockExplorerApi.readBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain' });
+    mockExplorerApi.readBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
     mockExplorerApi.readTrustedBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain' });
 });
 
 describe('PreviewPane — onRegisterSave (AC-04)', () => {
     it('registers a save that writes the current text and resolves true', async () => {
-        mockExplorerApi.writeBlob.mockResolvedValue({});
+        mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
         const registry = saveRegistry();
 
         render(<PreviewPane repoId="ws-1" filePath="a.ts" fileName="a.ts" onRegisterSave={registry.onRegisterSave} />);
@@ -62,7 +62,7 @@ describe('PreviewPane — onRegisterSave (AC-04)', () => {
         let result: boolean | undefined;
         await act(async () => { result = await registry.save!(); });
         expect(result).toBe(true);
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('ws-1', 'a.ts', 'edited text');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('ws-1', 'a.ts', 'edited text', undefined, 'r1');
         expect(screen.queryByTestId('dirty-indicator')).not.toBeInTheDocument();
     });
 
@@ -79,7 +79,8 @@ describe('PreviewPane — onRegisterSave (AC-04)', () => {
         let result: boolean | undefined;
         await act(async () => { result = await registry.save!(); });
         expect(result).toBe(false);
-        expect(await screen.findByTestId('preview-error')).toHaveTextContent('EACCES: permission denied');
+        expect(await screen.findByRole('alert')).toHaveTextContent('EACCES: permission denied');
+        expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue('edited');
     });
 
     it('registers null for a trusted absolute-path buffer', async () => {

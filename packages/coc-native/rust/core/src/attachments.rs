@@ -123,7 +123,7 @@ pub fn parse_image_data_url(data_url: &str) -> Option<(String, String, Vec<u8>)>
 }
 
 /// Whether the history shows it as an image: `/^data:image\/[\w+]+;base64,.+/`.
-fn is_image_data_url(data_url: &str) -> bool {
+pub fn is_image_data_url(data_url: &str) -> bool {
     split_data_url(data_url).is_some_and(|(mime_type, payload)| {
         mime_type.strip_prefix("image/").is_some_and(|kind| {
             !kind.is_empty()

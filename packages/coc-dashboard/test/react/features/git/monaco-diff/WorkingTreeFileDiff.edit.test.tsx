@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { createFakeDiffEditor, type FakeDiffEditor } from './fakeDiffEditorAdapter';
 
 
@@ -42,8 +42,12 @@ vi.mock('../../../../../src/react/features/repo-detail/explorer', () => ({
 }));
 
 const writeBlob = vi.fn();
+const readBlob = vi.fn();
 vi.mock('../../../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
-    explorerApi: { writeBlob: (...args: unknown[]) => writeBlob(...args) },
+    explorerApi: {
+        writeBlob: (...args: unknown[]) => writeBlob(...args),
+        readBlob: (...args: unknown[]) => readBlob(...args),
+    },
 }));
 
 const getGlobal = vi.fn();
@@ -115,9 +119,54 @@ beforeEach(() => {
     writeBlob.mockReset().mockResolvedValue({ success: true });
     clients['ws-a'] = makeClient();
     clients['ws-b'] = makeClient();
+    readBlob.mockReset().mockImplementation(async (ws: string, path: string) => {
+        const disk = await clients[ws].git.getWorkingTreeFileContent(ws, path, 'unstaged');
+        return { content: disk.head.content, encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' };
+    });
 });
 
 describe('WorkingTreeFileDiff — editable unstaged diff', () => {
+    it('refuses a stale disk baseline before writing, and keeps edits until an explicit overwrite', async () => {
+        await renderDiff();
+        act(() => fakes[0].type('mine\n'));
+        readBlob.mockResolvedValue({ content: 'agent edits\n', encoding: 'utf-8', revision: 'r2' });
+        await act(async () => { fakes[0].pressSave(); });
+        expect(writeBlob).not.toHaveBeenCalled();
+        expect(fakes[0].modifiedText).toBe('mine\n');
+        expect(screen.getByTestId('file-save-conflict')).toBeTruthy();
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See disk version' })); });
+        expect(screen.getByTestId('file-save-disk-version')).toHaveTextContent('agent edits');
+        expect(fakes[0].modifiedText).toBe('mine\n');
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save over disk version' })); });
+        expect(writeBlob).toHaveBeenLastCalledWith('ws-a', 'src/a.ts', 'mine\n', undefined, '');
+        expect(screen.queryByTestId('working-tree-file-diff-dirty')).toBeNull();
+    });
+
+    it('keeps edits on a server refusal after preflight and can reload the disk version', async () => {
+        writeBlob.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'Aborted' }));
+        await renderDiff();
+        act(() => fakes[0].type('mine\n'));
+        await act(async () => { fakes[0].pressSave(); });
+        expect(fakes[0].modifiedText).toBe('mine\n');
+        expect(screen.getByTestId('file-save-conflict')).toBeTruthy();
+        clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValue(content('a\n', 'agent edits\n'));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reload and discard my edits' })); });
+        expect(fakes.at(-1)!.modifiedText).toBe('agent edits\n');
+        expect(screen.queryByTestId('file-save-conflict')).toBeNull();
+    });
+
+    it('saves twice normally using the revision paired with each matching disk read', async () => {
+        await renderDiff();
+        act(() => fakes[0].type('two\n'));
+        await act(async () => { fakes[0].pressSave(); });
+        readBlob.mockResolvedValue({ content: 'two\n', encoding: 'utf-8', revision: 'r2' });
+        act(() => fakes[0].type('three\n'));
+        await act(async () => { fakes[0].pressSave(); });
+        expect(writeBlob).toHaveBeenNthCalledWith(1, 'ws-a', 'src/a.ts', 'two\n', undefined, 'r1');
+        expect(writeBlob).toHaveBeenNthCalledWith(2, 'ws-a', 'src/a.ts', 'three\n', undefined, 'r2');
+        expect(screen.queryByTestId('working-tree-file-diff-dirty')).toBeNull();
+    });
+
     it('opens the modified side for editing and keeps the original read-only', async () => {
         await renderDiff();
         expect(fakes[0].options[0]).toMatchObject({ readOnly: false, originalEditable: false });
@@ -129,14 +178,14 @@ describe('WorkingTreeFileDiff — editable unstaged diff', () => {
         act(() => fakes[0].type('b\nmore\n'));
         await act(async () => { fakes[0].pressSave(); });
         expect(writeBlob).toHaveBeenCalledTimes(1);
-        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nmore\n');
+        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nmore\n', undefined, 'r1');
     });
 
     it('writes to the diff\'s own workspace (multi-repo)', async () => {
         await renderDiff({ workspaceId: 'ws-b' });
         act(() => fakes[0].type('edited\n'));
         await act(async () => { fakes[0].pressSave(); });
-        expect(writeBlob).toHaveBeenCalledWith('ws-b', 'src/a.ts', 'edited\n');
+        expect(writeBlob).toHaveBeenCalledWith('ws-b', 'src/a.ts', 'edited\n', undefined, 'r1');
     });
 
     it('Ctrl/Cmd+S with no edits, or after a save, writes nothing more', async () => {
@@ -197,7 +246,7 @@ describe('WorkingTreeFileDiff — editable staged diff (disk == index)', () => {
         act(() => fakes[0].type('b\nedit\n'));
         await act(async () => { fakes[0].pressSave(); });
         expect(writeBlob).toHaveBeenCalledTimes(1);
-        expect(writeBlob).toHaveBeenCalledWith('ws-b', 'src/a.ts', 'b\nedit\n');
+        expect(writeBlob).toHaveBeenCalledWith('ws-b', 'src/a.ts', 'b\nedit\n', undefined, 'r1');
         // No git calls beyond reading the two content views (never stages).
         expect(Object.keys(client.git).sort()).toEqual(['getWorkingTreeFileContent', 'getWorkingTreeFileDiff']);
     });
@@ -233,7 +282,7 @@ describe('WorkingTreeFileDiff — save button, dirty marker, save registration (
         expect(screen.getByTestId('working-tree-file-diff-dirty')).toBeTruthy();
         expect(saveBtn.disabled).toBe(false);
         await act(async () => { saveBtn.click(); });
-        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nedited\n');
+        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nedited\n', undefined, 'r1');
         expect(screen.queryByTestId('working-tree-file-diff-dirty')).toBeNull();
     });
 
@@ -265,7 +314,7 @@ describe('WorkingTreeFileDiff — save button, dirty marker, save registration (
         let saved = false;
         await act(async () => { saved = await save(); });
         expect(saved).toBe(true);
-        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nedited\n');
+        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nedited\n', undefined, 'r1');
     });
 
     it('registered save resolves false when the write fails', async () => {
@@ -376,7 +425,7 @@ describe('WorkingTreeFileDiff — disk changes while editing (AC-05)', () => {
         await refresh(view, 2);
         expect(screen.queryByTestId('working-tree-file-diff-disk-changed')).toBeNull();
         await act(async () => { fakes[0].pressSave(); });
-        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nmine\n');
+        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'b\nmine\n', undefined, 'r1');
     });
 
     it('a clean refresh that reverts to the shown text still replaces a saved buffer', async () => {
@@ -485,7 +534,7 @@ describe('WorkingTreeFileDiff — untracked review editing', () => {
         act(() => fakes[0].type('new\nedited\n'));
         expect(onDirtyChange).toHaveBeenLastCalledWith(true);
         await act(async () => { fakes[0].pressSave(); });
-        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'new\nedited\n', 'remote:owner:ws-a');
+        expect(writeBlob).toHaveBeenCalledWith('ws-a', 'src/a.ts', 'new\nedited\n', 'remote:owner:ws-a', 'r1');
         expect(onDirtyChange).toHaveBeenLastCalledWith(false);
         expect(onSaved).toHaveBeenCalledOnce();
         registerCloneBaseUrls([]);

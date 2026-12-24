@@ -102,7 +102,7 @@ impl ChatDatabase {
     }
 }
 
-fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
+pub(crate) fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
     let database = Database::open(path, false)?;
     schema::initialize(&database)?;
     database.share();
@@ -114,12 +114,16 @@ fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
 }
 
 /// The words coc uses for a database this release cannot upgrade.
+pub(crate) fn too_old(version: i64) -> String {
+    format!(
+        "This CoC database uses schema v{version}, written by a CoC release older than October 2026. \
+         Start CoC v3.5.59 once to upgrade it, then start this version again."
+    )
+}
+
 fn describe(error: &Error) -> String {
     match error {
-        Error::SchemaTooOld(version) => format!(
-            "This CoC database uses schema v{version}, written by a CoC release older than October 2026. \
-             Start CoC v3.5.59 once to upgrade it, then start this version again."
-        ),
+        Error::SchemaTooOld(version) => too_old(*version),
         other => format!("cannot open the chat database: {other}"),
     }
 }

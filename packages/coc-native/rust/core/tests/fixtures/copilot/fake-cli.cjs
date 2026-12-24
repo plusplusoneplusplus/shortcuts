@@ -24,11 +24,15 @@
 //   session.send       -> { messageId }, then the turn's `session.event`s,
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
+//                         a prompt with no script gets FAKE_COPILOT_SAYS, else
+//                         an echo of itself
 //   session.abort      -> an `abort` event; session.detach -> { success }
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
 //   session.plan.readSqlTodos, session.tools.getCurrentMetadata,
 //   session.mcp.oauth.login -> fixed todos, tools and a sign-in page
+//   session.history.compact -> what it removed; an error when the
+//                         instructions say `fail`
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
@@ -222,7 +226,7 @@ function turn(sessionId, prompt) {
         setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
         return;
     }
-    reply(sessionId, `echo: ${prompt}`);
+    reply(sessionId, process.env.FAKE_COPILOT_SAYS ?? `echo: ${prompt}`);
 }
 
 function onSession(id, method, params) {
@@ -260,6 +264,16 @@ function onSession(id, method, params) {
         case 'session.model.switchTo':
             if (session) session.model = params.modelId;
             write({ jsonrpc: '2.0', id, result: {} });
+            return;
+        case 'session.history.compact':
+            if ((params.customInstructions ?? '').includes('fail')) {
+                write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'the history could not be compacted' } });
+                return;
+            }
+            write({ jsonrpc: '2.0', id, result: {
+                success: true, tokensRemoved: 900, messagesRemoved: 1, summaryContent: 'They said hello.',
+                contextWindow: { tokenLimit: 1000, currentTokens: 100, messagesLength: 1, systemTokens: 30, conversationTokens: 60, toolDefinitionsTokens: 10 },
+            } });
             return;
         case 'session.plan.readSqlTodos':
             write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });

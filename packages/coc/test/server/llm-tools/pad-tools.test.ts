@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ProcessOutputEvent, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createPadSetTool } from '../../../src/server/llm-tools/pad-tools';
-import { ChatPadStore } from '../../../src/server/pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import { getEffectiveLlmToolRegistry, isScriptableLlmTool, LLM_TOOL_REGISTRY } from '../../../src/server/llm-tools/llm-tool-registry';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { CONFIG_FILE_NAME } from '../../../src/config';

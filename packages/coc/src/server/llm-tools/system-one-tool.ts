@@ -36,6 +36,7 @@ export interface SystemOneArgs {
 
 export function createSystemOneTool({ service, workspaceId, workingDirectory, getLedger }: SystemOneToolDeps): { tool: Tool<SystemOneArgs> } {
     const tool = nativeTool<SystemOneArgs>('system_one', {
+        served: true,
         context: invocation => ({ workingDirectory, toolCallId: invocation?.toolCallId }),
         invocationHost: invocation => ({
             'ledger.list': (query: Parameters<ToolCallLedger['list']>[0]) => getLedger().list(query),

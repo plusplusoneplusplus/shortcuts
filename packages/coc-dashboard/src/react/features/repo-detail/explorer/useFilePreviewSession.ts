@@ -214,9 +214,9 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
     // `didSave` goes out only after the write actually succeeded — a failed save leaves the buffer dirty and the
     // server's copy unchanged. Only the written text becomes the clean baseline; an edit made during the write stays
     // dirty.
-    const handleSave = useCallback(async (): Promise<boolean> => {
+    const saveBuffer = useCallback(async (overwrite = false): Promise<boolean> => {
         const written = latestEditRef.current;
-        const ok = await writeFile();
+        const ok = await writeFile(overwrite);
         if (ok) {
             setExplorerFileDirty(ownerKey, fileInstanceId, path, latestEditRef.current !== written);
             setSavedText(written);
@@ -224,6 +224,8 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         }
         return ok;
     }, [writeFile, markSaved, ownerKey, fileInstanceId, path]);
+    const handleSave = useCallback(() => saveBuffer(), [saveBuffer]);
+    const handleOverwrite = useCallback(() => saveBuffer(true), [saveBuffer]);
 
     // Monaco applies the restored `value` without firing onChange, so the language document gets the full text here.
     const handleDiscard = useCallback(() => {
@@ -336,6 +338,8 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         revealRetired,
         handleEditorChange,
         handleSave,
+        handleOverwrite,
+        readDisk: transport.read,
         handleDiscard,
         reloadControl: {
             hosted: hostedReload,

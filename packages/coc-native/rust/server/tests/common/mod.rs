@@ -20,6 +20,7 @@ use coc_server::internal::{self, Secret};
 use coc_server::language_servers::LanguageServers;
 use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
+use coc_server::peer_links::PeerLinks;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
@@ -28,6 +29,7 @@ use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
 use coc_server::terminals::Terminals;
+use coc_server::transforms::Transforms;
 use coc_server::voice::Voice;
 use coc_server::whatsapp_connection::WhatsAppConnection;
 use http_body_util::{BodyExt, Full};
@@ -71,6 +73,15 @@ impl From<Value> for NodeAnswer {
     fn from(result: Value) -> Self {
         NodeAnswer::Result(result)
     }
+}
+
+/// Node's answer to `copilot-transform`: the scripted Copilot CLI, which says
+/// `reply` to any prompt.
+pub fn copilot_saying(reply: &str) -> NodeAnswer {
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    let launch = json!({ "command": "node", "args": [cli], "set": { "FAKE_COPILOT_SAYS": reply } });
+    json!({ "transport": "sdk", "launch": launch }).into()
 }
 
 /// Node's answers by query or stream name; any other query gets `"node"`.
@@ -189,6 +200,15 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The voice methods, with the AI model asked here on a CLI that says `reply`.
+    pub async fn with_voice_and_cli(voice: Voice, context: Value, reply: &str) -> Front {
+        let transforms = Some(Transforms::default());
+        let stores = Stores { voice: Some(voice), transforms, ..Stores::default() };
+        let answers =
+            [("voice-context", context.into()), ("copilot-transform", copilot_saying(reply))];
+        Self::start_with("SERVER_SERVICE", stores, answers.into(), None).await
+    }
+
     /// The setting methods, with Node's `settings-context`.
     pub async fn with_settings(context: Value) -> Front {
         let live = LiveConfig::default();
@@ -230,12 +250,20 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
     }
 
+    /// The event channel to other servers, with Node's `answers` (its
+    /// handlers answer `peer-event`).
+    pub async fn with_peer_links(links: PeerLinks, answers: Answers) -> Front {
+        let stores = Stores { peer_channel: Some(links), ..Stores::default() };
+        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+    }
+
     /// The agents' tools, with Node's `answers`.
     pub async fn with_agent_tools(
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
     ) -> Front {
         let chats = ChatDatabase::default();
-        let tools = AgentTools::new(chats.clone(), Default::default());
+        let transforms = Some(Transforms::default());
+        let tools = AgentTools::new(chats.clone(), Default::default(), transforms);
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
         Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }
@@ -265,6 +293,9 @@ impl Front {
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
         }
+        if let Some(connection) = &stores.teams_connection {
+            tokio::spawn(connection.clone().relay(node.clone()));
+        }
         if let Some(whatsapp) = &stores.whatsapp {
             tokio::spawn(whatsapp.clone().relay(node.clone()));
         }
@@ -282,6 +313,9 @@ impl Front {
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);
+        }
+        if let Some(links) = &stores.peer_channel {
+            links.connect(&node);
         }
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
@@ -332,6 +366,11 @@ impl Front {
     pub async fn batch(&self, body: Vec<u8>) -> String {
         let path = "/rpc/coc.v1.ServerService/BatchReads";
         send(self.public, path, "application/connect+json", body).await
+    }
+
+    /// The public port's URL.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.public)
     }
 
     /// While `down`, Node hangs up on everyone.
