@@ -151,8 +151,10 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
             const left = rows((crons, wakeups, watches) => watches.getAll().filter(({ processId }) => processId === `queue_${name}`));
             const id = left[0]?.id ?? 'none';
             return `${answer}\n${JSON.stringify(left)}`.replaceAll(encodeAutomationId(left[0]?.workspaceId ?? REPO, `chat-watch:${id}`), 'KEY').replaceAll(id, 'ID')
-                .replaceAll(`queue_${name}"`, 'queue_CHAT"').replace(/\b([234])[12]\b/g, 'PR$1')
-                .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => `+${Math.round((Date.parse(value) - Date.now()) / 60_000)}min`);
+                .replaceAll(`queue_${name}"`, 'queue_CHAT"')
+                // Before the numbers: a time can hold one that looks like a pull request's.
+                .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => `+${Math.round((Date.parse(value) - Date.now()) / 60_000)}min`)
+                .replace(/\b([234])[12]\b/g, 'PR$1');
         };
         const cases: [string, string, object][] = [
             ['maker', '21', {}], ['maker', '21', {}], ['maker', '21', { wide: true }], ['maker', '21', { runOnce: true }], ['maker', '', {}], ['maker', '31', {}],
