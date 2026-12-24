@@ -108,6 +108,7 @@ html5ever = "0.40.1"
 markup5ever_rcdom = "0.40.1"
 
 [dev-dependencies]
+mock-onedrive = { path = "../mock-onedrive" }
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
 # the async client against a std `TcpListener` fixture server.
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
