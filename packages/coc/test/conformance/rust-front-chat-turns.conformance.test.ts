@@ -94,6 +94,9 @@ require(${JSON.stringify(COC_ENTRY)});
             'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n' + this.config);
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
+        // A start asks CLIs of its own for the models; the last may still be shutting down, which no chat is to count.
+        const told = (method: string) => this.sent().filter(line => line.method === method).length;
+        await until(() => expect(told('runtime.shutdown')).toBe(told('connect')));
     }
 
     /** Start the servers, once they are not running. */
@@ -1066,7 +1069,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
                 nextTickAt: new Date(Date.now() - 1000).toISOString(), tickCount: 0, consecutiveFailures: 0, expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
                 pausedReason: null, prompt: 'cron says', model: null, workspaceId: REPO,
             });
-            wakeups.insert(wakeup('soon', id, 2_000));
+            // Due after a slow start too: what is overdue at the start has no order.
+            wakeups.insert(wakeup('soon', id, 10_000));
         });
         await host.serve();
         await host.settled(id, 'completed', 6);

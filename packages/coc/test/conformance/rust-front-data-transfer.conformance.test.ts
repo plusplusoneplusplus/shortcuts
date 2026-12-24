@@ -1,9 +1,11 @@
 /**
- * Export and import must answer, store and delete the same whoever does it:
- * coc-server, or Node. A request with an `Origin` spelled as only Node reads
- * it is left to Node. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Export, import, a wipe and a restart must answer, store and delete the same
+ * whoever does it: coc-server, or Node. A request with an `Origin` spelled as
+ * only Node reads it, or a call with `?node`, is left to Node. Every folder
+ * here is temporary. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -226,6 +228,91 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
         expect({ files: files(), rows: rows() }).toEqual(before);
     });
 
+    /** Every file and link under `root`, with its text; the chat database by name only. */
+    function tree(root: string, at = ''): Record<string, string> {
+        return Object.assign({}, ...fs.readdirSync(path.join(root, at), { withFileTypes: true }).map(entry => {
+            const name = path.join(at, entry.name);
+            if (entry.isDirectory()) {return { [`${name}/`]: '', ...tree(root, name) };}
+            if (entry.isSymbolicLink()) {return { [name]: 'a link' };}
+            return { [name]: /^processes\.db(-wal|-shm)?$|\.log$/.test(entry.name) ? '' : fs.readFileSync(path.join(root, name), 'utf-8') };
+        }));
+    }
+
+    async function call(method: string, by: Server) {
+        const res = await fetch(`${front.url}/rpc/coc.v1.ServerService/${method}${by === 'node' ? '?node' : ''}`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+        });
+        return { status: res.status, body: await res.json() };
+    }
+
+    /**
+     * What each server leaves of the data folder and of a repo elsewhere, after
+     * a wipe from the same start. `links`: folders in the data folder that are
+     * links to that repo. Windows makes a junction without special rights.
+     */
+    async function bothWipe(links: string[][]) {
+        const seen = [];
+        for (const by of ['rust', 'node'] as const) {
+            const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wipe-outside-'));
+            try {
+                fs.mkdirSync(path.join(outside, '.git'));
+                for (const name of ['.git/HEAD', 'queues.json', 'preferences.json', 'nightly.yaml', 'a.images.json']) {fs.writeFileSync(path.join(outside, name), 'mine');}
+                await imported('node', payload({ workspaces: [{ id: 'repo-a', name: 'Repo A', rootPath: outside }] }));
+                litter();
+                for (const names of links) {
+                    fs.mkdirSync(path.dirname(file(...names)), { recursive: true });
+                    fs.symlinkSync(outside, file(...names), 'junction');
+                }
+                write('old chats', 'processes.db.before-rust');
+                expect(rows().processes).not.toEqual([]);
+                const before = tree(outside);
+                const answer = await call('WipeData', by);
+                seen.push({ answer, tree: tree(front.dataDir), rows: rows(), outside: tree(outside), untouched: JSON.stringify(tree(outside)) === JSON.stringify(before) });
+            } finally {
+                fs.rmSync(outside, { recursive: true, force: true });
+                for (const names of links) {fs.rmSync(file(...names), { recursive: true, force: true });}
+            }
+        }
+        const [rust, node] = seen;
+        expect(rust).toEqual(node);
+        return rust;
+    }
+
+    it('wipes the same, and nothing outside the data folder', async () => {
+        const old = ['repos', 'repo-old'];
+        const wiped = await bothWipe([
+            [...old, 'schedules', 'link'], [...old, 'browser-screenshots', 'link'], [...old, 'page-comments', 'link'],
+            [...old, 'canvas-ext', 'generated', 'link'], ['sandbox-local-files', 'link'],
+        ]);
+        expect(wiped.untouched).toBe(true);
+        expect(wiped.answer).toMatchObject({ status: 200, body: { deleted: { processes: '2', workspaces: '1', preferences: true } } });
+        expect(wiped.answer.body.deleted.preservedFiles).toEqual([file('config.yaml')]);
+        expect(Object.keys(wiped.tree)).toEqual(expect.arrayContaining(['config.yaml', 'processes.db', path.join('repos', 'repo-old', 'notes', 'kept.md'), path.join('blobs', 'other.txt')]));
+        for (const gone of ['processes.db.before-rust', 'preferences.json', 'teams-channel-bindings.json', 'sandbox-local-files/']) {expect(Object.keys(wiped.tree)).not.toContain(gone);}
+        for (const table of ['processes', 'conversation_turns', 'workspaces', 'documents', 'schedule_runs', 'queue_tasks', 'queue_repo_state']) {expect(wiped.rows[table], table).toEqual([]);}
+        expect(front.log()).toContain('first answer here: coc.v1.ServerService/WipeData');
+    });
+
+    it('takes a data folder that someone moved and linked as part of the data, like Node', async () => {
+        const wiped = await bothWipe([['repos', 'repo-moved'], ['repos', 'repo-b', 'schedules']]);
+        expect(Object.keys(wiped.outside)).toEqual(['.git/', path.join('.git', 'HEAD'), 'a.images.json']);
+    });
+
+    it('works on after a wipe', async () => {
+        await imported('rust', payload());
+        const watch = await overHttp(front.url, 'json', { subscriptions: [{ id: 'all', changes: {} }] }, false);
+        for (const by of ['rust', 'node'] as const) {
+            watch.sent.length = 0;
+            expect((await call('WipeData', by)).status).toBe(200);
+            await until(`the wipe by ${by} to show`, () => ['chats', 'projects', 'queue', 'schedules'].every(topic => watch.sent.join('').includes(`"topic":"${topic}"`)));
+        }
+        watch.close();
+        const again = [await call('WipeData', 'rust'), await call('WipeData', 'node')];
+        expect(again[0]).toEqual(again[1]);
+        expect(JSON.parse((await imported('rust', payload())).text)).toMatchObject({ importedProcesses: 2, errors: [] });
+        expect(rows().processes).toHaveLength(2);
+    });
+
     it('tells the pages', async () => {
         const watch = await overHttp(front.url, 'json', { subscriptions: [{ id: 'all', changes: {} }] }, false);
         const changed = ['chats', 'projects', 'repos', 'queue', 'tasks', 'notes', 'schedules', 'comments', 'canvases'];
@@ -236,4 +323,39 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
         }
         watch.close();
     });
+
+    // Last: it ends the server.
+    it('restarts the same, with the runs it cuts off noted', async () => {
+        const ended = [];
+        for (const by of ['rust', 'node'] as const) {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-restart-'));
+            const own = await startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+            try {
+                const started = path.join(dir, 'started');
+                // Neither server stops it at a restart: it ends once its folder is gone.
+                const script = `"${process.execPath}" -e "const fs = require('fs'); fs.writeFileSync(process.argv[1], ''); setInterval(() => fs.existsSync(process.argv[1]) || process.exit(), 100)" "${started}"`;
+                const task = await fetch(`${own.url}/rpc/coc.v1.ChatService/CreateChat`, {
+                    method: 'POST', headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ task: { repoId: 'repo-a', workingDirectory: dir, type: 'run-script', displayName: 'Long', payload: { kind: 'run-script', script } } }),
+                });
+                expect(task.status, await task.clone().text()).toBe(200);
+                await until('the script to run', () => fs.existsSync(started));
+                const url = `${own.url}/rpc/coc.v1.ServerService/RestartServer${by === 'node' ? '?node' : ''}`;
+                const answers: unknown[] = [];
+                const code = await own.endedBy(async () => {
+                    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+                    answers.push(res.status, await res.json());
+                });
+                const intent = JSON.parse(fs.readFileSync(path.join(own.dataDir, 'restart-intent.json'), 'utf-8'));
+                ended.push({ answers, code, reason: intent.reason, runs: intent.runs.length, keys: Object.keys(intent), kinds: intent.runs.map((run: object) => Object.keys(run)), here: own.log().includes('first answer here: coc.v1.ServerService/RestartServer') });
+            } finally {
+                await own.close();
+                fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+            }
+        }
+        const [rust, node] = ended;
+        expect(rust).toEqual({ ...node, here: true });
+        expect(node.here).toBe(false);
+        expect(rust).toMatchObject({ answers: [200, {}], code: 75, reason: 'restart', runs: 1 });
+    }, 120_000);
 });

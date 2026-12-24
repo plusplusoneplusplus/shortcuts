@@ -599,6 +599,37 @@ fn forwards_stdin_to_the_child() {
     assert_eq!(front.wait().code(), Some(45), "stdin's end reaches the child");
 }
 
+/// `RestartServer` under the serve loop: the loop is asked to build, and both
+/// servers keep running until it stops them.
+#[cfg(unix)]
+#[test]
+fn a_restart_asks_the_serve_loop_to_build_first() {
+    let Some(node) = node() else { return };
+    let script = "trap 'exit 7' USR1; echo ready; while :; do sleep 0.05; done";
+    let mut serve_loop =
+        Command::new("sh").args(["-c", script]).stdout(Stdio::piped()).spawn().unwrap();
+    let mut ready = String::new();
+    BufReader::new(serve_loop.stdout.as_mut().unwrap()).read_line(&mut ready).unwrap();
+    let pid = serve_loop.id().to_string();
+    let env = [
+        ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
+        ("COC_SERVE_LOOP_PID_VIA_FRONT", pid.as_str()),
+    ];
+    let mut front = Front::start_with_env(&node, &[], &[], &env);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (_, argv) = get(port, "/argv");
+    assert!(argv.contains(&format!("\"serveLoop\":\"{pid}\"")), "{argv}");
+
+    let restart = "/rpc/coc.v1.ServerService/RestartServer";
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    assert_eq!(post_json(localhost, port, restart, "{}"), (200, "{}".to_owned()));
+    assert_eq!(serve_loop.wait().unwrap().code(), Some(7), "the loop got the signal");
+    assert_eq!(get(port, "/argv").0, 200, "the server still runs");
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
 /// A parent that kills coc-server (the desktop app's force quit; on Windows
 /// a kill is all there is) takes the child with it: its stdin ends.
 #[cfg(unix)]
