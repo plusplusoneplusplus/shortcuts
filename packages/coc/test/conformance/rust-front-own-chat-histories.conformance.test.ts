@@ -143,7 +143,7 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         await until(() => expect(metadata(id).compaction).toMatchObject({ state: 'completed' }));
         const { taskId } = metadata(id).compaction;
         await until(() => expect(metadata(id).autoCompact).toMatchObject({ lastEvaluatedTurnIndex: 3, lastResult: { outcome: expect.any(String) } }));
-        expect(sql('SELECT status FROM queue_tasks WHERE id = ?', String(taskId))).toEqual([{ status: 'completed' }]);
+        await until(() => expect(sql('SELECT status FROM queue_tasks WHERE id = ?', String(taskId))).toEqual([{ status: 'completed' }]));
         expect(words(id).at(-1)).toContain('Context compacted');
         expect(words(id)).toHaveLength(5);
     }, 60_000);

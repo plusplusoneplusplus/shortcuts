@@ -3,6 +3,8 @@
 //! Ported from coc's `SqliteScheduleRunPersistence`. The table comes from the
 //! process database schema; this module only reads and writes rows.
 
+use std::collections::HashSet;
+
 use super::sql::{optional_text, positional, text, text_column};
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
 use crate::transcripts::json::Json;
@@ -145,6 +147,14 @@ pub fn load_all_runs(database: &Database) -> Result<Vec<ScheduleRunGroup>> {
         }
     }
     Ok(groups)
+}
+
+/// The newest run of each schedule of a repository.
+pub fn load_latest_runs(database: &Database, repo_id: &str) -> Result<Vec<ScheduleRunRow>> {
+    let mut seen = HashSet::new();
+    let mut runs = runs_of_repo(database, repo_id)?;
+    runs.retain(|run| seen.insert(run.schedule_id.clone()));
+    Ok(runs)
 }
 
 /// One schedule's newest runs, newest first.
