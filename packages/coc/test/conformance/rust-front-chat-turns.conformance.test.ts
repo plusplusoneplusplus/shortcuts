@@ -211,7 +211,12 @@ require(${JSON.stringify(COC_ENTRY)});
      * sent in them, checks of a goal too: the ones for titles and models have no MCP servers and no hook.
      */
     claude(): Sent[] {
-        const all = this.log('claude.log');
+        // By process, in the order they started: Windows soon gives the id of one that ended to another.
+        const runs = new Map<unknown, number>();
+        const all = this.log('claude.log').map((line, index) => {
+            if (line.method === 'start') {runs.set(line.pid, index);}
+            return { ...line, pid: runs.get(line.pid) };
+        });
         const turns = new Set(all.filter(({ method, params }) => (method === 'start' && Object.values(params!).includes('--mcp-config'))
             || (method === 'user' && JSON.stringify(params).includes(GOAL_CHECK))
             || (method === 'initialize' && JSON.stringify(params).includes('PostCompact'))).map(({ pid }) => pid));
@@ -358,7 +363,9 @@ require(${JSON.stringify(COC_ENTRY)});
         // On Windows the folder has backslashes, escaped once more in each JSON text inside another.
         const escaped = [this.dir];
         while (escaped.length < 4) {escaped.unshift(JSON.stringify(escaped[0]).slice(1, -1));}
-        const folders = [...new Set([...escaped, this.dir.replaceAll('\\', '/')])];
+        const forward = this.dir.replaceAll('\\', '/');
+        // Git's shell has `/c/` for `C:/`.
+        const folders = [...new Set([...escaped, forward, forward.replace(/^([A-Z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)])];
         return JSON.parse(folders.reduce((text, folder) => text.replaceAll(folder, '<dir>'), JSON.stringify(value))
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
@@ -371,7 +378,7 @@ require(${JSON.stringify(COC_ENTRY)});
             // The live reply may be stored by then or not.
             .replace(/"throughTurnIndex":\d+/g, '"throughTurnIndex":0')
             // Its name is made of the folder's too.
-            .replace(/skills-effective\/[0-9a-f]+/g, 'skills-effective/<hash>')
+            .replace(/(skills-effective[\\/]+)[0-9a-f]+/g, '$1<hash>')
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')

@@ -29,6 +29,16 @@ jobs:
         run: |
           (cd packages/coc-native && npx tsc)
           for p in coc-shared coc-api coc-core forge coc; do npm run build -w packages/$p || exit 1; done
+      - name: What a stopped shell script leaves
+        shell: pwsh
+        run: |
+          Set-Content "$env:TEMP\t.sh" "while [ ! -e go ]; do /usr/bin/sleep 0.05; done; sleep 600" -NoNewline
+          $p = Start-Process cmd.exe -ArgumentList '/d /s /c "sh %TEMP%\t.sh"' -WorkingDirectory $env:TEMP -PassThru -NoNewWindow
+          Start-Sleep 2; New-Item "$env:TEMP\go" | Out-Null; Start-Sleep 2
+          $show = { Get-CimInstance Win32_Process | ? { $_.Name -match '^(cmd|sh|sleep|bash)' } | % { "{0} parent {1} {2} {3}" -f $_.ProcessId,$_.ParentProcessId,$_.Name,$_.CommandLine } }
+          "root $($p.Id)"; & $show; taskkill /PID $p.Id /T /F; Start-Sleep 1; "after"; & $show
+          Get-Process sleep -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0
       - name: Agent turns
         working-directory: packages/coc
         shell: bash
