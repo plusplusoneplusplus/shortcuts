@@ -342,6 +342,9 @@ impl Front {
         if let Some(runs) = &stores.schedule_runs {
             tokio::spawn(runs.clone().start(node.clone()));
         }
+        if let Some(results) = &stores.thread_results {
+            results.start(node.clone());
+        }
         if let Some(replies) = &stores.project_replies {
             tokio::spawn(replies.clone().start(node.clone()));
         }

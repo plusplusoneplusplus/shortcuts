@@ -1,7 +1,8 @@
 //! The server's own messages to chats, when this front owns them
 //! (`COC_STORE_OWNER_CHAT_DELIVERY=server`, which needs the chat database and
 //! the task queues here too): what a due cron or wake-up says, and what a
-//! pull request watch or a chat of another project does.
+//! pull request watch, a chat of another project or a project thread
+//! (`thread_results`) does.
 //!
 //! A message has a receipt, a name that is the same whenever the same message
 //! is sent again. [`ChatDelivery::send`] stores the message in its chat
@@ -58,9 +59,9 @@ const COLLECTION: &str = "chat-message-receipts";
 /// How long a receipt is kept: longer than a sender goes on asking.
 const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Why a message without a turn failed, as Node's `executeFollowUp` says it.
-const CANCELLED: &str = "Follow-up cancelled";
+pub(crate) const CANCELLED: &str = "Follow-up cancelled";
 /// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
-const STOPPED: &str = "Review parent has been stopped";
+pub(crate) const STOPPED: &str = "Review parent has been stopped";
 
 /// The lock of each chat that is changed now or waited for.
 #[derive(Clone, Default)]
@@ -204,6 +205,11 @@ impl ChatDelivery {
             Place::Over(Outcome::Removed) => Err(CANCELLED.to_owned()),
             Place::Waits(_) | Place::Queued | Place::Over(_) => Ok(()),
         })
+    }
+
+    /// Give the stored `message` its task, if a restart left it without.
+    pub async fn hand_on(&self, node: &Upstream, message: &Message<'_>) -> Result<(), String> {
+        self.admit(node, message).await.map(drop)
     }
 
     /// Add a line of the server's own to a chat, once per `receipt`, that the

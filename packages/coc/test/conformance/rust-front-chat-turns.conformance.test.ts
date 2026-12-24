@@ -15,7 +15,7 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
+import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
 import { bareTaskIdForProcess } from '../../src/server/processes/record-pull-request-binding';
@@ -1075,4 +1075,77 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         const { said } = await fixed('server', [50, 200, 400, 600, 900]);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
+});
+
+describe.skipIf(why !== undefined)(`results of project threads${why ? ` [skipped: ${why}]` : ''}`, () => {
+    const FAR = '22222222-2222-4222-8222-222222222222';
+
+    /** Two chats whose threads ended while nothing ran; `sender` puts the results into them. */
+    async function told(sender: 'node' | 'server', kills: readonly number[]) {
+        const host = new Host('server', { COC_STORE_OWNER_CHAT_DELIVERY: sender });
+        try {
+            await host.start();
+            const chats = [await host.create('first'), await host.create('second')];
+            for (const id of chats) {await host.settled(id, 'completed', 2);}
+            await host.front.kill();
+            const names = (text: unknown) => String(text).replaceAll(chats[0], 'FIRST').replaceAll(chats[1], 'SECOND')
+                .replace(/thread-report-[0-9a-f]{64}/g, 'RECEIPT');
+            const runs: [string, string, string][] = [
+                // One that failed is not held back, and takes the other along.
+                ['fine', chats[0], 'completed'], ['broken', chats[0], 'failed'], ['stopped', chats[1], 'cancelled'],
+            ];
+            const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+            try {
+                const links = new DocumentCollection<Record<string, unknown>>(db, 'remote-project-chats');
+                for (const [id, parentProcessId, outcome] of runs) {
+                    const link = {
+                        id, projectId: REPO, serverId: 'far', serverLabel: 'Far', sandboxId: id, workspaceId: `sandbox-${id}`, title: id, state: 'started',
+                        processId: `queue_${id}`, parentProcessId, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', report: { state: 'stopped' },
+                    };
+                    const report = { projectId: REPO, parentProcessId, key: `run:${outcome}:2026-01-01T00:00:00.000Z`, outcome, summary: `${id} says`, serverIdentity: FAR, link };
+                    links.put(REPO, id, { ...link, reportPendingRuns: [{ report, attempts: 0 }] });
+                }
+            } finally {
+                db.close();
+            }
+            const left = () => host.query("SELECT json FROM documents WHERE collection = 'remote-project-chats'")
+                .map(({ json }) => (JSON.parse(String(json)) as { reportPendingRuns?: unknown[] }).reportPendingRuns?.length ?? 0);
+            const progress = () => JSON.stringify([left(), host.query("SELECT id FROM documents WHERE collection = 'chat-message-receipts'"),
+                host.query('SELECT status FROM queue_tasks'), host.query('SELECT COUNT(*) FROM conversation_turns')]);
+            for (const ms of kills) {
+                const before = progress();
+                await host.serve();
+                // Results are looked at every ten seconds.
+                await vi.waitFor(() => expect(progress()).not.toBe(before), { timeout: 15_000, interval: 5 });
+                await new Promise(resolve => setTimeout(resolve, ms));
+                await host.front.kill();
+            }
+            await host.serve();
+            await vi.waitFor(() => {
+                expect(left()).toEqual([0, 0, 0]);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            }, { timeout: 60_000, interval: 100 });
+            return chats.map(id => host.turns(id).slice(2).filter(turn => turn.role === 'user' || turn.display_only)
+                .map(turn => ({ role: turn.role, receipt: names(turn.relay_request_id), content: names(turn.content) }))
+                // A turn that was cut off goes on with a message of its own.
+                .filter(({ content }) => !content.startsWith('Continue where you left off')));
+        } finally {
+            await host.close();
+        }
+    }
+
+    it('come the same from coc-server and from Node', async () => {
+        const [node, server] = await Promise.all([told('node', []), told('server', [])]);
+        expect(server).toEqual(node);
+        const [first, second] = server;
+        expect(first).toHaveLength(1);
+        expect(first[0].content).toMatch(/broken says[^]*fine says/);
+        expect(second).toEqual([{ role: 'assistant', receipt: 'RECEIPT-notice', content: expect.stringContaining('stopped') }]);
+    }, 180_000);
+
+    it('come once however often the servers are killed', async () => {
+        const [first, second] = await told('server', [0, 0, 30, 100]);
+        expect(first.map(({ content }) => ['fine says', 'broken says'].filter(text => content.includes(text)))).toEqual([['fine says', 'broken says']]);
+        expect(second).toHaveLength(1);
+    }, 240_000);
 });
