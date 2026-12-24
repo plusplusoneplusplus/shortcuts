@@ -815,6 +815,7 @@
     "showGrayAutocompleteTextInThe": "在消息框中显示灰色的自动补全文本。",
     "useAiForTypingSuggestions": "使用 AI 提供输入建议",
     "writeTheSuggestionsWithAiFrom": "根据你在此工作区中的历史消息，用 AI 编写建议。",
+    "typingSuggestionModel": "模型：{{model}}",
     "marketplaces": "市场",
     "ownerRepoGitHubUrlOrFolder": "owner/repo、GitHub 网址或文件夹",
     "marketplaceSource": "市场来源",

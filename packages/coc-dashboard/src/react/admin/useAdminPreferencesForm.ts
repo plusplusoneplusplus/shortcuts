@@ -55,7 +55,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         const t = (data.theme ?? 'auto') as Theme;
         const l = isLanguageSetting(data.language) ? data.language : 'auto';
         const pae = data.promptAutocomplete?.enabled === true;
-        const paai = data.promptAutocomplete?.ai?.enabled === true;
+        const paai = data.promptAutocomplete?.ai?.enabled !== false;
         setTheme(t);
         setLanguageSetting(l);
         setPromptAutocompleteEnabled(pae);

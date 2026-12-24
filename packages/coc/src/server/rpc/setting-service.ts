@@ -23,6 +23,7 @@ import { createSettingKeys } from './setting-keys';
 import type { AccountsService } from '../accounts/accounts-service';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
 export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     /** Holds preferences.json and the per-repo preference files. */
@@ -35,6 +36,7 @@ export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     accounts?: AccountsService;
     /** Resolves workspace ids for the WORKSPACE `instructions.*` keys. */
     store?: Pick<ProcessStore, 'getWorkspaces'>;
+    promptSuggestions?: PromptSuggestionOps;
 }
 
 /**

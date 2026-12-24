@@ -104,6 +104,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         Arc::clone(&terminals).launch_terminal(request)
     });
     if let Some(completion) = context.stores.prompt_completion.clone() {
+        completion.serve(context.node.clone());
         let node = context.node.clone();
         registry.register_unary(COMPLETE_PROMPT, move |request| {
             let (completion, node) = (completion.clone(), node.clone());
