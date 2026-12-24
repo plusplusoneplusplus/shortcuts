@@ -1,8 +1,6 @@
 //! Which folders skills are read from and the settings they go by, when no Node
 //! server runs ([`crate::own_answers`]): the answer to the query
 //! `skill-context`, as coc's `server/skills/front-registration.ts` gives it.
-//! What a sandbox brought along (its project's skills, its plugins) is still
-//! Node's.
 //!
 //! [`en_dev`] is coc's `server/endev/endev-detector.ts`: whether the EnDev tool
 //! works for a repo, which is found out once and kept in the repo's data folder.
@@ -10,40 +8,51 @@
 use std::path::{Path, PathBuf};
 
 use chrono::{SecondsFormat, Utc};
+use coc_base::workspace::Host;
+use coc_native_core::forge_skills::resolver::DEFAULT_SKILLS_DIRECTORY;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::repo_groups::ops;
+use coc_native_core::repo_groups::file::read;
 use coc_native_core::repo_groups::values::is_group_id;
+use coc_native_core::repo_groups::{extensions, ops};
+use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::get_workspaces_json;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::live_config;
+use crate::queue_place::SANDBOX_PREFIX;
+use crate::sandbox_plugins::SandboxPlugins;
+use crate::services::sandbox_messages::items;
+use crate::services::sandbox_reads::sandbox_record;
 use crate::services::sandbox_service::blocking;
 use crate::start_chores::shipped;
+use crate::turn_end::to_value;
 
 /// The folders and settings of the skills here.
 pub struct OwnSkills {
     chats: ChatDatabase,
     data_dir: String,
     config_file: String,
+    plugins: SandboxPlugins,
     /// The coc package's `dist`: the skills CoC ships are beside it.
     dist: PathBuf,
 }
 
 impl OwnSkills {
-    pub fn new(chats: ChatDatabase, data_dir: &str, config_file: &str, dist: &Path) -> Self {
+    pub fn new(
+        chats: ChatDatabase,
+        data_dir: &str,
+        config_file: &str,
+        dist: &Path,
+        plugins: &SandboxPlugins,
+    ) -> Self {
         let (data_dir, config_file) = (data_dir.to_owned(), config_file.to_owned());
-        Self { chats, data_dir, config_file, dist: dist.to_owned() }
+        Self { chats, data_dir, config_file, plugins: plugins.clone(), dist: dist.to_owned() }
     }
 
     /// The answer; `None` for a body that is no such query.
     pub async fn answer(&self, body: &Value, plugins: bool) -> Result<Option<Value>, String> {
         let Some(id) = body["repoId"].as_str() else { return Ok(None) };
-        if id.starts_with("sandbox-") && (body["project"] == true || body["chatId"].is_string()) {
-            return Err("this CoC server runs without Node, which the skills of a sandbox's \
-                        chats still need"
-                .into());
-        }
         let bundled = shipped(&self.dist)
             .ok_or_else(|| format!("the skills CoC ships are not beside {}", self.dist.display()))?
             .join("bundled-skills");
@@ -60,16 +69,25 @@ impl OwnSkills {
                 folders.prop("autoDetectDefaultFolders") != Js::Bool(false),
         });
         if !id.is_empty() {
-            if let Some(repo) = self.repo(id.to_owned()).await? {
+            if let Some(repo) = self.repo(id.to_owned(), body["project"] == true).await? {
                 answer["repo"] = repo;
+            }
+        }
+        if let Some(chat) = body["chatId"].as_str() {
+            match self.plugins.enabled(id, chat).await {
+                Ok(None) => {}
+                Ok(Some(plugins)) => answer["sandboxPlugins"] = to_value(&plugins),
+                Err(error) => answer["sandboxPluginsError"] = json!(error),
             }
         }
         Ok(Some(answer))
     }
 
-    async fn repo(&self, id: String) -> Result<Option<Value>, String> {
+    /// The repo `id`; with `project`, also what a sandbox has of its project.
+    async fn repo(&self, id: String, project: bool) -> Result<Option<Value>, String> {
         let database = self.chats.get().ok_or("the repos are in the chat database")?;
-        let all = move || get_workspaces_json(&database).map_err(|error| error.to_string());
+        let of = database.clone();
+        let all = move || get_workspaces_json(&of).map_err(|error| error.to_string());
         let all: String = blocking(all).await?;
         let all = Js::parse(&all).ok_or("the saved repos are not readable")?;
         let Js::Arr(repos) = &all else { return Err("the saved repos are not a list".into()) };
@@ -93,6 +111,16 @@ impl OwnSkills {
             ("workspaces", json!(workspaces)),
         ] {
             answer[key] = value;
+        }
+        if project && id.starts_with(SANDBOX_PREFIX) {
+            let (data_dir, of, repos) = (self.data_dir.clone(), id.clone(), all.clone());
+            let project = blocking(move || Ok(project_of(&database, &data_dir, &of, &repos)));
+            // As in Node, a project that can't be read has none.
+            let project = project.await?.unwrap_or(Js::Undef);
+            if let Js::Str(folder) = project.prop("skillsDir") {
+                answer["projectSkillsDir"] = json!(folder);
+            }
+            answer["projectSkillsOff"] = json!(texts(&project.prop("skillsOff")));
         }
         let data_dir = self.data_dir.clone();
         answer["members"] = blocking(move || Ok(json!(members(&data_dir, &id, all)))).await?;
@@ -119,6 +147,36 @@ fn texts(list: &Js) -> Vec<String> {
         _ => None,
     };
     items.iter().filter_map(text).collect()
+}
+
+/// The skills of the project that the sandbox behind `workspace` was made for:
+/// `skillsDir` when it has some, and the names in `skillsOff`. A project of this
+/// server is read as it is now, another one as it was sent.
+fn project_of(database: &Database, data_dir: &str, workspace: &str, repos: &Js) -> Option<Js> {
+    let record = sandbox_record(database, workspace.strip_prefix(SANDBOX_PREFIX)?).ok()?;
+    if !record.truthy() {
+        return None;
+    }
+    let project = record.prop("origin").prop("project");
+    if !record.prop("local").truthy() || !project.truthy() {
+        return Some(extensions::read_saved(data_dir, workspace));
+    }
+    let id = project.js_string();
+    if !is_group_id(&id) || read(data_dir, &id, false).is_none() {
+        return None;
+    }
+    let repo = items(repos).iter().find(|repo| repo.prop("id") == project)?;
+    let mut found = Js::obj(vec![("skillsOff", repo.prop("disabledSkills"))]);
+    let root = repo.prop("rootPath").js_string();
+    if !root.is_empty() {
+        let host = Host::current();
+        let folder =
+            host.resolve_path_for_host_filesystem(&root, &[DEFAULT_SKILLS_DIRECTORY]).ok()?;
+        if Path::new(&folder).exists() {
+            found.set("skillsDir", Js::Str(folder));
+        }
+    }
+    Some(found)
 }
 
 /// The repos of project `id` whose folders are there. A project whose file
