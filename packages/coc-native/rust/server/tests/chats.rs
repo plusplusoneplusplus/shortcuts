@@ -502,7 +502,7 @@ async fn a_search_finds_only_what_can_be_listed_and_read() {
     let listed: Vec<&Value> =
         listed["chats"].as_array().unwrap().iter().map(|chat| &chat["id"]).collect();
     let found = found["results"].as_array().unwrap();
-    assert_eq!(found.len(), 4 * 3, "not the archived chat, nor the interrupted replies");
+    assert_eq!(found.len(), 4 * 2, "no archived chat, deleted message or interrupted reply");
     for hit in found {
         let id = &hit["chat"]["id"];
         assert!(listed.contains(&id), "{id} is found and not listed");
