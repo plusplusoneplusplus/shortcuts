@@ -2,6 +2,9 @@
 //! blocks the server injects in front of it (chat style, selected skills,
 //! chat mode), so search can't match or show them.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter};
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::schema;
@@ -10,8 +13,16 @@ use tempfile::tempdir;
 const STYLE: &str = "<chat-style>\nSelected style: Direct.\nAvoid defensive language, \
                      self-protective disclaimers, unnecessary caveats.\n</chat-style>";
 
-fn open(directory: &tempfile::TempDir) -> Database {
-    let database = Database::open(directory.path().join("processes.db"), false).unwrap();
+fn open() -> Database {
+    filled(chat_database::open())
+}
+
+/// A SQLite file, which an earlier CoC may have left with an older schema.
+fn open_file(directory: &tempfile::TempDir) -> Database {
+    filled(Database::open(directory.path().join("processes.db"), false).unwrap())
+}
+
+fn filled(database: Database) -> Database {
     schema::initialize(&database).unwrap();
     database
         .exec(
@@ -60,8 +71,7 @@ fn indexed(database: &Database) -> Vec<Value> {
 
 #[test]
 fn user_turns_are_indexed_without_injected_blocks() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_turn(&database, 0, "user", &format!("{STYLE}\n\nFix stale restart"));
     add_turn(
         &database,
@@ -106,7 +116,7 @@ fn user_turns_are_indexed_without_injected_blocks() {
 #[test]
 fn upgrading_from_v43_reindexes_turns_indexed_with_their_injected_blocks() {
     let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open_file(&directory);
     // A v43 database: its triggers indexed the whole stored turn.
     database
         .exec(
@@ -198,8 +208,7 @@ const HIDDEN_ONLY: [&str; 12] = [
 
 #[test]
 fn thread_result_turns_index_only_their_title_and_shown_summary() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_relay_turn(&database, 0, &thread_result(RESULT_JSON), RECEIPT);
     add_turn(&database, 1, "assistant", "The thread Fix stale restart finished and opened PR #12.");
 
@@ -225,8 +234,7 @@ fn thread_result_turns_index_only_their_title_and_shown_summary() {
 
 #[test]
 fn thread_result_turns_show_the_reason_and_never_fall_back_to_raw_text() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     let cases: [(&str, &str); 8] = [
         (
             r#"{"title":"  Failed run ","outcome":"failed","summary":"partial","reason":" Could not clone "}"#,
@@ -264,8 +272,7 @@ fn thread_result_turns_show_the_reason_and_never_fall_back_to_raw_text() {
 
 #[test]
 fn user_text_quoting_a_thread_result_is_indexed_as_typed() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     let quoted = format!("Why does this show? {}", thread_result(RESULT_JSON));
     add_turn(&database, 0, "user", &quoted);
     // Not the server's receipt shape: ordinary turns.
@@ -288,8 +295,7 @@ fn user_text_quoting_a_thread_result_is_indexed_as_typed() {
 
 #[test]
 fn thread_result_index_follows_content_and_receipt_updates() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_turn(&database, 0, "user", &thread_result(RESULT_JSON));
     assert_eq!(search(&database, "untrusted").len(), 1);
 
@@ -314,7 +320,7 @@ fn thread_result_index_follows_content_and_receipt_updates() {
 #[test]
 fn upgrading_from_v44_reindexes_thread_result_turns() {
     let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open_file(&directory);
     // A v44 database: its triggers indexed a thread result turn's raw text.
     database
         .exec(
@@ -368,7 +374,7 @@ fn upgrading_from_v44_reindexes_thread_result_turns() {
 #[test]
 fn upgrading_from_v43_strips_blocks_and_reindexes_thread_results_together() {
     let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open_file(&directory);
     database
         .exec(
             "DROP TRIGGER conversation_search_ai;
@@ -404,8 +410,7 @@ the ask_user tool. Their answers follow this block.\n\
 
 #[test]
 fn ask_user_resume_turns_index_only_the_questions_and_answers() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_turn(&database, 0, "user", ASK_USER_RESUME);
     add_turn(
         &database,
@@ -428,8 +433,7 @@ fn ask_user_resume_turns_index_only_the_questions_and_answers() {
 
 #[test]
 fn ralph_instruction_block_is_not_indexed_but_the_goal_is() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     add_turn(
         &database,
         0,
@@ -445,7 +449,7 @@ fn ralph_instruction_block_is_not_indexed_but_the_goal_is() {
 #[test]
 fn upgrading_from_v45_reindexes_ask_user_resume_turns() {
     let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open_file(&directory);
     // A v45 database: its triggers kept the <coc-ask-user-resume> block.
     database
         .exec(
@@ -474,8 +478,7 @@ fn upgrading_from_v45_reindexes_ask_user_resume_turns() {
 
 #[test]
 fn a_chats_own_search_finds_only_what_came_before_its_latest_user_message() {
-    let directory = tempdir().unwrap();
-    let database = open(&directory);
+    let database = open();
     database
         .exec(
             "UPDATE processes SET archived = 1 WHERE id = 'chat';

@@ -329,9 +329,8 @@ async fn a_dangerous_command_waits_on_a_card() {
         let ask = server.ask("turn-approval", json!({ "turn": "t", "request": request }));
         assert_eq!(tokio::join!(ask, user).0, said);
     }
-    // An act of a chat that is not an answer is for others.
-    let compact = json!({ "chatId": CHAT, "act": "compact", "args": {} });
-    assert!(server.own.answer("chat-act", &compact).await.is_none());
+    let unknown = json!({ "chatId": CHAT, "act": "no such act", "args": {} });
+    assert!(server.own.answer("chat-act", &unknown).await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]

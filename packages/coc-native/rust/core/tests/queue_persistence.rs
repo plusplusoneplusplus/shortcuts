@@ -6,6 +6,9 @@
 //! through a queue manager) and refusals must match. coc's
 //! `queue-persistence-golden.test.ts` replays every scenario end to end.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::collections::{HashMap, HashSet};
 
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
@@ -219,7 +222,7 @@ fn restore_scenarios_match_golden() {
             continue;
         }
         let name = case["name"].as_str().unwrap();
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         schema::initialize(&database).unwrap();
         let mut persistence = QueuePersistence::new(database.clone()).unwrap();
         let ordered_seed =
@@ -254,7 +257,7 @@ fn restore_scenarios_match_golden() {
 
 #[test]
 fn control_plans_drop_expired_pauses() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let mut persistence = QueuePersistence::new(database.clone()).unwrap();
     persistence.repo_path_changed("ws", "/repo").unwrap();
@@ -297,7 +300,7 @@ fn control_plans_drop_expired_pauses() {
 
 #[test]
 fn change_events_persist_items_control_gate_and_repo_state() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let mut persistence = QueuePersistence::new(database.clone()).unwrap();
     let items = r#"[{"id":"a","type":"custom","priority":"normal","status":"queued","createdAt":1,"payload":{"z":1,"a":2},"config":{}},{"kind":"pause-marker","id":"m","createdAt":2,"repoId":"other"}]"#;

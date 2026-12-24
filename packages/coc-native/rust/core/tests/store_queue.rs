@@ -1,6 +1,9 @@
 //! Queue rows and repo state of `store::queue`. forge's `SqliteQueueStore`
 //! suite covers the task mapping end to end through the addon.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::{queue, schema};
 
@@ -9,7 +12,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }

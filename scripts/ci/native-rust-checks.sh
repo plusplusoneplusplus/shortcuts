@@ -34,7 +34,16 @@ cargo clippy --manifest-path packages/coc-native/sdks/connector/Cargo.toml --all
 
 step "Rust unit tests"
 cargo test --no-fail-fast --locked --manifest-path "$manifest" -p coc-base -p coc-api
-cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core
+env -u COC_TEST_POSTGRES cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core
+# Again on Postgres, with COC_TEST_POSTGRES set to an empty database's address:
+# the tests that open their chat database through tests/support.
+if [ -n "${COC_TEST_POSTGRES:-}" ]; then
+    on_postgres=()
+    for file in $(grep -l '^mod chat_database;' packages/coc-native/rust/core/tests/*.rs); do
+        on_postgres+=(--test "$(basename "$file" .rs)")
+    done
+    cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core "${on_postgres[@]}" -- --test-threads=4
+fi
 # The Rust front's lifecycle tests run a node fixture; they skip without node.
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-server
 # The WhatsApp bot crate (sdks/connector) links into the SDK addon.

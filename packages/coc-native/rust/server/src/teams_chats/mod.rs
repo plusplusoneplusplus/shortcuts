@@ -271,7 +271,7 @@ impl TeamsChats {
         WatchedTeams { chats: self.clone(), events }
     }
 
-    fn configure_from(&self, body: &Value) -> Result<Value, ChannelError> {
+    pub(crate) fn configure_from(&self, body: &Value) -> Result<Value, ChannelError> {
         let invalid = |message: &str| ChannelError::new(ErrorCode::InvalidArgument, message);
         let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
         let data_dir = data_dir.ok_or_else(|| invalid("dataDir is required"))?;

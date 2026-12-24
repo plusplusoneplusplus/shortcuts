@@ -8,6 +8,8 @@
 
 use super::schema_sql as sql;
 use super::search_index;
+use crate::postgres::{self, schema::SearchNames};
+use crate::shared_chat::INJECTED_PROMPT_BLOCK_TAGS;
 use crate::sqlite::{Database, Error, Parameters, Result, Value};
 
 /// The schema every database is stamped with after [`initialize`].
@@ -93,6 +95,9 @@ fn row_counts(database: &Database) -> Result<Vec<(&'static str, Option<Value>)>>
 }
 
 fn initialize_with(database: &Database, upgrade: impl FnOnce(i64) -> Result<()>) -> Result<()> {
+    if database.is_postgres() {
+        return initialize_postgres(database);
+    }
     // PRAGMAs must run outside the transaction.
     database.pragma("journal_mode = WAL")?;
     database.pragma("synchronous = NORMAL")?;
@@ -112,6 +117,69 @@ fn initialize_with(database: &Database, upgrade: impl FnOnce(i64) -> Result<()>)
     }
 
     database.transaction(|| upgrade(version_before))
+}
+
+/// The tables of a Postgres database, all at once: the first CoC that could
+/// use one had schema 48, so there is nothing older to upgrade. The functions
+/// and triggers are defined at every start, so a later CoC can correct them.
+fn initialize_postgres(database: &Database) -> Result<()> {
+    let version = database.schema_version()?;
+    if version != 0 && version != SCHEMA_VERSION {
+        return Err(Error::UnsupportedVersion(version));
+    }
+    if version == 0 && database.has_table("processes")? {
+        return Err(Error::InvalidArgument(
+            "the Postgres database already holds tables of something else".into(),
+        ));
+    }
+    let (visibility, names) = (
+        ["deleted_at", "archived"],
+        SearchNames {
+            receipt: search_index::THREAD_RESULT_RECEIPT_PREFIX,
+            result: search_index::THREAD_RESULT_PREFIX,
+            blocks: &INJECTED_PROMPT_BLOCK_TAGS,
+        },
+    );
+    database.transaction(|| {
+        if version == 0 {
+            for tables in [
+                sql::PROCESSES,
+                sql::CONVERSATION_TURNS,
+                sql::WORKSPACES,
+                sql::QUEUE_TASKS,
+                sql::QUEUE_REPO_STATE,
+                sql::SCHEDULE_RUNS,
+                sql::CRONS,
+                sql::WAKEUPS,
+                sql::BASE_INDEXES,
+                sql::COMMIT_CHAT_BINDINGS,
+                sql::COMMIT_CHAT_BINDINGS_INDEX,
+                sql::NOTE_CHAT_BINDINGS,
+                sql::NOTE_CHAT_BINDINGS_INDEX,
+                sql::PULL_REQUEST_CHAT_BINDINGS,
+                sql::PULL_REQUEST_CHAT_BINDINGS_INDEX,
+                sql::WORK_ITEM_CHAT_BINDINGS,
+                sql::WORK_ITEM_CHAT_BINDINGS_INDEX,
+                sql::TASK_GROUPS,
+                sql::TASK_GROUP_MEMBERS,
+                sql::TASK_GROUP_INDEXES,
+                sql::TURNS_RELAY_REQUEST_INDEX,
+                sql::RELAY_AND_MIRROR_SCHEMA,
+                "ALTER TABLE processes ADD COLUMN history_revision INTEGER NOT NULL DEFAULT 0",
+                sql::PROCESSES_WS_SEEN_INDEX,
+                sql::PROCESSES_ACTIVITY_INDEXES,
+                sql::SENTINEL_MIRROR_DELIVERY_INDEXES,
+                sql::PROCESS_RESULTS_TABLE,
+            ] {
+                database.exec(tables)?;
+            }
+        }
+        database.define(&postgres::schema::definitions(&HISTORY_FIELDS, &visibility, &names))?;
+        if version == 0 {
+            database.set_schema_version(SCHEMA_VERSION)?;
+        }
+        Ok(())
+    })
 }
 
 /// Use a process database that another process owns: it ran [`initialize`] and
@@ -204,7 +272,8 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     database.exec(sql::PROCESSES_ACTIVITY_INDEXES)?;
     database.exec(sql::PROCESSES_HEADS_INDEX)?;
     database.exec(sql::SENTINEL_MIRROR_DELIVERY_INDEXES)?;
-    database.exec(sql::PROCESS_RESULTS)?;
+    database.exec(sql::PROCESS_RESULTS_TABLE)?;
+    database.exec(sql::PROCESS_RESULTS_DELETE)?;
     // Runs inside this transaction: an interrupted start rolls the whole move
     // back and the next start does it again.
     if version_before < 43 {

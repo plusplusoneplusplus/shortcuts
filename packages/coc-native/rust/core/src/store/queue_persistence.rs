@@ -229,7 +229,10 @@ impl QueuePersistence {
             return Ok(());
         }
         self.database
-            .prepare("INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)")
+            .prepare(
+                "INSERT INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?) \
+                 ON CONFLICT (repo_id) DO UPDATE SET root_path = excluded.root_path",
+            )
             .run(&positional(vec![text(repo_id), text(root_path)]))?;
         Ok(())
     }
@@ -559,7 +562,7 @@ impl QueuePersistence {
             .database
             .prepare(
                 "SELECT 1 FROM processes WHERE id = ?
-                    AND json_extract(metadata, '$.initialTurnPending') IS NOT 1",
+                    AND COALESCE(json_type(metadata, '$.initialTurnPending'), '') <> 'true'",
             )
             .get(&positional(vec![text(process_id)]))?
             .is_some())

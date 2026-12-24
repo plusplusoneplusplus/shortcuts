@@ -268,8 +268,12 @@ pub fn import_snapshot_runs(database: &Database, repo_id: &str, runs: &[Json]) -
         return Ok(());
     }
     let statement = database.prepare(
-        "INSERT OR REPLACE INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
-            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)",
+        "INSERT INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
+            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)
+            ON CONFLICT (id) DO UPDATE SET schedule_id = excluded.schedule_id, repo_id = excluded.repo_id,
+                started_at = excluded.started_at, completed_at = excluded.completed_at, status = excluded.status,
+                trigger = excluded.trigger, summary = excluded.summary, error = excluded.error,
+                duration_ms = excluded.duration_ms, process_id = excluded.process_id, task_id = excluded.task_id",
     );
     database.transaction(|| {
         for run in runs {
