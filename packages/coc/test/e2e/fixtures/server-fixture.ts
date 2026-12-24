@@ -116,11 +116,18 @@ export async function patchApiResponses(page: Page): Promise<void> {
     });
 }
 
-export const test = base.extend<ServerFixture & { _context: ServerContext }>({
+export const test = base.extend<ServerFixture & { _context: ServerContext }, {
+    /**
+     * Owners that differ from coc-server's defaults, by switch. A process reads the
+     * switches once, so this holds for a whole file: `test.use` at its top level.
+     */
+    switches: Record<string, string>;
+}>({
+    switches: [{}, { option: true, scope: 'worker' }],
     slackApiUrl: [undefined, { option: true }],
     telegramMockAddress: [undefined, { option: true }],
 
-    _context: async ({ slackApiUrl, telegramMockAddress }, use) => {
+    _context: async ({ slackApiUrl, telegramMockAddress, switches }, use) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-'));
 
         // Write memory-config.json so memory routes use the temp dir instead of ~/.coc/memory
@@ -142,7 +149,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             }),
         );
 
-        const front = await startE2EFront(tmpDir);
+        const front = await startE2EFront(tmpDir, switches);
         const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const mockAI = createE2EMockSDKService();
 
