@@ -71,7 +71,8 @@ async fn setup(case: &Value) -> Setup {
     }
     let place = (data, config.to_str().unwrap().to_owned());
     let host = "127.0.0.1".to_owned();
-    let own = OwnAnswers::new(stores.clone(), Arc::default(), place, host, dir.path()).unwrap();
+    let own =
+        OwnAnswers::new(stores.clone(), Arc::default(), place, host, dir.path(), 100.0).unwrap();
     Setup { own, dir, stores }
 }
 

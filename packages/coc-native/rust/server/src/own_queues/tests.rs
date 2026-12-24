@@ -1,0 +1,294 @@
+use coc_native_core::repo_groups::file::read as read_group;
+use coc_native_core::repo_groups::ops;
+use coc_native_core::store::process_ops::{get_process_json, register_workspace_json};
+
+use super::*;
+
+struct Server {
+    queues: OwnQueues,
+    directory: tempfile::TempDir,
+}
+
+/// Folders as this system resolves them.
+fn folder(name: &str) -> String {
+    resolve(WIN32, &cwd(), &format!("/coc-queues/{name}"))
+}
+
+impl Server {
+    /// With the repo `repo` and the Global workspace.
+    fn new(config: &str) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let data_dir = directory.path().to_str().unwrap().to_owned();
+        let chats = ChatDatabase::default();
+        chats.open(&data_dir).unwrap();
+        let settings = LiveConfig::default();
+        let config = Js::parse(config).unwrap();
+        settings.open(&format!("{data_dir}/config.yaml"), Some(config)).unwrap();
+        let queues = OwnQueues(Arc::new(Inner {
+            queues: TaskQueues::new(chats.clone()),
+            chats,
+            settings,
+            running_work: None,
+            data_dir,
+            history: HISTORY,
+            state: Mutex::default(),
+        }));
+        let server = Self { queues, directory };
+        server.register("repo", &folder("repo"));
+        server.register(GLOBAL_WORKSPACE, &folder("global"));
+        server
+    }
+
+    fn database(&self) -> Database {
+        self.queues.0.database().unwrap()
+    }
+
+    fn register(&self, id: &str, root: &str) {
+        let workspace = json!({ "id": id, "name": id, "rootPath": root });
+        register_workspace_json(&self.database(), &workspace.to_string()).unwrap();
+    }
+
+    async fn ask(&self, name: &str, body: Value) -> Value {
+        self.queues.answer(name, &body).await.unwrap().unwrap().expect("a body it knows")
+    }
+
+    async fn add(&self, task: Value) -> String {
+        let answer = self.ask("queue-add", json!({ "task": task.to_string() })).await;
+        answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned()
+    }
+
+    fn chat(&self, task: &str) -> Option<Value> {
+        let chat = get_process_json(&self.database(), &format!("queue_{task}")).unwrap();
+        chat.map(|chat| serde_json::from_str(&chat).unwrap())
+    }
+
+    /// `[queue, repo, folder, waiting tasks]` of each queue.
+    fn queued(&self) -> Vec<(u64, String, String, Vec<String>)> {
+        self.queues.0.queues.read(None, |queue| {
+            let ids = queue.tasks.items().map(|task| text(task, "id").to_owned()).collect();
+            (queue.id, queue.repo_id.to_owned(), queue.root_path.to_owned(), ids)
+        })
+    }
+}
+
+fn chat_task(payload: Value) -> Value {
+    let mut whole = json!({ "kind": "chat", "mode": "autopilot", "workspaceId": "repo" });
+    whole.as_object_mut().unwrap().extend(payload.as_object().unwrap().clone());
+    json!({ "type": "chat", "priority": "normal", "payload": whole, "config": {} })
+}
+
+#[tokio::test]
+async fn a_new_chat_is_stored_and_queued_in_its_repo() {
+    let server = Server::new(r#"{"defaultProvider":"claude"}"#);
+    let mut task = chat_task(json!({
+        "prompt": "Fix the build", "customTitle": "Build",
+        "context": {
+            "spawnedFromProcessId": "queue_parent", "browserMode": true,
+            "noteChat": { "notePath": "plans/a.md", "noteTitle": "A", "scope": "per-section" },
+        },
+    }));
+    task["config"]["model"] = "opus".into();
+    let id = server.add(task).await;
+    assert_eq!(server.queued(), [(1, "repo".into(), folder("repo"), vec![id.clone()])]);
+    let chat = server.chat(&id).unwrap();
+    for (key, value) in [
+        ("status", "queued"),
+        ("customTitle", "Build"),
+        ("fullPrompt", "Fix the build"),
+        ("promptPreview", "Fix the build"),
+        ("lastMessagePreview", "Fix the build"),
+        ("parentProcessId", "queue_parent"),
+        ("workingDirectory", &folder("repo")),
+    ] {
+        assert_eq!(chat[key], value, "{key}");
+    }
+    let expected = json!({
+        "type": "chat", "queueTaskId": id, "mode": "autopilot", "browserMode": true,
+        "initialTurnPending": true, "priority": "normal", "workspaceId": "repo",
+        "provider": "claude", "model": "opus",
+        "notePath": "plans/a.md", "noteTitle": "A", "noteChatScope": "per-section",
+    });
+    for (key, value) in expected.as_object().unwrap() {
+        assert_eq!(&chat["metadata"][key], value, "{key}");
+    }
+    let bound = note_chat::get(&server.database(), "repo", "plans").unwrap();
+    assert_eq!(bound.unwrap().task_id, id);
+}
+
+#[tokio::test]
+async fn only_a_new_chat_gets_a_record() {
+    let server = Server::new("{}");
+    let later = server.add(chat_task(json!({ "prompt": "more", "processId": "queue_a" }))).await;
+    assert!(server.chat(&later).is_none());
+    let script = json!({
+        "type": "run-script", "priority": "low", "config": {},
+        "payload": { "kind": "run-script", "script": "true", "workingDirectory": folder("repo/sub") },
+    });
+    let script = server.add(script).await;
+    assert!(server.chat(&script).is_none());
+    // A folder in a repo has a queue of its own, which is the repo's.
+    let sub = (2, "repo".into(), folder("repo/sub"), vec![script]);
+    assert_eq!(server.queued()[1], sub);
+    // Without a repo it is the Global workspace's.
+    let anywhere = server.add(chat_task(json!({ "prompt": "hi", "workspaceId": "" }))).await;
+    let global = (3, GLOBAL_WORKSPACE.into(), folder("global"), vec![anywhere.clone()]);
+    assert_eq!(server.queued()[2], global);
+    assert_eq!(server.chat(&anywhere).unwrap()["metadata"]["workspaceId"], GLOBAL_WORKSPACE);
+}
+
+#[tokio::test]
+async fn a_task_sent_again_is_queued_once() {
+    let server = Server::new("{}");
+    let mut task = chat_task(json!({ "prompt": "hi", "processId": "queue_a" }));
+    task["id"] = "pending-a".into();
+    server.add(task.clone()).await;
+    let args = json!([task]).to_string();
+    let body = json!({ "queue": 1, "op": "enqueue", "args": args });
+    assert_eq!(server.ask("queue-change", body).await, json!({ "results": ["pending-a"] }));
+    assert_eq!(server.queued()[0].3, ["pending-a"]);
+}
+
+#[tokio::test]
+async fn a_refused_chat_leaves_no_record() {
+    let server = Server::new("{}");
+    server.ask("queue-context", json!({ "repoId": "repo", "create": true })).await;
+    server.ask("queue-change", json!({ "queue": 1, "op": "enterDrainMode", "args": [] })).await;
+    let mut task = chat_task(json!({ "prompt": "hi" }));
+    task["id"] = "a".into();
+    let answer = server.ask("queue-add", json!({ "task": task.to_string() })).await;
+    assert!(answer["refused"].is_string(), "{answer}");
+    assert!(server.chat("a").is_none());
+}
+
+#[tokio::test]
+async fn a_repo_s_queue_is_made_when_asked_and_moves_with_it() {
+    let server = Server::new(r#"{"features":{"botManagedConversations":true}}"#);
+    let asked = |create: bool| json!({ "repoId": "repo", "create": create });
+    let context = server.ask("queue-context", asked(false)).await;
+    let global = json!({ "globalPaused": false, "globalAutopilotPaused": false });
+    let none = json!({ "queue": null, "global": global, "commands": [], "botControl": true });
+    assert_eq!(context, none);
+    assert_eq!(server.ask("queue-context", asked(true)).await["queue"], 1);
+    assert_eq!(server.ask("queue-context", asked(false)).await["queue"], 1);
+    let unknown = json!({ "repoId": "other", "create": true });
+    assert_eq!(server.ask("queue-context", unknown).await["queue"], Value::Null);
+
+    server.register("repo", &folder("moved"));
+    assert_eq!(server.ask("queue-context", asked(false)).await["queue"], 1);
+    assert_eq!(server.queued(), [(1, "repo".into(), folder("moved"), vec![])]);
+    let stored = server.queues.0.queues.repo_paths().unwrap();
+    assert!(stored.contains(&("repo".into(), folder("moved"))), "{stored:?}");
+}
+
+#[tokio::test]
+async fn new_queues_take_the_settings_of_all() {
+    let server = Server::new("{}");
+    let paused = json!({ "globalPaused": true, "globalTaskDelayMinutes": 5 });
+    let body = json!({ "queue": null, "op": "pause", "args": [null], "global": paused });
+    assert_eq!(server.ask("queue-change", body).await, json!({ "results": [] }));
+    server.add(chat_task(json!({ "prompt": "hi" }))).await;
+    let state =
+        server.queues.0.queues.read(None, |queue| {
+            (queue.tasks.state().is_paused(), queue.tasks.state().paused_until())
+        });
+    assert_eq!(state, [(true, None)]);
+    let resumed =
+        json!({ "queue": null, "op": "resume", "args": [], "global": { "globalPaused": false } });
+    assert_eq!(server.ask("queue-change", resumed).await, json!({ "results": [null] }));
+    let context = server.ask("queue-context", json!({ "repoId": "" })).await;
+    assert_eq!(context["global"]["globalPaused"], false);
+    assert_eq!(context["global"]["globalTaskDelayMinutes"].as_f64(), Some(5.0));
+}
+
+#[test]
+fn a_pause_of_all_queues_ends() {
+    let global = json!({
+        "globalPaused": true, "globalPausedUntil": 5, "globalPauseSource": "manual",
+        "globalAutopilotPaused": true, "globalAutopilotPausedUntil": 9,
+    });
+    let Value::Object(mut global) = global else { unreachable!() };
+    end_pauses(&mut global, 5.0);
+    let left = json!({ "globalAutopilotPaused": true, "globalAutopilotPausedUntil": 9 });
+    assert_eq!(Value::Object(global), left);
+}
+
+#[tokio::test]
+async fn starts_a_task_only_when_nothing_changed() {
+    let server = Server::new("{}");
+    let id = server.add(chat_task(json!({ "prompt": "hi" }))).await;
+    // Made, opened for tasks, and one task.
+    let start = |seen: u64| json!({ "queue": 1, "seen": seen, "item": id });
+    assert_eq!(server.ask("queue-start", start(2)).await, json!({ "started": false }));
+    assert_eq!(server.ask("queue-start", start(3)).await, json!({ "started": true }));
+    assert_eq!(server.ask("queue-start", start(4)).await, json!({ "started": false }));
+    assert_eq!(
+        server.ask("queue-cancel", json!({ "task": id })).await,
+        json!({ "cancelled": true })
+    );
+    assert_eq!(
+        server.ask("queue-cancel", json!({ "task": "x" })).await,
+        json!({ "cancelled": false })
+    );
+}
+
+#[tokio::test]
+async fn a_pause_marker_pauses_its_queue() {
+    let server = Server::new("{}");
+    server.ask("queue-context", json!({ "repoId": "repo", "create": true })).await;
+    let marker = json!({ "queue": 1, "op": "insertPauseMarker", "args": [-1, 2] });
+    let marker = server.ask("queue-change", marker).await["results"][0].clone();
+    let before = now_millis() as f64;
+    let start = json!({ "queue": 1, "seen": 3, "item": marker });
+    assert_eq!(server.ask("queue-start", start).await, json!({ "started": true }));
+    let until = server.queues.0.queues.read(None, |queue| queue.tasks.state().paused_until());
+    assert!(until[0].unwrap() >= before + 2.0 * 3_600_000.0);
+    assert!(server.queued()[0].3.is_empty());
+}
+
+#[tokio::test]
+async fn a_new_chat_s_settings_come_from_the_config() {
+    let server = Server::new(
+        r#"{"defaultProvider":"codex","browserControl":{"enabled":true},
+            "features":{"autoAgentProviderRouting":true},
+            "models":{"providers":{"claude":{"effortTiers":{"high":{"model":"m"}}}}}}"#,
+    );
+    let body = json!({ "workspaceId": "repo", "provider": "claude", "starts": true });
+    let answer = server.ask("queue-new-chat", body).await;
+    assert_eq!(answer["defaultProvider"], "claude");
+    assert_eq!(answer["autoRouting"], true);
+    assert_eq!(answer["tiers"]["high"]["model"], "m");
+    assert_eq!(answer["models"], Value::Null);
+    let off = !disabled_tools(&server.queues.0.data_dir, "repo").contains(&"browser".to_owned());
+    assert_eq!(answer["browser"], off);
+    let answer = server.ask("queue-new-chat", json!({ "provider": null })).await;
+    assert_eq!(
+        answer,
+        json!({ "autoRouting": true, "defaultProvider": "codex", "browser": false, "tiers": null, "models": null })
+    );
+}
+
+#[tokio::test]
+async fn a_project_keeps_its_live_orchestrator() {
+    let server = Server::new("{}");
+    let data_dir = server.directory.path().to_str().unwrap().to_owned();
+    let create = json!({
+        "op": "create", "groupId": "", "workspaces": [], "exclusiveWriter": false,
+        "input": { "name": "P", "members": [] },
+    });
+    let made = ops::run(&data_dir, &Js::from_value(&create), "2026-01-01T00:00:00.000Z").unwrap();
+    let project = text(&made, "id").to_owned();
+    register_workspace_json(&server.database(), &made.stringify().unwrap()).unwrap();
+    let task = || {
+        chat_task(json!({
+            "prompt": "hi", "workspaceId": project, "context": { "orchestrator": true },
+        }))
+    };
+    let orchestrator = || {
+        let group = read_group(&data_dir, &project, false).unwrap();
+        text(&group, "orchestratorProcessId").to_owned()
+    };
+    let first = server.add(task()).await;
+    assert_eq!(orchestrator(), format!("queue_{first}"));
+    server.add(task()).await;
+    assert_eq!(orchestrator(), format!("queue_{first}"));
+}

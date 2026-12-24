@@ -31,10 +31,12 @@ use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_providers::OwnProviders;
+use crate::own_queues::OwnQueues;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
+use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
 use crate::without_node::json_answer;
@@ -69,6 +71,7 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
+    queues: Option<OwnQueues>,
     turn_tools: OwnTurnTools,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
@@ -78,13 +81,15 @@ pub struct OwnAnswers {
 }
 
 impl OwnAnswers {
-    /// `dist` is the coc package's `dist`, which says which build it is.
+    /// `dist` is the coc package's `dist`, which says which build it is;
+    /// `queue_history` how many finished tasks a queue keeps.
     pub fn new(
         stores: Stores,
         served: Arc<OnceLock<Registry>>,
         (data_dir, config_file): (String, String),
         host: String,
         dist: &Path,
+        queue_history: f64,
     ) -> Result<Self, String> {
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
@@ -95,6 +100,7 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            queues: OwnQueues::new(&stores, &data_dir, queue_history),
             turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone()),
             chat_context: ChatContext::new(&stores),
             providers: OwnProviders::new(&stores, data_dir.clone(), dist),
@@ -142,8 +148,26 @@ impl OwnAnswers {
                 self.hear(name, body).await;
                 Ok(json!({}))
             }
-            _ => return None,
+            _ => return self.queue(name, body).await,
         })
+    }
+
+    /// The answer to a query about the task queues, which the pages hear of
+    /// when it changed one.
+    async fn queue(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
+        let answer = self.queues.as_ref()?.answer(name, body).await?.transpose()?;
+        if let Ok(answer) = &answer {
+            if name == "queue-add" {
+                if let Some(id) = answer["id"].as_str() {
+                    let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
+                    self.changes.tell("chat-changed", &chat);
+                }
+            }
+            if !["queue-context", "queue-new-chat"].contains(&name) {
+                self.changes.tell("queue-changed", &Value::Null);
+            }
+        }
+        Some(answer)
     }
 
     /// Hear the event `name`; false when only Node can do all it asks for.
