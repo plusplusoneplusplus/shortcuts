@@ -34,6 +34,8 @@ const STORES: &[StoreId] = &[
     StoreId::ProjectReplies,
     StoreId::Dreams,
     StoreId::LanguageServers,
+    StoreId::Sandboxes,
+    StoreId::RunningWork,
 ];
 const SERVICES: &[&str] =
     &["SettingService", "FileService", "CommentService", "AutomationService", "WorkItemService"];
