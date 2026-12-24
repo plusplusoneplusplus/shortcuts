@@ -499,6 +499,12 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    if let (Some(logs), false) = (&stores.logs, options.without_node) {
+        if let Err(error) = log_lines::show(logs.clone()) {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    }
     let turns_here = match chat_turns_here(&stores, &entry) {
         Ok(turns) => turns,
         Err(error) => {
