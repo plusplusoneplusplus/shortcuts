@@ -164,7 +164,7 @@ impl ChatQueue {
         req: SendMessageRequest,
     ) -> Result<SendMessageResponse, Answer> {
         if req.side_note.is_some() {
-            return Err(Answer::Decline);
+            return self.reads.ask_side_note(req).await;
         }
         let entry = self.sends.entry(&req.chat_id, &req.idempotency_key);
         // On its own: a client that goes away must not cut it short, or asking

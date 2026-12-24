@@ -10,6 +10,7 @@ import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplu
 import type { BrowserCommand, BrowserCommandResult, DashboardChatQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { randomUUID } from 'node:crypto';
 import type { FrontRegistration } from '../front-events';
+import { askFront } from '../shared/front-ask';
 import { createFrontSockets } from '../shared/front-sockets';
 import { BrowserControlRelay } from './browser-control-relay';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
@@ -56,18 +57,8 @@ export class FrontPageSockets {
     }
 
     /** Has one open window answer a request; stopped with `signal`. */
-    async ask<T>(op: 'execute' | 'discover', request: object, signal?: AbortSignal): Promise<T> {
-        signal?.throwIfAborted();
-        let outcome: { answer?: string; error?: string } = {};
-        try {
-            await this.channel.stream('page_sockets', op, { request: JSON.stringify(request) },
-                line => { outcome = line as typeof outcome; }, signal);
-        } catch (error) {
-            signal?.throwIfAborted();
-            throw error;
-        }
-        if (outcome.answer === undefined) {throw new Error(outcome.error ?? 'coc-server stopped the request');}
-        return JSON.parse(outcome.answer) as T;
+    ask<T>(op: 'execute' | 'discover', request: object, signal?: AbortSignal): Promise<T> {
+        return askFront(this.channel, 'page_sockets', op, request, signal);
     }
 }
 

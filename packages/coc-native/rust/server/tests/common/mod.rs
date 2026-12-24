@@ -20,6 +20,7 @@ use coc_server::internal::{self, Secret};
 use coc_server::language_servers::LanguageServers;
 use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
+use coc_server::peer_links::PeerLinks;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
@@ -230,6 +231,13 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
     }
 
+    /// The event channel to other servers, with Node's `answers` (its
+    /// handlers answer `peer-event`).
+    pub async fn with_peer_links(links: PeerLinks, answers: Answers) -> Front {
+        let stores = Stores { peer_channel: Some(links), ..Stores::default() };
+        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+    }
+
     /// The agents' tools, with Node's `answers`.
     pub async fn with_agent_tools(
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
@@ -265,6 +273,9 @@ impl Front {
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
         }
+        if let Some(connection) = &stores.teams_connection {
+            tokio::spawn(connection.clone().relay(node.clone()));
+        }
         if let Some(whatsapp) = &stores.whatsapp {
             tokio::spawn(whatsapp.clone().relay(node.clone()));
         }
@@ -282,6 +293,9 @@ impl Front {
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);
+        }
+        if let Some(links) = &stores.peer_channel {
+            links.connect(&node);
         }
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
@@ -335,6 +349,11 @@ impl Front {
     pub async fn batch(&self, body: Vec<u8>) -> String {
         let path = "/rpc/coc.v1.ServerService/BatchReads";
         send(self.public, path, "application/connect+json", body).await
+    }
+
+    /// The public port's URL.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.public)
     }
 
     /// While `down`, Node hangs up on everyone.

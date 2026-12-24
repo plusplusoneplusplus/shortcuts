@@ -33,7 +33,7 @@ import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 export interface ScheduleInfrastructure {
     scheduleManager: ScheduleManager;
     scheduleRunPersistence: ScheduleRunStore;
-    repoEventPoller: RepoEventPoller;
+    repoEventPoller: Pick<RepoEventPoller, 'status' | 'skips'>;
     /** Close owned resources. Call on server shutdown. */
     dispose: () => void;
 }
@@ -87,6 +87,17 @@ export async function createScheduleInfrastructure(
         processStore: store,
         queueManager: queueFacade,
     }));
+    scheduleManager.on('change', event => {
+        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
+    });
+    if (scheduleManager instanceof FrontScheduleManager) {
+        // coc-server watches the repos.
+        const repoEventPoller = {
+            status: (repoId: string) => scheduleManager.repoEventStatus(repoId),
+            skips: (repoId: string, scheduleId: string) => repoEventStore.listSkips(repoId, scheduleId),
+        };
+        return { scheduleManager, scheduleRunPersistence, repoEventPoller, dispose: () => {} };
+    }
     const repoEventPoller = new RepoEventPoller({
         scheduler: jobs,
         store: repoEventStore,
@@ -94,9 +105,6 @@ export async function createScheduleInfrastructure(
         fireEvent: (repoId, scheduleId, fire) => scheduleManager.fireEvent(repoId, scheduleId, fire),
         resolveRepo: repoId => resolveRepoSource(scheduleManager.getWorkspacePath(repoId)),
         getToken: (source, repoId) => readRepoToken(dataDir, source, repoId),
-    });
-    scheduleManager.on('change', event => {
-        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
     });
     repoEventPoller.start();
 

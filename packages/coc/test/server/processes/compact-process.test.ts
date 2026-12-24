@@ -3,10 +3,11 @@
  * Teams/WhatsApp `compact` command.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { CompactUnsupportedError } from '../../../src/agents';
 import { APIError } from '../../../src/server/errors';
+import { serverTurns } from '../../../src/server/executors/server-turns';
 import { compactGuardError, compactProcess } from '../../../src/server/processes/compact-process';
 
 const compactSession = vi.fn();
@@ -136,5 +137,40 @@ describe('compactProcess', () => {
                 compaction: expect.objectContaining({ customInstructions }),
             }),
         }));
+    });
+
+    describe('of a chat that coc-server runs', () => {
+        const compact = vi.spyOn(serverTurns(), 'compact');
+        const compacts = vi.spyOn(serverTurns(), 'compacts');
+        beforeEach(() => { compacts.mockReturnValue(true); });
+        afterEach(() => { compacts.mockReset(); compact.mockReset(); });
+
+        it('has coc-server do and store it, and tells open pages the new usage', async () => {
+            const result = { success: true, messagesRemoved: 4, tokensRemoved: 68_000 };
+            compact.mockResolvedValue({ result, usage: { currentTokens: 14_000 } });
+            const outcome = await compactProcess(store, makeProcess({ status: 'failed', workingDirectory: '/repo' }), 'focus on relay');
+            expect(outcome).toEqual({ result, tokensBefore: 82_000, tokensAfter: 14_000 });
+            expect(compacts).toHaveBeenCalledWith('copilot', '/repo');
+            expect(compact).toHaveBeenCalledWith('proc-1', 'failed', 'focus on relay');
+            expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-1', { type: 'token-usage', sessionCurrentTokens: 14_000 });
+            expect(store.updateProcess).not.toHaveBeenCalled();
+            expect(store.appendConversationTurn).not.toHaveBeenCalled();
+            expect(compactSession).not.toHaveBeenCalled();
+        });
+
+        it('still refuses one that is busy', async () => {
+            await expectAPIError(compactProcess(store, makeProcess({ status: 'running' })), 409, 'CONVERSATION_NOT_IDLE');
+            expect(compact).not.toHaveBeenCalled();
+        });
+
+        it('never does it here when coc-server could not', async () => {
+            compact.mockResolvedValueOnce({ error: 'no such command', unsupported: true });
+            await expectAPIError(compactProcess(store, makeProcess()), 422, 'COMPACT_UNSUPPORTED');
+            compact.mockResolvedValueOnce({ error: 'boom', unsupported: false });
+            await expect(compactProcess(store, makeProcess())).rejects.toThrow('Failed to compact SDK session: boom');
+            compact.mockRejectedValueOnce(new Error('coc-server is gone'));
+            await expect(compactProcess(store, makeProcess())).rejects.toThrow('Failed to compact SDK session: coc-server is gone');
+            expect(compactSession).not.toHaveBeenCalled();
+        });
     });
 });

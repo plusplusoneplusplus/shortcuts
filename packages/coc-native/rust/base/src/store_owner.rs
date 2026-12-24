@@ -71,6 +71,9 @@ pub enum StoreId {
     /// The Messages view's Slack and Telegram accounts: their sign-ins and live
     /// connections, and `messaging/<network>.json` and `<network>-store`.
     AccountChats,
+    /// The Teams channel bridge: `teams-messaging.json`, its connection and the
+    /// attempts to connect. Any process reads the file.
+    TeamsConnection,
     /// The WhatsApp connection: the linked device, its settings and its sign-in,
     /// `messaging/whatsapp/native`.
     Whatsapp,
@@ -89,6 +92,8 @@ pub enum StoreId {
     /// The dashboard's live connections (`/ws`) and the requests sent to one open
     /// window over them (`core::live_relays`).
     PageSockets,
+    /// The server's own Chromium, its pages and who watches them (`/ws/browser`).
+    ServerBrowser,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
@@ -134,6 +139,9 @@ pub enum StoreId {
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
     Projects,
+    /// The server-to-server event channel: `peer-channel.db` with its shared
+    /// data, the links to the peers this server dials, and `PeerService`.
+    PeerChannel,
     /// What brings the replies to messages between projects back to the chat that
     /// asked (`rust/server/src/project_replies.rs`). Needs `Sqlite` and `Queue`
     /// moved too.
@@ -141,13 +149,14 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 31] = [
+    pub const ALL: [StoreId; 34] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
         StoreId::AccountChats,
+        StoreId::TeamsConnection,
         StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::Voice,
@@ -155,6 +164,7 @@ impl StoreId {
         StoreId::Terminals,
         StoreId::LanguageServers,
         StoreId::PageSockets,
+        StoreId::ServerBrowser,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
@@ -172,6 +182,7 @@ impl StoreId {
         StoreId::PrWatches,
         StoreId::ScheduleRuns,
         StoreId::Projects,
+        StoreId::PeerChannel,
         StoreId::ProjectReplies,
     ];
 
@@ -184,6 +195,7 @@ impl StoreId {
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
             StoreId::AccountChats => "account_chats",
+            StoreId::TeamsConnection => "teams_connection",
             StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
@@ -191,6 +203,7 @@ impl StoreId {
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
             StoreId::PageSockets => "page_sockets",
+            StoreId::ServerBrowser => "server_browser",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
@@ -208,6 +221,7 @@ impl StoreId {
             StoreId::PrWatches => "pr_watches",
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
+            StoreId::PeerChannel => "peer_channel",
             StoreId::ProjectReplies => "project_replies",
         }
     }
@@ -385,6 +399,7 @@ mod tests {
                 "accounts",
                 "teams_chats",
                 "account_chats",
+                "teams_connection",
                 "whatsapp",
                 "pairings",
                 "voice",
@@ -392,6 +407,7 @@ mod tests {
                 "terminals",
                 "language_servers",
                 "page_sockets",
+                "server_browser",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
@@ -409,6 +425,7 @@ mod tests {
                 "pr_watches",
                 "schedule_runs",
                 "projects",
+                "peer_channel",
                 "project_replies"
             ]
         );

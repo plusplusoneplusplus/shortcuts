@@ -120,7 +120,6 @@ async fn reads_messages_once_the_chat_database_is_open() {
     for elsewhere in [
         json!({ "chatId": "c", "workspaceId": "other" }),
         json!({ "chatId": "c", "pageToken": "x" }),
-        json!({ "chatId": "c", "workspaceId": "w", "sideNotesOnly": true }),
     ] {
         assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
     }
