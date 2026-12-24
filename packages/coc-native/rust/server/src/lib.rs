@@ -82,6 +82,7 @@ mod own_chat_ends;
 mod own_chat_histories;
 mod own_mcp;
 mod own_messages;
+mod own_phones;
 mod own_projects;
 mod own_providers;
 mod own_queues;

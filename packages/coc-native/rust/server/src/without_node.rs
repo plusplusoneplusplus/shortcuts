@@ -34,7 +34,7 @@ use crate::streams;
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening what phones, terminals and other CoC servers keep, which Node's first calls do",
+    "opening what terminals and other CoC servers keep, which Node's first calls do",
     "tasks that are no chats",
     "what chats that hang or leave commands running need, dreams",
 ];
