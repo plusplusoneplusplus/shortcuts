@@ -375,6 +375,22 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     assert_eq!(host.logged("spawn").len(), 2);
 }
 
+#[tokio::test]
+async fn a_question_outside_a_chat_is_answered_or_ends_in_time() {
+    let host = host!();
+    let mut settings = Settings { model: Some("gpt-5".into()), ..Settings::default() };
+    let ask = |prompt, limit| host.provider.answer(prompt, &settings, limit);
+    assert_eq!(ask("Is it met?", Duration::from_secs(30)).await, Ok("echo: Is it met?".into()));
+    let failed = ask("please fail", Duration::from_secs(30)).await;
+    assert!(failed.unwrap_err().contains("model refused"));
+    let late = ask("please wait", Duration::from_millis(300)).await;
+    assert_eq!(late, Err("Request timed out after 300ms".into()));
+
+    settings.codex_base_url = "http://127.0.0.1:9".into();
+    let around = host.provider.answer("Is it met?", &settings, Duration::from_secs(30)).await;
+    assert!(around.unwrap_err().starts_with("Nothing answered at http://127.0.0.1:9."));
+}
+
 /// A proxy that answers `/health`, and its address.
 async fn proxy() -> (tokio::task::JoinHandle<()>, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
