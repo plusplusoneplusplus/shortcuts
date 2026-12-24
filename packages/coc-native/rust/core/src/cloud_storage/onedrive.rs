@@ -20,6 +20,13 @@ const MAX_TITLE: usize = 120;
 /// File names Windows keeps for devices, which OneDrive refuses.
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owner {
+    /// Their sign-in name, such as an e-mail address.
+    pub login: String,
+    pub name: String,
+}
+
 pub struct OneDrive {
     account: String,
     tokens: Arc<dyn TokenSource>,
@@ -32,8 +39,8 @@ impl OneDrive {
         Self::at(GRAPH, account, tokens)
     }
 
-    /// Graph at another address.
-    pub(super) fn at(
+    /// Graph at another address, such as a mock's.
+    pub fn at(
         base: &str,
         account: impl Into<String>,
         tokens: Arc<dyn TokenSource>,
@@ -45,6 +52,15 @@ impl OneDrive {
             .build()
             .map_err(|_| StorageError::new(Kind::Unavailable, "HTTP client unavailable"))?;
         Ok(Self { account: account.into(), tokens, base: base.to_owned(), http })
+    }
+
+    /// Whose account it is.
+    pub async fn owner(&self) -> Stored<Owner> {
+        let path = "/me?$select=displayName,userPrincipalName";
+        let me = self.call(Method::GET, path, |request| request).await?;
+        let login = me["userPrincipalName"].as_str().ok_or_else(unexpected)?;
+        let name = me["displayName"].as_str().unwrap_or_default();
+        Ok(Owner { login: login.to_owned(), name: name.to_owned() })
     }
 
     /// Graph's answer, `Null` when it has none. A refused token is renewed
@@ -138,7 +154,9 @@ impl CloudStorage for OneDrive {
             .await?;
         let id = made["id"].as_str().ok_or_else(unexpected)?;
         let link = &made["link"];
-        let url = link["webUrl"].as_str().filter(|url| url.starts_with("https://"));
+        // A mock on this computer has plain HTTP links.
+        let is_mock = !self.base.starts_with("https://");
+        let url = link["webUrl"].as_str().filter(|url| is_mock || url.starts_with("https://"));
         // A link for others than the person chose must not stay.
         let (Some(url), true) = (url, link["scope"] == scope && link["type"] == "view") else {
             self.remove_link(file_id, id).await?;
@@ -229,7 +247,9 @@ fn file_name(title: &str, extension: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fake_onedrive::{FakeOneDrive, Tokens};
+    use mock_onedrive::{PERSONAL, WORK};
+
+    use super::super::mocked::{drive_of, mock};
     use super::*;
 
     fn file(title: &str) -> Upload {
@@ -261,65 +281,69 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_is_stored_linked_changed_and_deleted() {
-        let fake = FakeOneDrive::start("personal").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
         assert_eq!(drive.audiences().await.unwrap(), [Audience::Anyone]);
+        let owner = drive.owner().await.unwrap();
+        assert_eq!((owner.login.as_str(), owner.name.as_str()), (PERSONAL.login, PERSONAL.name));
 
         let first = drive.upload(&file("Plan #1")).await.unwrap();
         let second = drive.upload(&file("Plan #1")).await.unwrap();
         assert_ne!(first, second);
-        assert_eq!(fake.names(), ["Plan 1.md", "Plan 1 1.md"]);
+        assert_eq!(fake.state().names(), ["Plan 1.md", "Plan 1 1.md"]);
 
         let link = drive.create_link(&first, Audience::Anyone).await.unwrap();
-        assert_eq!(fake.opened(&link.url).unwrap(), b"# One");
+        assert_eq!(fake.state().opened(&link.url).unwrap(), b"# One");
         drive.replace(&first, "text/markdown", b"# Two").await.unwrap();
-        assert_eq!(fake.opened(&link.url).unwrap(), b"# Two");
+        assert_eq!(fake.state().opened(&link.url).unwrap(), b"# Two");
 
         for _ in 0..2 {
             drive.remove_link(&first, &link.id).await.unwrap();
         }
-        assert_eq!(fake.opened(&link.url), None);
+        assert_eq!(fake.state().opened(&link.url), None);
         for _ in 0..2 {
             drive.delete(&first).await.unwrap();
         }
-        assert_eq!(fake.names(), ["Plan 1 1.md"]);
+        assert_eq!(fake.state().names(), ["Plan 1 1.md"]);
         let gone = drive.replace(&first, "text/markdown", b"").await.unwrap_err();
         assert_eq!(gone.kind, Kind::NotFound);
     }
 
     #[tokio::test]
     async fn a_work_account_shares_with_its_organization_first() {
-        let fake = FakeOneDrive::start("business").await;
-        let audiences = fake.drive().audiences().await.unwrap();
+        let fake = mock().await;
+        let audiences = drive_of(&fake, &WORK).audiences().await.unwrap();
         assert_eq!(audiences, [Audience::Organization, Audience::Anyone]);
     }
 
     #[tokio::test]
     async fn a_link_for_others_than_asked_is_removed() {
-        let fake = FakeOneDrive::start("business").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &WORK);
         let id = drive.upload(&file("Plan")).await.unwrap();
-        fake.state().widen_links = true;
+        fake.state().trouble.widen_links = true;
         let refused = drive.create_link(&id, Audience::Organization).await.unwrap_err();
         assert_eq!(refused.kind, Kind::Forbidden);
-        assert_eq!(fake.link_count(), 0);
+        assert_eq!(fake.state().link_count(), 0);
     }
 
     #[tokio::test]
     async fn a_refused_token_is_renewed_once() {
-        let fake = FakeOneDrive::start("personal").await;
-        fake.state().token = "renewed".into();
-        fake.drive().audiences().await.unwrap();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
+        drive.audiences().await.unwrap();
+        fake.state().expire_tokens();
+        drive.audiences().await.unwrap();
 
-        fake.state().token = "another".into();
-        let refused = fake.drive().audiences().await.unwrap_err();
+        fake.state().trouble.fail = Some(("GET", 401));
+        let refused = drive.audiences().await.unwrap_err();
         assert_eq!(refused.kind, Kind::SignIn);
     }
 
     #[tokio::test]
     async fn failures_say_what_happened_and_nothing_private() {
-        let fake = FakeOneDrive::start("personal").await;
-        let drive = fake.drive();
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
         for (status, kind) in [
             (403, Kind::Forbidden),
             (429, Kind::Busy),
@@ -328,13 +352,13 @@ mod tests {
             (503, Kind::Unavailable),
             (302, Kind::Unavailable),
         ] {
-            fake.state().fail = Some(("PUT", status));
+            fake.state().trouble.fail = Some(("PUT", status));
             let error = drive.upload(&file("Secret plan")).await.unwrap_err();
             assert_eq!(error.kind, kind, "{status}");
             assert!(error.message.ends_with("(someCode)"), "{error}");
             assert!(!error.message.contains("Secret"), "{error}");
         }
-        let nowhere = OneDrive::at("http://127.0.0.1:1", "me", Arc::new(Tokens)).unwrap();
+        let nowhere = OneDrive { base: "http://127.0.0.1:1".into(), ..drive };
         let error = nowhere.delete("secret-id").await.unwrap_err();
         assert_eq!((error.kind, error.message.as_str()), {
             (Kind::Unavailable, "OneDrive can't be reached")
