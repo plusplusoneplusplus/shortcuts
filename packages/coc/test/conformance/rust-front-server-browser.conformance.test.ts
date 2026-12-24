@@ -116,6 +116,13 @@ class Viewer {
 interface Server {
     run(command: BrowserCommand, options?: { chat?: string; tab?: string; stopAfter?: number; inputAllowed?: boolean }): Promise<Message>;
     closeChat(chat: string): Promise<unknown>;
+    /** Runs the agent's `app_preview` tool. */
+    app(args: Message, chat?: string): Promise<Message>;
+    /** Marks a chat resolved. */
+    resolve(chat: string): Promise<void>;
+    dataDir: string;
+    /** Where the chats work. */
+    folder: string;
     view(chat: string): Viewer;
     configure(values: Message): Promise<void>;
     /** Ends Chromium as a crash does. */
@@ -132,9 +139,12 @@ async function start(owner: 'node' | 'server', browser: string): Promise<Server>
         COC_BROWSER_CONTROL: portFile,
         NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'browser-control.mjs')).href}`,
     });
-    const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
-    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared']) {
-        await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
+    const folder = path.join(dir, 'project');
+    fs.mkdirSync(folder);
+    const dbPath = path.join(front.dataDir, 'processes.db');
+    const store = new SqliteProcessStore({ dbPath });
+    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared', 'app', 'app2']) {
+        await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), workingDirectory: folder, metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
     }
     store.close();
     const post = async (body: object) => (await fetch(`http://127.0.0.1:${fs.readFileSync(portFile, 'utf8')}`, { method: 'POST', body: JSON.stringify(body) })).json() as Promise<Message>;
@@ -142,6 +152,13 @@ async function start(owner: 'node' | 'server', browser: string): Promise<Server>
     return {
         run: (command, { chat = 'agent', tab, stopAfter, inputAllowed = true } = {}) => post({ args: ['ws', chat, command, tab, null, null, null, inputAllowed], stopAfter }),
         closeChat: chat => post({ closeChat: ['ws', chat] }),
+        app: (args, chat = 'app') => post({ app: ['ws', chat, args] }),
+        resolve: async chat => {
+            const own = new SqliteProcessStore({ dbPath });
+            await own.updateProcess(chat, { metadata: { type: 'chat', workspaceId: 'ws', threadResolution: { resolved: true, at: new Date().toISOString() } } as never });
+            own.close();
+        },
+        dataDir: front.dataDir, folder,
         view: chat => {
             const viewer = new Viewer(front.url, chat);
             viewers.push(viewer);
@@ -559,4 +576,74 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         });
         expect(closed[0]).toBe(4003);
     }, 120_000);
+
+    it('runs a chat\'s app and shows it to its viewers and its agent', async () => {
+        const [node, server] = servers;
+        await expect(node.app({ action: 'start', command: 'x' })).resolves.toEqual({ error: expect.stringContaining('COC_STORE_OWNER_SERVER_BROWSER=server') });
+        await expect(server.app({ action: 'start', command: 'x' })).resolves.toEqual({ error: expect.stringContaining('turned off') });
+        await server.configure({ 'browserControl.appPreviewEnabled': true });
+        const says = (viewer: Viewer) => viewer.got.filter(message => message.type === 'app');
+        const output = (viewer: Viewer) => viewer.got.filter(message => message.type === 'appOutput').reduce((text, message) => (message.more ? text : '') + message.text, '');
+        const answers = (url: string) => fetch(url).then(response => response.text(), () => 'nothing');
+        fs.writeFileSync(path.join(server.folder, 'app.js'), `
+            require('http').createServer((request, response) => {
+                console.log('asked for ' + request.url);
+                response.setHeader('content-type', 'text/html');
+                response.end('<title>My app</title><button onclick="this.textContent=\\'Pressed\\'">Press</button>');
+            }).listen(process.argv[2] || process.env.PORT, () => console.log('ready 😀 ' + Object.keys(process.env).filter(name => name.startsWith('COC_STORE_OWNER_'))));
+        `);
+
+        const viewer = server.view('app');
+        await viewer.shows([]);
+        viewer.send({ type: 'app', action: 'show', tab: 'app:app' });
+        await expect.poll(() => says(viewer)).toEqual([{ type: 'app', status: 'stopped', command: '' }]);
+        viewer.send({ type: 'app', action: 'start', tab: 'app:app' });
+        await expect.poll(() => viewer.got.at(-1)).toEqual({ type: 'error', tab: 'app:app', message: 'No command yet: say what starts the app' });
+
+        // The agent starts it, and the user sees it.
+        const started = (await server.app({ action: 'start', command: 'echo starting && node app.js {port}' })).value;
+        expect(started, JSON.stringify(started)).toMatchObject({ status: 'running', tab: expect.any(String), output: expect.stringMatching(/^starting\r?\nready 😀 \r?\n/) });
+        const [tab] = await viewer.shows(['My app']);
+        expect(tab).toMatchObject({ id: 'app:app', url: started.url });
+        await expect.poll(() => says(viewer).slice(1).map(message => message.status)).toEqual(['starting', 'running']);
+        await expect.poll(() => output(viewer)).toContain('asked for /');
+        const snapshot = (await server.run({ action: 'snapshot' }, { chat: 'app', tab: started.tab })).value;
+        const clicked = await server.run({ action: 'click', ref: snapshot.elements[0].ref }, { chat: 'app', tab: started.tab });
+        expect(clicked.value.elements[0].name).toBe('Pressed');
+
+        // The user runs it again: same address, same tab.
+        viewer.send({ type: 'app', action: 'start', tab: 'app:app' });
+        await expect.poll(() => says(viewer).slice(3).map(message => message.url ?? message.status).slice(-2), { timeout: 30_000 }).toEqual(['starting', started.url]);
+        expect(await viewer.shows(['My app'])).toHaveLength(1);
+
+        // Another chat of the repository is offered the command that worked, and only a changed one runs.
+        const other = server.view('app2');
+        await other.shows([]);
+        other.send({ type: 'app', action: 'show', tab: 'app:app2' });
+        await expect.poll(() => says(other)).toEqual([{ type: 'app', status: 'stopped', command: 'echo starting && node app.js {port}' }]);
+        const second = (await server.app({ action: 'start' }, 'app2')).value;
+        expect(second.status).toBe('running');
+        expect(second.url).not.toBe(started.url);
+        expect((await server.app({ action: 'start', command: 'echo broken; exit 3' }, 'app2')).value).toMatchObject({ status: 'failed', error: expect.stringContaining('3'), output: expect.stringContaining('broken') });
+        expect(await answers(second.url)).toBe('nothing');
+
+        viewer.send({ type: 'app', action: 'stop' });
+        await expect.poll(() => says(viewer).at(-1)!.status, { timeout: 30_000 }).toBe('stopped');
+        expect(await answers(started.url)).toBe('nothing');
+
+        // It ends with its chat, and with the setting.
+        const again = (await server.app({ action: 'start' })).value;
+        await server.closeChat('app');
+        expect(await answers(again.url)).toBe('nothing');
+        const last = (await server.app({ action: 'start', command: 'node app.js' })).value;
+        expect(await answers(last.url)).toContain('My app');
+        await server.configure({ 'browserControl.appPreviewEnabled': false });
+        await expect.poll(() => answers(last.url), { timeout: 30_000 }).toBe('nothing');
+        await server.configure({ 'browserControl.appPreviewEnabled': true });
+        await server.resolve('app2');
+        expect((await server.app({ action: 'start', command: 'node app.js' }, 'app2')).error).toContain('closed');
+        await server.configure({ 'browserControl.appPreviewEnabled': false });
+        viewer.close();
+        other.close();
+    }, 180_000);
 });

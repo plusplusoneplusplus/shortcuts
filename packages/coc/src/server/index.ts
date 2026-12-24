@@ -422,8 +422,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const useServerBrowser = () => runtimeConfigService.config.browserControl.serverBrowserEnabled === true;
     const serverBrowserEnabled = () => useServerBrowser() && wsServer.browserControl.getEnabled();
     const shareSignInEnabled = () => runtimeConfigService.config.browserControl.shareSignInEnabled === true;
+    const appPreviewEnabled = () => useServerBrowser() && runtimeConfigService.config.browserControl.appPreviewEnabled === true;
     const serverBrowser = storeOwner('server_browser') === 'server'
-        ? new FrontServerBrowser(() => ({ enabled: serverBrowserEnabled(), sharing: shareSignInEnabled() }))
+        ? new FrontServerBrowser(() => ({ enabled: serverBrowserEnabled(), sharing: shareSignInEnabled(), apps: appPreviewEnabled() }))
         : new ServerBrowser();
     let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined) | undefined;
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
@@ -1040,7 +1041,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setBrowserControl: (getRuntime, state) => {
             getBrowserRuntime = () => {
                 const desktop = getRuntime();
-                return desktop && new ServerBrowserRuntime(desktop, serverBrowser, useServerBrowser);
+                return desktop && new ServerBrowserRuntime(desktop, serverBrowser, useServerBrowser, appPreviewEnabled);
             };
             browserState = state;
         },

@@ -127,7 +127,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let transforms = &context.stores.transforms;
     let queue = context.stores.queue.clone().map(|queues| {
         let reads = ChatReads::new(reads.chats.clone(), reads.node.clone(), transforms.clone());
-        Arc::new(ChatQueue { reads, queues, sends: Sends::default() })
+        Arc::new(ChatQueue { reads, queues, sends: Sends::default(), delivery: None })
     });
     let writes = reads.clone();
     registry.register_unary(CREATE_SANDBOX, move |request: CreateSandboxRequest| {

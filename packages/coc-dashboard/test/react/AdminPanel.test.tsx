@@ -1451,6 +1451,7 @@ describe('AdminPanel', () => {
                 'browserControl.demoRecordingEnabled': false,
                 'browserControl.serverBrowserEnabled': false,
                 'browserControl.shareSignInEnabled': false,
+                'browserControl.appPreviewEnabled': false,
                 'browserControl.openPagesEnabled': true,
                 'features.browserSearchEngine': 'bing',
                 'features.sensitiveInput': false,

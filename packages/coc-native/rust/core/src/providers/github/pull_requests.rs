@@ -927,6 +927,7 @@ impl PullRequestsService for GitHubPullRequests {
                     ("pull_number", Some(Self::number(pull_request_id))),
                     ("title", update.title.as_deref().map(jstr)),
                     ("body", update.description.as_deref().map(jstr)),
+                    ("base", update.target_branch.as_deref().map(jstr)),
                 ]),
             )
             .await?;

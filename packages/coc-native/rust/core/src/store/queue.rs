@@ -4,6 +4,7 @@
 //! Ported from forge's `SqliteQueueStore`; forge keeps serializing tasks to
 //! rows and back.
 
+use super::queue_persistence::INTERRUPTED_BY_RESTART;
 use super::sql::{insert_sql, named, optional_text, placeholders, positional, text};
 use crate::sqlite::{Database, Result, Row, Value};
 
@@ -132,6 +133,37 @@ pub fn get_request_task_row(database: &Database, request_id: &str) -> Result<Opt
              ORDER BY status IN ('completed', 'failed', 'cancelled'), created_at DESC",
         )
         .get(&positional(vec![text(request_id)]))
+}
+
+/// Whether a message of the chat has a task, other than one that a restart cut
+/// off: the task `task_id`, or another that carries the message.
+pub fn has_task_of_message(
+    database: &Database,
+    task_id: &str,
+    process_id: &str,
+    message_id: &str,
+) -> Result<bool> {
+    let task = database.prepare(
+        "SELECT 1 FROM queue_tasks
+         WHERE (id = ? OR (json_extract(payload, '$.processId') = ?
+             AND json_extract(payload, '$.deferredMessage.id') = ?))
+           AND error IS NOT ?",
+    );
+    let of = [task_id, process_id, message_id, INTERRUPTED_BY_RESTART];
+    Ok(task.get(&positional(of.map(text).into()))?.is_some())
+}
+
+/// Whether the task waits and carries the message.
+pub fn is_waiting_task_of_message(
+    database: &Database,
+    task_id: &str,
+    message_id: &str,
+) -> Result<bool> {
+    let task = database.prepare(
+        "SELECT 1 FROM queue_tasks WHERE id = ? AND status = 'queued'
+           AND json_extract(payload, '$.deferredMessage.id') = ?",
+    );
+    Ok(task.get(&positional([task_id, message_id].map(text).into()))?.is_some())
 }
 
 /// Delete one repo's queue rows, or every row; returns the number deleted.

@@ -81,7 +81,8 @@ describe('replaceBinary', () => {
                 child.kill();
                 await exited;
             }
-            fs.rmSync(dir, { recursive: true, force: true });
+            // Windows lets go of an exited program's file a moment after 'exit'; rm retries EPERM/EBUSY until then.
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 });
