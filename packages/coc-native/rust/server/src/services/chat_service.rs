@@ -86,7 +86,11 @@ const STEER_LOOKBACK: i64 = 64;
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
-    let reads = ChatReads::new(chats.clone(), context.node.clone());
+    let reads = ChatReads::new(
+        chats.clone(),
+        context.node.clone(),
+        context.stores.transforms.clone(),
+    );
     let one = Arc::clone(&reads);
     registry.register_unary(GET_CHAT, move |request| Arc::clone(&one).get(request));
     let updates = Arc::clone(&reads);

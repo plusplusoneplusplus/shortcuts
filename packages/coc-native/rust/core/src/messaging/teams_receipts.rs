@@ -48,7 +48,7 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    pub(super) fn text(&self, key: &str) -> Option<&str> {
+    pub fn text(&self, key: &str) -> Option<&str> {
         self.value.get(key).and_then(Val::as_str)
     }
 

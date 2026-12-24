@@ -7,7 +7,7 @@ import * as os from 'os';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig, SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { ClaudeSDKService, type Attachment, type ISDKService } from '../../agents';
+import { ClaudeSDKService, getCodexBaseUrl, type Attachment, type ISDKService } from '../../agents';
 import { loadConfigFile } from '../../config';
 import type { FrontRegistration } from '../front-events';
 import { readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
@@ -93,6 +93,7 @@ export function turnFrontRegistration(deps: FrontTurnDeps): FrontRegistration {
             cloneFailures: await ensureProjectClones(store, dataDir, repoId),
             models: loadConfigFile()?.models,
             codexBackgroundCompaction: readNativeCompactionSettings(dataDir).codexBackgroundCompaction === true,
+            codexBaseUrl: getCodexBaseUrl(),
             orchestratorAutoCompactTokens: readOrchestratorAutoCompactTokens(dataDir),
         };
     };

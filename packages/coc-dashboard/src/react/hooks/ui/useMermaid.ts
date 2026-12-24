@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { escapeHtmlText as escapeHtmlForMermaid } from '@plusplusoneplusplus/tiptap-kit/html';
 import { applyMermaidTheme, ensureMermaid, getMermaidRuntime } from '@plusplusoneplusplus/tiptap-kit/mermaid';
 import { tr } from '../../../i18n';
+import { mountRunCode, releaseRunCode } from '../../shared/run-code/RunCode';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
@@ -251,11 +252,18 @@ function setupOpenInPanel(container: HTMLElement, getOpenHandler: () => MermaidO
     });
 }
 
+function setupRunCode(container: HTMLElement): void {
+    const viewport = container.querySelector<HTMLElement>('.task-mermaid-viewport');
+    const source = container.querySelector('.task-mermaid-source-view code')?.textContent ?? '';
+    if (viewport) mountRunCode(viewport, 'mermaid', source);
+}
+
 async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenHandler | null = () => null): Promise<void> {
     const containers = root.querySelectorAll('.mermaid-container:not([data-mermaid-ready])');
     if (containers.length === 0) return;
 
     containers.forEach((c) => transformContainer(c as HTMLElement));
+    releaseRunCode();
     syncOpenButtons(root, getOpenHandler() !== null);
 
     try {
@@ -279,11 +287,14 @@ async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenH
 
     containers.forEach((c) => {
         const el = c as HTMLElement;
+        // Two passes can wait for Mermaid at once; only the first sets the diagram up.
+        if (el.getAttribute('data-mermaid-ready')) return;
         el.setAttribute('data-mermaid-ready', '1');
         setupZoomPan(el);
         setupSourceToggle(el);
         setupCollapse(el);
         setupOpenInPanel(el, getOpenHandler);
+        setupRunCode(el);
     });
 }
 
@@ -309,6 +320,8 @@ export function useMermaid(
             initDone.current = true;
         }).catch(() => { /* error already shown in container */ });
     }, [rootRef.current, contentKey]);
+
+    useEffect(() => releaseRunCode, []);
 
     // The panel host can appear or go away without a content change.
     useEffect(() => {

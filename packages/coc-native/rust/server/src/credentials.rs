@@ -196,7 +196,7 @@ impl Credentials {
         repo_root: &str,
     ) -> Result<Vec<(String, String)>, CredentialError> {
         let scope = account_scope(node, repo_root).await.map_err(|error| match error {
-            RpcError::Transport(_) => CredentialError::Unavailable,
+            RpcError::Transport(_) | RpcError::Timeout(_) => CredentialError::Unavailable,
             error => CredentialError::Failed(format!(
                 "cannot tell which account this repo uses: {error}"
             )),

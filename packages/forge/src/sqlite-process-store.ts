@@ -978,43 +978,35 @@ export class SqliteProcessStore implements ProcessStore {
         filter?: SearchFilter
     ): Promise<{ results: ConversationSearchResult[]; total: number }> {
         const empty = { results: [] as ConversationSearchResult[], total: 0 };
-        try {
-            const page = await this.db.searchConversations(query, {
-                workspaceId: filter?.workspaceId,
-                statuses: filter?.status ? (Array.isArray(filter.status) ? filter.status : [filter.status]) : undefined,
-                processType: filter?.type,
-                since: filter?.since?.toISOString(),
-                until: filter?.until?.toISOString(),
-                limit: filter?.limit,
-                offset: filter?.offset,
-                includeArchived: filter?.includeArchived,
-                earlierIn: filter?.earlierIn,
-            });
-            if (page.total === 0) return empty;
-            return {
-                results: page.results.map(row => ({
-                    processId: row.processId,
-                    turnIndex: row.turnIndex,
-                    role: row.role,
-                    snippet: row.snippet,
-                    rank: row.rank,
-                    processTitle: row.processTitle ?? undefined,
-                    promptPreview: row.promptPreview ?? '',
-                    processStatus: row.processStatus,
-                    processType: row.processType,
-                    workspaceId: row.workspaceId,
-                    startTime: row.startTime,
-                    timestamp: row.timestamp,
-                })),
-                total: page.total,
-            };
-        } catch (err) {
-            if (err instanceof Error && /^\[sqlite:1\] fts5: syntax error near "/.test(err.message)) {
-                logger.warn('searchConversations', `FTS5 query failed: ${err.message}`);
-                return empty;
-            }
-            throw err;
-        }
+        const page = await this.db.searchConversations(query, {
+            workspaceId: filter?.workspaceId,
+            statuses: filter?.status ? (Array.isArray(filter.status) ? filter.status : [filter.status]) : undefined,
+            processType: filter?.type,
+            since: filter?.since?.toISOString(),
+            until: filter?.until?.toISOString(),
+            limit: filter?.limit,
+            offset: filter?.offset,
+            includeArchived: filter?.includeArchived,
+            earlierIn: filter?.earlierIn,
+        });
+        if (page.total === 0) return empty;
+        return {
+            results: page.results.map(row => ({
+                processId: row.processId,
+                turnIndex: row.turnIndex,
+                role: row.role,
+                snippet: row.snippet,
+                rank: row.rank,
+                processTitle: row.processTitle ?? undefined,
+                promptPreview: row.promptPreview ?? '',
+                processStatus: row.processStatus,
+                processType: row.processType,
+                workspaceId: row.workspaceId,
+                startTime: row.startTime,
+                timestamp: row.timestamp,
+            })),
+            total: page.total,
+        };
     }
 
     // ========================================================================

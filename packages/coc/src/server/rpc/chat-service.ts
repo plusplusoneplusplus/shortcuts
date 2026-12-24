@@ -40,7 +40,7 @@ import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
 import type { ChatReadOps } from '../processes/chat-read-ops';
 import { createChatContext, padOf } from './chat-context';
-import { createChatReadRpc } from './chat-reads';
+import { chatSearchError, createChatReadRpc } from './chat-reads';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
 import { queueTaskFromRow } from './queue-messages';
@@ -1152,10 +1152,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 const hit = snippetAround(chat.title, query);
                 if (hit) {add(chat, '', hit);}
             }
-            let hits: Awaited<ReturnType<NonNullable<ProcessStore['searchConversations']>>>['results'] = [];
-            try {
-                hits = (await store.searchConversations?.(query, { limit: limit * 5 }))?.results ?? [];
-            } catch { /* query the full-text index can't parse: titles and previews only */ }
+            const hits = (await store.searchConversations?.(query, { limit: limit * 5 })
+                .catch(error => { throw chatSearchError(error); }))?.results ?? [];
             for (const hit of hits) {
                 const chat = byId.get(hit.processId);
                 if (chat) {add(chat, `t${hit.turnIndex}`, snippetFromMarked(hit.snippet));}

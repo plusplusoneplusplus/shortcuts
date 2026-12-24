@@ -1743,6 +1743,16 @@
       "hasDefault": true
     },
     {
+      "key": "codex.baseUrl",
+      "default": "",
+      "runtime": "live",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "codex.baseUrl"
+    },
+    {
       "key": "claude.enabled",
       "default": false,
       "runtime": "live",
@@ -2543,6 +2553,7 @@
     "teamsIc3OwnCommands.workspaceId": "string",
     "teamsRouting.workspaceId": "string",
     "claude.baseUrl": "string",
+    "codex.baseUrl": "string",
     "teamsReactionDelegation.workspaceId": "string",
     "teamsReactionDelegation.dispatcherSkill": "string",
     "kusto.azureCli.account": "string",

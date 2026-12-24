@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { ClaudeSDKService, setClaudeBaseUrl, type ISDKService } from '../../src/agents';
+import { ClaudeSDKService, setClaudeBaseUrl, setCodexBaseUrl, type ISDKService } from '../../src/agents';
 import { DEFAULT_CONFIG } from '../../src/config';
 import { turnFrontRegistration, type FrontTurnDeps } from '../../src/server/executors/front-turns';
 
@@ -40,6 +40,10 @@ describe('what coc-server asks for a chat turn', () => {
         });
         expect(evictWarm).not.toHaveBeenCalled();
         expect(await ask('turn-context', { chatId: 'c' })).toBeUndefined();
+        setCodexBaseUrl('http://127.0.0.1:8080');
+        expect(await ask('turn-context', chat)).toMatchObject({ codexBaseUrl: 'http://127.0.0.1:8080' });
+        setCodexBaseUrl('');
+        expect(await ask('turn-context', chat)).toMatchObject({ codexBaseUrl: '' });
     });
 
     it('moves a sandbox chat to its checkout as it is now', async () => {

@@ -280,9 +280,11 @@ async fn the_hourly_limit_and_the_state_refuse_a_fire() {
     let events = json!({ "events": [{ "event": "issues" }], "targetType": "other" });
     let id = server.schedule(events).await;
     // A target type nobody knows is over at once.
-    for _ in 0..20 {
+    for fires in 1..=20 {
         let fired = server.fire(&id, "e", json!({ "trigger": "event" })).await;
         assert!(fired.get("refused").is_none(), "{fired}");
+        // Runs that have not ended yet could fill the queue.
+        server.until("the end", || server.settled().len() == fires).await;
     }
     let refused = server.fire(&id, "e", json!({ "trigger": "event" })).await;
     assert_eq!(refused["refused"]["code"], "rate-limited");

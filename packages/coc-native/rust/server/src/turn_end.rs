@@ -68,6 +68,7 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_scripts;
 #[cfg(doc)]
 use crate::chat_turns::Provider;
 use crate::chat_turns::{Ask, Event, Prepared, Prompt, Reply, Settings, Start, Style};
@@ -221,16 +222,16 @@ struct Ending {
     segment: Option<String>,
     started_at: i64,
     enqueued_at: Option<f64>,
+    /// When the turn itself began and ended, when scripts ran around it.
+    within: Option<(i64, i64)>,
+    /// What came before the turn failed, so there was none.
+    skipped: bool,
     moving: Mutex<Moving>,
 }
 
-/// A turn that called no tools has no `toolCalls`.
-fn some_calls(calls: &[Js]) -> Js {
-    if calls.is_empty() {
-        Js::Undef
-    } else {
-        Js::Arr(calls.to_vec())
-    }
+/// Tool calls as they are stored: none is no list.
+fn some_calls(calls: Vec<Js>) -> Option<Js> {
+    (!calls.is_empty()).then_some(Js::Arr(calls))
 }
 
 pub(crate) fn now_iso() -> Js {
@@ -451,7 +452,29 @@ fn merge_round(total: Option<Reply>, round: Reply) -> Reply {
         session_id: round.session_id.or(total.session_id),
         model: round.model.or(total.model),
         user_message_event_id: total.user_message_event_id,
-        tool_calls: total.tool_calls.zip(round.tool_calls).map(|(all, new)| [all, new].concat()),
+        // A list even when no round has any, as in Node.
+        tool_calls: Some(
+            [total.tool_calls, round.tool_calls].into_iter().flatten().flatten().collect(),
+        ),
+    }
+}
+
+/// The tool calls of a turn.
+fn made_calls(reply: &Reply, live: &LiveTurn) -> Option<Js> {
+    match &reply.tool_calls {
+        Some(calls) => Some(Js::Arr(calls.clone())),
+        None => some_calls(live.tool_calls(0)),
+    }
+}
+
+/// What a first turn answers.
+fn response_text(reply: &Reply, calls: Option<&Js>) -> String {
+    let calls = calls.map(to_value);
+    let text = resolve_reply_text(Some(&json!(reply.text)), calls.as_ref());
+    if text.is_empty() {
+        TOOLS_ONLY.to_owned()
+    } else {
+        text
     }
 }
 
@@ -486,6 +509,7 @@ impl TurnEnd {
         enqueued_at: Option<f64>,
     ) -> Self {
         let live = chats.live_turns().begin(&ask.turn.process_id);
+        live.set_waiting(chat_scripts::any(ask));
         let ending = Ending::begin(chats, node, ask, enqueued_at, &live).await;
         if let Ok(ending) = &ending {
             live.publish_suggestions(ending.running_index);
@@ -496,6 +520,26 @@ impl TurnEnd {
     /// Why the turn can't be written, when its start could not be read.
     pub fn failed(&self) -> Option<&str> {
         self.ending.as_ref().err().map(String::as_str)
+    }
+
+    /// Scripts ran around the turn: its performance is what it did between
+    /// `began` and `ended` (epoch ms).
+    pub fn ran_within(&mut self, began: i64, ended: i64) {
+        if let Ok(ending) = &mut self.ending {
+            ending.within = Some((began, ended));
+        }
+    }
+
+    /// The turn will not run: there is no performance to store.
+    pub fn skip(&mut self) {
+        if let Ok(ending) = &mut self.ending {
+            ending.skipped = true;
+        }
+    }
+
+    /// A first turn's answer as the chat shows it.
+    pub fn response(&self, reply: &Reply) -> String {
+        response_text(reply, made_calls(reply, &self.live).as_ref())
     }
 
     /// The live turn the provider writes its text and tools into, and steered
@@ -594,12 +638,15 @@ impl TurnEnd {
         let ended = loop {
             state.lock().unwrap_or_else(PoisonError::into_inner).round = number;
             let mark = self.live.mark();
-            let reply = round(next.clone()).await;
+            let mut reply = round(next.clone()).await;
             if reply.error.is_some() {
                 break merge_round(total.take(), reply);
             }
             let calls = self.live.tool_calls(mark);
             let description = turn_goal::describe_round(number, &reply.text, &calls);
+            if reply.tool_calls.is_none() && !calls.is_empty() {
+                reply.tool_calls = Some(calls);
+            }
             let merged = merge_round(total.take(), reply);
             if cancel.is_cancelled() {
                 break merged;
@@ -644,7 +691,8 @@ impl TurnEnd {
             next.settings.attachments.clear();
             next.settings.strict_resume = false;
             if let Value::Object(payload) = &mut next.ask.payload {
-                payload.remove("deliveryMode");
+                // Not `enqueue` either, which no mode at all would mean.
+                payload.insert("deliveryMode".into(), Value::Null);
             }
             if let Some(session) = merged.session_id.clone() {
                 next.settings.session_id = Some(session);
@@ -653,7 +701,12 @@ impl TurnEnd {
             total = Some(merged);
             number += 1;
         };
-        watcher.abort();
+        if cancel.is_cancelled() {
+            // What the stop writes comes before the final reply.
+            let _ = watcher.await;
+        } else {
+            watcher.abort();
+        }
         ended
     }
 
@@ -811,6 +864,8 @@ impl Ending {
             segment: None,
             started_at,
             enqueued_at: if first { enqueued_at } else { None },
+            within: None,
+            skipped: false,
             moving: Mutex::default(),
         })
     }
@@ -1053,10 +1108,7 @@ impl Ending {
                 self.record_style(style).await;
             }
         }
-        let calls = match &reply.tool_calls {
-            Some(calls) => calls.clone(),
-            None => self.live.tool_calls(0),
-        };
+        let calls = made_calls(&reply, &self.live);
         let ended = match (first, reply.error.clone()) {
             (true, None) => self.first_done(reply, calls, stopped).await,
             (true, Some(error)) => self.first_failed(error, stopped).await,
@@ -1144,7 +1196,11 @@ impl Ending {
         usage: Option<&Value>,
         status: &str,
     ) -> Result<(), String> {
-        let mut timing = json!({ "startedAt": self.started_at });
+        if self.skipped {
+            return Ok(());
+        }
+        let (started, ended) = self.within.unwrap_or_else(|| (self.started_at, now_millis()));
+        let mut timing = json!({ "startedAt": started });
         if let Some(enqueued) = self.enqueued_at {
             timing["enqueuedAt"] = json!(enqueued);
         }
@@ -1164,7 +1220,7 @@ impl Ending {
         if let Some(usage) = usage {
             context["tokenUsage"] = usage.clone();
         }
-        let event = turn_perf::derive_event(&self.process, &timing, &context, now_millis() as f64);
+        let event = turn_perf::derive_event(&self.process, &timing, &context, ended as f64);
         let string = |key: &str| event[key].as_str().map(str::to_owned);
         let number = |key: &str| event[key].as_f64();
         let record = TurnPerformanceRecord {
@@ -1246,7 +1302,7 @@ impl Ending {
     async fn first_done(
         &self,
         reply: Reply,
-        calls: Vec<Js>,
+        calls: Option<Js>,
         stopped: bool,
     ) -> Result<Outcome, String> {
         let effective = reply.model.clone().or_else(|| self.picked.model.clone());
@@ -1259,16 +1315,14 @@ impl Ending {
             "completed",
         )
         .await?;
-        let calls_value = to_value(&Js::Arr(calls.clone()));
-        let text = resolve_reply_text(Some(&json!(reply.text)), Some(&calls_value));
-        let response = if text.is_empty() { TOOLS_ONLY.to_owned() } else { text };
+        let response = response_text(&reply, calls.as_ref());
         let (_, timeline) = self.live.reply();
         let suggestions = self.live.suggestions().unwrap_or(Js::Undef);
         let usage = reply.usage.as_ref().map(js).unwrap_or(Js::Undef);
         let mut result = vec![
             ("response", Js::str(response.clone())),
             ("sessionId", opt_str(&reply.session_id)),
-            ("toolCalls", some_calls(&calls)),
+            ("toolCalls", calls.clone().unwrap_or(Js::Undef)),
             ("timeline", Js::Arr(timeline.clone())),
             ("pendingSuggestions", suggestions.clone()),
             ("tokenUsage", usage.clone()),
@@ -1289,7 +1343,7 @@ impl Ending {
         turn.extend([
             ("timestamp", now_iso()),
             ("turnIndex", Js::Num(0.0)),
-            ("toolCalls", some_calls(&calls)),
+            ("toolCalls", calls.clone().unwrap_or(Js::Undef)),
             ("timeline", Js::Arr(timeline)),
             ("suggestions", suggestions),
         ]);
@@ -1398,14 +1452,14 @@ impl Ending {
     async fn follow_up_done(
         &self,
         reply: Reply,
-        calls: Vec<Js>,
+        calls: Option<Js>,
         stopped: bool,
     ) -> Result<Outcome, String> {
-        let calls_value = to_value(&Js::Arr(calls.clone()));
+        let calls_value = calls.as_ref().map(to_value);
         let text = if stopped {
             reply.text.clone()
         } else {
-            resolve_reply_text(Some(&json!(reply.text)), Some(&calls_value))
+            resolve_reply_text(Some(&json!(reply.text)), calls_value.as_ref())
         };
         let content = match (text.is_empty(), stopped) {
             (false, _) => text.clone(),
@@ -1418,7 +1472,7 @@ impl Ending {
             ("content", Js::str(content)),
             ("timestamp", now_iso()),
             ("turnIndex", Js::Num(0.0)),
-            ("toolCalls", some_calls(&calls)),
+            ("toolCalls", calls.clone().unwrap_or(Js::Undef)),
             ("timeline", Js::Arr(timeline)),
         ];
         if stopped {

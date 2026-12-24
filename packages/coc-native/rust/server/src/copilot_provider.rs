@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
@@ -12,8 +13,9 @@ use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
 use coc_native_core::dreams::iso_from_millis;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
@@ -24,6 +26,7 @@ use crate::copilot_clis::{CliRequest, CopilotClis};
 use crate::copilot_request::{self, cli_request, run_request};
 use crate::copilot_run::{Run, Shared, Writes};
 use crate::copilot_turns::Conn;
+use crate::one_shot::{OneShots, Question, STUCK};
 use crate::turn_guard::Guard;
 use crate::turn_writes::TurnWrites;
 
@@ -41,6 +44,7 @@ pub struct CopilotProvider {
     chats: ChatDatabase,
     home: PathBuf,
     shared: Shared,
+    questions: OneShots,
 }
 
 /// CoC's tools as the CLI takes them.
@@ -205,7 +209,7 @@ async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
 
 impl CopilotProvider {
     pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf) -> Self {
-        Self { clis, chats, home, shared: Shared::default() }
+        Self { clis, chats, home, shared: Shared::default(), questions: OneShots::default() }
     }
 
     fn request(&self, turn: &Prepared) -> Js {
@@ -347,6 +351,36 @@ impl Provider for CopilotProvider {
         let compacted = compact(cli.conn(), compaction).await;
         cli.release(compacted.is_ok()).await;
         Ok(compacted?)
+    }
+
+    async fn answer(
+        &self,
+        prompt: &str,
+        model: Option<&str>,
+        limit: Duration,
+    ) -> Result<String, String> {
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: model.map(str::to_owned),
+            limit,
+            ..Question::default()
+        };
+        let cli = self.clis.acquire(&CliRequest::default()).await?;
+        let questions = self.questions.clone();
+        let (mut told, asked) = oneshot::channel();
+        // On its own, so that the CLI is released also when nobody waits any more.
+        tokio::spawn(async move {
+            // The turn ends by the limit itself, in Node's words.
+            let deadline = Instant::now() + limit + STUCK;
+            let answer = tokio::select! {
+                answer = questions.ask_copilot(cli.conn(), &question, Js::Undef, deadline) => answer,
+                () = told.closed() => None,
+            };
+            let _ = told.send(answer);
+            cli.release(false).await;
+        });
+        let late = || format!("Request timed out after {}ms", limit.as_millis());
+        asked.await.ok().flatten().ok_or_else(late)?.map(|reply| reply.text)
     }
 
     async fn leave(&self, chat: &str) {

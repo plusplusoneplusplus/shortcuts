@@ -79,7 +79,8 @@ fn serve(address: Address, words: &[String], script: &Script) -> Result<u8, Stri
         options.entry = Some(entry.into());
     }
     let ended = crate::run_to_end(options)?;
-    if ended.ready || ended.stopped {
+    // The server has said why already with this code.
+    if ended.ready || ended.stopped || ended.code == i32::from(CANNOT_START) {
         return Ok(u8::try_from(ended.code).unwrap_or(1));
     }
     let binary = std::env::current_exe().unwrap_or_default();

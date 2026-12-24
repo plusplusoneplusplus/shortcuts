@@ -8,18 +8,27 @@
 //! After a save here Node hears `artifact-saved`, to tell the open pages and
 //! the chat's timeline.
 //!
-//! Left to Node, decided before any work: creating a Kusto canvas (its switch
-//! is in Node's live config); a chat's root while this process does not own
-//! the chat database; and a bare record id from a chat whose own workspace has
-//! no such record, since the chat may run on another server, which Node asks.
+//! A Kusto canvas runs here (`crate::kusto`) as its chat's own query tool
+//! would. Node says before the run and again before it is stored whether that
+//! chat may (`kusto-run`); a caller that goes away stores nothing.
+//!
+//! Left to Node, decided before any work: opening an extension's canvas,
+//! which runs in Node's extension host; a chat's root while this process does
+//! not own the chat database; and a bare record id from a chat whose own
+//! workspace has no such record, since the chat may run on another server,
+//! which Node asks.
+
+use std::time::Duration;
 
 use base64::alphabet::URL_SAFE;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
 use base64::engine::DecodePaddingMode;
 use base64::Engine;
+use coc_api::v1::run_canvas_request::Op;
 use coc_api::v1::{
     CreateFileRequest, DocumentInfo, DocumentKind, File, GetFileRequest, GetFileResponse,
-    ListFilesRequest, ListFilesResponse, Root, UpdateFileRequest,
+    ListFilesRequest, ListFilesResponse, Root, RunCanvasRequest, RunCanvasResponse,
+    UpdateFileRequest,
 };
 use coc_native_core::canvas::edits::{save, SaveOutcome};
 use coc_native_core::canvas::{js, CanvasStore};
@@ -29,15 +38,17 @@ use coc_native_core::forge_utils::js_trim;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::transcripts::json::Json;
+use serde::Deserialize;
 use serde_json::json;
 
 use super::comment_service::log_skipped;
 use super::file_roots::Roots;
 use super::file_service::{blocking, invalid, required};
 use super::sandbox_messages::{text, time};
-use super::{failed, Answer, Code, ConnectError};
+use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
+use crate::kusto::{CanvasRun, Kusto, NotSaved, Overrides, Settings};
 use crate::rpc;
 
 /// `atob`: the padding and the spare bits may be anything.
@@ -50,12 +61,26 @@ const DOCUMENT_ID: GeneralPurpose = GeneralPurpose::new(
 
 /// Formats a phone can edit as text.
 const EDITABLE_FORMATS: [&str; 4] = ["markdown", "code", "svg", "html"];
+/// How long the query of a canvas the user runs may take.
+const RUN_LIMIT: Duration = Duration::from_secs(30);
+
+/// Node's answer about a run (coc's `server/kusto/front-registration.ts`).
+#[derive(Deserialize)]
+struct MayRun {
+    #[serde(flatten)]
+    settings: Settings,
+    /// Why the canvas's chat can't have it run. Nothing is stored then.
+    refused: Option<String>,
+    /// Why the chat's query tool may not run. The canvas shows it.
+    denied: Option<String>,
+}
 
 #[derive(Clone)]
 pub struct Artifacts {
     pub roots: Roots,
     /// The chat database, when this process owns it.
     pub chats: Option<ChatDatabase>,
+    pub kusto: Kusto,
 }
 
 /// The workspace a root names, and the chat its records are of, if any.
@@ -163,22 +188,28 @@ impl Artifacts {
     }
 
     pub async fn create(self, req: CreateFileRequest) -> Result<File, Answer> {
-        if req.format == "kusto" {
-            return Err(Answer::Decline);
-        }
+        let kusto = req.format == "kusto";
+        let refused = kusto && !self.kusto_enabled().await?;
         let made = self.with(move |records| {
             let scope = records.scope(req.root.unwrap_or_default())?;
-            if !matches!(req.format.as_str(), "" | "markdown") {
+            if refused {
+                return Err(turned_off());
+            }
+            if !matches!(req.format.as_str(), "" | "markdown" | "kusto") {
                 let message = "only Markdown artifacts and Kusto canvases can be created";
                 return Err(invalid(message));
             }
             let title = match js_trim(&req.name) {
+                "" if kusto => "Kusto Query",
                 "" => "Untitled artifact",
                 title => title,
             };
             let mut input = vec![
                 ("workspaceId".to_owned(), Json::Str(scope.workspace.clone())),
-                ("type".to_owned(), Json::Str("markdown".to_owned())),
+                (
+                    "type".to_owned(),
+                    Json::Str(if kusto { "kusto" } else { "markdown" }.to_owned()),
+                ),
                 ("title".to_owned(), Json::Str(title.to_owned())),
                 ("content".to_owned(), Json::Str(req.content)),
                 ("editor".to_owned(), Json::Str("user".to_owned())),
@@ -251,6 +282,90 @@ impl Artifacts {
         });
         let saved = saved.await?;
         Ok(self.saved(saved).await)
+    }
+
+    async fn kusto_enabled(&self) -> Result<bool, Answer> {
+        let settings = Settings::ask(&self.roots.node).await;
+        settings.map(|settings| settings.enabled).map_err(|error| failed("reading the Kusto settings", error))
+    }
+
+    async fn may_run(&self, record: &Json) -> Result<MayRun, Answer> {
+        let chat = json!({
+            "repoId": field(record, "workspaceId"), "chatId": field(record, "processId"),
+        });
+        rpc::query_as(&self.roots.node, "kusto-run", &chat).await.map_err(|error| node_query_failed("whether the canvas may run", error))
+    }
+
+    pub async fn run(self, req: RunCanvasRequest) -> Result<RunCanvasResponse, Answer> {
+        if !super::file_service::of_artifacts(req.root.as_ref()) {
+            return Err(invalid("canvases run in an artifacts root"));
+        }
+        let asked = match req.op {
+            Some(Op::Kusto(asked)) => asked,
+            Some(Op::OpenExtension(_)) => return Err(Answer::Decline),
+            None => return Err(invalid("op is required")),
+        };
+        required(&req.path, "path")?;
+        let gone = || not_found(format!("document {} not found", req.path));
+        let place = document(&req.path).ok_or_else(gone)?;
+        let path = req.path.clone();
+        let found = self.with(move |records| records.record(place, &path)).await?;
+        let overrides = Overrides {
+            query: asked.query,
+            cluster_url: asked.cluster_url,
+            database: asked.database,
+        };
+        let refused = |error: NotSaved| -> Answer {
+            match error {
+                NotSaved::WrongType => invalid("only Kusto canvases run"),
+                NotSaved::Changed(revision) => {
+                    let message = format!("document changed: now at revision {revision}");
+                    ConnectError::new(Code::Aborted, message).into()
+                }
+                NotSaved::Failed(error) => {
+                    let message = format!("Failed to persist run: {error}");
+                    ConnectError::new(Code::Internal, message).into()
+                }
+            }
+        };
+        let run = CanvasRun::of(found.record.clone(), overrides).map_err(refused)?;
+        let allowed = self.may_run(&found.record).await?;
+        if !allowed.settings.enabled {
+            return Err(turned_off());
+        }
+        if let Some(refusal) = allowed.refused {
+            return Err(refused(NotSaved::Failed(refusal)));
+        }
+        let outcome = match (run.query(), allowed.denied) {
+            (Err(missing), _) => Err(missing),
+            (_, Some(denial)) => Err(denial),
+            (Ok(query), None) => {
+                let answer = self.kusto.query(&allowed.settings, query);
+                let answer = tokio::time::timeout(RUN_LIMIT, answer).await;
+                answer.unwrap_or_else(|_| Err("Tool script timed out".to_owned()))
+            }
+        };
+        // The chat may be gone, or Kusto turned off, since the query started.
+        let still = self.may_run(&found.record).await?;
+        let disabled = || "Kusto is disabled on the server host.".to_owned();
+        if let Some(refusal) = still.refused.or((!still.settings.enabled).then(disabled)) {
+            return Err(refused(NotSaved::Failed(refusal)));
+        }
+        let folder = self.roots.data_dir().await?;
+        // To its end from here on: the pages hear of what is stored.
+        let stored = tokio::spawn(async move {
+            let saved = blocking(move || Ok(run.save(&folder, "user", outcome))).await?;
+            Ok::<_, Answer>(match saved {
+                Ok((record, _)) => {
+                    let content = field(&record, "content").to_owned();
+                    let file = self.saved(Found { record, ..found }).await;
+                    Ok(RunCanvasResponse { file: Some(file), content, ..Default::default() })
+                }
+                Err(error) => Err(error),
+            })
+        });
+        let stored = stored.await.map_err(|error| failed("storing the run", error))??;
+        stored.map_err(refused)
     }
 }
 
@@ -328,6 +443,10 @@ impl Records {
         found.sort_by(|a, b| field(b, "updatedAt").cmp(field(a, "updatedAt")));
         Ok(found.first().map(|record| (field(record, "workspaceId").to_owned(), id.to_owned())))
     }
+}
+
+fn turned_off() -> Answer {
+    ConnectError::new(Code::FailedPrecondition, "Kusto is turned off").into()
 }
 
 fn not_found(message: String) -> Answer {

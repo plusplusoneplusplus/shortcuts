@@ -1173,6 +1173,11 @@ async function bootstrap(): Promise<void> {
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)
                 : undefined,
+            onDatabaseMove: () => {
+                if (splashWindow && !splashWindow.isDestroyed()) {
+                    void splashWindow.loadURL(splashDataUrl({ phase: 'loading', message: tr('app.movingChats') }));
+                }
+            },
         });
         serverPathsStatus = serverHandle.started
             ? { ownership: 'owned', appliedPaths: executableSearchPaths }

@@ -46,7 +46,7 @@ async fn setup(context: Value, models: Value) -> Setup {
             "dataDir": data, "home": home, "provider": provider, "folder": asked["folder"],
             "timeoutMs": 1000, "idleTimeoutMs": 100, "guardCommands": true,
             "pluginsEnabled": false, "cloneFailures": [], "models": null,
-            "codexBackgroundCompaction": false, "orchestratorAutoCompactTokens": 50_000,
+            "codexBackgroundCompaction": false, "codexBaseUrl": "http://127.0.0.1:8080", "orchestratorAutoCompactTokens": 50_000,
         });
         for (key, value) in context.as_object().unwrap() {
             answer[key] = value.clone();
@@ -140,6 +140,7 @@ async fn a_first_message_uses_the_repos_defaults_and_servers() {
     assert_eq!((settings.timeout_ms, settings.idle_timeout_ms), (7.0, 100.0));
     assert!(settings.guard_commands && settings.attended && !settings.pin_warm);
     assert_eq!((settings.session_id, settings.environment_variables), (None, None));
+    assert_eq!(settings.codex_base_url, "http://127.0.0.1:8080");
 
     // A model picked for the message wins; an effort it can't run stops the turn.
     let config = json!({ "model": "gpt-5", "reasoningEffort": "xhigh" });

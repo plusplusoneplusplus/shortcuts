@@ -1,5 +1,5 @@
 /**
- * The AI Providers page with its real controller: what new chats use, the provider rows, installs, and the Claude proxy.
+ * The AI Providers page with its real controller: what new chats use, the provider rows, installs, and the Claude and Codex proxies.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -35,7 +35,7 @@ const window5h = (left: number, extra: object = {}) => ({
     remainingPercentage: left, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate: '', ...extra,
 });
 
-const ALL_ON = { defaultProvider: 'claude', claude: { enabled: true, baseUrl: '' }, codex: { enabled: true }, freehand: { enabled: false } };
+const ALL_ON = { defaultProvider: 'claude', claude: { enabled: true, baseUrl: '' }, codex: { enabled: true, baseUrl: '' }, freehand: { enabled: false } };
 
 async function show(resolved: object = ALL_ON) {
     const view = render(<Harness resolved={resolved} />);
@@ -344,4 +344,40 @@ describe('Claude connection', () => {
             type(value);
             expect(screen.queryByTestId('claude-proxy-error') === null).toBe(ok);
         });
+});
+
+describe('Codex connection', () => {
+    const type = (value: string) => fireEvent.change(screen.getByTestId('codex-proxy-url'), { target: { value } });
+
+    it('saves its own address, apart from an unsaved Claude one', async () => {
+        await show();
+        await click('provider-open-claude');
+        await click('claude-connection-proxy');
+        fireEvent.change(screen.getByTestId('claude-proxy-url'), { target: { value: 'https://proxy.example' } });
+        await click('provider-open-codex');
+        expect(screen.getByTestId('codex-connection-openai')).toHaveAttribute('aria-pressed', 'true');
+        await click('codex-connection-proxy');
+        type('http://127.0.0.1:8080');
+        await click('codex-proxy-save');
+        expect(saves()).toEqual([{ 'codex.baseUrl': 'http://127.0.0.1:8080' }]);
+        expect(screen.getByTestId('provider-status-codex')).toHaveTextContent('Ready, through a proxy');
+        expect(screen.getByTestId('provider-status-claude').textContent).toBe('Ready');
+        await click('codex-connection-openai');
+        expect(saves().at(-1)).toEqual({ 'codex.baseUrl': '' });
+    });
+
+    it('takes only an address on this computer', async () => {
+        await show();
+        await click('provider-open-codex');
+        await click('codex-connection-proxy');
+        type('https://proxy.example');
+        expect(screen.getByTestId('codex-proxy-error')).toHaveTextContent('on this computer');
+        expect(screen.getByTestId('codex-proxy-save')).toBeDisabled();
+    });
+
+    it('is hidden for a server without the setting', async () => {
+        await show({ ...ALL_ON, codex: { enabled: true } });
+        await click('provider-open-codex');
+        expect(screen.queryByTestId('codex-connection-proxy')).toBeNull();
+    });
 });

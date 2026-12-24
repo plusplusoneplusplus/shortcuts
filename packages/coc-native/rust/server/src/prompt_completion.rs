@@ -64,8 +64,14 @@ async fn ask_node(node: &Upstream, launch: bool) -> Result<Agent, Answer> {
 
 /// How the agent's tool starts.
 async fn launch(node: &Upstream) -> Result<Launch, String> {
+    agent(node).await.map(|(_, launch)| launch)
+}
+
+/// The agent the server runs on, and how its tool starts.
+pub(crate) async fn agent(node: &Upstream) -> Result<(String, Launch), String> {
     let agent = ask_node(node, true).await.map_err(|error| format!("{error:?}"))?;
-    agent.launch.ok_or_else(|| "Node did not say how it starts".to_owned())
+    let provider = agent.provider.ok_or("coc-server can't ask the agent this server runs on")?;
+    Ok((provider, agent.launch.ok_or("Node did not say how it starts")?))
 }
 
 /// Where a completion may come from.
@@ -292,7 +298,9 @@ impl PromptCompletion {
             // One that is slow to start is there for the next text.
             let cli = tokio::spawn(async move { this.cli(&from).await });
             match tokio::time::timeout_at(deadline, cli).await.ok()?.ok()? {
-                Ok(cli) => self.0.models.ask_copilot(&cli, &question, Js::Undef, deadline).await?,
+                Ok(cli) => {
+                    self.0.models.ask_copilot(cli.conn(), &question, Js::Undef, deadline).await?
+                }
                 Err(error) => Err(error),
             }
         } else {

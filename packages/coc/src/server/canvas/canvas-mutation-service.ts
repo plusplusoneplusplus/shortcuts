@@ -172,8 +172,18 @@ export class CanvasMutationService {
         for (const run of this.kustoRuns) run.controller.abort(new Error(message));
     }
 
+    /** Why the canvas's chat can't have it run now; nothing when it can. */
+    async kustoOwnerRefusal(canvas: Pick<CanvasRecord, 'workspaceId' | 'processId'>): Promise<string | undefined> {
+        try {
+            await this.assertKustoOwner(canvas, new AbortController().signal);
+            return undefined;
+        } catch (error) {
+            return error instanceof Error ? error.message : String(error);
+        }
+    }
+
     /** Recheck after execution too: retired owners and disconnected callers cannot write late results. */
-    private async assertKustoOwner(canvas: CanvasRecord, signal: AbortSignal): Promise<void> {
+    private async assertKustoOwner(canvas: Pick<CanvasRecord, 'workspaceId' | 'processId'>, signal: AbortSignal): Promise<void> {
         signal.throwIfAborted();
         if (this.disposed) throw new Error('Kusto canvas service is closed.');
         if (!this.deps.getKustoEnabled?.()) throw new Error('Kusto is disabled on the server host.');
