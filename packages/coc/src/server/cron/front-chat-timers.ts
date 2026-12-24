@@ -4,7 +4,8 @@
  *
  * Here the rows are still added and changed, and each change is then named to
  * coc-server, which reads the row and sets the clock. When one is due it asks
- * this process to send the message and says what became of the timer.
+ * this process to send the message, unless it sends messages itself
+ * (`COC_STORE_OWNER_CHAT_DELIVERY=server`), and says what became of the timer.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';

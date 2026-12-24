@@ -31,8 +31,12 @@ const wakeup = (id: string, due: number): WakeupEntry => ({
 describe.skipIf(why !== undefined)(`Rust front chat timers${why ? ` [skipped: ${why}]` : ''}`, () => {
     const ended: Record<string, unknown> = {};
 
-    describe.each(['server', 'node'])('owner %s', owner => {
-        const ENV = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_TIMERS: owner };
+    describe.each(['server', 'node', 'delivery'])('owner %s', owner => {
+        // With `delivery`, coc-server sends the messages too.
+        const ENV = {
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_TIMERS: owner === 'node' ? 'node' : 'server',
+            ...(owner === 'delivery' ? { COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' } : {}),
+        };
         const start = (dataDir?: string) => startRustFront('127.0.0.1', ENV, false, dataDir, ['cron:', '  enabled: true']);
         let front: RustFront;
 
@@ -85,7 +89,7 @@ describe.skipIf(why !== undefined)(`Rust front chat timers${why ? ` [skipped: ${
                 crons: { due: { status: 'active' }, broken: { pausedReason: 'auto-paused: process failed' }, later: { status: 'active', tickCount: 0 } },
                 wakeups: { 'restart-resume_x': { status: 'cancelled' }, wakeup_waiting: { status: 'pending' } },
             });
-            if (ended.node) {expect(ended.server).toEqual(ended.node);}
+            if (ended.node) {expect(ended[owner === 'node' ? 'server' : owner]).toEqual(ended.node);}
         }, 90_000);
 
         it('goes by a cancel from the app', async () => {

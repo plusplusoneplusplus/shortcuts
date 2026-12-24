@@ -94,7 +94,7 @@ async fn start(answers: Answers, rows: impl FnOnce(&Database)) -> Server {
     let database = chats.get().unwrap();
     cron::ensure_crons_table(&database).unwrap();
     rows(&database);
-    let timers = ChatTimers::new(chats.clone());
+    let timers = ChatTimers::new(chats.clone(), None);
     let stores = Stores { chats: Some(chats), chat_timers: Some(timers), ..Stores::default() };
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
     Server { front, database, got: Mutex::default(), _data: data }

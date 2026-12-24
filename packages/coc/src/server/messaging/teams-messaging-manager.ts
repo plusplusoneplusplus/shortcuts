@@ -14,7 +14,7 @@ import type { InboundTeamsMessage, Ic3DirectMessageRegion, TeamsDestination, Tea
 import { TeamsBot } from '@plusplusoneplusplus/coc-native';
 import { TeamsOperationError, isIc3DirectMessageRegion, validateAction } from '@plusplusoneplusplus/coc-native';
 import { disposeTeamsOAuthCredentials, disposeTeamsMessagingCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
-import type { TeamsOAuthFlow } from './teams-oauth-flow';
+import type { SignInCredential, TeamsOAuthFlow } from './teams-oauth-flow';
 import { GraphClient } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from '@plusplusoneplusplus/coc-native';
@@ -180,6 +180,9 @@ export class TeamsMessagingManager {
         if (!this.config.tenantId) throw new RangeError('Configure the Teams messaging tenant ID and sign in');
         return getTeamsMessagingCredential(this.dataDir, this.config.tenantId, this.config.clientId);
     }
+
+    /** What {@link startMessagingOAuth} signs in with. */
+    getMessagingSignIn(): SignInCredential { return this.getMessagingCredential(); }
 
     startMessagingOAuth() {
         if (!this.oauthFlow) throw new Error('Teams authentication is unavailable');
