@@ -6,8 +6,7 @@
  * once every change made here so far is stored, so
  * `coc-server`'s copy is as new as the answer.
  */
-import { getProcessInfo, type CreateTaskInput, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { getServerLogger } from '../logging/server-logger';
+import type { CreateTaskInput, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { serverTurns } from '../executors/server-turns';
 import { sdkServiceRegistry } from '../../agents';
 import type { FrontRegistration } from '../front-events';
@@ -19,6 +18,7 @@ import { allowsBrowserMode, type QueueEnqueueOps } from '../routes/queue-enqueue
 import { resolveChatProvider } from '../tasks/task-types';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { QueueOpError, type createQueueOps } from './queue-ops';
+import { takeUpMessages } from './take-up-messages';
 import { QUEUE_OPERATIONS, type QueueLink } from './queue-link';
 
 type Operation = typeof QUEUE_OPERATIONS[number];
@@ -28,20 +28,6 @@ export type FrontQueue = ReturnType<typeof createFrontQueue>;
 
 export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<typeof createQueueOps>, 'cancel'> & Pick<QueueEnqueueOps, 'add'>) {
     const { bridge, store, state } = ctx;
-
-    /**
-     * A message sent after a turn took up those that waited, but before its
-     * task was over, still waits: give it its turn. One behind a chat's failed
-     * first turn stays, as the turn left it.
-     */
-    function takeUpMessages(task: QueuedTask | undefined): void {
-        const chat = task?.processId;
-        if (!store || !chat || (task.status === 'failed' && !task.payload.processId)) {return;}
-        void getProcessInfo(store, chat).then(async process => {
-            const workspaceId = process?.metadata?.workspaceId;
-            if (workspaceId && process.pendingMessages?.length) {await bridge.recoverPendingMessages(workspaceId, chat);}
-        }).catch(error => getServerLogger().warn({ err: error, chat }, 'messages that wait in the chat were not taken up'));
-    }
 
     return {
         /** `queue`: the id of the repo's queue, made when `create`; null when it has none. */
@@ -77,7 +63,7 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
                 // A task is only named: coc-server has its own copy.
                 .map(result => typeof result === 'object' && result !== null ? true : result);
             await link.stored();
-            if (one && (op === 'markCompleted' || op === 'markFailed')) {takeUpMessages(one.getTask(String(given[0])));}
+            if (one && (op === 'markCompleted' || op === 'markFailed')) {takeUpMessages(one.getTask(String(given[0])), store, (workspaceId, chat) => bridge.recoverPendingMessages(workspaceId, chat));}
             return { results };
         },
 
