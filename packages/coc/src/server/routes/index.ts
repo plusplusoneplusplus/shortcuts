@@ -1282,11 +1282,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
         sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, peers: opts.peerChannel, localClient: () => localSandboxClient });
+        sendToConversationRuntime.localServerName = opts.hostname || 'This computer';
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             peers: opts.peerChannel,
             localStatus: () => sandboxService.status({ forThisServer: true }),
-            localName: () => opts.hostname || 'This computer',
+            localName: () => sendToConversationRuntime.localServerName!,
         });
         // After recovery, record PRs that sandbox chats opened before PRs were
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
