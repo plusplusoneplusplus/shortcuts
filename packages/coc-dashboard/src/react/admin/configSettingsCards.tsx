@@ -2,7 +2,7 @@
 import { SettingsCard } from './SettingsCard';
 import { AdminAdvanced, AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
 import { LANGUAGES, type LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
-import type { TaskCardDensity, Theme, ToolCompactness } from './useAdminPreferencesForm';
+import type { Theme, ToolCompactness } from './useAdminPreferencesForm';
 import { tr } from '../../i18n';
 import { Tr } from '../../i18n/Tr';
 
@@ -163,18 +163,10 @@ export interface AppearanceCardProps extends SourceProps {
     languageSetting: LanguageSetting;
     setLanguageSetting: (v: LanguageSetting) => void;
 
-    reposSidebarCollapsed: boolean;
-    setReposSidebarCollapsed: (v: boolean) => void;
-    htmlEmbedEnabled: boolean;
-    setHtmlEmbedEnabled: (v: boolean) => void;
     promptAutocompleteEnabled: boolean;
     setPromptAutocompleteEnabled: (v: boolean) => void;
     promptAutocompleteAiEnabled: boolean;
     setPromptAutocompleteAiEnabled: (v: boolean) => void;
-    taskCardDensity: TaskCardDensity;
-    setTaskCardDensity: (v: TaskCardDensity) => void;
-    showReportIntent: boolean;
-    setShowReportIntent: (v: boolean) => void;
     toolCompactness: ToolCompactness;
     setToolCompactness: (v: ToolCompactness) => void;
     dirty: boolean;
@@ -187,12 +179,8 @@ export function AppearanceCard({
     theme, setTheme,
     languageSetting, setLanguageSetting,
 
-    reposSidebarCollapsed, setReposSidebarCollapsed,
-    htmlEmbedEnabled, setHtmlEmbedEnabled,
     promptAutocompleteEnabled, setPromptAutocompleteEnabled,
     promptAutocompleteAiEnabled, setPromptAutocompleteAiEnabled,
-    taskCardDensity, setTaskCardDensity,
-    showReportIntent, setShowReportIntent,
     toolCompactness, setToolCompactness,
     dirty, saving, onSave, onCancel, sources, isDefaultValue,
 }: AppearanceCardProps) {
@@ -247,16 +235,6 @@ export function AppearanceCard({
                 />
             </AdminRow>
             <AdminRow
-                name={tr('admin.inlineHtmlPreviews')}
-                hint={<><Tr k="admin.renderLocalHtmlLinksTitledEmbed" tags={{ span: <span className="ar-mono" /> }} /></>}
-            >
-                <AdminToggle
-                    checked={htmlEmbedEnabled}
-                    onChange={setHtmlEmbedEnabled}
-                    data-testid="pref-html-embed-enabled"
-                />
-            </AdminRow>
-            <AdminRow
                 name={tr('admin.suggestTextWhileTyping')}
                 hint={tr('admin.showGrayAutocompleteTextInThe')}
             >
@@ -277,44 +255,6 @@ export function AppearanceCard({
                     data-testid="pref-prompt-autocomplete-ai-enabled"
                 />
             </AdminRow>
-            <AdminAdvanced>
-                <AdminRow
-                    name={tr('admin.reposSidebarCollapsed')}
-                    hint={tr('admin.whetherTheReposSidebarStartsCollapsed')}
-                >
-                    <AdminToggle
-                        checked={reposSidebarCollapsed}
-                        onChange={setReposSidebarCollapsed}
-                        data-testid="pref-repos-sidebar-collapsed"
-                    />
-                </AdminRow>
-                <AdminRow
-                    name={tr('admin.taskCardDensity')}
-                    hint={tr('admin.densityOfTaskCardsInThe')}
-                >
-                    <SourceBadge source={sources['taskCardDensity']} isDefault={isDefaultValue('taskCardDensity')} />
-                    <AdminSeg<TaskCardDensity>
-                        value={taskCardDensity}
-                        onChange={setTaskCardDensity}
-                        aria-label={tr('admin.taskCardDensity')}
-                        options={[
-                            { value: 'compact', label: tr('admin.compact'), testId: 'task-card-density-compact' },
-                            { value: 'dense', label: tr('admin.dense'), testId: 'task-card-density-dense' },
-                        ]}
-                    />
-                </AdminRow>
-                <AdminRow
-                    name={tr('admin.intentAnnouncements')}
-                    hint={tr('admin.showAShortImAboutTo')}
-                >
-                    <SourceBadge source={sources['showReportIntent']} isDefault={isDefaultValue('showReportIntent')} />
-                    <AdminToggle
-                        checked={showReportIntent}
-                        onChange={setShowReportIntent}
-                        data-testid="toggle-show-report-intent"
-                    />
-                </AdminRow>
-            </AdminAdvanced>
         </SettingsCard>
     );
 }

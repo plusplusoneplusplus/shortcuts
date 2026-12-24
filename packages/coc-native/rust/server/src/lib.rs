@@ -28,6 +28,7 @@ pub mod canvas_extensions;
 pub mod chat_database;
 pub mod chat_delivery;
 mod chat_messages;
+mod chat_plans;
 pub mod chat_runner;
 mod chat_scripts;
 pub mod chat_skills;
@@ -77,6 +78,7 @@ mod own_providers;
 mod own_queues;
 mod own_skills;
 pub mod own_start;
+mod own_stop;
 pub mod own_turn_tools;
 pub mod page_sockets;
 pub mod pairings;
@@ -136,6 +138,7 @@ mod turn_start;
 pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
+mod usage_limits;
 pub mod voice;
 pub mod watch_checks;
 pub mod web_pages;
@@ -158,6 +161,7 @@ use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::process::Child;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
@@ -167,6 +171,7 @@ use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
 use crate::dreams::Dreams;
+use crate::own_answers::OwnAnswers;
 use crate::phone_ports::PhonePorts;
 use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::{Front, Readiness};
@@ -567,6 +572,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         None
     };
     let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
+    let drain = home.as_ref().and_then(own_start::Home::drain);
 
     if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
         // A parent's control channel (the desktop app's shutdown requests):
@@ -625,19 +631,28 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let (mut ready, mut stopped) = (false, false);
     let (without_node, controlled) = (options.without_node, options.forward_stdin);
     // Else the Node child reads it.
-    let control = async move {
-        if !(without_node && controlled) {
-            return std::future::pending().await;
-        }
-        without_node::asked_to_stop(tokio::io::BufReader::new(tokio::io::stdin())).await;
-    };
-    tokio::pin!(control);
+    let (asked, mut control) = tokio::sync::mpsc::unbounded_channel();
+    if without_node && controlled {
+        tokio::spawn(own_stop::listen(tokio::io::BufReader::new(tokio::io::stdin()), asked));
+    }
+    // Without Node, what gets ready to stop, and the wait for it.
+    let mut own: Option<Arc<OwnAnswers>> = None;
+    let mut stopping: Option<JoinHandle<()>> = None;
 
     let code = loop {
         tokio::select! {
-            () = &mut control => {
+            Some(may_finish) = control.recv() => {
                 stopped = true;
+                if stops_at_once(&own, &mut stopping, may_finish.then_some(Duration::MAX)) {
+                    break 0;
+                }
+            }
+            () = async { drop(stopping.as_mut().expect("it is stopping").await) }, if stopping.is_some() => {
                 break 0;
+            }
+            () = async { own.as_ref().expect("it is ready").restart_asked().await }, if own.is_some() => {
+                eprintln!("[coc-server] restarting");
+                break own_stop::RESTART_EXIT;
             }
             status = exit_of(&mut node) => {
                 break match status {
@@ -805,8 +820,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
-                    if let Some(answers) = &own_answers {
+                    if let Some(answers) = own_answers {
                         answers.begin().await;
+                        own = Some(answers);
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
                         for line in missing(&left) {
                             eprintln!("[coc-server]   - {line}");
@@ -839,7 +855,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 stopped = true;
                 match &mut node {
                     Some(node) => child::forward_signal(node, signal),
-                    None => break 0,
+                    None if stops_at_once(&own, &mut stopping, drain) => break 0,
+                    None => {}
                 }
             }
         }
@@ -889,6 +906,22 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         turns.stop().await;
     }
     Ended { code, ready, stopped }
+}
+
+/// Have what stands in for Node get ready to stop, which `stopping` then waits
+/// for up to `limit`. True when nothing does, or when this was asked before.
+fn stops_at_once(
+    own: &Option<Arc<OwnAnswers>>,
+    stopping: &mut Option<JoinHandle<()>>,
+    limit: Option<Duration>,
+) -> bool {
+    let (Some(own), None) = (own, &stopping) else { return true };
+    if let Some(limit) = limit.filter(|limit| *limit < Duration::MAX) {
+        let seconds = limit.as_secs_f64();
+        eprintln!("[coc-server] waiting up to {seconds} s for the queues; ask again to stop now");
+    }
+    *stopping = Some(tokio::spawn(Arc::clone(own).stop(limit)));
+    false
 }
 
 /// How the Node child ends; without one, never.

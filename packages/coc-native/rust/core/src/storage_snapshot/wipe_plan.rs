@@ -18,6 +18,7 @@ use crate::store::{documents, process, schedule_run, workspace};
 
 use super::export::schedule_files;
 use super::fs::{exists, is_directory, remove_all};
+use super::import::describe;
 use super::layout::{
     list_blob_files, list_repo_files, preserved_files, PREFERENCES_FILE_NAME, QUEUES_FILE_NAME,
 };
@@ -154,10 +155,21 @@ impl WipePlan {
     /// Count what [`Self::execute`] deletes.
     pub fn summary(&self, database: &Database) -> WipeSummary {
         let mut errors = Vec::new();
-        let (processes, workspaces) = workspace::storage_counts(database).unwrap_or_else(|why| {
-            errors.push(format!("Failed to count process store data: {why}"));
-            (0, 0)
-        });
+        // Two reads, each with its own error, as Node counts them.
+        let processes = workspace::storage_counts(database).map_or_else(
+            |why| {
+                errors.push(format!("Failed to count process store data: {}", describe(&why)));
+                0
+            },
+            |(processes, _)| processes,
+        );
+        let workspaces = workspace::get_workspace_rows(database).map_or_else(
+            |why| {
+                errors.push(format!("Failed to count workspaces: {}", describe(&why)));
+                0
+            },
+            |rows| rows.len() as i64,
+        );
         let files = |found: &[String]| found.len() as i64;
         let preferences = join(&[&self.data_dir, PREFERENCES_FILE_NAME]);
         let runs = schedule_run::count_runs(database).unwrap_or(0.0) as i64;

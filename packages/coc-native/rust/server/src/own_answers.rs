@@ -13,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
@@ -26,7 +26,7 @@ use coc_native_core::store::process::count_processes;
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
@@ -45,6 +45,7 @@ use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
+use crate::usage_limits::UsageLimits;
 use crate::without_node::json_answer;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
@@ -58,6 +59,9 @@ const MORE_IN_NODE: [&str; 5] = [
     "sandbox-thread-changed",
     "schedule-changed",
 ];
+
+/// The time an answer gets to reach its caller before a restart.
+const FLUSH: Duration = Duration::from_millis(200);
 
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
@@ -80,10 +84,12 @@ pub struct OwnAnswers {
     turn_tools: OwnTurnTools,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
-    providers: OwnProviders,
+    providers: Arc<OwnProviders>,
     skills: Option<OwnSkills>,
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
+    limits: Option<UsageLimits>,
+    restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -100,6 +106,7 @@ impl OwnAnswers {
         queues: QueueOptions,
     ) -> Result<Self, String> {
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
+        let providers = Arc::new(OwnProviders::new(&stores, data_dir.clone(), dist));
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
             started: Instant::now(),
@@ -112,11 +119,13 @@ impl OwnAnswers {
             queues: OwnQueues::new(&stores, &data_dir, queues),
             turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone(), changes.clone()),
             chat_context: ChatContext::new(&stores),
-            providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
             turns: TurnStarts::new(&stores, &data_dir),
             recovery: RestartRecovery::new(&stores, &data_dir),
+            limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
+            providers,
+            restart: Notify::new(),
             stores,
             served,
             changes,
@@ -152,12 +161,49 @@ impl OwnAnswers {
         if let Some(recovery) = &self.recovery {
             recovery.resume().await;
         }
+        if let (Some(limits), Some(queues)) = (self.limits.clone(), self.queues.clone()) {
+            let changes = self.changes.clone();
+            let changed = move || _ = changes.tell("queue-changed", &Value::Null);
+            tokio::spawn(limits.watch(queues, changed));
+        }
+    }
+
+    /// Write down the runs that ending now cuts off (`own_stop`).
+    fn note_cut_off(&self, reason: &str) {
+        let Some(queues) = &self.queues else { return };
+        match queues.note_cut_off(&self.data_dir, reason) {
+            Ok(0) => {}
+            Ok(runs) => eprintln!("[coc-server] {runs} task(s) are running"),
+            Err(error) => eprintln!("[coc-server] {error}"),
+        }
+    }
+
+    /// Get ready to stop, which takes up to `limit`.
+    pub async fn stop(self: Arc<Self>, limit: Option<Duration>) {
+        self.note_cut_off("shutdown");
+        let (Some(queues), Some(limit)) = (&self.queues, limit) else { return };
+        if !queues.drain(limit).await {
+            eprintln!("[coc-server] stopping with tasks still running");
+            // Some may have started since.
+            self.note_cut_off("shutdown");
+        }
+    }
+
+    /// Done once a restart was asked for, whose answer is on its way.
+    pub async fn restart_asked(&self) {
+        self.restart.notified().await;
+        tokio::time::sleep(FLUSH).await;
     }
 
     /// The answer to the query `name`; `None` for one that only Node knows.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "restart" => {
+                self.note_cut_off("restart");
+                self.restart.notify_one();
+                Ok(json!({}))
+            }
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
             // Node does the cloning, so nothing is being cloned.
@@ -180,7 +226,10 @@ impl OwnAnswers {
             "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
             "chat-act" => match self.turn_tools.answer_card(body).await {
                 Some(answer) => answer,
-                None => self.recovery.as_ref()?.act(body).await?,
+                None => match self.recovery.as_ref()?.act(body).await {
+                    Some(answer) => answer,
+                    None => self.limits.as_ref()?.act(body).await?,
+                },
             },
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
@@ -288,10 +337,13 @@ impl OwnAnswers {
                 eprintln!("[Queue] could not rename the task of a chat: {error}");
             }
         }
-        if let ("chat-changed", Some(chat), Some(recovery)) =
-            (name, body["chatId"].as_str(), &self.recovery)
-        {
-            recovery.changed(chat).await;
+        if let ("chat-changed", Some(chat)) = (name, body["chatId"].as_str()) {
+            if let Some(recovery) = &self.recovery {
+                recovery.changed(chat).await;
+            }
+            if let Some(limits) = &self.limits {
+                limits.changed(chat).await;
+            }
         }
         let told = self.changes.tell(name, body);
         accounts || (told && !MORE_IN_NODE.contains(&name))

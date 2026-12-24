@@ -220,7 +220,6 @@ pub fn summary(
     asked: usize,
     workspace: &str,
     instructions: &str,
-    lens: bool,
 ) -> Result<Js, OpError> {
     if chats.is_empty() {
         return Err(error(404, "None of the requested processes were found"));
@@ -242,19 +241,12 @@ pub fn summary(
         prompt.push_str("\n\nAdditional focus / question from the user:\n");
         prompt.push_str(instructions);
     }
-    let mut payload = Js::obj(vec![
+    let payload = Js::obj(vec![
         ("kind", Js::str("chat")),
         ("mode", Js::str("ask")),
         ("prompt", Js::Str(prompt)),
         ("workspaceId", Js::str(js_trim(workspace))),
     ]);
-    if lens {
-        let lens = Js::obj(vec![
-            ("inherited", Js::Bool(true)),
-            ("source", Js::str("features.commitChatLens")),
-        ]);
-        payload.set("context", Js::obj(vec![("lensChat", lens)]));
-    }
     Ok(Js::obj(vec![
         ("type", Js::str("chat")),
         ("priority", Js::str("normal")),

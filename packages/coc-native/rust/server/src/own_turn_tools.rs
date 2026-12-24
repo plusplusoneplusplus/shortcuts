@@ -30,7 +30,9 @@ use coc_native_core::executors::tool_approval::{
     KUSTO_COMMAND_TOOL,
 };
 use coc_native_core::executors::tool_preferences::{self, web_search_guidance_suffix, Addon};
-use coc_native_core::executors::turn_context::{ADD_DIFF_COMMENT_GUIDANCE, OPEN_PAGE_GUIDANCE};
+use coc_native_core::executors::turn_context::{
+    ADD_DIFF_COMMENT_GUIDANCE, APP_PREVIEW_GUIDANCE, OPEN_PAGE_GUIDANCE,
+};
 use coc_native_core::git::{run_git, GitCommandOptions};
 use coc_native_core::llm_tool_registry::default_disabled;
 use coc_native_core::llm_tools::definitions::definition;
@@ -111,6 +113,8 @@ struct Asked<'a> {
     folder: Option<&'a str>,
     /// Only a video of a page that shows no clicks forbids them.
     browser_input: bool,
+    /// Whether the agent may change files.
+    writes: bool,
 }
 
 /// The tools of a turn, before it has a name.
@@ -316,6 +320,7 @@ impl OwnTurnTools {
         let folder = text(request, "workingDirectory").map(str::to_owned);
         let first = request["first"] == true;
         let payload = request["payload"].clone();
+        let writes = request["mode"] != "ask";
         let (config, stores) = (self.config()?, self.stores.clone());
         let (data_dir, browsers) = (self.data_dir.clone(), self.browsers.clone());
         let work = move || {
@@ -341,6 +346,7 @@ impl OwnTurnTools {
                 folder: folder.as_deref(),
                 browser_input: first
                     || context.prop("browserDemo").prop("inputAllowed") != Js::Bool(false),
+                writes,
             };
             let offer = Offer {
                 stores: &stores,
@@ -478,6 +484,7 @@ impl Offer<'_> {
         let own = self.own_ids();
         let mut parts = Vec::new();
         parts.extend(self.browser(true));
+        parts.extend(self.app().filter(|_| asks));
         parts.push(self.follow_ups());
         parts.push(self.conversations(self.stores.remote_servers.is_some()));
         if asks {
@@ -571,6 +578,16 @@ impl Offer<'_> {
         let says = says && opens && self.asked.browser_input;
         let says = if says { format!("\n\n{OPEN_PAGE_GUIDANCE}") } else { String::new() };
         Some(Part { tools: vec![("browser", own)], says })
+    }
+
+    fn app(&self) -> Option<Part> {
+        let may = self.asked.writes && self.asked.browser_input && self.browser_on();
+        let on = |key| on(self.config, &["browserControl", key]);
+        let own = self
+            .own_ids()
+            .filter(|_| may && on("serverBrowserEnabled") && on("appPreviewEnabled"))?;
+        let says = format!("\n\n{APP_PREVIEW_GUIDANCE}");
+        Some(Part { tools: vec![("app_preview", own)], says })
     }
 
     fn follow_ups(&self) -> Part {

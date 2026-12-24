@@ -31,7 +31,7 @@ import { ConversationTurnBubble } from '../../src/react/features/chat/conversati
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({

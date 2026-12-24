@@ -25,9 +25,7 @@ export interface CLIConfig {
     mcpConfig?: string;
     timeout?: number;
     persist?: boolean;
-    showReportIntent?: boolean;
     toolCompactness?: 0 | 1 | 2 | 3;
-    taskCardDensity?: 'compact' | 'dense';
     groupSingleLineMessages?: boolean;
     chat?: {
         followUpSuggestions?: {
@@ -64,7 +62,6 @@ export interface CLIConfig {
         enabled?: boolean;
     };
     features?: {
-        commitChatLens?: boolean;
     };
     store?: {
         backend?: 'file' | 'sqlite';

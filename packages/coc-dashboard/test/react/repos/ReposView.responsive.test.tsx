@@ -18,7 +18,6 @@ const mockQueueDispatch = vi.fn();
 
 let mockAppState: Record<string, any> = {
     selectedRepoId: null,
-    reposSidebarCollapsed: false,
     activeRepoSubTab: 'settings',
     workspaces: [],
 };
@@ -171,7 +170,6 @@ describe('ReposView — responsive layout', () => {
         mockRepos = [];
         mockAppState = {
             selectedRepoId: null,
-            reposSidebarCollapsed: false,
             activeRepoSubTab: 'settings',
             workspaces: [],
         };
@@ -263,7 +261,6 @@ describe('RepoDetail — sub-tab strip responsiveness', () => {
         Element.prototype.scrollIntoView = vi.fn();
         mockAppState = {
             selectedRepoId: 'repo-1',
-            reposSidebarCollapsed: false,
             activeRepoSubTab: 'settings',
             workspaces: [],
         };

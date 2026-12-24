@@ -1,7 +1,7 @@
 //! The server's own headless Chromium (`COC_STORE_OWNER_SERVER_BROWSER=server`):
 //! its process, every chat's pages, the frames and input of whoever watches
-//! them (`/ws/browser`), comments on pages, and the agent's `browser` tool
-//! commands. What needs no process is decided by
+//! them (`/ws/browser`), comments on pages, the agent's `browser` tool
+//! commands, and the app each chat previews ([`apps`]). What needs no process is decided by
 //! `coc_native_core::server_browser`, which the addon runs when Node owns the
 //! browser.
 //!
@@ -19,6 +19,7 @@
 
 mod agent;
 mod annotation;
+mod apps;
 mod browser;
 mod chromium;
 mod frames;
@@ -26,9 +27,11 @@ mod page;
 mod pins;
 mod screencast;
 mod signed_in;
+mod simulator;
 mod tab;
 mod viewers;
 
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,11 +44,14 @@ use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::Registry;
 
+use apps::Apps;
 use browser::Browser;
 use viewers::{Settings, Viewers};
 
 const SOCKET_PATH: &str = "/ws/browser";
 const UPDATES_STREAM: &str = "browser-updates";
+/// Node's answer to whether a chat is of a workspace, and where it works.
+const CHAT_QUERY: &str = "browser-chat";
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 
 /// The scripts that run inside a page.
@@ -162,10 +168,37 @@ fn chat_key(workspace: &str, process: &str) -> String {
     json_text(&vec![workspace, process].to_js())
 }
 
+/// Does what a call asks, and answers with a stream of one line.
+async fn answer_line<Work>(
+    body: Value,
+    work: impl FnOnce(Js, mpsc::Sender<Value>) -> Work,
+) -> Result<mpsc::Receiver<Value>, ChannelError>
+where
+    Work: Future<Output = Result<Js, String>> + Send + 'static,
+{
+    // JSON text, so a command keeps its exact fields.
+    let request = body["request"]
+        .as_str()
+        .and_then(Js::parse)
+        .ok_or_else(|| ChannelError::new(ErrorCode::InvalidArgument, "request is required"))?;
+    let (send, lines) = mpsc::channel(1);
+    let work = work(request, send.clone());
+    // Its own task: what Chromium was asked is always waited for.
+    tokio::spawn(async move {
+        let line = match work.await {
+            Ok(answer) => json!({ "answer": json_text(&answer) }),
+            Err(error) => json!({ "error": error }),
+        };
+        let _ = send.send(line).await;
+    });
+    Ok(lines)
+}
+
 /// The server's browser and whoever watches its pages.
 #[derive(Clone)]
 pub struct ServerBrowser {
     browser: Arc<Browser>,
+    apps: Arc<Apps>,
     viewers: Arc<Viewers>,
 }
 
@@ -173,20 +206,24 @@ impl Default for ServerBrowser {
     fn default() -> Self {
         let (changed, changes) = mpsc::unbounded_channel();
         let browser = Browser::new(changed);
-        let viewers = Viewers::new(Arc::clone(&browser), changes);
-        Self { browser, viewers }
+        let (app_changed, app_changes) = mpsc::unbounded_channel();
+        let apps = Apps::new(Arc::clone(&browser), app_changed);
+        let viewers = Viewers::new(Arc::clone(&browser), Arc::clone(&apps), changes, app_changes);
+        Self { browser, apps, viewers }
     }
 }
 
 impl ServerBrowser {
     /// Follow Node's settings for as long as this process runs.
     pub fn connect(&self, node: &Upstream) {
+        self.apps.use_node(node.clone());
         self.viewers.start(node.clone());
         let (this, node) = (self.clone(), node.clone());
         tokio::spawn(async move {
             loop {
                 let error = this.follow(&node).await;
                 this.viewers.lose();
+                this.apps.turn(false);
                 this.browser.stop().await;
                 rpc::before_reconnect("the browser updates", &error, RECONNECT_DELAY).await;
             }
@@ -204,7 +241,10 @@ impl ServerBrowser {
                 Err(error) => return error,
             };
             let on = |key: &str| update.prop(key) == Js::Bool(true);
-            let settings = Settings { enabled: on("enabled"), sharing: on("sharing") };
+            let enabled = on("enabled");
+            let settings =
+                Settings { enabled, sharing: on("sharing"), apps: enabled && on("apps") };
+            self.apps.turn(settings.apps);
             self.viewers.apply(settings);
             if !settings.enabled {
                 let browser = Arc::clone(&self.browser);
@@ -220,6 +260,7 @@ impl ServerBrowser {
 
     /// Runs an agent's command; dropping this stops it.
     pub async fn execute(&self, request: Js) -> Result<Js, String> {
+        self.touch_app(&request);
         let (caller, _open) = mpsc::channel(1);
         let browser = Arc::clone(&self.browser);
         let (done, answer) = oneshot::channel();
@@ -230,41 +271,49 @@ impl ServerBrowser {
         answer.await.unwrap_or_else(|_| Err("The browser command failed".to_owned()))
     }
 
-    /// Ends Chromium, and gives it a moment to clean up.
+    fn touch_app(&self, request: &Js) {
+        let field = |key: &str| text(request, key).unwrap_or_default();
+        self.apps.touch(&chat_key(field("workspaceId"), field("processId")));
+    }
+
+    /// Runs the agent's `app_preview` tool on its chat's app.
+    pub async fn app(&self, context: &Js, args: &Js) -> Result<Js, String> {
+        let field = |key: &str| text(context, key).unwrap_or_default();
+        self.apps.tool(&chat_key(field("workspaceId"), field("processId")), args).await
+    }
+
+    /// Ends the apps and Chromium, and gives it a moment to clean up.
     pub async fn stop(&self) {
+        self.apps.stop_all().await;
         self.browser.stop().await;
     }
 
     /// Serve Node's calls and the sockets it hands on.
     pub fn register(&self, registry: &mut internal::Registry) {
         let store = StoreId::ServerBrowser.as_str();
-        let browser = Arc::clone(&self.browser);
+        let this = self.clone();
         registry.register_stream(store, "execute", move |body| {
-            let browser = Arc::clone(&browser);
-            async move {
-                // JSON text, so a command keeps its exact fields.
-                let request = body["request"].as_str().and_then(Js::parse).ok_or_else(|| {
-                    ChannelError::new(ErrorCode::InvalidArgument, "request is required")
-                })?;
-                let (send, lines) = mpsc::channel(1);
-                // Its own task: what Chromium was asked is always waited for.
-                tokio::spawn(async move {
-                    let line = match agent::execute(&browser, &request, &send).await {
-                        Ok(answer) => json!({ "answer": json_text(&answer) }),
-                        Err(error) => json!({ "error": error }),
-                    };
-                    let _ = send.send(line).await;
-                });
-                Ok(lines)
-            }
+            let this = this.clone();
+            answer_line(body, move |request, caller| async move {
+                this.touch_app(&request);
+                agent::execute(&this.browser, &request, &caller).await
+            })
         });
-        let browser = Arc::clone(&self.browser);
+        let this = self.clone();
+        registry.register_stream(store, "app", move |body| {
+            let this = this.clone();
+            answer_line(body, move |request, _| async move {
+                this.app(&request, &request.prop("args")).await
+            })
+        });
+        let this = self.clone();
         registry.register(store, "close-chat", move |body| {
-            let browser = Arc::clone(&browser);
+            let this = this.clone();
             async move {
                 let field = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
                 let key = chat_key(&field("workspaceId"), &field("processId"));
-                let closed = browser.close_chat(&key).await;
+                this.apps.forget(&key).await;
+                let closed = this.browser.close_chat(&key).await;
                 closed.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
                 Ok(Value::Null)
             }

@@ -23,7 +23,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 const mockDispatch = vi.fn();
 let mockAppState: any = {};
 let mockBreakpoint = 'desktop';
-let mockTodayViewEnabled = true;
 
 vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: mockAppState, dispatch: mockDispatch }),
@@ -36,9 +35,6 @@ vi.mock('../../../src/react/layout/Router', async () => {
     const routes = await import('../../../src/react/layout/dashboardRoutes');
     return { buildRepoSubTabSuffix: routes.buildRepoSubTabSuffix };
 });
-vi.mock('../../../src/react/hooks/feature-flags/useMyWorkTodayViewEnabled', () => ({
-    useMyWorkTodayViewEnabled: () => mockTodayViewEnabled,
-}));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({
         breakpoint: mockBreakpoint,
@@ -89,7 +85,6 @@ beforeEach(() => {
     cleanup();
     mockDispatch.mockReset();
     mockBreakpoint = 'desktop';
-    mockTodayViewEnabled = true;
     location.hash = '';
     mockAppState = {
         activeRepoSubTab: 'notes',
@@ -125,14 +120,6 @@ describe('MyWorkView mobile chrome', () => {
         fireEvent.click(screen.getByTestId('mobile-tab-more-btn'));
         expect(screen.getByTestId('mobile-tab-more-item-git')).toBeTruthy();
         expect(screen.getByTestId('mobile-tab-more-item-settings')).toBeTruthy();
-    });
-
-    it('pins Notes / Activity / Git when the Today tab is flagged off', () => {
-        mockBreakpoint = 'mobile';
-        mockTodayViewEnabled = false;
-        render(<MyWorkView />);
-
-        expect(barTabs()).toEqual(['notes', 'activity', 'git', 'more']);
     });
 
     it('has no header actions, at any width', () => {

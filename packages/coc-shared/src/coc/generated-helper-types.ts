@@ -125,7 +125,7 @@ export const FEATURE_CARD_GROUPS = [
         "testId": "feature-group-ui-general"
     },
     {
-        "heading": "Chat list & review chat",
+        "heading": "Chat list",
         "id": "uiChat",
         "testId": "feature-group-ui-chat"
     },
