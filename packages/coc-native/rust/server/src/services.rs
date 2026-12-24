@@ -74,7 +74,7 @@ pub const RPC_PREFIX: &str = "/rpc/";
 pub const MAX_BODY: u64 = 64 * 1024;
 /// What marks a phone's request: its credential, or the mark of the CoC server
 /// that relays it (coc's `phone-gate.ts`).
-const PHONE_HEADERS: [&str; 2] = ["x-coc-device", "x-coc-phone"];
+pub(crate) const PHONE_HEADERS: [&str; 2] = ["x-coc-device", "x-coc-phone"];
 /// connect-node's default `compressMinBytes`.
 pub const COMPRESS_MIN_BYTES: usize = 1024;
 
@@ -102,7 +102,7 @@ impl Codec {
         }
     }
 
-    fn content_type(self) -> &'static str {
+    pub fn content_type(self) -> &'static str {
         match self {
             Codec::Json => "application/json",
             Codec::Proto => "application/proto",
@@ -203,6 +203,11 @@ impl ConnectError {
             json::encode(detail)
         ));
         self
+    }
+
+    /// The headers a plain call's answer carries (`with_status`, `with_code`).
+    pub fn headers(&self) -> impl Iterator<Item = (&'static str, String)> + '_ {
+        self.headers.iter().cloned()
     }
 
     /// The error as Connect's JSON object.

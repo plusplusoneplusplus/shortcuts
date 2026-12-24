@@ -16,6 +16,7 @@ The CoC CLI, server and agent providers. Follow the [root guidance](../../AGENTS
 - `src/agents` must not import `src/server`. Server code imports it through `src/agents/index.ts`.
 - A follow-up keeps the chat's mode unless told otherwise. Never default it to Ask.
 - Restored queues stay stopped until wiring and listening finish.
+- Chat creation saves the conversation before answering; early messages wait behind its first turn. Waiting chats show their admitted prompt until execution prepares that turn.
 - A sandbox chat prepares its workspace at admission and again before dispatch.
 - Late-bound services belong only in `executors/executor-runtime-contracts.ts`.
 - Recurring work uses the shared `BackgroundScheduler`; caching uses `src/server/cache/`.

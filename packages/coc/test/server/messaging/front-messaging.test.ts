@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AskUserEmitControl, AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 import { FrontMessaging, type FrontMessagingDeps } from '../../../src/server/messaging/front-messaging';
+import { TeamsReactionLaunchError } from '../../../src/server/messaging/teams-reaction-launch';
 
 const ORIGIN = { connector: 'whatsapp' as const, chatKey: '1@g.us' };
 const question = (questionId: string) => ({ questionId, batchId: 'b', question: '?', type: 'text' }) as unknown as AskUserSSEPayload;
@@ -32,7 +33,8 @@ function setup(answer: (op: string, input: any) => unknown = () => null, chats: 
     const enqueue = vi.fn(async (request: { taskId: string }) => { order.push('queued'); return request.taskId; });
     const queries = messaging.front({
         controlsChats: () => false, projectOrchestrator: async () => undefined, enqueue: { whatsapp: enqueue },
-        getTask: () => undefined, answerQuestions: async () => true, ...over,
+        getTask: () => undefined, answerQuestions: async () => true, launchTeamsOwnCommand: async () => {},
+        teamsReactionDispatcher: async () => { throw new Error('no skill'); }, launchTeamsReaction: async () => { throw new Error('no skill'); }, ...over,
     }).queries!;
     const ask = (name: string, input: object) => queries[name]({ input: JSON.stringify(input) });
     return { messaging, order, enqueue, ask, queries, store, chats };
@@ -165,5 +167,56 @@ describe('requests', () => {
         expect(await ask('messaging-project-chat', { workspaceId: 'w1' })).toBeNull();
         expect(await ask('messaging-controls-chats', {})).toBe(false);
         expect(await queries['messaging-project-chat']({})).toBeUndefined();
+    });
+});
+
+describe('own Teams commands', () => {
+    const command = { workspaceId: 'w1', id: 'ic3-command-1', prompt: 'explain', conversationId: 'ic3-chat-1' };
+
+    it('are queued here, and coc-server has the task when it hears back', async () => {
+        const launchTeamsOwnCommand = vi.fn(async () => { order.push('queued'); });
+        const { ask, order } = setup(undefined, {}, { launchTeamsOwnCommand });
+        expect(await ask('teams-own-command', command)).toBeNull();
+        expect(launchTeamsOwnCommand).toHaveBeenCalledWith('w1', 'ic3-command-1', 'explain', expect.any(AbortSignal), 'ic3-chat-1');
+        expect(order).toEqual(['queued', 'stored']);
+    });
+
+    it('that cannot be queued fail', async () => {
+        const { ask } = setup(undefined, {}, { launchTeamsOwnCommand: async () => { throw new Error('no workspace'); } });
+        await expect(ask('teams-own-command', command)).rejects.toThrow('no workspace');
+    });
+
+    it('have their status in coc-server', async () => {
+        const status = { state: 'connected', trouter: { state: 'registered', error: null } };
+        const { messaging } = setup(op => op === 'own-commands-status' ? status : null);
+        expect(await messaging.ownCommandsStatus()).toEqual(status);
+    });
+});
+
+describe('Robot reactions in Teams', () => {
+    const request = { requestId: 'teams-reaction-1', messageContext: '{}' };
+    const job = { workspaceId: 'w1', processId: 'queue_teams-reaction-1' };
+
+    it('get their chat here, and coc-server has the task when it hears back', async () => {
+        const launchTeamsReaction = vi.fn(async () => { order.push('queued'); return job; });
+        const { ask, order } = setup(undefined, {}, { launchTeamsReaction });
+        expect(await ask('teams-reaction', request)).toEqual(job);
+        expect(launchTeamsReaction).toHaveBeenCalledWith('teams-reaction-1', '{}', expect.any(AbortSignal));
+        expect(order).toEqual(['queued', 'stored']);
+    });
+
+    it('are refused only when their chat surely is not queued', async () => {
+        const failing = (outcome: 'not-admitted' | 'unknown') =>
+            setup(undefined, {}, { launchTeamsReaction: async () => { throw new TeamsReactionLaunchError(new Error('no skill'), outcome); } });
+        expect(await failing('not-admitted').ask('teams-reaction', request)).toEqual({ refused: 'no skill' });
+        await expect(failing('unknown').ask('teams-reaction', request)).rejects.toThrow('no skill');
+    });
+
+    it('have their skill here and their status in coc-server', async () => {
+        const skill = { workspaceId: 'w1', workingDirectory: '/w1', dispatcherSkill: 'go', dispatcherSkillPath: '/skills/go/SKILL.md' };
+        const status = { state: 'connected', trouter: { state: 'registered', error: null } };
+        const { ask, messaging } = setup(op => op === 'reactions-status' ? status : null, {}, { teamsReactionDispatcher: async () => skill });
+        expect(await ask('teams-reaction-dispatcher', {})).toEqual(skill);
+        expect(await messaging.reactionsStatus()).toEqual(status);
     });
 });

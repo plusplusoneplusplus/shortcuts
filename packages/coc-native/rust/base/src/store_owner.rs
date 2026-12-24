@@ -78,6 +78,9 @@ pub enum StoreId {
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
+    /// The ports phones come in through and the gate that checks them
+    /// (`rust/server/src/phone_ports.rs`), with `tailnet.json` and `tunnel-phone.json`.
+    PhonePorts,
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
@@ -160,7 +163,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 36] = [
+    pub const ALL: [StoreId; 37] = [
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
@@ -169,6 +172,7 @@ impl StoreId {
         StoreId::TeamsConnection,
         StoreId::Whatsapp,
         StoreId::Pairings,
+        StoreId::PhonePorts,
         StoreId::Voice,
         StoreId::Sandboxes,
         StoreId::Terminals,
@@ -210,6 +214,7 @@ impl StoreId {
             StoreId::TeamsConnection => "teams_connection",
             StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
+            StoreId::PhonePorts => "phone_ports",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
@@ -418,6 +423,7 @@ mod tests {
                 "teams_connection",
                 "whatsapp",
                 "pairings",
+                "phone_ports",
                 "voice",
                 "sandboxes",
                 "terminals",

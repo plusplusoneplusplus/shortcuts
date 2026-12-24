@@ -49,6 +49,10 @@ use crate::teams_answers::{Enabled, Target, TeamsAnswers};
 use crate::teams_connection::graph::Message;
 
 use crate::teams_connection::{ChannelReader, Known, NewMessage, TeamsConnection, Threads};
+use crate::teams_own_commands::{self as own_commands, OwnCommands, OwnCommandsStatus};
+use crate::teams_reactions::{self as reactions, Reactions, ReactionsStatus};
+use crate::teams_replies::Compliance;
+use crate::transforms::Transforms;
 use crate::whatsapp_answers::requests::{ChatRequest, NotAdded, RequestQueue, WhatsAppRequests};
 use crate::whatsapp_answers::{Chats, OwnChats, WhatsAppAnswers};
 use crate::whatsapp_connection::{Inbound, WhatsAppConnection};
@@ -61,6 +65,8 @@ pub struct Apps {
     pub whatsapp: WhatsAppConnection,
     pub teams: TeamsConnection,
     pub settings: LiveConfig,
+    /// For the decisions about what may be sent.
+    pub transforms: Transforms,
 }
 
 struct Shared {
@@ -74,6 +80,10 @@ struct Shared {
     past: watch::Sender<Option<Result<Past, String>>>,
     /// Set once Node is up too.
     started: watch::Sender<Option<Parts>>,
+    /// How reading the user's own Teams commands goes.
+    own_commands: OwnCommandsStatus,
+    /// How following the Robot reactions goes.
+    reactions: ReactionsStatus,
 }
 
 /// What is saved: the requests that wait for their answer, and the jobs whose
@@ -88,7 +98,7 @@ struct Past {
 /// What happens elsewhere, from the moment this was made.
 struct Feeds {
     tasks: mpsc::UnboundedReceiver<TaskEvent>,
-    ended: [mpsc::UnboundedReceiver<Ended>; 2],
+    ended: [mpsc::UnboundedReceiver<Ended>; 4],
     whatsapp: mpsc::UnboundedReceiver<Inbound>,
     /// Tries to send an answer that are over.
     answered: mpsc::UnboundedReceiver<()>,
@@ -132,7 +142,7 @@ fn log(what: &str, done: Result<(), String>) {
 }
 
 /// The calls Node makes.
-const OPERATIONS: [&str; 8] = [
+const OPERATIONS: [&str; 10] = [
     "restore",
     "track",
     "queue-result",
@@ -141,6 +151,8 @@ const OPERATIONS: [&str; 8] = [
     "ask",
     "question-settled",
     "turn-ended",
+    "own-commands-status",
+    "reactions-status",
 ];
 
 impl Messaging {
@@ -148,14 +160,24 @@ impl Messaging {
         let (answered, tries) = mpsc::unbounded_channel();
         let feeds = Feeds {
             tasks: queues.follow(),
-            ended: [queues.listen(), queues.listen()],
+            ended: std::array::from_fn(|_| queues.listen()),
             whatsapp: apps.whatsapp.hear(),
             answered: tries,
         };
         let (past, started) = (watch::Sender::new(None), watch::Sender::new(None));
         let feeds = Mutex::new(Some(feeds));
-        let shared = Shared { apps, chats, queues, catalog, answered, feeds, past, started };
-        let messaging = Self(Arc::new(shared));
+        let messaging = Self(Arc::new(Shared {
+            apps,
+            chats,
+            queues,
+            catalog,
+            answered,
+            feeds,
+            past,
+            started,
+            own_commands: OwnCommandsStatus::default(),
+            reactions: ReactionsStatus::default(),
+        }));
         let channel = TeamsFeed { messaging: messaging.clone(), answers: AtomicBool::default() };
         messaging.0.apps.teams.read_by(Arc::new(channel));
         messaging
@@ -178,9 +200,9 @@ impl Messaging {
     }
 
     fn open(&self) -> Result<Past, String> {
-        let Shared { apps, chats, queues, answered, .. } = &*self.0;
+        let Shared { apps, answered, .. } = &*self.0;
         let data_dir = self.data_dir()?;
-        let own = Arc::new(OwnChats { chats: chats.clone(), queues: queues.clone() });
+        let own = self.own_chats();
         let channel = Arc::new(apps.whatsapp.clone());
         let receipts = Receipts::open(&data_dir)?;
         let whatsapp = WhatsAppAnswers::new(receipts, channel, own.clone(), answered.clone());
@@ -212,9 +234,11 @@ impl Messaging {
         };
         self.0.started.send_replace(Some(parts.clone()));
         let Past { whatsapp, teams, notices } = parts.past.clone();
-        let [of_whatsapp, of_teams] = feeds.ended;
+        let [of_whatsapp, of_teams, of_commands, of_reactions] = feeds.ended;
         tokio::spawn(whatsapp.follow(of_whatsapp));
         tokio::spawn(teams.follow(of_teams));
+        tokio::spawn(self.own_commands(parts.node.clone()).run(of_commands));
+        tokio::spawn(self.reactions(parts.node.clone()).run(of_reactions));
         tokio::spawn(parts.past.clone().follow_answers(feeds.answered));
         tokio::spawn(parts.past.clone().follow_tasks(feeds.tasks));
         tokio::spawn(async move {
@@ -257,6 +281,33 @@ impl Messaging {
         Ok(Parts { past, node, whatsapp, teams, questions, held: Arc::default() })
     }
 
+    fn own_commands(&self, node: Upstream) -> OwnCommands {
+        OwnCommands::new(own_commands::Parts {
+            teams: self.0.apps.teams.clone(),
+            chats: self.own_chats(),
+            compliance: self.compliance(node),
+            status: self.0.own_commands.clone(),
+        })
+    }
+
+    fn reactions(&self, node: Upstream) -> Reactions {
+        Reactions::new(reactions::Parts {
+            teams: self.0.apps.teams.clone(),
+            chats: self.own_chats(),
+            compliance: self.compliance(node),
+            status: self.0.reactions.clone(),
+        })
+    }
+
+    fn own_chats(&self) -> Arc<OwnChats> {
+        Arc::new(OwnChats { chats: self.0.chats.clone(), queues: self.0.queues.clone() })
+    }
+
+    fn compliance(&self, node: Upstream) -> Compliance {
+        let Apps { settings, transforms, .. } = &self.0.apps;
+        Compliance { settings: settings.clone(), transforms: transforms.clone(), node }
+    }
+
     /// How many questions wait for a reply in a chat app.
     pub fn questions_waiting(&self) -> usize {
         self.0.started.borrow().as_ref().map_or(0, |parts| parts.questions.waiting())
@@ -293,6 +344,8 @@ impl Messaging {
 
     async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
         match op {
+            "own-commands-status" => return Ok(self.0.own_commands.shown()),
+            "reactions-status" => return Ok(self.0.reactions.shown()),
             "restore" => self.restore().await.map_err(internal)?,
             "track" | "queue-result" | "reconcile" => {
                 self.past().await.map_err(internal)?.call(op, input).await?;

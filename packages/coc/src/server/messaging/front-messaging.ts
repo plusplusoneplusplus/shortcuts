@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { internalChannel, type InternalChannelClient, type MessagingChatMode, type MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
+import type { TeamsIc3ConnectivityStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { FrontRegistration } from '../front-events';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserEmitControl } from '../llm-tools/ask-user-tool';
 import { syncPendingQuestions, type AskUserQuestionRelay, type AskUserQuestionRelayRequest, type QuestionRelayLocation, type SubmitAskUserAnswers } from './ask-user-relay';
@@ -17,6 +18,9 @@ import { admitBotControlledFollowUp } from './bot-control-admission';
 import { createBotControlMetadata } from './bot-control-metadata';
 import type { JobNoticeCalls } from './job-notices';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
+import type { createTeamsIc3OwnCommandLaunch } from './teams-ic3-own-command-launch';
+import type { TeamsReactionDispatcher } from './teams-reaction-dispatcher';
+import { TeamsReactionLaunchError, type createTeamsReactionLaunch } from './teams-reaction-launch';
 import type { EnqueueWhatsAppChat } from './whatsapp-bridge';
 
 /** A call may wait until both servers are up. */
@@ -29,6 +33,19 @@ export interface FrontMessagingDeps {
     enqueue: Partial<Record<BotControlSource, EnqueueWhatsAppChat>>;
     getTask: (taskId: string) => QueuedTask | undefined;
     answerQuestions: SubmitAskUserAnswers;
+    /** Queues an `@coc` command from one of the user's own Teams chats. */
+    launchTeamsOwnCommand: ReturnType<typeof createTeamsIc3OwnCommandLaunch>;
+    /** The skill that takes up Robot reactions, and where it runs. */
+    teamsReactionDispatcher: () => Promise<TeamsReactionDispatcher>;
+    /** Queues the chat for a message with a Robot reaction. */
+    launchTeamsReaction: ReturnType<typeof createTeamsReactionLaunch>;
+}
+
+interface TeamsOwnCommand {
+    workspaceId: string;
+    id: string;
+    prompt: string;
+    conversationId: string;
 }
 
 interface AdmitRequest {
@@ -81,6 +98,12 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
         return found === null ? undefined : JSON.parse(found) as MessagingJobOrigin;
     }
 
+    /** How `coc-server` reads the user's own Teams commands. */
+    ownCommandsStatus(): Promise<TeamsIc3ConnectivityStatus> { return this.call('own-commands-status', {}); }
+
+    /** How `coc-server` follows the user's Robot reactions. */
+    reactionsStatus(): Promise<unknown> { return this.call('reactions-status', {}); }
+
     /** The questions stay open in the dashboard whatever happens here, so a failure is only logged. */
     async relay({ processId, requestId, origin, questions, control }: AskUserQuestionRelayRequest): Promise<boolean> {
         const failed = (error: unknown) => {
@@ -115,6 +138,23 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
                 'messaging-project-chat': query(({ workspaceId }: { workspaceId: string }) => deps.projectOrchestrator(workspaceId)),
                 'messaging-answers': query(({ processId, batchId, answers }: { processId: string; batchId: string; answers: AskUserAnswerInput[] }) =>
                     deps.answerQuestions(processId, batchId, answers)),
+                'teams-own-command': query(async ({ workspaceId, id, prompt, conversationId }: TeamsOwnCommand) => {
+                    await deps.launchTeamsOwnCommand(workspaceId, id, prompt, new AbortController().signal, conversationId);
+                    // `coc-server` looks for the task in its own copy of the queue.
+                    await this.deps.queueStored?.();
+                }),
+                'teams-reaction-dispatcher': query(() => deps.teamsReactionDispatcher()),
+                /** Its chat, or `refused` when it surely is not queued. An error leaves that open. */
+                'teams-reaction': query(async ({ requestId, messageContext }: { requestId: string; messageContext: string }) => {
+                    try {
+                        const job = await deps.launchTeamsReaction(requestId, messageContext, new AbortController().signal);
+                        await this.deps.queueStored?.();
+                        return job;
+                    } catch (error) {
+                        if (error instanceof TeamsReactionLaunchError && error.outcome === 'not-admitted') {return { refused: error.message };}
+                        throw error;
+                    }
+                }),
                 'messaging-held-answer': query((answer: { held: string; questionId: string; outcome: HeldOutcome }) => this.settle(answer)),
             },
         };

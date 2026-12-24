@@ -3,11 +3,13 @@
  * (usually the project's orchestrator), so that chat can tell the user. What
  * that chat reads, when results are held and posted together, and their
  * receipts are native (coc-native's `rust/core/src/sandboxes/run_reports.rs`,
- * which has the rules); this side reads the chat and delivers.
+ * which has the rules); this side reads the chat and delivers. With
+ * `COC_STORE_OWNER_CHAT_DELIVERY=server` `coc-server` does all of that
+ * (`rust/server/src/thread_results.rs`), and this only passes the runs on.
  */
 
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { readUsageLimitRetryState, runSandboxOpSync, usageLimitWaitAt, THREAD_RESULT_RECEIPT_PREFIX, ThreadRunReports, type ThreadResultReport } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, readUsageLimitRetryState, runSandboxOpSync, storeOwner, usageLimitWaitAt, THREAD_RESULT_RECEIPT_PREFIX, ThreadRunReports, type StoreOwner, type ThreadResultReport } from '@plusplusoneplusplus/coc-native';
 import {
     emitDeliveryEvents,
     ReviewDeliveryRejectedError,
@@ -111,7 +113,29 @@ async function taken(deliver: () => Promise<string>): Promise<{ state: string; r
     }
 }
 
-export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunReporter {
+export function createThreadRunReporter(deps: ThreadRunReporterDeps, owner: StoreOwner = storeOwner('chat_delivery')): ThreadRunReporter {
+    const reports = owner === 'server' ? frontReports : ownReports(deps);
+    const reporter = ((report: ThreadRunReport) => reports.report(report, { batching: deps.batching?.() })) as ThreadRunReporter;
+    reporter.endPass = runningParents => reports.endPass({
+        batching: deps.batching?.() ?? DEFAULT_THREAD_RESULT_BATCHING,
+        running: [...runningParents].map(key => key.split('\u0000')),
+    });
+    return reporter;
+}
+
+interface Reports {
+    report(report: ThreadRunReport, settings: { batching?: ThreadResultBatching }): Promise<ThreadRunReportOutcome>;
+    endPass(settings: { batching: ThreadResultBatching; running: string[][] }): Promise<void>;
+}
+
+/** `coc-server`'s; both parts go as JSON text, since a receipt depends on the order of the fields. */
+const frontReports: Reports = {
+    report: (report, settings) => internalChannel().call('chat_delivery', 'thread-result',
+        { report: JSON.stringify(report), settings: JSON.stringify(settings) }),
+    endPass: settings => internalChannel().call('chat_delivery', 'thread-results-end', { settings: JSON.stringify(settings) }),
+};
+
+function ownReports(deps: ThreadRunReporterDeps): Reports {
     const now = deps.now ?? Date.now;
     const reports = new ThreadRunReports({
         parent: async (projectId: string, processId: string) => {
@@ -129,12 +153,8 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
             return 'delivered';
         }),
     });
-    const reporter = ((report: ThreadRunReport) =>
-        reports.report<ThreadRunReportOutcome>(report, { nowMs: now(), batching: deps.batching?.() })) as ThreadRunReporter;
-    reporter.endPass = runningParents => reports.endPass({
-        nowMs: now(),
-        batching: deps.batching?.() ?? DEFAULT_THREAD_RESULT_BATCHING,
-        running: [...runningParents].map(key => key.split('\u0000')),
-    });
-    return reporter;
+    return {
+        report: (report, settings) => reports.report<ThreadRunReportOutcome>(report, { nowMs: now(), ...settings }),
+        endPass: settings => reports.endPass({ nowMs: now(), ...settings }),
+    };
 }

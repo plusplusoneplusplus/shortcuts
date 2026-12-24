@@ -420,12 +420,7 @@ impl TeamsConnection {
                 "channelReadBackend": "graph",
                 "outboundBackend": "graph",
                 "enableTrouter": settings.enable_trouter,
-                "notificationStatus": {
-                    "state": notifications,
-                    "error": failure.map(|code| json!({
-                        "code": code, "message": notification_failure(code),
-                    })),
-                },
+                "notificationStatus": notifications_json((notifications, failure)),
                 "ic3Region": settings.ic3_region,
                 "enabled": settings.enabled,
                 "status": state.status,
@@ -445,6 +440,20 @@ impl TeamsConnection {
     /// The status as Admin shows it.
     pub fn shown(&self) -> Value {
         self.status(&self.state())["shown"].take()
+    }
+
+    /// Told after each change of the settings or the status.
+    pub(crate) fn changes(&self) -> watch::Receiver<Value> {
+        self.0.status.subscribe()
+    }
+
+    /// The region of the user's chats, by its setting.
+    pub(crate) fn ic3_region(&self) -> Option<String> {
+        self.state().settings.ic3_region.map(str::to_owned)
+    }
+
+    pub(crate) fn network(&self) -> Option<&Network> {
+        self.0.network.as_ref()
     }
 
     /// The channel as the connected account sees it, while the bridge is on.
@@ -869,6 +878,12 @@ fn idle_notifications(settings: &Settings) -> &'static str {
     }
 }
 
+/// The state of the live notifications and what is wrong, as Admin shows it.
+pub(crate) fn notifications_json((state, failure): (&str, Option<&str>)) -> Value {
+    let error = failure.map(|code| json!({ "code": code, "message": notification_failure(code) }));
+    json!({ "state": state, "error": error })
+}
+
 fn notification_failure(code: &str) -> &'static str {
     match code {
         "credentials" => "IC3 credential unavailable or invalid; verify Azure CLI sign-in and reader account identity",
@@ -900,6 +915,35 @@ fn notifications_shown(status: &NotificationStatus) -> (&'static str, Option<&'s
         (None, _) => "socket",
     });
     (state, failure)
+}
+
+/// Follows Teams' live notifications for as long as it runs: `heard` gets the
+/// hints, and `shown` the state with the code of what is wrong.
+pub(crate) async fn follow_notifications(
+    chats: &ChatClient,
+    heard: impl Fn(ChangeHint),
+    shown: impl Fn((&'static str, Option<&'static str>)),
+) {
+    let mut retry = Duration::from_secs(5);
+    loop {
+        shown(("connecting", None));
+        if let Ok(mut notifications) = chats.notifications().await {
+            retry = Duration::from_secs(5);
+            loop {
+                tokio::select! {
+                    hint = notifications.next() => match hint {
+                        None => break,
+                        Some(hint) => heard(hint),
+                    },
+                    _ = tokio::time::sleep(NOTIFICATION_CHECK) => {}
+                }
+                shown(notifications_shown(&notifications.status()));
+            }
+        }
+        shown(("retrying", Some("credentials")));
+        tokio::time::sleep(retry).await;
+        retry = (retry * 2).min(Duration::from_secs(60));
+    }
 }
 
 /// The polls of one connection. Dropping its work ends them.
@@ -1025,35 +1069,19 @@ impl Work {
         chats: &ChatClient,
         wake: mpsc::UnboundedSender<(bool, Option<String>)>,
     ) {
-        let mut retry = Duration::from_secs(5);
-        loop {
-            self.bridge.set_notifications(self.connection, ("connecting", None));
-            if let Ok(mut notifications) = chats.notifications().await {
-                retry = Duration::from_secs(5);
-                loop {
-                    tokio::select! {
-                        hint = notifications.next() => match hint {
-                            None => break,
-                            Some(ChangeHint::Changed { conversation, root })
-                                if conversation.as_str() == self.live.channel =>
-                            {
-                                let _ = wake.send((true, root.map(|root| root.as_str().to_owned())));
-                            }
-                            Some(ChangeHint::Reconcile(_)) => {
-                                let _ = wake.send((false, None));
-                            }
-                            Some(_) => {}
-                        },
-                        _ = tokio::time::sleep(NOTIFICATION_CHECK) => {}
-                    }
-                    let shown = notifications_shown(&notifications.status());
-                    self.bridge.set_notifications(self.connection, shown);
-                }
+        let heard = |hint| match hint {
+            ChangeHint::Changed { conversation, root }
+                if conversation.as_str() == self.live.channel =>
+            {
+                let _ = wake.send((true, root.map(|root| root.as_str().to_owned())));
             }
-            self.bridge.set_notifications(self.connection, ("retrying", Some("credentials")));
-            tokio::time::sleep(retry).await;
-            retry = (retry * 2).min(Duration::from_secs(60));
-        }
+            ChangeHint::Reconcile(_) => {
+                let _ = wake.send((false, None));
+            }
+            _ => {}
+        };
+        let shown = |shown| self.bridge.set_notifications(self.connection, shown);
+        follow_notifications(chats, heard, shown).await;
     }
 
     /// One poll; answers whether it went through.
