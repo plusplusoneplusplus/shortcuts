@@ -57,8 +57,8 @@ function storeIn(child: ChildProcess): ProcessStore {
 
 /**
  * Boot a second CoC server on its own port + data dir. Mirrors the primary
- * fixture's setup (mock AI, isolated config, pre-dismissed onboarding, with
- * COC_E2E_OWNERS=all a coc-server in front) so the remote behaves like a real
+ * fixture's setup (mock AI, isolated config, pre-dismissed onboarding, a
+ * coc-server in front) so the remote behaves like a real
  * peer rather than a stub.
  */
 export async function startSecondaryServer(configYaml = E2E_SERVER_CONFIG_YAML): Promise<SecondaryServer> {
@@ -69,9 +69,9 @@ export async function startSecondaryServer(configYaml = E2E_SERVER_CONFIG_YAML):
     );
     fs.writeFileSync(path.join(dataDir, 'config.yaml'), configYaml);
 
-    const started = await spawnE2EFront();
+    const { front, env } = await spawnE2EFront();
     const child = fork(path.join(__dirname, 'secondary-process.cjs'), [dataDir], {
-        env: { ...process.env, ...started?.env },
+        env: { ...process.env, ...env },
         // Dates of seeded chats stay dates.
         serialization: 'advanced',
         execArgv: [],
@@ -87,7 +87,7 @@ export async function startSecondaryServer(configYaml = E2E_SERVER_CONFIG_YAML):
         unregisterSeedStore?.();
         if (child.connected) {child.disconnect();}
         await exited;
-        await started?.front.close();
+        await front.close();
     };
     const listening = await Promise.race([
         new Promise<string>(resolve => child.on('message', (answer: Answer) => {
@@ -97,9 +97,9 @@ export async function startSecondaryServer(configYaml = E2E_SERVER_CONFIG_YAML):
     ]);
     if (!listening) {
         await stop();
-        throw new Error(`The second server did not start.\n${started?.front.log() ?? ''}`);
+        throw new Error(`The second server did not start.\n${front.log()}`);
     }
-    const url = started?.front.url ?? listening;
+    const url = front.url;
     unregisterSeedStore = registerSeedStore(url, store);
     return {
         url,

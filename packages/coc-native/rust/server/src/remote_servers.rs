@@ -290,6 +290,11 @@ impl RemoteServers {
         done.unwrap_or_else(|error| Err(Refusal::Failed(error.to_string())))
     }
 
+    /// [`Self::open`] at a start without Node (`own_peers`).
+    pub async fn open_here(&self) -> Result<(), String> {
+        self.open().await.map_err(|refusal| refusal.describe().2)
+    }
+
     /// Reads the records, once Node has had the chat database opened, and
     /// starts the connections. Again does nothing.
     async fn open(&self) -> Result<(), Refusal> {

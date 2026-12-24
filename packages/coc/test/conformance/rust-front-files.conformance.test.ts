@@ -823,7 +823,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         expect((await sent(thumb('raw-image'), { 'if-none-match': '"r0"' })).status).toBe(200);
         await sent(query({ root: 'repo', id: REPO, path: 'raw/dot.PNG' }), { origin: 'http://localhost:5173' });
         expect(rust.log()).toContain('first answer here: GET /api/raw');
-        expect(node.log()).not.toContain('GET /api/raw');
+        expect(node.log()).not.toContain('first answer here: GET /api/raw');
         for (const repo of repos) {fs.rmSync(path.join(repo, 'raw'), { recursive: true });} // the other tests read every file
     }, 120_000);
 

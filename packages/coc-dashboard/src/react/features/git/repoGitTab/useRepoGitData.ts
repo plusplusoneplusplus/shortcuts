@@ -313,9 +313,13 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         const isCurrent = () => ownerGeneration === ownerGenerationRef.current && request === commitRequestRef.current;
         Promise.all([commitsPromise, fetchBranchRange(true)])
             .then(([loaded]) => {
-                if (!isCurrent()) return;
-                setError(null);
-                markRefreshed();
+                if (isCurrent()) {
+                    setError(null);
+                    markRefreshed();
+                } else if (!options || ownerGeneration !== ownerGenerationRef.current) {
+                    // A newer read took over; only the commit an action asked for is still to be selected.
+                    return;
+                }
                 // A user navigation during refresh takes precedence.
                 if (selection.getView() !== viewBeforeRefresh) return;
                 const { changed, next } = reconcileSelectionAfterRefresh(viewBeforeRefresh, loaded, options);
