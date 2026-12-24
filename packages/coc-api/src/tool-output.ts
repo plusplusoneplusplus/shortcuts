@@ -1,5 +1,6 @@
 import { clone } from '@bufbuild/protobuf';
 import { PartSchema, MessageSchema, type Message, type Part, type ToolCall } from './gen/coc/v1/chat_pb';
+import { TurnSchema, type Turn, type TurnToolCall } from './gen/coc/v1/turn_pb';
 import { fileEditsOf } from './file-edits';
 
 /** Cut a string to at most `maxBytes` UTF-8 bytes without splitting a character. */
@@ -18,6 +19,11 @@ export function bareToolName(name: string): string {
     const dash = afterServer.lastIndexOf('-');
     return dash >= 0 ? afterServer.slice(dash + 1) : afterServer;
 }
+
+const keeps = (name: string, keepToolNames: readonly string[]): boolean => {
+    const bare = bareToolName(name);
+    return keepToolNames.some(k => bareToolName(k) === bare);
+};
 
 /** A JSON value with every string cut to `maxBytes` UTF-8 bytes. */
 function cutStrings(value: unknown, maxBytes: number): unknown {
@@ -48,8 +54,7 @@ function limitInputJson(inputJson: string, maxBytes: number): string {
  */
 export function limitPartToolOutput(part: Part, maxBytes: number | undefined, keepToolNames: readonly string[] = []): Part {
     if (maxBytes === undefined || part.kind.case !== 'toolCall') {return part;}
-    const bare = bareToolName(part.kind.value.name);
-    if (keepToolNames.some(k => bareToolName(k) === bare)) {return part;}
+    if (keeps(part.kind.value.name, keepToolNames)) {return part;}
     const cap = Math.max(0, maxBytes);
     const output = cutUtf8(part.kind.value.output, cap);
     const inputJson = limitInputJson(part.kind.value.inputJson, cap);
@@ -86,4 +91,34 @@ export function listedMessage(message: Message, maxBytes: number | undefined, ke
         if (part.kind.case === 'toolCall') {addFileEdits(part.kind.value, maxBytes);}
     }
     return limitToolOutputs(next, maxBytes, keepToolNames);
+}
+
+function limitedCall(call: TurnToolCall, cap: number, keepToolNames: readonly string[]): boolean {
+    if (keeps(call.name, keepToolNames)) {return false;}
+    const result = call.result === undefined ? undefined : cutUtf8(call.result, cap);
+    const error = call.error === undefined ? undefined : cutUtf8(call.error, cap);
+    if (result === call.result && error === call.error) {return false;}
+    call.result = result;
+    call.error = error;
+    return true;
+}
+
+/**
+ * A turn with each tool call's result and error cut to `maxBytes` UTF-8 bytes (unset = unchanged),
+ * in `tool_calls` and in the timeline events alike. Call args stay whole: diffs and file edits
+ * are built from them. Never mutates the input.
+ */
+export function limitTurnToolOutputs(turn: Turn, maxBytes: number | undefined, keepToolNames: readonly string[] = []): Turn {
+    // A reply still streaming keeps its whole outputs: the live updates carry them whole too.
+    if (maxBytes === undefined || turn.streaming) {return turn;}
+    const cap = Math.max(0, maxBytes);
+    const next = clone(TurnSchema, turn);
+    let changed = false;
+    for (const call of next.toolCalls) {changed = limitedCall(call, cap, keepToolNames) || changed;}
+    for (const entry of next.timeline) {
+        if (entry.kind.case === 'tool' && entry.kind.value.call) {
+            changed = limitedCall(entry.kind.value.call, cap, keepToolNames) || changed;
+        }
+    }
+    return changed ? next : turn;
 }
