@@ -49,7 +49,7 @@ use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 use crate::shell_scripts::ShellScripts;
 use crate::teams_mcp_tokens::TeamsMcpTokens;
-use crate::turn_after::{Ended, TurnAfter};
+use crate::turn_after::{Ended, Naming, TurnAfter};
 use crate::turn_end::TurnEnd;
 use crate::turn_goal::{self, GoalChecker};
 use crate::turn_guard::{Approvals, Guard};
@@ -386,7 +386,7 @@ impl ChatRunner {
         let mut end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
         if let Some(message) = end.failed() {
             let reply = failed(message.to_owned());
-            return self.finish(end, None, None, reply, stop).await;
+            return self.finish(task, end, None, None, reply, stop).await;
         }
         let live = Arc::clone(end.live());
         let scripts = ChatScripts {
@@ -399,12 +399,12 @@ impl ChatRunner {
         };
         if !chat_scripts::any(&ask) {
             let (settings, prompt, reply) = self.answer(task, &ask, &end, sign_ins, stop).await;
-            return self.finish(end, settings.as_ref(), prompt.as_ref(), reply, stop).await;
+            return self.finish(task, end, settings.as_ref(), prompt.as_ref(), reply, stop).await;
         }
         if let Err(message) = scripts.before().await {
             scripts.after().await;
             end.skip();
-            return self.finish(end, None, None, failed(message), stop).await;
+            return self.finish(task, end, None, None, failed(message), stop).await;
         }
         live.set_waiting(false);
         let began = now_millis();
@@ -412,7 +412,7 @@ impl ChatRunner {
         end.ran_within(began, now_millis());
         scripts.after().await;
         scripts.actions_after(&reply, &end.response(&reply)).await;
-        self.finish(end, settings.as_ref(), prompt.as_ref(), reply, stop).await
+        self.finish(task, end, settings.as_ref(), prompt.as_ref(), reply, stop).await
     }
 
     /// Prepare the turn and have its provider answer: the settings and prompt
@@ -561,6 +561,7 @@ impl ChatRunner {
 
     async fn finish(
         &self,
+        task: &Turn,
         end: TurnEnd,
         settings: Option<&Settings>,
         prompt: Option<&Prompt>,
@@ -572,7 +573,18 @@ impl ChatRunner {
             return std::future::pending().await;
         }
         let (response, session) = (reply.text.clone(), reply.session_id.clone());
-        match end.end(settings, prompt, reply, stop.is_cancelled()).await {
+        let ended = end.end(settings, prompt, reply, stop.is_cancelled()).await;
+        // Once its turn is stored, also after a failed or stopped one.
+        if let Some(after) = self.turns.after.get() {
+            let naming = Naming {
+                provider: settings.map(|s| s.provider.clone()).unwrap_or_default(),
+                codex_base_url: settings.map(|s| s.codex_base_url.clone()).unwrap_or_default(),
+                environment: settings.and_then(|s| s.environment_variables.clone()),
+            };
+            let providers = self.turns.providers().to_vec();
+            after.name_chat(&self.node, &task.process_id, providers, naming);
+        }
+        match ended {
             Outcome::Done(_) => {
                 json!({ "outcome": "done", "response": response, "sessionId": session })
             }
