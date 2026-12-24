@@ -24,6 +24,7 @@ import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { peerChannelFrontRegistration, type FrontPeerChannel } from './peers/front-peer-channel';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
+import { kustoFrontRegistration } from './kusto/front-registration';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
@@ -135,7 +136,7 @@ export interface FrontRegistrationDeps {
     /** The server's own browser when `coc-server` runs it. */
     serverBrowser: FrontServerBrowser | undefined;
     /** The artifact and canvas records. */
-    canvases: Pick<CanvasMutationService, 'announceSaved'>;
+    canvases: Pick<CanvasMutationService, 'announceSaved' | 'kustoOwnerRefusal'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
@@ -170,6 +171,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         importFrontRegistration(deps),
+        kustoFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),

@@ -63,7 +63,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         fs.mkdirSync(data);
         fs.mkdirSync(repo);
         fs.writeFileSync(path.join(data, 'config.yaml'),
-            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nkusto:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const freehand = path.join(dir, 'freehand');
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
         github = await startFakeGitHub([]);
@@ -131,6 +131,31 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('close_decision', { decision_id: second, chose: 0 });
         expect((await decisions())[1]).toMatchObject({ state: 'answered', chosen: 0, answeredBy: 'agent' });
         expect(front.log().includes('serving agents their tools here')).toBe(owner === 'server');
+    }, 120_000);
+
+    it('runs Kusto queries, and asks before a command', async () => {
+        const on = { clusterUrl: 'https://c.kusto.windows.net', database: 'D' };
+        const rows = 'mock: {"columns":[{"name":"n","type":"long"},{"name":"d","type":"dynamic"}],"rows":[[1,{"b":[2]}],[null,"é"]]}';
+        const ran = JSON.parse((await call('execute_kusto_query', { ...on, query: rows })).text);
+        expect(ran).toMatchObject({ rowCount: 2, truncated: false });
+        await call('execute_kusto_query', { ...on, query: 'mock: error: no luck' });
+        for (const input of [{ query: 'T' }, { ...on, query: ' ' }, { ...on, query: '.drop table T' }, { ...on, query: 'T', clusterUrl: 'https://example.com' }]) {
+            await call('execute_kusto_query', input);
+        }
+
+        const canvas = async (input: object) => JSON.parse((await call('kusto_query', input)).text);
+        const made = await canvas({ ...on, query: 'mock: big 60', canvasId: 'cases', title: 'Cases' });
+        await canvas({ canvasId: made.canvasId ?? 'cases', query: 'mock: error: no luck' });
+        await call('kusto_query', { query: 'T' });
+
+        // A command runs only once the user approves it.
+        const pending = async () => (await client(ChatService).getChat({ id: chat, workspaceId: project, view: ChatView.FULL })).chat!.pendingQuestion;
+        for (const [reply, command] of [['deny', '.show tables'], ['approve-once', 'T | take 1']]) {
+            const outcome = call('execute_kusto_command', { ...on, command });
+            const question = await until(async () => { const open = await pending(); expect(open).toBeDefined(); return open!; });
+            await client(ChatService).answerQuestion({ chatId: chat, questionId: question.id, answer: reply });
+            await outcome;
+        }
     }, 120_000);
 
     it('opens a pull request from the repo of the chat, once an account can', async () => {

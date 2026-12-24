@@ -263,7 +263,8 @@ impl Front {
     ) -> Front {
         let chats = ChatDatabase::default();
         let transforms = Some(Transforms::default());
-        let tools = AgentTools::new(chats.clone(), Default::default(), transforms);
+        let tools =
+            AgentTools::new(chats.clone(), Default::default(), transforms, Default::default());
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
         Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }

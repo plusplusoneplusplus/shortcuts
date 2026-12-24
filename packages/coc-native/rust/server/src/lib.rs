@@ -47,6 +47,7 @@ pub mod file_store;
 pub mod incoming_images;
 pub mod internal;
 pub mod json;
+mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
