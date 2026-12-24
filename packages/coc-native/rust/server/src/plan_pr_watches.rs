@@ -4,11 +4,10 @@
 //! implementation is coc's `queue/implement-plan-pr-merge-watcher.ts`.
 //!
 //! The gates are in [`TaskQueues`]. Node says which repo it is and makes each
-//! change of its queue first, as always (`queue-change`). An Azure DevOps repo
-//! without a connected account uses the Azure CLI's active one, which only Node
-//! may do: Node reads its pull requests (`plan-pr-checks`).
+//! change of its queue first, as always (`queue-change`).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use coc_native_core::dreams::{iso_from_millis, now_millis};
@@ -16,7 +15,7 @@ use coc_native_core::queue_state::RepoGate;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{get_process_head_json, update_process_json};
-use serde::Deserialize;
+use futures_util::future::BoxFuture;
 use serde_json::json;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -48,13 +47,15 @@ pub struct PlanPrWatches {
     tick: Duration,
 }
 
-/// Node's answer to `plan-pr-checks`.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// A pull request as it is now, or why its provider did not say.
+#[derive(Clone)]
 enum Looked {
     Snapshot(serde_json::Value),
     Error(String),
 }
+
+/// Looks at a repo's pull request. Fails when Node could not be asked.
+type Look = Arc<dyn Fn(String, f64) -> BoxFuture<'static, Result<Looked, String>> + Send + Sync>;
 
 impl PlanPrWatches {
     pub fn new(queues: TaskQueues, chats: ChatDatabase) -> Self {
@@ -73,6 +74,14 @@ impl PlanPrWatches {
     /// Follows the gates for as long as this process runs.
     pub async fn run(self, node: Upstream) {
         let pull_requests = Actions::new(node.clone());
+        let look = move |repo: String, number: f64| {
+            let pull_requests = pull_requests.clone();
+            Box::pin(async move { read(&pull_requests, &repo, number).await }) as BoxFuture<_>
+        };
+        self.follow(node, Arc::new(look)).await;
+    }
+
+    async fn follow(self, node: Upstream, read: Look) {
         let mut waits = BTreeMap::<u64, Wait>::new();
         let mut looks = JoinSet::new();
         loop {
@@ -100,9 +109,9 @@ impl PlanPrWatches {
                 }
                 wait.due = None;
                 let (watches, node, wait) = (self.clone(), node.clone(), wait.clone());
-                let pull_requests = pull_requests.clone();
+                let read = Arc::clone(&read);
                 looks.spawn(async move {
-                    let look = watches.look(&node, &pull_requests, queue, &repo, &wait);
+                    let look = watches.look(&node, &read, queue, &repo, &wait);
                     if let Err(error) = look.await {
                         eprintln!(
                             "[coc-server] the pull request {repo} waits for was not looked at: {error}"
@@ -130,7 +139,7 @@ impl PlanPrWatches {
     async fn look(
         &self,
         node: &Upstream,
-        pull_requests: &Actions,
+        read: &Look,
         queue: u64,
         repo: &str,
         wait: &Wait,
@@ -138,7 +147,7 @@ impl PlanPrWatches {
         let gate = self.gates(Some(queue)).pop().map(|(_, (_, gate))| gate);
         let Some(gate) = gate.filter(|gate| gate.chain_id == wait.chain) else { return Ok(()) };
         let failed = |error: rpc::RpcError| error.to_string();
-        let blocked = match read(node, pull_requests, repo, wait.number).await? {
+        let blocked = match read(repo.to_owned(), wait.number).await? {
             Looked::Error(error) => Some(format!("status unavailable ({error})")),
             Looked::Snapshot(snapshot) => {
                 let snapshot = Js::from_value(&snapshot);
@@ -194,20 +203,9 @@ impl PlanPrWatches {
 }
 
 /// The pull request as it is now. Fails when Node could not be asked.
-async fn read(
-    node: &Upstream,
-    pull_requests: &Actions,
-    repo: &str,
-    number: f64,
-) -> Result<Looked, String> {
+async fn read(pull_requests: &Actions, repo: &str, number: f64) -> Result<Looked, String> {
     match pull_requests.checks_of(repo, &Js::Num(number).js_string()).await {
         Ok(snapshot) => Ok(Looked::Snapshot(snapshot)),
-        Err(Failure::Decline) => {
-            let ask = json!({ "workspaceId": repo, "prNumber": number });
-            let answer = rpc::query_and_wait(node, "plan-pr-checks", &ask).await;
-            let answer = answer.map_err(|error| error.to_string())?;
-            serde_json::from_value(answer).map_err(|error| error.to_string())
-        }
         Err(Failure::Query(error)) => Err(error.message),
         // Only a repo that isn't registered; a provider's 404 is its own error.
         Err(Failure::Status { status: 404, .. }) => {
@@ -260,7 +258,8 @@ fn blocked_state(snapshot: &Js) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
 
     use coc_native_core::store::process_ops::insert_process_json;
     use serde_json::Value;
@@ -281,9 +280,10 @@ mod tests {
         }
     }
 
-    fn open(status: &str) -> Value {
+    fn open(status: &str) -> Looked {
         let auto_merge = json!({ "enabled": true, "state": "armed", "mergeMethod": "squash" });
-        json!({ "snapshot": { "prStatus": status, "autoMerge": auto_merge, "checks": [] } })
+        let snapshot = json!({ "prStatus": status, "autoMerge": auto_merge, "checks": [] });
+        Looked::Snapshot(snapshot)
     }
 
     fn gate(chain: &str, status: &str) -> Value {
@@ -296,10 +296,9 @@ mod tests {
         gate
     }
 
-    /// Node with the implementing chat, and these answers about the pull request.
-    fn node(answers: Vec<Value>) -> Arc<Mutex<Node>> {
-        let mut node = Node::new();
-        node.pull_requests = answers.into();
+    /// Node with the implementing chat.
+    fn node() -> Arc<Mutex<Node>> {
+        let node = Node::new();
         let chat = json!({ "id": "queue_implement-1", "type": "chat", "status": "completed",
             "promptPreview": "go", "startTime": "2025-06-15T00:00:00.000Z",
             "metadata": { "type": "chat", "mode": "autopilot" } });
@@ -307,14 +306,27 @@ mod tests {
         Arc::new(Mutex::new(node))
     }
 
-    async fn watch(node: &Arc<Mutex<Node>>) {
+    /// Watches with these answers about the pull request; the last one stays.
+    /// Each look is noted beside what Node is asked.
+    async fn watch(node: &Arc<Mutex<Node>>, answers: Vec<Looked>) {
         let (queues, chats) = {
             let node = node.lock().unwrap();
             (node.queues.clone(), node.chats().clone())
         };
         let pace = Duration::from_millis(5);
         let watches = PlanPrWatches::with_pace(queues, chats, 4 * pace, pace);
-        tokio::spawn(watches.run(serve(Arc::clone(node)).await));
+        let (looked, answers) = (Arc::clone(node), Mutex::new(VecDeque::from(answers)));
+        let look = move |repo: String, number: f64| {
+            let body = json!({ "workspaceId": repo, "prNumber": number });
+            looked.lock().unwrap().asked.push(("look".to_owned(), body));
+            let mut answers = answers.lock().unwrap();
+            let answer = match answers.len() {
+                1 => answers[0].clone(),
+                _ => answers.pop_front().unwrap(),
+            };
+            Box::pin(async move { Ok(answer) }) as BoxFuture<_>
+        };
+        tokio::spawn(watches.follow(serve(Arc::clone(node)).await, Arc::new(look)));
     }
 
     fn metadata(node: &Arc<Mutex<Node>>) -> Value {
@@ -334,22 +346,15 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_merge_is_shown_on_the_chat_and_then_opens_the_gate() {
-        let node = node(vec![open("open"), open("open"), open("merged")]);
+        let node = node();
         // As a restart finds it, with the repo held by an earlier look.
         node.lock().unwrap().send("restoreRepoGate", json!(["repo", gate("chain-1", "submitted")]));
         node.lock().unwrap().send("pauseRepo", json!(["repo", null]));
-        watch(&node).await;
+        watch(&node, vec![open("open"), open("open"), open("merged")]).await;
         until(|| count(&node, "resumeRepo") == 1).await;
         assert_eq!(
             asked(&node),
-            [
-                "plan-pr-checks",
-                "plan-pr-checks",
-                "plan-pr-checks",
-                "chat-changed",
-                "releaseRepoGate",
-                "resumeRepo"
-            ]
+            ["look", "look", "look", "chat-changed", "releaseRepoGate", "resumeRepo"]
         );
         let look = json!({ "workspaceId": "repo", "prNumber": 123.0 });
         assert_eq!(node.lock().unwrap().asked[0].1, look);
@@ -368,11 +373,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_pull_request_that_is_stuck_holds_the_repo_and_is_looked_at_again() {
-        let unread = json!({ "error": "Workspace repo not found" });
-        let node = node(vec![open("closed"), unread, open("open")]);
+        let unread = Looked::Error("Workspace repo not found".into());
+        let node = node();
         node.lock().unwrap().send("restoreRepoGate", json!(["repo", gate("chain-1", "submitted")]));
-        watch(&node).await;
-        until(|| count(&node, "plan-pr-checks") > 4).await;
+        watch(&node, vec![open("closed"), unread, open("open")]).await;
+        until(|| count(&node, "look") > 4).await;
         let node = node.lock().unwrap();
         let pauses = node.asked.iter().filter(|(name, _)| name == "pauseRepo");
         let pauses: Vec<_> = pauses
@@ -395,9 +400,9 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn looks_only_once_a_pull_request_is_submitted_and_follows_a_new_chain() {
-        let node = node(vec![open("open")]);
+        let node = node();
         node.lock().unwrap().send("restoreRepoGate", json!(["repo", gate("chain-1", "pending")]));
-        watch(&node).await;
+        watch(&node, vec![open("open")]).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(asked(&node), [""; 0]);
         let mut next = gate("chain-2", "submitted");

@@ -126,9 +126,14 @@ fn asked(front: &Front) -> Vec<String> {
 #[tokio::test]
 async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     let (url, calls) = github().await;
-    std::env::set_var("COC_TEST_GITHUB_API", url);
+    std::env::set_var("COC_TEST_GITHUB_API", &url);
+    let provider_url = url;
+    #[cfg(unix)]
+    let azure_cli = common::AzureCli::on_path();
     let data_dir = tempfile::tempdir().unwrap();
-    let providers = json!({ "providers": { "github": { "token": "fake-token" } } }).to_string();
+    let providers =
+        json!({ "github": { "token": "fake-token" }, "ado": { "orgUrl": provider_url } });
+    let providers = json!({ "providers": providers }).to_string();
     std::fs::write(data_dir.path().join("providers.json"), providers).unwrap();
     let front = front(data_dir.path().to_str().unwrap()).await;
     let rpc = |method: &'static str, body: Value| {
@@ -179,16 +184,29 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     let read = taken(&calls);
     assert_eq!(read.iter().filter(|path| *path == "/repos/acme/app/pulls/7").count(), 2);
     assert!(read.iter().any(|path| path.ends_with("/bbb/check-runs")), "{read:?}");
-    assert_eq!(front.store("pull_requests/checks", ask("ado")).await["result"], json!(null));
     assert_eq!(asked(&front), Vec::<String>::new());
 
-    // Node answers for an Azure DevOps repo without a connected account, and
-    // for what the chat database keeps while this front does not have it open.
-    let ado = json!({ "repoId": "ado", "number": 7, "enabled": true });
-    assert_eq!(rpc("SetAutoMerge", ado.clone()).await, "node");
-    assert_eq!(asked(&front), [SCOPE, "/rpc/coc.v1.PullRequestService/SetAutoMerge"]);
-    assert_eq!(front.store("pull_requests/refresh-list", ado).await["result"], false);
-    front.node_got();
+    // Without a connected account an Azure DevOps repo uses the Azure CLI's
+    // active one, and fails when there is none.
+    #[cfg(unix)]
+    {
+        let ado = json!({ "repoId": "ado", "number": 7 });
+        let refused = rpc("GetPullRequest", ado.clone()).await;
+        assert_eq!(refused["code"], "unauthenticated", "{refused}");
+        let refused = front.store("pull_requests/checks", ask("ado")).await;
+        assert!(refused["error"]["message"].is_string(), "{refused}");
+        assert_eq!(taken(&calls), Vec::<String>::new());
+        azure_cli.sign_in("az-fake-token");
+        // The fake GitHub takes only that token, and is no Azure DevOps.
+        let read = rpc("GetPullRequest", ado.clone()).await;
+        assert_ne!(read["code"], "unauthenticated", "{read}");
+        assert_ne!(taken(&calls), Vec::<String>::new());
+        front.store("pull_requests/refresh-list", ado).await;
+        assert_ne!(taken(&calls), Vec::<String>::new());
+        assert_eq!(asked(&front), [SCOPE; 3]);
+    }
+    // Node answers for what the chat database keeps while this front does not
+    // have it open.
     assert_eq!(rpc("ListPullRequestChats", seven).await, "node");
     assert_eq!(asked(&front), ["/rpc/coc.v1.PullRequestService/ListPullRequestChats"]);
     let gone = rpc("GetPullRequest", json!({ "repoId": "gone", "number": 1 })).await;

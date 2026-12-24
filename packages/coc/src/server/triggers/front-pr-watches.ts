@@ -6,9 +6,9 @@
  * coc-server, which reads the row and sets the clock. When a watch is due it
  * asks this process for the repo, reads the pull request, decides, and asks
  * this process to reach the watch's chat; with
- * `COC_STORE_OWNER_CHAT_DELIVERY=server` only to add to a turn that runs. A
- * repo whose sign-in only this process has is read here. Watches and outcomes
- * travel as JSON text, so their keys stay in the order they are stored in.
+ * `COC_STORE_OWNER_CHAT_DELIVERY=server` only to add to a turn that runs.
+ * Watches travel as JSON text, so their keys stay in the order they are stored
+ * in.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -19,7 +19,7 @@ import type { Trigger, TriggerChangeEvent } from './trigger-types';
 /** A repair by hand reads the pull request and its failed jobs' logs first. */
 const REPAIR_NOW_TIMEOUT_MS = 10 * 60_000;
 
-export interface FrontPrWatchesDeps extends Omit<TriggerManagerDeps, 'scheduler' | 'now'> {
+export interface FrontPrWatchesDeps extends Omit<TriggerManagerDeps, 'scheduler' | 'now' | 'resolveEvaluator'> {
     /** The repo of a watch and the account to read it with, never a token. */
     repoScope?: (watch: { workspaceId: string; originId: string }) => Promise<{ repoId: string; scope: object }>;
 }
@@ -65,13 +65,6 @@ export class FrontPrWatches implements TriggerWatches {
     async repo(workspaceId: string, originId: string): Promise<object> {
         if (!this.deps.repoScope) {throw new Error('no repo is known for the pull request watches');}
         return this.deps.repoScope({ workspaceId, originId });
-    }
-
-    /** Read a watch's pull request and judge it. */
-    async evaluate(trigger: Trigger, manualCi: boolean): Promise<string> {
-        const evaluator = this.deps.resolveEvaluator(trigger.event);
-        if (!evaluator) {throw new Error(`nothing reads a ${trigger.event.type} watch`);}
-        return JSON.stringify(await evaluator.evaluate(trigger, manualCi ? { manualCi } : undefined));
     }
 
     /** Send the fix a watch holds to its chat. */
@@ -136,10 +129,6 @@ export function prWatchesFrontRegistration({ prWatches }: { prWatches: FrontPrWa
         queries: {
             'pr-watch-repo': async ({ workspaceId, originId }) =>
                 typeof workspaceId === 'string' && typeof originId === 'string' ? answer(() => watches().repo(workspaceId, originId)) : undefined,
-            'pr-watch-evaluate': async body => {
-                const trigger = watchOf(body);
-                return trigger && answer(async () => ({ outcome: await watches().evaluate(trigger, body.manualCi === true) }));
-            },
             'pr-watch-deliver': async body => {
                 const trigger = watchOf(body);
                 return trigger && answer(() => watches().deliver(trigger));
