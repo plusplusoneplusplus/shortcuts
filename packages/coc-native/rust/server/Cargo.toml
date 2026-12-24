@@ -68,6 +68,8 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["h
 
 # Gzip for answers connect-node would compress; coc-native-core's zlib.
 zlib-rs = "0.6"
+# The dashboard's scripts, compressed as Node compresses them (`web_pages`).
+brotli = { version = "9", default-features = false, features = ["std"] }
 # Ids of new comments and replies; coc-native-core's version.
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }

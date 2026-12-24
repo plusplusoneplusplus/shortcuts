@@ -109,6 +109,7 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod watch_checks;
+pub mod web_pages;
 pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
@@ -158,6 +159,7 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::ChatDelivery, StoreId::Queue, "a message gets its turn there"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::WebPages, StoreId::Settings, "the dashboard's page holds some of them"),
         (StoreId::Messaging, StoreId::Whatsapp, "its messages come from there"),
         (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
         (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
