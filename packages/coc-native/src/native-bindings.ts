@@ -1175,6 +1175,8 @@ export declare class NativeProcessStoreHandle {
   getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   /** Deletes some of the matching processes; call it until it returns 0. */
   clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number
+  /** Deletes a batch and returns the ids of the removed processes. */
+  clearProcessesWithIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   deleteProcess(id: string): number
   /**
    * Assign `columns[i] = values[i]`; `syncSessionId` also moves the active
@@ -6110,6 +6112,8 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+export declare function inspectCronExpression(expr: string, afterMs: number, timeZone: string): NativeCronReport
+
 /**
  * Installs a definition's server into CoC's data folder. Resolves with null,
  * or the message to show when it failed.
@@ -7173,6 +7177,19 @@ export interface NativeCronEntry {
   prompt: string
   model?: string
   workspaceId?: string
+}
+
+/**
+ * What the dashboard shows about `expr`: `error` is why it never runs, when it
+ * is refused (`stillRuns`: it runs anyway, as saved); `description` the expression in words; `nextMs` the first run
+ * after `afterMs` in `timeZone`. Never throws, so a schedule saved before the
+ * check existed still reads.
+ */
+export interface NativeCronReport {
+  error?: string
+  stillRuns: boolean
+  description: string
+  nextMs?: number
 }
 
 /**
@@ -10929,7 +10946,7 @@ export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedT
  * `validate`, `create` or `update` over a request body's JSON text. Answers
  * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
  */
-export declare function scheduleRequestParse(kind: string, bodyJson: string): string
+export declare function scheduleRequestParse(kind: string, bodyJson: string, timeZone?: string | undefined | null): string
 
 /**
  * Runs one stateless rule (`op` names it; see `schedules::rules::run`).
@@ -12046,14 +12063,11 @@ export declare function validateBotControlClaim(claim: NativeBotControlClaim): s
 export declare function validateCreateTriggerBodyJson(bodyJson: string): string | null
 
 /**
- * Throw when `expr` is not a five-field cron expression; return otherwise.
- *
- * The message is the one the TypeScript `parseCron` threw
- * (`Invalid cron expression: expected 5 fields, got N`), plus
- * `Invalid cron expression: step must be positive` for a zero step the
- * TypeScript never returned from.
+ * Throw when `expr` would never run (`Invalid cron expression: Hour must be
+ * 0 to 23`); return otherwise. The check every writer of an expression shares.
+ * `timeZone` is the zone the schedule runs in (the machine's when absent).
  */
-export declare function validateCronExpression(expr: string): void
+export declare function validateCronExpression(expr: string, timeZone?: string | undefined | null): void
 
 export declare function validateGlobalPreferencesJson(rawJson: string): string
 

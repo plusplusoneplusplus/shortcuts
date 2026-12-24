@@ -7,14 +7,18 @@
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
+import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
@@ -23,6 +27,7 @@ import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../src/server/triggers/trigger-types';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
+import { writeFakeProgram } from '../helpers/fake-program';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -34,8 +39,10 @@ const CODEX_TARGETS: Record<string, [string, string]> = {
     'linux-arm64': ['codex-linux-arm64', 'aarch64-unknown-linux-musl'],
     'darwin-x64': ['codex-darwin-x64', 'x86_64-apple-darwin'],
     'darwin-arm64': ['codex-darwin-arm64', 'aarch64-apple-darwin'],
+    'win32-x64': ['codex-win32-x64', 'x86_64-pc-windows-msvc'],
+    'win32-arm64': ['codex-win32-arm64', 'aarch64-pc-windows-msvc'],
 };
-const why = process.platform === 'win32' ? 'the fake CLIs are scripts, not executables, on Windows' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 const REPO = 'ws-turns';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
@@ -51,8 +58,8 @@ class Host {
     dir!: string;
     front!: RustFront;
 
-    /** `extra` is added to the environment. */
-    constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}) {}
+    /** `extra` is added to the environment, and `config` to the settings. */
+    constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}, private readonly config = '') {}
 
     async restart(): Promise<void> {
         await this.front.kill();
@@ -63,20 +70,24 @@ class Host {
         this.dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-turns-')));
         for (const folder of ['data', 'repo', 'home', 'codex']) {fs.mkdirSync(path.join(this.dir, folder));}
         const platform = `${process.platform}-${process.arch}`;
-        const runtime = path.join(this.dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime');
-        fs.mkdirSync(path.dirname(runtime), { recursive: true });
-        fs.writeFileSync(runtime, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+        writeFakeProgram(path.join(this.dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), FAKE);
+        const claude = writeFakeProgram(path.join(this.dir, 'claude'), FAKE_CLAUDE);
         // The native binary of `@openai/codex`: coc-server finds it from the entry up, Node by resolving the package.
         const [codexPackage, triple] = CODEX_TARGETS[platform];
         const codexHome = path.join(this.dir, 'node_modules/@openai', codexPackage);
-        fs.mkdirSync(path.join(codexHome, 'vendor', triple, 'bin'), { recursive: true });
-        fs.writeFileSync(path.join(codexHome, 'package.json'), JSON.stringify({ name: `@openai/${codexPackage}` }));
         // The fake is an app-server only: `codex debug models` lists one model.
-        const models = JSON.stringify({ models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }] });
-        fs.writeFileSync(path.join(codexHome, 'vendor', triple, 'bin', 'codex'),
-            `#!/bin/sh\nif [ "$1" = debug ]; then printf '%s' '${models}'; exit 0; fi\n`
-            // A log per process, named in the order they start.
-            + `FAKE_CODEX_LOG="${this.dir}/codex/$(date +%s%N)-$$.log" exec "${process.execPath}" "${FAKE_CODEX}" "$@"\n`, { mode: 0o755 });
+        const models = { models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }] };
+        const codex = path.join(this.dir, 'codex.mjs');
+        fs.writeFileSync(codex, `if (process.argv[2] === 'debug') {
+    process.stdout.write(${JSON.stringify(JSON.stringify(models))});
+} else {
+    // A log per process, named in the order they start.
+    process.env.FAKE_CODEX_LOG = ${JSON.stringify(path.join(this.dir, 'codex') + path.sep)} + Math.round(performance.timeOrigin * 1000) + '-' + process.pid + '.log';
+    await import(${JSON.stringify(pathToFileURL(FAKE_CODEX).href)});
+}
+`);
+        writeFakeProgram(path.join(codexHome, 'vendor', triple, 'bin', 'codex'), codex);
+        fs.writeFileSync(path.join(codexHome, 'package.json'), JSON.stringify({ name: `@openai/${codexPackage}` }));
         // Both servers look for the CLI from their own code up; have Node look here instead.
         const entry = path.join(this.dir, 'entry.cjs');
         fs.writeFileSync(entry, `const path = require('path');
@@ -84,15 +95,18 @@ const join = path.join;
 path.join = (...parts) => parts[2] === '@github' ? join(__dirname, ...parts.slice(1)) : join(...parts);
 const Module = require('module');
 const resolve = Module._resolveFilename;
-Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(FAKE_CLAUDE)}
+Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(claude)}
     : request === ${JSON.stringify(`@openai/${codexPackage}/package.json`)} ? ${JSON.stringify(path.join(codexHome, 'package.json'))}
     : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
 `);
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'), 'ralph:\n  enabled: true\n' +
-            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n');
+            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n' + this.config);
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
+        // A start asks CLIs of its own for the models; the last may still be shutting down, which no chat is to count.
+        const told = (method: string) => this.sent().filter(line => line.method === method).length;
+        await until(() => expect(told('runtime.shutdown')).toBe(told('connect')));
     }
 
     /** Start the servers, once they are not running. */
@@ -107,6 +121,7 @@ require(${JSON.stringify(COC_ENTRY)});
             COC_TURN_OWNER_CLAUDE: this.owner,
             COC_TURN_OWNER_CODEX: this.owner,
             HOME: path.join(this.dir, 'home'),
+            USERPROFILE: path.join(this.dir, 'home'),
             COPILOT_GITHUB_TOKEN: 'fake',
             FAKE_COPILOT_LOG: path.join(this.dir, 'cli.log'),
             FAKE_COPILOT_LAST_LINE: '1',
@@ -206,6 +221,12 @@ require(${JSON.stringify(COC_ENTRY)});
         }));
     }
 
+    claudeTurnPids(): number[] {
+        return this.log('claude.log')
+            .filter(({ method, params }) => method === 'start' && Object.values(params ?? {}).includes('--mcp-config'))
+            .map(({ pid }) => pid!);
+    }
+
     /**
      * What each `codex app-server` that ran chat turns was sent, by process: one
      * line per request, its method and params. The ones for titles have no CoC
@@ -245,11 +266,19 @@ require(${JSON.stringify(COC_ENTRY)});
         return chat!.id;
     }
 
+    /** `script` for the shell that CoC runs scripts in: on Windows that is cmd.exe, which has Git's `sh` run it. */
+    private shell(script: string): string {
+        if (process.platform !== 'win32') {return script;}
+        const file = path.join(this.dir, `${createHash('sha256').update(script).digest('hex').slice(0, 12)}.sh`);
+        fs.writeFileSync(file, script);
+        return `sh "${file}"`;
+    }
+
     /** A task that runs a script, and no agent. */
     async script(script: string, config: JsonObject = {}): Promise<string> {
         const { chat } = await this.client(ChatService).createChat({ task: {
             type: 'run-script', repoId: REPO, displayName: 'Script', config,
-            payload: { kind: 'run-script', script, workingDirectory: path.join(this.dir, 'repo') },
+            payload: { kind: 'run-script', script: this.shell(script), workingDirectory: path.join(this.dir, 'repo') },
         } });
         return chat!.id;
     }
@@ -258,9 +287,13 @@ require(${JSON.stringify(COC_ENTRY)});
      * A chat with scripts around it, all of whose steps are heard: its first
      * script waits until `watch` listens.
      */
-    async scripted(prompt: string, payload: JsonObject & { beforeScript?: string }): Promise<string> {
+    async scripted(prompt: string, payload: { beforeScript?: string; afterScript?: string; postActions?: JsonObject[] }): Promise<string> {
         const wait = 'while [ ! -e go ]; do sleep 0.05; done';
-        const id = await this.open(prompt, { ...payload, beforeScript: payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait });
+        const id = await this.open(prompt, {
+            beforeScript: this.shell(payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait),
+            ...(payload.afterScript ? { afterScript: this.shell(payload.afterScript) } : {}),
+            ...(payload.postActions ? { postActions: payload.postActions.map(action => action.type === 'script' ? { ...action, script: this.shell(String(action.script)) } : action) } : {}),
+        });
         await until(() => expect(this.chat(id)).toBeDefined());
         return id;
     }
@@ -322,8 +355,11 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** `value` without what differs from run to run. */
     plain<T>(value: T): T {
-        return JSON.parse(JSON.stringify(value)
-            .replaceAll(this.dir, '<dir>')
+        // On Windows the folder has backslashes, escaped once more in each JSON text inside another.
+        const escaped = [this.dir];
+        while (escaped.length < 4) {escaped.unshift(JSON.stringify(escaped[0]).slice(1, -1));}
+        const folders = [...new Set([...escaped, this.dir.replaceAll('\\', '/')])];
+        return JSON.parse(folders.reduce((text, folder) => text.replaceAll(folder, '<dir>'), JSON.stringify(value))
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
             .replace(/coc-attach-\w+/g, 'coc-attach-<x>')
@@ -342,6 +378,86 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')) as T;
     }
 }
+
+describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm project chats with turns in %s`, owner => {
+    const host = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' });
+    beforeAll(() => host.start(), 180_000);
+    afterAll(() => host.close());
+
+    async function projectWithWarmChat() {
+        const projects = host.client(ProjectService);
+        const chats = host.client(ChatService);
+        const { project } = await projects.createProject({ name: 'Warm', repoIds: [REPO] });
+        const previous = new Set(host.claudeTurnPids());
+        const { chat } = await chats.createChat({ projectId: project!.id, text: 'hello', mode: ChatMode.ASK, model: { provider: 'claude' } });
+        await host.settled(chat!.id, 'completed', 2);
+        const pid = await until(() => {
+            const found = host.claudeTurnPids().find(value => !previous.has(value));
+            expect(found).toBeDefined();
+            return found!;
+        });
+        expect(() => process.kill(pid, 0)).not.toThrow();
+        return { project: project!.id, chat: chat!.id, pid };
+    }
+
+    async function closed(pid: number) {
+        await until(() => expect(() => process.kill(pid, 0)).toThrow());
+    }
+
+    function addIdleChats(workspace: string) {
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            const insert = db.prepare('INSERT INTO processes (id, workspace_id, type, status, start_time) VALUES (?, ?, ?, ?, ?)');
+            for (let i = 0; i < 49; i++) insert.run(`${workspace}-idle-${i}`, workspace, 'chat', 'completed', new Date().toISOString());
+        } finally {
+            db.close();
+        }
+    }
+
+    it('closes the warm process when coc-server deletes a chat', async () => {
+        const { chat, pid } = await projectWithWarmChat();
+        await host.client(ChatService).deleteChat({ id: chat });
+        await closed(pid);
+    }, 60_000);
+
+    it('closes warm processes when a project is removed, retaining its chats', async () => {
+        const { project, chat, pid } = await projectWithWarmChat();
+        addIdleChats(project);
+        await host.client(ProjectService).deleteProject({ id: project });
+        await closed(pid);
+        expect(host.chat(chat)).toBeDefined();
+    }, 60_000);
+
+    it('closes warm processes when coc-server clears history', async () => {
+        const { project, chat, pid } = await projectWithWarmChat();
+        addIdleChats(project);
+        await host.client(ChatService).updateQueue({ repoId: project, clearHistory: true });
+        await closed(pid);
+        expect(host.chat(chat)).toBeUndefined();
+    }, 60_000);
+
+    it('closes the warm process when coc-server pauses a project', async () => {
+        const { project, pid } = await projectWithWarmChat();
+        await host.client(ProjectService).updateProject({
+            project: { id: project, pausedAt: timestampNow() },
+            updateMask: { paths: ['paused_at'] },
+        });
+        await closed(pid);
+    }, 60_000);
+
+    it('deletes a chat that never had a warm process', async () => {
+        const id = `never-warm-${owner}`;
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            db.prepare('INSERT INTO processes (id, workspace_id, type, status, start_time) VALUES (?, ?, ?, ?, ?)')
+                .run(id, REPO, 'chat', 'completed', new Date().toISOString());
+        } finally {
+            db.close();
+        }
+        await host.client(ChatService).deleteChat({ id });
+        expect(host.chat(id)).toBeUndefined();
+    });
+});
 
 describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
     const hosts = [new Host('node'), new Host('server')];
@@ -587,6 +703,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             /** The run with its journal, once it is in `phase` and nothing runs any more. */
             const run = (host: Host, session: string, phase: string) => until(async () => {
                 expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+                expect(host.query('SELECT process_id FROM conversation_turns WHERE streaming = 1')).toEqual([]);
                 const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
                 const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
                 const { automation } = await host.client(AutomationService).getAutomation({ id });
@@ -601,7 +718,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const seen = await play(host);
                 return {
                     seen,
-                    tasks: tasks().filter(({ id }) => !known.has(id)),
+                    // Its fields may come in another order.
+                    tasks: tasks().filter(({ id }) => !known.has(id)).map(task => ({ ...task, payload: JSON.parse(String(task.payload)) as unknown })),
                     groups: groups().filter(({ group_id }) => !known.has(group_id)).map(group => ({
                         group, members: host.query(`SELECT role, task_id, process_id, item_key, member_index FROM task_group_members WHERE group_id = '${String(group.group_id)}' ORDER BY id`),
                     })),
@@ -1103,13 +1221,15 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
                 nextTickAt: new Date(Date.now() - 1000).toISOString(), tickCount: 0, consecutiveFailures: 0, expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
                 pausedReason: null, prompt: 'cron says', model: null, workspaceId: REPO,
             });
-            wakeups.insert(wakeup('soon', id, 2_000));
+            // Due after a slow start too: what is overdue at the start has no order.
+            wakeups.insert(wakeup('soon', id, 10_000));
         });
         await host.serve();
         await host.settled(id, 'completed', 6);
-        expect(said(id)).toEqual(['hello', 'cron says', 'wake soon']);
-        expect(host.turns(id).filter(({ role }) => role === 'user').map(turn => JSON.parse(String(turn.turn_source ?? 'null')) as unknown))
-            .toEqual([null, { source: 'cron', cronId: 'look' }, { source: 'wakeup', wakeupId: 'soon' }]);
+        // Both are due when the server took more than two seconds to start, and then either may come first.
+        const turns = host.turns(id).filter(({ role }) => role === 'user').map(turn => [String(turn.content), JSON.parse(String(turn.turn_source ?? 'null')) as unknown]);
+        expect(turns.sort(([a], [b]) => String(a).localeCompare(String(b))))
+            .toEqual([['cron says', { source: 'cron', cronId: 'look' }], ['hello', null], ['wake soon', { source: 'wakeup', wakeupId: 'soon' }]]);
         await until(() => {
             expect(host.query('SELECT tick_count, consecutive_failures FROM crons')).toEqual([{ tick_count: 1, consecutive_failures: 0 }]);
             expect(host.query('SELECT status FROM wakeups')).toEqual([{ status: 'fired' }]);
@@ -1396,4 +1516,117 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
             await host.close();
         }
     }, 240_000);
+});
+
+describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** What both steps get as their answer: the analyzer reads the candidates, the critic the decisions. */
+    const FOUND = JSON.stringify({
+        candidates: [{
+            category: 'skill-or-prompt-improvement',
+            sourceRanges: [{ processId: 'queue_talk', startTurnIndex: 0, endTurnIndex: 1 }],
+            observedPattern: 'The user repeatedly restates code review constraints before asking for reviews.',
+            whyItMatters: 'Repeated setup increases review friction and makes automated review behavior less consistent.',
+            recommendation: 'Harden the code-review skill to include the recurring review constraints by default.',
+            expectedImpact: 'Review requests become shorter while preserving high-signal review behavior.',
+            confidence: 0.94,
+            notAlreadyCoveredRationale: 'Existing review guidance does not encode this recurring setup pattern.',
+        }],
+        decisions: [{ candidateIndex: 0, verdict: 'accept', rationale: 'Repeated, source-linked and actionable.' }],
+    });
+    const hosts = (['node', 'server'] as const).map(owner => new Host(owner, {
+        COC_STORE_OWNER_DREAMS: owner, FAKE_COPILOT_SAYS: FOUND,
+    }, 'dreams:\n  enabled: true\n  minIdleMs: 1\n'));
+
+    beforeAll(async () => {
+        await Promise.all(hosts.map(async host => {
+            await host.start();
+            const data = path.join(host.dir, 'data');
+            fs.cpSync(path.resolve(__dirname, '../../../forge/resources/bundled-skills/dream'), path.join(data, 'skills/dream'), { recursive: true });
+            fs.mkdirSync(path.join(data, 'repos', REPO), { recursive: true });
+            fs.writeFileSync(path.join(data, 'repos', REPO, 'preferences.json'), JSON.stringify({ dreams: { enabled: true } }));
+        }));
+    }, 180_000);
+    afterAll(async () => { await Promise.all(hosts.map(host => host.close())); });
+
+    /** A finished chat to dream about. */
+    async function talk(host: Host, id: string, answer = 'I will focus only on material defects.', on = '2026-06-10'): Promise<void> {
+        const store = new SqliteProcessStore({ dbPath: path.join(host.dir, 'data/processes.db') });
+        const at = new Date(`${on}T00:00:00.000Z`);
+        try {
+            await store.addProcess({
+                id, type: 'chat', promptPreview: 'Review it', fullPrompt: 'Review it', status: 'completed', startTime: at, endTime: at,
+                metadata: { type: 'chat', workspaceId: REPO },
+                conversationTurns: [
+                    { role: 'user', content: 'Review this with the strict no-style-comments policy again.', timestamp: at, turnIndex: 0, timeline: [] },
+                    { role: 'assistant', content: answer, timestamp: at, turnIndex: 1, timeline: [] },
+                ],
+            });
+        } finally {
+            store.close();
+        }
+    }
+
+    const plain = <T>(host: Host, value: T): T => host.plain(JSON.parse(JSON.stringify(value)
+        .replace(/dream-(run|card)-\d+-[a-z0-9]+(-[0-9a-f]{8})?/g, '<$1>')) as T);
+
+    /** Wait for the dream that `start` starts on both servers, and compare all it left. */
+    async function dreams(start: (host: Host) => Promise<unknown>, status: string): Promise<{ chats: Record<string, unknown>[][]; documents: string[] }> {
+        const [node, server] = await Promise.all(hosts.map(async host => {
+            const known = new Set(host.chats());
+            const asked = host.sent().length;
+            await start(host);
+            const made = () => host.chats().filter(id => !known.has(id));
+            await until(() => {
+                expect(made().map(id => host.chat(id)).filter(({ type }) => type === 'dream-run').map(chat => [chat.status, status === 'completed' ? chat.error : null])).toEqual([[status, null]]);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
+                // Node ends the chat of a stopped step after the dream's own.
+                expect(made().map(id => host.chat(id)?.status)).not.toContain('running');
+            });
+            return plain(host, {
+                chats: made().map(id => host.stored(id) as Record<string, unknown>[]),
+                documents: host.query("SELECT json FROM documents WHERE collection = 'dreams' ORDER BY id").map(({ json }) => String(json)),
+                sent: host.sent().slice(asked).filter(({ method }) => /^session\.(create|send)$/.test(method ?? '')),
+            });
+        }));
+        expect(server.chats).toEqual(node.chats);
+        expect(server.documents).toEqual(node.documents);
+        expect(server.sent).toEqual(node.sent);
+        return node;
+    }
+
+    const run = (provider: string) => (host: Host) => host.client(ChatService).createChat({ task: {
+        type: 'dream-run', repoId: REPO, payload: { kind: 'dream-run', workspaceId: REPO, trigger: 'manual', provider, reasoningEffort: 'high' }, config: { reasoningEffort: 'high' },
+    } });
+
+    it('fail when the model gives no answer that can be read', async () => {
+        for (const provider of ['claude', 'codex']) {
+            await Promise.all(hosts.map(host => talk(host, `queue_${provider}`)));
+            const { chats } = await dreams(run(provider), 'failed');
+            expect(chats.map(([chat]) => [chat.type, chat.status])).toEqual([['dream-run', 'failed'], ['dream-analyzer', 'completed']]);
+        }
+    }, 90_000);
+
+    it('ask an analyzer and a critic, and leave a card', async () => {
+        await Promise.all(hosts.map(host => talk(host, 'queue_talk')));
+        const { chats, documents } = await dreams(run('copilot'), 'completed');
+        expect(chats.map(([chat]) => chat.type)).toEqual(['dream-run', 'dream-analyzer', 'dream-critic']);
+        expect(documents.join()).toContain('visible');
+    }, 60_000);
+
+    it('start by themselves in a repo that is idle', async () => {
+        const { chats } = await dreams(host => host.restart(), 'completed');
+        expect(JSON.stringify(chats)).toContain('"trigger":"idle"');
+    }, 90_000);
+
+    it('stop', async () => {
+        // The oldest chat ends the analyzer's prompt, whose last line has the fake CLI wait.
+        await Promise.all(hosts.map(host => talk(host, 'queue_wait', 'Sure.\nplease wait', '2026-01-01')));
+        const { chats } = await dreams(async host => {
+            const asked = host.sent().length;
+            const { chat } = await run('copilot')(host);
+            await until(() => expect(host.sent().slice(asked).at(-1)?.method).toBe('session.send'));
+            await host.client(ChatService).stopChat({ id: chat!.id });
+        }, 'cancelled');
+        expect(chats.map(([chat]) => [chat.type, chat.status])).toEqual([['dream-run', 'cancelled'], ['dream-analyzer', 'cancelled']]);
+    }, 60_000);
 });

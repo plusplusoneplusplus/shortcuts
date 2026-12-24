@@ -21,6 +21,7 @@ import { internalChannel } from './internal-channel';
 import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { localTimeZone } from './cron';
 import { storeOwner } from './store-owner';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
@@ -202,7 +203,7 @@ export class NativeScheduleStore<E extends { id: string }> {
     }
 
     private async call<T>(op: string, scope: ScheduleScope, input: object): Promise<T> {
-        const args = JSON.stringify({ ...scope, ...input, nowMs: Date.now() });
+        const args = JSON.stringify({ ...scope, ...input, nowMs: Date.now(), timeZone: localTimeZone() });
         const text = storeOwner('schedules') === 'server'
             ? await internalChannel().call<string>('schedules', op, { dataDir: this.dataDir, args })
             : await loadNativeScheduleStore().scheduleStoreCallJson(this.dataDir, op, args);

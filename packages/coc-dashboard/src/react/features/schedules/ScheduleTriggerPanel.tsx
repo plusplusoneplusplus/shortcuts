@@ -1,6 +1,7 @@
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { describeCron, CRON_EXAMPLES } from '../../utils/cron';
-import { describeClockNote, describeScheduleClock } from './scheduleClock';
+import { CRON_EXAMPLES } from '../../utils/cron';
+import { describeClockNote, describeNextRun, describeScheduleClock } from './scheduleClock';
+import type { CronCheckState } from './useCronCheck';
 import { tr } from '../../../i18n';
 
 export interface ScheduleTriggerPanelProps {
@@ -14,6 +15,8 @@ export interface ScheduleTriggerPanelProps {
     onCronChange: (c: string) => void;
     /** IANA zone of the server whose clock the cron uses. */
     serverZone?: string;
+    /** The server's verdict on `cron`. */
+    check?: CronCheckState;
 }
 
 const SCHEDULE_MODE_OPTIONS = [
@@ -36,8 +39,12 @@ export function ScheduleTriggerPanel({
     cron,
     onCronChange,
     serverZone,
+    check,
 }: ScheduleTriggerPanelProps) {
-    const cronDescription = cron.trim() ? describeScheduleClock(describeCron(cron), { serverZone }) : '';
+    const cronDescription = check?.state === 'ok' ? describeScheduleClock(check.text, { serverZone: check.timeZone || serverZone }) : '';
+    const nextRun = check?.state === 'ok' && check.nextRun
+        ? new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(check.nextRun))
+        : '';
 
     return (
         <div className="flex flex-col gap-2">
@@ -81,9 +88,24 @@ export function ScheduleTriggerPanel({
                         {tr('schedules.minHrDomMonDow')}
                     </span>
                     <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="cron-clock-note">{describeClockNote({ serverZone })}</span>
+                    {check?.state === 'invalid' && (
+                        <div className="text-[10px] text-red-500" role="alert" data-testid="cron-error">{check.error}</div>
+                    )}
+                    {check?.state === 'failed' && (
+                        <div className="text-[10px] text-red-500" role="alert" data-testid="cron-error">{tr('schedules.cronCheckUnavailable')}</div>
+                    )}
+                    {check?.state === 'checking' && cron.trim() && (
+                        <div className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="cron-checking">{tr('schedules.checkingCron')}</div>
+                    )}
                     {cronDescription && (
                         <div className="text-[10px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="cron-description">
                             {cronDescription}
+                        </div>
+                    )}
+                    {nextRun && (
+                        <div className="text-[10px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="cron-next-run"
+                            title={describeNextRun(check?.state === 'ok' ? check.nextRun : null, { serverZone: check?.state === 'ok' ? check.timeZone || serverZone : serverZone })}>
+                            {tr('schedules.cronNextRunAt', { time: nextRun })}
                         </div>
                     )}
                     <div className="flex flex-wrap gap-1" data-testid="cron-examples">

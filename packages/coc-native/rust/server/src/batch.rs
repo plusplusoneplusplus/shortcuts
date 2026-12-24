@@ -24,7 +24,7 @@ use tokio::task::JoinSet;
 
 use crate::json;
 use crate::proxy::ProxyBody;
-use crate::services::{Answer, Code, Codec, Compression, Handler, Registry};
+use crate::services::{Answer, Code, Codec, Handler, Registry};
 use crate::streams::{
     self, envelope, put_envelope, unreachable, Envelopes, Out, ACCEPT, COMPRESSED, ENCODING,
     END_STREAM,
@@ -47,17 +47,12 @@ pub fn is_plain(headers: &HeaderMap) -> bool {
     let is = |name: &str, wanted: &str| headers.get(name).is_some_and(|value| value == wanted);
     is("content-type", CONTENT_TYPE)
         && headers.get("connect-protocol-version").is_none_or(|version| version == "1")
-        // Node keeps the deadline.
-        && !headers.contains_key("connect-timeout-ms")
-        && matches!(
-            Compression::accepted(headers, &ACCEPT),
-            Some(Compression::None | Compression::Gzip)
-        )
+        && streams::timeout(headers).is_ok()
 }
 
 /// The reads in `body`, or `None` when none is ours or the batch is one Node
 /// refuses: then Node gets it as it came.
-pub fn split(registry: &Registry, body: &[u8]) -> Option<Split> {
+pub fn split(registry: &Registry, headers: &HeaderMap, body: &[u8]) -> Option<Split> {
     let (0, message, rest) = envelope(body)? else { return None };
     if !rest.is_empty() {
         return None;
@@ -68,7 +63,7 @@ pub fn split(registry: &Registry, body: &[u8]) -> Option<Split> {
     }
     let mut split = Split { owned: Vec::new(), node: Vec::new() };
     for (index, read) in (0..).zip(request.reads) {
-        match registry.handler(&read.method).filter(|_| is_read(&read.method)) {
+        match registry.handler_for(&read.method, headers).filter(|_| is_read(&read.method)) {
             Some(handler) => split.owned.push((index, handler, read)),
             None => split.node.push((index, read)),
         }

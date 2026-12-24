@@ -14,14 +14,17 @@
  * Whether coc-server runs the turn is settled before it starts
  * ({@link ServerTurns.takes}). A turn it has begun is never run here instead.
  *
+ * A dream runs there in the same way ({@link ServerTurns.dream},
+ * `rust/server/src/dreams.rs`), when dreams are coc-server's.
+ *
  * It also compacts the chats of those providers ({@link ServerTurns.compact}),
  * whether they were asked to in the queue or not.
  */
-import { internalChannel, storeOwner, turnOwner, type ChatContextUsage, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, storeOwner, turnOwner, type ChatContextUsage, type DreamRunJob, type DreamRunResult, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import type { Attachment, BackgroundTasksInfo, CompactResult, SendMessageOptions } from '../../agents';
-import { isChatPayload, type ChatProvider } from '../tasks/task-types';
+import { getCodexBaseUrl, type Attachment, type BackgroundTasksInfo, type CompactResult, type SendMessageOptions } from '../../agents';
+import { isChatPayload, isDreamRunPayload, type ChatProvider } from '../tasks/task-types';
 import type { McpOAuthRequiredEvent } from './chat-turn-runner';
 
 const AREA = 'chat_turns';
@@ -40,7 +43,7 @@ export interface ServerTurnEnd {
     outcome: 'done' | 'failed' | 'cancelled';
     /** Why it failed. */
     message?: string;
-    /** The answer. */
+    /** The answer; of a dream, its {@link DreamRunResult} as JSON text. */
     response?: string;
     sessionId?: string;
 }
@@ -102,10 +105,10 @@ export class ServerTurns {
 
     /**
      * Whether coc-server runs this turn, with the scripts and actions the task
-     * has around it: every chat of a provider it can run.
+     * has around it: every chat of a provider it can run, and every dream it asked to run.
      */
     takes(task: QueuedTask, provider: ChatProvider): boolean {
-        return !!this.#offers.get(task.id)?.providers.has(provider) && isChatPayload(task.payload);
+        return !!this.#offers.get(task.id)?.providers.has(provider) && (isChatPayload(task.payload) || isDreamRunPayload(task.payload));
     }
 
     /** Whether coc-server ran the turn of this task, which goes on around it. */
@@ -115,18 +118,29 @@ export class ServerTurns {
 
     /** Have coc-server run the turn, to its end. */
     run(task: QueuedTask, start: ServerTurnStart, onEvent: (event: ServerTurnEvent) => void): Promise<ServerTurnEnd> {
+        const { processId, provider, metadata, signIns } = start;
+        const enqueuedAt = task.createdAt;
+        const payload = { ...task.payload, provider };
+        // As JSON text, which keeps the keys in this order.
+        return this.#hand(task, { processId, metadata, signIns, enqueuedAt, payload: JSON.stringify(payload), config: JSON.stringify(task.config) }, onEvent);
+    }
+
+    /** Have coc-server run the dream, to its end; rejects when it fails. */
+    async dream(task: QueuedTask, job: DreamRunJob): Promise<DreamRunResult> {
+        const { outcome, message, response } = await this.#hand(task, { job: JSON.stringify(job), codexBaseUrl: getCodexBaseUrl() });
+        if (outcome !== 'done' || response === undefined) {throw new Error(message ?? 'The dream failed in coc-server');}
+        return JSON.parse(response) as DreamRunResult;
+    }
+
+    #hand(task: QueuedTask, turn: object, onEvent?: (event: ServerTurnEvent) => void): Promise<ServerTurnEnd> {
         const offer = this.#offers.get(task.id);
         if (!offer || offer.ended) {
             return Promise.resolve({ outcome: 'failed', message: 'coc-server is no longer waiting for this turn.' });
         }
-        const { processId, provider, metadata, signIns } = start;
-        const enqueuedAt = task.createdAt;
-        const payload = { ...task.payload, provider };
         return new Promise(resolve => {
             offer.onEvent = onEvent;
             offer.ended = resolve;
-            // As JSON text, which keeps the keys in this order.
-            offer.send({ turn: { processId, metadata, signIns, enqueuedAt, payload: JSON.stringify(payload), config: JSON.stringify(task.config) } });
+            offer.send({ turn });
         });
     }
 
@@ -185,6 +199,15 @@ export class ServerTurns {
      */
     async leave(task: QueuedTask, processId: string): Promise<void> {
         if (this.#offers.get(task.id)?.providers.size) {await this.channel().call(AREA, 'leave', { processId });}
+    }
+
+    /** Release the chat's warm client when this server owns whole chat turns. */
+    async closeWarm(processIds: readonly string[]): Promise<void> {
+        if (!processIds.length) return;
+        if (storeOwner('queue') === 'server' && storeOwner('sqlite') === 'server'
+            && (turnOwner('copilot') === 'server' || turnOwner('claude') === 'server' || turnOwner('codex') === 'server')) {
+            await this.channel().call(AREA, 'leave', { processIds });
+        }
     }
 }
 

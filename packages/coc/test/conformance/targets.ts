@@ -14,6 +14,10 @@
  * `coc-server` binary proxying to a `coc serve` child it spawns from
  * packages/coc/dist (see packages/coc-native/rust/server). Checks a target
  * can't meet carry a per-target skip with its reason (see {@link TargetGaps}).
+ *
+ * COC_CONFORMANCE_OWNERS=all gives the Rust front every other switch too
+ * wherever a test turns one on, since most tests only turn on their own part.
+ * What a test sets to `node` stays there, and so does what needs it.
  */
 import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -24,10 +28,12 @@ import * as path from 'path';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
-import { cocServerBinaryCandidates, InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
+import { everythingInRust } from '../helpers/rust-switches';
+import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../helpers/stand-in-front';
 
 export interface ConformanceTarget {
     /** Shown in test names. */
@@ -126,23 +132,6 @@ const mockServer: TargetFactory = {
 };
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const EXE = process.platform === 'win32' ? '.exe' : '';
-
-/** The file changed last, so an old build never hides a new one. */
-export function newestFile(candidates: readonly string[]): string | undefined {
-    return candidates.filter(file => fs.existsSync(file))
-        .map(file => ({ file, changed: fs.statSync(file).mtimeMs }))
-        .sort((a, b) => b.changed - a.changed)[0]?.file;
-}
-
-/** `COC_SERVER_BIN`, else the newest build: `cargo build`'s, or `npm run build:native`'s in packages/coc-native. */
-function findCocServerBinary(): string | undefined {
-    const fromEnv = process.env.COC_SERVER_BIN?.trim();
-    if (fromEnv) {return fs.existsSync(fromEnv) ? fromEnv : undefined;}
-    const cargo = ['debug', 'release'].map(profile => path.join(REPO_ROOT, 'packages', 'coc-native', 'rust', 'target', profile, `coc-server${EXE}`));
-    return newestFile([...cargo, ...cocServerBinaryCandidates()]);
-}
-
 export const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
 /** The coc-server to test, or an error that says what to build. */
@@ -170,6 +159,35 @@ export function rustFrontUnavailable(): string | undefined {
     return undefined;
 }
 
+/** Switches that need one a test keeps at `node`, by what coc-server says when it refuses to start. */
+const needing = new Map<string, Set<string>>();
+
+/** `env` for a Rust front, with the other switches on as well when COC_CONFORMANCE_OWNERS asks for it. */
+function withOtherOwners(env: Record<string, string>): Record<string, string> {
+    if (process.env.COC_CONFORMANCE_OWNERS !== 'all' || !Object.values(env).includes('server')) {return env;}
+    // A test that moves no turns scripts its agent in the Node server, where coc-server's turns would not see it.
+    const owners = { ...everythingInRust(Object.keys(env).some(name => name.startsWith('COC_TURN_OWNER_'))), ...env };
+    const off = Object.keys(env).filter(name => /_OWNER_/.test(name) && env[name] === 'node');
+    for (const name of off) {
+        for (const other of needing.get(name) ?? []) {
+            if (other in env) {continue;}
+            owners[other] = 'node';
+            off.push(other);
+        }
+    }
+    return owners;
+}
+
+/** Whether `error` is coc-server refusing a switch because of another one that is off, now remembered in {@link needing}. */
+function learnedNeed(error: unknown): boolean {
+    const refused = /(COC_\w+_OWNER_\w+)=server (?:with \w+=server )?needs (COC_\w+)=server/.exec(String(error));
+    if (process.env.COC_CONFORMANCE_OWNERS !== 'all' || !refused) {return false;}
+    const [, name, need] = refused;
+    if (needing.get(need)?.has(name)) {return false;}
+    needing.set(need, (needing.get(need) ?? new Set()).add(name));
+    return true;
+}
+
 /** A coc-server whose Node server is this test process, on the internal channel. */
 export interface StandInFront {
     channel: InternalChannelClient;
@@ -182,53 +200,28 @@ export interface StandInFront {
 
 /** Start one with a Node child that only passes on the channel's port and secret. */
 export async function startFrontBesideStandIn(env: Record<string, string>): Promise<StandInFront> {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-stand-in-front-'));
-    const [entry, found] = [path.join(dir, 'entry.mjs'), path.join(dir, 'env.json')];
-    fs.writeFileSync(entry, `import { renameSync, writeFileSync } from 'node:fs';
-const { COC_FRONT_INTERNAL_PORT: port, COC_FRONT_SECRET: secret } = process.env;
-writeFileSync(${JSON.stringify(`${found}.new`)}, JSON.stringify({ port: Number(port), secret }), { mode: 0o600 });
-renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
-setInterval(() => {}, 1000);
-`);
-    const server = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
-        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env },
-    });
-    let [stderr, url] = ['', undefined as string | undefined];
-    server.stderr.on('data', (chunk: Buffer) => {
-        if (!url) {url = /\[coc-server\] listening on (http:\/\/\S+)\r?\n/.exec(stderr += chunk)?.[1];}
-    });
+    const start = (): Promise<FrontProcess> => spawnFrontBesideStandIn(builtCocServer(), withOtherOwners(env))
+        .catch((error: unknown) => { if (learnedNeed(error)) {return start();} throw error; });
+    const server = await start();
+    const channel = new InternalChannelClient(server);
     let events: http.Server | undefined;
-    const close = async () => {
-        if (server.exitCode === null && server.signalCode === null) {
-            const exited = new Promise(resolve => server.once('exit', resolve));
-            server.kill();
-            await exited;
-        }
-        if (events) {
-            setFrontSecret(undefined);
-            events.closeAllConnections();
-            events.close();
-        }
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    };
-    for (const deadline = Date.now() + 20_000; !url || !fs.existsSync(found);) {
-        if (Date.now() > deadline) {
-            await close();
-            throw new Error('coc-server did not start its Node child in time');
-        }
-        await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    const config = JSON.parse(fs.readFileSync(found, 'utf-8')) as { port: number; secret: string };
-    const channel = new InternalChannelClient(config);
     const serveEvents = async (registrations: readonly FrontRegistration[]) => {
-        setFrontSecret(config.secret);
+        setFrontSecret(server.secret);
         const handle = createFrontEventHandler(registrations);
         // What else coc-server asks is whether its Node server is healthy.
         events = http.createServer((req, res) => { if (!handle(req, res)) {res.end('{}');} });
         await new Promise<void>(resolve => events!.listen(0, '127.0.0.1', resolve));
         await channel.listening((events.address() as AddressInfo).port);
     };
-    return { channel, url, serveEvents, close };
+    const close = async () => {
+        await server.close();
+        if (events) {
+            setFrontSecret(undefined);
+            events.closeAllConnections();
+            events.close();
+        }
+    };
+    return { channel, url: server.url, serveEvents, close };
 }
 
 export interface RustFront {
@@ -241,6 +234,8 @@ export interface RustFront {
     log(): string;
     /** Kill coc-server without a word, and wait until its Node child has stopped too. The data stays. */
     kill(): Promise<void>;
+    /** Its exit code, once `stop` made both servers end by themselves. The data stays. */
+    endedBy(stop: () => Promise<void>): Promise<number | null>;
     close(): Promise<void>;
 }
 
@@ -262,6 +257,10 @@ export async function startRustFront(host = '127.0.0.1', env: Record<string, str
         try {
             return await startRustFrontOnce(host, env, terminalEnabled, dataDir, config, entry);
         } catch (err) {
+            if (learnedNeed(err)) {
+                attempt--;
+                continue;
+            }
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
@@ -282,7 +281,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
     const child = spawn(binary, [
         '--port', '0', '--host', host, '--node', process.execPath, '--entry', entry,
         '--', '-d', dataDir, '--no-drain', '--no-color',
-    ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+    ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...withOtherOwners(env) } });
     let output = '';
     let stderr = '';
     let closing = false;
@@ -325,6 +324,13 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
             child.kill('SIGKILL');
             await gone;
         },
+        async endedBy(stop) {
+            closing = true;
+            const gone = new Promise(resolve => child.once('close', resolve));
+            await stop();
+            await gone;
+            return exited;
+        },
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
             // Windows has no SIGTERM: end the tree, or the Node child outlives its front.
@@ -345,7 +351,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
 const rustFront: TargetFactory = {
     name: 'rust front',
     async start() {
-        const front = await startRustFront();
+        const front = await startRustFront(undefined, process.env.COC_CONFORMANCE_OWNERS === 'all' ? everythingInRust() : {});
         return target('rust front', front.url, true, () => front.close(), { addRepo: rpcAddRepo(front.url) });
     },
 };

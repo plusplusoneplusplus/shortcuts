@@ -526,4 +526,8 @@ impl Runs {
             })
             .collect()
     }
+
+    fn warm_keys(&self) -> Vec<String> {
+        lock(&self.live).by_key.keys().cloned().collect()
+    }
 }

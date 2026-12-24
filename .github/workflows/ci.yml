@@ -16,18 +16,23 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch:
 
-# Each pull request run has a group of its own, and the changes job cancels the
-# pull request's older runs (scripts/ci/cancel-runs.mjs). A shared group with
-# cancel-in-progress held the new run pending until the old one ended, and the
-# old run's gate (if: always()) still waits for a runner after a cancel.
+# Each pull request commit has a group of its own, and the changes job cancels
+# the pull request's runs for older commits (scripts/ci/cancel-runs.mjs). A
+# shared group with cancel-in-progress held the new run pending until the old
+# one ended, and the old run's gate (if: always()) still waits for a runner
+# after a cancel. Within one commit's group a newer run (ready_for_review,
+# reopened) replaces the older one, which tested the same code.
+# ci-cancel-closed-pr.yml joins the group of a closed pull request's last
+# commit with cancel-in-progress, so GitHub cancels that run the moment the
+# pull request closes, without waiting for a runner when the queue is full.
 # Pushes to main share one group and queue: one runs while only the newest
 # waits, so a burst of merges builds a new Rust key once (concurrent runs each
 # rebuilt it and raced to save it) and the next run restores it. Never
 # cancelled, so main always finishes and saves. Nightly and manual runs are
 # grouped by commit.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.run_id || (github.event_name == 'push' && 'main') || github.sha }}
-  cancel-in-progress: false
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # What this run covers: see scripts/ci/changes.sh.
@@ -944,6 +949,38 @@ jobs:
           path: packages/coc/playwright-report/
           retention-days: 7
 
+  # The same comparisons with every part that coc-server can own switched on.
+  # The other jobs turn on only what a test is about. Nightly, or by hand.
+  everything-in-rust:
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [native-ready, build-server]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-build
+      - name: Unpack the server build output
+        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      - uses: ./.github/actions/native-artifact
+        with:
+          os: ubuntu-latest
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
+      - name: Compile the coc-server Rust front
+        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+      - name: Run the conformance suite with everything in Rust
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+          COC_CONFORMANCE_OWNERS: all
+        run: npx vitest run test/conformance
+
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
     if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
@@ -1012,7 +1049,7 @@ jobs:
           bin=$(ls ../coc-native/coc-server.*.exe)  # fails the step, where a missing binary would only skip the tests
           COC_SERVER_BIN=$(cygpath -wa "$bin")
           export COC_SERVER_BIN
-          npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-chat-timers.conformance.test.ts test/conformance/rust-front-pr-watches.conformance.test.ts test/conformance/rust-front-schedule-runs.conformance.test.ts test/conformance/rust-front-pull-requests.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts test/conformance/rust-front-repo-status.conformance.test.ts test/conformance/rust-front-remote-repos.conformance.test.ts test/conformance/rust-front-project-changes.conformance.test.ts test/conformance/rust-front-project-replies.conformance.test.ts test/conformance/rust-front-repo-changes.conformance.test.ts test/conformance/rust-front-chat-list-layout.conformance.test.ts test/conformance/rust-front-saved-environments.conformance.test.ts test/conformance/rust-front-terminals.conformance.test.ts test/conformance/rust-front-voice.conformance.test.ts test/conformance/rust-front-remote-servers.conformance.test.ts test/conformance/rust-front-devices.conformance.test.ts test/conformance/rust-front-mcp-servers.conformance.test.ts test/conformance/rust-front-dream-cards.conformance.test.ts test/conformance/rust-front-cli-sessions.conformance.test.ts test/conformance/rust-front-chat-programs.conformance.test.ts test/conformance/rust-front-settings.conformance.test.ts test/conformance/rust-front-server-info.conformance.test.ts
+          npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-chat-timers.conformance.test.ts test/conformance/rust-front-pr-watches.conformance.test.ts test/conformance/rust-front-opened-pull-requests.conformance.test.ts test/conformance/rust-front-schedule-runs.conformance.test.ts test/conformance/rust-front-pull-requests.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts test/conformance/rust-front-repo-status.conformance.test.ts test/conformance/rust-front-remote-repos.conformance.test.ts test/conformance/rust-front-project-changes.conformance.test.ts test/conformance/rust-front-project-replies.conformance.test.ts test/conformance/rust-front-project-messages.conformance.test.ts test/conformance/rust-front-repo-changes.conformance.test.ts test/conformance/rust-front-chat-list-layout.conformance.test.ts test/conformance/rust-front-saved-environments.conformance.test.ts test/conformance/rust-front-terminals.conformance.test.ts test/conformance/rust-front-voice.conformance.test.ts test/conformance/rust-front-remote-servers.conformance.test.ts test/conformance/rust-front-devices.conformance.test.ts test/conformance/rust-front-mcp-servers.conformance.test.ts test/conformance/rust-front-dream-cards.conformance.test.ts test/conformance/rust-front-cli-sessions.conformance.test.ts test/conformance/rust-front-chat-programs.conformance.test.ts test/conformance/rust-front-settings.conformance.test.ts test/conformance/rust-front-server-info.conformance.test.ts
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}

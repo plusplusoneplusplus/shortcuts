@@ -9,7 +9,7 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
-import { importFrontRegistration, type ImportFrontDeps } from './admin/import-front';
+import { adminFrontRegistration, type AdminFrontDeps } from './admin/admin-front';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
@@ -19,7 +19,6 @@ import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-reg
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import { chatTimersFrontRegistration, type FrontChatTimers } from './cron/front-chat-timers';
-import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
@@ -82,7 +81,7 @@ import { serverBrowserFrontRegistration, type FrontServerBrowser } from './serve
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
     /** The steps of an import that are this server's. */
-    admin: ImportFrontDeps['admin'];
+    admin: AdminFrontDeps['admin'];
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
@@ -99,6 +98,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** What coc-server asks and tells about dreams. */
+    dreams: FrontRegistration;
     /** What coc-server asks and tells while it keeps projects tidy. */
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
@@ -181,6 +182,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     return [
         accountChatsFrontRegistration(deps),
         accountsFrontRegistration(deps),
+        adminFrontRegistration(deps),
         agentProvidersFrontRegistration(deps),
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
@@ -196,10 +198,9 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatTimersFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
-        dreamsFrontRegistration(deps),
+        deps.dreams,
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
-        importFrontRegistration(deps),
         kustoFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),

@@ -51,9 +51,6 @@ const AI_QUERY: &str = "dictation-ai";
 const AI_MODEL: &str = "gpt-6-luna";
 /// 25 MB is about 13 minutes of 16 kHz 16-bit mono audio.
 const MAX_AUDIO: usize = 25 * 1024 * 1024;
-/// The largest `TranscribeVoice` body read here: [`MAX_AUDIO`] as base64, with
-/// room for the text around it. Node refuses the longer ones.
-const MAX_TRANSCRIBE_BODY: u64 = 36 * 1024 * 1024;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -399,7 +396,6 @@ pub fn register(
     serve!("TranscribeVoice", transcribe);
     serve!("FixDictation", fix);
     serve!("RecordDictationFix", record_fix);
-    registry.allow_body("coc.v1.ServerService/TranscribeVoice", MAX_TRANSCRIBE_BODY);
 }
 
 #[derive(Clone)]

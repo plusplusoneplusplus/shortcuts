@@ -6,8 +6,7 @@
 //!
 //! The chats' turns are Node's, so it is asked to stop a sandbox's
 //! chats (`sandbox-stop-chats`), to delete them for good
-//! (`sandbox-purge-chats`), to close finished sandboxes when no slot is free
-//! (`sandbox-release-finished`) and which ignored files a local sandbox gets
+//! (`sandbox-purge-chats`) and which ignored files a local sandbox gets
 //! (`sandbox-copy-source`). It hears of each chat resolved here (`chat-changed`).
 //!
 //! A failure in any step is the call's error. Each call runs to its end even
@@ -292,11 +291,7 @@ impl Reads {
             Err(refusal) if refusal.status == Some(429) => refusal,
             answer => return Ok(answer?),
         };
-        let done = self.ask_node("sandbox-release-finished", json!({})).await?;
-        let released = done["released"].as_array().map(Vec::len);
-        let released =
-            released.ok_or_else(|| failed("closing finished sandboxes", "an unexpected answer"))?;
-        if released > 0 {
+        if !self.release_finished().await?.is_empty() {
             limit = match engine.call("acquire", args).await {
                 Err(refusal) if refusal.status == Some(429) => refusal,
                 answer => return Ok(answer?),
@@ -478,7 +473,8 @@ impl Reads {
     }
 
     /// One operation of the engine on the sandbox `id`.
-    async fn change(&self, op: &str, id: &str, mut args: Vec<(&str, Js)>) -> Result<Js, Answer> {
+    pub async fn change(
+        &self, op: &str, id: &str, mut args: Vec<(&str, Js)>) -> Result<Js, Answer> {
         let (engine, _) = self.engine()?;
         args.push(("id", Js::str(id)));
         engine.call(op, Js::obj(args)).await.map_err(refused)
@@ -552,7 +548,7 @@ impl Reads {
 
     /// Mark a closed or removed sandbox's chats resolved, so a chat whose
     /// folder is gone leaves the Inbox and Threads lists until it runs again.
-    async fn resolve_chats(&self, record: &Js) -> Result<(), Answer> {
+    pub async fn resolve_chats(&self, record: &Js) -> Result<(), Answer> {
         let (database, workspace) = (self.store()?.database, record.prop("workspaceId"));
         let resolved = blocking(move || {
             let ids = rule(

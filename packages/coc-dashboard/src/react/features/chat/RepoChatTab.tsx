@@ -1237,6 +1237,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
             onNotFound={handleChatNotFound}
+            onStartNewChat={handleNewChat}
             onChatDeleted={handleChatDeleted}
         />
     );
@@ -1350,6 +1351,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                                      searchHighlightQuery={searchQuery}
                                      targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
                                      onNotFound={handleChatNotFound}
+                                     onStartNewChat={handleNewChat}
                                   />
                             )}
                         </div>

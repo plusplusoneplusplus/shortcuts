@@ -807,6 +807,24 @@ export class CodexSDKService implements ISDKService {
         return this.warmEngine.getStatus(options.warmKey);
     }
 
+    public hasWarmClient(options: WarmClientRef): boolean {
+        return this.warmRegistry.has(makeWarmKey(CODEX_PROVIDER, options.warmKey));
+    }
+
+    public warmClientKeys(): string[] {
+        return this.warmEngine.keys();
+    }
+
+    public async evictWarm(options: WarmClientRef): Promise<void> {
+        if (!options.warmKey) return;
+        const key = makeWarmKey(CODEX_PROVIDER, options.warmKey);
+        this.warmBaseUrls.delete(key);
+        for (const [thread, held] of this.warmThreadKeys) {
+            if (held === key) this.warmThreadKeys.delete(thread);
+        }
+        await this.warmRegistry.evict(key);
+    }
+
     /**
      * Subscribe to warm-client state transitions for this service's registry.
      * The listener receives `(key, status)` on every change, where `key` is

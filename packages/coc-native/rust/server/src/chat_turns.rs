@@ -17,7 +17,6 @@
 //! providers whose `COC_TURN_OWNER_…` switch is on through these steps.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::ralph::json::Js;
@@ -26,6 +25,7 @@ use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use crate::one_shot::{Question, Reply as Answer};
 use crate::turn_guard::Guard;
 use crate::turns::Turn;
 
@@ -378,21 +378,23 @@ pub trait Provider: Send + Sync {
         Err(CompactError::Unsupported)
     }
 
-    /// The answer of the model in a chat's `settings` to a question outside
-    /// the chat, asked in a new session without CoC's tools. Copilot and Claude
-    /// may do nothing there; Codex keeps its own tools, as with Node.
-    /// Dropping the call stops the model.
-    async fn answer(
-        &self,
-        _prompt: &str,
-        _settings: &Settings,
-        _limit: Duration,
-    ) -> Result<String, String> {
+    /// The answer to a question outside any chat, asked in a new session
+    /// without CoC's tools. Copilot and Claude may do nothing there; Codex keeps
+    /// its own tools, as with Node, and sends its requests to
+    /// `codex_base_url`, if any. Dropping the call stops the model.
+    async fn answer(&self, _question: Question, _codex_base_url: &str) -> Result<Answer, String> {
         Err("This provider answers no questions outside a chat.".to_owned())
     }
 
     /// End what it keeps running for the chat's next turn, which runs elsewhere.
     async fn leave(&self, _chat: &str) {}
+
+    /// End the clients held for any of these chats.
+    async fn leave_many(&self, chats: &[&str]) {
+        for chat in chats {
+            self.leave(chat).await;
+        }
+    }
 
     /// End everything it keeps running: this process stops.
     async fn stop(&self) {}

@@ -150,6 +150,21 @@ fn filters_count_list_and_clear_processes() {
 }
 
 #[test]
+fn clearing_returns_only_the_removed_process_ids() {
+    let database = open();
+    for (id, status) in [("done", "completed"), ("active", "running")] {
+        let mut row = process_row(id, "ws", status, "2026-01-01T00:00:00.000Z");
+        row.insert("metadata".into(), text(r#"{"workspaceId":"ws"}"#));
+        process::insert_process(&database, &row, &[]).unwrap();
+    }
+    let filter = ProcessFilter { statuses: Some(vec!["completed".into()]), ..Default::default() };
+    let ids = process::clear_processes_with_ids(&database, &filter).unwrap();
+    assert_eq!(ids, vec!["done"]);
+    assert!(process::get_process(&database, "active").unwrap().is_some());
+    assert!(process::clear_processes_with_ids(&database, &filter).unwrap().is_empty());
+}
+
+#[test]
 fn clears_many_processes_in_short_writes() {
     let database = open();
     process::insert_process(&database, &process_row("live", "ws", "running", ""), &[]).unwrap();
@@ -349,4 +364,27 @@ fn tracks_seen_state_and_session_lookups() {
         process::get_pending_ask_user_counts(&database, &["p1".into(), "p2".into()]).unwrap();
     assert_eq!(counts, vec![("p2".to_owned(), 2)]);
     assert!(process::get_pending_ask_user_counts(&database, &[]).unwrap().is_empty());
+}
+
+#[test]
+fn takes_the_still_running_line_off_idle_chats_only() {
+    let database = open();
+    let left = r#"{"type":"chat","liveStatus":{"text":"Reply finished · still running: npm run dev","at":"x"}}"#;
+    let own = r#"{"type":"chat","liveStatus":{"text":"Reading files","at":"x"}}"#;
+    for (id, status, metadata) in [
+        ("idle", "completed", left),
+        ("running", "running", left),
+        ("other", "completed", own),
+        ("broken", "completed", "{"),
+    ] {
+        let mut row = process_row(id, "ws", status, "2026-01-01T00:00:00.000Z");
+        row.insert("metadata".into(), text(metadata));
+        process::insert_process(&database, &row, &[]).unwrap();
+    }
+    assert_eq!(process::clear_residual_statuses(&database).unwrap(), 1);
+    let rows = database.prepare("SELECT metadata FROM processes ORDER BY id".to_owned());
+    let rows = rows.all(&coc_native_core::sqlite::Parameters::default()).unwrap();
+    let kept: Vec<_> = rows.iter().map(|row| row["metadata"].clone()).collect();
+    let idle = r#"{"type":"chat"}"#;
+    assert_eq!(kept, ["{", idle, own, left].map(text));
 }

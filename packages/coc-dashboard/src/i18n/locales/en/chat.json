@@ -1,4 +1,5 @@
 {
+    "thisChatIsNotAvailable": "This chat is not available. It may have been deleted.",
     "auto": "Auto",
     "loadingAgentProviders": "Loading agent providers",
     "agentSelectedLabelClickToSwitch": "Agent: {{selectedLabel}} (click to switch)",
@@ -720,6 +721,7 @@
     "switchToLabel": "Switch to {{label}}",
     "restartOnLabel": "Restart on {{label}}",
     "restartWithAuto": "Restart with Auto",
+    "attachmentNoLongerAvailable": "This file is no longer available",
     "modelNoLongerAvailableOnCopilot": "{{model}} is no longer available on Copilot.",
     "switching": "Switching…",
     "restarting": "Restarting…",

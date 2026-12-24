@@ -105,7 +105,8 @@ export async function commentRequest(url: string, options: { method?: string; bo
         if (method === 'DELETE') { await rpc.deleteComment({ id: idOf(commentId) }); return json(204); }
         return json(404, { error: 'Not found' });
     } catch (err) {
-        if (err instanceof ConnectError) {return json(STATUS[err.code] ?? 500, { error: err.rawMessage });}
+        // A cause means the call itself failed: the server answered nothing.
+        if (err instanceof ConnectError && !err.cause) {return json(STATUS[err.code] ?? 500, { error: err.rawMessage });}
         throw err;
     }
 }

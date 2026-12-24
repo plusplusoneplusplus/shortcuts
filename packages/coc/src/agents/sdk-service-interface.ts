@@ -246,6 +246,10 @@ export interface ISDKService {
      * implements one implements the other.
      */
     getWarmStatus?(options: WarmClientRef): WarmStatus;
+    /** Whether this provider currently holds a client for the chat. */
+    hasWarmClient?(options: WarmClientRef): boolean;
+    /** Chat keys whose client is starting, active or parked. */
+    warmClientKeys?(): string[];
 
     /**
      * Subscribe to warm-client state transitions for this provider — pushing the

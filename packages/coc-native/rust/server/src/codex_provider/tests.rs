@@ -364,7 +364,9 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     let (reply, _) = host.run(turn.clone()).await;
     assert_eq!((reply.text.as_str(), reply.session_id.as_deref()), ("echo: two", Some("thread-1")));
     assert_eq!(host.logged("spawn").len(), 1, "one process for both turns");
-    host.provider.leave("chat").await;
+    let ids: Vec<String> = (0..49).map(|id| format!("other-{id}")).chain(["chat".into()]).collect();
+    let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+    host.provider.leave_many(&refs).await;
     assert!(!host.provider.clients().is_warm("chat"));
 
     // Its own environment: a process of its own, gone with the turn.
@@ -378,17 +380,28 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
 #[tokio::test]
 async fn a_question_outside_a_chat_is_answered_or_ends_in_time() {
     let host = host!();
-    let mut settings = Settings { model: Some("gpt-5".into()), ..Settings::default() };
-    let ask = |prompt, limit| host.provider.answer(prompt, &settings, limit);
-    assert_eq!(ask("Is it met?", Duration::from_secs(30)).await, Ok("echo: Is it met?".into()));
-    let failed = ask("please fail", Duration::from_secs(30)).await;
-    assert!(failed.unwrap_err().contains("model refused"));
-    let late = ask("please wait", Duration::from_millis(300)).await;
+    let question = |prompt: &str, limit| Question {
+        prompt: prompt.into(),
+        model: Some("gpt-5".into()),
+        limit,
+        ..Question::default()
+    };
+    let ask = async |question| {
+        host.provider.answer(question, "").await.map(|reply| (reply.text, reply.usage.to_json()))
+    };
+    let long = Duration::from_secs(30);
+    let (text, usage) = ask(question("Is it met?", long)).await.unwrap();
+    assert_eq!(text, "echo: Is it met?");
+    assert!(usage.contains("\"totalTokens\""), "{usage}");
+    let told = Question { instructions: Some("Be brief.".into()), ..question("Now?", long) };
+    let (text, _) = ask(told).await.unwrap();
+    assert_eq!(text, "echo: [System instructions]:\nBe brief.\n\nNow?");
+    assert!(ask(question("please fail", long)).await.unwrap_err().contains("model refused"));
+    let late = ask(question("please wait", Duration::from_millis(300))).await;
     assert_eq!(late, Err("Request timed out after 300ms".into()));
 
-    settings.codex_base_url = "http://127.0.0.1:9".into();
-    let around = host.provider.answer("Is it met?", &settings, Duration::from_secs(30)).await;
-    assert!(around.unwrap_err().starts_with("Nothing answered at http://127.0.0.1:9."));
+    let around = host.provider.answer(question("Is it met?", long), "http://127.0.0.1:9").await;
+    assert!(around.err().unwrap().starts_with("Nothing answered at http://127.0.0.1:9."));
 }
 
 /// A proxy that answers `/health`, and its address.

@@ -26,6 +26,13 @@ import { diskFreeBytes } from './sandbox-wsl';
 /** Runs one operation of the engine, in this process or in `coc-server`. */
 export type SandboxEngineCall = (op: string, args: object) => Promise<SandboxEngineAnswer>;
 
+/** What coc-server's regular checks (`rust/server/src/sandbox_checks.rs`) do when this server asks. */
+export interface SandboxChecks {
+    diskWarnings(freeBytes: number | undefined): Promise<NonNullable<SandboxManagerStatus['diskWarnings']>>;
+    /** Close the sandboxes whose work is done; the ids closed. */
+    releaseFinished(): Promise<string[]>;
+}
+
 export class NativeSandboxManager implements SandboxEngine {
     readonly git: SandboxEngine['git'];
     readonly worktreeHost: NativeHost;
@@ -145,16 +152,20 @@ const ENGINE_CALL_MS = 3 * 60 * 60 * 1000;
 export function openSandboxManager(
     options: SandboxManagerOptions,
     channel?: Pick<InternalChannelClient, 'call'>,
-): { manager: SandboxEngine; engineHost?: NativeHost } {
+): { manager: SandboxEngine; engineHost?: NativeHost; checks?: SandboxChecks } {
     if (storeOwner('sandboxes') === 'node') {return { manager: new SandboxManager(options) };}
     const client = channel ?? internalChannel();
     const dataDir = path.resolve(options.dataDir);
     const manager = new NativeSandboxManager(options, async (op, args) => JSON.parse(
         await client.call<string>('sandboxes', 'call', { dataDir: options.dataDir, op, args: JSON.stringify(args) }, ENGINE_CALL_MS),
     ) as SandboxEngineAnswer);
-    // coc-server has the records, runs Git and finds the sign-ins itself.
-    const { git: _git, credentialHeader: _header, record: _record, records: _records, putRecord: _put, ...host } = sandboxEngineHost(options);
-    return { manager, engineHost: { ...host, credentialScope: () => ({ dataDir, tokenStore: githubTokenStoreOptions(dataDir), context: null }) } };
+    const checks: SandboxChecks = {
+        diskWarnings: freeBytes => client.call('sandboxes', 'disk-warnings', { freeBytes }),
+        releaseFinished: () => client.call('sandboxes', 'release-finished', {}, ENGINE_CALL_MS),
+    };
+    // coc-server has the records, runs Git, finds the sign-ins and reads pull requests itself.
+    const { git: _git, branchMerged: _merged, credentialHeader: _header, record: _record, records: _records, putRecord: _put, ...host } = sandboxEngineHost(options);
+    return { manager, checks, engineHost: { ...host, credentialScope: () => ({ dataDir, tokenStore: githubTokenStoreOptions(dataDir), context: null }) } };
 }
 
 /** What the engine asks its server, answered from the manager's options. */

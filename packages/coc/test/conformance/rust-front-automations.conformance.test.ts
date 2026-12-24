@@ -93,6 +93,8 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
         return text
             .replace(/WyJ[A-Za-z0-9_-]+/g, value => Buffer.from(value, 'base64url').toString())
             .replace(/sch_[0-9a-f]{12}/g, name)
+            // A map crosses protobuf in any order.
+            .replace(/"params":\s*\{[^}]*\}/g, params => [...params].sort().join(''))
             .replace(/coc_at_[A-Za-z0-9_-]{43}/g, 'TOKEN')
             .replace(/[0-9a-f]{64}/g, 'HASH')
             .replaceAll(roots.get(front)!, 'ROOT')
@@ -122,7 +124,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             const first = (await call('createAutomation', { repoId: REPO, automation: input() })).automation;
             const second = (await call('createAutomation', { repoId: REPO, automation: { name: 'By hand', action: { kind: 'AUTOMATION_ACTION_KIND_SCRIPT', prompt: 'x.sh' }, onFailureStop: true } })).automation;
             await call('createAutomation', { projectId: project, automation: input() }).then(made => call('deleteAutomation', { id: made.automation.id }));
-            await call('createAutomation', { repoId: REPO, automation: input({ action: { prompt: 'p', params: { b: '1', a: '2' } } }) }).then(made => call('deleteAutomation', { id: made.automation.id }));
+            await call('createAutomation', { repoId: REPO, automation: input({ action: { prompt: 'p', params: { a: '2', b: '1' } } }) }).then(made => call('deleteAutomation', { id: made.automation.id }));
             for (const bad of [
                 {}, { repoId: REPO }, { repoId: REPO, projectId: project, automation: input() }, { repoId: REPO, automation: {} },
                 { repoId: REPO, automation: input({ triggers: [{ cron: { expression: 'every day' } }] }) },

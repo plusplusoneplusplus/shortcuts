@@ -161,6 +161,35 @@ describe('Connect RPC: AutomationService', () => {
         await expect(client().updateAutomation({ automation: a, updateMask: { paths: ['source'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('refuses a changed wrong cron as InvalidArgument and keeps an unchanged saved one renamable', async () => {
+        const saved = (await client().createAutomation({ repoId: REPO, automation: draft('Deps') })).automation!;
+        const wrong = { ...saved, triggers: draft('Deps', '0 25 * * *').triggers };
+        await expect(client().updateAutomation({ automation: wrong, updateMask: { paths: ['triggers'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument, rawMessage: expect.stringContaining('Hour must be 0 to 23') });
+        expect((await client().getAutomation({ id: saved.id })).automation?.triggers).toEqual(saved.triggers);
+
+        // A schedule saved before the strict check is read as it is, so a restart picks it up.
+        await server.close();
+        const dir = path.join(dataDir, 'repos', REPO, 'schedules');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'sch_old.yaml'),
+            'id: sch_old\nname: "Old"\ntarget: pipelines/test.yaml\ncron: "0 25 * * *"\nparams: {}\nonFailure: notify\nstatus: active\ncreatedAt: "2024-01-01T00:00:00.000Z"\n');
+        server = await createExecutionServer({ port: 0, host: 'localhost', store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir });
+        const old = encodeAutomationId(REPO, 'sch_old');
+        const renamed = (await client().updateAutomation({
+            automation: { ...(await client().getAutomation({ id: old })).automation!, name: 'Renamed old' },
+            updateMask: { paths: ['name'] },
+        })).automation!;
+        expect(renamed.name).toBe('Renamed old');
+        expect(renamed.triggers[0].kind).toMatchObject({ case: 'cron', value: { expression: '0 25 * * *' } });
+        const same = await client().updateAutomation({
+            automation: { ...renamed, state: AutomationState.PAUSED }, updateMask: { paths: ['name', 'state', 'triggers'] },
+        });
+        expect(same.automation?.state).toBe(AutomationState.PAUSED);
+        await expect(client().updateAutomation({ automation: { ...renamed, triggers: draft('x', '61 * * * *').triggers }, updateMask: { paths: ['triggers'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('runs an automation now, lists its runs and deletes it', async () => {
         const a = (await client().createAutomation({ repoId: REPO, automation: draft('Deps') })).automation!;
         const ran = await client().runAutomation({ id: a.id, text: 'extra context' });

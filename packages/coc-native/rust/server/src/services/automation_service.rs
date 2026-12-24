@@ -13,7 +13,7 @@
 //! (`schedule-context`), and after a change it reads the schedule again and
 //! updates the open pages (`schedule-changed`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -32,7 +32,7 @@ use coc_api::v1::{
 };
 use coc_base::store_owner::StoreId;
 use coc_native_core::comments::stored::is_valid_workspace_id;
-use coc_native_core::cron::{describe_cron, next_cron_time, resolve_time_zone};
+use coc_native_core::cron::{inspect_cron, resolve_time_zone, CronClock};
 use coc_native_core::dreams::now_millis;
 use coc_native_core::repo_groups::values::GROUP_ID_PREFIX;
 use coc_native_core::schedules::fire::create_api_token;
@@ -40,7 +40,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::repo_event_store::RepoEventStore;
 use coc_native_core::schedules::repo_on::repo_on_block_error;
 use coc_native_core::schedules::request::{
-    normalize_schedule_mode, parse_schedule_create_body, parse_schedule_update_body, Field,
+    normalize_schedule_mode, parse_schedule_create_body_in, parse_schedule_update_body_in, Field,
 };
 use coc_native_core::schedules::store_service::{Destination, RepoSchedules};
 use coc_native_core::schedules::{js_trim, truthy};
@@ -273,12 +273,10 @@ fn event_trigger(event: &Json) -> Result<AutomationTrigger, Answer> {
     Ok(AutomationTrigger { kind: Some(Kind::RepoEvent(trigger)) })
 }
 
-/// A map crosses protobuf in any order, so one with several entries is Node's
-/// to answer: it keeps the order they are stored in.
 fn params(entry: &Json) -> Result<HashMap<String, String>, Answer> {
     match entry.get("params") {
         None | Some(Json::Null) => Ok(HashMap::new()),
-        Some(Json::Obj(fields)) if fields.len() < 2 => fields
+        Some(Json::Obj(fields)) => fields
             .iter()
             .map(|(key, value)| Ok((key.clone(), value.as_str().ok_or(Answer::Decline)?.into())))
             .collect(),
@@ -299,18 +297,20 @@ fn automation(
     let mut triggers = Vec::new();
     let mut next_run_at = None;
     if !cron.is_empty() {
+        // An expression saved before the check existed stays, with its reason.
+        let report = inspect_cron(cron, now_millis(), &resolve_time_zone(time_zone));
         if status == "active" {
-            let next = next_cron_time(cron, now_millis(), &resolve_time_zone(time_zone))
-                .map_err(|_| Answer::Decline)?;
-            next_run_at = next.map(|ms| Timestamp {
+            next_run_at = report.next_ms.map(|ms| Timestamp {
                 seconds: ms.div_euclid(1000),
                 nanos: ms.rem_euclid(1000) as i32 * 1_000_000,
             });
         }
         let kind = Kind::Cron(CronTrigger {
             expression: cron.to_owned(),
-            text: describe_cron(cron),
+            text: if report.error.is_some() { String::new() } else { report.description },
             time_zone: time_zone.to_owned(),
+            error: report.error.unwrap_or_default(),
+            still_runs: report.still_runs,
         });
         triggers.push(AutomationTrigger { kind: Some(kind) });
     }
@@ -412,7 +412,9 @@ fn schedule_body(automation: &Automation, paths: Option<&[String]>) -> Json {
     if let Some(action) = automation.action.as_ref().filter(|_| has("action")) {
         let script = action.kind() == AutomationActionKind::Script;
         let per_item = action.chat_policy() == AutomationChatPolicy::OnePerItem;
-        let params = action.params.iter().map(|(key, value)| (key.clone(), string(value)));
+        // They come in no order.
+        let params: BTreeMap<_, _> = action.params.iter().collect();
+        let params = params.into_iter().map(|(key, value)| (key.clone(), string(value)));
         set("target", string(&action.prompt));
         set("targetType", string(if script { "script" } else { "prompt" }));
         set("params", Json::Obj(params.collect()));
@@ -471,14 +473,6 @@ fn check_triggers(automation: &Automation) -> Result<(), Answer> {
         return Err(invalid(format!("unsupported schedule trigger kind: {kind}")));
     }
     Ok(())
-}
-
-/// A request's params come in no order, so several are Node's to store.
-fn check_params(automation: &Automation) -> Result<(), Answer> {
-    match &automation.action {
-        Some(action) if action.params.len() > 1 => Err(Answer::Decline),
-        _ => Ok(()),
-    }
 }
 
 fn check_mask(paths: &[String]) -> Result<(), Answer> {
@@ -801,11 +795,13 @@ impl Service {
         if !is_valid_workspace_id(&workspace) {
             return Err(Answer::Decline);
         }
-        check_params(&wanted)?;
-        let entry =
-            new_entry(parse_schedule_create_body(&schedule_body(&wanted, None)).map_err(invalid)?);
         let (workspace, time_zone) = self.workspace(&workspace).await?;
-        let schedules = self.schedules(&workspace)?;
+        let clock = CronClock::in_zone(Some(&time_zone));
+        let entry = new_entry(
+            parse_schedule_create_body_in(&schedule_body(&wanted, None), &clock)
+                .map_err(invalid)?,
+        );
+        let schedules = self.schedules(&workspace)?.in_time_zone(Some(&time_zone));
         let entry = blocking(move || schedules.create(&entry, now_millis() as f64))
             .await?
             .map_err(invalid)?;
@@ -838,7 +834,6 @@ impl Service {
         let Found { schedules, workspace, time_zone, mut entry } = self.find(&wanted.id).await?;
         // What this front cannot answer goes to Node before anything changes.
         automation(&workspace, &time_zone, &entry, true)?;
-        check_params(&wanted)?;
 
         let mut id = text(&entry, "id")?.to_owned();
         let has = |path: &str| paths.iter().any(|p| p == path);
@@ -851,8 +846,11 @@ impl Service {
             check_triggers(&wanted)?;
         }
         if !plain.is_empty() {
-            let updates = parse_schedule_update_body(&schedule_body(&wanted, Some(&plain)))
-                .map_err(invalid)?;
+            let clock = CronClock::in_zone(Some(&time_zone));
+            let updates =
+                parse_schedule_update_body_in(&schedule_body(&wanted, Some(&plain)), &clock)
+                    .map_err(invalid)?;
+            let schedules = schedules.clone().in_time_zone(Some(&time_zone));
             let events = updates.iter().find(|(key, _)| key == "events");
             if let Some((_, events)) = events.filter(|_| is_repo(&entry)) {
                 check_on_block(events.as_ref())?;
@@ -861,7 +859,9 @@ impl Service {
             let now = now_millis() as f64;
             entry = blocking(move || schedules.update(&target, &updates, now))
                 .await?
-                .map_err(|_| internal())?
+                .map_err(|error| {
+                    if error.starts_with("Invalid cron expression") { invalid(error) } else { internal() }
+                })?
                 .ok_or_else(|| not_found(&wanted.id))?;
             self.changed(&workspace.id, &id).await;
         }

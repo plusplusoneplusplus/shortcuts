@@ -5,7 +5,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
@@ -20,13 +19,13 @@ use tokio::time::Instant;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
-    Reply, Settings, Steer,
+    Reply, Steer,
 };
 use crate::copilot_clis::{CliRequest, CopilotClis};
 use crate::copilot_request::{self, cli_request, run_request};
 use crate::copilot_run::{Run, Shared, Writes};
 use crate::copilot_turns::Conn;
-use crate::one_shot::{OneShots, Question, STUCK};
+use crate::one_shot::{OneShots, Question, Reply as Answer, STUCK};
 use crate::turn_guard::Guard;
 use crate::turn_writes::TurnWrites;
 use crate::wsl_agent::{copilot_files, host_images, WslAgent, WslAgents};
@@ -418,18 +417,8 @@ impl Provider for CopilotProvider {
         Ok(compacted?)
     }
 
-    async fn answer(
-        &self,
-        prompt: &str,
-        settings: &Settings,
-        limit: Duration,
-    ) -> Result<String, String> {
-        let question = Question {
-            prompt: prompt.to_owned(),
-            model: settings.model.clone(),
-            limit,
-            ..Question::default()
-        };
+    async fn answer(&self, question: Question, _codex_base_url: &str) -> Result<Answer, String> {
+        let limit = question.limit;
         let cli = self.clis.acquire(&CliRequest::default()).await?;
         let questions = self.questions.clone();
         let (mut told, asked) = oneshot::channel();
@@ -445,11 +434,20 @@ impl Provider for CopilotProvider {
             cli.release(false).await;
         });
         let late = || format!("Request timed out after {}ms", limit.as_millis());
-        asked.await.ok().flatten().ok_or_else(late)?.map(|reply| reply.text)
+        asked.await.ok().flatten().ok_or_else(late)?
     }
 
     async fn leave(&self, chat: &str) {
         self.clis.evict(chat).await;
+    }
+
+    async fn leave_many(&self, chats: &[&str]) {
+        let wanted: std::collections::HashSet<&str> = chats.iter().copied().collect();
+        for key in self.clis.warm_keys() {
+            if wanted.contains(key.as_str()) {
+                self.clis.evict(&key).await;
+            }
+        }
     }
 
     async fn stop(&self) {

@@ -70,8 +70,8 @@ export function request(
             },
         );
         req.on('error', reject);
-        if (options.body) req.write(options.body);
-        req.end();
+        // In one go, so that it carries its length as a browser's does: coc-server leaves chunked calls to Node.
+        req.end(options.body);
     });
 }
 

@@ -22,8 +22,7 @@
 //! - `steer` `{processId, steeringId?, text, attachments}`: a message into the
 //!   running turn. Answers `false` when it was not taken; else `true`, or with
 //!   a `steeringId` its `SteeringBoundary`.
-//! - `leave` `{processId}`: end what a provider keeps for the chat's next turn,
-//!   because Node runs that one.
+//! - `leave` `{processId}` or `{processIds}`: end what providers keep for the chats.
 //! - `compact` `{processId, priorStatus, instructions?}`: shorten the history of
 //!   the chat's session ([`crate::compaction`]).
 
@@ -46,7 +45,7 @@ use crate::chat_scripts::{self, ChatScripts};
 use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
 use crate::copilot_request::configured_servers;
 use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::one_shot::OneShots;
+use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 use crate::shell_scripts::ShellScripts;
 use crate::teams_mcp_tokens::TeamsMcpTokens;
@@ -55,7 +54,7 @@ use crate::turn_goal::{self, GoalChecker};
 use crate::turn_guard::{Approvals, Guard};
 use crate::turn_prompt::TurnPrompt;
 use crate::turn_tools::{self, TurnTools};
-use crate::turns::{Ended, Outcome, Runner, Turn};
+use crate::turns::{run_task, Outcome, Runner, Turn};
 use crate::{compaction, turn_settings, turn_writes};
 
 const AREA: &str = "chat_turns";
@@ -76,6 +75,8 @@ struct Inner {
     models: OneShots,
     /// By chat.
     running: Mutex<HashMap<String, Running>>,
+    /// Once this process ends.
+    stopping: AtomicBool,
 }
 
 /// The providers whose turns run here, by name.
@@ -144,14 +145,6 @@ impl Inner {
     }
 }
 
-/// A line of `run-task`: Node has done what comes before the turn, or the task is over.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Line {
-    Turn { turn: Begun },
-    Ended(Ended),
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Begun {
@@ -189,6 +182,7 @@ impl ChatTurns {
             scripts,
             models: OneShots::default(),
             running: Mutex::default(),
+            stopping: AtomicBool::default(),
         }))
     }
 
@@ -198,8 +192,10 @@ impl ChatTurns {
         Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
     }
 
-    /// End what the providers keep running.
+    /// End what the providers keep running. A turn cut off by it stays a
+    /// running one in the database, which the next start settles.
     pub async fn stop(&self) {
+        self.0.stopping.store(true, Ordering::SeqCst);
         for (_, provider) in self.0.providers() {
             provider.stop().await;
         }
@@ -226,11 +222,32 @@ impl ChatTurns {
         registry.register(AREA, "leave", move |body| {
             let turns = turns.clone();
             async move {
-                let chat = field(&body, "processId")?;
+                let chats: Vec<&str> = match body.get("processIds") {
+                    Some(Value::Array(ids)) => ids
+                        .iter()
+                        .map(|id| {
+                            id.as_str().filter(|id| !id.is_empty()).ok_or_else(|| {
+                                ChannelError::new(
+                                    ErrorCode::InvalidArgument,
+                                    "`processIds` must contain chat ids",
+                                )
+                            })
+                        })
+                        .collect::<Result<_, _>>()?,
+                    Some(_) => {
+                        return Err(ChannelError::new(
+                            ErrorCode::InvalidArgument,
+                            "`processIds` must be an array",
+                        ))
+                    }
+                    None => vec![field(&body, "processId")?],
+                };
                 for (_, provider) in turns.0.providers() {
-                    provider.leave(chat).await;
+                    provider.leave_many(&chats).await;
                 }
-                turns.0.agent_tools.unregister(chat);
+                for chat in chats {
+                    turns.0.agent_tools.unregister(chat);
+                }
                 Ok(Value::Null)
             }
         });
@@ -296,8 +313,14 @@ impl GoalChecker for ChatModel<'_> {
     async fn check(&self, prompt: &str) -> Result<String, String> {
         let provider = self.turns.provider(&self.settings.provider);
         let provider = provider.ok_or("the chat's provider does not run here")?;
-        let limit = Duration::from_millis(turn_goal::CHECK_TIMEOUT_MS);
-        provider.answer(prompt, self.settings, limit).await
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: self.settings.model.clone(),
+            limit: Duration::from_millis(turn_goal::CHECK_TIMEOUT_MS),
+            ..Question::default()
+        };
+        let answer = provider.answer(question, &self.settings.codex_base_url).await?;
+        Ok(answer.text)
     }
 }
 
@@ -323,27 +346,9 @@ impl Runner for ChatRunner {
         // Before Node knows of the turn, so that a stop always finds it.
         let stop = cancel.child_token();
         let _held = self.turns.hold(&turn.process_id, stop.clone());
-        let providers: Vec<&str> = self.turns.providers().iter().map(|(name, _)| *name).collect();
-        let body = json!({ "queue": turn.queue, "task": turn.task_id, "providers": providers });
-        let failed =
-            |error| Outcome::Failed(format!("The Node server did not run the task: {error}"));
-        let mut lines = match rpc::stream_and_wait(&self.node, "run-task", &body).await {
-            Ok(lines) => lines,
-            Err(error) => return failed(error),
-        };
-        loop {
-            match lines.next::<Line>().await {
-                Ok(Line::Ended(ended)) => return ended.into(),
-                Ok(Line::Turn { turn: begun }) => {
-                    let end = self.turn(&turn, begun, &stop).await;
-                    let end = json!({ "task": turn.task_id, "end": end });
-                    if let Err(error) = rpc::query_and_wait(&self.node, "turn-ended", &end).await {
-                        return failed(error);
-                    }
-                }
-                Err(error) => return failed(error),
-            }
-        }
+        let nobody = Providers::new();
+        let providers = self.turns.node.get().map_or(&nobody, |(_, providers)| providers);
+        run_task(&self.node, &turn, providers, |begun| self.turn(&turn, begun, &stop)).await
     }
 }
 
@@ -540,6 +545,10 @@ impl ChatRunner {
         reply: Reply,
         stop: &CancellationToken,
     ) -> Value {
+        if reply.error.is_some() && self.turns.stopping.load(Ordering::SeqCst) {
+            // Not the turn's own failure.
+            return std::future::pending().await;
+        }
         let (response, session) = (reply.text.clone(), reply.session_id.clone());
         match end.end(settings, prompt, reply, stop.is_cancelled()).await {
             Outcome::Done(_) => {

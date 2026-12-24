@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
+use crate::own_changes::OwnChanges;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::{Answer, Handler, Registry};
@@ -36,6 +37,16 @@ use crate::without_node::json_answer;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
+
+/// Notices for which Node does more than tell the pages, and nothing here does.
+const MORE_IN_NODE: [&str; 6] = [
+    "chat-changed",
+    "config-saved",
+    "project-changed",
+    "repo-changed",
+    "sandbox-thread-changed",
+    "schedule-changed",
+];
 
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
@@ -54,6 +65,8 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
+    /// What the live pages hear.
+    pub(crate) changes: OwnChanges,
 }
 
 impl OwnAnswers {
@@ -76,6 +89,7 @@ impl OwnAnswers {
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             stores,
             served,
+            changes: OwnChanges::new(data_dir.clone()),
             data_dir,
             config_file,
             host,
@@ -106,12 +120,33 @@ impl OwnAnswers {
     }
 
     /// Hear the event `name`; false when only Node can do all it asks for.
-    pub async fn hear(&self, name: &str) -> bool {
+    pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
+            if let Some(notes) = &self.stores.notes_sync {
+                notes.changed(repo, body["sync"] == "changed").await;
+            }
+        }
         let accounts = name == "accounts-changed";
-        if accounts || ["repo-changed", "project-changed"].contains(&name) {
+        let folders = ["repo-changed", "project-changed"].contains(&name);
+        if accounts || folders {
             self.refresh_git_roots().await;
         }
-        accounts
+        if folders {
+            self.watch_folders().await;
+        }
+        let told = self.changes.tell(name, body);
+        accounts || (told && !MORE_IN_NODE.contains(&name))
+    }
+
+    /// Watch the notes and tasks of the repos there are now.
+    pub async fn watch_folders(&self) {
+        if self.stores.chats.is_some() {
+            let ids = async {
+                let repos = self.repos(Vec::new()).await?;
+                Ok::<_, String>(repos.into_iter().map(|repo| repo.id).collect())
+            };
+            self.changes.watch(ids).await;
+        }
     }
 
     /// Tell Git's credential helper which repo each folder is.
@@ -197,6 +232,13 @@ impl OwnAnswers {
     /// The handler of the API call `method`, when it is answered here.
     pub fn call(&self, method: &str) -> Option<Handler> {
         self.calls.handler(method)
+    }
+
+    /// Whether coc-server answers the API call `method` for its clients.
+    pub fn serves(&self, method: &str) -> bool {
+        let served = self.served.get();
+        served
+            .is_some_and(|calls| calls.handler(method).is_some() || calls.stream(method).is_some())
     }
 
     async fn settings(&self, repo_id: &str) -> Result<Value, String> {

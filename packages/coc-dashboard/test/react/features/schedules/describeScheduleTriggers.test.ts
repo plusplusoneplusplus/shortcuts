@@ -25,6 +25,14 @@ describe('describeScheduleTriggers', () => {
         expect(describeScheduleTriggers({ ...base, cronTimeZone: viewer === 'Asia/Tokyo' ? 'UTC' : 'Asia/Tokyo' })).toContain(' your time)');
     });
 
+    it('says "never runs" only for an expression that does not run; a saved one that still runs is not called that', () => {
+        const base = { cronDescription: null, api: null, events: [], cronError: 'A step needs a range' };
+        expect(describeScheduleTriggers({ ...base })).toContain('Never runs');
+        const kept = describeScheduleTriggers({ ...base, cronStillRuns: true });
+        expect(kept).not.toContain('Never runs');
+        expect(kept).toContain('A step needs a range');
+    });
+
     it('says the schedule runs by hand when it has no trigger', () => {
         expect(describeScheduleTriggers({ cronDescription: null, api: null, events: [] })).toBe('Run by hand');
     });

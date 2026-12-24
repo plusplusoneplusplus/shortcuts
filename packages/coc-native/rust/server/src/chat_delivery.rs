@@ -22,11 +22,14 @@
 //!
 //! What an agent says to a chat is accepted once it is stored
 //! ([`ChatDelivery::accept`]): nobody sends it again, so this process sees to
-//! its task.
+//! its task. So is what a project on another server says
+//! ([`ChatDelivery::receive`]); Node takes it from the channel between servers
+//! and answers that server, which sends it again until then.
 //!
 //! A task that was cut off right after its start, before the message became
 //! the turn, does not run again. So each start gives every message that still
-//! waits in its chat its task ([`ChatDelivery::start`]), whoever sent it.
+//! waits in its chat its task ([`ChatDelivery::start`]), whoever sent it. The
+//! cut-off task itself is gone by then, or failed when a request still needs it.
 //!
 //! What changes a chat's messages or its work does so with the chat's lock
 //! ([`ChatLocks`]). Both processes take it: Node's `ProcessOperationAdmission`
@@ -39,27 +42,29 @@
 //! queue first, and a message a person sends still goes through Node.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
-use coc_native_core::processes::waiting_message::{self, Kind, Note};
+use coc_native_core::processes::waiting_message::{self, peer_refusal, Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error, Parameters, Row, Value as SqlValue};
 use coc_native_core::store::conversation::{claim_turn_index, touch_process};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
-    edit_pending_messages, get_process_head_json, insert_turn_json, PendingMessageEdit,
+    edit_pending_messages, get_process_head_json, get_process_json, insert_turn_json,
+    PendingMessageEdit,
 };
 use coc_native_core::store::queue::{get_request_task_row, has_open_task};
+use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
 use coc_native_core::store::relay::{has_relay_receipt_turn, has_relay_user_turn};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::{mpsc, OwnedMutexGuard};
 
 use crate::chat_database::ChatDatabase;
-use crate::internal::{argument, Registry};
+use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
 
@@ -74,6 +79,9 @@ const LAST_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const CANCELLED: &str = "Follow-up cancelled";
 /// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
 pub(crate) const STOPPED: &str = "Review parent has been stopped";
+/// Why a chat has no canvas extensions, as Node's `conversation-callbacks.ts` says it.
+pub(crate) const NO_CANVASES: &str =
+    "Canvas conversation is missing, archived or owned by another workspace";
 
 /// The lock of each chat that is changed now or waited for.
 #[derive(Clone, Default)]
@@ -136,6 +144,16 @@ enum Place {
     Over(Outcome),
 }
 
+/// What a project on another server says to a chat here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FromPeer {
+    workspace_id: String,
+    chat_id: String,
+    receipt: String,
+    content: String,
+}
+
 #[derive(Deserialize)]
 struct Context {
     queue: Option<u64>,
@@ -146,14 +164,21 @@ pub struct ChatDelivery {
     chats: ChatDatabase,
     queues: TaskQueues,
     locks: ChatLocks,
+    /// Set once Node is up.
+    node: Arc<OnceLock<Upstream>>,
 }
 
 impl ChatDelivery {
     pub fn new(chats: ChatDatabase, queues: TaskQueues) -> Self {
-        Self { chats, queues, locks: ChatLocks::default() }
+        Self { chats, queues, locks: ChatLocks::default(), node: Arc::default() }
     }
 
-    /// The lock Node takes.
+    /// The chats' locks, which Node's changes of a chat take too.
+    pub fn locks(&self) -> ChatLocks {
+        self.locks.clone()
+    }
+
+    /// The lock Node takes, and what it brings from other servers.
     pub fn register(&self, registry: &mut Registry) {
         let locks = self.locks.clone();
         registry.register_stream(StoreId::ChatDelivery.as_str(), "lock", move |body| {
@@ -175,6 +200,58 @@ impl ChatDelivery {
                 Ok(answer)
             }
         });
+        let this = self.clone();
+        registry.register(StoreId::ChatDelivery.as_str(), "receive", move |body| {
+            let this = this.clone();
+            async move {
+                let received = this.receive(argument(body)?).await;
+                let received =
+                    received.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                Ok(json!({ "refused": received.err() }))
+            }
+        });
+    }
+
+    /// Take a message of a project on another server: it joins the chat's
+    /// running turn if that can take it, which Node knows, and gets a turn of
+    /// its own otherwise. The inner error is why the chat never takes it. An
+    /// error leaves open how far it got: receive it again.
+    async fn receive(&self, message: FromPeer) -> Result<Result<(), String>, String> {
+        let node = self.node.get().ok_or("the Node server is not connected yet")?;
+        let FromPeer { workspace_id, chat_id, receipt, content } = &message;
+        if receipt.trim().is_empty() || content.trim().is_empty() {
+            return Ok(Err("Invalid tracked follow-up".to_owned()));
+        }
+        let note =
+            Note { receipt, text: content, model: None, source: Js::Undef, kind: Kind::Peer };
+        let read = {
+            let (workspace_id, chat, receipt) =
+                (workspace_id.clone(), chat_id.clone(), receipt.clone());
+            self.chats.transaction(move |database| {
+                let chat_now = head(database, &chat)?.filter(|now| workspace(now) == workspace_id);
+                let Some(chat_now) = chat_now else {
+                    return Ok(Err("Remote follow-up owner is unavailable".to_owned()));
+                };
+                let known = is_known(database, &chat_now, &receipt)?;
+                let refused = peer_refusal(&chat_now).filter(|_| !known);
+                Ok(refused.map_or(Ok(known), |why| Err(why.to_owned())))
+            })
+        };
+        match read.await? {
+            Err(refused) => return Ok(Err(refused)),
+            Ok(true) => {}
+            Ok(false) => {
+                let body = json!({
+                    "workspaceId": workspace_id, "chatId": chat_id, "receipt": receipt,
+                    "content": content,
+                });
+                let taken = rpc::query_and_wait(node, "message-steer", &body).await;
+                if taken.map_err(|error| error.to_string())? == true {
+                    return Ok(Ok(()));
+                }
+            }
+        }
+        self.accept(node, &Message { chat: chat_id, note, name: None }).await
     }
 
     /// Give `message` to its chat, unless its receipt says that this was done,
@@ -246,6 +323,7 @@ impl ChatDelivery {
 
     /// See to the messages a restart left without a task.
     pub async fn start(self, node: Upstream) {
+        let _ = self.node.set(node.clone());
         match self.chats.transaction(left_waiting).await {
             Ok(left) => {
                 for message in left {
@@ -346,25 +424,33 @@ impl ChatDelivery {
             let receipts = Documents::new(database.clone(), COLLECTION)?;
             let now = now_millis();
             receipts.delete_older_than(now - KEEP_MS)?;
-            let workspace = workspace(&head);
-            // Without a receipt here, Node may have sent it before this front did.
-            let known = receipts.get(&workspace, &receipt)?.is_some()
-                || !matches!(place(database, &chat, &receipt)?, Place::Over(Outcome::Removed));
-            if known {
+            if is_known(database, &head, &receipt)? {
                 return Ok(Ok(false));
+            }
+            if let Some(refused) = peer_refusal(&head).filter(|_| kind == Kind::Peer) {
+                return Ok(Err(refused.to_owned()));
+            }
+            if kind == Kind::Canvas && head.prop("archived").truthy() {
+                return Ok(Err(NO_CANVASES.to_owned()));
             }
             if !kind.wakes_stopped() && is_stopped(&head) {
                 return Ok(Err(STOPPED.to_owned()));
             }
             let model = model.as_deref();
             let note = Note { receipt: &receipt, text: &text, model, source, kind };
-            let waiting = waiting_message::waiting(&head, &note, &iso_from_millis(now)).to_json();
+            let whole = match kind {
+                Kind::Peer => get_process_json(database, &chat)?.as_deref().and_then(Js::parse),
+                _ => None,
+            };
+            let chat_now = whole.as_ref().unwrap_or(&head);
+            let waiting =
+                waiting_message::waiting(chat_now, &note, &iso_from_millis(now)).to_json();
             edit_pending_messages(database, &chat, PendingMessageEdit::Append(&waiting))?;
             let mut stored = json!({ "chatId": chat });
-            if matches!(kind, Kind::Chat { .. }) {
+            if matches!(kind, Kind::Chat { .. } | Kind::Peer) {
                 stored["wakes"] = true.into();
             }
-            receipts.put(&workspace, &receipt, &stored.to_string(), now)?;
+            receipts.put(&workspace(&head), &receipt, &stored.to_string(), now)?;
             Ok(Ok(true))
         });
         Ok(match stored.await? {
@@ -460,6 +546,17 @@ fn workspace(chat: &Js) -> String {
     }
 }
 
+/// Whether `chat` was given the message with `receipt` before.
+fn is_known(database: &Database, chat: &Js, receipt: &str) -> Result<bool, Error> {
+    let receipts = Documents::new(database.clone(), COLLECTION)?;
+    // Without a receipt here, Node may have sent it before this front did.
+    Ok(receipts.get(&workspace(chat), receipt)?.is_some()
+        || !matches!(
+            place(database, &chat.prop("id").js_string(), receipt)?,
+            Place::Over(Outcome::Removed)
+        ))
+}
+
 fn waiting_messages(chat: &Js) -> Vec<Js> {
     match chat.prop("pendingMessages") {
         Js::Arr(messages) => messages,
@@ -499,9 +596,11 @@ fn left_waiting(database: &Database) -> Result<Vec<Waiting>, Error> {
     Ok(left)
 }
 
+/// Whether the task exists, other than cut off by a restart.
 fn has_task(database: &Database, id: &str) -> Result<bool, Error> {
-    let id = Parameters::Positional(vec![SqlValue::Text(id.to_owned())]);
-    Ok(database.prepare("SELECT 1 FROM queue_tasks WHERE id = ?").get(&id)?.is_some())
+    let known = [id, INTERRUPTED_BY_RESTART].map(|text| SqlValue::Text(text.to_owned()));
+    let task = database.prepare("SELECT 1 FROM queue_tasks WHERE id = ? AND error IS NOT ?");
+    Ok(task.get(&Parameters::Positional(known.into()))?.is_some())
 }
 
 /// Where the message with `receipt` is, by what is stored.
@@ -510,7 +609,16 @@ fn place(database: &Database, chat: &str, receipt: &str) -> Result<Place, Error>
         Some(SqlValue::Text(text)) => Some(text.clone()),
         _ => None,
     };
+    let waits = |chat: &Js| {
+        waiting_messages(chat).iter().any(|message| message.prop("id") == Js::str(receipt))
+    };
     if let Some(task) = get_request_task_row(database, receipt)? {
+        if column(&task, "error").as_deref() == Some(INTERRUPTED_BY_RESTART) {
+            // Cut off before the message became the turn.
+            if let Some(chat) = head(database, chat)?.filter(waits) {
+                return Ok(Place::Waits(chat));
+            }
+        }
         let ran = !matches!(task.get("started_at"), None | Some(SqlValue::Null));
         return Ok(match column(&task, "status").unwrap_or_default().as_str() {
             "completed" => Place::Over(Outcome::Completed),
@@ -524,8 +632,7 @@ fn place(database: &Database, chat: &str, receipt: &str) -> Result<Place, Error>
         });
     }
     let Some(head) = head(database, chat)? else { return Ok(Place::NoChat) };
-    let own = |message: &Js| message.prop("id") == Js::str(receipt);
-    if waiting_messages(&head).iter().any(own) {
+    if waits(&head) {
         return Ok(Place::Waits(head));
     }
     // Its task has left the history.

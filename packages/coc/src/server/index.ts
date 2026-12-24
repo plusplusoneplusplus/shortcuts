@@ -127,14 +127,14 @@ import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
-import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
+import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { FrontRemoteServers } from './servers/front-remote-servers';
 import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
 import { installRemoteProxy } from './servers/remote-proxy';
-import { SyncEngine } from './sync/sync-engine';
+import { FrontSyncEngine, SyncEngine, type NotesMirrorEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
@@ -173,7 +173,7 @@ interface CloseHandlerDeps {
     notesSearchPreferencesDispose: () => void;
     scheduleManager: { dispose(): void };
     scheduleInfraDispose: () => void;
-    notesGitTimerManager: NotesGitTimerManager;
+    notesGitTimerManager: NotesAutoCommits;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
     queueLink?: { close(): Promise<void> };
@@ -202,7 +202,7 @@ interface CloseHandlerDeps {
     teamsChannels?: { dispose(): void };
     accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
-    syncEngines?: Map<string, SyncEngine>;
+    syncEngines?: Map<string, NotesMirrorEngine>;
     autoPullManager?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
@@ -611,7 +611,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // triggerInfra is created after queue infra (like cronInfra), so read it
         // lazily through this closure.
         () => triggerInfra ? {
-            manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger,
+            manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger, frontWatches: triggerInfra.frontWatches,
             autoRepairProjectThreads: () => runtimeConfigService.config.pullRequests?.autoRepairProjectThreads !== false,
         } : undefined,
         // Late-bound enqueue capability for the `send_message` tool;
@@ -948,7 +948,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
     cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
-    const notesGitTimerManager = new NotesGitTimerManager();
+    const notesGitTimerManager = createNotesAutoCommits();
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
         type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
     });
@@ -963,9 +963,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
-    const syncEngines = new Map<string, SyncEngine>();
+    const notesSyncInFront = storeOwner('notes_sync') === 'server';
+    const syncEngines = new Map<string, NotesMirrorEngine>();
     for (const workspaceId of ['my_work']) {
-        syncEngines.set(workspaceId, new SyncEngine({
+        syncEngines.set(workspaceId, notesSyncInFront ? new FrontSyncEngine(workspaceId) : new SyncEngine({
             dataDir,
             workspaceId,
             aiInvoker,
@@ -985,7 +986,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1168,6 +1169,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         agentProviders: rpcDeps.providers,
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        dreams: dreamsFront,
         projectUpkeep: projectUpkeep.front,
         projectReplies: handOffs.front,
         messaging: rpcDeps.messagingFront,
@@ -1333,6 +1335,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         process.stderr.write(`[ModelMetadataStore] warm-up failed: ${(err as Error)?.message ?? err}\n`);
     }
 
+    // Before the first connection: coc-server opens some at once and keeps them, and closing waits for those it can't end.
+    const activeSockets = new Set<import('net').Socket>();
+    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
     if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
     if (storeOwner('web_pages') === 'server') {
@@ -1398,8 +1403,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
 
-    // Start sync engines after server is listening (fire-and-forget — never blocks startup)
-    for (const [workspaceId, engine] of syncEngines) {
+    // Start sync engines after server is listening (fire-and-forget — never blocks startup).
+    // coc-server starts its own.
+    for (const [workspaceId, engine] of notesSyncInFront ? [] : syncEngines) {
         try {
             const prefsPath = path.join(dataDir, 'repos', workspaceId, 'preferences.json');
             if (fs.existsSync(prefsPath)) {
@@ -1411,7 +1417,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         } catch { /* best-effort */ }
     }
     activeWorkspaceBackgroundRefresher.start();
-    dreamIdleScheduler.start();
+    dreamIdleScheduler?.start();
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;
@@ -1424,8 +1430,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;
     const url = `http://${displayHost}:${publicPort}`;
 
-    const activeSockets = new Set<import('net').Socket>();
-    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
 
     return {
         server, store, wsServer, port: publicPort, host: publicHost, url,
@@ -1561,7 +1565,7 @@ export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
-export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from './schedule/schedule-manager';
+export { ScheduleManager, validateCronExpression, nextCronTime, describeCron, inspectCron } from './schedule/schedule-manager';
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons

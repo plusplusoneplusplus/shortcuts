@@ -21,7 +21,7 @@ use super::repo_overrides::{load_overrides, patch_override, remove_override, Ove
 use super::request::{normalize_chat_mode, Field};
 use super::yaml_store::{delete_repo_files, delete_schedule, save_schedule, write_repo_schedule};
 use super::{iso_from_ms, set_key, truthy};
-use crate::cron::validate_cron;
+use crate::cron::CronClock;
 use crate::shared_helpers;
 use crate::transcripts::json::Json;
 
@@ -56,6 +56,8 @@ pub struct RepoSchedules {
     data_dir: PathBuf,
     repo_id: String,
     root: Option<PathBuf>,
+    /// The IANA zone the schedules' crons run in; the machine's when `None`.
+    time_zone: Option<String>,
 }
 
 /// Where a schedule moves.
@@ -77,7 +79,8 @@ pub fn call(data_dir: &str, op: &str, args: &Json) -> Result<Json, String> {
         Path::new(data_dir),
         text("repoId")?,
         args.get("rootPath").and_then(Json::as_str).filter(|root| !root.is_empty()),
-    );
+    )
+    .in_time_zone(args.get("timeZone").and_then(Json::as_str));
     let now = || match args.get("nowMs") {
         Some(Json::Num(now)) => *now,
         _ => f64::NAN,
@@ -134,13 +137,6 @@ fn text_of<'a>(entry: &'a Json, key: &str) -> Option<&'a str> {
     entry.get(key).and_then(Json::as_str).filter(|value| !value.is_empty())
 }
 
-fn check_cron(cron: Option<&Json>) -> Result<(), String> {
-    match cron.and_then(Json::as_str).filter(|cron| !cron.is_empty()) {
-        Some(cron) => validate_cron(cron).map_err(|error| error.to_string()),
-        None => Ok(()),
-    }
-}
-
 /// Apply an update's fields. `cron: null` and `events: null` remove those
 /// triggers; any other field set to `undefined` is cleared.
 fn apply(entry: &mut Json, updates: &[Field]) {
@@ -190,6 +186,23 @@ impl RepoSchedules {
             data_dir: data_dir.to_owned(),
             repo_id: repo_id.to_owned(),
             root: root.map(PathBuf::from),
+            time_zone: None,
+        }
+    }
+
+    /// Judge a created or changed cron in the IANA zone `name`, the zone its
+    /// runs are computed in.
+    pub fn in_time_zone(mut self, name: Option<&str>) -> Self {
+        self.time_zone = name.filter(|name| !name.is_empty()).map(str::to_owned);
+        self
+    }
+
+    fn check_cron(&self, cron: Option<&Json>) -> Result<(), String> {
+        match cron.and_then(Json::as_str).filter(|cron| !cron.is_empty()) {
+            Some(cron) => CronClock::in_zone(self.time_zone.as_deref())
+                .validate(cron)
+                .map_err(|error| error.to_string()),
+            None => Ok(()),
         }
     }
 
@@ -256,7 +269,7 @@ impl RepoSchedules {
     }
 
     fn create_now(&self, entry: &Json, now_ms: f64) -> Result<Json, String> {
-        check_cron(entry.get("cron"))?;
+        self.check_cron(entry.get("cron"))?;
         let Json::Obj(mut fields) = entry.clone() else {
             return Err("schedules: entry must be an object".to_owned());
         };
@@ -279,14 +292,16 @@ impl RepoSchedules {
             |key: &str| updates.iter().find(|(k, _)| k == key).and_then(|(_, v)| v.as_ref());
         if let Some(mut entry) = load_user_entry(&self.user_dir(), id) {
             if update("cron") != entry.get("cron") {
-                check_cron(update("cron"))?;
+                self.check_cron(update("cron"))?;
             }
             apply(&mut entry, updates);
             save_schedule(&self.user_dir(), &entry)?;
             return Ok(Some(entry));
         }
         let Some(mut entry) = self.repo_entry(id, now_ms)? else { return Ok(None) };
-        check_cron(update("cron"))?;
+        if update("cron") != entry.get("cron") {
+            self.check_cron(update("cron"))?;
+        }
         if let Some(events) = update("events") {
             if let Some(error) = repo_on_block_error(events.as_array().unwrap_or(&[])) {
                 return Err(error);

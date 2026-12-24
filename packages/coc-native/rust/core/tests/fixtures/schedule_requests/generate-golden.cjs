@@ -10,6 +10,13 @@
 // Rust's tests/schedule_requests.rs and coc-native's
 // test/schedule-requests-boundary.test.ts replay it.
 //
+// Deliberate differences, edited into golden.json after generating it: the old
+// parser only counted five fields. A create body's cron now gets the strict
+// check, so its error is the new plain reason ("Invalid cron expression: Minute
+// must be 0 to 59") and `61 * * * *` is refused. An update body's cron is only
+// checked for shape here; the store checks it when it changed, so a non-blank
+// string passes the parser and `   ` gets the new reason.
+//
 // Parse results record an object's keys in order as `[key, value]`, or
 // `[key]` for a key present with the value `undefined`.
 const fs = require('fs');

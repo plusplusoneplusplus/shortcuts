@@ -85,6 +85,7 @@ pub async fn open(
     (host, port): (String, u16),
     served: Arc<OnceLock<Registry>>,
 ) -> Result<OwnAnswers, String> {
+    let entry = coc_base::paths::real_entry(&entry);
     let live = stores.settings.clone();
     let (with_accounts, tokens_of) = (stores.accounts.is_some(), home.data_dir.clone());
     let pasted = tokens_of.clone();
@@ -94,6 +95,7 @@ pub async fn open(
         open_all(&stores, &home, &entry, &host, port)?;
         let Home { data_dir, config_file, .. } = home;
         start_chores::workspaces(&stores, &data_dir)?;
+        start_chores::old_chats(&stores, &data_dir);
         let place = (data_dir.to_string_lossy().into_owned(), config_file);
         OwnAnswers::new(stores, served, place, host, &coc_dist(&entry))
     };
@@ -103,9 +105,11 @@ pub async fn open(
             let folder = folder.clone();
             tokio::task::spawn_blocking(move || start_chores::skills(&config, &folder, &dist));
         }
+        tokio::spawn(start_chores::plugin_updates(live.clone(), folder.clone()));
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
     opened.refresh_git_roots().await;
+    opened.watch_folders().await;
     if with_accounts {
         tokio::spawn(start_chores::tokens(tokens_of));
     }
@@ -138,8 +142,7 @@ fn open_all(
         git_ops.open_in(folder).map_err(|error| error.message)?;
     }
     if let Some(pages) = &stores.web_pages {
-        let entry = coc_base::paths::real_entry(entry);
-        pages.open(data_dir.clone(), dashboard(&entry), host)?;
+        pages.open(data_dir.clone(), dashboard(entry), host)?;
     }
     eprintln!("[coc-server] data folder: {shown}");
     Ok(())

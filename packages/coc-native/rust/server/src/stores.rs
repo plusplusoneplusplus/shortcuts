@@ -24,6 +24,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
 use crate::chat_skills::ChatSkills;
 use crate::chat_timers::ChatTimers;
+use crate::dreams::Dreams;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::kusto::Kusto;
@@ -32,6 +33,7 @@ use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::mcp_sign_ins::McpSignIns;
 use crate::messaging::{Apps, Messaging};
+use crate::notes_sync::NotesSync;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -100,6 +102,8 @@ pub struct Stores {
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
+    /// The automatic commits of notes and My Work's copy on a remote.
+    pub notes_sync: Option<NotesSync>,
     pub git_status: Option<RepoStatus>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
@@ -124,6 +128,7 @@ pub struct Stores {
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
+    pub dreams: Option<Dreams>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
@@ -171,9 +176,18 @@ impl Stores {
             }
             _ => None,
         };
+        let dreams = match (&chats, &queue) {
+            (Some(chats), Some(queue)) if owned(StoreId::Dreams) => {
+                Some(Dreams::new(chats.clone(), queue.clone()))
+            }
+            _ => None,
+        };
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
+        // `check_stores` refuses this one without the agent catalog.
+        let notes_sync =
+            transforms.clone().filter(|_| owned(StoreId::NotesSync)).map(NotesSync::new);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
         let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
@@ -187,7 +201,8 @@ impl Stores {
                 Some(queue),
                 Some(catalog),
             ) if owned(StoreId::Messaging) => {
-                let apps = Apps { whatsapp, teams, settings, transforms };
+                let locks = chat_delivery.as_ref().map(ChatDelivery::locks);
+                let apps = Apps { whatsapp, teams, settings, transforms, locks };
                 Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,
@@ -197,8 +212,8 @@ impl Stores {
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
         // `lib.rs` refuses this one without the database, which says whose a chat is.
-        let canvas_extensions =
-            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
+        let canvas_extensions = (chats.clone().filter(|_| owned(StoreId::CanvasExtensions)))
+            .map(|chats| CanvasExtensions::new(chats, chat_delivery.clone()));
         // All of them, or Node starts the threads.
         let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
             (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
@@ -219,6 +234,9 @@ impl Stores {
             peers: peer_channel.clone(),
             ..Default::default()
         };
+        if let (Some(messaging), Some(remotes)) = (&messaging, machines.remotes()) {
+            messaging.use_remotes(remotes);
+        }
         let page_sockets = owned(StoreId::PageSockets).then(PageSockets::default);
         let server_browser = owned(StoreId::ServerBrowser).then(ServerBrowser::default);
         // Both, or Node runs the agents' `browser` tool.
@@ -239,6 +257,7 @@ impl Stores {
             web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
+            notes_sync,
             // `lib.rs` refuses this one without the database, which lists the repos.
             git_status: (chats.clone().filter(|_| owned(StoreId::GitStatus))).map(RepoStatus::new),
             voice: owned(StoreId::Voice).then(Voice::default),
@@ -282,6 +301,7 @@ impl Stores {
             queue,
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
+            dreams,
             thread_results,
             thread_starts,
             messaging,
@@ -374,6 +394,9 @@ impl Stores {
         }
         if let Some(auto_pull) = &self.auto_pull {
             auto_pull.register(&mut registry);
+        }
+        if let Some(notes) = &self.notes_sync {
+            notes.register(&mut registry);
         }
         if let Some(status) = &self.git_status {
             status.register(&mut registry);

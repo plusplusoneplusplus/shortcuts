@@ -19,7 +19,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import type { RepoScheduleOverrideStore, ScheduleRunStore } from './schedule-manager-types';
-import { nextCronTime, type NativeScheduleStore, type ScheduleScope } from '@plusplusoneplusplus/coc-native';
+import { inspectCron, localTimeZone, type NativeScheduleStore, type ScheduleScope } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
 const SCHEDULE_JOB_PREFIX = 'schedule:';
@@ -78,7 +78,7 @@ function canFire(schedule: ScheduleEntry, fire: ScheduleFire): boolean {
 const byCreatedAt = ({ createdAt: a = '' }: ScheduleEntry, { createdAt: b = '' }: ScheduleEntry): number => a < b ? -1 : Number(a > b);
 
 // Cron parsing and timing are native (coc-native's cron capability).
-export { describeCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
+export { describeCron, inspectCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 export { slugifyName } from '@plusplusoneplusplus/coc-native';
 
 // Re-export shared types for backward compatibility
@@ -421,7 +421,8 @@ export class ScheduleManager extends EventEmitter {
     protected scheduleNextRun(repoId: string, schedule: ScheduleEntry): void {
         if (this.disposed || !schedule.cron) return;
 
-        const next = nextCronTime(schedule.cron);
+        // Never throws: a schedule saved with a wrong expression just never runs.
+        const next = inspectCron(schedule.cron, new Date(), localTimeZone()).next;
         if (!next) return;
 
         const delayMs = next.getTime() - Date.now();

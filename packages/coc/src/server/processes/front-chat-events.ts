@@ -36,6 +36,11 @@ export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
                 fields: ['chat'],
                 handle({ chat }) { store.onProcessChange?.({ type: 'process-removed', process: JSON.parse(chat) as AIProcess }); },
             },
+            /** A batch of finished chats was deleted. */
+            'chats-deleted': {
+                fields: ['ids'],
+                handle({ ids }) { store.onProcessChange?.({ type: 'processes-removed', processIds: JSON.parse(ids) as string[] }); },
+            },
             /** The front deleted finished chats. */
             'chats-cleared': { fields: [], handle: () => { store.onProcessChange?.({ type: 'processes-cleared' }); } },
             /** The front set or took off a message's mark: `pinned`, `unpinned`, `archived` or `unarchived`, at time `at`. */
