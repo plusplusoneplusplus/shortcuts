@@ -7,8 +7,6 @@
 //! bridge's ([`Selection`]), as are threads and sending the reply. The numbers
 //! of a list are remembered here for each chat, so `select topic 2` means
 //! what was shown.
-//!
-//! Not used yet: Node answers the commands.
 
 mod git_status;
 mod remotes;
