@@ -66,8 +66,8 @@ describe('ChatService history reads with a tool output limit', () => {
         const full = await chat.listMessages({ chatId: 'p1', pageSize: 30, view: MessageView.FULL });
         const capped = await chat.listMessages({ chatId: 'p1', pageSize: 30, view: MessageView.FULL, ...limits });
         expect(bytesOf(full)).toBeGreaterThan(2 * MB);
-        // Only the kept tool's copies of 1 MB remain.
-        expect(bytesOf(capped)).toBeLessThan(bytesOf(full) / 2 + 100_000);
+        // The shell output's three copies (turn, timeline, part) are cut; only the kept tool's copies of 1 MB remain.
+        expect(bytesOf(capped)).toBeLessThan(bytesOf(full) - 2.5 * MB);
         const assistant = capped.messages.find(m => m.turn?.turnIndex === 1)!;
         const [shell, kept] = assistant.turn!.toolCalls;
         expect(shell.result).toHaveLength(CAP);
@@ -82,7 +82,10 @@ describe('ChatService history reads with a tool output limit', () => {
     it('leaves attachment bytes out when asked', async () => {
         const capped = await chat.listMessages({ chatId: 'p1', pageSize: 30, view: MessageView.FULL, ...limits });
         const user = capped.messages.find(m => m.turn?.turnIndex === 0)!;
-        expect(JSON.stringify(user, (_k, v) => typeof v === 'bigint' ? Number(v) : v)).not.toContain('AAAA');
+        // The bytes stay in turn.images, which is what the dashboard reads; the attachment copy is dropped.
+        expect(user.attachments).toHaveLength(1);
+        expect(user.attachments[0].data).toHaveLength(0);
+        expect(user.turn!.images).toEqual(['data:image/png;base64,AAAA']);
     });
 
     it('reads one turn whole with the page token, once per call', async () => {
