@@ -112,6 +112,10 @@ vi.mock('../../../src/react/features/git/commits/CommitChatPanel', () => ({
 
 import { CommitDetail } from '../../../src/react/features/git/commits/CommitDetail';
 import type { GitCommitItem } from '../../../src/react/features/git/commits/CommitList';
+import { getReviewChatOpenStorageKey } from '../../../src/react/features/git/commits/commitChatPlacement';
+
+/** Where CoC remembers that this commit's chat is open (one key per commit). */
+const OPEN_KEY = getReviewChatOpenStorageKey({ type: 'commit', workspaceId: 'ws1', commitHash: 'abc123' });
 
 const makeCommit = (overrides: Partial<GitCommitItem> = {}): GitCommitItem => ({
     hash: 'abc123def456abc123def456abc123def456abc1',
@@ -198,14 +202,14 @@ describe('CommitDetail — chat panel integration', () => {
         await renderDetail();
         const btn = screen.getByTestId('toggle-chat-btn');
         await act(async () => { fireEvent.click(btn); });
-        expect(localStorage.getItem('coc.commitChat.open')).toBe('true');
+        expect(localStorage.getItem(OPEN_KEY)).toBe('true');
         await act(async () => { fireEvent.click(btn); });
-        expect(localStorage.getItem('coc.commitChat.open')).toBe('false');
+        expect(localStorage.getItem(OPEN_KEY)).toBe('false');
     });
 
     // 9. Chat state initializes from localStorage
     it('initializes chat open state from localStorage', async () => {
-        localStorage.setItem('coc.commitChat.open', 'true');
+        localStorage.setItem(OPEN_KEY, 'true');
         await renderDetail();
         expect(screen.getByTestId('commit-chat-panel')).toBeTruthy();
     });
