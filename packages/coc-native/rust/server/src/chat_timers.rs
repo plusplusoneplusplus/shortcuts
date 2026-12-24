@@ -151,11 +151,7 @@ impl ChatTimers {
                     success: bool,
                 }
                 let Done { id, success } = argument(body)?;
-                if timers.0.delivery.is_some() {
-                    // The message is followed here.
-                    return Ok(Value::Null);
-                }
-                timers.cron_done(id, success).await.map(|()| Value::Null).map_err(failed)
+                timers.turn_done(id, success).await.map(|()| Value::Null).map_err(failed)
             }
         });
         let timers = self.clone();
@@ -490,6 +486,16 @@ impl ChatTimers {
         };
         cron::update_cron(database, &cron)?;
         Ok(tick)
+    }
+
+    /// What Node's `cron_done` says: the turn of a cron's message ended
+    /// ([`crate::turn_after`] says so for a turn that ran here).
+    pub(crate) async fn turn_done(&self, id: String, success: bool) -> Result<(), String> {
+        if self.0.delivery.is_some() {
+            // The message is followed here.
+            return Ok(());
+        }
+        self.cron_done(id, success).await
     }
 
     /// The turn of a cron's message ended.
