@@ -96,17 +96,24 @@ impl ReactionsStatus {
         status
     }
 
+    /// The status, for a part that runs until `stop`. `None` once it was
+    /// stopped: what it still finds out must not cover what comes after it.
+    fn of(&self, stop: &CancellationToken) -> Option<MutexGuard<'_, Shown>> {
+        // Asked under the lock, as `restart` comes after the stop.
+        Some(lock(&self.0)).filter(|_| !stop.is_cancelled())
+    }
+
     fn restart(&self, state: &'static str) {
         let mut shown = lock(&self.0);
         (shown.state, shown.error, shown.notifications) = (state, None, (state, None));
     }
 
-    fn failed(&self, failure: &'static str, why: &str) {
+    fn failed(&self, stop: &CancellationToken, failure: &'static str, why: &str) {
+        let Some(mut shown) = self.of(stop) else { return };
         eprintln!(
             "[teams-reactions] {failure} failed: {why}. Check the reaction settings, the Azure \
              CLI sign-in and the chat in the dashboard. Missed reactions are not looked up."
         );
-        let mut shown = lock(&self.0);
         shown.error = Some(failure);
         let lost = matches!(failure, "configuration" | "connection");
         shown.state = if lost { "error" } else { "degraded" };
@@ -199,7 +206,7 @@ impl Reactions {
                     let connection =
                         Connection { parts: parts.clone(), jobs, free, stop, registration: None };
                     if let Err((failure, why)) = connection.run(region.as_deref()).await {
-                        parts.status.failed(failure, &why);
+                        parts.status.failed(&ended, failure, &why);
                     }
                     drop(guard);
                     tokio::time::sleep(RECONNECT).await;
@@ -344,32 +351,36 @@ impl Connection {
         match event {
             Event::Registered => {
                 self.register(&source.account)?;
-                let mut shown = lock(&self.parts.status.0);
-                (shown.state, shown.error) = ("connected", None);
+                if let Some(mut shown) = self.parts.status.of(&self.stop) {
+                    (shown.state, shown.error) = ("connected", None);
+                }
             }
             Event::Gap if self.registration.is_some() => self.register(&source.account)?,
             Event::Gap => {}
             Event::Closed => {
                 self.registration = None;
-                lock(&self.parts.status.0).state = "connecting";
+                if let Some(mut shown) = self.parts.status.of(&self.stop) {
+                    shown.state = "connecting";
+                }
             }
             Event::Update(update) => self.update(&update, source),
             Event::Shown(now) => {
-                let before = std::mem::replace(&mut lock(&self.parts.status.0).notifications, now);
-                if now == before {
+                let Some(mut shown) = self.parts.status.of(&self.stop) else { return Ok(()) };
+                if now == std::mem::replace(&mut shown.notifications, now) {
                     return Ok(());
                 }
                 let Some(code) = now.1 else {
                     if now.0 == "connecting" && self.registration.is_none() {
-                        lock(&self.parts.status.0).state = "connecting";
+                        shown.state = "connecting";
                     }
                     return Ok(());
                 };
+                drop(shown);
                 self.registration = None;
                 if matches!(code, "credentials" | "authentication") {
                     return Err(("notification", code.into()));
                 }
-                self.parts.status.failed("notification", code);
+                self.parts.status.failed(&self.stop, "notification", code);
             }
         }
         Ok(())
@@ -412,7 +423,7 @@ impl Connection {
         let now = Utc::now().timestamp_millis() as f64;
         let Ok(id) = registration.admission.admit(&evidence, now) else { return };
         let Ok(permit) = self.free.clone().try_acquire_owned() else {
-            return self.parts.status.failed("capacity", "too many requests at once");
+            return self.parts.status.failed(&self.stop, "capacity", "too many requests at once");
         };
         let request = Request {
             parts: self.parts.clone(),
@@ -431,7 +442,7 @@ impl Connection {
                 done = request.run(&registered, permit) => done,
             };
             if let Err((failure, why)) = done {
-                status.failed(failure, &why);
+                status.failed(&stop, failure, &why);
             }
         });
     }
