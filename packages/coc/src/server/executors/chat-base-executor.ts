@@ -96,6 +96,7 @@ import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
 import type { ServerTurns } from './server-turns';
+import { stoppedReplies } from './stopped-replies';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
@@ -374,6 +375,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
         });
+        if (!server) {stoppedReplies().begin(processId);}
         this.runtime.onTurnStarted?.(processId);
         return controller;
     }
@@ -393,6 +395,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected releaseTurnAbortController(processId: string, controller: AbortController): void {
         if (this.runtime.inFlightTurns?.get(processId)?.controller === controller) {
             this.runtime.inFlightTurns.delete(processId);
+            stoppedReplies().done(processId);
         }
     }
 

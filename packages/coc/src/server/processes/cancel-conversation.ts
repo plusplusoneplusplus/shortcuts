@@ -2,6 +2,7 @@ import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIPr
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { APIError, badRequest, notFound } from '../errors';
 import { serverTurns } from '../executors/server-turns';
+import { stoppedReplies } from '../executors/stopped-replies';
 import { backgroundCommandsTracker, isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { processOperationAdmission } from './process-operation-admission';
 
@@ -18,6 +19,12 @@ export function isUserTypedPendingMessage(message: PendingMessage): boolean {
 
 const TERMINAL_STATUSES = new Set<AIProcessStatus>(['completed', 'failed', 'cancelled']);
 const CANCEL_TIMEOUT_MS = 30_000;
+/** How long Stop waits for the stopped reply to be stored. */
+const STOP_WAIT_MS = 5_000;
+/** How long the chat stays locked for a stopped reply that is not stored yet. */
+const STORE_HOLD_MS = 60_000;
+
+const after = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms).unref?.(); });
 
 export interface ConversationCancellationResult {
     processId: string;
@@ -57,7 +64,8 @@ export async function cancelConversation(
         throw badRequest('Use the conversation processId, not a follow-up task ID.');
     }
     const canonicalId = existing?.id ?? toQueueProcessId(taskId);
-    return processOperationAdmission.runExclusive(canonicalId, async () => {
+    let stored: Promise<void> | undefined;
+    const stop = async (): Promise<ConversationCancellationResult> => {
         const current = await getProcessInfo(store, canonicalId);
         const queuedTask = queueTaskId === undefined ? undefined : bridge?.getTask?.(queueTaskId);
         if (!current && !queuedTask) throw notFound('Conversation');
@@ -105,6 +113,7 @@ export async function cancelConversation(
             await store.updateProcess(canonicalId, { status: 'cancelling' });
         }
         process.stderr.write(`[Process] cancel id=${canonicalId} prevStatus=${status}\n`);
+        stored = stoppedReplies().stored(canonicalId);
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
             await Promise.race([
@@ -143,5 +152,22 @@ export async function cancelConversation(
         }
         return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled',
             ...(restoredMessages.length ? { restoredMessages } : {}) };
+    };
+    // What the user sends next must come after the stopped reply. Stop does
+    // not wait for it for long, but the chat stays locked until it is stored,
+    // so that message waits for it instead of overtaking it.
+    return new Promise((resolve, reject) => {
+        void processOperationAdmission.runExclusive(canonicalId, async () => {
+            let result: ConversationCancellationResult;
+            try {
+                result = await stop();
+            } catch (error) {
+                reject(error);
+                return;
+            }
+            if (stored) {await Promise.race([stored, after(STOP_WAIT_MS)]);}
+            resolve(result);
+            if (stored) {await Promise.race([stored, after(STORE_HOLD_MS)]);}
+        }).catch(reject);
     });
 }

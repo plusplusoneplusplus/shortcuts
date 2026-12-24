@@ -26,6 +26,7 @@ import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-use
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { TurnPerformanceTracker } from './turn-performance-tracker';
 import type { TurnPerformanceRecorder, TurnSettlementContext } from './turn-performance-tracker';
+import { stoppedReplies } from './stopped-replies';
 import {
     ProcessSessionRegistry,
     type InteractiveAskUserHandles,
@@ -554,7 +555,11 @@ export abstract class BaseExecutor {
         return this.chainTurnWrite(processId, async () => {
             const streaming = this.sessions.getStreaming(processId);
             streaming.turnFinalized = true;
-            return this.store.appendConversationTurn(processId, makeTurn, options);
+            try {
+                return await this.store.appendConversationTurn(processId, makeTurn, options);
+            } finally {
+                stoppedReplies().done(processId);
+            }
         });
     }
 

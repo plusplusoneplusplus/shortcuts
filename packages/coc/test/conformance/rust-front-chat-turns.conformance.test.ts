@@ -1844,3 +1844,67 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
         expect(chats.map(([chat]) => [chat.type, chat.status])).toEqual([['dream-run', 'cancelled'], ['dream-analyzer', 'cancelled']]);
     }, 60_000);
 });
+
+/** Everything in Node: how a user starts CoC. */
+const IN_NODE = {
+    COC_STORE_OWNER_SQLITE: 'node', COC_STORE_OWNER_QUEUE: 'node', COC_STORE_OWNER_AGENT_TOOLS: 'node',
+    COC_STORE_OWNER_SCHEDULES: 'node', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node',
+};
+
+describe.skipIf(why !== undefined).each([
+    ['coc-server', {}],
+    ['Node', IN_NODE],
+] as const)(`a message sent right after Stop, replies in Node, queue in %s${why ? ` [skipped: ${why}]` : ''}`, (_queue, extra) => {
+    const host = new Host('node', extra);
+    beforeAll(() => host.start(), 180_000);
+    afterAll(() => host.close());
+
+    const said = (id: string) => host.turns(id).filter(turn => !turn.streaming).map(({ role, content }) => `${role}: ${content}`);
+
+    /** Stops a chat's first turn, sends `messages` at once, and waits for the chat to end. */
+    async function stopThenSend(provider: string, { heard = true, messages = ['hello-one'], restart = false } = {}) {
+        const told = host.listen(provider);
+        const id = await host.create('please wait', ChatMode.UNSPECIFIED, provider);
+        if (heard) {await until(() => expect(told()).toContain('please wait'));}
+        await host.client(ChatService).stopChat({ id });
+        // What the chat has when Stop returns is final: the stopped reply is in it.
+        const stopped = said(id);
+        if (heard) {expect(stopped).toHaveLength(2);}
+        if (restart) {await host.restart();}
+        for (const message of messages) {await host.send(id, message);}
+        await until(() => {
+            expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('running', 'queued')")).toEqual([]);
+            expect(host.chat(id).status).toBe('completed');
+            for (const message of messages) {expect(said(id)).toContain(`user: ${message}`);}
+            expect(said(id).at(-1)).toMatch(/^assistant: /);
+        });
+        const all = said(id);
+        expect(all.slice(0, stopped.length)).toEqual(stopped);
+        // Each message is stored once, in the order it was sent, and the agent was told once.
+        expect(all.filter(turn => turn.startsWith('user: ') && messages.some(message => turn.endsWith(message)))).toEqual(messages.map(message => `user: ${message}`));
+        for (const message of messages) {expect(told().split(message)).toHaveLength(2);}
+        return { id, all, stopped };
+    }
+
+    describe.each(['copilot', 'claude', 'codex'])('%s', provider => {
+        it('keeps the message behind the stopped reply', async () => {
+            const { all } = await stopThenSend(provider);
+            expect(all.slice(0, 3).map(turn => turn.split(':')[0])).toEqual(['user', 'assistant', 'user']);
+        }, 60_000);
+
+        it('keeps two messages behind the stopped reply, in order', async () => {
+            const { all } = await stopThenSend(provider, { messages: ['hello-one', 'hello-two'] });
+            expect(all.slice(0, 3).map(turn => turn.split(':')[0])).toEqual(['user', 'assistant', 'user']);
+        }, 60_000);
+
+        it('keeps the message after a stop before the agent wrote anything', async () => {
+            const { stopped, all } = await stopThenSend(provider, { heard: false });
+            expect(all[stopped.length]).toBe('user: hello-one');
+        }, 60_000);
+
+        it('keeps the message after a restart between Stop and the message', async () => {
+            const { all } = await stopThenSend(provider, { restart: true });
+            expect(all.slice(0, 3).map(turn => turn.split(':')[0])).toEqual(['user', 'assistant', 'user']);
+        }, 90_000);
+    });
+});
