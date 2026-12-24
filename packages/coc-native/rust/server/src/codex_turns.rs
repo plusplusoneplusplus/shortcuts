@@ -48,7 +48,7 @@
 //!   written here (`turn_writes`): each `chunk` and `tool` output goes into the
 //!   chat's live turn, which stores its row and publishes its events, and the
 //!   turn ends with the reply's last, empty chunk (a stopped turn fails its
-//!   open tool calls instead). A reply that cannot be stored fails the turn.
+//!   open tool calls instead).
 //! - `cancel` `{run}`: interrupt the turn (`turn/interrupt`, then
 //!   [`coc_native_core::codex::client::INTERRUPT_GRACE`]); it ends `Request
 //!   aborted`. A client that goes away (its answer stream closes, which the
@@ -782,10 +782,9 @@ impl Run {
     }
 
     /// Reply text into the chat's live turn, its row stored when due.
-    async fn write_chunk(&self, text: &str) -> Result<(), Stop> {
-        match &self.reply {
-            Some(reply) => reply.chunk(text).await.map_err(Stop::Failed),
-            None => Ok(()),
+    async fn write_chunk(&self, text: &str) {
+        if let Some(reply) = &self.reply {
+            reply.chunk(text).await;
         }
     }
 
@@ -815,7 +814,7 @@ impl Run {
                 let actions = self.exec.finish();
                 self.apply(actions).await?;
                 // Node's Codex service ends a reply with an empty chunk.
-                self.write_chunk("").await?;
+                self.write_chunk("").await;
                 self.send(Out::Done {
                     response: self.exec.response(),
                     token_usage: self.exec.token_usage(),
@@ -839,12 +838,12 @@ impl Run {
                 ExecAction::SessionId(id) => Out::SessionId(id),
                 ExecAction::Inventory => Out::Inventory,
                 ExecAction::Chunk(text) => {
-                    self.write_chunk(&text).await?;
+                    self.write_chunk(&text).await;
                     Out::Chunk(text)
                 }
                 ExecAction::Tool(text) => {
                     if let Some(reply) = &self.reply {
-                        reply.tool(&text).await.map_err(Stop::Failed)?;
+                        reply.tool(&text).await;
                     }
                     Out::Tool(text)
                 }
