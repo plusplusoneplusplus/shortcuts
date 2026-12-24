@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { symbolsLspBinaryCandidates } from '../src/symbols-lsp';
 
 // @ts-expect-error — .mjs build scripts with no type declarations.
-import { CRATE, buildSymbolsLsp, cargoArgs, cargoOutputPath } from '../scripts/build-symbols-lsp.mjs';
+import { BINARY_CRATES, CRATE, buildSymbolsLsp, cargoArgs, cargoOutputPath } from '../scripts/build-symbols-lsp.mjs';
 // @ts-expect-error — .mjs build scripts with no type declarations.
 import { tripleFromBinaryName } from '../../../scripts/stage-native-binaries.mjs';
 
@@ -36,6 +36,15 @@ describe('cargoArgs', () => {
         expect(args).toContain(CRATE);
         expect(args).toContain(path.join('rust', 'Cargo.toml'));
         expect(args).toContain('--release');
+    });
+
+    it('builds both workspace binaries in one command, so their shared crates compile once', () => {
+        expect(BINARY_CRATES).toEqual(['coc-symbols-lsp', 'coc-server']);
+        for (const crate of BINARY_CRATES) {
+            const args = cargoArgs({ profile: 'release', crate });
+            expect(args.filter((arg, i) => args[i - 1] === '-p')).toEqual(BINARY_CRATES);
+        }
+        expect(cargoArgs({ profile: 'release', crate: 'other' }).filter((arg, i, all) => all[i - 1] === '-p')).toEqual(['other']);
     });
 
     it('omits --release for a debug build', () => {
