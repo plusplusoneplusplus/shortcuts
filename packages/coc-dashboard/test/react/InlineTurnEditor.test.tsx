@@ -44,6 +44,14 @@ describe('InlineTurnEditor', () => {
         expect((input() as HTMLElement & { innerText?: string }).innerText).toBe('original text');
     });
 
+    it('keeps file blocks in the edit box and sends them unchanged', () => {
+        const original = 'Read\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const { onSubmit } = renderEditor({ initialText: original });
+        expect((input() as HTMLElement & { innerText?: string }).innerText).toBe(original);
+        fireEvent.click(screen.getByTestId('inline-turn-editor-save'));
+        expect(onSubmit.mock.calls[0][0].text).toBe(original);
+    });
+
     it('prefills the original turn images as removable chips', () => {
         renderEditor({ initialImages: [PNG_DATA_URL, JPEG_DATA_URL] });
         expect(screen.getAllByTestId('attachment-preview-image')).toHaveLength(2);
