@@ -4,7 +4,7 @@
 //! (`dream_cards`) when this front owns the chat database (`sqlite`). Running
 //! a schedule by hand and its repo events need `schedule_runs` too, and a
 //! chat's own automations their timers (`chat_automations`). `ralph_runs` has
-//! the Ralph sessions. Starting one, dream runs, new pull request watches and
+//! the Ralph sessions. Dream runs, new pull request watches and
 //! prompt refinement live in Node, so requests for those are declined.
 //!
 //! The Node implementation is coc's `server/rpc/automation-service.ts` over
@@ -770,8 +770,12 @@ impl Service {
         &self,
         req: CreateAutomationRequest,
     ) -> Result<CreateAutomationResponse, Answer> {
+        if let Some(start) = req.ralph {
+            let ralph = Some(self.ralph.start(start).await?);
+            return Ok(CreateAutomationResponse { ralph, ..Default::default() });
+        }
         // Checks and refinement without a save are Node's.
-        if req.ralph.is_some() || req.validate_only {
+        if req.validate_only {
             return Err(Answer::Decline);
         }
         if req.project_id.is_empty() == req.repo_id.is_empty() {

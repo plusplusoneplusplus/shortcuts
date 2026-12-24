@@ -413,12 +413,7 @@ pub fn run(data_dir: &str, op: &Js, now: &str) -> Result<Js> {
     let lock = session_lock(&paths.session_dir);
     let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
     let reads = ["read", "list", "progressMtimeAfter"].iter().any(|read| name.starts_with(read));
-    let root = sessions_root(data_dir, &ws);
-    // Without a sessions folder there is nothing to lose, and nothing is made.
-    let _file = match reads || !Path::new(&root).is_dir() {
-        true => None,
-        false => Some(lock_file(&format!("{root}.lock")).map_err(StoreError::plain)?),
-    };
+    let _file = if reads { None } else { lock_sessions(data_dir, &ws)? };
     match name.as_str() {
         "initSession" => init_session(data_dir, &ws, &sid, &arg("init"), now),
         "appendProgressSection" => {
@@ -455,6 +450,16 @@ pub fn run(data_dir: &str, op: &Js, now: &str) -> Result<Js> {
         "writeSessionRecord" => {
             write_record(data_dir, &ws, &sid, &arg("record"))?;
             Ok(Js::Undef)
+        }
+        "patchSessionRecord" => {
+            let next = read_session_record(data_dir, &ws, &sid)?;
+            if !next.truthy() {
+                return Err(StoreError::plain(not_found(&ws, &sid)));
+            }
+            let mut next = spread(&next);
+            patch(&mut next, &arg("fields").spread_entries());
+            write_record(data_dir, &ws, &sid, &next)?;
+            Ok(next)
         }
         "recordCompletion" => {
             mkdir_p(&paths.session_dir)?;
@@ -1022,4 +1027,14 @@ static LOCKS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> =
 pub(crate) fn session_lock(dir: &str) -> Arc<Mutex<()>> {
     let mut locks = LOCKS.lock().unwrap_or_else(|p| p.into_inner());
     locks.entry(dir.to_owned()).or_default().clone()
+}
+
+/// Keeps other processes from writing any session of the workspace. Without a
+/// sessions folder there is nothing to lose, and nothing is made.
+pub(crate) fn lock_sessions(data_dir: &str, workspace_id: &str) -> Result<Option<File>> {
+    let root = sessions_root(data_dir, workspace_id);
+    if !Path::new(&root).is_dir() {
+        return Ok(None);
+    }
+    lock_file(&format!("{root}.lock")).map(Some).map_err(StoreError::plain)
 }
