@@ -61,6 +61,7 @@ pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
 mod one_shot;
+pub mod own_answers;
 pub mod own_start;
 pub mod page_sockets;
 pub mod pairings;
@@ -502,7 +503,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
         }
     };
-    let stand_in = if options.without_node {
+    let home = if options.without_node {
         let home = match own_start::Home::find(&command.extra, options.forward_stdin) {
             Ok(home) => home,
             Err(error) => {
@@ -510,13 +511,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 return Ended::before_ready(CANNOT_START_EXIT);
             }
         };
-        match without_node::stand_in().await {
-            Ok(addr) => Some((addr, home)),
-            Err(error) => {
-                eprintln!("[coc-server] cannot take the Node server's place: {error}");
-                return Ended::before_ready(1);
-            }
-        }
+        Some(home)
     } else {
         None
     };
@@ -548,15 +543,21 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let timeout = options.ready_timeout;
     let (opened, entry) = (stores.clone(), command.entry.clone());
     let address = (options.host.clone(), public.port());
+    let served = Arc::clone(&local);
     let health = tokio::spawn(async move {
-        match stand_in {
-            Some((addr, home)) => match own_start::open(opened, home, entry, address).await {
-                Ok(()) => Some(addr),
-                Err(error) => {
-                    eprintln!("[coc-server] cannot open the data folder: {error}");
-                    None
-                }
-            },
+        match home {
+            Some(home) => {
+                let opened = own_start::open(opened, home, entry, address, served).await;
+                let answers = opened.map_err(|error| format!("open the data folder: {error}"));
+                let taken = match answers {
+                    Ok(answers) => {
+                        let taken = without_node::stand_in(answers).await;
+                        taken.map_err(|error| format!("take the Node server's place: {error}"))
+                    }
+                    Err(error) => Err(error),
+                };
+                taken.map_err(|error| eprintln!("[coc-server] cannot {error}")).ok()
+            }
             None => child::wait_healthy(listening, timeout, moving).await,
         }
     });

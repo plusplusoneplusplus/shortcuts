@@ -340,6 +340,8 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_SETTINGS", "server"),
             ("COC_STORE_OWNER_SQLITE", "server"),
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
+            ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
         ],
     );
     let port = front.port();
@@ -349,6 +351,22 @@ fn opens_its_data_folder_without_node() {
     assert_eq!(status, 200, "{page}");
     assert!(page.contains("Lab"), "{page}");
     assert!(data.join("processes.db").is_file());
+
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    let ask = |method: &str, request: &str| {
+        let path = format!("/rpc/coc.v1.{method}");
+        let (status, body) = post_json(localhost, port, &path, request);
+        assert_eq!(status, 200, "{method}: {body}");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()
+    };
+    let server = ask("ServerService/GetServer", "{}")["server"].take();
+    assert_eq!((&server["name"], &server["version"]), (&"Lab".into(), &"dev".into()));
+    assert_eq!(server["dataDir"], data.to_str().unwrap());
+    let methods = server["methods"].as_array().unwrap();
+    assert!(methods.contains(&"coc.v1.ServerService/GetServer".into()), "{methods:?}");
+    let settings =
+        ask("SettingService/GetSettings", r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"}}"#);
+    assert_eq!(settings["values"]["serve"]["serverName"], "Lab", "{settings}");
 }
 
 #[test]
