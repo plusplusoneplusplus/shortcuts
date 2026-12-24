@@ -987,8 +987,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 ...tokenUpdates,
                             };
                         },
-                    },
-                );
+                    }, { task: task.id });
 
                 turnSaved = true;
 
@@ -1143,8 +1142,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                         endTime: new Date(),
                                         ...(wasCancelled ? {} : { error: errorMsg }),
                                     },
-                                },
-                            );
+                                }, { task: task.id });
                             turnSaved = true;
                         } catch (appendErr) {
                             logger.warn(

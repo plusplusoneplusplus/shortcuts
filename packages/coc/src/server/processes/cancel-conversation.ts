@@ -63,6 +63,7 @@ export async function cancelConversation(
     }
     const canonicalId = existing?.id ?? toQueueProcessId(taskId);
     let stored: Promise<void> | undefined;
+    let storeFailure: string | undefined;
     const stop = async (): Promise<ConversationCancellationResult> => {
         const current = await getProcessInfo(store, canonicalId);
         const queuedTask = queueTaskId === undefined ? undefined : bridge?.getTask?.(queueTaskId);
@@ -121,9 +122,13 @@ export async function cancelConversation(
             }),
         ]);
         cancelling.catch(() => undefined);
-        const replyStored = await stoppedReplies().store(canonicalId, error => {
-            process.stderr.write(`[Process] stopped reply not stored id=${canonicalId}: ${error instanceof Error ? error.message : String(error)}\n`);
-        });
+        let replyStored = false;
+        try {
+            replyStored = await stoppedReplies().store(canonicalId);
+        } catch (error) {
+            storeFailure = error instanceof Error ? error.message : String(error);
+            process.stderr.write(`[Process] stopped reply not stored id=${canonicalId}: ${storeFailure}\n`);
+        }
         // Not stored here: the turn stores it, and the chat stays locked until it does.
         if (!replyStored) stored = stoppedReplies().stored(canonicalId);
         try {
@@ -156,13 +161,19 @@ export async function cancelConversation(
             || remainingTask?.status === 'queued' || remainingTask?.status === 'running') {
             throw new APIError(500, 'Conversation task was not cancelled.', 'CANCEL_FAILED');
         }
+        // The turn is stopped, but its reply is not stored by Stop: say so
+        // instead of answering as if it were. The chat stays locked until the
+        // turn stores its own reply, so nothing sent meanwhile goes ahead of it.
+        if (storeFailure !== undefined) {
+            throw new APIError(500, `The turn was stopped, but its reply could not be stored (${storeFailure}). The chat accepts new messages once the reply is stored.`, 'STOPPED_REPLY_NOT_STORED');
+        }
         return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled',
             ...(restoredMessages.length ? { restoredMessages } : {}) };
     };
     // What the user sends next must come after the stopped reply. Stop stores
     // the reply before it answers (and before the chat's lock is let go), so
     // that message, or a restart, finds it stored. Only when it could not be
-    // stored here does the chat stay locked, with no time limit (a timeout
+    // stored here (Stop then fails with STOPPED_REPLY_NOT_STORED) does the chat stay locked, with no time limit (a timeout
     // would let the next message overtake the reply), until the turn ends and
     // has stored it; a turn always settles its reply in its `finally`.
     return new Promise((resolve, reject) => {
@@ -174,7 +185,7 @@ export async function cancelConversation(
             } catch (error) {
                 failure = error;
             }
-            if (stored) {await Promise.race([stored, after(STOP_WAIT_MS)]);}
+            if (stored && result) {await Promise.race([stored, after(STOP_WAIT_MS)]);}
             if (result) {resolve(result);} else {reject(failure);}
             if (stored) {await stored;}
         }).catch(reject);

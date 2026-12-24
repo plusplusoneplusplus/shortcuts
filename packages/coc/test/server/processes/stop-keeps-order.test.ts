@@ -12,6 +12,8 @@ import type { QueueExecutorBridge } from '../../../src/server/queue/queue-execut
 
 const turn = (role: 'user' | 'assistant', content: string, turnIndex: number) => ({ role, content, timestamp: new Date(), turnIndex, timeline: [] });
 
+const ctl = new AbortController();
+
 describe('a message sent right after Stop', () => {
     let store: SqliteProcessStore;
     let bridge: QueueExecutorBridge;
@@ -28,7 +30,7 @@ describe('a message sent right after Stop', () => {
             getTask: vi.fn(() => undefined),
             findTaskByProcessId: vi.fn(() => undefined),
         } as unknown as QueueExecutorBridge;
-        stoppedReplies().begin('p1');
+        stoppedReplies().begin('p1', { controller: ctl });
     });
 
     afterEach(() => {
@@ -109,7 +111,7 @@ describe('a message sent right after Stop', () => {
 
         it('stores it before Stop answers, and the chat is free at once', async () => {
             const write = writer();
-            stoppedReplies().begin('p1', write);
+            stoppedReplies().begin('p1', { controller: ctl }, write);
             const stop = cancelConversation(store, bridge, 'p1');
             await vi.advanceTimersByTimeAsync(0);
             await expect(stop).resolves.toMatchObject({ cancelled: true });
@@ -118,12 +120,12 @@ describe('a message sent right after Stop', () => {
             expect(await roles()).toEqual(['user: first', 'assistant: stopped', 'user: second']);
             expect(write).toHaveBeenCalledTimes(1);
             // The turn's own final write reuses it.
-            expect(stoppedReplies().result('p1')).toBeDefined();
+            expect(stoppedReplies().result('p1', { controller: ctl })).toBeDefined();
         });
 
         it('stores an empty reply too, and does not wait for slow processes', async () => {
             bridge.cancelProcess = vi.fn(() => new Promise<void>(resolve => { setTimeout(resolve, 20_000); }));
-            stoppedReplies().begin('p1', writer(''));
+            stoppedReplies().begin('p1', { controller: ctl }, writer(''));
             const stop = cancelConversation(store, bridge, 'p1');
             await vi.advanceTimersByTimeAsync(0);
             expect(await roles()).toEqual(['user: first', 'assistant: ']);
@@ -131,14 +133,17 @@ describe('a message sent right after Stop', () => {
             await expect(stop).resolves.toMatchObject({ cancelled: true });
         });
 
-        it('falls back to waiting for the turn when the write fails, and says so', async () => {
-            const error = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-            stoppedReplies().begin('p1', vi.fn(async () => { throw new Error('disk full'); }));
+        it('tells the caller when the write fails, and keeps the chat locked until the turn stores its own reply', async () => {
+            const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+            const write = vi.fn(async () => { throw new Error('disk full'); });
+            stoppedReplies().begin('p1', { controller: ctl }, write);
             const stop = cancelConversation(store, bridge, 'p1');
-            await vi.advanceTimersByTimeAsync(5_000);
-            await stop;
-            expect(error.mock.calls.some(([line]) => String(line).includes('disk full'))).toBe(true);
-            error.mockRestore();
+            const failed = expect(stop).rejects.toMatchObject({ code: 'STOPPED_REPLY_NOT_STORED' });
+            await vi.advanceTimersByTimeAsync(2_000);
+            await failed;
+            expect(write).toHaveBeenCalledTimes(3);
+            log.mockRestore();
+
             const sent = send('second');
             await vi.advanceTimersByTimeAsync(600_000);
             expect(await roles()).toEqual(['user: first']);
@@ -146,6 +151,19 @@ describe('a message sent right after Stop', () => {
             stoppedReplies().done('p1');
             await sent;
             expect(await roles()).toEqual(['user: first', 'assistant: stopped', 'user: second']);
+        });
+
+        it('succeeds on a retry after a first write failed', async () => {
+            const inner = writer();
+            let calls = 0;
+            stoppedReplies().begin('p1', { controller: ctl }, async running => {
+                if (calls++ === 0) throw new Error('busy');
+                await inner(running as never);
+            });
+            const stop = cancelConversation(store, bridge, 'p1');
+            await vi.advanceTimersByTimeAsync(300);
+            await expect(stop).resolves.toMatchObject({ cancelled: true });
+            expect(await roles()).toEqual(['user: first', 'assistant: stopped']);
         });
     });
 

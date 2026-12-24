@@ -368,6 +368,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         server?: ServerTurns,
         /** What the stopped reply records beyond its text, as the turn's own reply does. */
         attribution?: () => Partial<ConversationTurn>,
+        /** The queue task the turn runs for. */
+        taskId?: string,
     ): AbortController {
         const controller = new AbortController();
         // A new turn is new work: drop any status line (intent, todo step,
@@ -382,7 +384,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
         });
-        if (!server) {stoppedReplies().begin(processId, this.stoppedReplyWriter(processId, attribution));}
+        if (!server) {stoppedReplies().begin(processId, { controller, task: taskId }, this.stoppedReplyWriter(processId, attribution));}
         this.runtime.onTurnStarted?.(processId);
         return controller;
     }
@@ -402,7 +404,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected releaseTurnAbortController(processId: string, controller: AbortController): void {
         if (this.runtime.inFlightTurns?.get(processId)?.controller === controller) {
             this.runtime.inFlightTurns.delete(processId);
-            stoppedReplies().done(processId);
+            stoppedReplies().done(processId, { controller });
         }
     }
 
@@ -1401,7 +1403,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const provider = payload.provider ?? this.provider;
         // Set once the turn knows its provider segment.
         const attribution: { current?: () => Partial<ConversationTurn> } = {};
-        const turnAbort = this.registerTurnAbortController(processId, provider, undefined, () => attribution.current?.() ?? {});
+        const turnAbort = this.registerTurnAbortController(processId, provider, undefined, () => attribution.current?.() ?? {}, task.id);
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
             const sandbox = await executionSandbox(payload.workspaceId ?? task.repoId, this.runtime.prepareChatWorkspace, preparedSandbox);
@@ -1781,6 +1783,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                             ...turnProviderAttribution(taskProvider, turnSegmentId),
                         }),
                         { filterStreaming: true },
+                        { controller: turnAbort, task: task.id },
                     );
                 } catch (appendErr) {
                     getLogger().warn(

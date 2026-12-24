@@ -26,7 +26,7 @@ import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-use
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { TurnPerformanceTracker } from './turn-performance-tracker';
 import type { TurnPerformanceRecorder, TurnSettlementContext } from './turn-performance-tracker';
-import { stoppedReplies, type RunningTurn } from './stopped-replies';
+import { stoppedReplies, type RunningTurn, type TurnRef } from './stopped-replies';
 import {
     ProcessSessionRegistry,
     type InteractiveAskUserHandles,
@@ -551,17 +551,34 @@ export abstract class BaseExecutor {
         processId: string,
         makeTurn: (turnIndex: number) => ConversationTurn,
         options?: Parameters<ProcessStore['appendConversationTurn']>[2],
+        /** The turn this reply belongs to. A newer turn of the chat may run by now. */
+        turn?: TurnRef,
     ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined> {
         return this.chainTurnWrite(processId, async () => {
             // Stop already stored this turn's reply: it is the only one.
-            const stopped = stoppedReplies().result(processId);
-            if (stopped) {return stopped;}
+            const stopped = turn && stoppedReplies().result(processId, turn);
+            if (stopped) {
+                // The reply stays as Stop stored it; the rest of this write
+                // (session and token details, the final status) still applies.
+                const more = options?.additionalUpdates;
+                const current = typeof more === 'function' ? await getProcessInfo(this.store, processId) : undefined;
+                const updates = typeof more === 'function' ? (current ? more(current) : undefined) : more;
+                if (updates && Object.keys(updates).length > 0) {
+                    if (updates.metadata) {
+                        const head = current ?? await getProcessInfo(this.store, processId);
+                        await this.store.updateProcess(processId, updates, head?.metadata);
+                    } else {
+                        await this.store.updateProcess(processId, updates as Parameters<ProcessStore['updateProcess']>[1] & { metadata?: never });
+                    }
+                }
+                return stopped;
+            }
             const streaming = this.sessions.getStreaming(processId);
             streaming.turnFinalized = true;
             try {
                 return await this.store.appendConversationTurn(processId, makeTurn, options);
             } finally {
-                stoppedReplies().done(processId);
+                stoppedReplies().done(processId, turn);
             }
         });
     }

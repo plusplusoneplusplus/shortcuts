@@ -6,6 +6,16 @@ export interface StoredReply {
     allTurns: ConversationTurn[];
 }
 
+/**
+ * How a turn is told apart from the chat's other turns: the turn's abort
+ * controller, and the queue task it runs for (the lifecycle runner knows only
+ * the task). A newer turn of the same chat has other values.
+ */
+export interface TurnRef {
+    controller?: object;
+    task?: string;
+}
+
 /** One running Node turn of a chat. */
 export interface RunningTurn {
     /** True while this is still the chat's current turn and nothing stored its reply. */
@@ -22,6 +32,8 @@ export interface RunningTurn {
 type WriteStopped = (turn: RunningTurn) => Promise<void>;
 
 interface Open extends RunningTurn {
+    chat: string;
+    taskKey?: string;
     stored: Promise<void>;
     finish: () => void;
     write?: WriteStopped;
@@ -29,68 +41,111 @@ interface Open extends RunningTurn {
     result?: StoredReply;
 }
 
+/** Attempts to store a stopped reply, and the pause before each retry. */
+const STORE_RETRY_MS = [200, 1_000];
+/** Turns whose stopped reply Stop stored, kept by task for the late final write of the turn. */
+const KEPT_BY_TASK = 64;
+
+const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms).unref?.(); });
+
 /**
  * Keeps what the user sends after Stop behind the stopped reply of a Node turn.
  *
  * Stop stores the reply itself, at once, through the turn's own store path
  * (`store`), so it does not wait for the agent's processes to end and the
  * reply is durable before Stop answers and before the chat's lock is let go.
- * The turn's own final write then finds that reply and reuses it (`result`),
- * so there is one writer and nothing is stored twice. When Stop cannot store
- * it (no writer, or the write failed), `stored` tells when the turn stored
- * its own reply instead. Turns that coc-server runs are not tracked here: it
- * stores their reply before Stop returns.
+ * The turn's own final write then finds that reply (`result`) and reuses it,
+ * so there is one writer and nothing is stored twice. The turn is found by
+ * what it is (controller, task), never by "the chat's current turn", so a
+ * final write that comes late, after a newer turn of the chat started, still
+ * reuses its own turn's reply and never touches the newer one. When Stop
+ * cannot store the reply, `stored` tells when the turn stored its own. Turns
+ * that coc-server runs are not tracked here: it stores their reply before
+ * Stop returns.
  */
 class StoppedReplies {
-    readonly #open = new Map<string, Open>();
+    readonly #current = new Map<string, Open>();
+    readonly #byController = new WeakMap<object, Open>();
+    readonly #byTask = new Map<string, Open>();
 
     /** A turn of the chat starts. `write` stores its stopped reply. */
-    begin(chat: string, write?: WriteStopped): void {
-        this.done(chat);
+    begin(chat: string, ref: TurnRef, write?: WriteStopped): void {
+        const previous = this.#current.get(chat);
+        if (previous) {this.#retire(previous);}
         let finish!: () => void;
         const stored = new Promise<void>(resolve => { finish = resolve; });
         const open: Open = {
-            stored, finish, write,
-            isOpen: () => this.#open.get(chat) === open && !open.result,
+            chat, stored, finish, write,
+            isOpen: () => this.#current.get(chat) === open && !open.result,
             record: reply => { open.result = reply; },
         };
-        this.#open.set(chat, open);
-    }
-
-    /** The chat's reply is stored by the turn itself, or its turn is over without one. */
-    done(chat: string): void {
-        const open = this.#open.get(chat);
-        if (!open) {return;}
-        this.#open.delete(chat);
-        open.finish();
-    }
-
-    /** Resolves once the turn stored its own reply; at once when none runs. */
-    stored(chat: string): Promise<void> {
-        return this.#open.get(chat)?.stored ?? Promise.resolve();
+        if (ref.task !== undefined) {open.taskKey = `${chat}\0${ref.task}`;}
+        this.#current.set(chat, open);
+        if (ref.controller) {this.#byController.set(ref.controller, open);}
+        if (open.taskKey !== undefined) {this.#byTask.set(open.taskKey, open);}
     }
 
     /**
-     * Stores the stopped reply of the chat's running turn now. True when it is
-     * stored (by this call or an earlier one); false when Stop must wait for
-     * the turn to store it (no writer, or the write failed, which is logged).
+     * The turn stored its own reply, or is over without one. Without `ref`
+     * it is the chat's current turn; with it, that turn, which may no longer
+     * be current.
      */
-    async store(chat: string, onError: (error: unknown) => void): Promise<boolean> {
-        const open = this.#open.get(chat);
+    done(chat: string, ref?: TurnRef): void {
+        const open = ref ? this.#find(chat, ref) : this.#current.get(chat);
+        if (open) {this.#retire(open);}
+    }
+
+    /** Resolves once the chat's current turn stored its own reply; at once when none runs. */
+    stored(chat: string): Promise<void> {
+        return this.#current.get(chat)?.stored ?? Promise.resolve();
+    }
+
+    /**
+     * Stores the stopped reply of the chat's current turn now, retrying a
+     * failed write. True when it is stored (by this call or earlier); false
+     * when there is nothing for Stop to store (no writer, or the turn is
+     * over), so Stop waits for the turn instead. Throws the last error when
+     * every attempt failed: the reply is then not stored.
+     */
+    async store(chat: string): Promise<boolean> {
+        const open = this.#current.get(chat);
         if (!open?.write) {return false;}
-        open.writing ??= open.write(open).then(() => open.result !== undefined);
-        try {
-            return await open.writing;
-        } catch (error) {
-            open.writing = undefined;
-            onError(error);
-            return false;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                open.writing ??= open.write(open).then(() => open.result !== undefined);
+                return await open.writing;
+            } catch (error) {
+                open.writing = undefined;
+                if (attempt >= STORE_RETRY_MS.length) {throw error;}
+                await pause(STORE_RETRY_MS[attempt]);
+                if (!open.isOpen()) {return open.result !== undefined;}
+            }
         }
     }
 
-    /** The reply Stop stored for the chat's running turn, if any. */
-    result(chat: string): StoredReply | undefined {
-        return this.#open.get(chat)?.result;
+    /** The reply Stop stored for this turn, even when a newer turn of the chat runs. */
+    result(chat: string, ref: TurnRef): StoredReply | undefined {
+        return this.#find(chat, ref)?.result;
+    }
+
+    #find(chat: string, ref: TurnRef): Open | undefined {
+        const byController = ref.controller ? this.#byController.get(ref.controller) : undefined;
+        if (byController) {return byController;}
+        return ref.task === undefined ? undefined : this.#byTask.get(`${chat}\0${ref.task}`);
+    }
+
+    #retire(open: Open): void {
+        if (this.#current.get(open.chat) === open) {this.#current.delete(open.chat);}
+        open.finish();
+        if (open.taskKey === undefined) {return;}
+        if (!open.result) {
+            if (this.#byTask.get(open.taskKey) === open) {this.#byTask.delete(open.taskKey);}
+            return;
+        }
+        while (this.#byTask.size > KEPT_BY_TASK) {
+            const oldest = this.#byTask.keys().next().value as string;
+            this.#byTask.delete(oldest);
+        }
     }
 }
 

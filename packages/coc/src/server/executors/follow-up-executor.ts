@@ -1088,8 +1088,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
                         };
                     },
-                }
-            );
+                }, { controller: turnAbort });
             assistantTurn = appendResult!.turn;
             allTurns = appendResult!.allTurns;
 
@@ -1211,8 +1210,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             }
                             : {}),
                     }),
-                }
-            );
+                }, { controller: turnAbort });
             this.settleTurnPerformance(processId, {
                 turnIndex: turnPerformanceOrdinal,
                 workspaceId: wsId,
