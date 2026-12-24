@@ -303,6 +303,11 @@ impl PeerLinks {
         Ok(())
     }
 
+    /// This server's identity on the channel, once it is open.
+    pub fn identity(&self) -> Option<String> {
+        self.inner.channel.get().map(|channel| channel.identity().to_owned())
+    }
+
     /// The Node server whose handlers run the received events.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.inner.node.set(node.clone());

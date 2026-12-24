@@ -45,6 +45,7 @@ use super::sandbox_messages::{items, text};
 use super::sandbox_reads::{rule, rule_at, Reads};
 use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, GET_SANDBOX};
+use super::sandbox_thread_reports::{self as reports, ThreadReports};
 use super::sandbox_threads::{parse_link, write, LOCAL};
 use super::sandbox_writes::{refusal, Asked, NotMade};
 use super::{Answer, Code};
@@ -85,6 +86,8 @@ struct Ready {
 
 struct Inner {
     parts: Parts,
+    /// What the threads are doing and bring back.
+    reports: ThreadReports,
     ready: OnceLock<Ready>,
     /// Threads whose server is being asked now.
     asking: Mutex<HashSet<String>>,
@@ -270,8 +273,14 @@ fn relay_sender(database: &Database, parent: &str) -> Result<Js, String> {
 
 impl ThreadStarts {
     pub fn new(parts: Parts) -> Self {
+        let reports = ThreadReports::new(reports::Parts {
+            chats: parts.chats.clone(),
+            servers: parts.servers.clone(),
+            links: parts.links.clone(),
+        });
         Self(Arc::new(Inner {
             parts,
+            reports,
             ready: OnceLock::new(),
             asking: Mutex::default(),
             moved: Notify::new(),
@@ -288,6 +297,7 @@ impl ThreadStarts {
         let chats = ChatReads::new(parts.chats.clone(), node.clone(), parts.transforms.clone());
         let queues = parts.queues.clone();
         let queue = Arc::new(ChatQueue { reads: chats, queues, sends: Sends::default() });
+        self.0.reports.start(reads.clone());
         if self.0.ready.set(Ready { reads, queue }).is_err() {
             return;
         }
@@ -316,8 +326,14 @@ impl ThreadStarts {
         Arc::clone(&self.0.prepared)
     }
 
+    /// Lists the threads and hands back what they bring.
+    pub fn reports(&self) -> &ThreadReports {
+        &self.0.reports
+    }
+
     /// The calls of Node, for the threads and sandboxes its own tools make.
     pub fn register(&self, registry: &mut Registry) {
+        self.0.reports.register(registry);
         let store = StoreId::Sandboxes.as_str();
         let unavailable = |message: String| ChannelError::new(ErrorCode::Internal, message);
         let starts = self.clone();
@@ -399,6 +415,7 @@ impl ThreadStarts {
     }
 
     async fn tell(&self, project: &str, id: &str) -> Result<(), String> {
+        self.0.reports.changed(id, false);
         let body = json!({ "projectId": project, "id": id });
         send_event(&self.ready()?.reads.node, "sandbox-thread-changed", &body).await;
         Ok(())
