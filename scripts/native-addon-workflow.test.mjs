@@ -1249,7 +1249,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
         if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
-            const nightlyOnly = / && github\.event_name == 'schedule' \}\}$/.test(job.if ?? "");
+            const nightlyOnly = / && (github\.event_name == 'schedule'|\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)) \}\}$/.test(job.if ?? "");
             assert.ok(pushSkipped || nightlyOnly, `${name} must skip a push to main and run nightly instead`);
         }
     }
