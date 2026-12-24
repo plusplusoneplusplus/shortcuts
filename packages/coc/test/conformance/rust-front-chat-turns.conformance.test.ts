@@ -528,10 +528,12 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             const known = new Set(host.chats());
             const seen = await play(host);
             const stored = host.chats().filter(id => !known.has(id)).map(id => host.stored(id, racy));
-            const sent = [...host.sentSince(copilot), ...host.claude().slice(claude), ...[...host.codex()].flatMap(([name, lines]) => lines.slice(codex.get(name)?.length ?? 0))];
-            return host.plain({ seen, stored, sent: sent.filter(({ method }) => about.test(method ?? '')) });
+            const sent = () => host.plain([...host.sentSince(copilot), ...host.claude().slice(claude), ...[...host.codex()].flatMap(([name, lines]) => lines.slice(codex.get(name)?.length ?? 0))]
+                .filter(({ method }) => about.test(method ?? '')));
+            return { ...host.plain({ seen, stored }), sent };
         }));
-        expect(server.sent).toEqual(node.sent);
+        // A look at the plan's usage may still be on its way after the turn.
+        await vi.waitFor(() => expect(server.sent()).toEqual(node.sent()), { timeout: 5_000, interval: 100 });
         // Tasks are compared in the order of their times, which a clock that is set back would change.
         const times = () => JSON.stringify(pair.map(host => host.query('SELECT id, created_at, started_at, completed_at FROM queue_tasks ORDER BY rowid DESC LIMIT 6')));
         expect(server.seen, `the last tasks of both: ${times()}`).toEqual(node.seen);

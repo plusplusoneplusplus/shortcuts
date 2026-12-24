@@ -195,6 +195,8 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             ['listAutomationRuns', { id: id('sch_none') }, 404], ['listAutomationRuns', { id: '%' }, 404], ['listAutomationRuns', {}, 404],
             ['listAutomations', { projectId: project, projectOnly: true }, 200],
             ['listAutomations', { repoId: 'ws-none' }, 200],
+            // The form's check; a next run on the hour, so both ask the same minute.
+            ...['0 9 * * 1-5', '0 25 * * *', '0 9 31 2 *', '0/15 * * * *', ' ', 'é'].map((expression): [Method, object, number] => ['checkCronExpression', { expression }, 200]),
         ];
         expect(JSON.parse((await post(front.url, 'listAutomationRuns', { id: made[2] })).body.toString()).runs).toHaveLength(1);
         const compare = async (method: Method, request: object, proto: boolean): Promise<Answer[]> =>

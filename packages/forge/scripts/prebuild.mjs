@@ -42,7 +42,9 @@ export function buildRequiredWorkspacePackages({
 }
 
 export function runPrebuild() {
-    buildRequiredWorkspacePackages();
+    if (process.env.COC_BUILD_DEPS_ALREADY_BUILT !== '1') {
+        buildRequiredWorkspacePackages();
+    }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
