@@ -13,6 +13,7 @@
 //! - Freehand stays Node's.
 
 use std::path::{Path, PathBuf};
+use tokio::time::Instant;
 
 use coc_native_core::agent_rules;
 use coc_native_core::ralph::json::Js;
@@ -24,6 +25,7 @@ use crate::claude_run::proxy_env;
 use crate::codex_provider::find_codex;
 use crate::copilot_clis::CliSettings;
 use crate::live_config::LiveConfig;
+use crate::one_shot::{OneShots, Question, Reply, STUCK};
 use crate::services::sandbox_service::{blocking, read_records};
 use crate::stores::Stores;
 
@@ -38,6 +40,7 @@ pub struct OwnProviders {
     data_dir: String,
     /// The coc package's `dist`: the tools are in a `node_modules` above it.
     dist: PathBuf,
+    questions: OneShots,
 }
 
 impl OwnProviders {
@@ -48,6 +51,7 @@ impl OwnProviders {
             chats: stores.chats.clone(),
             data_dir,
             dist: dist.to_owned(),
+            questions: OneShots::default(),
         }
     }
 
@@ -132,6 +136,19 @@ impl OwnProviders {
             None
         };
         Ok(json!({ "unavailable": why }))
+    }
+
+    /// The answer of `provider`'s model, outside any chat and with no tools of
+    /// the user's.
+    pub async fn ask(&self, provider: &str, question: &Question) -> Result<Reply, String> {
+        self.check_enabled(provider)?;
+        let launch = self.launch(provider)??;
+        if provider != "copilot" {
+            return self.questions.ask(provider, &launch, question).await;
+        }
+        let (none, deadline) = (Js::obj(vec![]), Instant::now() + question.limit + STUCK);
+        let answer = self.questions.ask_new_copilot(&launch, question, none, deadline).await;
+        answer.unwrap_or_else(|| Err("the Copilot CLI did not answer in time".into()))
     }
 
     fn check_enabled(&self, provider: &str) -> Result<(), String> {
@@ -328,6 +345,7 @@ mod tests {
             chats: None,
             data_dir: "/data".into(),
             dist,
+            questions: OneShots::default(),
         }
     }
 

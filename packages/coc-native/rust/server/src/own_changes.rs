@@ -167,6 +167,10 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "repo-changed" | "project-changed" => {
             of(&["repos", "projects", "chats", "sandboxes"], None)
         }
+        // The lists of another server are shown among this one's.
+        "remote-servers-changed" => {
+            of(&["chats", "projects", "repos", "sandboxes", "servers"], None)
+        }
         "project-order-changed" => of(&["projects", "repos"], None),
         "project-pins-changed" | "sandbox-saved" | "sandbox-thread-changed" => {
             of(&["sandboxes"], None)
@@ -188,7 +192,7 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "schedule-changed" => of(&["schedules"], None),
         "diff-comment-changed" => of(&["comments"], None),
         "page-comments-changed" => of(&["comments"], one("processId")),
-        "artifact-saved" => of(&["canvases"], one("artifactId")),
+        "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),
         "config-saved" => of(&["config"], None),
         "queue-changed" => vec![signal("queue", None, None)],
         // Everything but the repos' Git, the sandboxes, servers and settings.
@@ -316,6 +320,12 @@ mod tests {
             told("repo-changed", json!({ "repoId": "r", "action": "added" })).await.len(),
             4
         );
+        assert_eq!(
+            told("remote-servers-changed", json!({ "serverId": "s", "action": "added" })).await,
+            ["chats", "projects", "repos", "sandboxes", "servers"]
+                .map(|topic| row(topic, None, None))
+        );
+        assert!(!changes.tell("remote-servers-listed", &json!({ "servers": "[]" })));
         assert!(!changes.tell("peer-given-up", &json!({})));
     }
 }

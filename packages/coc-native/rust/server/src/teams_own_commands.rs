@@ -9,8 +9,8 @@
 //! a failure there is not tried again.
 //!
 //! Everything starts anew when the feature, the workspace or the region
-//! changes. Node queues the commands (`teams-own-command`), because it knows a
-//! chat's settings and lets one thing at a time happen to a chat.
+//! changes. The commands are queued here ([`crate::teams_launches`]) when this
+//! process has the chats' locks, and else by Node (`teams-own-command`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -47,6 +47,7 @@ use crate::task_queues::Ended;
 use crate::teams_chats::client::{ChatClient, Failure};
 use crate::teams_chats::region;
 use crate::teams_connection::{follow_notifications, notifications_json, TeamsConnection};
+use crate::teams_launches::{Launches, OwnCommand};
 use crate::teams_replies::{Compliance, NotSent, SourceChat, Trigger, Workplace};
 use crate::whatsapp_answers::Chats;
 
@@ -193,6 +194,8 @@ impl Trouble {
 pub struct Parts {
     pub teams: TeamsConnection,
     pub chats: Arc<dyn Chats>,
+    /// Queues here in place of Node.
+    pub launches: Option<Launches>,
     pub compliance: Compliance,
     pub status: OwnCommandsStatus,
 }
@@ -706,14 +709,26 @@ impl Answers {
             let code = Trouble::of(&failure, "messageProcessing").code;
             eprintln!("[teams-own-commands] Could not mark {id} as seen ({code})");
         }
-        let input = json!({
-            "workspaceId": command.workspace_id, "id": id, "prompt": prompt,
-            "conversationId": chat_id,
-        });
+        let workspace_id = command.workspace_id.clone();
         lock(&self.0.pending).insert(id.clone(), command);
-        let body = json!({ "input": input.to_string() });
-        let node = &self.0.parts.compliance.node;
-        if let Err(error) = rpc::query_and_wait(node, "teams-own-command", &body).await {
+        let queued = match &self.0.parts.launches {
+            Some(launches) => {
+                let (id, workspace_id, conversation_id) = (&*id, &*workspace_id, &*chat_id);
+                let command = OwnCommand { id, workspace_id, conversation_id, prompt };
+                launches.own_command(&command).await
+            }
+            None => {
+                let input = json!({
+                    "workspaceId": workspace_id, "id": id, "prompt": prompt,
+                    "conversationId": chat_id,
+                });
+                let body = json!({ "input": input.to_string() });
+                let node = &self.0.parts.compliance.node;
+                let queued = rpc::query_and_wait(node, "teams-own-command", &body).await;
+                queued.map(drop).map_err(|error| error.to_string())
+            }
+        };
+        if let Err(error) = queued {
             lock(&self.0.pending).remove(&id);
             return eprintln!("[teams-own-commands] Could not queue {id}: {error}");
         }

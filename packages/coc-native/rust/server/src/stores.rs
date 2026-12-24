@@ -344,6 +344,7 @@ impl Stores {
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
                     .with_linked_plans(linked_plans.clone())
+                    .with_thread_moves(thread_moves.clone())
                     .with_browsers(browsers)
             }),
             mcp_client,
