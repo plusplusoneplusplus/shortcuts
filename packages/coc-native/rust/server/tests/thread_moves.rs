@@ -736,7 +736,10 @@ async fn a_move_that_is_refused_or_cancelled_leaves_the_thread_as_it_was() {
         "id": begun.id, "sandboxId": first, "serverId": far, "state": "THREAD_MOVE_STATE_FAILED",
         "error": "Moving threads is turned off there",
     });
-    assert_eq!(here.front.rpc(LIST, project.clone()).await, json!({ "moves": [failed], "enabled": true }));
+    assert_eq!(
+        here.front.rpc(LIST, project.clone()).await,
+        json!({ "moves": [failed], "enabled": true })
+    );
     let this = json!({ "projectId": PROJECT, "id": begun.id });
     assert_eq!(here.front.rpc(DELETE, this).await, json!({}));
     assert_eq!(here.front.rpc(LIST, project.clone()).await, json!({ "enabled": true }));
