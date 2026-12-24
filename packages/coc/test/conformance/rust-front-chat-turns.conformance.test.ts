@@ -12,6 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
+import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
@@ -210,6 +211,12 @@ require(${JSON.stringify(COC_ENTRY)});
         }));
     }
 
+    claudeTurnPids(): number[] {
+        return this.log('claude.log')
+            .filter(({ method, params }) => method === 'start' && Object.values(params ?? {}).includes('--mcp-config'))
+            .map(({ pid }) => pid!);
+    }
+
     /**
      * What each `codex app-server` that ran chat turns was sent, by process: one
      * line per request, its method and params. The ones for titles have no CoC
@@ -346,6 +353,86 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')) as T;
     }
 }
+
+describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm project chats with turns in %s`, owner => {
+    const host = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' });
+    beforeAll(() => host.start(), 180_000);
+    afterAll(() => host.close());
+
+    async function projectWithWarmChat() {
+        const projects = host.client(ProjectService);
+        const chats = host.client(ChatService);
+        const { project } = await projects.createProject({ name: 'Warm', repoIds: [REPO] });
+        const previous = new Set(host.claudeTurnPids());
+        const { chat } = await chats.createChat({ projectId: project!.id, text: 'hello', mode: ChatMode.ASK, model: { provider: 'claude' } });
+        await host.settled(chat!.id, 'completed', 2);
+        const pid = await until(() => {
+            const found = host.claudeTurnPids().find(value => !previous.has(value));
+            expect(found).toBeDefined();
+            return found!;
+        });
+        expect(() => process.kill(pid, 0)).not.toThrow();
+        return { project: project!.id, chat: chat!.id, pid };
+    }
+
+    async function closed(pid: number) {
+        await until(() => expect(() => process.kill(pid, 0)).toThrow());
+    }
+
+    function addIdleChats(workspace: string) {
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            const insert = db.prepare('INSERT INTO processes (id, workspace_id, type, status, start_time) VALUES (?, ?, ?, ?, ?)');
+            for (let i = 0; i < 49; i++) insert.run(`${workspace}-idle-${i}`, workspace, 'chat', 'completed', new Date().toISOString());
+        } finally {
+            db.close();
+        }
+    }
+
+    it('closes the warm process when coc-server deletes a chat', async () => {
+        const { chat, pid } = await projectWithWarmChat();
+        await host.client(ChatService).deleteChat({ id: chat });
+        await closed(pid);
+    }, 60_000);
+
+    it('closes warm processes when a project is removed, retaining its chats', async () => {
+        const { project, chat, pid } = await projectWithWarmChat();
+        addIdleChats(project);
+        await host.client(ProjectService).deleteProject({ id: project });
+        await closed(pid);
+        expect(host.chat(chat)).toBeDefined();
+    }, 60_000);
+
+    it('closes warm processes when coc-server clears history', async () => {
+        const { project, chat, pid } = await projectWithWarmChat();
+        addIdleChats(project);
+        await host.client(ChatService).updateQueue({ repoId: project, clearHistory: true });
+        await closed(pid);
+        expect(host.chat(chat)).toBeUndefined();
+    }, 60_000);
+
+    it('closes the warm process when coc-server pauses a project', async () => {
+        const { project, pid } = await projectWithWarmChat();
+        await host.client(ProjectService).updateProject({
+            project: { id: project, pausedAt: timestampNow() },
+            updateMask: { paths: ['paused_at'] },
+        });
+        await closed(pid);
+    }, 60_000);
+
+    it('deletes a chat that never had a warm process', async () => {
+        const id = `never-warm-${owner}`;
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            db.prepare('INSERT INTO processes (id, workspace_id, type, status, start_time) VALUES (?, ?, ?, ?, ?)')
+                .run(id, REPO, 'chat', 'completed', new Date().toISOString());
+        } finally {
+            db.close();
+        }
+        await host.client(ChatService).deleteChat({ id });
+        expect(host.chat(id)).toBeUndefined();
+    });
+});
 
 describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
     const hosts = [new Host('node'), new Host('server')];

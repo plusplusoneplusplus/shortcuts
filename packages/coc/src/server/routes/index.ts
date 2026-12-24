@@ -118,6 +118,7 @@ import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-proje
 import { pluginSnapshotForSandbox } from '../sandboxes/sandbox-plugin-snapshot';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
+import { closeWarm } from '../executors/orchestrator-profile';
 import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
@@ -1468,10 +1469,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId })),
-        closeWarm: async processId => {
-            await Promise.all(sdkServiceRegistry.getProviderNames()
-                .map(name => sdkServiceRegistry.get(name)?.evictWarm?.({ warmKey: processId }).catch(() => undefined)));
-        },
+        closeWarm: processId => closeWarm([processId], sdkServiceRegistry),
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
@@ -1638,6 +1636,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();
+                    if (action === 'removed') {
+                        void store.getProcessIds({ workspaceId }).then(ids => closeWarm(ids, sdkServiceRegistry))
+                            .catch(error => getServerLogger().warn({ err: error }, 'Could not close the removed project warm chats'));
+                    }
                 },
                 onRepoChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
