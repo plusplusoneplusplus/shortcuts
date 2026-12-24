@@ -4,10 +4,9 @@
 //! selected, else a new one.
 //!
 //! Images may come before their instructions; they wait here.
-//!
-//! Not used yet: Node reads the messages.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,6 +21,7 @@ use coc_native_core::messaging::pending_images::{
 };
 use coc_native_core::messaging::whatsapp_receipts::{Receipt, ReceiptKey};
 use coc_native_core::ralph::json::Js;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use super::{is_or_absent, WhatsAppAnswers, MESSAGE_LIMIT};
@@ -81,14 +81,23 @@ pub struct ChatRequest {
 #[async_trait]
 pub trait RequestQueue: Send + Sync {
     /// Whether a chat belongs to the bridge that started it.
-    fn controls_chats(&self) -> bool;
+    async fn controls_chats(&self) -> Result<bool, String>;
 
     /// The chat of a project that takes what names no other.
     async fn project_chat(&self, workspace_id: &str) -> Result<Option<String>, String>;
 
     /// Queues a request. If chats have a bridge, a chat without one becomes
     /// WhatsApp's, and that of another refuses.
-    async fn add(&self, request: &ChatRequest) -> Result<(), String>;
+    async fn add(&self, request: &ChatRequest) -> Result<(), NotAdded>;
+}
+
+/// Why a request was not queued.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotAdded {
+    /// It surely did not get there, for this reason.
+    Refused(String),
+    /// Nobody knows.
+    Unknown,
 }
 
 /// Answers the commands that every bridge has.
@@ -132,8 +141,8 @@ struct State {
     /// The images of each batch of `pending`.
     images: HashMap<u32, Vec<Arc<dyn IncomingImage>>>,
     sources: Option<Sources>,
-    /// Held while a message goes to its chat: they go in order.
-    turn: Arc<tokio::sync::Mutex<()>>,
+    /// Ends with the last message on its way to a chat: they go in order.
+    last: Option<oneshot::Receiver<()>>,
 }
 
 /// The messages about images that wait. A reply to one is about the same chat.
@@ -213,15 +222,39 @@ impl WhatsAppRequests {
     }
 
     /// Handles one message, until `stop`. Messages for chats go one after the
-    /// other, in the order of these calls; commands don't wait.
-    pub async fn handle(&self, message: &Message, stop: &CancellationToken) -> Result<(), String> {
-        let (resets, turn) = {
-            let state = self.state();
-            (state.resets, state.turn.clone())
-        };
+    /// other, in the order of these calls, however the answers are awaited;
+    /// commands don't wait.
+    pub fn handle(
+        &self,
+        message: Message,
+        stop: CancellationToken,
+    ) -> impl Future<Output = Result<(), String>> + Send + 'static {
         let command = parse_command(&message.text, Some(Platform::WhatsApp), false);
         let to_chat = command.kind != "invalid" && !command.is_control();
-        let _turn = if to_chat { Some(turn.lock().await) } else { None };
+        // Dropped once this message is done, which is all the next waits for.
+        let (done, over) = oneshot::channel::<()>();
+        let (resets, before) = {
+            let mut state = self.state();
+            let before = if to_chat { state.last.replace(over) } else { None };
+            (state.resets, before)
+        };
+        let requests = self.clone();
+        async move {
+            let _done = done;
+            if let Some(before) = before {
+                let _ = before.await;
+            }
+            requests.visit(command, &message, &stop, resets).await
+        }
+    }
+
+    async fn visit(
+        &self,
+        command: ParsedCommand,
+        message: &Message,
+        stop: &CancellationToken,
+        resets: u64,
+    ) -> Result<(), String> {
         let shared = &*self.0;
         let is_wanted = !stop.is_cancelled()
             && self.state().resets == resets
@@ -606,7 +639,9 @@ impl Visit<'_> {
             self.check()?;
             return Ok(saved);
         };
-        if self.requests.0.queue.controls_chats() && !is_free(&task.prop("botControl")) {
+        let controlled = self.requests.0.queue.controls_chats().await?;
+        self.check()?;
+        if controlled && !is_free(&task.prop("botControl")) {
             return Err(Failure::Other);
         }
         Ok(true)
@@ -720,9 +755,12 @@ impl Visit<'_> {
         self.stage = "chat-admission";
         let (chat, workspace) = (request.chat_id.clone(), request.workspace_id.clone());
         let task = request.id.clone();
-        let key = self.answers().receipts().add(receipt.clone())?;
-        let Some(key) = key else { return Ok(()) };
+        let Some(admitting) = self.answers().start_admission(receipt.clone())? else {
+            return Ok(());
+        };
+        let key = admitting.key;
         self.admit(key, &receipt, request, &taken.images).await?;
+        drop(admitting);
         self.admitted = true;
         self.stage = "post-admission";
         if !route.keep_selection {
@@ -754,6 +792,9 @@ impl Visit<'_> {
         if let Err(failure) = added {
             let arrived = self.answers().arrived(receipt).await;
             if !arrived.map_err(|_| Failure::Unconfirmed)? {
+                if matches!(failure, Failure::Unconfirmed) {
+                    return Err(failure);
+                }
                 self.answers().receipts().discard(key).map_err(|_| Failure::Unconfirmed)?;
                 if let Some(saved) = saved {
                     saved.discard();
@@ -783,7 +824,10 @@ impl Visit<'_> {
             *saved = Some(prepared);
             self.check()?;
         }
-        Ok(shared.queue.add(request).await?)
+        shared.queue.add(request).await.map_err(|failure| match failure {
+            NotAdded::Refused(_) => Failure::Other,
+            NotAdded::Unknown => Failure::Unconfirmed,
+        })
     }
 
     /// Tells the sender what went wrong.

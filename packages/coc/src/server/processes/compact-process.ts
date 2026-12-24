@@ -73,7 +73,7 @@ export async function compactProcess(
     proc: AIProcess,
     customInstructions?: string,
     bridge?: CompactionQueueBridge,
-    onQueued?: (taskId: string) => void,
+    onQueued?: (taskId: string) => void | Promise<void>,
     options?: { trigger?: 'auto'; admissionHeld?: boolean },
 ): Promise<CompactProcessOutcome> {
     // Acquire execution before mutation admission: turns need mutation admission
@@ -131,7 +131,7 @@ async function admitCompaction(
     proc: AIProcess,
     customInstructions?: string,
     bridge?: CompactionQueueBridge,
-    onQueued?: (taskId: string) => void,
+    onQueued?: (taskId: string) => void | Promise<void>,
     options?: { trigger?: 'auto'; admissionHeld?: boolean },
     executionHeld = false,
 ): Promise<CompactProcessOutcome> {
@@ -186,7 +186,7 @@ async function admitCompaction(
                     const input = pendingMessageTask(current, message);
                     if (!bridge.getTask?.(input.id!)) await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, input);
                 }
-                onQueued?.(taskId);
+                await onQueued?.(taskId);
             } catch (error) {
                 bridge.cancelQueuedTask?.(taskId);
                 await fullStore.updateProcess(current.id, { metadata: current.metadata }, queued).catch(() => {});

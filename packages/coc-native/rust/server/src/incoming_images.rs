@@ -2,8 +2,6 @@
 //! chat turn they start: the Rust side of coc's
 //! `server/messaging/incoming-images.ts`. Either all images of a message are
 //! saved or none.
-//!
-//! Not used yet: Node reads the messages.
 
 use std::sync::Arc;
 use std::time::Duration;

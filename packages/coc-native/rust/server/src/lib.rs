@@ -55,6 +55,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
 mod one_shot;
@@ -143,6 +144,11 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::Messaging, StoreId::Whatsapp, "its messages come from there"),
+        (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
+        (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
+        (StoreId::Messaging, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
     ];
     for (store, needs, why) in needed {
         if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
@@ -587,6 +593,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(replies) = stores.project_replies.clone() {
                         tokio::spawn(replies.start(node.clone()));
+                    }
+                    if let Some(messaging) = stores.messaging.clone() {
+                        tokio::spawn(messaging.start(node.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });

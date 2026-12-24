@@ -1,7 +1,7 @@
 import { toQueueProcessId, type ProcessStore, type QueuedTask, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-native';
 import { onTaskTerminal } from '../messaging/chat-target';
-import type { MessagingJobNotices } from '../messaging/job-notices';
+import type { JobNoticeCalls } from '../messaging/job-notices';
 import { findRequestAnswer, findRequestTurn, RELAY_ANSWER_TEXT, isTerminalStatus } from '../messaging/relay-answer';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import {
@@ -38,7 +38,7 @@ export class DelegatedJobReviews {
         delivery: Pick<ProcessMessageDeliveryService, 'deliverOnce' | 'deliverNoticeOnce'>;
         queue: ScheduleQueueEventBus;
         getRetainedTask?: (workspaceId: string, taskId: string) => QueuedTask | undefined;
-        queueMessagingResult?: MessagingJobNotices['queueResult'];
+        queueMessagingResult?: JobNoticeCalls['queueResult'];
         reconcileMessagingNotices?: () => Promise<void>;
         recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;
         /** Queues the result of a job with `replyTo` for its server. */
@@ -94,7 +94,7 @@ export class DelegatedJobReviews {
                     job.parent.workspaceId, job.parent.processId, receiptId, text,
                 );
                 if (delivered === 'delivered') {
-                    this.queueMessagingResult(job, receiptId, text, 'cancelled', repository);
+                    await this.queueMessagingResult(job, receiptId, text, 'cancelled', repository);
                     this.updateDelivery(job, 'pending', { state: 'queued', receiptId });
                     this.updateDelivery(job, 'queued', { state: 'delivered', receiptId });
                 }
@@ -143,7 +143,7 @@ export class DelegatedJobReviews {
             const start = findRequestTurn(turns, receiptId);
             const answer = start >= 0 ? findRequestAnswer(turns, start).answer : undefined;
             const repository = job.remote ? undefined : (await this.deps.store.getWorkspaces()).find(ws => ws.id === job.child.workspaceId);
-            this.queueMessagingResult(job, receiptId, answer?.content?.trim() || RELAY_ANSWER_TEXT.empty,
+            await this.queueMessagingResult(job, receiptId, answer?.content?.trim() || RELAY_ANSWER_TEXT.empty,
                 job.terminal?.result.outcome === 'failed' ? 'failed' : 'completed', repository);
         }
         this.updateDelivery(job, 'queued', task.status === 'completed'
@@ -151,10 +151,10 @@ export class DelegatedJobReviews {
             : { state: 'failed', reason: `Parent result review ${task.status}.` });
     }
 
-    private queueMessagingResult(job: DelegatedJob, receiptId: string, body: string,
-        status: 'completed' | 'failed' | 'cancelled', repository?: WorkspaceInfo): void {
+    private async queueMessagingResult(job: DelegatedJob, receiptId: string, body: string,
+        status: 'completed' | 'failed' | 'cancelled', repository?: WorkspaceInfo): Promise<void> {
         if (!job.messagingOrigin) return;
-        this.deps.queueMessagingResult?.({
+        await this.deps.queueMessagingResult?.({
             workspaceId: job.parent.workspaceId, processId: job.parent.processId,
             origin: job.messagingOrigin, receiptId, body, status,
             repo: repository?.name ?? job.child.workspaceId, title: job.title,
