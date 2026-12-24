@@ -56,14 +56,19 @@ export function createSendMessageCapability(
             // stored turn discloses the directive exactly when the turn carries
             // one — same as the POST /message route. A message from another chat
             // shows only its own text: the mode notice still reaches the model.
-            displayContent: relayFrom ? content : prependChatModeDirective(
+            displayContent: (relayFrom ? content : prependChatModeDirective(
                 content,
                 buildFollowUpChatModeDisplayBlock({
                     mode: followUpMode,
                     previousMode,
                     process: proc,
                 }),
-            ),
+            )) + (uploads?.textContext ?? ''),
+            ...(uploads?.textContext ? {
+                contentWithContext: content + uploads.textContext,
+                attachmentContext: uploads.textContext,
+                attachmentPaths: uploads.fileAttachmentPaths,
+            } : {}),
             deliveryMode: resolvedDeliveryMode,
             pasteExternalized: false,
             // Always populated — FollowUpExecutor treats a missing mode as an

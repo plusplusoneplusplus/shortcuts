@@ -100,6 +100,7 @@ pub struct MessageAttachments {
     pub files: Vec<SavedAttachmentFile>,
     /// The prompt's description of the files.
     pub context: String,
+    pub file_paths: Vec<String>,
     /// The images the history keeps: places in the attachments, or in the
     /// message's `images` when `fromImages`.
     pub image_indexes: Vec<u32>,
@@ -223,6 +224,7 @@ pub fn process_message_attachments(
     Ok(MessageAttachments {
         files: files(message.files),
         context: message.context,
+        file_paths: message.file_paths,
         image_indexes: message.image_indexes.into_iter().map(|index| index as u32).collect(),
         from_images: message.from_images,
         accepted: message.accepted.map(|accepted| accepted.iter().map(Into::into).collect()),

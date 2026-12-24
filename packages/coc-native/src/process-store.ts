@@ -87,7 +87,7 @@ const PROCESS_FIELDS = ['id', 'type', 'promptPreview', 'fullPrompt', 'status', '
 const TURN_FIELDS = ['turnIndex', 'role', 'content', 'timestamp', 'streaming', 'interrupted', 'interruptionReason',
     'toolCalls', 'timeline', 'images', 'historical', 'suggestions', 'tokenUsage', 'pasteExternalized', 'model', 'mode',
     'sdkEventId', 'displayOnly', 'compactionSummary', 'repoGroupContext', 'chatModeContext', 'provider', 'segmentId',
-    'relayRequestId', 'turnSource', 'deletedAt', 'pinnedAt', 'archived'] as const;
+    'relayRequestId', 'turnSource', 'attachmentContext', 'attachmentPaths', 'deletedAt', 'pinnedAt', 'archived'] as const;
 
 function pick(value: object, fields: readonly string[]): Record<string, unknown> {
     const source = value as Record<string, unknown>;

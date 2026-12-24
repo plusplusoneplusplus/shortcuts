@@ -137,6 +137,8 @@ export interface ClientConversationTurn {
     timeline: ClientTimelineItem[];
     /** Base64 data-URL strings for user-attached images */
     images?: string[];
+    /** File context appended by the server, distinct from text the user typed. */
+    attachmentContext?: string;
     /** Number of externalized images available via the images endpoint */
     imagesCount?: number;
     /** Whether this turn has externalized images */

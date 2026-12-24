@@ -1,6 +1,6 @@
 /** Pure task helpers for the chat list: type and mode labels, scope and search matching, previews. */
 
-import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { visiblePromptTextWithContext } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isRalphTask } from '@plusplusoneplusplus/coc-shared/coc';
 
 // Re-exported so ChatListPane reads the server task rules through this one
@@ -84,7 +84,7 @@ export function taskInScope(scope: ActivityScope, task: any, hasCron: boolean): 
 
 export function getChatTitle(task: any): string {
     if (task.displayName) return task.displayName;
-    const text = visiblePromptText(task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '');
+    const text = visiblePromptTextWithContext(task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '', task.payload?.attachmentContext);
     if (text && !/^Use the \S+ skill\.$/.test(text)) {
         return text.length > 50 ? text.substring(0, 47) + '…' : text;
     }

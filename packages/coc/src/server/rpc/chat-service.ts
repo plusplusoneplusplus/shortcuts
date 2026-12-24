@@ -1,6 +1,5 @@
 import { answerDecision, DECISION_ID_PREFIX } from '../llm-tools/decision-tools';
 import type { BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
-import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
@@ -9,7 +8,7 @@ import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { projectAccessOf, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { answeredCardsOf, answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AnsweredQuestion, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
-import { attachedFileBlocks, chatDisplayTitle, latestChecklist, parseThreadResultPayload, stripAttachedFileBlocks, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
+import { latestChecklist, parseThreadResultPayload, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -51,6 +50,7 @@ import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
 import type { SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { sideNoteMessages } from './side-notes';
+import { splitTurnFiles, visiblePromptTextWithContext } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
@@ -159,26 +159,16 @@ function fileBlockAttachment(block: AttachedFileBlock): Attachment {
 function turnAttachments(turn: ConversationTurn): Attachment[] {
     if (turn.role !== 'user') {return [];}
     const images = (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a);
-    return [...images, ...attachedFileBlocks(turn.content).map(fileBlockAttachment)];
+    return [...images, ...splitTurnFiles(turn.content, turn.attachmentContext).files.map(fileBlockAttachment)];
 }
 
-/** The bytes of a non-image file a user turn carried: the inlined text, or the saved file. */
-function fileBlockData(turn: ConversationTurn, fileIndex: number): Uint8Array | undefined {
-    const block = attachedFileBlocks(turn.content)[fileIndex];
-    if (!block) {return undefined;}
-    if (!block.path) {return new Uint8Array(Buffer.from(block.content, 'utf8'));}
-    try {
-        const stat = fs.statSync(block.path);
-        return stat.isFile() && stat.size <= MAX_ATTACHMENT_BYTES ? new Uint8Array(fs.readFileSync(block.path)) : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/** A user message's parts: one text part, or none for an attachments-only message. */
-/** The `<attached_file>` blocks at the end of a stored prompt, with their leading blank line; '' when there are none. */
-function attachedFilesTail(content: string): string {
-    return attachedFileBlocks(content).length > 0 ? content.slice(stripAttachedFileBlocks(content).length) : '';
+/** Read the bytes saved with this turn, not the temporary path in its prompt. */
+function fileBlockData(store: ProcessStore, chatId: string, turn: ConversationTurn, fileIndex: number): Uint8Array | undefined {
+    if (!splitTurnFiles(turn.content, turn.attachmentContext).files[fileIndex]) {return undefined;}
+    const row = store.getDatabase().prepare(
+        'SELECT data FROM conversation_file_data WHERE process_id = ? AND turn_index = ? AND file_index = ?',
+    ).get<{ data: Buffer }>(chatId, turn.turnIndex, fileIndex);
+    return row && Buffer.isBuffer(row.data) ? new Uint8Array(row.data) : undefined;
 }
 
 const textParts = (text: string) => text ? [{ id: 'text-1', kind: { case: 'text' as const, value: text } }] : [];
@@ -196,7 +186,7 @@ function messageText(message: Message): string {
 
 function queuedOf(process: AIProcess | undefined): QueuedMessage[] {
     return (process?.pendingMessages ?? []).map(m => create(QueuedMessageSchema, {
-        id: m.id, text: stripInjectedUserBlocks(m.content), createdAt: ts(m.createdAt), mode: modeOf(m.mode),
+        id: m.id, text: visiblePromptTextWithContext(m.content, m.attachmentContext), createdAt: ts(m.createdAt), mode: modeOf(m.mode),
         // Names, types and sizes only: the bytes stay with the queued message until it is sent.
         attachments: [
             ...(m.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a).map(a => ({ ...a, data: new Uint8Array() })),
@@ -564,7 +554,7 @@ export function turnToMessage(
     } else if (isCompactionResultTurn(turn)) {
         parts.push(commandCompactionPart(turn));
     } else {
-        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : plainChatFailure(turn.content ?? ''));
+        addText(turn.role === 'user' ? visiblePromptTextWithContext(turn.content, turn.attachmentContext) : plainChatFailure(turn.content ?? ''));
     }
     const open = new Set<string>();
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
@@ -748,13 +738,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             id: entry.id,
             kind,
             state: chatState(entry, group, chatContext.running(entry.id)),
-            title: isProjectChat && group && !entry.customTitle ? `${group.name} project chat` : chatDisplayTitle(entry) || 'Untitled chat',
+            title: isProjectChat && group && !entry.customTitle ? `${group.name} project chat` : entry.customTitle?.trim() || entry.title?.trim() || visiblePromptTextWithContext(entry.promptPreview) || 'Untitled chat',
             projectId,
             parentChatId: parent,
             repoId: !projectId && entry.workspaceId !== GLOBAL_WORKSPACE_ID ? entry.workspaceId : '',
             model: modelOf(process),
             pinned: !!entry.pinnedAt,
-            preview: stripInjectedUserBlocks(entry.lastMessagePreview ?? '').slice(0, 200),
+            preview: visiblePromptTextWithContext(entry.lastMessagePreview ?? '').slice(0, 200),
             createdAt: ts(entry.startTime),
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
@@ -1405,7 +1395,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async getAttachment(req) {
             const index = turnIndexOf(req.messageId);
             if (index === undefined) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
-            const history = await store.getProcessHistory(req.chatId, undefined, { limit: 1, beforeTurnIndex: index + 1, light: true });
+            const history = await store.getProcessHistory(req.chatId, undefined, { limit: 1, beforeTurnIndex: index + 1 });
             if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             const turn = history.page.turns.find(t => t.turnIndex === index);
             const message = turn ? turnToMessage(req.chatId, turn) : undefined;
@@ -1415,7 +1405,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 // A file other than an image: its bytes are read on demand.
                 const imageCount = (turn.images ?? []).map(imageAttachment).filter(Boolean).length;
                 const index = message!.attachments.findIndex((a, i) => (a.id || attachmentIdOf(i)) === attachment.id);
-                const data = index >= imageCount ? fileBlockData(turn, index - imageCount) : undefined;
+                const data = index >= imageCount ? fileBlockData(store, req.chatId, turn, index - imageCount) : undefined;
                 if (!data) {throw new ConnectError(`attachment ${req.attachmentId} of message ${req.messageId} is unavailable`, Code.NotFound);}
                 attachment.data = data;
             }
@@ -1522,7 +1512,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const { process } = await load(message.chatId);
             const history = await store.getProcessHistory(process.id, undefined, {
-                limit: 1, beforeTurnIndex: index + 1, light: true,
+                limit: 1, beforeTurnIndex: index + 1, light: !paths.includes('text'),
             });
             const turn = history?.page.turns.find(t => t.turnIndex === index);
             if (!turn) {throw new ConnectError(`message ${message.id} not found`, Code.NotFound);}
@@ -1530,15 +1520,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 // Edit, or retry with the same text: rewind to the user message and send in its place.
                 if (paths.length > 1) {throw new ConnectError('"text" is updated on its own', Code.InvalidArgument);}
                 if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
-                // Reads strip the <attached_file> blocks, so an edit or retry
-                // sends only the typed text: put the original files back.
                 const typed = messageText(message);
-                const tail = attachedFileBlocks(typed).length > 0 ? '' : attachedFilesTail(turn.content ?? '');
-                const text = typed.trim() ? typed + tail : (tail.trimStart() || typed);
-                // Empty text retries a message that has only images or files.
-                if (!text.trim() && !turn.images?.length) {throw new ConnectError('text is required', Code.InvalidArgument);}
+                const files = splitTurnFiles(turn.content, turn.attachmentContext).files;
+                const attachments = files.map((file, index) => {
+                    const data = fileBlockData(store, message.chatId, turn, index);
+                    if (!data || (file.size >= 0 && data.length !== file.size)) {
+                        throw new ConnectError(`attachment ${file.name} is unavailable`, Code.NotFound);
+                    }
+                    const mimeType = file.type || 'text/plain';
+                    return { name: file.name, mimeType, size: data.length, dataUrl: `data:${mimeType};base64,${Buffer.from(data).toString('base64')}` };
+                });
+                if (!typed.trim() && !turn.images?.length && !attachments.length) {throw new ConnectError('text is required', Code.InvalidArgument);}
                 await rewind(process.id, turn.turnIndex);
-                const sent = await send(process.id, text, { images: turn.images });
+                const sent = await send(process.id, typed, { images: turn.images, attachments });
                 return { message: sent.message, chat: sent.chat };
             }
             let pinnedAt = turn.pinnedAt instanceof Date ? turn.pinnedAt.toISOString() : turn.pinnedAt as string | undefined;
@@ -1568,7 +1562,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const queued = process.pendingMessages?.find(m => m.id === req.messageId);
             if (queued) {
                 await actionOrThrow(() => actions().deleteQueued(req.chatId, req.messageId));
-                return { text: stripInjectedUserBlocks(queued.content ?? ''), images: [], messagesRemoved: 0, chat: (await load(req.chatId)).chat };
+                return { text: visiblePromptTextWithContext(queued.content ?? '', queued.attachmentContext), images: [], messagesRemoved: 0, chat: (await load(req.chatId)).chat };
             }
             const index = turnIndexOf(req.messageId);
             if (index === undefined) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}

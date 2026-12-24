@@ -4907,7 +4907,7 @@ export interface ExecutorTitlePolicy {
 }
 
 /** The prompt asking a model for a chat title. */
-export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
+export declare function executorTitlePrompt(firstUser: string, firstAssistant: string, attachmentContext?: string): string
 
 /** One addon of `applyLlmToolPreferences`. */
 export interface ExecutorToolAddon {
@@ -5167,7 +5167,7 @@ export declare function forgeGitWorktreeAddArgs(target: string, base: string, br
 
 export declare function forgeLatestNoteText(turns: Array<any>): string
 
-export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number): string | null
+export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number, attachmentContext?: string | undefined | null): string | null
 
 export declare function forgePasteThreshold(): number
 
@@ -6603,6 +6603,7 @@ export interface MessageAttachments {
   files: Array<SavedAttachmentFile>
   /** The prompt's description of the files. */
   context: string
+  filePaths: Array<string>
   /**
    * The images the history keeps: places in the attachments, or in the
    * message's `images` when `fromImages`.

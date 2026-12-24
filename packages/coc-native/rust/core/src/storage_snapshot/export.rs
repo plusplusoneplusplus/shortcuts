@@ -12,9 +12,10 @@ use crate::canvas_extensions::session_workspace::list_session_workspace_owners;
 use crate::forge_skills::node_path::join;
 use crate::js_yaml_load;
 use crate::preferences::{validate_per_repo_preferences, ToolPolicy, Val};
-use crate::sqlite::Database;
+use crate::sqlite::{Database, Parameters, Value};
 use crate::store::{process_ops, schedule_run};
 use crate::transcripts::json::{write_js_string, Json};
+use base64::{engine::general_purpose::STANDARD, Engine};
 
 use super::fs::{exists, is_directory, read_dir_sorted, read_json, read_text, ReadJson};
 use super::json::JsJson;
@@ -106,10 +107,42 @@ pub fn export_json(
         field("serverConfig", config);
     }
     field("imageBlobs", &array(&blobs.items));
+    let files = attachment_files(database)?;
+    if !files.is_empty() {
+        field("attachmentFiles", &array(&files));
+    }
     field("repoPreferences", &array(&repo_preferences.items));
     field("scheduleHistory", &array(&schedules.items));
     out.push('}');
     Ok(out)
+}
+
+fn attachment_files(database: &Database) -> Result<Vec<String>, String> {
+    let rows = database.prepare(
+        "SELECT process_id, turn_index, file_index, data FROM conversation_file_data ORDER BY process_id, turn_index, file_index",
+    ).all(&Parameters::None).map_err(|error| error.to_string())?;
+    rows.into_iter()
+        .map(|mut row| {
+            match (
+                row.remove("process_id"),
+                row.remove("turn_index"),
+                row.remove("file_index"),
+                row.remove("data"),
+            ) {
+                (
+                    Some(Value::Text(process)),
+                    Some(Value::Integer(turn)),
+                    Some(Value::Integer(file)),
+                    Some(Value::Blob(data)),
+                ) => Ok(format!(
+                    "{{\"processId\":{},\"turnIndex\":{turn},\"fileIndex\":{file},\"data\":{}}}",
+                    quoted(&process),
+                    quoted(&STANDARD.encode(data))
+                )),
+                _ => Err("invalid stored attachment".to_owned()),
+            }
+        })
+        .collect()
 }
 
 /// Each workspace as JSON text, and their ids.

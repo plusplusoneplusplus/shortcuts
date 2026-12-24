@@ -127,6 +127,31 @@ fn stamps_the_current_version_and_enables_foreign_keys() {
 }
 
 #[test]
+fn upgrades_v48_with_attachment_provenance_and_file_storage() {
+    let database = Database::open(":memory:", false).unwrap();
+    schema::initialize(&database).unwrap();
+    database
+        .exec(
+            "DROP TRIGGER history_turn_update;
+         ALTER TABLE conversation_turns DROP COLUMN attachment_context;
+         DROP TABLE conversation_file_data;
+         PRAGMA user_version = 48;",
+        )
+        .unwrap();
+    schema::initialize(&database).unwrap();
+    assert_eq!(schema::schema_version(&database).unwrap(), SCHEMA_VERSION);
+    assert!(schema::table_columns(&database, "conversation_turns")
+        .unwrap()
+        .contains(&"attachment_context".to_owned()));
+    assert!(!query(
+        &database,
+        "SELECT name FROM sqlite_master WHERE name = 'conversation_file_data'",
+        Parameters::None
+    )
+    .is_empty());
+}
+
+#[test]
 fn refuses_old_databases_before_writing_anything() {
     let database = Database::open(":memory:", false).unwrap();
     database.exec("CREATE TABLE processes (id TEXT PRIMARY KEY)").unwrap();

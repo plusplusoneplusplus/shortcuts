@@ -304,9 +304,15 @@ pub fn prepare(chat: &Js, body: &Js, settings: &Settings, tmp_dir: &Path) -> Res
     };
     let with_files = (!context.is_empty()).then(|| Js::Str(format!("{content}{context}")));
     set("contentWithContext", with_files);
+    set("attachmentContext", (!fields.demo && !context.is_empty()).then(|| Js::str(context)));
     set("chatStyle", style.map(Js::str));
     set("browserDemo", fields.demo.then(|| body.prop("browserDemo")));
     if let Some((dir, files)) = files {
+        set(
+            "attachmentPaths",
+            (!fields.demo && !files.file_paths.is_empty())
+                .then(|| Js::Arr(files.file_paths.iter().cloned().map(Js::Str).collect())),
+        );
         let source = body.prop(if files.from_images { "images" } else { "attachments" });
         let images = files.image_indexes.iter().filter_map(|index| match &source {
             Js::Arr(items) if files.from_images => items.get(*index).cloned(),

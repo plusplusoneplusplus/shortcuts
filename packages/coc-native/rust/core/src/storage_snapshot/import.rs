@@ -15,9 +15,10 @@ use crate::repo_groups::values::date_parse;
 use crate::schedules::{iso_from_ms, yaml_store};
 use crate::settings_files;
 use crate::sqlite::process_reads::ProcessFilter;
-use crate::sqlite::{self, Database};
+use crate::sqlite::{self, Database, Parameters, Value};
 use crate::store::{process, process_ops, schedule_run, workspace};
 use crate::transcripts::json::Json;
+use base64::{engine::general_purpose::STANDARD, Engine};
 
 use super::export::{read_schedule, schedule_files};
 use super::fs::{read_json, ReadJson};
@@ -91,6 +92,7 @@ pub fn restore(
 ) -> Result<(), String> {
     let thrown = |thrown: Thrown| thrown.message;
     add_processes(database, items(payload, "processes"), mode, imported)?;
+    add_attachment_files(database, items(payload, "attachmentFiles"), imported);
     add_workspaces(database, items(payload, "workspaces"), mode, imported)?;
     let (queues, blobs) = (items(payload, "queueHistory"), items(payload, "imageBlobs"));
     let (queues, blobs) = match mode {
@@ -115,6 +117,46 @@ pub fn restore(
     };
     imported.dropped_canvas_records = items(payload, "canvases").iter().filter(retired).count();
     Ok(())
+}
+
+fn add_attachment_files(database: &Database, files: &[JsJson], imported: &mut Imported) {
+    let added: HashSet<&str> = imported.chat_ids.iter().map(String::as_str).collect();
+    for file in files {
+        let process = file.get("processId").map(JsJson::to_js_string).unwrap_or_default();
+        if !added.contains(process.as_str()) {
+            continue;
+        }
+        let number = |name| match file.get(name) {
+            Some(JsJson::Num(n))
+                if n.is_finite() && *n >= 0.0 && *n <= i32::MAX as f64 && n.fract() == 0.0 =>
+            {
+                Some(*n as i64)
+            }
+            _ => None,
+        };
+        let data = match file.get("data") {
+            Some(JsJson::Str(data))
+                if data.len() <= (crate::attachments::MAX_ATTACHMENT_BYTES + 2) / 3 * 4 =>
+            {
+                STANDARD
+                    .decode(String::from_utf16_lossy(data))
+                    .ok()
+                    .filter(|data| data.len() <= crate::attachments::MAX_ATTACHMENT_BYTES)
+            }
+            _ => None,
+        };
+        let result = match (number("turnIndex"), number("fileIndex"), data) {
+            (Some(turn), Some(index), Some(data)) => database.prepare(
+                "INSERT INTO conversation_file_data (process_id, turn_index, file_index, data) VALUES (?, ?, ?, ?)",
+            ).run(&Parameters::Positional(vec![
+                Value::Text(process.clone()), Value::Integer(turn), Value::Integer(index), Value::Blob(data),
+            ])).map(|_| ()).map_err(|error| describe(&error)),
+            _ => Err("invalid attachment record".to_owned()),
+        };
+        if let Err(error) = result {
+            imported.errors.push(format!("Failed to restore attachment for {process}: {error}"));
+        }
+    }
 }
 
 fn items<'a>(payload: &'a JsJson, key: &str) -> &'a [JsJson] {

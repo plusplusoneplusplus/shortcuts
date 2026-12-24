@@ -681,7 +681,7 @@ export class SqliteProcessStore implements ProcessStore {
             // message — the sidebar shows this as the "latest user prompt"
             // fallback when no custom title is set.
             const previewText = turn.role === 'user'
-                ? computeMessagePreview(turn.content)
+                ? computeMessagePreview(turn.content, 120, turn.attachmentContext ?? '')
                 : undefined;
             this.native.touchProcess(processId, new Date().toISOString(), previewText);
 

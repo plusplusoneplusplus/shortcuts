@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resetNativeAddonCache } from '../src/loader';
 import {
     initializeProcessDatabase,
+    domainTurnJson,
     NativeProcessStore,
     NativeSchemaTooOldError,
     processSchemaInfo,
@@ -86,11 +87,21 @@ describe('process database schema parity', () => {
     });
 
     it('reports the schema version the golden was taken at', () => {
-        expect(processSchemaInfo()).toEqual({ version: 48, minSupportedVersion: 39 });
+        expect(processSchemaInfo()).toEqual({ version: 49, minSupportedVersion: 39 });
     });
 });
 
 describe('NativeProcessStore boundary', () => {
+    it('passes attachment provenance and source paths to the turn writer', () => {
+        expect(JSON.parse(domainTurnJson({
+            turnIndex: 1, role: 'user', content: 'hello', attachmentContext: 'context',
+            attachmentPaths: ['/tmp/a'], ignored: true,
+        }))).toEqual({
+            turnIndex: 1, role: 'user', content: 'hello', attachmentContext: 'context',
+            attachmentPaths: ['/tmp/a'],
+        });
+    });
+
     it('normalizes undefined and booleans, and rejects unknown update columns', () => {
         const db = new NativeDatabase(':memory:');
         try {

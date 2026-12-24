@@ -107,6 +107,7 @@ import {
 } from '../tasks/task-types';
 import { deriveScriptTitle } from '@plusplusoneplusplus/coc-native';
 import { buildPromptPreview } from '@plusplusoneplusplus/coc-native';
+import { buildPromptPreviewWithContext } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
@@ -683,7 +684,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             type: task.type,
             // The preview feeds title fallbacks, so it holds only the user's own
             // text; `fullPrompt` keeps the style block for the transcript chips.
-            promptPreview: buildPromptPreview(displayPrompt),
+            promptPreview: task.type === 'chat'
+                ? buildPromptPreviewWithContext(displayPrompt, payload?.attachmentContext)
+                : buildPromptPreview(displayPrompt),
             fullPrompt: displayPrompt,
             status: 'running',
             startTime: new Date(),
@@ -791,6 +794,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 turnIndex: 0,
                 timeline: [],
                 images: payloadImages?.length > 0 ? payloadImages : undefined,
+                ...(typeof payload?.attachmentContext === 'string' ? { attachmentContext: payload.attachmentContext } : {}),
+                ...(Array.isArray(payload?.attachmentPaths) ? { attachmentPaths: payload.attachmentPaths as string[] } : {}),
                 ...(payload?.relayRequestId ? { relayRequestId: payload.relayRequestId } : {}),
                 ...(relayFrom ? { turnSource: relayFrom } : {}),
                 ...(processModel !== undefined ? { model: processModel } : {}),

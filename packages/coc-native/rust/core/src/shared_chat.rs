@@ -83,7 +83,7 @@ pub fn strip_attached_file_blocks(text: &[u16]) -> Vec<u16> {
     }
 }
 
-pub fn visible_prompt_text(text: &[u16]) -> Vec<u16> {
+fn without_injected_prompt_blocks(text: &[u16]) -> &[u16] {
     let mut remaining = trim_start(text);
     while let Some(tag) =
         INJECTED_PROMPT_BLOCK_TAGS.iter().find(|tag| starts(remaining, &format!("<{tag}>")))
@@ -91,11 +91,25 @@ pub fn visible_prompt_text(text: &[u16]) -> Vec<u16> {
         let closing = format!("</{tag}>");
         let after_open = tag.len() + 2;
         let Some(at) = find(&remaining[after_open..], &closing) else {
-            return Vec::new();
+            return &[];
         };
         remaining = trim_start(&remaining[after_open + at + closing.len()..]);
     }
-    trim(&strip_attached_file_blocks(remaining)).to_vec()
+    remaining
+}
+
+pub fn visible_prompt_text(text: &[u16]) -> Vec<u16> {
+    trim(&strip_attached_file_blocks(without_injected_prompt_blocks(text))).to_vec()
+}
+
+/// Visible text when a turn records exactly which file context was appended.
+pub fn visible_prompt_text_with_context(text: &[u16], context: &[u16]) -> Vec<u16> {
+    let before = if !context.is_empty() && !attached_file_blocks(context).is_empty() {
+        text.strip_suffix(context).unwrap_or(text)
+    } else {
+        text
+    };
+    trim(without_injected_prompt_blocks(before)).to_vec()
 }
 
 #[derive(Debug, PartialEq)]

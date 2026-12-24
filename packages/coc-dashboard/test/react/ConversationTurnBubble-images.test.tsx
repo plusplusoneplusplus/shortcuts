@@ -80,8 +80,9 @@ describe('ConversationTurnBubble — user image gallery', () => {
     });
 
     it('shows attached text as a file chip instead of message text', () => {
-        const content = 'Please read\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>';
-        render(<ConversationTurnBubble turn={makeTurn({ content, images: ['data:image/png;base64,aaaa'] })} />);
+        const attachmentContext = '\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const content = 'Please read' + attachmentContext;
+        render(<ConversationTurnBubble turn={makeTurn({ content, attachmentContext, images: ['data:image/png;base64,aaaa'] })} />);
         expect(screen.getByTestId('user-plain-text').textContent).toBe('Please read');
         expect(screen.getByTestId('sent-file-chip').textContent).toContain('a "b"<.txt');
         expect(screen.getByTestId('sent-file-chip').textContent).toContain('2 B');
@@ -95,6 +96,16 @@ describe('ConversationTurnBubble — user image gallery', () => {
         render(<ConversationTurnBubble turn={makeTurn({ content })} />);
         expect(screen.getByTestId('user-plain-text').textContent).toBe(content);
         expect(screen.queryByTestId('sent-file-chip')).toBeNull();
+    });
+
+    it('keeps a typed file-shaped block when a real file follows it', () => {
+        const typed = '<attached_file name="example.txt" type="text/plain" size="1">\nx\n</attached_file>';
+        const attachmentContext = '\n\n<attached_file name="real.txt" type="text/plain" size="1">\ny\n</attached_file>';
+        render(<ConversationTurnBubble turn={makeTurn({ content: typed + attachmentContext, attachmentContext })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toContain('<attached_file name="example.txt"');
+        expect(screen.getByTestId('user-plain-text').textContent).toContain('x</attached_file>');
+        expect(screen.getAllByTestId('sent-file-chip')).toHaveLength(1);
+        expect(screen.getByTestId('sent-file-chip').textContent).toContain('real.txt');
     });
 });
 

@@ -2,8 +2,6 @@
 //! the prompts typed last in a project, and the runs that tie chats together.
 //! Node's are in coc's `server/rpc/chat-service.ts` and `chat-groups.ts`.
 
-use std::fs;
-
 use coc_api::v1::{
     Attachment, ChatGroup, ChatGroupMember, GetAttachmentRequest, GetAttachmentResponse,
     ListChatGroupsRequest, ListChatGroupsResponse, ListRecentPromptsRequest,
@@ -13,7 +11,7 @@ use coc_api::v1::{
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::shared_chat::attached_file_blocks;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::prompt_history::recent_user_prompts;
 use coc_native_core::store::task_group::GroupFilter;
 use coc_native_core::store::task_group_domain::list_groups_json;
@@ -21,13 +19,13 @@ use prost_types::Timestamp;
 
 use super::chat_service::History;
 use super::{failed, Answer, Code, ConnectError};
-use crate::json::json_struct;
-use crate::chat_messages::values::{date_if_set, int32, is_true, items, number, text, unreadable, Read};
+use crate::chat_messages::values::{
+    date_if_set, int32, is_true, items, number, text, unreadable, Read,
+};
 use crate::chat_messages::{attachments, timestamp, turn_index, units};
 use crate::chats::GLOBAL_WORKSPACE;
+use crate::json::json_struct;
 
-/// The largest file read for a message.
-const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 const PROMPTS: i32 = 50;
 const MAX_PROMPTS: i32 = 200;
 
@@ -45,8 +43,8 @@ fn turn_of(message: &str) -> Option<i64> {
 }
 
 pub fn attachment(database: &Database, req: &GetAttachmentRequest) -> Read<GetAttachmentResponse> {
-    let index = turn_of(&req.message_id)
-        .ok_or_else(|| not_found(format!("message {}", req.message_id)))?;
+    let index =
+        turn_of(&req.message_id).ok_or_else(|| not_found(format!("message {}", req.message_id)))?;
     let history = History::read(database, &req.chat_id, "", 1, Some(index + 1))?
         .ok_or_else(|| not_found(format!("chat {}", req.chat_id)))?;
     let missing =
@@ -58,28 +56,35 @@ pub fn attachment(database: &Database, req: &GetAttachmentRequest) -> Read<GetAt
     let attachments = attachments(turn)?;
     let at = (0..attachments.len()).find(|at| format!("a{}", at + 1) == req.attachment_id);
     let at = at.ok_or_else(missing)?;
-    let blocks = attached_file_blocks(&units(text(turn, "content")));
+    let content = text(turn, "content");
+    let context = text(turn, "attachmentContext");
+    let context = if !context.is_empty() && content.ends_with(context) { context } else { "" };
+    let blocks = attached_file_blocks(&units(context));
     // The images come first; they have their bytes.
     let images = attachments.len() - blocks.len();
     let found = attachments.into_iter().nth(at).ok_or_else(missing)?;
     let mut found = Attachment { id: req.attachment_id.clone(), ..found };
-    if let Some(block) = at.checked_sub(images).and_then(|at| blocks.get(at)) {
-        found.data = if block.path.is_empty() {
-            String::from_utf16_lossy(&block.content).into_bytes()
-        } else {
-            saved_file(&String::from_utf16_lossy(&block.path))
-        };
+    if let Some(file_index) = at.checked_sub(images).filter(|at| *at < blocks.len()) {
+        found.data = file_data(database, &req.chat_id, index, file_index)?.ok_or_else(missing)?;
     }
     Ok(GetAttachmentResponse { attachment: Some(found) })
 }
 
-/// The bytes of a file saved with a message; none when it is gone or too big.
-fn saved_file(path: &str) -> Vec<u8> {
-    let small = |file: &fs::Metadata| file.is_file() && file.len() <= MAX_FILE_BYTES;
-    match fs::metadata(path) {
-        Ok(file) if small(&file) => fs::read(path).unwrap_or_default(),
-        _ => Vec::new(),
-    }
+pub(super) fn file_data(
+    database: &Database,
+    chat: &str,
+    turn: i64,
+    file: usize,
+) -> Read<Option<Vec<u8>>> {
+    let row = database.prepare(
+        "SELECT data FROM conversation_file_data WHERE process_id = ? AND turn_index = ? AND file_index = ?",
+    ).get(&Parameters::Positional(vec![
+        Value::Text(chat.to_owned()), Value::Integer(turn), Value::Integer(file as i64),
+    ])).map_err(|error| failed("reading the attachment", error))?;
+    Ok(row.and_then(|mut row| match row.remove("data") {
+        Some(Value::Blob(data)) => Some(data),
+        _ => None,
+    }))
 }
 
 pub fn recent_prompts(

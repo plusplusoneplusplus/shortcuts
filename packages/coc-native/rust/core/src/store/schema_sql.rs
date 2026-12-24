@@ -75,7 +75,20 @@ pub(super) const CONVERSATION_TURNS: &str = r#"
                 segment_id        TEXT,
                 relay_request_id  TEXT,
                 turn_source       TEXT,
+                attachment_context TEXT,
                 UNIQUE(process_id, turn_index)
+            )
+        "#;
+
+pub(super) const CONVERSATION_FILE_DATA: &str = r#"
+            CREATE TABLE IF NOT EXISTS conversation_file_data (
+                process_id TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                file_index INTEGER NOT NULL,
+                data BLOB NOT NULL,
+                PRIMARY KEY (process_id, turn_index, file_index),
+                FOREIGN KEY (process_id, turn_index)
+                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE
             )
         "#;
 

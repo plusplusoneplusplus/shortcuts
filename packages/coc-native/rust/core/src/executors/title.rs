@@ -3,7 +3,7 @@
 //! cleanup of its answer. Text is UTF-16 code units, so a cut lands where
 //! JavaScript's `substring` cut, lone surrogates included.
 
-use crate::shared_chat::visible_prompt_text;
+use crate::shared_chat::{visible_prompt_text, visible_prompt_text_with_context};
 use crate::skills::parse::js_trim;
 
 /// Longest script title (`SCRIPT_TITLE_MAX_LEN`), in UTF-16 units.
@@ -31,7 +31,22 @@ pub fn derive_script_title(script: &[u16]) -> Vec<u16> {
 /// The title prompt for a chat's first user message (as stored, injected
 /// blocks included) and first reply (empty when the chat stopped first).
 pub fn title_prompt(first_user: &[u16], first_assistant: &[u16]) -> Vec<u16> {
-    let user = visible_prompt_text(first_user);
+    title_prompt_for_visible(&visible_prompt_text(first_user), first_assistant)
+}
+
+/// A title prompt using the file context recorded with the user turn.
+pub fn title_prompt_with_context(
+    first_user: &[u16],
+    first_assistant: &[u16],
+    context: &[u16],
+) -> Vec<u16> {
+    title_prompt_for_visible(
+        &visible_prompt_text_with_context(first_user, context),
+        first_assistant,
+    )
+}
+
+fn title_prompt_for_visible(user: &[u16], first_assistant: &[u16]) -> Vec<u16> {
     let user = &user[..user.len().min(TITLE_PROMPT_EXCERPT_LEN)];
     let assistant = js_trim(first_assistant);
     let assistant = &assistant[..assistant.len().min(TITLE_PROMPT_EXCERPT_LEN)];

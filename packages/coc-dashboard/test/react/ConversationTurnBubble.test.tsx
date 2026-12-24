@@ -140,8 +140,9 @@ describe('ConversationTurnBubble — semantic hooks', () => {
 
     it('copies a user message without appended file blocks', async () => {
         const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
-        const content = 'Read this\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content })} />);
+        const attachmentContext = '\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const content = 'Read this' + attachmentContext;
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content, attachmentContext })} />);
         await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
         expect(spy).toHaveBeenCalledWith('Read this');
     });

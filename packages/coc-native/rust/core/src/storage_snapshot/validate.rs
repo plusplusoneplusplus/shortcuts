@@ -7,8 +7,15 @@ pub const EXPORT_SCHEMA_VERSION: f64 = 1.0;
 
 /// The lists whose entries are read. An import must refuse an empty one before
 /// it deletes anything.
-const LISTS: [&str; 6] =
-    ["processes", "workspaces", "queueHistory", "imageBlobs", "repoPreferences", "scheduleHistory"];
+const LISTS: [&str; 7] = [
+    "processes",
+    "workspaces",
+    "queueHistory",
+    "imageBlobs",
+    "repoPreferences",
+    "scheduleHistory",
+    "attachmentFiles",
+];
 
 /// Entries whose id names a file or folder in the data directory.
 const NAMED: [(&str, &str); 5] = [
@@ -85,7 +92,7 @@ pub fn validate_export_payload(raw: &JsJson) -> Option<String> {
     if !is_object(raw.get("preferences")) {
         return Some("Missing or invalid field: preferences (expected object)".to_owned());
     }
-    for key in ["imageBlobs", "repoPreferences", "scheduleHistory"] {
+    for key in ["imageBlobs", "repoPreferences", "scheduleHistory", "attachmentFiles"] {
         if raw.get(key).is_some() && !is_array(raw.get(key)) {
             return Some(format!("Field \"{key}\" must be an array when present"));
         }

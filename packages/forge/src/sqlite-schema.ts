@@ -1,7 +1,7 @@
 import { initializeProcessDatabase, NativeDatabase, NativeSchemaTooOldError } from '@plusplusoneplusplus/coc-native';
 
 /** Mirrors `processSchemaInfo().version` from coc-native; a test keeps them equal. */
-export const SCHEMA_VERSION = 48;
+export const SCHEMA_VERSION = 49;
 
 /**
  * Oldest schema this build can upgrade: databases written by CoC releases from

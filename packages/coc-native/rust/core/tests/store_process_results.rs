@@ -3,7 +3,8 @@
 
 use coc_native_core::sqlite::process_reads::{self, ProcessFilter};
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
-use coc_native_core::store::{process, schema};
+use coc_native_core::store::{domain, process, schema};
+use serde_json::json;
 use tempfile::tempdir;
 
 fn text(value: &str) -> Value {
@@ -131,6 +132,103 @@ fn summaries_and_list_reads_do_not_read_results() {
     for index in 0..20 {
         process::insert_process(&database, &process_row(&format!("p{index}"), Some(&big)), &[])
             .unwrap();
+    }
+
+    #[test]
+    fn attachment_bytes_survive_cleanup_forks_and_are_removed_with_turns() {
+        let database = open();
+        let directory = tempdir().unwrap();
+        let text_path = directory.path().join("note.txt");
+        let binary_path = directory.path().join("data.bin");
+        std::fs::write(&text_path, [0xff, 0x00, b'a']).unwrap();
+        std::fs::write(&binary_path, [0x00, 0xff]).unwrap();
+        let context = "\n\n<attached_file name=\"note.txt\" type=\"text/plain\" size=\"3\">\n\u{fffd}\0a\n</attached_file>\n\n<attached_file name=\"data.bin\" path=\"/tmp/data.bin\" type=\"application/octet-stream\" size=\"2\">\nBinary\n</attached_file>";
+        let turn = json!({
+            "turnIndex": 0, "role": "user", "content": format!("Look{context}"),
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "attachmentContext": context,
+            "attachmentPaths": [text_path.to_str().unwrap(), binary_path.to_str().unwrap()],
+        });
+        process::insert_process(&database, &process_row("p1", None), &[]).unwrap();
+        process::insert_turns(
+            &database,
+            &[domain::turn_insert_row(&turn.to_string(), "p1").unwrap()],
+        )
+        .unwrap();
+        std::fs::remove_file(&text_path).unwrap();
+        std::fs::remove_file(&binary_path).unwrap();
+        let read = |id: &str| {
+            database.prepare(
+            "SELECT data FROM conversation_file_data WHERE process_id = ? ORDER BY file_index",
+        ).all(&Parameters::Positional(vec![text(id)])).unwrap()
+            .into_iter().map(|row| row["data"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            read("p1"),
+            vec![Value::Blob(vec![0xff, 0x00, b'a']), Value::Blob(vec![0, 0xff])]
+        );
+
+        process::insert_process(&database, &process_row("p2", None), &[]).unwrap();
+        process::copy_turns(&database, "p2", "p1", None).unwrap();
+        process::delete_process(&database, "p1").unwrap();
+        assert_eq!(
+            read("p2"),
+            vec![Value::Blob(vec![0xff, 0x00, b'a']), Value::Blob(vec![0, 0xff])]
+        );
+
+        let data_dir = tempdir().unwrap();
+        let dir = data_dir.path().to_str().unwrap();
+        let exported = coc_native_core::storage_snapshot::export::export_json(
+            &database,
+            dir,
+            None,
+            "2026-01-01T00:00:00.000Z",
+        )
+        .unwrap();
+        let snapshot = coc_native_core::storage_snapshot::json::JsJson::parse(&exported).unwrap();
+        let restored = open();
+        let mut result = coc_native_core::storage_snapshot::import::Imported::default();
+        coc_native_core::storage_snapshot::import::restore(
+            &restored,
+            dir,
+            &snapshot,
+            coc_native_core::storage_snapshot::import::Mode::Replace,
+            "2026-01-01T00:00:00.000Z",
+            &mut result,
+        )
+        .unwrap();
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        assert_eq!(
+            scalar(&restored, "SELECT COUNT(*) FROM conversation_file_data"),
+            Value::Integer(2)
+        );
+        let saved = restored.prepare("SELECT data FROM conversation_file_data WHERE process_id = 'p2' ORDER BY file_index")
+            .all(&Parameters::None).unwrap();
+        assert_eq!(saved[0]["data"], Value::Blob(vec![0xff, 0x00, b'a']));
+        assert_eq!(saved[1]["data"], Value::Blob(vec![0, 0xff]));
+
+        process::delete_process(&database, "p2").unwrap();
+        assert_eq!(
+            scalar(&database, "SELECT COUNT(*) FROM conversation_file_data"),
+            Value::Integer(0)
+        );
+    }
+
+    #[test]
+    fn missing_attachment_rolls_back_the_turn() {
+        let database = open();
+        process::insert_process(&database, &process_row("p1", None), &[]).unwrap();
+        let context = "\n\n<attached_file name=\"missing.txt\" type=\"text/plain\" size=\"1\">\nx\n</attached_file>";
+        let directory = tempdir().unwrap();
+        let turn = json!({
+            "turnIndex": 0, "role": "user", "content": format!("Hi{context}"),
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "attachmentContext": context,
+            "attachmentPaths": [directory.path().join("missing.txt")],
+        });
+        let row = domain::turn_insert_row(&turn.to_string(), "p1").unwrap();
+        assert!(process::insert_turns(&database, &[row]).is_err());
+        assert_eq!(scalar(&database, "SELECT COUNT(*) FROM conversation_turns"), Value::Integer(0));
     }
     let filter = ProcessFilter { workspace_id: Some("ws".into()), ..ProcessFilter::default() };
     let page = process_reads::get_process_summaries(&database, &filter).unwrap();

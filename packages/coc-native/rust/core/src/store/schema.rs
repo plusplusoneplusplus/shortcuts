@@ -11,7 +11,7 @@ use super::search_index;
 use crate::sqlite::{Database, Error, Parameters, Result, Value};
 
 /// The schema every database is stamped with after [`initialize`].
-pub const SCHEMA_VERSION: i64 = 48;
+pub const SCHEMA_VERSION: i64 = 49;
 
 /// Oldest schema this build upgrades: databases written by CoC releases from
 /// 1 October 2026 (v3.5.x) onward. Older steps were squashed into the CREATE
@@ -20,7 +20,7 @@ pub const SCHEMA_VERSION: i64 = 48;
 pub const MIN_SUPPORTED_SCHEMA_VERSION: i64 = 39;
 
 /// Turn columns whose change is a history edit, in trigger order.
-const HISTORY_FIELDS: [&str; 27] = [
+const HISTORY_FIELDS: [&str; 28] = [
     "turn_index",
     "role",
     "content",
@@ -45,6 +45,7 @@ const HISTORY_FIELDS: [&str; 27] = [
     "segment_id",
     "relay_request_id",
     "turn_source",
+    "attachment_context",
     "pinned_at",
     "archived",
     "deleted_at",
@@ -141,6 +142,7 @@ pub fn join(database: &Database) -> Result<()> {
 fn migrate(database: &Database, version_before: i64) -> Result<()> {
     database.exec(sql::PROCESSES)?;
     database.exec(sql::CONVERSATION_TURNS)?;
+    database.exec(sql::CONVERSATION_FILE_DATA)?;
     database.exec(sql::WORKSPACES)?;
 
     database.exec(sql::QUEUE_TASKS)?;
@@ -201,6 +203,9 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     }
     if version_before < 41 {
         ensure_column(database, "conversation_turns", "turn_source", "TEXT")?;
+    }
+    if version_before < 49 {
+        ensure_column(database, "conversation_turns", "attachment_context", "TEXT")?;
     }
     ensure_column(database, "processes", "history_revision", "INTEGER NOT NULL DEFAULT 0")?;
     create_history_revision_triggers(database)?;

@@ -142,6 +142,7 @@ export function processMessageAttachments(body: Record<string, unknown>, tempDir
     sdkAttachments: FileAttachment[];
     /** The files' description, to add to the prompt. */
     textContext: string;
+    fileAttachmentPaths: string[];
     imageTempDir: string;
     /** Data URLs of the images, for the history. */
     validatedImages: string[] | undefined;
@@ -155,6 +156,7 @@ export function processMessageAttachments(body: Record<string, unknown>, tempDir
     return {
         sdkAttachments: toFiles(message.files),
         textContext: message.context,
+        fileAttachmentPaths: message.filePaths,
         imageTempDir: tempDir,
         validatedImages: shown.length > 0 ? shown : undefined,
         fileAttachmentMeta: message.accepted?.map(toMeta),

@@ -812,8 +812,8 @@ export function deriveScriptTitle(script: string): string {
  * stored; injected blocks are stripped) and the first reply ('' when the chat
  * stopped before one). Each is quoted up to 400 characters.
  */
-export function buildTitlePrompt(firstUserContent: string, firstAssistantContent: string): string {
-    return loadNativeExecutorPrompts().executorTitlePrompt(firstUserContent, firstAssistantContent);
+export function buildTitlePrompt(firstUserContent: string, firstAssistantContent: string, attachmentContext?: string): string {
+    return loadNativeExecutorPrompts().executorTitlePrompt(firstUserContent, firstAssistantContent, attachmentContext);
 }
 
 /** A model's title answer, trimmed, with `"` and `.` removed. */

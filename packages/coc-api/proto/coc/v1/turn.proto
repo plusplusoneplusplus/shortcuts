@@ -51,6 +51,8 @@ message Turn {
   // Rewind anchor (copilot user turns only).
   string sdk_event_id = 29;
   google.protobuf.Timestamp deleted_at = 30;
+  // The file context the server appended to this user turn.
+  optional string attachment_context = 31;
 }
 
 enum TurnRole {

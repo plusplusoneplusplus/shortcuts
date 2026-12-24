@@ -1,5 +1,5 @@
 {
-  "note": "Output of the TypeScript initializeDatabase (forge sqlite-schema.ts, schema v42) that store::schema replaced. Since schema v43 (process results moved to their own table) this file is maintained by hand: process_results, its index and delete trigger were added. Since schema v44 the search insert and update triggers index only the user's own text of a user turn (see store/search_index.rs). Since schema v45 the search triggers index only the title and shown summary of thread result turns, and re-index on role and relay_request_id changes. Since schema v46 the search triggers also strip a leading <coc-ask-user-resume> block. Since schema v48 they also strip a leading <coc-ralph-instructions> block.",
+  "note": "Output of the TypeScript initializeDatabase (forge sqlite-schema.ts, schema v42) that store::schema replaced. Since schema v43 (process results moved to their own table) this file is maintained by hand: process_results, its index and delete trigger were added. Since schema v44 the search insert and update triggers index only the user's own text of a user turn (see store/search_index.rs). Since schema v45 the search triggers index only the title and shown summary of thread result turns, and re-index on role and relay_request_id changes. Since schema v46 the search triggers also strip a leading <coc-ask-user-resume> block. Since schema v48 they also strip a leading <coc-ralph-instructions> block. Since schema v49 turns record attachment provenance and their file bytes are stored separately.",
   "scenarios": [
     {
       "name": "fresh",
@@ -12,7 +12,7 @@
         null
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "tbl_name": "commit_chat_bindings",
@@ -292,6 +292,12 @@
           },
           {
             "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
+            "type": "index",
             "tbl_name": "conversation_turns",
             "sql": null,
             "name": "sqlite_autoindex_conversation_turns_1"
@@ -412,6 +418,12 @@
           },
           {
             "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
+            "type": "table",
             "tbl_name": "conversation_search",
             "name": "conversation_search",
             "sql": "CREATE VIRTUAL TABLE conversation_search\n            USING fts5(\n                content,\n                tokenize='unicode61 remove_diacritics 2'\n            )"
@@ -447,7 +459,7 @@
             "type": "table"
           },
           {
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
             "name": "conversation_turns",
             "tbl_name": "conversation_turns",
             "type": "table"
@@ -628,7 +640,7 @@
           },
           {
             "name": "history_turn_update",
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
             "tbl_name": "conversation_turns",
             "type": "trigger"
           },
@@ -670,7 +682,7 @@
         null
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -950,6 +962,12 @@
           },
           {
             "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
+            "type": "index",
             "name": "sqlite_autoindex_conversation_turns_1",
             "sql": null,
             "tbl_name": "conversation_turns"
@@ -1069,6 +1087,12 @@
             "tbl_name": "commit_chat_bindings"
           },
           {
+            "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
             "sql": "CREATE VIRTUAL TABLE conversation_search\n            USING fts5(\n                content,\n                tokenize='unicode61 remove_diacritics 2'\n            )",
             "tbl_name": "conversation_search",
             "name": "conversation_search",
@@ -1106,7 +1130,7 @@
           },
           {
             "name": "conversation_turns",
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
             "tbl_name": "conversation_turns",
             "type": "table"
           },
@@ -1285,7 +1309,7 @@
             "type": "trigger"
           },
           {
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
             "tbl_name": "conversation_turns",
             "type": "trigger",
             "name": "history_turn_update"
@@ -1331,7 +1355,7 @@
         null
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -1610,6 +1634,12 @@
             "sql": null
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
             "name": "sqlite_autoindex_conversation_turns_1",
             "sql": null,
             "tbl_name": "conversation_turns",
@@ -1731,6 +1761,12 @@
           },
           {
             "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
+            "type": "table",
             "name": "conversation_search",
             "sql": "CREATE VIRTUAL TABLE conversation_search\n            USING fts5(\n                content,\n                tokenize='unicode61 remove_diacritics 2'\n            )",
             "tbl_name": "conversation_search"
@@ -1769,7 +1805,7 @@
             "tbl_name": "conversation_turns",
             "type": "table",
             "name": "conversation_turns",
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT, turn_source TEXT,\n                UNIQUE(process_id, turn_index)\n            )"
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT, turn_source TEXT, attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )"
           },
           {
             "name": "crons",
@@ -1949,7 +1985,7 @@
             "tbl_name": "conversation_turns",
             "type": "trigger",
             "name": "history_turn_update",
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END"
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END"
           },
           {
             "type": "trigger",
@@ -1992,7 +2028,7 @@
         null
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -2271,6 +2307,12 @@
             "type": "index"
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
             "sql": null,
             "tbl_name": "conversation_turns",
             "name": "sqlite_autoindex_conversation_turns_1",
@@ -2392,6 +2434,12 @@
           },
           {
             "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
+            "type": "table",
             "name": "conversation_search",
             "sql": "CREATE VIRTUAL TABLE conversation_search\n            USING fts5(\n                content,\n                tokenize='unicode61 remove_diacritics 2'\n            )",
             "tbl_name": "conversation_search"
@@ -2429,7 +2477,7 @@
           {
             "type": "table",
             "tbl_name": "conversation_turns",
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT, turn_source TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT, turn_source TEXT, attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
             "name": "conversation_turns"
           },
           {
@@ -2607,7 +2655,7 @@
             "name": "history_turn_replace"
           },
           {
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
             "name": "history_turn_update",
             "type": "trigger",
             "tbl_name": "conversation_turns"
@@ -2657,7 +2705,7 @@
         null
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -2936,6 +2984,12 @@
             "tbl_name": "commit_chat_bindings"
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
             "sql": null,
             "type": "index",
             "tbl_name": "conversation_turns",
@@ -3056,6 +3110,12 @@
             "sql": "CREATE TABLE commit_chat_bindings (\n                workspace_id  TEXT NOT NULL,\n                commit_hash   TEXT NOT NULL,\n                task_id       TEXT NOT NULL,\n                created_at    TEXT NOT NULL,\n                PRIMARY KEY (workspace_id, commit_hash)\n            )"
           },
           {
+            "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
             "tbl_name": "conversation_search",
             "type": "table",
             "name": "conversation_search",
@@ -3095,7 +3155,7 @@
             "tbl_name": "conversation_turns",
             "name": "conversation_turns",
             "type": "table",
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                UNIQUE(process_id, turn_index)\n            )"
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )"
           },
           {
             "sql": "CREATE TABLE crons (\n                id                    TEXT PRIMARY KEY,\n                process_id            TEXT NOT NULL,\n                description           TEXT NOT NULL DEFAULT '',\n                interval_ms           INTEGER NOT NULL,\n                status                TEXT NOT NULL DEFAULT 'active',\n                created_at            TEXT NOT NULL,\n                last_tick_at          TEXT,\n                next_tick_at          TEXT,\n                tick_count            INTEGER NOT NULL DEFAULT 0,\n                consecutive_failures  INTEGER NOT NULL DEFAULT 0,\n                expires_at            TEXT NOT NULL,\n                paused_reason         TEXT,\n                prompt                TEXT NOT NULL DEFAULT '',\n                model                 TEXT\n            )",
@@ -3272,7 +3332,7 @@
             "tbl_name": "conversation_turns"
           },
           {
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
             "type": "trigger",
             "name": "history_turn_update",
             "tbl_name": "conversation_turns"
@@ -3527,7 +3587,7 @@
         }
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -3807,6 +3867,12 @@
           },
           {
             "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
+            "type": "index",
             "sql": null,
             "tbl_name": "conversation_turns",
             "name": "sqlite_autoindex_conversation_turns_1"
@@ -3920,6 +3986,12 @@
             "tbl_name": "commit_chat_bindings"
           },
           {
+            "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
             "name": "conversation_search",
             "tbl_name": "conversation_search",
             "type": "table",
@@ -3958,7 +4030,7 @@
           {
             "name": "conversation_turns",
             "tbl_name": "conversation_turns",
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )",
             "type": "table"
           },
           {
@@ -4121,7 +4193,7 @@
             "tbl_name": "conversation_turns",
             "type": "trigger",
             "name": "history_turn_update",
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END"
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END"
           },
           {
             "type": "trigger",
@@ -4415,7 +4487,7 @@
         null
       ],
       "expected": {
-        "userVersion": 48,
+        "userVersion": 49,
         "master": [
           {
             "type": "index",
@@ -4694,6 +4766,12 @@
             "sql": null
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_conversation_file_data_1",
+            "tbl_name": "conversation_file_data",
+            "sql": null
+          },
+          {
             "tbl_name": "conversation_turns",
             "type": "index",
             "name": "sqlite_autoindex_conversation_turns_1",
@@ -4820,6 +4898,12 @@
             "sql": "CREATE TABLE commit_chat_bindings (\n                workspace_id  TEXT NOT NULL,\n                commit_hash   TEXT NOT NULL,\n                task_id       TEXT NOT NULL,\n                created_at    TEXT NOT NULL,\n                PRIMARY KEY (workspace_id, commit_hash)\n            )"
           },
           {
+            "type": "table",
+            "name": "conversation_file_data",
+            "tbl_name": "conversation_file_data",
+            "sql": "CREATE TABLE conversation_file_data (\n                process_id TEXT NOT NULL,\n                turn_index INTEGER NOT NULL,\n                file_index INTEGER NOT NULL,\n                data BLOB NOT NULL,\n                PRIMARY KEY (process_id, turn_index, file_index),\n                FOREIGN KEY (process_id, turn_index)\n                    REFERENCES conversation_turns(process_id, turn_index) ON DELETE CASCADE\n            )"
+          },
+          {
             "sql": "CREATE VIRTUAL TABLE conversation_search\n            USING fts5(\n                content,\n                tokenize='unicode61 remove_diacritics 2'\n            )",
             "type": "table",
             "name": "conversation_search",
@@ -4859,7 +4943,7 @@
             "type": "table",
             "tbl_name": "conversation_turns",
             "name": "conversation_turns",
-            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                UNIQUE(process_id, turn_index)\n            )"
+            "sql": "CREATE TABLE conversation_turns (\n                id                INTEGER PRIMARY KEY AUTOINCREMENT,\n                process_id        TEXT NOT NULL REFERENCES processes(id) ON DELETE CASCADE,\n                turn_index        INTEGER NOT NULL,\n                role              TEXT NOT NULL,\n                content           TEXT,\n                timestamp         TEXT NOT NULL,\n                streaming         INTEGER DEFAULT 0,\n                interrupted       INTEGER DEFAULT 0,\n                interruption_reason TEXT,\n                tool_calls        TEXT,\n                timeline          TEXT,\n                images            TEXT,\n                historical        INTEGER DEFAULT 0,\n                suggestions       TEXT,\n                token_usage       TEXT,\n                paste_externalized INTEGER DEFAULT 0,\n                deleted_at        TEXT,\n                pinned_at         TEXT,\n                archived          INTEGER DEFAULT 0,\n                model             TEXT,\n                mode              TEXT,\n                sdk_event_id      TEXT,\n                display_only      INTEGER DEFAULT 0,\n                compaction_summary TEXT,\n                repo_group_context TEXT,\n                chat_mode_context TEXT,\n                provider          TEXT,\n                segment_id        TEXT,\n                relay_request_id  TEXT,\n                turn_source       TEXT,\n                attachment_context TEXT,\n                UNIQUE(process_id, turn_index)\n            )"
           },
           {
             "tbl_name": "crons",
@@ -5042,7 +5126,7 @@
             "type": "trigger"
           },
           {
-            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
+            "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.attachment_context IS NOT NEW.attachment_context OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
             "name": "history_turn_update",
             "tbl_name": "conversation_turns",
             "type": "trigger"

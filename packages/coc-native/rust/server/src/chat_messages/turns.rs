@@ -177,6 +177,7 @@ pub fn turn(turn: &Js) -> Read<Turn> {
         timeline: timeline.filter_map(Read::transpose).collect::<Read<_>>()?,
         tool_calls: items(turn, "toolCalls")?.iter().map(tool_call).collect::<Read<_>>()?,
         images: strings(turn, "images"),
+        attachment_context: string(turn, "attachmentContext").map(str::to_owned),
         suggestions: strings(turn, "suggestions"),
         token_usage: object(turn, "tokenUsage").map(token_usage),
         streaming: is_true(turn, "streaming"),

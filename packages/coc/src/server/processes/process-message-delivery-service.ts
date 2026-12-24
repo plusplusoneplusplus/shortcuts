@@ -255,6 +255,8 @@ export interface FollowUpMessageInput {
     requestReceiptId?: string;
     /** Content with appended text-attachment context, for the executor/enqueue prompt. */
     contentWithContext?: string;
+    attachmentContext?: string;
+    attachmentPaths?: string[];
     attachments?: Attachment[];
     /** Validated image data URLs for durable persistence. */
     images?: string[];
@@ -756,6 +758,8 @@ export class ProcessMessageDeliveryService {
                 ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
                 content: input.browserDemo ? input.contentWithContext ?? input.content : input.content,
                 displayContent: input.displayContent,
+                ...(input.attachmentContext ? { attachmentContext: input.attachmentContext } : {}),
+                ...(input.attachmentPaths ? { attachmentPaths: input.attachmentPaths } : {}),
                 ...(input.images ? { images: input.images } : {}),
                 ...(input.pasteExternalized ? { pasteExternalized: true } : {}),
                 ...(input.model ? { model: input.model } : {}),
@@ -863,6 +867,8 @@ export class ProcessMessageDeliveryService {
                         attachments: input.attachments,
                         imageTempDir: input.imageTempDir,
                         images: input.images,
+                        ...(input.attachmentContext ? { attachmentContext: input.attachmentContext } : {}),
+                        ...(input.attachmentPaths ? { attachmentPaths: input.attachmentPaths } : {}),
                         ...(input.fileAttachmentMeta ? { fileAttachmentMeta: input.fileAttachmentMeta } : {}),
                         workingDirectory: proc.workingDirectory,
                         ...(enqueueWsId ? { workspaceId: enqueueWsId } : {}),
@@ -928,6 +934,8 @@ export class ProcessMessageDeliveryService {
                     }] : [],
                     ...(steerSucceeded ? { optimisticId: steeringId, steered: true } : {}),
                     images: input.images,
+                    ...(input.attachmentContext ? { attachmentContext: input.attachmentContext } : {}),
+                    ...(input.attachmentPaths ? { attachmentPaths: input.attachmentPaths } : {}),
                     ...(input.pasteExternalized ? { pasteExternalized: true } : {}),
                     ...(input.model ? { model: input.model } : {}),
                     ...(input.mode ? { mode: input.mode } : {}),

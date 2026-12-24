@@ -19,6 +19,12 @@ describe('turn codec', () => {
         expect(turnFromProto(fromJson(TurnSchema, wire))).toEqual(turn);
     });
 
+    it('round-trips the server-recorded attachment context', () => {
+        const attachmentContext = '\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const user = { role: 'user' as const, content: 'Read' + attachmentContext, timestamp: turn.timestamp, turnIndex: 4, timeline: [], attachmentContext };
+        expect(turnFromProto(fromJson(TurnSchema, toJson(TurnSchema, turnToProto(user))))).toEqual(user);
+    });
+
     it('round-trips a PR auto-fix turn source, with and without a failing count', () => {
         const user = { role: 'user' as const, content: 'The CI for PR #1602 is failing.', timestamp: turn.timestamp, turnIndex: 4, timeline: [] };
         for (const prAutoFix of [

@@ -26,6 +26,7 @@ import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeCha
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
+import { splitTurnFiles } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { unavailableCopilotModel } from '../processes/unavailable-model';
@@ -194,6 +195,37 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         delete payload.imageTempDir;
         delete payload.attachments;
         delete payload.fileAttachmentMeta;
+        const firstTurn = sourceProcess?.conversationTurns?.find(turn => turn.role === 'user');
+        const attachmentContext = firstTurn?.attachmentContext
+            ?? (typeof payload.attachmentContext === 'string' ? payload.attachmentContext : undefined);
+        delete payload.attachmentContext;
+        delete payload.attachmentPaths;
+        if (attachmentContext) {
+            const files = firstTurn ? splitTurnFiles(firstTurn.content, attachmentContext).files : [];
+            const prompt = typeof payload.prompt === 'string' ? payload.prompt : '';
+            if (!store || !sourceProcess || !firstTurn || !files.length || !prompt.endsWith(attachmentContext)) {
+                throw new QueueOpError(409, 'The original attachments are unavailable for retry');
+            }
+            const images = (firstTurn.images ?? []).map((dataUrl, index) => {
+                const match = /^data:(image\/[\w+]+);base64,(.+)$/s.exec(dataUrl);
+                if (!match) throw new QueueOpError(409, 'An original image is unavailable for retry');
+                return { name: `image-${index + 1}.${match[1].slice(6)}`, mimeType: match[1], size: Buffer.from(match[2], 'base64').length, dataUrl };
+            });
+            const statement = store.getDatabase().prepare(
+                'SELECT data FROM conversation_file_data WHERE process_id = ? AND turn_index = ? AND file_index = ?',
+            );
+            const restored = files.map((file, index) => {
+                const row = statement.get<{ data: Buffer }>(sourceProcess.id, firstTurn.turnIndex, index);
+                if (!row || !Buffer.isBuffer(row.data) || (file.size >= 0 && row.data.length !== file.size)) {
+                    throw new QueueOpError(409, `Attachment ${file.name} is unavailable for retry`);
+                }
+                const mimeType = file.type || 'text/plain';
+                return { name: file.name, mimeType, size: row.data.length, dataUrl: `data:${mimeType};base64,${row.data.toString('base64')}` };
+            });
+            payload.prompt = prompt.slice(0, -attachmentContext.length);
+            payload.attachments = [...images, ...restored];
+            delete payload.images;
+        }
         // Records rebuilt from a persisted process carry no payload kind.
         if (source.type === 'chat' && !payload.kind) payload.kind = 'chat';
         const config: Record<string, unknown> = { ...((source.config as Record<string, unknown>) ?? {}) };
@@ -267,6 +299,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
 
         try {
             await prepareTaskForEnqueue(validation.input!, ctx);
+            decodeChatPayloadAttachments(validation.input!.payload as Record<string, unknown>);
         } catch (err) {
             throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to prepare task');
         }
@@ -759,6 +792,8 @@ export function decodeChatPayloadAttachments(payload: Record<string, unknown>): 
     if (result.textContext) {
         const existingPrompt = typeof payload.prompt === 'string' ? payload.prompt : '';
         payload.prompt = existingPrompt + result.textContext;
+        payload.attachmentContext = result.textContext;
+        payload.attachmentPaths = result.fileAttachmentPaths;
     }
     return tempDir;
 }

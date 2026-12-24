@@ -37,8 +37,8 @@ export function compareVersions(a: string, b: string): -1 | 0 | 1 | undefined {
 }
 
 /** A one-line, markdown-stripped preview, or undefined when nothing visible is left. */
-export function computeMessagePreview(content: string | undefined | null, maxLength: number = 120): string | undefined {
-    return loadNativeForgeUtils().forgeMessagePreview(content, maxLength) ?? undefined;
+export function computeMessagePreview(content: string | undefined | null, maxLength: number = 120, attachmentContext?: string): string | undefined {
+    return loadNativeForgeUtils().forgeMessagePreview(content, maxLength, attachmentContext) ?? undefined;
 }
 
 export function computeReplyPreview(content: string | undefined | null): string | undefined {

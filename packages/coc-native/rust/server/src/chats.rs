@@ -17,7 +17,7 @@ use coc_native_core::processes::auto_compact::read_auto_compact;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::repos::pr_review_state::date_parse;
-use coc_native_core::shared_chat::chat_display_title;
+use coc_native_core::shared_chat::visible_prompt_text_with_context;
 use coc_native_core::transcripts::json::Json;
 use coc_native_core::{shared_helpers, shared_runtime};
 use prost_types::Timestamp;
@@ -29,7 +29,7 @@ use crate::chat_messages::values::{
     date_if_set, int32, is_true, items, number, object, rounded, slice, string, text, text_of,
     text_or_empty, timestamp, unreadable, Millis, Read,
 };
-use crate::chat_messages::{image_attachment, open_question, units, visible};
+use crate::chat_messages::{image_attachment, open_question, units};
 use crate::json::json_struct;
 use crate::services::failed;
 
@@ -215,8 +215,14 @@ impl<'a> Entry<'a> {
             repo_id: self.repo_id().to_owned(),
             pinned: self.pinned(),
             unread: self.unread(workspace.seen.get(self.id).map(String::as_str)),
-            preview: slice(&visible(text(record, "lastMessagePreview")), PREVIEW_LENGTH)
-                .into_owned(),
+            preview: slice(
+                &String::from_utf16_lossy(&visible_prompt_text_with_context(
+                    &units(text(record, "lastMessagePreview")),
+                    &[],
+                )),
+                PREVIEW_LENGTH,
+            )
+            .into_owned(),
             created_at: self.started.map(timestamp),
             updated_at: self.active.map(timestamp),
             archived: self.archived(),
@@ -351,9 +357,16 @@ impl Listed {
 }
 
 pub fn display_title(record: &Js) -> String {
-    let [custom, title, prompt] =
-        ["customTitle", "title", "promptPreview"].map(|key| units(text(record, key)));
-    String::from_utf16_lossy(&chat_display_title(&custom, &title, &prompt))
+    ["customTitle", "title"]
+        .iter()
+        .map(|key| text(record, key).trim().to_owned())
+        .find(|value| !value.is_empty())
+        .unwrap_or_else(|| {
+            String::from_utf16_lossy(&visible_prompt_text_with_context(
+                &units(text(record, "promptPreview")),
+                &[],
+            ))
+        })
 }
 
 fn mode(value: Option<&Js>) -> ChatMode {
@@ -405,7 +418,10 @@ fn queued(message: &Js) -> Read<QueuedMessage> {
     }
     Ok(QueuedMessage {
         id: text_or_empty(message, "id")?.to_owned(),
-        text: visible(text_of(message, "content")?),
+        text: String::from_utf16_lossy(&visible_prompt_text_with_context(
+            &units(text_of(message, "content")?),
+            &units(text(message, "attachmentContext")),
+        )),
         created_at: date_if_set(message, "createdAt")?.map(timestamp),
         mode: mode(message.get("mode")) as i32,
         attachments,

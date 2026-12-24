@@ -17,6 +17,7 @@ export interface BotControlPresentation {
 export interface ConversationTurn {
   role: 'user' | 'assistant';
   content: string;
+  attachmentContext?: string;
   timestamp: string | Date;
   turnIndex: number;
   optimisticId?: string;
@@ -272,6 +273,7 @@ export interface PendingProcessMessage {
     size: number;
     category: 'image' | 'text' | 'binary';
   }>;
+  attachmentContext?: string;
   skillNames?: string[];
   createdAt: string;
 }

@@ -139,8 +139,8 @@ pub(super) fn check_process_schema(connection: &Connection) -> Result<()> {
     let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     // Additive queue provenance, relay indexes and turn-source JSON preserve
     // the typed process layout; generic turn reads include added columns.
-    // v44 to v48 changed only what the search index holds for user turns.
-    if !matches!(version, 38..=48) {
+    // v49 adds attachment provenance to turn rows.
+    if !matches!(version, 38..=49) {
         return Err(Error::UnsupportedVersion(version));
     }
     Ok(())

@@ -15,6 +15,7 @@ import { resolveRecordedProvider, type ProcessBindingSource } from '../processes
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildTitlePrompt, cleanGeneratedTitle, titleGenerationPolicy, titleModelMismatch, visiblePromptText } from '@plusplusoneplusplus/coc-native';
+import { visiblePromptTextWithContext } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;
 
@@ -76,8 +77,10 @@ export class TitleGenerationService {
     }
 
     generateIfNeeded(processId: string, turns: ConversationTurn[]): void {
-        const firstUserContent = (turns ?? []).find(t => t?.role === 'user')?.content ?? '';
-        if (!stripInjectedUserBlocks(firstUserContent)) return;
+        const firstUser = (turns ?? []).find(t => t?.role === 'user');
+        const firstUserContent = firstUser?.content ?? '';
+        const attachmentContext = firstUser?.attachmentContext ?? '';
+        if (!visiblePromptTextWithContext(firstUserContent, attachmentContext)) return;
 
         // A chat stopped before the reply still gets a title from the user's
         // text alone; the reply only sharpens the title when there is one.
@@ -85,7 +88,7 @@ export class TitleGenerationService {
 
         if (this.inFlightByProcessId.has(processId)) return;
 
-        const job = this.generate(processId, firstUserContent, firstAssistantContent)
+        const job = this.generate(processId, firstUserContent, firstAssistantContent, attachmentContext)
             .catch((err) => {
                 const errMsg = err instanceof Error ? err.message : String(err);
                 this.logger.warn(LogCategory.AI, `Title generation failed for ${processId}: ${errMsg}`);
@@ -97,14 +100,14 @@ export class TitleGenerationService {
         this.inFlightByProcessId.set(processId, job);
     }
 
-    private async generate(processId: string, firstUserContent: string, firstAssistantContent: string): Promise<void> {
+    private async generate(processId: string, firstUserContent: string, firstAssistantContent: string, attachmentContext: string): Promise<void> {
         const existing = await getProcessInfo(this.options.store, processId);
         if (existing?.title) {
             this.syncQueueDisplayName(processId, existing.customTitle || existing.title);
             return;
         }
 
-        const prompt = buildTitlePrompt(firstUserContent, firstAssistantContent);
+        const prompt = buildTitlePrompt(firstUserContent, firstAssistantContent, attachmentContext);
 
         const title = await this.generateTitle(prompt, existing);
         if (!title) return;

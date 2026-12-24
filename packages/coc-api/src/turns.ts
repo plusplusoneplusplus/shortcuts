@@ -53,6 +53,7 @@ export interface TurnJson {
     timeline: TimelineItemJson[];
     toolCalls?: TurnToolCallJson[];
     images?: string[];
+    attachmentContext?: string;
     suggestions?: string[];
     tokenUsage?: Record<string, unknown>;
     streaming?: boolean;
@@ -302,6 +303,7 @@ export function turnToProto(turn: TurnInput): Turn {
         timeline: (turn.timeline ?? []).map(timelineItemToProto).filter((e): e is TurnTimelineEntry => !!e),
         toolCalls: (turn.toolCalls ?? []).map(toolCallToProto).filter((c): c is TurnToolCall => !!c),
         images: strings(turn.images),
+        attachmentContext: typeof turn.attachmentContext === 'string' ? turn.attachmentContext : undefined,
         suggestions: strings(turn.suggestions),
         tokenUsage: tokenUsageToProto(turn.tokenUsage),
         streaming: turn.streaming === true,
@@ -338,6 +340,7 @@ export function turnFromProto(t: Turn): TurnJson {
         timeline: t.timeline.map(timelineItemFromProto).filter((e): e is TimelineItemJson => !!e),
         toolCalls: t.toolCalls.length ? t.toolCalls.map(toolCallFromProto) : undefined,
         images: t.images.length ? [...t.images] : undefined,
+        attachmentContext: t.attachmentContext,
         suggestions: t.suggestions.length ? [...t.suggestions] : undefined,
         tokenUsage: t.tokenUsage ? tokenUsageFromProto(t.tokenUsage) : undefined,
         streaming: t.streaming || undefined,

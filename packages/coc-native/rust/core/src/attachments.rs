@@ -85,6 +85,8 @@ pub struct MessageFiles {
     pub files: Vec<SavedFile>,
     /// The prompt's description of the files; empty without any.
     pub context: String,
+    /// Saved non-image files in the order of the prompt's attachment blocks.
+    pub file_paths: Vec<String>,
     /// Images the chat history keeps, by their place in the attachments, or in
     /// the message's `images` when `from_images`.
     pub image_indexes: Vec<usize>,
@@ -183,6 +185,7 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), Failure> {
 pub fn save(payloads: &[Payload], dir: &str) -> Result<Saved, Failure> {
     mkdir_p(dir)?;
     let mut saved = Saved::default();
+    let mut names = std::collections::HashSet::new();
     for (index, payload) in payloads.iter().enumerate() {
         let image = (payload.category == "image")
             .then(|| parse_image_data_url(&payload.data_url))
@@ -202,6 +205,12 @@ pub fn save(payloads: &[Payload], dir: &str) -> Result<Saved, Failure> {
         }
         if let Some(extension) = &extension {
             name = with_image_extension(&name, extension);
+        }
+        let original = name.clone();
+        let mut suffix = index;
+        while !names.insert(name.to_lowercase()) {
+            name = format!("{suffix}-{original}");
+            suffix += 1;
         }
         let path = node_path::join(&[dir, &name]);
         write(&path, &bytes)?;
@@ -328,6 +337,12 @@ pub fn process_message(
     if !accepted.is_empty() {
         let saved = save(&accepted, dir)?;
         message.context = describe(&saved.texts, &saved.binaries);
+        message.file_paths = saved
+            .texts
+            .iter()
+            .filter_map(|file| file.file_path.clone())
+            .chain(saved.binaries.iter().map(|file| file.file_path.clone()))
+            .collect();
         message.files = saved.files;
         message.image_indexes =
             accepted.iter().filter(|p| is_image_data_url(&p.data_url)).map(|p| p.index).collect();

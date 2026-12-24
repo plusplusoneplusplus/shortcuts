@@ -13,7 +13,7 @@ use super::raw_json::{array, decode_string, parse_array};
 use super::sql::{positional, text, text_column};
 use super::tool_output::Object;
 use super::workspace;
-use crate::forge_utils::preview::compute_message_preview;
+use crate::forge_utils::preview::compute_message_preview_with_context;
 use crate::shared_chat::{build_prompt_preview, INJECTED_PROMPT_BLOCK_TAGS};
 use crate::sqlite::process_reads::{self, ProcessFilter};
 use crate::sqlite::{Database, Error, Result, Row, Value};
@@ -121,11 +121,15 @@ pub fn truncate_conversation_json(
         let removed = conversation::truncate_turns(database, process_id, from_turn_index)?;
         let kept = process::get_turn_rows(database, process_id)?;
         let last_event_at = kept.last().and_then(|turn| text_column(turn, "timestamp"));
-        let preview = kept
-            .iter()
-            .rev()
-            .find(|turn| text_column(turn, "role") == Some("user"))
-            .and_then(|turn| message_preview(text_column(turn, "content").unwrap_or_default()));
+        let preview =
+            kept.iter().rev().find(|turn| text_column(turn, "role") == Some("user")).and_then(
+                |turn| {
+                    message_preview(
+                        text_column(turn, "content").unwrap_or_default(),
+                        text_column(turn, "attachment_context").unwrap_or_default(),
+                    )
+                },
+            );
         conversation::set_last_activity(database, process_id, last_event_at, preview.as_deref())?;
         Ok(Some(format!(
             "{{\"removed\":{},\"allTurns\":{}}}",
@@ -136,9 +140,10 @@ pub fn truncate_conversation_json(
 }
 
 /// A chat row's preview of a user message.
-fn message_preview(content: &str) -> Option<String> {
+fn message_preview(content: &str, context: &str) -> Option<String> {
     let content: Vec<u16> = content.encode_utf16().collect();
-    compute_message_preview(&content, MESSAGE_PREVIEW_LENGTH)
+    let context: Vec<u16> = context.encode_utf16().collect();
+    compute_message_preview_with_context(&content, &context, MESSAGE_PREVIEW_LENGTH)
         .map(|preview| String::from_utf16_lossy(&preview))
 }
 

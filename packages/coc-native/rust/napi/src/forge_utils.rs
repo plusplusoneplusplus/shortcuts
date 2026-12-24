@@ -10,9 +10,19 @@ pub fn forge_compare_versions(a: String, b: String) -> Option<i32> {
 }
 
 #[napi]
-pub fn forge_message_preview(content: Option<Utf16String>, max_length: u32) -> Option<Utf16String> {
-    preview::compute_message_preview(content.as_deref().unwrap_or_default(), max_length as usize)
-        .map(Into::into)
+pub fn forge_message_preview(
+    content: Option<Utf16String>,
+    max_length: u32,
+    attachment_context: Option<Utf16String>,
+) -> Option<Utf16String> {
+    let content = content.as_deref().unwrap_or_default();
+    match attachment_context {
+        Some(context) => {
+            preview::compute_message_preview_with_context(content, &context, max_length as usize)
+        }
+        None => preview::compute_message_preview(content, max_length as usize),
+    }
+    .map(Into::into)
 }
 
 #[napi]

@@ -476,6 +476,9 @@ pub fn save_attachments(payload: &mut Js, tmp_dir: &Path) -> Result<(), String> 
         let prompt = payload.prop("prompt");
         let prompt = text(&prompt).unwrap_or_default();
         payload.set("prompt", Js::Str(format!("{prompt}{}", saved.context)));
+        payload.set("attachmentContext", Js::Str(saved.context));
+        payload
+            .set("attachmentPaths", Js::Arr(saved.file_paths.into_iter().map(Js::Str).collect()));
     }
     Ok(())
 }

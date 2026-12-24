@@ -76,7 +76,14 @@ pub fn restart(source: &Source, failed: &Source, asked: Option<&str>) -> Result<
     let mut payload = Js::Obj(task.prop("payload").spread_entries());
     // The new chat is one of its own, and the files saved for the old one may be
     // gone; `images` and the prompt hold their content.
-    for key in ["processId", "imageTempDir", "attachments", "fileAttachmentMeta"] {
+    for key in [
+        "processId",
+        "imageTempDir",
+        "attachments",
+        "fileAttachmentMeta",
+        "attachmentContext",
+        "attachmentPaths",
+    ] {
         payload.remove(key);
     }
     if task.prop("type") == Js::str("chat") && !payload.prop("kind").truthy() {

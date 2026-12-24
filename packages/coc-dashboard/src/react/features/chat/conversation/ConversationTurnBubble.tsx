@@ -4,7 +4,7 @@ import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructio
 import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
 import { isUsageLimitError, plainChatFailure, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
-import { attachedFileBlocks, stripAttachedFileBlocks } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { splitTurnFiles } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -94,8 +94,7 @@ const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
 function copyTurnContent(turn: ClientConversationTurn): string {
     const text = turn.content || '';
-    const files = turn.role === 'user' ? attachedFileBlocks(text) : [];
-    return files.length > 0 && files.every(file => file.name) ? stripAttachedFileBlocks(text) : text;
+    return turn.role === 'user' ? splitTurnFiles(text, turn.attachmentContext).text : text;
 }
 
 function escapeAttr(value: string): string {
@@ -1486,10 +1485,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         () => parseTurnReferenceBlocks(isUser ? parsedUserContent.remainingContent : ''),
         [isUser, parsedUserContent.remainingContent],
     );
-    const attachedFiles = useMemo(() => isUser ? attachedFileBlocks(turnReferences.remainingContent) : [], [isUser, turnReferences.remainingContent]);
-    const userContentText = attachedFiles.length > 0 && attachedFiles.every(file => file.name)
-        ? stripAttachedFileBlocks(turnReferences.remainingContent)
-        : turnReferences.remainingContent;
+    const userFiles = useMemo(
+        () => splitTurnFiles(turnReferences.remainingContent, isUser ? turn.attachmentContext : undefined),
+        [isUser, turnReferences.remainingContent, turn.attachmentContext],
+    );
+    const attachedFiles = userFiles.files;
+    const userContentText = userFiles.text;
     const largePasteParts = useMemo(
         () => isUser && turn.pasteExternalized ? splitLargePasteTurnContent(userContentText) : null,
         [isUser, turn.pasteExternalized, userContentText],

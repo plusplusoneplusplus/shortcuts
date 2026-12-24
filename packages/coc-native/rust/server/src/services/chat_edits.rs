@@ -7,18 +7,20 @@
 use std::sync::Arc;
 
 use coc_api::v1::{
-    part::Kind, Chat, ChatState, DeleteMessageRequest, DeleteMessageResponse, ForkChatRequest,
-    ForkChatResponse, SendMessageRequest, UpdateChatRequest, UpdateChatResponse,
+    part::Kind, Attachment, Chat, ChatState, DeleteMessageRequest, DeleteMessageResponse,
+    ForkChatRequest, ForkChatResponse, SendMessageRequest, UpdateChatRequest, UpdateChatResponse,
     UpdateMessageRequest, UpdateMessageResponse,
 };
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
-use coc_native_core::shared_chat::{attached_file_blocks, strip_attached_file_blocks};
+use coc_native_core::shared_chat::attached_file_blocks;
+use coc_native_core::sqlite::Database;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::chat_acts::invalid;
+use super::chat_lookups::file_data;
 use super::chat_queue::{refuse, ChatQueue, QUEUE_FIELDS};
 use super::chat_reads::blocking;
 use super::chat_send::{no_chat, refused};
@@ -28,7 +30,7 @@ use super::{failed, Answer, Code};
 use crate::chat_messages::values::{is_true, items, text, Read};
 use crate::chat_messages::{turn_index, units, visible};
 use crate::chats::{Entry, GLOBAL_WORKSPACE};
-use crate::json::{json_struct, struct_json};
+use crate::json::struct_json;
 
 /// The other fields of a chat, which Node writes.
 const NODE_FIELDS: [&str; 9] = [
@@ -65,21 +67,31 @@ pub fn is_edit(req: &UpdateMessageRequest) -> bool {
     paths.iter().any(|path| path == "text") && paths.iter().all(known)
 }
 
-/// What an edit sends: the typed text, with the files `before` ended with,
-/// which reads do not show.
-fn edited(typed: &str, before: &str) -> String {
-    let before = units(before);
-    let keeps = attached_file_blocks(&units(typed)).is_empty();
-    let tail = match keeps && !attached_file_blocks(&before).is_empty() {
-        true => &before[strip_attached_file_blocks(&before).len()..],
-        false => &[],
-    };
-    let tail = String::from_utf16_lossy(tail);
-    if !js_trim(typed).is_empty() {
-        return format!("{typed}{tail}");
+pub(super) fn restore_attachments(
+    database: &Database,
+    chat: &str,
+    index: i32,
+    turn: &Js,
+) -> Read<Vec<Attachment>> {
+    let content = text(turn, "content");
+    let context = text(turn, "attachmentContext");
+    let blocks = attached_file_blocks(&units(context));
+    if !context.is_empty() && (!content.ends_with(context) || blocks.is_empty()) {
+        return Err(refuse(Code::FailedPrecondition, "The original attachments are unavailable"));
     }
-    let files = tail.trim_start();
-    if files.is_empty() { typed.to_owned() } else { files.to_owned() }
+    let mut attachments = crate::chat_messages::attachments(turn)?;
+    let images = attachments.len() - blocks.len();
+    for (file_index, attachment) in attachments.iter_mut().skip(images).enumerate() {
+        let data = file_data(database, chat, i64::from(index), file_index)?
+            .filter(|data| {
+                blocks[file_index].size < 0.0 || data.len() as f64 == blocks[file_index].size
+            })
+            .ok_or_else(|| {
+                refuse(Code::NotFound, format!("attachment {} is unavailable", attachment.name))
+            })?;
+        attachment.data = data;
+    }
+    Ok(attachments)
 }
 
 impl ChatQueue {
@@ -152,9 +164,8 @@ impl ChatQueue {
                 ..Default::default()
             });
         }
-        let turn = turn.ok_or_else(|| {
-            refuse(Code::NotFound, format!("message {message} not found"))
-        })?;
+        let turn =
+            turn.ok_or_else(|| refuse(Code::NotFound, format!("message {message} not found")))?;
         let Rewound { restored, turns_removed } = self.rewind(&id, turn).await?;
         Ok(DeleteMessageResponse {
             text: visible(&restored.content),
@@ -194,9 +205,8 @@ impl ChatQueue {
             Some(turn) if turn_index(turn)? == index => Some(turn),
             _ => None,
         };
-        let turn = found.ok_or_else(|| {
-            refuse(Code::NotFound, format!("message {} not found", message.id))
-        })?;
+        let turn = found
+            .ok_or_else(|| refuse(Code::NotFound, format!("message {} not found", message.id)))?;
         if req.update_mask.is_some_and(|mask| mask.paths.len() > 1) {
             return Err(invalid("\"text\" is updated on its own"));
         }
@@ -208,18 +218,15 @@ impl ChatQueue {
             _ => None,
         });
         let typed: String = typed.collect();
-        let text = edited(&typed, text(turn, "content"));
-        let images = match turn.prop("images") {
-            Js::Arr(images) if !images.is_empty() => Some(images),
-            _ => None,
-        };
-        // A message can be only images.
-        if js_trim(&text).is_empty() && images.is_none() {
-            return Err(invalid("text is required"));
+        let (database, id, turn) = (self.reads.store()?.database, chat_id.clone(), turn.clone());
+        let attachments =
+            blocking(move || restore_attachments(&database, &id, index, &turn)).await?;
+        if js_trim(&typed).is_empty() && attachments.is_empty() {
+            return Err(invalid("text or an attachment is required"));
         }
         self.rewind(&chat_id, index).await?;
-        let options = images.map(|images| json_struct(&Js::obj(vec![("images", Js::Arr(images))])));
-        let request = SendMessageRequest { chat_id, text, options, ..Default::default() };
+        let request =
+            SendMessageRequest { chat_id, text: typed, attachments, ..Default::default() };
         let sent = self.send(request).await?;
         Ok(UpdateMessageResponse { message: sent.message, chat: sent.chat })
     }
@@ -314,9 +321,9 @@ impl ChatQueue {
             let store = self.reads.store()?;
             blocking(move || {
                 let known = is_group_id(&id) && store.workspace(&id)?.group.is_some();
-                known.then_some(()).ok_or_else(|| {
-                    refuse(Code::NotFound, format!("project {id} not found"))
-                })
+                known
+                    .then_some(())
+                    .ok_or_else(|| refuse(Code::NotFound, format!("project {id} not found")))
             })
             .await?;
         }
@@ -337,8 +344,7 @@ impl ChatQueue {
         }
         let auto = chat.auto_compact.clone().unwrap_or_default();
         if has("auto_compact") {
-            let args =
-                json!({ "enabled": auto.enabled, "thresholdTokens": auto.threshold_tokens });
+            let args = json!({ "enabled": auto.enabled, "thresholdTokens": auto.threshold_tokens });
             self.act(id, "auto-compact", args).await?;
         }
         if has("auto_compact.paused") && auto.paused_reason.is_empty() {
@@ -376,22 +382,5 @@ impl ChatQueue {
             self.act(id, "pad", args).await?;
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_edit_keeps_the_files_of_the_message() {
-        let file = "<attached_file name=\"a.txt\" type=\"text/plain\" size=\"2\">\nhi\n</attached_file>";
-        let before = format!("Look\n\n{file}");
-        assert_eq!(edited("See", &before), format!("See\n\n{file}"));
-        assert_eq!(edited(" ", &before), file);
-        let other = format!("See\n\n{}", file.replace("a.txt", "b.txt"));
-        assert_eq!(edited(&other, &before), other);
-        assert_eq!(edited("See", "Look"), "See");
-        assert_eq!(edited("", "Look"), "");
     }
 }

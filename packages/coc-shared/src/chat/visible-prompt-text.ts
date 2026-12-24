@@ -15,7 +15,7 @@ export type { AttachedFileBlock, ChatTitleSource } from './generated-types';
  * inside the block, so it holds no user text and the result is `''`. A quoted
  * block later in the user's own text is kept.
  */
-export function visiblePromptText(text: string | null | undefined): string {
+function withoutInjectedPromptBlocks(text: string | null | undefined): string {
     let remaining = (text ?? '').trimStart();
     for (;;) {
         const tag = INJECTED_PROMPT_BLOCK_TAGS.find(candidate => remaining.startsWith(`<${candidate}>`));
@@ -25,7 +25,11 @@ export function visiblePromptText(text: string | null | undefined): string {
         if (closingStart < 0) return '';
         remaining = remaining.slice(closingStart + closingTag.length).trimStart();
     }
-    return stripAttachedFileBlocks(remaining).trim();
+    return remaining;
+}
+
+export function visiblePromptText(text: string | null | undefined): string {
+    return stripAttachedFileBlocks(withoutInjectedPromptBlocks(text)).trim();
 }
 
 const ATTACHED_FILE_BLOCK = /<attached_file((?:\s+[a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/attached_file>/g;
@@ -49,6 +53,28 @@ export function attachedFileBlocks(text: string | null | undefined): AttachedFil
         blocks.push({ name: attrs.name ?? '', path, type: attrs.type ?? '', size, content: path ? '' : match[2] });
     }
     return blocks;
+}
+
+/** Separate server-recorded attachment context without interpreting typed text as files. */
+export function splitTurnFiles(content: string, attachmentContext?: string): { text: string; files: AttachedFileBlock[] } {
+    if (!attachmentContext || !content.endsWith(attachmentContext)) return { text: content, files: [] };
+    const files = attachedFileBlocks(attachmentContext);
+    if (!files.length || files.some(file => !file.name)) return { text: content, files: [] };
+    return { text: content.slice(0, -attachmentContext.length), files };
+}
+
+/** Visible text when the server knows which suffix it appended. */
+export function visiblePromptTextWithContext(text: string | null | undefined, attachmentContext?: string): string {
+    return withoutInjectedPromptBlocks(splitTurnFiles(text ?? '', attachmentContext).text).trim();
+}
+
+export function buildPromptPreviewWithContext(text: string | null | undefined, attachmentContext?: string): string {
+    const visible = visiblePromptTextWithContext(text, attachmentContext)
+        || splitTurnFiles(text ?? '', attachmentContext).files[0]?.name
+        || '';
+    return visible.length > PROMPT_PREVIEW_MAX_LENGTH
+        ? visible.substring(0, PROMPT_PREVIEW_MAX_LENGTH - 3) + '...'
+        : visible;
 }
 
 /** A stored user prompt without the `<attached_file>` blocks the server appended at its end. */

@@ -431,7 +431,16 @@ describe('Connect RPC: ChatService', () => {
     const outputBus = createProcessEventBus();
     /** Turns in progress as the executor holds them, ahead of the stored streaming turn. */
     const liveTurns = new Map<string, LiveStreamingTurn>();
+    const attachmentData = new Map<string, Buffer>();
     const store = {
+        getDatabase: () => ({
+            prepare: () => ({
+                get: (chatId: string, turnIndex: number, fileIndex: number) => {
+                    const data = attachmentData.get(`${chatId}:${turnIndex}:${fileIndex}`);
+                    return data ? { data } : undefined;
+                },
+            }),
+        }),
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
         getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[]; archived?: boolean }) => {
             summaryScopes.push(filter?.workspaceId ?? '*');
@@ -471,6 +480,7 @@ describe('Connect RPC: ChatService', () => {
         searchedFor = [];
         seenMap = {};
         liveTurns.clear();
+        attachmentData.clear();
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
         entries = [];
         processes = new Map();
@@ -1186,10 +1196,13 @@ describe('Connect RPC: ChatService', () => {
             const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-files-'));
             const pdf = path.join(dir, 'spec.pdf');
             fs.writeFileSync(pdf, Buffer.from('%PDF-1.4 x'));
-            const content = 'Look at these\n\n<attached_file name="notes.txt" type="text/plain" size="5">\nhello\n</attached_file>'
+            const attachmentContext = '\n\n<attached_file name="notes.txt" type="text/plain" size="5">\nhello\n</attached_file>'
                 + `\n\n<attached_file name="spec.pdf" path="${pdf}" type="application/pdf" size="10">\nA application/pdf file of 10 bytes. Read it at the path above if you need its contents.\n</attached_file>`
                 + '\n\n<attached_file name="old.md">\n# legacy\n</attached_file>';
-            addProcess({ id: 'g9', workspaceId: GLOBAL }, {}, [turn(0, 'user', content, { images: Array.from({ length: 7 }, () => image) }), turn(1, 'assistant', 'Ok')]);
+            addProcess({ id: 'g9', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Look at these' + attachmentContext, { attachmentContext, images: Array.from({ length: 7 }, () => image) }), turn(1, 'assistant', 'Ok')]);
+            attachmentData.set('g9:0:0', Buffer.from('hello'));
+            attachmentData.set('g9:0:1', Buffer.from('%PDF-1.4 x'));
+            attachmentData.set('g9:0:2', Buffer.from('# legacy'));
             const { messages } = await chats().listMessages({ chatId: 'g9', omitAttachmentData: true });
             expect(messages[0].parts.map(p => p.kind.case === 'text' ? p.kind.value : '')).toEqual(['Look at these']);
             expect(messages[0].attachments.slice(7).map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes)])).toEqual([
@@ -1203,6 +1216,8 @@ describe('Connect RPC: ChatService', () => {
             const image7 = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a7' });
             expect([...image7.attachment!.data]).toEqual([...png]);
             fs.rmSync(dir, { recursive: true, force: true });
+            expect(Buffer.from((await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a9' })).attachment!.data).toString()).toBe('%PDF-1.4 x');
+            attachmentData.delete('g9:0:1');
             await expect(chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a9' }))
                 .rejects.toMatchObject({ code: Code.NotFound });
         });
@@ -1293,10 +1308,11 @@ describe('Connect RPC: ChatService', () => {
         });
 
         it('keeps attached files when a message is edited or retried', async () => {
-            const files = '\n\n<attached_file name="notes.txt" path="/tmp/notes.txt" type="text/plain" size="5">\nhello\n</attached_file>';
-            const sent = () => rest.filter(r => r.url === '/api/processes/g1/message').map(r => (r.body as { content?: string }).content);
+            const files = '\n\n<attached_file name="notes.txt" type="text/plain" size="5">\nhello\n</attached_file>';
+            attachmentData.set('g1:0:0', Buffer.from('hello'));
+            const sent = () => rest.filter(r => r.url === '/api/processes/g1/message').map(r => r.body as { content?: string; attachments?: unknown[] });
             const reset = (content: string) => {
-                turns.set('g1', [turn(0, 'user', content)]);
+                turns.set('g1', [turn(0, 'user', content, { attachmentContext: files })]);
                 rest.length = 0;
                 turnCalls.length = 0;
             };
@@ -1309,18 +1325,23 @@ describe('Connect RPC: ChatService', () => {
             // An edit sends the new text with the original files.
             reset('Summarize this' + files);
             await update('Summarize this briefly');
-            expect(sent()).toEqual(['Summarize this briefly' + files]);
+            expect(sent()).toMatchObject([{ content: 'Summarize this briefly', attachments: [{ name: 'notes.txt', dataUrl: 'data:text/plain;base64,aGVsbG8=' }] }]);
 
             // A files-only message retried with empty text sends its files.
-            reset(files.trimStart());
+            reset(files);
             await update();
             expect(turnCalls).toEqual([['rewind', 'g1', 0]]);
-            expect(sent()).toEqual([files.trimStart()]);
+            expect(sent()).toMatchObject([{ content: '', attachments: [{ name: 'notes.txt' }] }]);
 
-            // Text that already carries the blocks is sent as is, not doubled.
+            // Typed attachment-shaped text remains text alongside the file.
             reset('Summarize this' + files);
             await update('Summarize this' + files);
-            expect(sent()).toEqual(['Summarize this' + files]);
+            expect(sent()).toMatchObject([{ content: 'Summarize this' + files, attachments: [{ name: 'notes.txt' }] }]);
+
+            reset('Summarize this' + files);
+            attachmentData.delete('g1:0:0');
+            await expect(update('changed')).rejects.toMatchObject({ code: Code.NotFound });
+            expect(turnCalls).toEqual([]);
         });
 
         it('turns a refused rewind into FailedPrecondition', async () => {

@@ -163,8 +163,16 @@ pub fn executor_title_derive_script_title(script: Utf16String) -> Utf16String {
 
 /// The prompt asking a model for a chat title.
 #[napi]
-pub fn executor_title_prompt(first_user: Utf16String, first_assistant: Utf16String) -> Utf16String {
-    title::title_prompt(&first_user, &first_assistant).into()
+pub fn executor_title_prompt(
+    first_user: Utf16String,
+    first_assistant: Utf16String,
+    attachment_context: Option<Utf16String>,
+) -> Utf16String {
+    match attachment_context {
+        Some(context) => title::title_prompt_with_context(&first_user, &first_assistant, &context),
+        None => title::title_prompt(&first_user, &first_assistant),
+    }
+    .into()
 }
 
 /// A model's title answer, cleaned.

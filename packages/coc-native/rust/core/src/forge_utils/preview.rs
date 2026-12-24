@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regress::{Match, Regex};
 
-use crate::shared_chat::visible_prompt_text;
+use crate::shared_chat::{visible_prompt_text, visible_prompt_text_with_context};
 
 fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).expect("valid preview pattern")
@@ -104,15 +104,30 @@ fn first_group(m: &Match, text: &[u16]) -> Vec<u16> {
 /// A single-line preview of `content` of at most `max_length` UTF-16 units,
 /// `None` when nothing visible is left.
 pub fn compute_message_preview(content: &[u16], max_length: usize) -> Option<Vec<u16>> {
-    if content.is_empty() {
-        return None;
-    }
-    let mut text = visible_prompt_text(content);
+    format_message_preview(visible_prompt_text(content), max_length, true)
+}
+
+/// A user-turn preview with an explicitly recorded attachment suffix.
+pub fn compute_message_preview_with_context(
+    content: &[u16],
+    context: &[u16],
+    max_length: usize,
+) -> Option<Vec<u16>> {
+    format_message_preview(visible_prompt_text_with_context(content, context), max_length, false)
+}
+
+fn format_message_preview(
+    mut text: Vec<u16>,
+    max_length: usize,
+    strip_html: bool,
+) -> Option<Vec<u16>> {
     for (re, with) in [(&*FENCED, " "), (&*INLINE_CODE, " "), (&*IMAGE, " ")] {
         text = replace_all(&text, re, literal(with));
     }
     text = replace_all(&text, &LINK, first_group);
-    text = replace_all(&text, &HTML_TAG, literal(" "));
+    if strip_html {
+        text = replace_all(&text, &HTML_TAG, literal(" "));
+    }
     text = replace_all(&text, &WHITESPACE, literal(" "));
     let text = trim(&text);
     if text.is_empty() {

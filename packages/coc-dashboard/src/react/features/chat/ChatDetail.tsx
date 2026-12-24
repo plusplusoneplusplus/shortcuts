@@ -1,6 +1,6 @@
 /** ChatDetail — unified detail surface for the Activity tab. */
 
-import { attachedFileBlocks, stripAttachedFileBlocks, visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { splitTurnFiles, visiblePromptTextWithContext } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -25,7 +25,7 @@ import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { useFileAttachments } from './hooks/useFileAttachments';
-import { restoreTurnFiles } from './utils/restoreTurnFiles';
+import { restoreTurnFiles, restoreTurnImages } from './utils/restoreTurnFiles';
 import { rewindImagesToAttachments } from './utils/rewindImages';
 import { useDesktopScreenshotAttach } from './hooks/useDesktopScreenshotAttach';
 import { useTextPaste } from './hooks/useTextPaste';
@@ -566,7 +566,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Same order as the sidebar: a chat stopped before it got a title shows the
     // user's own prompt text, never the hidden style block.
     const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName
-        || visiblePromptText(task?.promptPreview || task?.prompt) || undefined;
+        || visiblePromptTextWithContext(task?.promptPreview || task?.prompt, task?.payload?.attachmentContext) || undefined;
 
     const {
         unifiedPanelHost, unifiedPanelHostRef, resolvableWorkspacesRef, openCommitInPanel, openFileRef,
@@ -1123,14 +1123,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const sendInterruptedTurnFollowUp = useCallback((message: string, originalTurn?: ClientConversationTurn) => {
         const liveMode = normalizeChatMode(metadataProcess?.metadata?.mode);
         const baseMode = liveMode ?? selectedMode;
-        const files = originalTurn ? attachedFileBlocks(originalTurn.content) : [];
-        const hasFiles = files.length > 0 && files.every(file => file.name);
-        const images = rewindImagesToAttachments(originalTurn?.images);
-        if ((originalTurn?.imagesCount ?? 0) > images.length) {
-            setError(tr('notes.fileNotFound'));
-            return;
-        }
-        if (!hasFiles && images.length === 0) {
+        const { files, text } = splitTurnFiles(message, originalTurn?.attachmentContext);
+        const hasFiles = files.length > 0;
+        const inlineImages = rewindImagesToAttachments(originalTurn?.images);
+        const imageCount = Math.max(originalTurn?.imagesCount ?? 0, inlineImages.length);
+        if (!hasFiles && imageCount === 0) {
             void sendFollowUp(message, 'enqueue', {
                 includeComposerContext: false,
                 modeOverride: baseMode === 'ralph' ? 'ask' : baseMode,
@@ -1140,10 +1137,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         void (async () => {
             try {
                 if (!processId || originalTurn?.turnIndex === undefined) throw new Error('Chat unavailable');
-                const restored = hasFiles
-                    ? await restoreTurnFiles(client, processId, originalTurn.turnIndex, originalTurn.images?.length || originalTurn.imagesCount || 0, files)
-                    : [];
-                await sendFollowUp(hasFiles ? stripAttachedFileBlocks(message) : message, 'enqueue', {
+                const [images, restored] = await Promise.all([
+                    imageCount > inlineImages.length
+                        ? restoreTurnImages(client, processId, originalTurn.turnIndex, imageCount)
+                        : Promise.resolve(inlineImages),
+                    hasFiles ? restoreTurnFiles(client, processId, originalTurn.turnIndex, imageCount, files) : Promise.resolve([]),
+                ]);
+                await sendFollowUp(text, 'enqueue', {
                     includeComposerContext: false, attachmentsOverride: [...images, ...restored],
                     modeOverride: baseMode === 'ralph' ? 'ask' : baseMode,
                 });
@@ -1898,15 +1898,22 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         // `turnIndex` vs. array position), so accept either.
         const turn = turns.find(t => t.turnIndex === turnIndex) ?? turns[turnIndex];
         const content = typeof turn?.content === 'string' ? turn.content : '';
-        const files = attachedFileBlocks(content);
-        const hasFiles = files.length > 0 && files.every(file => file.name);
+        const { files, text } = splitTurnFiles(content, turn?.attachmentContext);
+        const hasFiles = files.length > 0;
+        const inlineImageCount = rewindImagesToAttachments(turn?.images).length;
+        const imageCount = Math.max(turn?.imagesCount ?? 0, inlineImageCount);
+        const loadImages = imageCount > inlineImageCount;
         return (
             <InlineTurnEditor
-                initialText={hasFiles ? stripAttachedFileBlocks(content) : content}
-                initialImages={turn?.images}
-                loadOriginalFiles={hasFiles ? () => {
+                initialText={text}
+                initialImages={loadImages ? undefined : turn?.images}
+                loadOriginalFiles={hasFiles || loadImages ? async () => {
                     if (!processId) return Promise.reject(new Error('Chat unavailable'));
-                    return restoreTurnFiles(client, processId, turnIndex, turn?.images?.length || turn?.imagesCount || 0, files);
+                    const [images, restored] = await Promise.all([
+                        loadImages ? restoreTurnImages(client, processId, turnIndex, imageCount) : Promise.resolve([]),
+                        hasFiles ? restoreTurnFiles(client, processId, turnIndex, imageCount, files) : Promise.resolve([]),
+                    ]);
+                    return [...images, ...restored];
                 } : undefined}
                 workspaceId={workspaceId}
                 skills={augmentedSkills}

@@ -213,6 +213,10 @@ export interface ConversationTurn {
     timeline: TimelineItem[];
     /** Base64 data-URL strings for user-attached images */
     images?: string[];
+    /** File context appended by the server, separate from the user's text. */
+    attachmentContext?: string;
+    /** Temporary source paths, used only while persisting the turn's file bytes. */
+    attachmentPaths?: string[];
     /** True for turns prepended from a prior session during cold resume */
     historical?: boolean;
     /** Suggested follow-up messages the user can send (assistant turns only). */
@@ -618,6 +622,8 @@ export interface PendingMessage {
     imageTempDir?: string;
     /** Display metadata for non-image file attachments (preserved for the drained user turn). */
     fileAttachmentMeta?: PendingFileAttachmentMeta[];
+    attachmentContext?: string;
+    attachmentPaths?: string[];
     /** Selected skill names to inject as `context.skills` on the drained follow-up payload. */
     skillNames?: string[];
     /**

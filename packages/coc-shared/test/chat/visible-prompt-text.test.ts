@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachedFileBlocks, buildPromptPreview, chatDisplayTitle, stripAttachedFileBlocks, visiblePromptText } from '../../src/chat/visible-prompt-text';
+import { attachedFileBlocks, buildPromptPreview, buildPromptPreviewWithContext, chatDisplayTitle, splitTurnFiles, stripAttachedFileBlocks, visiblePromptText, visiblePromptTextWithContext } from '../../src/chat/visible-prompt-text';
 
 const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action.\n</chat-style>';
 
@@ -102,5 +102,18 @@ describe('attached file blocks', () => {
         expect(stripAttachedFileBlocks(prompt.slice(0, prompt.length - 30))).toBe('Summarize');
         expect(stripAttachedFileBlocks('Hi\n\n<attached_file name="lo')).toBe('Hi');
         expect(stripAttachedFileBlocks('I typed <attached_file name="x"> myself')).toBe('I typed <attached_file name="x"> myself');
+    });
+
+    it('only removes the context that was recorded for the turn', () => {
+        const typed = block('name="example.txt" type="text/plain" size="1"', 'x');
+        const context = '\n\n' + block('name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2"', 'hi')
+            + '\n\n' + block('name="data.bin" path="/tmp/data.bin" type="application/octet-stream" size="2"', 'binary');
+        expect(splitTurnFiles(typed, undefined)).toEqual({ text: typed, files: [] });
+        const result = splitTurnFiles(typed + context, context);
+        expect(result.text).toBe(typed);
+        expect(result.files.map(file => file.name)).toEqual(['a "b"<.txt', 'data.bin']);
+        expect(visiblePromptTextWithContext(STYLE_BLOCK + '\n\n' + typed + context, context)).toBe(typed);
+        expect(buildPromptPreviewWithContext(typed, undefined)).toBe(typed);
+        expect(buildPromptPreviewWithContext(context, context)).toBe('a "b"<.txt');
     });
 });

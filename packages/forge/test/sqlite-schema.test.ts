@@ -351,7 +351,7 @@ describe('sqlite-schema', () => {
     it('getSchemaVersion returns SCHEMA_VERSION after initialization', () => {
         initializeDatabase(db);
         expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION);
-        expect(SCHEMA_VERSION).toBe(48);
+        expect(SCHEMA_VERSION).toBe(49);
     });
 
     it('creates context-window breakdown columns on processes', () => {

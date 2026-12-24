@@ -412,6 +412,7 @@ fn write_turn(out: &mut String, row: &Row, without_tool_calls: bool) {
     put_truthy(&mut writer, "compactionSummary", row, "compaction_summary");
     put_truthy(&mut writer, "repoGroupContext", row, "repo_group_context");
     put_truthy(&mut writer, "chatModeContext", row, "chat_mode_context");
+    put_truthy(&mut writer, "attachmentContext", row, "attachment_context");
     put_truthy(&mut writer, "model", row, "model");
     put_truthy(&mut writer, "mode", row, "mode");
     put_truthy(&mut writer, "provider", row, "provider");
@@ -778,6 +779,7 @@ pub fn turn_insert_row(turn_json: &str, process_id: &str) -> Result<Row> {
         ("compaction_summary", "compactionSummary"),
         ("repo_group_context", "repoGroupContext"),
         ("chat_mode_context", "chatModeContext"),
+        ("attachment_context", "attachmentContext"),
         ("provider", "provider"),
         ("segment_id", "segmentId"),
         ("relay_request_id", "relayRequestId"),
@@ -811,6 +813,7 @@ pub fn turn_insert_row(turn_json: &str, process_id: &str) -> Result<Row> {
     }
     row.insert("token_usage".into(), json_text(get("tokenUsage")));
     row.insert("turn_source".into(), json_text(get("turnSource")));
+    row.insert("attachment_paths".into(), json_text(get("attachmentPaths")));
     row.insert("deleted_at".into(), iso_optional(get("deletedAt"), "turn.deletedAt")?);
     row.insert("pinned_at".into(), iso_optional(get("pinnedAt"), "turn.pinnedAt")?);
     Ok(row)

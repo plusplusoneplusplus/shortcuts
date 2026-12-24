@@ -25,7 +25,9 @@ use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::llm_tools::{run_ready, Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::project_access;
-use coc_native_core::shared_chat::{attached_file_blocks, visible_prompt_text};
+use coc_native_core::shared_chat::{
+    attached_file_blocks, visible_prompt_text, visible_prompt_text_with_context,
+};
 use coc_native_core::{shared_reference, shared_runtime};
 use prost_types::Timestamp;
 use regress::Regex;
@@ -181,7 +183,12 @@ impl<'a> Chat<'a> {
         } else if is_compaction_result(turn) {
             parts.list.push(command_compaction(turn, index)?);
         } else if user {
-            parts.add_text(&visible(text(turn, "content")), None);
+            let content = units(text(turn, "content"));
+            let context = units(text(turn, "attachmentContext"));
+            parts.add_text(
+                &String::from_utf16_lossy(&visible_prompt_text_with_context(&content, &context)),
+                None,
+            );
         } else {
             parts.add_text(&plain_failure(text(turn, "content"))?, None);
         }
@@ -638,7 +645,10 @@ pub fn attachments(turn: &Js) -> Read<Vec<Attachment>> {
         let Js::Str(url) = image else { continue };
         attachments.extend(image_attachment(url, index)?);
     }
-    for block in attached_file_blocks(&units(text(turn, "content"))) {
+    let content = text(turn, "content");
+    let context = text(turn, "attachmentContext");
+    let context = if !context.is_empty() && content.ends_with(context) { context } else { "" };
+    for block in attached_file_blocks(&units(context)) {
         let mime_type = String::from_utf16_lossy(&block.file_type);
         attachments.push(Attachment {
             name: String::from_utf16_lossy(&block.name),

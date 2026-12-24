@@ -27,13 +27,15 @@ use coc_native_core::queue_ops::restart::{
     asked_provider, check_summary, restart, summary, Source,
 };
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::Error as SqliteError;
+use coc_native_core::sqlite::{Database, Error as SqliteError, Parameters, Value as SqliteValue};
 use coc_native_core::store::process_ops::{get_process_head_json, get_process_json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::chat_edits::restore_attachments;
 use super::chat_queue::{head, refuse, refused, ChatQueue};
 use super::chat_reads::blocking;
+use super::chat_service::History;
 use super::chat_updates::save;
 use super::queue_rows::{first_task, queue_task, whole, QUEUE_PREFIX};
 use super::{failed, node_query_failed, Answer, Code};
@@ -100,6 +102,34 @@ pub(super) fn attachments(sent: &[Attachment]) -> Read<Js> {
         ]))
     });
     Ok(Js::Arr(files.collect::<Read<_>>()?))
+}
+
+fn restart_files(database: &Database, id: &str) -> Read<Option<(String, Vec<Attachment>)>> {
+    let first = database.prepare(
+        "SELECT turn_index FROM conversation_turns WHERE process_id = ? AND role = 'user' AND deleted_at IS NULL ORDER BY turn_index LIMIT 1",
+    ).get(&Parameters::Positional(vec![SqliteValue::Text(id.to_owned())]))
+        .map_err(|error| failed("reading the original message", error))?;
+    let Some(SqliteValue::Integer(index)) = first.and_then(|mut row| row.remove("turn_index"))
+    else {
+        return Ok(None);
+    };
+    let index =
+        i32::try_from(index).map_err(|error| failed("reading the original message", error))?;
+    let page = History::read(database, id, "", 1, Some(i64::from(index) + 1))?
+        .ok_or_else(|| refuse(Code::NotFound, "The original chat is unavailable"))?;
+    let Some(turn) = page.turns.last() else { return Ok(None) };
+    let context = text(turn, "attachmentContext");
+    if context.is_empty() {
+        return Ok(None);
+    }
+    if !text(turn, "content").ends_with(context) {
+        return Err(refuse(
+            Code::FailedPrecondition,
+            "The original attachments are unavailable for retry",
+        ));
+    }
+    let files = restore_attachments(database, id, index, turn)?;
+    Ok(Some((context.to_owned(), files)))
 }
 
 /// The project a new chat goes into.
@@ -196,7 +226,8 @@ fn starting_chat(id: String, req: &CreateChatRequest, project: Option<&Project>)
 
 /// The parts of a message that is only text.
 pub(super) fn text_parts(text: String) -> Vec<Part> {
-    let part = |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
+    let part =
+        |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
     Some(text).filter(|text| !text.is_empty()).map(part).into_iter().collect()
 }
 
@@ -280,11 +311,41 @@ impl ChatQueue {
         if let Some(provider) = asked.filter(|_| again.switches) {
             self.check_provider(&provider).await?;
         }
-        let payload = again.spec.prop("payload");
+        let mut spec = again.spec;
+        let mut payload = spec.prop("payload");
+        let old_context = text(&source.task.prop("payload"), "attachmentContext").to_owned();
+        let source_id = source.chat.as_ref().map(|chat| text(chat, "id").to_owned());
+        if let Some(id) = source_id.filter(|id| !id.is_empty()) {
+            let database = self.reads.store()?.database;
+            let restored = blocking(move || restart_files(&database, &id)).await?;
+            if let Some((context, files)) = restored {
+                let prompt = text(&payload, "prompt");
+                let typed = prompt.strip_suffix(&context).ok_or_else(|| {
+                    refuse(
+                        Code::FailedPrecondition,
+                        "The original attachments are unavailable for retry",
+                    )
+                })?;
+                payload.set("prompt", Js::Str(typed.to_owned()));
+                payload.set("attachments", attachments(&files)?);
+                payload.remove("images");
+            } else if !old_context.is_empty() {
+                return Err(refuse(
+                    Code::FailedPrecondition,
+                    "The original attachments are unavailable for retry",
+                ));
+            }
+        } else if !old_context.is_empty() {
+            return Err(refuse(
+                Code::FailedPrecondition,
+                "The original attachments are unavailable for retry",
+            ));
+        }
+        spec.set("payload", payload.clone());
         let own = payload.prop("provider");
         let own = provider(&own).map(str::to_owned);
         let is_chat = text(&payload, "kind") == "chat";
-        let task = self.add_task(again.spec, None).await?;
+        let task = self.add_task(spec, None).await?;
         if let Some(chat) = source.chat.filter(|_| is_chat) {
             self.link_restart(&chat, &task, own).await;
         }
@@ -463,8 +524,8 @@ impl ChatQueue {
     async fn settings(&self, task: &Js) -> Read<Settings> {
         let (payload, config) = (task.prop("payload"), task.prop("config"));
         let own = payload.prop("provider");
-        let starts = text(&payload, "kind") == "chat"
-            && js_trim(text(&payload, "processId")).is_empty();
+        let starts =
+            text(&payload, "kind") == "chat" && js_trim(text(&payload, "processId")).is_empty();
         let body = json!({
             "workspaceId": string(&payload, "workspaceId"),
             "provider": provider(&own),

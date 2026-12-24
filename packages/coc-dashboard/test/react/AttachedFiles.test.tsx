@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AttachedFiles } from '../../src/react/features/chat/conversation/AttachedFiles';
-import { restoreTurnFiles } from '../../src/react/features/chat/utils/restoreTurnFiles';
+import { restoreTurnFiles, restoreTurnImages } from '../../src/react/features/chat/utils/restoreTurnFiles';
 import type { CocClient } from '../../src/react/api/coc-client';
 
 const getAttachment = vi.hoisted(() => vi.fn());
@@ -42,5 +42,18 @@ describe('sent file attachments', () => {
         expect(getAttachment.mock.calls.map(([request]) => request.attachmentId)).toEqual(['a2', 'a3']);
         getAttachment.mockResolvedValueOnce({ attachment: { data: new Uint8Array() } });
         await expect(restoreTurnFiles({} as CocClient, 'chat', 3, 0, [text])).rejects.toThrow('Attachment unavailable');
+    });
+
+    it('restores lazy images before editing or retrying', async () => {
+        getAttachment.mockResolvedValueOnce({ attachment: {
+            name: 'image-1.png', mimeType: 'image/png', sizeBytes: 2n, data: new Uint8Array([0, 255]),
+        } });
+        const images = await restoreTurnImages({} as CocClient, 'chat', 3, 1);
+        expect(images[0]).toMatchObject({ name: 'image-1.png', dataUrl: 'data:image/png;base64,AP8=' });
+        expect(getAttachment).toHaveBeenCalledWith({ chatId: 'chat', messageId: 't3', attachmentId: 'a1' });
+        getAttachment.mockResolvedValueOnce({ attachment: {
+            name: 'image-1.png', mimeType: 'image/png', sizeBytes: 2n, data: new Uint8Array([0]),
+        } });
+        await expect(restoreTurnImages({} as CocClient, 'chat', 3, 1)).rejects.toThrow('Image unavailable');
     });
 });

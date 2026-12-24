@@ -1137,7 +1137,7 @@
      },
      {
       "type": "file",
-      "path": "<dir>/same.txt",
+      "path": "<dir>/1-same.txt",
       "displayName": "same.txt"
      }
     ],
@@ -1158,7 +1158,8 @@
     ]
    },
    "saved": {
-    "same.txt": "dHdv"
+    "1-same.txt": "dHdv",
+    "same.txt": "b25l"
    },
    "legacy": false,
    "wire": true

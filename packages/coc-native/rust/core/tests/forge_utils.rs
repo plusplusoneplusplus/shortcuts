@@ -50,6 +50,25 @@ fn previews_strip_markup_and_truncate_in_utf16() {
 }
 
 #[test]
+fn turn_preview_keeps_typed_file_markup_and_removes_only_the_recorded_suffix() {
+    let typed = "<attached_file name=\"typed.txt\">\nhello\n</attached_file>";
+    let suffix = "\n\n<attached_file name=\"sent.txt\" type=\"text/plain\" size=\"3\">\nbye\n</attached_file>";
+    let expected = "<attached_file name=\"typed.txt\"> hello </attached_file>";
+    assert_eq!(
+        compute_message_preview_with_context(
+            &units(&format!("{typed}{suffix}")),
+            &units(suffix),
+            120
+        ),
+        Some(units(expected))
+    );
+    assert_eq!(
+        compute_message_preview_with_context(&units(typed), &[], 120),
+        Some(units(expected))
+    );
+}
+
+#[test]
 fn final_reply_uses_text_after_the_last_tool() {
     let turns = vec![
         json!({"role": "user", "content": "go"}),

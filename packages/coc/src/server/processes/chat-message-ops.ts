@@ -302,6 +302,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         const {
             sdkAttachments: processedAttachments,
             textContext,
+            fileAttachmentPaths,
             imageTempDir,
             validatedImages,
             fileAttachmentMeta,
@@ -375,6 +376,8 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             content: messageContent,
             displayContent,
             ...(messageContentWithContext ? { contentWithContext: messageContentWithContext } : {}),
+            ...(!fields.browserDemo && textContext ? { attachmentContext: textContext } : {}),
+            ...(!fields.browserDemo && fileAttachmentPaths.length ? { attachmentPaths: fileAttachmentPaths } : {}),
             ...(styleGateOpen ? { chatStyle: fields.chatStyle } : {}),
             ...(fields.browserDemo ? { browserDemo: fields.browserDemo } : {}),
             ...(attachments ? { attachments } : {}),

@@ -58,7 +58,7 @@ pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
 ];
 
 /// Columns `insert_process` writes for each turn.
-pub const TURN_INSERT_COLUMNS: [&str; 26] = [
+pub const TURN_INSERT_COLUMNS: [&str; 27] = [
     "process_id",
     "turn_index",
     "role",
@@ -85,6 +85,7 @@ pub const TURN_INSERT_COLUMNS: [&str; 26] = [
     "segment_id",
     "relay_request_id",
     "turn_source",
+    "attachment_context",
 ];
 
 /// Process columns `update_process` may assign: every inserted column except
@@ -197,14 +198,52 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
 /// Insert turns; each row carries its own `process_id`. Tool args and
 /// results shared within a turn are stored once ([`tool_output`]).
 pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
-    let statement =
-        database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
-    for turn in turns {
-        let mut turn = turn.clone();
-        tool_output::pack_turn_row(&mut turn);
-        statement.run(&named(&TURN_INSERT_COLUMNS, &turn))?;
-    }
-    Ok(())
+    database.transaction(|| {
+        let statement =
+            database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
+        let files = database.prepare(
+            "INSERT INTO conversation_file_data (process_id, turn_index, file_index, data) VALUES (?, ?, ?, ?)",
+        );
+        for turn in turns {
+            let mut turn = turn.clone();
+            let paths = match turn.remove("attachment_paths") {
+                Some(Value::Text(paths)) => serde_json::from_str::<Vec<String>>(&paths)
+                    .map_err(|error| Error::InvalidArgument(format!("invalid attachment paths: {error}")))?,
+                _ => Vec::new(),
+            };
+            if !paths.is_empty() {
+                let context = text_column(&turn, "attachment_context").unwrap_or_default();
+                let content = text_column(&turn, "content").unwrap_or_default();
+                let blocks = crate::shared_chat::attached_file_blocks(&context.encode_utf16().collect::<Vec<_>>());
+                if !content.ends_with(context) || blocks.len() != paths.len() {
+                    return Err(Error::InvalidArgument("attachment paths do not match the turn".into()));
+                }
+            }
+            tool_output::pack_turn_row(&mut turn);
+            statement.run(&named(&TURN_INSERT_COLUMNS, &turn))?;
+            for (index, path) in paths.iter().enumerate() {
+                let metadata = std::fs::metadata(path).map_err(|error| {
+                    Error::InvalidArgument(format!("cannot inspect attachment bytes: {error}"))
+                })?;
+                if !metadata.is_file() || metadata.len() > crate::attachments::MAX_ATTACHMENT_BYTES as u64 {
+                    return Err(Error::InvalidArgument("attachment is not a file within the size limit".into()));
+                }
+                let data = std::fs::read(path).map_err(|error| {
+                    Error::InvalidArgument(format!("cannot save attachment bytes: {error}"))
+                })?;
+                if data.len() > crate::attachments::MAX_ATTACHMENT_BYTES {
+                    return Err(Error::InvalidArgument("attachment exceeds the size limit".into()));
+                }
+                files.run(&positional(vec![
+                    turn.get("process_id").cloned().unwrap_or(Value::Null),
+                    turn.get("turn_index").cloned().unwrap_or(Value::Null),
+                    Value::Integer(index as i64),
+                    Value::Blob(data),
+                ]))?;
+            }
+        }
+        Ok(())
+    })
 }
 
 /// The process row alone.
@@ -719,17 +758,27 @@ pub fn copy_turns(
            (process_id, turn_index, role, content, timestamp, streaming, \
             interrupted, interruption_reason, tool_calls, timeline, images, historical, suggestions, \
             token_usage, paste_externalized, model, mode, display_only, compaction_summary, \
-            repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source) \
+            repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source, attachment_context) \
          SELECT \
            ?, turn_index, role, content, timestamp, 0, \
            interrupted, interruption_reason, tool_calls, timeline, images, 1, suggestions, \
            token_usage, paste_externalized, model, mode, display_only, compaction_summary, \
-           repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source \
+           repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source, attachment_context \
          FROM conversation_turns \
          WHERE process_id = ? AND deleted_at IS NULL{filter} \
          ORDER BY turn_index"
     );
-    Ok(database.prepare(sql).run(&positional(values))?.changes)
+    database.transaction(|| {
+        let changes = database.prepare(sql).run(&positional(values))?.changes;
+        database.prepare(
+            "INSERT INTO conversation_file_data (process_id, turn_index, file_index, data) \
+             SELECT ?, source.turn_index, source.file_index, source.data \
+             FROM conversation_file_data source \
+             JOIN conversation_turns target ON target.process_id = ? AND target.turn_index = source.turn_index \
+             WHERE source.process_id = ?",
+        ).run(&positional(vec![text(target_id), text(target_id), text(source_id)]))?;
+        Ok(changes)
+    })
 }
 
 /// `(id, seen_at)` for every process of a workspace that has been seen.

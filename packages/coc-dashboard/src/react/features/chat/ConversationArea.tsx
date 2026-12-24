@@ -405,7 +405,7 @@ export function ConversationArea({
     const continueInterruptedTurn = (turn: ClientConversationTurn) => {
         if (onSendInterruptedTurnFollowUp) {
             const original = undeliveredUserTurn(turns, turn);
-            const message = original ? original.content?.trim() ?? '' : buildInterruptedTurnFollowUpMessage(turn.interruptionReason);
+            const message = original ? original.content : buildInterruptedTurnFollowUpMessage(turn.interruptionReason);
             if (original) onSendInterruptedTurnFollowUp(message, original);
             else onSendInterruptedTurnFollowUp(message);
             return;
