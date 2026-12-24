@@ -151,11 +151,12 @@ impl Stores {
         };
         let chat_timers = (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
             .map(|chats| ChatTimers::new(chats, chat_delivery.clone()));
-        let pr_watches = chats.clone().filter(|_| owned(StoreId::PrWatches)).map(PrWatches::new);
+        let pr_watches = (chats.clone().filter(|_| owned(StoreId::PrWatches)))
+            .map(|chats| PrWatches::new(chats, chat_delivery.clone()));
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
-                Some(ProjectReplies::new(chats.clone(), queue.clone()))
+                Some(ProjectReplies::new(chats.clone(), queue.clone(), chat_delivery.clone()))
             }
             _ => None,
         };

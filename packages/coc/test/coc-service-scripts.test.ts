@@ -627,7 +627,7 @@ describe('CoC service bash scripts', () => {
     expect(serveLoopSh).toContain('resolve_configured_devtunnel_port');
     expect(serveLoopSh).toContain('start_devtunnel_host');
     expect(serveLoopSh).toContain('stop_devtunnel_host');
-    expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host' EXIT");
+    expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; unlock_native_stage' EXIT");
     expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT");
     expect(serveLoopSh).toContain("trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM");
   });

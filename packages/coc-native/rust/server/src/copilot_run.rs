@@ -292,30 +292,31 @@ impl Run {
     /// The caller's signal aborted: set-up stops at its next checkpoint; a
     /// session that is set up is aborted with its shells, then detached.
     pub(crate) fn cancel(self: &Arc<Self>) {
-        let abort = {
+        {
             let mut state = lock(&self.state);
             if state.cancelled {
                 return;
             }
             state.cancelled = true;
-            state.stoppable
-        };
+            // Noted under the lock that the run's end reads it with: the
+            // session is not detached before it has been told to abort.
+            if state.stoppable {
+                state.abort = Some(self.abort_and_detach());
+            }
+        }
         if let Some(auth) = &self.auth {
             auth.close();
         }
         self.cancelled.notify_waiters();
-        if abort {
-            self.abort_and_detach();
-        }
     }
 
-    fn abort_and_detach(self: &Arc<Self>) {
+    fn abort_and_detach(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         let run = Arc::clone(self);
         self.tokio.spawn(async move {
             let _ = run.abort_with_shells(run.call("session.abort", Vec::new())).await;
             let _ = run.detach().await;
             run.fail_turn(ABORTED);
-        });
+        })
     }
 
     /// Stop the work but keep the session: the turn ends with what it has.
@@ -362,11 +363,14 @@ impl Run {
         if let Some(auth) = &self.auth {
             auth.close();
         }
-        let (opened, cancelled) = {
+        let (opened, cancelled, abort) = {
             let mut state = lock(&self.state);
             state.stoppable = false;
-            (state.opened, state.cancelled)
+            (state.opened, state.cancelled, state.abort.take())
         };
+        if let Some(abort) = abort {
+            let _ = abort.await;
+        }
         if let Some(writes) = self.writes.as_ref().filter(|_| cancelled) {
             writes.live.settle_stopped();
         }
@@ -410,7 +414,9 @@ impl Run {
             state.cancelled
         };
         if cancelled {
-            self.abort_and_detach();
+            // Here, not on a task of its own: the run's end detaches the
+            // session, which hears nothing after that.
+            let _ = self.abort_with_shells(self.call("session.abort", Vec::new())).await;
             return Err(ABORTED.into());
         }
         let mode = self.field("mode");

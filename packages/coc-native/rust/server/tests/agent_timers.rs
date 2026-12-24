@@ -49,7 +49,7 @@ async fn start() -> Server {
         )
         .unwrap();
     let timers = ChatTimers::new(chats.clone(), None);
-    let watches = PrWatches::new(chats.clone());
+    let watches = PrWatches::new(chats.clone(), None);
     let owned = Timers { chats: Some(timers.clone()), pull_requests: Some(watches.clone()) };
     let tools = AgentTools::new(chats.clone(), Default::default(), None, Default::default(), owned);
     let stores = Stores {

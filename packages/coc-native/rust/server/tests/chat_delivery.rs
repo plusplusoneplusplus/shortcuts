@@ -8,12 +8,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use coc_native_core::processes::waiting_message::{Kind, Note};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
 use coc_server::chat_database::ChatDatabase;
-use coc_server::chat_delivery::ChatDelivery;
+use coc_server::chat_delivery::{ChatDelivery, Message};
 use coc_server::chat_timers::ChatTimers;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
@@ -26,6 +28,7 @@ const CHAT: &str = "queue_a";
 
 struct Server {
     front: Front,
+    delivery: ChatDelivery,
     database: Database,
     changes: AtomicU64,
     got: Mutex<Vec<(String, String)>>,
@@ -64,12 +67,13 @@ async fn start(data: &tempfile::TempDir, answers: Answers) -> Server {
     let stores = Stores {
         chats: Some(chats),
         queue: Some(queue),
-        chat_delivery: Some(delivery),
+        chat_delivery: Some(delivery.clone()),
         chat_timers: Some(timers),
         ..Stores::default()
     };
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
-    let server = Server { front, database, changes: AtomicU64::default(), got: Mutex::default() };
+    let server =
+        Server { front, delivery, database, changes: AtomicU64::default(), got: Mutex::default() };
     server.queue("open", json!([100])).await;
     server
 }
@@ -292,4 +296,97 @@ async fn a_wakeup_of_a_chat_that_is_gone_fails() {
     server.until("the end", || server.wakeup().status == "failed").await;
     let why = "Process not found: gone";
     assert_eq!(server.wakeup().failure_reason.as_deref(), Some(why));
+}
+
+fn fix<'a>(receipt: &'a str) -> Message<'a> {
+    let source = Js::parse(r#"{"source":"trigger","triggerId":"t"}"#).unwrap();
+    let note = Note { receipt, text: "Fix it", model: None, source, kind: Kind::Fix };
+    Message { chat: CHAT, note, name: None }
+}
+
+impl Server {
+    fn set(&self, field: &str, value: &str) {
+        let set = format!("UPDATE processes SET {field} = '{value}'");
+        self.database.exec(&set).unwrap();
+    }
+
+    fn turns(&self) -> Vec<Value> {
+        let chat = get_process_json(&self.database, CHAT).unwrap().unwrap();
+        let chat: Value = serde_json::from_str(&chat).unwrap();
+        chat["conversationTurns"].as_array().cloned().unwrap_or_default()
+    }
+}
+
+#[tokio::test]
+async fn a_fix_is_handed_over_once_and_not_to_a_stopped_chat() {
+    let data = folder(|_| {});
+    let server = start(&data, answers(true)).await;
+    let (delivery, node) = (&server.delivery, &server.front.node);
+    server.set("status", "cancelled");
+    let refused = delivery.hand_over(node, &fix("r")).await.unwrap();
+    assert_eq!(refused, Err("Review parent has been stopped".to_owned()));
+    assert_eq!((server.waiting().len(), server.asked().len()), (0, 0));
+
+    server.set("status", "completed");
+    assert_eq!(delivery.hand_over(node, &fix("r")).await.unwrap(), Ok(()));
+    let task = server.asked_for_one().await;
+    assert_eq!(
+        (&task["priority"], &task["payload"]["mode"]),
+        (&json!("high"), &json!("autopilot"))
+    );
+    assert_eq!(task["config"], json!({ "respectQueueBarriers": true }));
+    server.queue("enqueue", json!([task])).await;
+    assert_eq!(delivery.hand_over(node, &fix("r")).await.unwrap(), Ok(()));
+    assert_eq!((server.waiting().len(), server.asked().len()), (1, 1));
+
+    // One stopped with a fix still waiting stays stopped.
+    server.database.exec("DELETE FROM queue_tasks").unwrap();
+    server.set("status", "cancelled");
+    assert_eq!(delivery.hand_over(node, &fix("r")).await.unwrap(), Ok(()));
+    assert_eq!(server.asked().len(), 1);
+}
+
+#[tokio::test]
+async fn a_fix_node_sent_before_is_not_sent_again() {
+    let waits =
+        json!([{ "id": "r", "relayRequestId": "r", "content": "Fix it", "createdAt": "now" }]);
+    let data = folder(|database| {
+        let set = format!(
+            "UPDATE processes SET metadata = json_set(metadata, '$.__pendingMessages', json('{waits}'))"
+        );
+        database.exec(&set).unwrap();
+    });
+    let server = start(&data, answers(true)).await;
+    assert_eq!(server.delivery.hand_over(&server.front.node, &fix("r")).await.unwrap(), Ok(()));
+    assert_eq!((json!(server.waiting()), server.asked().len()), (waits, 1));
+}
+
+#[tokio::test]
+async fn a_line_of_the_servers_own_is_added_once_to_a_quiet_chat() {
+    let data = folder(|_| {});
+    let server = start(&data, answers(true)).await;
+    let (delivery, node) = (&server.delivery, &server.front.node);
+    let post = || async { delivery.post(node, CHAT, "n", "I gave up").await };
+    server.set("status", "running");
+    assert_eq!(post().await, Ok(false));
+    server.set("status", "completed");
+    let task = json!({ "id": "t", "processId": CHAT, "type": "chat", "priority": "normal", "payload": { "kind": "chat" }, "config": {}, "repoId": "ws" });
+    server.queue("enqueue", json!([task])).await;
+    assert_eq!(post().await, Ok(false));
+    server.database.exec("DELETE FROM queue_tasks").unwrap();
+
+    assert_eq!((post().await, post().await), (Ok(true), Ok(true)));
+    let turns = server.turns();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(
+        (&turns[0]["role"], &turns[0]["content"]),
+        (&json!("assistant"), &json!("I gave up"))
+    );
+    assert_eq!(
+        (&turns[0]["displayOnly"], &turns[0]["relayRequestId"]),
+        (&json!(true), &json!("n"))
+    );
+    assert_eq!(server.asked().len(), 0);
+    let gone = delivery.post(node, "gone", "n", "I gave up").await;
+    assert_eq!(gone, Err("Process not found: gone".to_owned()));
 }

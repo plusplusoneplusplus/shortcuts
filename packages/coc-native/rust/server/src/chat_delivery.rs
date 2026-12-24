@@ -1,6 +1,7 @@
 //! The server's own messages to chats, when this front owns them
 //! (`COC_STORE_OWNER_CHAT_DELIVERY=server`, which needs the chat database and
-//! the task queues here too): what a due cron or wake-up says.
+//! the task queues here too): what a due cron or wake-up says, and what a
+//! pull request watch or a chat of another project does.
 //!
 //! A message has a receipt, a name that is the same whenever the same message
 //! is sent again. [`ChatDelivery::send`] stores the message in its chat
@@ -12,6 +13,11 @@
 //!
 //! A task's end is read from the stored queue, so [`ChatDelivery::outcome`]
 //! can be asked after a restart too.
+//!
+//! A pull request fix or a reply is only handed over
+//! ([`ChatDelivery::hand_over`]): its sender hears of its end elsewhere. Node
+//! drops a fix that is out of date by its turn.
+//! [`ChatDelivery::post`] adds a line that no agent answers.
 //!
 //! What changes a chat's messages or its work does so with the chat's lock
 //! ([`ChatLocks`]). Both processes take it: Node's `ProcessOperationAdmission`
@@ -31,12 +37,13 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::processes::waiting_message::{self, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error, Parameters, Row, Value as SqlValue};
+use coc_native_core::store::conversation::{claim_turn_index, touch_process};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
-    edit_pending_messages, get_process_head_json, PendingMessageEdit,
+    edit_pending_messages, get_process_head_json, insert_turn_json, PendingMessageEdit,
 };
-use coc_native_core::store::queue::get_request_task_row;
-use coc_native_core::store::relay::has_relay_user_turn;
+use coc_native_core::store::queue::{get_request_task_row, has_open_task};
+use coc_native_core::store::relay::{has_relay_receipt_turn, has_relay_user_turn};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::{mpsc, OwnedMutexGuard};
@@ -52,6 +59,8 @@ const COLLECTION: &str = "chat-message-receipts";
 const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Why a message without a turn failed, as Node's `executeFollowUp` says it.
 const CANCELLED: &str = "Follow-up cancelled";
+/// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
+const STOPPED: &str = "Review parent has been stopped";
 
 /// The lock of each chat that is changed now or waited for.
 #[derive(Clone, Default)]
@@ -162,7 +171,9 @@ impl ChatDelivery {
         // Before the first look, so that no end is missed.
         let mut ended = self.queues.listen();
         let receipt = message.note.receipt;
-        self.store(node, message).await?;
+        if let Err(refused) = self.store(node, message).await? {
+            return Ok(Outcome::Failed(refused));
+        }
         loop {
             match self.admit(node, message).await? {
                 Place::NoChat => return Ok(Outcome::Failed(no_chat(message.chat))),
@@ -178,34 +189,122 @@ impl ChatDelivery {
         }
     }
 
-    /// Store the message in its chat, once.
-    async fn store(&self, node: &Upstream, message: &Message<'_>) -> Result<(), String> {
+    /// Give `message` to its chat as [`ChatDelivery::send`] does, but don't
+    /// wait for its turn. The inner error is why the chat does not get it.
+    pub async fn hand_over(
+        &self,
+        node: &Upstream,
+        message: &Message<'_>,
+    ) -> Result<Result<(), String>, String> {
+        if let Err(refused) = self.store(node, message).await? {
+            return Ok(Err(refused));
+        }
+        Ok(match self.admit(node, message).await? {
+            Place::NoChat => Err(no_chat(message.chat)),
+            Place::Over(Outcome::Removed) => Err(CANCELLED.to_owned()),
+            Place::Waits(_) | Place::Queued | Place::Over(_) => Ok(()),
+        })
+    }
+
+    /// Add a line of the server's own to a chat, once per `receipt`, that the
+    /// agent neither answers nor sees. Whether it is there: a chat that works
+    /// or waits for an answer does not take it now.
+    pub async fn post(
+        &self,
+        node: &Upstream,
+        chat: &str,
+        receipt: &str,
+        text: &str,
+    ) -> Result<bool, String> {
+        let _held = self.locks.hold(chat).await;
+        let read = {
+            let chat = chat.to_owned();
+            self.chats.transaction(move |database| head(database, &chat))
+        };
+        let head_now = read.await?.ok_or_else(|| no_chat(chat))?;
+        self.queue_of(node, &workspace(&head_now)).await?;
+        let (id, receipt, text) = (chat.to_owned(), receipt.to_owned(), text.to_owned());
+        let posted = self.chats.transaction(move |database| {
+            if has_relay_receipt_turn(database, &id, &receipt)? {
+                return Ok((true, false));
+            }
+            let Some(head) = head(database, &id)? else { return Ok((false, false)) };
+            if is_busy(database, &head)? {
+                return Ok((false, false));
+            }
+            let now = iso_from_millis(now_millis());
+            let turn = Js::obj(vec![
+                ("role", Js::str("assistant")),
+                ("content", Js::str(text)),
+                ("timestamp", Js::str(&now)),
+                ("turnIndex", Js::Num(claim_turn_index(database, &id, false)? as f64)),
+                ("timeline", Js::Arr(Vec::new())),
+                ("displayOnly", Js::Bool(true)),
+                ("relayRequestId", Js::str(receipt)),
+            ]);
+            insert_turn_json(database, &id, &turn.to_json())?;
+            touch_process(database, &id, &now, None)?;
+            Ok((true, true))
+        });
+        let (there, new) = posted.await?;
+        if new {
+            tell_changed(node, chat).await;
+        }
+        Ok(there)
+    }
+
+    /// Node's number for the queue of `repo`, once every change of the queues
+    /// is stored.
+    async fn queue_of(&self, node: &Upstream, repo: &str) -> Result<Option<u64>, String> {
+        let body = json!({ "repoId": repo, "create": true });
+        let answer = rpc::query_as::<Context>(node, "queue-context", &body).await;
+        Ok(answer.map_err(|error| error.to_string())?.queue)
+    }
+
+    /// Store the message in its chat, once; the inner error is why the chat
+    /// does not take it.
+    async fn store(
+        &self,
+        node: &Upstream,
+        message: &Message<'_>,
+    ) -> Result<Result<(), String>, String> {
         let _held = self.locks.hold(message.chat).await;
         let chat = message.chat.to_owned();
         let note = message.note.clone();
         let (receipt, text, model) =
             (note.receipt.to_owned(), note.text.to_owned(), note.model.map(str::to_owned));
-        let source = note.source;
+        let (source, kind) = (note.source, note.kind);
         let stored = self.chats.transaction(move |database| {
-            let Some(head) = head(database, &chat)? else { return Ok(false) };
+            let Some(head) = head(database, &chat)? else { return Ok(Ok(false)) };
             let receipts = Documents::new(database.clone(), COLLECTION)?;
             let now = now_millis();
             receipts.delete_older_than(now - KEEP_MS)?;
             let workspace = workspace(&head);
-            if receipts.get(&workspace, &receipt)?.is_some() {
-                return Ok(false);
+            // Without a receipt here, Node may have sent it before this front did.
+            let known = receipts.get(&workspace, &receipt)?.is_some()
+                || !matches!(place(database, &chat, &receipt)?, Place::Over(Outcome::Removed));
+            if known {
+                return Ok(Ok(false));
             }
-            let note = Note { receipt: &receipt, text: &text, model: model.as_deref(), source };
+            if !kind.wakes_stopped() && is_stopped(&head) {
+                return Ok(Err(STOPPED.to_owned()));
+            }
+            let model = model.as_deref();
+            let note = Note { receipt: &receipt, text: &text, model, source, kind };
             let waiting = waiting_message::waiting(&head, &note, &iso_from_millis(now)).to_json();
             edit_pending_messages(database, &chat, PendingMessageEdit::Append(&waiting))?;
             receipts.put(&workspace, &receipt, &json!({ "chatId": chat }).to_string(), now)?;
-            Ok(true)
+            Ok(Ok(true))
         });
-        if stored.await? {
-            let changed = json!({ "chatId": message.chat, "change": "updated" });
-            rpc::send_event(node, "chat-changed", &changed).await;
-        }
-        Ok(())
+        Ok(match stored.await? {
+            Err(refused) => Err(refused),
+            Ok(new) => {
+                if new {
+                    tell_changed(node, message.chat).await;
+                }
+                Ok(())
+            }
+        })
     }
 
     /// Where the message is, once it has its task if it can have one.
@@ -218,11 +317,7 @@ impl ChatDelivery {
         };
         let Some(head) = read.await? else { return Ok(Place::NoChat) };
         let repo = workspace(&head);
-        // Answers once every change of the queues is stored.
-        let context = json!({ "repoId": repo, "create": true });
-        let Context { queue } = rpc::query_as(node, "queue-context", &context)
-            .await
-            .map_err(|error| error.to_string())?;
+        let queue = self.queue_of(node, &repo).await?;
         let place = |receipt: &str| {
             let (chat, receipt) = (chat.clone(), receipt.to_owned());
             self.chats.transaction(move |database| place(database, &chat, &receipt))
@@ -230,6 +325,10 @@ impl ChatDelivery {
         let Place::Waits(chat_now) = place(message.note.receipt).await? else {
             return place(message.note.receipt).await;
         };
+        // It waits until somebody goes on with the chat.
+        if !message.note.kind.wakes_stopped() && is_stopped(&chat_now) {
+            return Ok(Place::Waits(chat_now));
+        }
         let queue = queue.ok_or_else(|| format!("no queue for the repo of chat {chat}"))?;
         // Those that came before it go first.
         for waiting in waiting_messages(&chat_now) {
@@ -250,6 +349,28 @@ impl ChatDelivery {
         }
         place(message.note.receipt).await
     }
+}
+
+async fn tell_changed(node: &Upstream, chat: &str) {
+    let changed = json!({ "chatId": chat, "change": "updated" });
+    rpc::send_event(node, "chat-changed", &changed).await;
+}
+
+fn is_stopped(chat: &Js) -> bool {
+    matches!(&chat.prop("status"), Js::Str(status) if status == "cancelled" || status == "cancelling")
+}
+
+/// Whether the chat works, is about to, or waits for an answer.
+fn is_busy(database: &Database, chat: &Js) -> Result<bool, Error> {
+    let working = ["created", "queued", "running", "cancelling"];
+    let waits = |key: &str| match chat.prop(key) {
+        Js::Arr(questions) => !questions.is_empty(),
+        other => other.truthy(),
+    };
+    Ok(matches!(&chat.prop("status"), Js::Str(status) if working.contains(&status.as_str()))
+        || waits("pendingAskUser")
+        || waits("pendingAskUserAnswer")
+        || has_open_task(database, &chat.prop("id").js_string())?)
 }
 
 /// What Node says of a chat that is not there.
