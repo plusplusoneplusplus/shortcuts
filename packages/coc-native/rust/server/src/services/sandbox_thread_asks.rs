@@ -184,7 +184,7 @@ fn asked(body: &Js, copy: Option<Js>) -> Result<Asked, Answer> {
         ]),
         environment: text(&body.prop("environmentId")),
         origin: body.prop("origin"),
-        extras: Extras::read(&snapshot, extensions)?,
+        extras: Extras::read(&snapshot, extensions),
         first_chat: (first_chat != Js::Undef).then_some(first_chat),
         copy,
     })

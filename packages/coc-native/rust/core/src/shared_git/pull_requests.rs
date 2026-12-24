@@ -48,7 +48,7 @@ fn regex(source: &str, flags: &str) -> Regex {
     Regex::with_flags(source, flags).expect("PR patterns are valid JavaScript regexes")
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct PrIdentity {
     #[cfg_attr(feature = "napi", napi(ts_type = "'github' | 'ado'"))]

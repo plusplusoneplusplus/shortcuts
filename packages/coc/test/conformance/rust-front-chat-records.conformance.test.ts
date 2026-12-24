@@ -148,7 +148,6 @@ describe.skipIf(why !== undefined)(`Rust front chat records${why ? ` [skipped: $
         expect(chats).toHaveLength(Object.keys(RECORDS).length + 1);
         const { chats: pinned } = await list({ repoId: REPO, pinnedOnly: true, includeDetail: true });
         expect(pinned?.find(chat => chat.id === 'pinnedRalph')?.detail).toMatchObject({ executionMode: 'ralph' });
-        await list({ repoId: REPO, pageToken: 'x' }, false);
     }, 120_000);
 
     it('shows the same bot control once it is switched on', async () => {

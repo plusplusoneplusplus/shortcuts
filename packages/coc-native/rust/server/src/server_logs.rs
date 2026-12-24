@@ -104,7 +104,7 @@ impl ServerLogs {
             let logs = logs.clone();
             async move {
                 let lines = body["entries"].as_array().ok_or_else(|| invalid("no `entries`"))?;
-                let entry = |line: &Value| json::decode(line.as_str()?.as_bytes());
+                let entry = |line: &Value| json::decode(line.as_str()?.as_bytes()).ok();
                 let entries: Option<Vec<LogEntry>> = lines.iter().map(entry).collect();
                 logs.append(entries.ok_or_else(|| invalid("an entry is not a LogEntry"))?);
                 Ok(Value::Null)
@@ -115,7 +115,7 @@ impl ServerLogs {
             let logs = logs.clone();
             async move {
                 let request =
-                    body["request"].as_str().and_then(|text| json::decode(text.as_bytes()));
+                    body["request"].as_str().and_then(|text| json::decode(text.as_bytes()).ok());
                 let request =
                     request.ok_or_else(|| invalid("`request` is not a WatchLogsRequest"))?;
                 let (out, lines) = mpsc::channel(16);

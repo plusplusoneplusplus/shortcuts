@@ -136,19 +136,17 @@ pub fn automation_id(workspace: &str, key: &str) -> String {
 }
 
 fn decode_id(id: &str) -> Option<(String, String)> {
-    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(id).ok()?).ok()
+    let parts: Vec<serde_json::Value> =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(id).ok()?).ok()?;
+    let part = |i: usize| parts.get(i)?.as_str().map(str::to_owned);
+    Some((part(0)?, part(1)?))
 }
 
-/// The workspace and schedule an automation id names. Declines an id of
-/// something Node keeps, and any it would read in a way of its own.
+/// The workspace and schedule an automation id names.
 fn parse_id(id: &str) -> Result<(String, String), Answer> {
-    let (workspace, schedule) = decode_id(id).ok_or(Answer::Decline)?;
-    // A chat's automations and Ralph sessions have a prefix too.
-    let elsewhere = schedule.contains(':') && !schedule.starts_with("repo:");
-    if schedule.is_empty() || elsewhere || !is_valid_workspace_id(&workspace) {
-        return Err(Answer::Decline);
-    }
-    Ok((workspace, schedule))
+    let named = decode_id(id)
+        .filter(|(workspace, schedule)| !schedule.is_empty() && is_valid_workspace_id(workspace));
+    named.ok_or_else(|| not_found(id))
 }
 
 /// What Node knows about the schedules of some workspaces.
@@ -216,8 +214,8 @@ impl Run {
             id: self.id.clone(),
             status: status.into(),
             trigger: self.trigger.clone(),
-            started_at: time(self.started_at.as_deref())?,
-            finished_at: time(self.completed_at.as_deref())?,
+            started_at: time(self.started_at.as_deref()),
+            finished_at: time(self.completed_at.as_deref()),
             chat_id: self.process_id.clone().unwrap_or_default(),
             error: self.error.clone().unwrap_or_default(),
             summary: self.summary.clone().unwrap_or_default(),
@@ -228,14 +226,8 @@ impl Run {
     }
 }
 
-/// An ISO instant as `Date.toISOString()` writes it. Declines other texts,
-/// which JavaScript's `Date` may still read.
-fn time(text: Option<&str>) -> Result<Option<Timestamp>, Answer> {
-    let Some(text) = text.filter(|text| !text.is_empty()) else { return Ok(None) };
-    if text.len() != "2026-01-01T00:00:00.000Z".len() || !text.ends_with('Z') {
-        return Err(Answer::Decline);
-    }
-    text.parse().map(Some).map_err(|_| Answer::Decline)
+fn time(text: Option<&str>) -> Option<Timestamp> {
+    text.and_then(instant)
 }
 
 /// A field that is a text or not there.
@@ -318,7 +310,7 @@ fn automation(
         triggers.push(event_trigger(event)?);
     }
     if let Some(api) = entry.get("api").filter(|api| truthy(Some(api))) {
-        let created_at = time(Some(text(api, "createdAt")?))?;
+        let created_at = time(Some(text(api, "createdAt")?));
         triggers.push(AutomationTrigger { kind: Some(Kind::Api(ApiTrigger { created_at })) });
     }
     let mode = text(entry, "mode")?;
@@ -367,7 +359,7 @@ fn automation(
             _ => AutomationSource::User,
         }
         .into(),
-        created_at: time(Some(text(entry, "createdAt")?))?,
+        created_at: time(Some(text(entry, "createdAt")?)),
         running: workspace.running.iter().any(|running| running == id),
         next_run_at,
         last_run: last_run.map(Run::message).transpose()?,
@@ -768,10 +760,6 @@ impl Service {
             let ralph = Some(self.ralph.start(start).await?);
             return Ok(CreateAutomationResponse { ralph, ..Default::default() });
         }
-        // Checks and refinement without a save are Node's.
-        if req.validate_only {
-            return Err(Answer::Decline);
-        }
         if req.project_id.is_empty() == req.repo_id.is_empty() {
             return Err(invalid("set exactly one of project_id and repo_id"));
         }
@@ -779,6 +767,9 @@ impl Service {
             return Err(invalid("automation is required"));
         }
         if !req.chat_id.is_empty() {
+            if req.validate_only {
+                return Err(invalid("validate_only is not for chat automations"));
+            }
             let chats = self.chat_automations.as_ref().ok_or(Answer::Decline)?;
             let automation = Some(chats.create(req).await?);
             return Ok(CreateAutomationResponse { automation, ..Default::default() });
@@ -789,11 +780,15 @@ impl Service {
         }
         check_triggers(&wanted)?;
         if req.refine_prompt {
-            return Err(invalid("refine_prompt needs validate_only"));
+            // Node asks a model for the better prompt.
+            return Err(match req.validate_only {
+                true => Answer::Decline,
+                false => invalid("refine_prompt needs validate_only"),
+            });
         }
         let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
         if !is_valid_workspace_id(&workspace) {
-            return Err(Answer::Decline);
+            return Err(invalid("Invalid workspace ID"));
         }
         let (workspace, time_zone) = self.workspace(&workspace).await?;
         let clock = CronClock::in_zone(Some(&time_zone));
@@ -801,6 +796,10 @@ impl Service {
             parse_schedule_create_body_in(&schedule_body(&wanted, None), &clock)
                 .map_err(invalid)?,
         );
+        if req.validate_only {
+            let automation = Some(wanted);
+            return Ok(CreateAutomationResponse { automation, ..Default::default() });
+        }
         let schedules = self.schedules(&workspace)?.in_time_zone(Some(&time_zone));
         let entry = blocking(move || schedules.create(&entry, now_millis() as f64))
             .await?

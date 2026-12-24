@@ -16,7 +16,7 @@ use coc_native_core::canvas::{js, CanvasStore};
 use coc_native_core::transcripts::json::Json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Code, Registry};
+use coc_server::services::{self, Answer, Code, Registry, Route};
 use coc_server::stores::Stores;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -153,7 +153,8 @@ async fn call(registry: &Registry, method: &str, body: Value) -> Result<Value, A
     let uri = format!("/rpc/coc.v1.FileService/{method}").parse().unwrap();
     let peer = "127.0.0.1:5000".parse().unwrap();
     let caller = coc_server::services::Caller { peer, gated: false };
-    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, caller).unwrap();
+    let route = registry.route(&Method::POST, &uri, &headers, caller);
+    let Some(Route::Call(handler, codec)) = route else { panic!("not answered here") };
     match handler(codec, Bytes::from(body)).await {
         Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
         other => Err(other),
@@ -481,7 +482,6 @@ async fn refuses_writes_in_nodes_words() {
 async fn leaves_other_roots_and_shapes_to_node() {
     let dirs = dirs();
     let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
-    let root = json!({ "kind": REPO, "id": "r" });
     let notes = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
     let chat = json!({ "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" });
     let artifacts = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
@@ -504,8 +504,6 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "GetFile",
             json!({ "root": { "kind": REPO, "id": "sandbox-s1" }, "path": "x", "view": "FILE_VIEW_STAT" }),
         ),
-        // Only Node's engine words a bad pattern.
-        ("ReplaceText", json!({ "root": root, "query": "(", "regex": true, "files": [] })),
     ] {
         assert_eq!(
             call(&registry, method, body.clone()).await,

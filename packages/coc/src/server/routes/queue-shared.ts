@@ -690,17 +690,19 @@ export function applyGlobalQueueState(manager: TaskQueueManager, state: QueueGlo
 }
 
 /**
- * Enqueue a validated task input via the bridge, resolving rootPath from payload.
+ * Enqueue a validated task input via the bridge, resolving rootPath from payload
+ * unless the caller chose it (`chosenRootPath`).
  */
 export async function enqueueViaBridge(
     input: CreateTaskInput,
     bridge: MultiRepoQueueRouter,
     state: QueueGlobalState,
     globalWorkspaceRootPath: string | undefined,
-    store: ProcessStore | undefined
+    store: ProcessStore | undefined,
+    chosenRootPath?: string,
 ): Promise<string> {
     const fallback = globalWorkspaceRootPath ?? process.cwd();
-    const rootPath = await resolveRootPath(input.payload, store, globalWorkspaceRootPath) || fallback;
+    const rootPath = chosenRootPath ?? (await resolveRootPath(input.payload, store, globalWorkspaceRootPath) || fallback);
     bridge.getOrCreateBridge(rootPath);
     if (!input.repoId) {
         input.repoId = bridge.getRepoIdForPath(rootPath);

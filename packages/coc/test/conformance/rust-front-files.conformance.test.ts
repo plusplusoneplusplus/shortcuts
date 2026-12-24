@@ -415,7 +415,6 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             { root, query: 'foo', replacement: 'BAR', preserveCase: true, files: [{ path: 'README.md', targets: [target(2, 'foo bar FOO', 8, 11)] }] },
             { root, query: 'f(o+)', replacement: '$1x', regex: true, files: [{ path: 'crlf.txt', targets: [target(1, 'one foo', 4, 7)] }] },
             { root, query: 'foo', replacement: 'x', files: [{ path: 'src/deep/b.ts', targets: [target(1, 'changed', 0, 3)] }, { path: 'gone.ts', targets: [target(1, 'foo', 0, 3)] }, { path: 'bin.dat', targets: [target(1, 'foo', 0, 3)] }, { path: 'huge.txt', targets: [target(1, 'foo', 0, 3)] }, { path: 'src', targets: [target(1, 'foo', 0, 3)] }] },
-            { root, query: '(', regex: true, replacement: 'x', files: [{ path: 'README.md', targets: [target(1, '(', 0, 1)] }] },
             { root, query: 'a\nb', files: [{ path: 'README.md', targets: [target(1, 'a', 0, 1)] }] },
             { root, query: '', files: [] }, { root, query: 'foo', files: [{ path: '', targets: [] }] }, { root, query: 'foo', files: [{ path: 'x', targets: [] }] },
             { root, query: 'foo', files: [{ path: '../x', targets: [target(1, 'foo', 0, 3)] }] }, { root, query: 'foo', files: [{ path: 'x', targets: [target(0, 'foo', 0, 3)] }] },

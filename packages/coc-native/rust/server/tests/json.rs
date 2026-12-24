@@ -28,31 +28,51 @@ fn writes_every_message_like_protobuf_es() {
     }
 }
 
-/// A body is read like protobuf-es or left to Node, never read differently.
+/// Every body is read, or refused in its words, like protobuf-es does.
 #[test]
-fn reads_no_body_differently_from_protobuf_es() {
-    // Whether the body was read. The JSON is compared, because prost leaves out
-    // the empty value of a map entry that protobuf-es writes.
-    let reads = |name: &str, json: &str, expected: Option<&str>| match decode_named(
-        name,
-        json.as_bytes(),
-    ) {
-        Some(bytes) => {
-            let expected = expected.and_then(|hex| encode_named(name, &unhex(hex)));
-            assert_eq!(encode_named(name, &bytes), expected, "{name} {json}");
-            true
+fn reads_bodies_like_protobuf_es() {
+    // The JSON is compared, because prost leaves out the empty value of a map
+    // entry that protobuf-es writes.
+    let mut wrong = Vec::new();
+    let mut check = |name: &str, json: &str, hex: Option<&str>, why: Option<&str>| {
+        let read = decode_named(name, json.as_bytes()).map(|bytes| encode_named(name, &bytes));
+        let expected = match hex {
+            Some(hex) => Ok(encode_named(name, &unhex(hex))),
+            None => Err(why.unwrap().to_owned()),
+        };
+        if read != expected {
+            wrong.push(format!("{name} {json}\n  read     {read:?}\n  expected {expected:?}"));
         }
-        None => false,
     };
     for row in golden("read") {
-        reads(row[0].as_str().unwrap(), row[1].as_str().unwrap(), row[2].as_str());
+        let text = |i: usize| row.get(i).and_then(Value::as_str);
+        check(text(0).unwrap(), text(1).unwrap(), text(2), text(3));
     }
     for row in golden("write") {
-        let (name, json) = (row[0].as_str().unwrap(), row[2].as_str().unwrap());
-        // `"NaN"` and `"Infinity"` for a number are Node's to read.
-        let finite = !json.contains("NaN") && !json.contains("Infinity");
-        assert!(reads(name, json, row[1].as_str()) || !finite, "{name} left to Node: {json}");
+        check(row[0].as_str().unwrap(), row[2].as_str().unwrap(), row[1].as_str(), None);
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The words after the first part are not V8's.
+#[test]
+fn refuses_what_is_no_json() {
+    for body in ["", "{", "{\"a\":1}}", "{\"repoId\":\"\\ud800\"}"] {
+        let why = decode_named("coc.v1.DiffRequest", body.as_bytes()).unwrap_err();
+        assert!(why.starts_with("cannot decode message coc.v1.DiffRequest from JSON: "), "{why}");
+    }
+}
+
+/// Deeper objects than prost reads are refused, not cut off.
+#[test]
+fn refuses_a_struct_nested_too_deeply() {
+    let nested = |depth: usize| {
+        format!("{{\"metadata\":{}1{}}}", "{\"a\":".repeat(depth), "}".repeat(depth)).into_bytes()
+    };
+    let read = |depth: usize| coc_server::json::decode::<coc_api::v1::Chat>(&nested(depth));
+    assert!(read(25).is_ok());
+    assert!(read(60).unwrap_err().ends_with("it is nested too deeply"));
+    assert!(read(101).unwrap_err().ends_with("maximum recursion depth of 100 reached"));
 }
 
 /// The fields of an object are in JavaScript's order: array indexes, then the
@@ -66,7 +86,6 @@ fn an_object_keeps_its_order() {
     let body = r#"{"z":{"b":1,"a":[{"d":null,"c":true}]},"10":1,"y":"x","9":2,"a":3}"#;
     let ordered = r#"{"9":2,"10":1,"z":{"b":1,"a":[{"d":null,"c":true}]},"y":"x","a":3}"#;
     assert_eq!(read(body), ordered);
-    assert_eq!(decode_named("google.protobuf.Struct", br#"{"a":"\ud800"}"#), None);
 }
 
 #[test]
@@ -80,6 +99,6 @@ fn reads_the_bodies_clients_send() {
         ("Commit", r#"{"committedAt":"2023-11-14T22:13:20.123Z"}"#),
         ("UpdateRepoRequest", r#"{"updateMask":"name,rootPath"}"#),
     ] {
-        assert!(decode_named(&format!("coc.v1.{name}"), json.as_bytes()).is_some(), "{json}");
+        assert!(decode_named(&format!("coc.v1.{name}"), json.as_bytes()).is_ok(), "{json}");
     }
 }

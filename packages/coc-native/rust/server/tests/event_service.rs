@@ -292,7 +292,7 @@ async fn a_client_that_leaves_ends_its_stream_in_node() {
 }
 
 #[tokio::test]
-async fn refusals_are_worded_here_and_unreadable_requests_go_to_node() {
+async fn refusals_are_worded_here() {
     let node = Node::start().await;
     let addr = front(&node).await;
     let many: Vec<Value> = (0..33).map(|n| changes(&n.to_string(), &[])).collect();
@@ -306,11 +306,9 @@ async fn refusals_are_worded_here_and_unreadable_requests_go_to_node() {
         let mut watch = Http::watch(addr, subscriptions).await;
         assert_eq!(watch.next().await, json!({ "end": { "error": error } }));
     }
-    let bad = framed(0, "not json");
-    let sent = bad.clone();
-    let asked = tokio::spawn(async move { Http::open(addr, sent).await });
-    assert_eq!(node.stream(WATCH).await.0, bad);
-    asked.await.unwrap();
+    let end = Http::open(addr, framed(0, "not json")).await.next().await;
+    let message = end["end"]["error"]["message"].as_str().unwrap();
+    assert!(message.starts_with("cannot decode message coc.v1.WatchRequest from JSON"), "{end}");
 }
 
 /// A call over the dashboard's socket, up to the server's close.

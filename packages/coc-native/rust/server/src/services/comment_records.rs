@@ -42,6 +42,8 @@ pub enum Kind {
 }
 
 impl Kind {
+    const ALL: [Kind; 5] = [Kind::File, Kind::Diff, Kind::Note, Kind::Artifact, Kind::Page];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Kind::Page => "page",
@@ -53,9 +55,7 @@ impl Kind {
     }
 
     fn of(kind: &str) -> Option<Kind> {
-        [Kind::Page, Kind::File, Kind::Diff, Kind::Note, Kind::Artifact]
-            .into_iter()
-            .find(|known| known.as_str() == kind)
+        Kind::ALL.into_iter().find(|known| known.as_str() == kind)
     }
 
     fn is_valid_key(self, key: &str) -> bool {
@@ -88,7 +88,7 @@ impl Target {
         if target.kind.is_empty() {
             return Err(invalid("target.kind is required"));
         }
-        let kind = Kind::of(&target.kind).ok_or(Answer::Decline)?;
+        let kind = kind_in(&ws, &target.kind)?;
         // Node puts params that a kind does not know in the ids.
         let known = |name: &String| kind == Kind::Diff || (kind == Kind::Note && name == ROOT);
         if !target.params.keys().all(known) {
@@ -126,6 +126,17 @@ impl Target {
     }
 }
 
+/// The kind that a request in workspace `ws` names.
+fn kind_in(ws: &str, name: &str) -> Result<Kind, Answer> {
+    if !is_valid_workspace_id(ws) {
+        return Err(invalid("Invalid workspace ID"));
+    }
+    Kind::of(name).ok_or_else(|| {
+        let kinds = Kind::ALL.map(Kind::as_str).join(", ");
+        invalid(format!("Invalid or missing kind (expected {kinds})"))
+    })
+}
+
 pub fn check(ws: &str, kind: Kind, key: Option<&str>) -> Result<(), Answer> {
     if !is_valid_workspace_id(ws) {
         return Err(invalid("Invalid workspace ID"));
@@ -157,36 +168,30 @@ pub struct Named {
 impl Named {
     /// An id is the base64url of `[ws, kind, key, params, commentId, replyId?]`.
     pub fn of(id: &str) -> Result<Named, Answer> {
-        let parts = URL_SAFE_NO_PAD
+        let not_an_id = || invalid(format!("not a comment id: {id}"));
+        let parts: Vec<serde_json::Value> = URL_SAFE_NO_PAD
             .decode(id)
             .ok()
-            .and_then(|json| serde_json::from_slice::<Vec<serde_json::Value>>(&json).ok())
-            .ok_or(Answer::Decline)?;
+            .and_then(|json| serde_json::from_slice(&json).ok())
+            .ok_or_else(not_an_id)?;
         let text = |i: usize| parts.get(i).and_then(|part| part.as_str());
-        let params = parts.get(3).and_then(|part| part.as_object()).ok_or(Answer::Decline)?;
+        let filled = |i: usize| text(i).filter(|text| !text.is_empty()).ok_or_else(not_an_id);
+        let (ws, kind, comment_id) = (filled(0)?, filled(1)?, filled(4)?);
+        let key = text(2).ok_or_else(not_an_id)?;
+        let params = parts.get(3).and_then(|part| part.as_object()).ok_or_else(not_an_id)?;
+        let reply_id = parts.get(5).map(|_| filled(5)).transpose()?;
+        let kind = kind_in(ws, kind)?;
         let root = params.get(ROOT).and_then(|root| root.as_str());
-        match (text(0), text(1).and_then(Kind::of), text(2), text(4), text(5)) {
-            (Some(ws), Some(kind), Some(key), Some(comment_id), reply_id)
-                if params.len() == usize::from(root.is_some())
-                    && (root.is_none() || kind == Kind::Note)
-                    && !ws.is_empty()
-                    && !comment_id.is_empty()
-                    && reply_id != Some("")
-                    && parts.len() == if reply_id.is_some() { 6 } else { 5 } =>
-            {
-                Ok(Named {
-                    place: Place {
-                        ws: ws.to_owned(),
-                        kind,
-                        key: key.to_owned(),
-                        root: root.map(str::to_owned),
-                    },
-                    comment_id: comment_id.to_owned(),
-                    reply_id: reply_id.map(str::to_owned),
-                })
-            }
-            _ => Err(Answer::Decline),
+        // Node puts params that a kind does not know in the ids.
+        if params.len() != usize::from(root.is_some()) || (root.is_some() && kind != Kind::Note) {
+            return Err(Answer::Decline);
         }
+        let (ws, key, root) = (ws.to_owned(), key.to_owned(), root.map(str::to_owned));
+        Ok(Named {
+            place: Place { ws, kind, key, root },
+            comment_id: comment_id.to_owned(),
+            reply_id: reply_id.map(str::to_owned),
+        })
     }
 
     pub fn check(&self) -> Result<(), Answer> {

@@ -109,7 +109,7 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
     });
 
     it('leaves the lists it cannot build to Node', async () => {
-        for (const request of [{ projectId: project, projectFeed: {} }, { pageToken: 'x' }]) {await list(request, false);}
+        await list({ projectId: project, projectFeed: {} }, false);
     });
 
     it('lists the same when chats are put together at random', async () => {

@@ -22,7 +22,7 @@ use coc_native_core::store::process_ops::{get_process_head_json, insert_process_
 use coc_native_core::worktrees::Worktrees;
 use coc_server::internal::ErrorCode;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Code, Codec, Registry};
+use coc_server::services::{self, Answer, Code, Codec, Registry, Route};
 use coc_server::stores::Stores;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -119,7 +119,8 @@ async fn call(registry: &Registry, method: &str, body: &str) -> Answer {
     let uri = format!("/rpc/coc.v1.GitService/{method}").parse().unwrap();
     let peer = "127.0.0.1:5000".parse().unwrap();
     let caller = coc_server::services::Caller { peer, gated: false };
-    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, caller).unwrap();
+    let route = registry.route(&Method::POST, &uri, &headers, caller);
+    let Some(Route::Call(handler, codec)) = route else { panic!("not answered here") };
     assert_eq!(codec, Codec::Json);
     handler(codec, Bytes::copy_from_slice(body.as_bytes())).await
 }
@@ -168,7 +169,7 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
     for body in [r#"{"repoId":"r","notes":true}"#, r#"{"repoId":"r","formatPatch":{}}"#] {
         assert_eq!(call(&registry, "Diff", body).await, Answer::Decline);
     }
-    for part in ["notes", "notesMirror", r#"skipBranch":true,"skipChanges"#] {
+    for part in ["notes", "notesMirror"] {
         let body = format!(r#"{{"repoId":"r","{part}":true}}"#);
         assert_eq!(call(&registry, "GetStatus", &body).await, Answer::Decline);
     }
@@ -225,9 +226,13 @@ async fn answers_the_operations_node_records_once_it_opened_the_store() {
     let missing = answer(r#"{"repoId":"r","id":"b"}"#).await;
     assert!(missing.contains("NotFound") && missing.contains("git operation b not found"));
 
-    // Metadata keeps its recorded key order only in Node's answer.
-    send("create", dir.path(), job("c", json!({"metadata": {"b": 1, "a": 2}}))).await.unwrap();
-    assert_eq!(call(&registry, "GetOperation", latest).await, Answer::Decline);
+    // Metadata keeps its recorded key order.
+    let recorded = r#"{"b":1,"a":2}"#;
+    let input = job("c", json!({"metadata": "M"})).to_string().replace(r#""M""#, recorded);
+    let body = json!({"dataDir": dir.path(), "maxJobs": 10, "input": input});
+    channel.get("git_ops", "create").unwrap()(body).await.unwrap();
+    let with_metadata = answer(r#"{"repoId":"r","id":"c"}"#).await;
+    assert!(with_metadata.contains(r#""metadata":{"b":1,"a":2}"#), "{with_metadata}");
 
     let other = tempfile::tempdir().unwrap();
     let error = send("get_running", other.path(), json!({"workspaceId": "r"})).await.unwrap_err();
@@ -328,11 +333,13 @@ async fn runs_local_operations_and_tells_node_what_changed() {
         r#""branchSwitch":"topic""#,
         r#""reword":{"sha":"a","title":"b"}"#,
         r#""abortOperation":{}"#,
-        r#""discard":{},"stage":{}"#,
     ] {
         let answer = call(&registry, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await;
         assert_eq!(answer, Answer::Decline, "{op}");
     }
+    let two = r#"{"repoId":"r","discard":{},"stage":{}}"#;
+    let Answer::Error(refusal) = call(&registry, "Run", two).await else { panic!("one operation") };
+    assert!(refusal.message.contains("set multiple times"), "{}", refusal.message);
     assert!(triggers(&seen).is_empty());
 }
 

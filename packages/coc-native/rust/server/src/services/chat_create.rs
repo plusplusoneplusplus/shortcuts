@@ -6,6 +6,11 @@
 //!
 //! Node answers what only it knows of the chat's settings (`queue-new-chat`)
 //! and, while its queue goes first, puts the finished task in (`queue-add`).
+//! As in Node's `create`, `queue-add` finds the task's queue itself
+//! (`enqueueViaBridge`), not as the router's `enqueueAdmitted` does: a new
+//! sandbox chat's checkout is made ready when its turn is dispatched. The
+//! chat apps' requests go through the router in Node, and here through
+//! [`crate::queue_place`].
 //!
 //! Left to Node: dreams, whose provider is chosen from the live quotas.
 

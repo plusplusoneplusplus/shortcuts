@@ -45,19 +45,15 @@ pub fn extensions_of(sent: SandboxProjectExtensions) -> Js {
 }
 
 impl Extras {
-    /// Declines a snapshot that is not JSON: only Node has its engine's words for it.
-    pub fn read(
-        snapshot: &str,
-        extensions: Option<Js>,
-    ) -> Result<Self, Answer> {
+    pub fn read(snapshot: &str, extensions: Option<Js>) -> Self {
         let snapshot = if snapshot.is_empty() {
             None
         } else if snapshot.len() > SNAPSHOT_MAX_BYTES {
             Some(Err("Sandbox plugin snapshot exceeds the 4 MB limit".to_owned()))
         } else {
-            Some(Ok(Js::parse(snapshot).ok_or(Answer::Decline)?))
+            Some(Js::parse(snapshot).ok_or_else(|| "it is not JSON".to_owned()))
         };
-        Ok(Self { snapshot, extensions })
+        Self { snapshot, extensions }
     }
 
     pub fn check(&self) -> Result<(), Answer> {

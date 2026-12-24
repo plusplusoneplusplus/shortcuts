@@ -36,7 +36,7 @@ use std::sync::OnceLock;
 
 use super::git_service::time;
 use super::pull_request_actions::{Actions, ListQuery, Repo, Row};
-use super::{pull_request_state, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{page_offset, pull_request_state, Answer, Code, ConnectError, Registry, ServiceContext};
 
 pub const SERVICE: &str = "PullRequestService";
 
@@ -145,8 +145,7 @@ async fn list(
     required(&req.repo_id, "repo_id")?;
     let size = u64::try_from(req.page_size).unwrap_or(0);
     let size = paging::page_size(size, PAGE_SIZE, MAX_PAGE_SIZE);
-    let skip = paging::parse_offset_token(&req.page_token.clone().into_bytes())
-        .ok_or_else(|| invalid("bad page_token"))?;
+    let skip = page_offset(&req.page_token)?;
     // Providers list merged and closed together, and titles are matched here,
     // so those filters read the newest and page here.
     let settled = match req.filter() {

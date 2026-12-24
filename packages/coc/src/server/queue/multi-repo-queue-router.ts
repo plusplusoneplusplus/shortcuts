@@ -40,6 +40,7 @@ import {
     type GetEffortTiersForProvider,
     type RalphSessionCompleteEvent,
 } from './queue-executor-bridge';
+import { takeUpMessages } from './take-up-messages';
 import type { QueueLink } from './queue-link';
 import { normalizeChatMode } from '../tasks/task-types';
 import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-contracts';
@@ -119,6 +120,14 @@ export class MultiRepoQueueRouter extends EventEmitter {
                 defaultOptions.prMergePollIntervalMs,
                 store,
             );
+        }
+
+        // With a queue link, coc-server ends the tasks and the front queue takes up the messages.
+        if (!this.queueLink) {
+            for (const event of ['taskCompleted', 'taskFailed']) {
+                this.registry.on(event, (_repoPath: string, task: QueuedTask) =>
+                    takeUpMessages(task, this.store, (workspaceId, chat) => this.recoverPendingMessages(workspaceId, chat)));
+            }
         }
 
         // Forward queueChange events from the registry, augmenting with repoId
