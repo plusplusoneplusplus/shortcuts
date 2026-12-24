@@ -106,13 +106,14 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
 
     /// On the target: puts what [`Engine::pack_move`] wrote to `from` in the
     /// sandbox made for it, and checks it. The sandbox goes on with the branch
-    /// the source had.
+    /// the source had, and its chats are told where they were (`moved_from`).
     pub async fn unpack_move(
         &self,
         id: &str,
         of: &str,
         branch: &str,
         moving: &[MovingRepo],
+        moved_from: Js,
         from: &str,
     ) -> Done<Js> {
         let inner = &self.0;
@@ -140,7 +141,11 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         let files = join(from, &[LOCAL_FILES]);
         blocking(move || local_files::unpack(&files, &root)).await??;
         let now = Js::Str(inner.now().await?);
-        let record = record.spread(vec![("branch", Js::str(branch)), ("updatedAt", now)]);
+        let record = record.spread(vec![
+            ("branch", Js::str(branch)),
+            ("movedFrom", moved_from),
+            ("updatedAt", now),
+        ]);
         inner.save(&record).await?;
         Ok(record)
     }
@@ -411,7 +416,8 @@ pub(crate) mod tests {
         from.engine.pack_move("sb1", "m1", &known, &leave_out, &packed).await.unwrap();
         // An answer that got lost makes the source ask again.
         for _ in 0..2 {
-            let unpacked = to.engine.unpack_move("sb2", "m1", "coc/task", &moving, &packed).await;
+            let unpacked =
+                to.engine.unpack_move("sb2", "m1", "coc/task", &moving, Js::Null, &packed).await;
             assert_eq!(text(&unpacked.unwrap(), "branch"), "coc/task");
         }
         assert_eq!(git(&to.app(), &["branch", "--show-current"]), "coc/task");

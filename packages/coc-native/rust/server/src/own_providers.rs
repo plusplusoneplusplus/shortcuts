@@ -148,7 +148,7 @@ impl OwnProviders {
         Ok(provider == "copilot" || self.setting(provider, "enabled")?.truthy())
     }
 
-    fn base_url(&self, provider: &str) -> Result<String, String> {
+    pub(crate) fn base_url(&self, provider: &str) -> Result<String, String> {
         Ok(match self.setting(provider, "baseUrl")? {
             Js::Str(url) => url.trim().to_owned(),
             _ => String::new(),

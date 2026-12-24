@@ -1,6 +1,6 @@
 import { Code, createClient, createRouterTransport } from '@connectrpc/connect';
 import { describe, expect, it } from 'vitest';
-import { ShareAudience, ShareService, StorageProvider, StorageSignInState } from '../src';
+import { ShareAudience, ShareService, StorageSignInState } from '../src';
 import { createMockShareService } from '../src/mock/mock-shares';
 
 describe('the mock ShareService', () => {
@@ -9,8 +9,10 @@ describe('the mock ShareService', () => {
             router.service(ShareService, createMockShareService());
         }));
         await expect(client.createStorageSignIn({})).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const { signIn } = await client.createStorageSignIn({ provider: StorageProvider.ONEDRIVE });
+        const [{ id: providerId }] = (await client.listStorageAccounts({})).providers;
+        const { signIn } = await client.createStorageSignIn({ providerId });
         expect(signIn).toMatchObject({ state: StorageSignInState.WAITING, userCode: 'MOCK-CODE' });
+        await expect(client.answerStorageSignIn({ id: signIn!.id, code: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         const done = (await client.getStorageSignIn({ id: signIn!.id })).signIn!;
         expect(done.state).toBe(StorageSignInState.DONE);
         const accountId = done.account!.id;

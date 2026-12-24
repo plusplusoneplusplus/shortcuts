@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     buildRegionAskPrompt, buildSideNotePrompt, chatImageAttachments, chatImageIdsBlock, ChatLayout, ChatLayoutError, ChatSideNotesManager,
-    initializeProcessDatabase, NativeDatabase, promptAutocompleteSettings, promptCompletionPrompt, pullRequestResolveVerdict, readPromptCompletion,
+    initializeProcessDatabase, NativeDatabase, promptAutocompleteModel, promptAutocompleteSettings, promptCompletionPrompt, pullRequestResolveVerdict, readPromptCompletion, readPromptCompletionResult,
     ThreadResolveRequests, threadResolveVerdict,
 } from '../src';
 
@@ -50,6 +50,19 @@ describe('side notes', () => {
 });
 
 describe('prompt autocomplete', () => {
+    it('selects from the live catalog and reports a missing explicit model', () => {
+        expect(promptAutocompleteModel([{ id: 'current-model' }])).toEqual({ model: 'current-model' });
+        expect(promptAutocompleteModel([{ id: 'current-model' }], 'retired-model')).toEqual({
+            model: 'retired-model', error: 'Model "retired-model" is not available.',
+        });
+        const models = [
+            { id: 'old-small' },
+            { id: 'new-small', supportedReasoningEfforts: ['low', 'high'] },
+        ];
+        expect(promptAutocompleteModel(models)).toEqual({ model: 'new-small', reasoningEffort: 'low' });
+        expect(promptAutocompleteModel(models, '', { 'new-small': 3 })).toEqual({ model: 'old-small' });
+        expect(promptAutocompleteModel(models, 'new-small', { 'new-small': 4 })).toEqual({ model: 'new-small' });
+    });
     it('fills in settings, builds the prompt and reads the answer', () => {
         expect(promptAutocompleteSettings(undefined).enabled).toBe(true);
         expect(promptAutocompleteSettings({ enabled: false }, true).enabled).toBe(true);
@@ -58,6 +71,10 @@ describe('prompt autocomplete', () => {
         expect(promptCompletionPrompt('fix the ', empty)).toContain('fix the ');
         expect(readPromptCompletion('{"completion":"queue test"}', 'fix the ', 120)).toBe('queue test');
         expect(readPromptCompletion('queue test', 'fix the ', 120)).toBeNull();
+        expect(readPromptCompletionResult('{"completion":"queue test"}', 'fix the ', 120)).toEqual({ kind: 'suggestion', completion: 'queue test' });
+        expect(readPromptCompletionResult('{"completion":null}', 'fix the ', 120)).toEqual({ kind: 'empty' });
+        expect(readPromptCompletionResult('{"completion":""}', 'fix the ', 120)).toEqual({ kind: 'empty' });
+        expect(readPromptCompletionResult('queue test', 'fix the ', 120)).toEqual({ kind: 'invalid' });
     });
 });
 
