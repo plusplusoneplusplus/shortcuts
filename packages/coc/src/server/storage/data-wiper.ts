@@ -84,7 +84,9 @@ export class DataWiper {
                 }
                 try {
                     // The chats as they were before coc-server took the database over.
-                    await fs.promises.rm(path.join(this.dataDir, 'processes.db.before-rust'), { force: true });
+                    for (const backup of ['processes.db.before-rust', 'processes.db.before-postgres']) {
+                        await fs.promises.rm(path.join(this.dataDir, backup), { force: true });
+                    }
                 } catch {
                     result.errors.push('Failed to delete the chat database backup');
                 }

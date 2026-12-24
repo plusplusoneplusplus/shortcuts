@@ -196,6 +196,14 @@ export function createProgram(): Command {
             process.exit(exitCode);
         });
 
+    // Only coc-server can use Postgres, so it always answers this one (rust-cli.ts).
+    admin
+        .command('move-db')
+        .description('Move the chats to a Postgres database, whose address it asks for (stop the server first)')
+        .option('--back', 'Move them back into processes.db', false)
+        .option('-d, --data-dir <path>', 'Data directory for process storage')
+        .option('--no-color', 'Disable colored output');
+
     // ========================================================================
     // coc skills
     // ========================================================================
