@@ -1470,7 +1470,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, ClientMessage } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';

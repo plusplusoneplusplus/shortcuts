@@ -292,7 +292,9 @@ impl PromptCompletion {
             // One that is slow to start is there for the next text.
             let cli = tokio::spawn(async move { this.cli(&from).await });
             match tokio::time::timeout_at(deadline, cli).await.ok()?.ok()? {
-                Ok(cli) => self.0.models.ask_copilot(&cli, &question, Js::Undef, deadline).await?,
+                Ok(cli) => {
+                    self.0.models.ask_copilot(cli.conn(), &question, Js::Undef, deadline).await?
+                }
                 Err(error) => Err(error),
             }
         } else {

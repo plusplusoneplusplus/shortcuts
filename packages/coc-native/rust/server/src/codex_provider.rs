@@ -1,0 +1,655 @@
+//! Codex as a chat turn's [`Provider`]: a prepared turn on a `codex
+//! app-server` of coc-server's own ([`clients`]), with the commands Codex asks
+//! about screened here. What Node's `CodexSDKService.sendMessage` /
+//! `runTurn` (coc's `agents/codex-sdk-service.ts`) do around a turn:
+//!
+//! - The thread starts, or resumes the chat's session; its options are
+//!   `planCodexThread`'s (model normalized, effort, folder, no approvals and a
+//!   full-access sandbox), with `untrusted` approvals while the
+//!   dangerous-command guard is on, so Codex asks before a command.
+//! - The input is the prompt with the system message in front, and the
+//!   attached images Codex reads ([`turn_input`]).
+//! - CoC's tools are the `coc_llm_tools` MCP server in the thread config, on
+//!   top of the chat's own `codexThreadConfig`; the effective skills folder is
+//!   offered as a skill root.
+//! - A chat's process stays warm for its next turn ([`clients`], the bounded
+//!   idle lifetime of Node's warm registry, `COC_WARM_CLIENT_TTL_MS`); a turn
+//!   with its own environment variables gets a process of its own, stopped
+//!   with it.
+//! - The turn runs on `codex_turns`' loop ([`start_turn`]): text and tool
+//!   events go into the chat's live turn, the idle and wall-clock timers stop
+//!   it with Node's messages, a stop interrupts it (`Request aborted`), a
+//!   message steers it (`turn/steer`).
+//! - Every command Codex asks about is screened layer by layer
+//!   ([`Guard::check_wrapped`]); without the guard all are declined, as Node's
+//!   client does without a handler.
+//! - Usage and compactions come from the thread's rollout
+//!   (`~/.codex/sessions`, `COC_CODEX_SESSIONS_DIR`): read every
+//!   [`USAGE_POLL`] during the turn, and once more at its end.
+//!
+//! Not here yet (the turn fails with a message that says so): a working
+//! folder in WSL, and a Codex found only as `node codex.js` (the native
+//! binary of `@openai/codex` is looked for from CoC's Node entry up).
+
+pub mod clients;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use coc_base::workspace::{ExecutionContext, Host};
+use coc_native_core::agent_rules;
+use coc_native_core::agent_rules::models::context_window;
+use coc_native_core::agent_turn::TurnTimersConfig;
+use coc_native_core::codex::client::{ThreadOptions, ABORTED, ASKING_POLICY};
+use coc_native_core::codex::compaction_watch::{CompactionWatch, WatchedCompaction};
+use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
+use coc_native_core::codex::options::{turn_input, APPROVAL_POLICY, SANDBOX_MODE};
+use coc_native_core::codex::service::normalize_model;
+use coc_native_core::codex::{rollout, CodexAppServerSpawnOptions};
+use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::skills::effective::find_effective_skills_folder;
+use serde_json::{json, Map, Value};
+use tokio::sync::mpsc;
+use tokio::task::JoinSet;
+
+use crate::chat_database::ChatDatabase;
+use crate::chat_turns::{CocTools, Event, Links, Prepared, Provider, Reply, Settings, Steer};
+use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
+use crate::turn_guard::Guard;
+use crate::turn_writes;
+
+use clients::{CodexClients, Lease};
+
+/// How often the rollout is read during a turn (Node's
+/// `MID_TURN_TOKEN_USAGE_INTERVAL_MS`).
+pub const USAGE_POLL: Duration = Duration::from_millis(3000);
+/// How long a call of a CoC tool may take (Node's `CODEX_LLM_TOOLS_TIMEOUT_SEC`).
+const TOOL_TIMEOUT_SEC: u64 = 31_536_000;
+/// The switch, for messages.
+const SWITCH: &str = "COC_TURN_OWNER_CODEX=server";
+/// Variables a provider's process never gets: the owner switches are this
+/// server's and Node's alone.
+const SWITCH_PREFIXES: [&str; 3] = ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"];
+
+/// What Codex processes start with.
+#[derive(Clone, Debug)]
+pub struct CodexLaunch {
+    /// Where the search for `node_modules/@openai` starts and walks up from:
+    /// the folder of CoC's Node entry.
+    pub start_dir: PathBuf,
+    /// A program to start instead of the installed Codex (tests).
+    pub program: Option<(String, Vec<String>)>,
+    pub home: PathBuf,
+    /// The environment the processes get.
+    pub env: HashMap<String, String>,
+}
+
+impl CodexLaunch {
+    /// For this process, with CoC's Node entry at `entry`.
+    pub fn for_process(entry: &Path) -> Option<Self> {
+        let env = std::env::vars_os()
+            .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+            .collect();
+        Some(Self {
+            start_dir: entry.parent()?.to_owned(),
+            program: None,
+            home: coc_base::paths::home_dir()?,
+            env,
+        })
+    }
+
+    fn var(&self, name: &str) -> Option<&str> {
+        self.env.get(name).map(String::as_str).filter(|value| !value.is_empty())
+    }
+
+    /// A number setting: a missing, empty or bad value is `default`.
+    fn number(&self, name: &str, default: f64) -> f64 {
+        let value = self.var(name).and_then(|value| value.trim().parse::<f64>().ok());
+        value.filter(|n| n.is_finite() && *n >= 0.0).map_or(default, f64::floor)
+    }
+
+    /// Where Codex keeps its threads' rollouts.
+    fn sessions_root(&self) -> PathBuf {
+        match self.var("COC_CODEX_SESSIONS_DIR") {
+            Some(dir) => PathBuf::from(dir),
+            None => self.home.join(".codex").join("sessions"),
+        }
+    }
+
+    /// How the process starts, with `extra` added to its environment.
+    fn spawn(
+        &self,
+        extra: Option<&Map<String, Value>>,
+    ) -> Result<CodexAppServerSpawnOptions, String> {
+        let (command, prefix_args) = match &self.program {
+            Some(program) => program.clone(),
+            None => (find_codex(&self.start_dir)?.to_string_lossy().into_owned(), Vec::new()),
+        };
+        let mut env: Vec<(String, String)> = self
+            .env
+            .iter()
+            .filter(|(key, _)| {
+                !SWITCH_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
+                    && !key.ends_with("_RUST_FRONT")
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        for (key, value) in extra.into_iter().flatten() {
+            let value = match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            env.retain(|(name, _)| name != key);
+            env.push((key.clone(), value));
+        }
+        env.sort();
+        Ok(CodexAppServerSpawnOptions { command, prefix_args, env: Some(env) })
+    }
+}
+
+/// The native Codex binary of `@openai/codex` for this platform, in `start`
+/// or a folder above it (coc's `resolveCodexExecutablePath`). A packaged
+/// desktop app has its programs in `app.asar.unpacked`.
+fn find_codex(start: &Path) -> Result<PathBuf, String> {
+    let (triple, package) = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "x86_64") => ("x86_64-apple-darwin", "codex-darwin-x64"),
+        ("macos", "aarch64") => ("aarch64-apple-darwin", "codex-darwin-arm64"),
+        ("windows", "x86_64") => ("x86_64-pc-windows-msvc", "codex-win32-x64"),
+        ("windows", "aarch64") => ("aarch64-pc-windows-msvc", "codex-win32-arm64"),
+        ("linux", "x86_64") => ("x86_64-unknown-linux-musl", "codex-linux-x64"),
+        ("linux", "aarch64") => ("aarch64-unknown-linux-musl", "codex-linux-arm64"),
+        _ => return Err(format!("Codex has no native binary for this platform ({SWITCH})")),
+    };
+    let exe = if cfg!(windows) { "codex.exe" } else { "codex" };
+    let start: PathBuf = start
+        .iter()
+        .map(|part| if part == "app.asar" { "app.asar.unpacked".as_ref() } else { part })
+        .collect();
+    let packages = ["node_modules/@openai", "node_modules/@openai/codex/node_modules/@openai"];
+    let found = start.ancestors().find_map(|dir| {
+        packages.iter().find_map(|folder| {
+            let vendor = dir.join(folder).join(package).join("vendor").join(triple);
+            [vendor.join("bin").join(exe), vendor.join("codex").join(exe)]
+                .into_iter()
+                .find(|candidate| candidate.is_file())
+        })
+    });
+    found.ok_or_else(|| {
+        format!(
+            "Codex CLI not found: install @openai/codex with its native package for this platform ({SWITCH})"
+        )
+    })
+}
+
+/// Runs chat turns on Codex.
+#[derive(Clone)]
+pub struct CodexProvider {
+    launch: Arc<CodexLaunch>,
+    clients: CodexClients,
+    chats: ChatDatabase,
+}
+
+/// The thread config of CoC's tools (Node's `threadConfig`).
+fn tools_config(tools: &CocTools) -> Value {
+    let mut names = tools.names.clone();
+    names.sort();
+    names.dedup();
+    json!({
+        COC_LLM_TOOLS_MCP_SERVER_NAME: {
+            "url": tools.url,
+            "http_headers": { "Authorization": format!("Bearer {}", tools.token) },
+            "tool_timeout_sec": TOOL_TIMEOUT_SEC,
+            "enabled_tools": names,
+        }
+    })
+}
+
+/// The thread config the turn's threads load with, as JSON text.
+fn thread_config(settings: &Settings, tools: Option<&CocTools>) -> Option<String> {
+    let mut config = match &settings.codex_thread_config {
+        Some(Value::Object(config)) if !config.is_empty() => config.clone(),
+        _ => Map::new(),
+    };
+    if let Some(tools) = tools.filter(|tools| !tools.names.is_empty()) {
+        config.insert("mcp_servers".into(), tools_config(tools));
+    }
+    (!config.is_empty()).then(|| Value::Object(config).to_string())
+}
+
+/// Node's `buildCodexInput`: text, or text and images.
+fn input(prompt: &str, system_message: Option<&str>, attachments: &[Value]) -> String {
+    let files: Vec<String> = attachments
+        .iter()
+        .filter(|attachment| attachment["type"] == "file")
+        .filter_map(|attachment| attachment["path"].as_str().map(str::to_owned))
+        .collect();
+    let turn = turn_input(prompt, system_message, &files);
+    if turn.image_paths.is_empty() {
+        return Value::String(turn.text).to_string();
+    }
+    let mut parts = Vec::new();
+    if !turn.text.is_empty() {
+        parts.push(json!({ "type": "text", "text": turn.text }));
+    }
+    for path in turn.image_paths {
+        parts.push(json!({ "type": "local_image", "path": path }));
+    }
+    Value::Array(parts).to_string()
+}
+
+/// A number as JavaScript writes it: no `.0` on a whole one.
+fn number(value: f64) -> Value {
+    match value.fract() == 0.0 && value.abs() < 9e15 {
+        true => (value as i64).into(),
+        false => value.into(),
+    }
+}
+
+/// Node's `ProviderCompactionEvent` for a compaction in the rollout.
+fn compaction_event(found: &WatchedCompaction) -> Value {
+    let mut event = json!({
+        "id": format!("codex-compaction-{}", found.offset),
+        "phase": "completed",
+        "trigger": "threshold",
+        "execution": "blocking",
+    });
+    if let Some(before) = found.tokens_before {
+        event["tokensBefore"] = number(before);
+    }
+    if let Some(after) = found.tokens_after {
+        event["tokensAfter"] = number(after);
+    }
+    event
+}
+
+/// What a turn keeps of its thread's rollout.
+struct Rollout {
+    root: PathBuf,
+    thread: Option<String>,
+    path: Option<PathBuf>,
+    compactions: CompactionWatch,
+}
+
+impl Rollout {
+    fn locate(&mut self) -> Option<PathBuf> {
+        let thread = self.thread.as_deref()?;
+        let found = rollout::locate(thread, &self.root, self.path.as_deref());
+        if found.is_some() {
+            self.path.clone_from(&found);
+        }
+        found
+    }
+
+    /// Compactions since the last scan, as events.
+    fn scan(&mut self) -> Vec<Event> {
+        let path = if self.compactions.needs_rollout() { self.locate() } else { None };
+        let found = self.compactions.scan(path.as_deref());
+        found.iter().map(|found| Event::Compaction(compaction_event(found))).collect()
+    }
+
+    /// The context meter now (Node's `readMidTurnCodexContextUsage`).
+    fn usage(&mut self) -> Option<(f64, Option<f64>)> {
+        let thread = self.thread.clone()?;
+        let (usage, path) = rollout::read_context_usage(&thread, &self.root, self.path.as_deref())?;
+        self.path = Some(path);
+        Some((usage.current_tokens, usage.token_limit))
+    }
+}
+
+/// Run `work` on `rollout` off the async threads.
+async fn with_rollout<T: Send + 'static>(
+    rollout: &mut Option<Rollout>,
+    work: impl FnOnce(&mut Rollout) -> T + Send + 'static,
+) -> Option<T> {
+    let mut taken = rollout.take()?;
+    let (back, value) = tokio::task::spawn_blocking(move || {
+        let value = work(&mut taken);
+        (taken, value)
+    })
+    .await
+    .ok()?;
+    *rollout = Some(back);
+    Some(value)
+}
+
+/// How a turn's outputs ended.
+enum End {
+    Done { response: String, token_usage: Option<String> },
+    Failed(String),
+}
+
+/// One turn on its client, followed to its end.
+struct Turn<'a> {
+    handle: TurnHandle,
+    lease: &'a Lease,
+    events: mpsc::UnboundedSender<Event>,
+    guard: Guard,
+    thread: Option<String>,
+    rollout: Option<Rollout>,
+    tools_told: bool,
+}
+
+impl Turn<'_> {
+    async fn follow(&mut self, outputs: &mut mpsc::Receiver<Out>, links: Links) -> End {
+        let Links { mut steers, cancel, .. } = links;
+        let (answers, mut answered) = mpsc::unbounded_channel::<(u64, bool)>();
+        let mut usage =
+            tokio::time::interval_at(tokio::time::Instant::now() + USAGE_POLL, USAGE_POLL);
+        let (mut stopped, mut steerable) = (false, true);
+        // Questions and messages still open when the turn ends are dropped with this.
+        let mut tasks = JoinSet::new();
+        loop {
+            let out = tokio::select! {
+                out = outputs.recv() => out,
+                () = cancel.cancelled(), if !stopped => {
+                    stopped = true;
+                    self.handle.stop();
+                    continue;
+                }
+                message = steers.recv(), if steerable => {
+                    match message {
+                        Some(message) => {
+                            let (client, thread) = (self.lease.client(), self.thread.clone());
+                            tasks.spawn(steer(client, thread, message));
+                        }
+                        None => steerable = false,
+                    }
+                    continue;
+                }
+                Some((approval, allow)) = answered.recv() => {
+                    self.handle.answer(approval, allow);
+                    continue;
+                }
+                _ = usage.tick() => {
+                    self.poll().await;
+                    continue;
+                }
+            };
+            let Some(out) = out else {
+                return End::Failed("Codex turn in coc-server ended without an outcome".into());
+            };
+            match out {
+                Out::SessionId(id) => {
+                    if self.thread.is_none() {
+                        self.thread = Some(id.clone());
+                        if let Some(rollout) = &mut self.rollout {
+                            rollout.thread = Some(id.clone());
+                        }
+                        let _ = self.events.send(Event::Session(id));
+                    }
+                }
+                Out::Inventory if !self.tools_told => {
+                    self.tools_told = true;
+                    let args = Js::obj(vec![
+                        ("provider", Js::str("codex")),
+                        ("capturedAt", Js::str(iso_from_millis(now_millis()))),
+                    ]);
+                    if let Ok(inventory) = agent_rules::run("inventory.unavailable", &args) {
+                        let inventory =
+                            serde_json::from_str(&inventory.stringify().unwrap_or_default());
+                        let _ = self.events.send(Event::Tools(inventory.unwrap_or_default()));
+                    }
+                }
+                Out::Approval(request) => {
+                    let request: Value = serde_json::from_str(&request).unwrap_or_default();
+                    let Some(approval) = request["approvalId"].as_u64() else { continue };
+                    let command = request["command"].as_str().unwrap_or_default().to_owned();
+                    let (guard, answers) = (self.guard.clone(), answers.clone());
+                    tasks.spawn(async move {
+                        // Without the guard nobody answers: every command is
+                        // declined, as Node's client does without a handler.
+                        let allow = guard.enabled && guard.check_wrapped(&command).await.is_ok();
+                        let _ = answers.send((approval, allow));
+                    });
+                }
+                Out::Done { response, token_usage, .. } => {
+                    // A turn that completed after it was stopped is still a stop.
+                    if stopped {
+                        return End::Failed(ABORTED.into());
+                    }
+                    return End::Done { response, token_usage };
+                }
+                Out::Error { message, .. } => return End::Failed(message),
+                Out::Event { .. } | Out::Inventory | Out::Chunk(_) | Out::Tool(_) | Out::Ping => {}
+            }
+        }
+    }
+
+    /// The rollout's usage and compactions so far.
+    async fn poll(&mut self) {
+        let read =
+            with_rollout(&mut self.rollout, |rollout| (rollout.usage(), rollout.scan())).await;
+        let Some((usage, compactions)) = read else { return };
+        if let Some((current, limit)) = usage {
+            let mut usage = json!({ "currentTokens": number(current) });
+            if let Some(limit) = limit {
+                usage["tokenLimit"] = number(limit);
+            }
+            let _ = self.events.send(Event::Usage(usage));
+        }
+        for event in compactions {
+            let _ = self.events.send(event);
+        }
+    }
+}
+
+/// Steer the running turn of `thread`; not taken before the thread exists.
+async fn steer(
+    client: Arc<coc_native_core::codex::client::CodexClient>,
+    thread: Option<String>,
+    steer: Steer,
+) {
+    let taken = match thread {
+        Some(thread) => {
+            let input = input(&steer.text, None, &steer.attachments);
+            client.steer(thread, input).await.unwrap_or(false)
+        }
+        None => false,
+    };
+    let _ = steer.taken.send(taken);
+}
+
+impl CodexProvider {
+    pub fn new(launch: CodexLaunch, chats: ChatDatabase) -> Self {
+        let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
+        let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
+        Self { launch: Arc::new(launch), clients: CodexClients::new(ttl, pinned), chats }
+    }
+
+    /// The warm processes (tests).
+    pub fn clients(&self) -> &CodexClients {
+        &self.clients
+    }
+
+    async fn turn(&self, turn: &Prepared, links: Links) -> Reply {
+        let settings = &turn.settings;
+        let failed = |error: String| Reply {
+            error: Some(error),
+            session_id: settings.session_id.clone(),
+            model: normalize_model(settings.model.as_deref()),
+            ..Reply::default()
+        };
+        if !settings.read_only_directories.is_empty() {
+            return failed(
+                "Codex cannot enforce mixed read-only and read-write Project members. Switch to Copilot or Claude."
+                    .into(),
+            );
+        }
+        let cwd = Some(settings.working_directory.as_str()).filter(|cwd| !cwd.is_empty());
+        if let ExecutionContext::Wsl { .. } = Host::current().resolve_context(cwd) {
+            return failed(format!("Codex in WSL cannot run in coc-server yet ({SWITCH})"));
+        }
+        let reply = match turn_writes::Reply::of(&turn.ask.turn.process_id, Some(&self.chats)) {
+            Ok(reply) => reply,
+            Err(message) => return failed(message),
+        };
+        let env = settings.environment_variables.as_ref().filter(|env| !env.is_empty());
+        let spawn = match self.launch.spawn(env) {
+            Ok(spawn) => spawn,
+            Err(message) => return failed(message),
+        };
+        let model = normalize_model(settings.model.as_deref());
+        // A turn with its own environment gets a process of its own.
+        let warm =
+            (settings.keep_warm && env.is_none()).then_some(turn.ask.turn.process_id.as_str());
+        let lease = match self.clients.acquire(warm, settings.pin_warm, &spawn).await {
+            Ok(lease) => lease,
+            Err(message) => return failed(message),
+        };
+        let client = lease.client();
+        client.set_thread_config(thread_config(settings, turn.tools.as_ref()));
+        let skills = find_effective_skills_folder(&turn.prompt.skill_directories);
+        client.set_skill_roots(skills.map(|folder| vec![folder.root]).unwrap_or_default());
+
+        let guard = links.guard.clone();
+        let options = ThreadOptions {
+            model: model.clone(),
+            working_directory: cwd.map(str::to_owned),
+            sandbox_mode: Some(SANDBOX_MODE.into()),
+            approval_policy: Some(
+                if guard.enabled { ASKING_POLICY } else { APPROVAL_POLICY }.into(),
+            ),
+            reasoning_effort: settings.reasoning_effort.clone().filter(|effort| !effort.is_empty()),
+            base_instructions: None,
+            ephemeral: false,
+        };
+        let system =
+            turn.prompt.system_message.as_ref().and_then(|message| message["content"].as_str());
+        let session = settings.session_id.clone().filter(|id| !id.is_empty());
+        let mut rollout = Some(Rollout {
+            root: self.launch.sessions_root(),
+            thread: session.clone(),
+            path: None,
+            compactions: CompactionWatch::default(),
+        });
+        let resumed = session.is_some();
+        with_rollout(&mut rollout, move |rollout| {
+            let path = rollout.locate();
+            rollout.compactions.begin(path.as_deref(), resumed);
+        })
+        .await;
+        let start = TurnStart {
+            spawn,
+            thread_id: session.clone(),
+            options,
+            input: input(&turn.prompt.prompt, system, &settings.attachments),
+            context_window: model.as_ref().and_then(|model| {
+                match context_window(&Js::str(model)) {
+                    Js::Num(size) => Some(size),
+                    _ => None,
+                }
+            }),
+            timers: TurnTimersConfig {
+                timeout_ms: settings.timeout_ms,
+                idle_ms: settings.idle_timeout_ms,
+                grace_ms: 0.0,
+            },
+            diff_directory: cwd.map(str::to_owned),
+            reply: Some(reply),
+        };
+        let (handle, mut outputs) = match start_turn(&client, start).await {
+            Ok(started) => started,
+            Err(message) => {
+                lease.release(false).await;
+                return failed(message);
+            }
+        };
+        let cancel = links.cancel.clone();
+        let mut run = Turn {
+            handle,
+            lease: &lease,
+            events: links.events.clone(),
+            guard,
+            thread: session.clone(),
+            rollout,
+            tools_told: false,
+        };
+        let end = run.follow(&mut outputs, links).await;
+        // The written reply has settled once the outputs end.
+        while outputs.recv().await.is_some() {}
+        let thread = run.thread.clone();
+        let answered = matches!(end, End::Done { .. });
+        let mut reply = match end {
+            End::Done { response, token_usage } => {
+                // The rollout's last word on usage and compactions.
+                let mut rollout = run.rollout.take();
+                let read = with_rollout(&mut rollout, |rollout| {
+                    let compactions = rollout.scan();
+                    let usage = rollout.usage();
+                    let model = rollout.locate().and_then(|path| rollout::read_model(&path));
+                    (compactions, usage, model)
+                })
+                .await;
+                let (compactions, context, rollout_model) = read.unwrap_or_default();
+                for event in compactions {
+                    let _ = run.events.send(event);
+                }
+                let usage =
+                    token_usage.and_then(|usage| serde_json::from_str::<Value>(&usage).ok());
+                let usage = match (usage, context) {
+                    (Some(usage), Some((current, limit))) => {
+                        Some(turn_usage(usage, current, limit))
+                    }
+                    (usage, _) => usage,
+                };
+                Reply {
+                    error: None,
+                    text: response,
+                    session_id: thread.clone(),
+                    model: model.clone().or(rollout_model),
+                    usage,
+                    user_message_event_id: None,
+                    // The live turn has them, as the tool events wrote them.
+                    tool_calls: None,
+                }
+            }
+            End::Failed(message) => Reply { session_id: session.or(thread), ..failed(message) },
+        };
+        if reply.error.is_some() {
+            // What streamed before it failed.
+            if let Some(live) = self.chats.live_turns().get(&turn.ask.turn.process_id) {
+                if let Js::Str(text) = live.live().prop("content") {
+                    reply.text = text;
+                }
+            }
+        }
+        lease.release(answered && !cancel.is_cancelled()).await;
+        reply
+    }
+}
+
+/// Node's `codexTurnUsage`: the rollout's occupancy and window in the usage.
+fn turn_usage(usage: Value, current: f64, limit: Option<f64>) -> Value {
+    let mut context = json!({ "currentTokens": number(current) });
+    if let Some(limit) = limit {
+        context["tokenLimit"] = number(limit);
+    }
+    let args =
+        Js::obj(vec![("usage", Js::from_value(&usage)), ("context", Js::from_value(&context))]);
+    match agent_rules::run("codex.turnUsage", &args) {
+        Ok(next) => serde_json::from_str(&next.stringify().unwrap_or_default()).unwrap_or(usage),
+        Err(_) => usage,
+    }
+}
+
+#[async_trait]
+impl Provider for CodexProvider {
+    async fn run(&self, turn: &Prepared, links: Links) -> Reply {
+        self.turn(turn, links).await
+    }
+
+    async fn leave(&self, chat: &str) {
+        self.clients.evict(chat).await;
+    }
+
+    async fn stop(&self) {
+        self.clients.stop().await;
+    }
+}
+
+#[cfg(test)]
+mod tests;

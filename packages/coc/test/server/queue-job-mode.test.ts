@@ -85,7 +85,7 @@ describe('sidebar job execution-mode projection', () => {
         expect(snapshot.queued).toEqual([expect.objectContaining({ id, executionMode: 'autopilot', payload: expect.objectContaining({ mode: 'ask' }) })]);
     });
 
-    it('refreshes queued/running WebSocket mode metadata on follow-up changes with bot management disabled', async () => {
+    it('signals the queue when a follow-up changes the mode of a waiting chat, with bot management disabled', async () => {
         const manager = bridge.registry.getQueueForRepo(dir);
         const id = manager.enqueue({ type: 'chat', repoId: workspaceId, priority: 'normal',
             payload: { kind: 'chat', workspaceId, mode: 'ask' }, config: {} });
@@ -96,12 +96,9 @@ describe('sidebar job execution-mode projection', () => {
         const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
         await store.updateProcess(value.id, { metadata: { ...value.metadata, mode: 'autopilot' } });
         const updates = broadcast.mock.calls.map(([event]) => event).filter(event => event.type === 'queue-updated');
-        expect(updates).toHaveLength(2);
-        for (const event of updates) {
-            if (event.type === 'queue-updated') expect(event.queue.queued).toEqual([
-                expect.objectContaining({ executionMode: 'autopilot' }),
-            ]);
-        }
+        expect(updates).toEqual([{ type: 'queue-updated', repoId: workspaceId }]);
+        const waiting = await readRepoQueueSnapshot({ bridge, store }, workspaceId);
+        expect(waiting.queued).toEqual([expect.objectContaining({ executionMode: 'autopilot' })]);
         manager.reActivate(id);
         const active = await readRepoQueueSnapshot({ bridge, store }, workspaceId);
         expect(active.running).toEqual([expect.objectContaining({ executionMode: 'autopilot' })]);
