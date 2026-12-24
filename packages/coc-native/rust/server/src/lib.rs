@@ -63,6 +63,7 @@ mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
+pub(crate) mod markdown_page;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
 pub mod messaging;

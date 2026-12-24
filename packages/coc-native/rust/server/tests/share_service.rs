@@ -1,7 +1,9 @@
 //! `ShareService` from the sign-in to the link, for a personal and a work
 //! account. What holds for any provider runs with each of [`Cloud`]: the mock
-//! OneDrive (`mock-onedrive`) and a minimal one in memory (`memory_storage`).
+//! OneDrive (`mock-onedrive`), a minimal one in memory (`memory_storage`) and
+//! buckets (`bucket_server`).
 
+mod bucket_server;
 mod common;
 mod memory_storage;
 
@@ -9,26 +11,32 @@ use std::sync::Arc;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use bucket_server::{BucketServer, BUCKET, SECRET};
 use coc_native_core::canvas::CanvasStore;
+use coc_native_core::cloud_storage::buckets::Service;
 use coc_native_core::transcripts::json::Json;
+use coc_server::storage_accounts::buckets;
 use coc_server::storage_accounts::microsoft::{App, MOCK_ENV};
 use coc_server::storage_accounts::provider::StorageApp;
 use coc_server::stores::Stores;
 use common::{Answers, Front};
+use hyper::Method;
 use memory_storage::Memory;
 use mock_onedrive::{MockOneDrive, Trouble, PERSONAL, WORK};
 use serde_json::{json, Value};
 
 const WAITING: &str = "STORAGE_SIGN_IN_STATE_WAITING";
+const NOTE: &str = r#""type":"code","title":"Plan","content":"One","editor":"user""#;
 const FAILED: &str = "STORAGE_SIGN_IN_STATE_FAILED";
 
 /// A provider, as a test sees it from its own side.
 enum Cloud {
     OneDrive(MockOneDrive),
     Memory(Memory),
+    Bucket(BucketServer),
 }
 
-/// The two people that each provider has.
+/// The two people that each provider with a sign-in has.
 #[derive(Clone, Copy)]
 enum Who {
     Personal,
@@ -40,7 +48,12 @@ impl Cloud {
         Self::OneDrive(MockOneDrive::start(0).await.unwrap())
     }
 
-    async fn each() -> [Self; 2] {
+    async fn bucket(service: Service) -> Self {
+        Self::Bucket(BucketServer::start(service).await)
+    }
+
+    /// Those that people sign in to.
+    async fn each_with_sign_in() -> [Self; 2] {
         [Self::onedrive().await, Self::Memory(Memory::default())]
     }
 
@@ -48,13 +61,17 @@ impl Cloud {
         match self {
             Self::OneDrive(mock) => Arc::new(App::of_mock(mock.address())),
             Self::Memory(memory) => Arc::new(memory.clone()),
+            Self::Bucket(server) => {
+                Arc::new(buckets::App::of_mock(server.service, &server.address))
+            }
         }
     }
 
-    fn provider(&self) -> Value {
+    fn provider(&self) -> [&'static str; 2] {
         match self {
-            Self::OneDrive(_) => json!({ "id": "onedrive", "name": "OneDrive" }),
-            Self::Memory(_) => json!({ "id": "memory", "name": "Memory" }),
+            Self::OneDrive(_) => ["onedrive", "OneDrive"],
+            Self::Memory(_) => ["memory", "Memory"],
+            Self::Bucket(server) => [server.service.id(), server.service.name()],
         }
     }
 
@@ -64,14 +81,16 @@ impl Cloud {
             (Self::OneDrive(_), Who::Work) => WORK.login,
             (Self::Memory(_), Who::Personal) => memory_storage::PERSONAL.login,
             (Self::Memory(_), Who::Work) => memory_storage::WORK.login,
+            (Self::Bucket(_), _) => unreachable!("nobody signs in to a bucket"),
         }
     }
 
-    fn opened(&self, share: &Value) -> Option<Vec<u8>> {
+    async fn opened(&self, share: &Value) -> Option<Vec<u8>> {
         let url = share["url"].as_str().unwrap_or_else(|| panic!("{share}"));
         match self {
             Self::OneDrive(mock) => mock.state().opened(url),
             Self::Memory(memory) => memory.state().opened(url),
+            Self::Bucket(server) => server.opened(url).await,
         }
     }
 
@@ -81,6 +100,7 @@ impl Cloud {
                 mock.state().names().iter().map(|name| name.to_string()).collect()
             }
             Self::Memory(memory) => memory.state().names(),
+            Self::Bucket(server) => server.names(),
         }
     }
 
@@ -88,6 +108,7 @@ impl Cloud {
         match self {
             Self::OneDrive(mock) => mock.state().sign_everyone_out(),
             Self::Memory(memory) => memory.state().sign_everyone_out(),
+            Self::Bucket(_) => unreachable!("nobody signs in to a bucket"),
         }
     }
 
@@ -105,6 +126,10 @@ impl Cloud {
                 let mut state = memory.state();
                 (state.fail_links, state.fail_deletes) = (!links, !deletes);
             }
+            Self::Bucket(server) => {
+                assert!(links, "a link takes no request");
+                server.state().fail = (!deletes).then_some((Method::DELETE, 500));
+            }
         }
     }
 }
@@ -121,13 +146,55 @@ impl Server {
         Self { front: front(&dir, vec![cloud.app()]).await, cloud, dir }
     }
 
-    /// One for each provider.
-    async fn each() -> Vec<Self> {
+    /// One for each provider that people sign in to.
+    async fn each_with_sign_in() -> Vec<Self> {
         let mut servers = Vec::new();
-        for cloud in Cloud::each().await {
+        for cloud in Cloud::each_with_sign_in().await {
             servers.push(Self::start(cloud).await);
         }
         servers
+    }
+
+    async fn each_bucket() -> Vec<Self> {
+        let mut servers = Vec::new();
+        for service in [Service::S3, Service::Azure, Service::Google] {
+            servers.push(Self::start(Cloud::bucket(service).await).await);
+        }
+        servers
+    }
+
+    /// One for each provider, with an account that is connected.
+    async fn each() -> Vec<(Self, Value)> {
+        let mut servers = Vec::new();
+        for server in Self::each_with_sign_in().await {
+            let account = server.connect(Who::Personal).await;
+            servers.push((server, account));
+        }
+        for server in Self::each_bucket().await {
+            let account = server.connect_bucket("EXPIRING").await["id"].clone();
+            servers.push((server, account));
+        }
+        servers
+    }
+
+    fn bucket(&self) -> &BucketServer {
+        let Cloud::Bucket(server) = &self.cloud else { unreachable!("not a bucket") };
+        server
+    }
+
+    async fn fill_in(&self, answers: Value, links: &str) -> Value {
+        let form = json!({
+            "providerId": self.cloud.provider()[0], "fields": answers,
+            "links": format!("STORAGE_LINKS_{links}"),
+        });
+        self.rpc("CreateStorageAccount", form).await
+    }
+
+    /// Connects the bucket, and answers its account.
+    async fn connect_bucket(&self, links: &str) -> Value {
+        let connected = self.fill_in(self.bucket().answers(), links).await;
+        assert!(connected["account"].is_object(), "{connected}");
+        connected["account"].clone()
     }
 
     /// One with the mock OneDrive.
@@ -141,10 +208,10 @@ impl Server {
     }
 
     async fn ask(&self) -> Value {
-        let asked = json!({ "providerId": self.cloud.provider()["id"] });
+        let asked = json!({ "providerId": self.cloud.provider()[0] });
         let sign_in = self.rpc("CreateStorageSignIn", asked).await["signIn"].clone();
         assert_eq!(sign_in["state"], WAITING, "{sign_in}");
-        assert_eq!(sign_in["providerId"], self.cloud.provider()["id"]);
+        assert_eq!(sign_in["providerId"], self.cloud.provider()[0]);
         sign_in
     }
 
@@ -170,6 +237,7 @@ impl Server {
                 let entered = json!({ "id": sign_in["id"], "code": code });
                 assert_eq!(self.rpc("AnswerStorageSignIn", entered).await, json!({}));
             }
+            Cloud::Bucket(_) => unreachable!("nobody signs in to a bucket"),
         }
         loop {
             let now = self.rpc("GetStorageSignIn", json!({ "id": sign_in["id"] })).await;
@@ -184,7 +252,7 @@ impl Server {
     async fn connect(&self, who: Who) -> Value {
         let done = self.answer(&self.ask().await, Some(who)).await;
         assert_eq!(done["account"]["login"], self.cloud.login(who), "{done}");
-        assert_eq!(done["account"]["providerId"], self.cloud.provider()["id"]);
+        assert_eq!(done["account"]["providerId"], self.cloud.provider()[0]);
         done["account"]["id"].clone()
     }
 
@@ -201,7 +269,7 @@ impl Server {
     }
 
     fn note(&self) -> String {
-        self.artifact(r##""type":"markdown","title":"Plan","content":"# One","editor":"user""##)
+        self.artifact(NOTE)
     }
 
     fn change(&self, id: &str, content: &str) {
@@ -213,8 +281,8 @@ impl Server {
         coc_native_core::canvas::edits::save(&store, "repo", &parts[2], &input, now).unwrap();
     }
 
-    fn opened(&self, share: &Value) -> Option<String> {
-        self.cloud.opened(share).map(|bytes| String::from_utf8(bytes).unwrap())
+    async fn opened(&self, share: &Value) -> Option<String> {
+        self.cloud.opened(share).await.map(|bytes| String::from_utf8(bytes).unwrap())
     }
 }
 
@@ -231,11 +299,10 @@ fn document_id(workspace: &str, artifact: &str) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_artifact_is_shared_updated_and_no_longer_shared() {
-    for server in Server::each().await {
-        let accounts = server.rpc("ListStorageAccounts", json!({})).await;
-        assert_eq!(accounts, json!({ "providers": [server.cloud.provider()] }));
+    for (server, account) in Server::each().await {
+        let listed = server.rpc("ListStorageAccounts", json!({})).await;
+        assert_eq!(listed["accounts"][0]["id"], account, "{listed}");
 
-        let account = server.connect(Who::Personal).await;
         let note = server.note();
         let of_note = json!({ "documentId": note });
         let asked = json!({ "documentId": note, "accountId": account });
@@ -243,24 +310,24 @@ async fn an_artifact_is_shared_updated_and_no_longer_shared() {
         assert_eq!(share["documentId"], note.as_str(), "{share}");
         assert_eq!(share["accountId"], account);
         assert_eq!(share["audience"], "SHARE_AUDIENCE_ANYONE");
-        assert_eq!(server.opened(&share).unwrap(), "# One");
-        assert_eq!(server.cloud.names(), ["Plan.md"]);
+        assert_eq!(server.opened(&share).await.unwrap(), "One");
+        assert_eq!(server.cloud.names(), ["Plan.txt"]);
         assert_eq!(server.rpc("CreateShare", asked).await["code"], "already_exists");
 
-        server.change(&note, "# Two");
+        server.change(&note, "Two");
         let listed = server.rpc("ListShares", of_note.clone()).await;
         assert_eq!(listed["shares"][0]["isOutOfDate"], true);
-        assert_eq!(server.opened(&share).unwrap(), "# One");
+        assert_eq!(server.opened(&share).await.unwrap(), "One");
         let updated = server.rpc("UpdateShare", of_note.clone()).await["share"].clone();
         assert_eq!(updated, share);
-        assert_eq!(server.opened(&share).unwrap(), "# Two");
+        assert_eq!(server.opened(&share).await.unwrap(), "Two");
         let other = json!({ "documentId": document_id("elsewhere", "x") });
         assert_eq!(server.rpc("ListShares", other).await, json!({}));
 
         let in_use = server.rpc("DeleteStorageAccount", json!({ "id": account })).await;
         assert_eq!(in_use["code"], "failed_precondition");
         assert_eq!(server.rpc("DeleteShare", of_note.clone()).await, json!({}));
-        assert_eq!(server.opened(&share), None);
+        assert_eq!(server.opened(&share).await, None);
         assert_eq!(server.cloud.names(), [""; 0]);
         assert_eq!(server.rpc("ListShares", json!({})).await, json!({}));
         assert_eq!(server.rpc("DeleteShare", of_note).await["code"], "not_found");
@@ -269,10 +336,8 @@ async fn an_artifact_is_shared_updated_and_no_longer_shared() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_missing_artifacts_folder_is_named_and_sharing_can_still_be_stopped() {
-    for server in Server::each().await {
-        let account = server.connect(Who::Personal).await;
-        let note = r##""type":"markdown","title":"Plan","content":"# One","editor":"user""##;
-        let [shared, other] = [(); 2].map(|()| server.artifact_of("group-a", note));
+    for (server, account) in Server::each().await {
+        let [shared, other] = [(); 2].map(|()| server.artifact_of("group-a", NOTE));
         let of_shared = json!({ "documentId": shared });
         let asked = json!({ "documentId": shared, "accountId": account });
         let share = server.rpc("CreateShare", asked).await["share"].clone();
@@ -292,15 +357,15 @@ async fn a_missing_artifacts_folder_is_named_and_sharing_can_still_be_stopped() 
         }
         let listed = server.rpc("ListShares", json!({})).await;
         assert_eq!(listed["shares"][0]["url"], share["url"], "{listed}");
-        assert_eq!(server.opened(&share).unwrap(), "# One");
+        assert_eq!(server.opened(&share).await.unwrap(), "One");
         assert_eq!(server.rpc("DeleteShare", of_shared).await, json!({}));
-        assert_eq!(server.opened(&share), None);
+        assert_eq!(server.opened(&share).await, None);
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn both_kinds_of_accounts_are_connected_at_once() {
-    for server in Server::each().await {
+    for server in Server::each_with_sign_in().await {
         let (personal, work) =
             (server.connect(Who::Personal).await, server.connect(Who::Work).await);
         let listed = server.rpc("ListStorageAccounts", json!({})).await;
@@ -321,7 +386,7 @@ async fn both_kinds_of_accounts_are_connected_at_once() {
         if let Cloud::OneDrive(mock) = &server.cloud {
             mock.state().expire_tokens();
         }
-        server.change(&note, "# Two");
+        server.change(&note, "Two");
         let updated = server.rpc("UpdateShare", json!({ "documentId": note })).await;
         assert_eq!(updated["share"], share, "{updated}");
         let asked = json!({ "documentId": server.note(), "accountId": personal });
@@ -331,7 +396,7 @@ async fn both_kinds_of_accounts_are_connected_at_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn accounts_and_shares_outlive_the_server_and_a_new_sign_in_renews_one() {
-    for mut server in Server::each().await {
+    for mut server in Server::each_with_sign_in().await {
         let account = server.connect(Who::Work).await;
         let note = server.note();
         let of_note = json!({ "documentId": note });
@@ -371,7 +436,7 @@ async fn a_mock_keeps_its_files_apart_and_its_secrets_private() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_that_fails_or_is_cancelled_connects_nothing() {
-    for server in Server::each().await {
+    for server in Server::each_with_sign_in().await {
         let failed = server.answer(&server.ask().await, None).await;
         assert_eq!(failed["state"], FAILED);
         assert_ne!(failed["error"], Value::Null);
@@ -392,7 +457,7 @@ async fn a_sign_in_that_fails_or_is_cancelled_connects_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_code_is_taken_once_and_only_by_a_sign_in_that_waits_for_one() {
-    for server in Server::each().await {
+    for server in Server::each_with_sign_in().await {
         let sign_in = server.ask().await;
         let answer = json!({ "id": sign_in["id"], "code": "work" });
         if matches!(server.cloud, Cloud::Memory(_)) {
@@ -424,11 +489,15 @@ async fn a_sign_in_that_onedrive_does_not_accept_leaves_no_credential() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn several_providers_are_offered_side_by_side() {
-    let clouds = Cloud::each().await;
+    let clouds = Cloud::each_with_sign_in().await;
     let dir = tempfile::tempdir().unwrap();
     let front = front(&dir, clouds.iter().map(Cloud::app).collect()).await;
     let listed = front.rpc("ShareService/ListStorageAccounts", json!({})).await;
-    assert_eq!(listed["providers"], json!(clouds.each_ref().map(Cloud::provider)));
+    let named = |cloud: &Cloud| {
+        let [id, name] = cloud.provider();
+        json!({ "id": id, "name": name })
+    };
+    assert_eq!(listed["providers"], json!(clouds.each_ref().map(named)));
 
     let [onedrive, memory] = clouds;
     let mut server = Server { front, cloud: onedrive, dir };
@@ -440,8 +509,8 @@ async fn several_providers_are_offered_side_by_side() {
     let second = server.connect(Who::Personal).await;
     let asked = json!({ "documentId": server.note(), "accountId": second });
     let second_share = server.rpc("CreateShare", asked).await["share"].clone();
-    assert!(onedrive.opened(&first_share).is_some());
-    assert_eq!(server.opened(&second_share).unwrap(), "# One");
+    assert!(onedrive.opened(&first_share).await.is_some());
+    assert_eq!(server.opened(&second_share).await.unwrap(), "One");
     let of_first = json!({ "documentId": first_note });
     assert_eq!(server.rpc("DeleteShare", of_first).await, json!({}));
     assert_eq!((onedrive.names().len(), server.cloud.names().len()), (0, 1));
@@ -449,8 +518,7 @@ async fn several_providers_are_offered_side_by_side() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_cannot_be_shared_says_why() {
-    for server in Server::each().await {
-        let account = server.connect(Who::Personal).await;
+    for (server, account) in Server::each().await {
         let share = |id: &str| json!({ "documentId": id, "accountId": account });
         let canvas = server.artifact(r#""type":"kusto","title":"Q","content":"","editor":"user""#);
         assert_eq!(server.rpc("CreateShare", share(&canvas)).await["code"], "invalid_argument");
@@ -488,7 +556,7 @@ async fn what_onedrive_refuses_says_why_and_leaves_no_copy() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_copy_left_halfway_is_listed_and_can_be_removed() {
-    for server in Server::each().await {
+    for server in Server::each_with_sign_in().await {
         let account = server.connect(Who::Personal).await;
         let note = server.note();
         server.cloud.works(false, false);
@@ -526,7 +594,7 @@ async fn a_web_page_is_shared_as_the_pdf_of_what_it_shows() {
         assert!(message.contains("Chrom"), "{message}");
         return;
     }
-    assert!(server.cloud.opened(&share["share"]).unwrap().starts_with(b"%PDF"));
+    assert!(server.cloud.opened(&share["share"]).await.unwrap().starts_with(b"%PDF"));
     assert_eq!(server.cloud.names(), ["Report.pdf"]);
     let reached = private.accept();
     assert!(reached.is_err(), "the page reached {reached:?}");
@@ -537,4 +605,237 @@ async fn without_a_provider_there_is_no_such_service() {
     assert_eq!(MOCK_ENV, mock_onedrive::ENV);
     let front = front(&tempfile::tempdir().unwrap(), Vec::new()).await;
     assert_eq!(front.rpc("ShareService/ListStorageAccounts", json!({})).await, "node");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_is_connected_with_a_form_and_its_key_is_kept_apart() {
+    for mut server in Server::each_bucket().await {
+        let listed = server.rpc("ListStorageAccounts", json!({})).await;
+        let fields = listed["providers"][0]["fields"].as_array().unwrap().clone();
+        let answers = server.bucket().answers();
+        for field in &fields {
+            let is_given = answers.get(field["id"].as_str().unwrap()).is_some();
+            assert!(is_given || field["isOptional"] == true, "{field}");
+        }
+        let account = server.connect_bucket("EXPIRING").await;
+        assert_eq!(account["links"], "STORAGE_LINKS_EXPIRING");
+        assert_eq!(account["audiences"], json!(["SHARE_AUDIENCE_ANYONE"]));
+        assert!(account["login"].as_str().unwrap().ends_with(BUCKET), "{account}");
+        assert_eq!(server.cloud.names(), [""; 0], "the test file is gone");
+
+        let folder = server.dir.path().join("storage-mock");
+        let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+        let accounts = read("storage-accounts.json");
+        assert!(!accounts.contains(SECRET) && !accounts.contains("PRIVATE KEY"), "{accounts}");
+        let keys = read("storage-keys.json");
+        assert!(keys.contains(SECRET) || keys.contains("PRIVATE KEY"));
+
+        // It works after a restart, and a second time it is the same account.
+        let asked = json!({ "documentId": server.note(), "accountId": account["id"] });
+        server.front = front(&server.dir, vec![server.cloud.app()]).await;
+        let share = server.rpc("CreateShare", asked).await["share"].clone();
+        assert_eq!(server.opened(&share).await.unwrap(), "One");
+        assert_eq!(server.connect_bucket("EXPIRING").await["id"], account["id"]);
+        let listed = server.rpc("ListStorageAccounts", json!({})).await;
+        assert_eq!(listed["accounts"].as_array().unwrap().len(), 1);
+
+        let of_note = json!({ "documentId": share["documentId"] });
+        assert_eq!(server.rpc("DeleteShare", of_note).await, json!({}));
+        let gone = server.rpc("DeleteStorageAccount", json!({ "id": account["id"] })).await;
+        assert_eq!(gone, json!({}));
+        let keys = read("storage-keys.json");
+        assert!(!keys.contains(SECRET) && !keys.contains("PRIVATE KEY"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_private_bucket_has_links_that_end_and_can_be_made_again() {
+    for server in Server::each_bucket().await {
+        let account = server.connect_bucket("EXPIRING").await["id"].clone();
+        let asked = json!({ "documentId": server.note(), "accountId": account });
+        let share = server.rpc("CreateShare", asked).await["share"].clone();
+        let end: u64 = share["expiresAt"].as_str().unwrap().parse().unwrap();
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
+        let week = 7 * 24 * 3600 * 1000;
+        assert!((now + week - 60_000..=now + week).contains(&end), "{end}");
+        let bare = share["url"].as_str().unwrap().split('?').next().unwrap();
+        assert_eq!(server.cloud.opened(&json!({ "url": bare })).await, None);
+
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let of_note = json!({ "documentId": share["documentId"] });
+        let renewed = server.rpc("RenewShare", of_note).await["share"].clone();
+        assert!(renewed["expiresAt"].as_str().unwrap().parse::<u64>().unwrap() > end);
+        assert_ne!(renewed["url"], share["url"]);
+        for link in [&renewed, &share] {
+            assert_eq!(server.opened(link).await.unwrap(), "One");
+        }
+        assert_eq!(server.rpc("ListShares", json!({})).await["shares"], json!([renewed]));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_public_bucket_has_links_that_stay() {
+    for server in Server::each_bucket().await {
+        server.bucket().state().anyone_reads = true;
+        let account = server.connect_bucket("PERMANENT").await;
+        assert_eq!(account["links"], "STORAGE_LINKS_PERMANENT");
+        let titled = r#""type":"code","title":"Größe & 计划 #1?","content":"One","editor":"user""#;
+        let note = server.artifact(titled);
+        let asked = json!({ "documentId": note, "accountId": account["id"] });
+        let share = server.rpc("CreateShare", asked).await["share"].clone();
+        assert_eq!(share["expiresAt"], Value::Null, "{share}");
+        assert!(!share["url"].as_str().unwrap().contains('?'), "{share}");
+        assert_eq!(server.opened(&share).await.unwrap(), "One");
+        {
+            let state = server.bucket().state();
+            let file = state.files.values().next().unwrap();
+            let kept = (file.content_type.as_str(), file.cache_control.as_str());
+            assert_eq!(kept, ("text/plain; charset=utf-8", "no-cache"));
+        }
+        let of_note = json!({ "documentId": note });
+        let refused = server.rpc("RenewShare", of_note.clone()).await;
+        assert_eq!(refused["code"], "failed_precondition");
+
+        // The bucket is made private: the old link is dead until a new one.
+        server.bucket().state().anyone_reads = false;
+        server.connect_bucket("EXPIRING").await;
+        assert_eq!(server.opened(&share).await, None);
+        let renewed = server.rpc("RenewShare", of_note).await["share"].clone();
+        assert_eq!(server.opened(&renewed).await.unwrap(), "One");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_can_have_its_public_address_elsewhere() {
+    let server = Server::start(Cloud::bucket(Service::S3).await).await;
+    server.bucket().state().anyone_reads = true;
+    let mut answers = server.bucket().answers();
+    // Another host that leads to the same bucket.
+    let public = format!("{}/{BUCKET}/", server.bucket().address);
+    answers["publicAddress"] = public.replace("127.0.0.1", "localhost").into();
+    let account = server.fill_in(answers, "PERMANENT").await["account"]["id"].clone();
+    let asked = json!({ "documentId": server.note(), "accountId": account });
+    let share = server.rpc("CreateShare", asked).await["share"].clone();
+    let url = share["url"].as_str().unwrap();
+    assert!(url.starts_with("http://localhost:") && !url.contains("//coc"), "{url}");
+    assert_eq!(reqwest::get(url).await.unwrap().text().await.unwrap(), "One");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_that_does_not_fit_says_what_to_change_and_is_not_connected() {
+    for server in Server::each_bucket().await {
+        let answers = server.bucket().answers();
+        let refused = |reads: bool, lists: bool, links: &'static str| {
+            let mut state = server.bucket().state();
+            (state.anyone_reads, state.anyone_lists) = (reads, lists);
+            server.fill_in(answers.clone(), links)
+        };
+        for (answer, why) in [
+            (refused(false, false, "PERMANENT").await, "Allow anyone to read"),
+            (refused(true, true, "PERMANENT").await, "not to list"),
+            (refused(true, false, "EXPIRING").await, "never end"),
+        ] {
+            assert_eq!(answer["code"], "permission_denied", "{answer}");
+            assert!(answer["message"].as_str().unwrap().contains(why), "{answer}");
+            assert_eq!(server.cloud.names(), [""; 0]);
+        }
+        let listed = server.rpc("ListStorageAccounts", json!({})).await;
+        assert_eq!(listed["accounts"], Value::Null);
+        let keys = server.dir.path().join("storage-mock/storage-keys.json");
+        assert!(!std::fs::read_to_string(keys).unwrap_or_default().contains("sto"));
+
+        // A wrong answer doesn't replace what works.
+        server.bucket().state().anyone_reads = false;
+        let account = server.connect_bucket("EXPIRING").await;
+        server.bucket().state().fail = Some((Method::PUT, 403));
+        let answer = server.fill_in(answers.clone(), "EXPIRING").await;
+        assert_eq!(answer["code"], "permission_denied", "{answer}");
+        let message = answer["message"].as_str().unwrap();
+        assert!(message.ends_with("(MadeUpTrouble)"), "{message}");
+        assert!(!message.contains(BUCKET) && !message.contains("http"), "{message}");
+        server.bucket().state().fail = None;
+        let asked = json!({ "documentId": server.note(), "accountId": account["id"] });
+        let share = server.rpc("CreateShare", asked).await["share"].clone();
+        assert_eq!(server.opened(&share).await.unwrap(), "One");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_form_with_a_wrong_answer_says_which() {
+    for server in Server::each_bucket().await {
+        let is_google = server.bucket().service == Service::Google;
+        let answers = server.bucket().answers();
+        let with = |id: &str, answer: &str| {
+            let mut changed = answers.clone();
+            changed[id] = answer.into();
+            changed
+        };
+        let name = if server.bucket().service == Service::Azure { "container" } else { "bucket" };
+        let mut wrong =
+            vec![(with(name, " "), "is missing"), (with(name, "a/../b"), "only the name")];
+        if is_google {
+            wrong.push((with("serviceAccountKey", "{}"), "isn't the JSON key file"));
+            let made_up = r#"{"client_email":"a@b","private_key":"hidden"}"#;
+            wrong.push((with("serviceAccountKey", made_up), "check the key"));
+        } else {
+            wrong.push((with("address", "example.com"), "isn't an address"));
+        }
+        for (answers, why) in wrong {
+            let refused = server.fill_in(answers, "EXPIRING").await;
+            assert_eq!(refused["code"], "invalid_argument", "{refused}");
+            assert!(refused["message"].as_str().unwrap().contains(why), "{refused}");
+            assert!(!refused["message"].as_str().unwrap().contains("hidden"), "{refused}");
+        }
+        let unset = server.fill_in(answers.clone(), "UNSPECIFIED").await;
+        assert_eq!(unset["code"], "invalid_argument");
+        let sign_in = json!({ "providerId": server.cloud.provider()[0] });
+        let refused = server.rpc("CreateStorageSignIn", sign_in).await;
+        assert_eq!(refused["code"], "invalid_argument");
+    }
+    let (server, _) = Server::onedrive().await;
+    assert_eq!(server.fill_in(json!({}), "EXPIRING").await["code"], "invalid_argument");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_could_not_be_deleted_stays_listed() {
+    for server in Server::each_bucket().await {
+        let account = server.connect_bucket("EXPIRING").await["id"].clone();
+        let note = server.note();
+        let of_note = json!({ "documentId": note });
+        let asked = json!({ "documentId": note, "accountId": account });
+        server.rpc("CreateShare", asked).await;
+        server.cloud.works(true, false);
+        let refused = server.rpc("DeleteShare", of_note.clone()).await;
+        assert_eq!(refused["code"], "unavailable", "{refused}");
+        let listed = server.rpc("ListShares", json!({})).await;
+        assert_eq!(listed["shares"][0]["documentId"], note.as_str(), "{listed}");
+
+        // It is gone already, such as deleted by hand.
+        server.cloud.works(true, true);
+        server.bucket().state().files.clear();
+        assert_eq!(server.rpc("DeleteShare", of_note).await, json!({}));
+        assert_eq!(server.rpc("ListShares", json!({})).await, json!({}));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn markdown_is_a_pdf_where_nothing_renders_it() {
+    let note = r##""type":"markdown","title":"Plan","content":"# One","editor":"user""##;
+    let (server, _) = Server::onedrive().await;
+    let account = server.connect(Who::Personal).await;
+    let asked = json!({ "documentId": server.artifact(note), "accountId": account });
+    let share = server.rpc("CreateShare", asked).await["share"].clone();
+    assert_eq!(server.opened(&share).await.unwrap(), "# One");
+    assert_eq!(server.cloud.names(), ["Plan.md"]);
+
+    let server = Server::start(Cloud::bucket(Service::S3).await).await;
+    let account = server.connect_bucket("EXPIRING").await["id"].clone();
+    let asked = json!({ "documentId": server.artifact(note), "accountId": account });
+    let share = server.rpc("CreateShare", asked).await;
+    if share["code"] == "failed_precondition" {
+        assert!(share["message"].as_str().unwrap().contains("Chrom"), "{share}");
+        return;
+    }
+    assert!(server.cloud.opened(&share["share"]).await.unwrap().starts_with(b"%PDF"));
+    assert_eq!(server.cloud.names(), ["Plan.pdf"]);
 }

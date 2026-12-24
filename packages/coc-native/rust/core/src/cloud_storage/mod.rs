@@ -1,7 +1,7 @@
 //! Sharing files through a person's own cloud storage.
 //!
-//! [`CloudStorage`] is what CoC needs of a provider; [`onedrive`] is the first
-//! one. [`shares`] shares artifacts through any of them and remembers what is
+//! [`CloudStorage`] is what CoC needs of a provider: [`onedrive`], or a bucket
+//! at S3, Azure Storage or Google Cloud Storage ([`buckets`]). [`shares`] shares artifacts through any of them and remembers what is
 //! shared. Nothing here signs in: the caller hands over a [`TokenSource`].
 
 use std::fmt;
@@ -10,6 +10,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+pub mod buckets;
 pub mod onedrive;
 pub mod shares;
 
@@ -33,6 +34,9 @@ pub struct Link {
     pub id: String,
     pub url: String,
     pub audience: Audience,
+    /// Milliseconds since the epoch. `None`: it works until it is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
 }
 
 /// Who an account belongs to.
@@ -116,6 +120,16 @@ pub trait CloudStorage: Send + Sync {
 
     /// Who a link of this account can be for. The first one is the default.
     async fn audiences(&self) -> Stored<Vec<Audience>>;
+
+    /// Whether its links end by themselves. A new one can be made then.
+    fn links_expire(&self) -> bool {
+        false
+    }
+
+    /// Whether a link shows Markdown as a document, and not its source.
+    fn shows_markdown(&self) -> bool {
+        true
+    }
 
     /// Stores a new file next to any other of its name, and answers its id.
     async fn upload(&self, file: &Upload) -> Stored<String>;

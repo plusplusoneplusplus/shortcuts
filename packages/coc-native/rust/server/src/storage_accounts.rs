@@ -1,6 +1,6 @@
 //! The cloud storage accounts people connected to share artifacts with, in
-//! `<dataDir>/storage-accounts.json`. Signing in and the credentials are the
-//! provider's ([`provider`]); [`microsoft`] is the only one so far.
+//! `<dataDir>/storage-accounts.json`. Connecting and the credentials are the
+//! provider's ([`provider`]): [`microsoft`] and [`buckets`].
 //!
 //! Against a mock, everything is kept in `<dataDir>/storage-mock/` instead.
 
@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use coc_native_core::cloud_storage::buckets::Service;
 use coc_native_core::cloud_storage::{Audience, Storage, StorageError, StorageErrorKind, Stored};
 use coc_native_core::settings_files::write_atomic;
 use parking_lot::Mutex;
@@ -18,20 +19,23 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+pub mod buckets;
 pub mod microsoft;
 pub mod provider;
 
-use provider::{Provider, SignedIn, StorageApp};
+use provider::{Form, Provider, SignInPage, SignedIn, StorageApp};
 
 const ACCOUNTS_FILE: &str = "storage-accounts.json";
 /// How long a finished sign-in can still be asked for.
 const KEPT: Duration = Duration::from_secs(30 * 60);
 
-/// The providers that this server is set up for. With a mock among them, only
+/// The providers that this server is set up for, which buckets always are. With a mock among them, only
 /// the mocks.
 pub fn apps() -> Vec<Arc<dyn StorageApp>> {
     let app = microsoft::App::from_env().map(|app| Arc::new(app) as Arc<dyn StorageApp>);
-    let mut apps: Vec<_> = [app].into_iter().flatten().collect();
+    let buckets = [Service::S3, Service::Azure, Service::Google]
+        .map(|service| Arc::new(buckets::App::new(service)) as Arc<dyn StorageApp>);
+    let mut apps: Vec<_> = app.into_iter().chain(buckets).collect();
     let has_mock = has_mock(&apps);
     apps.retain(|app| app.is_mock() == has_mock);
     apps
@@ -59,6 +63,9 @@ pub struct StorageAccount {
     pub name: String,
     /// Who its links can be for; the first one is the default.
     pub audiences: Vec<Audience>,
+    /// Its links end by themselves.
+    #[serde(default)]
+    pub links_expire: bool,
     /// What the provider finds its credential with.
     pub credential: Value,
 }
@@ -94,7 +101,7 @@ pub struct StorageAccounts {
     file: PathBuf,
     providers: Vec<Arc<dyn Provider>>,
     /// The accounts in use, with their tokens.
-    storages: Mutex<HashMap<String, Storage>>,
+    storages: tokio::sync::Mutex<HashMap<String, Storage>>,
     /// Those in progress live in this process: when it ends they are gone.
     sign_ins: Mutex<HashMap<String, SignIn>>,
     changing: Mutex<()>,
@@ -109,7 +116,7 @@ impl StorageAccounts {
         Ok(Self {
             file: folder.join(ACCOUNTS_FILE),
             providers,
-            storages: Mutex::default(),
+            storages: tokio::sync::Mutex::default(),
             sign_ins: Mutex::default(),
             changing: Mutex::default(),
         })
@@ -152,12 +159,13 @@ impl StorageAccounts {
     }
 
     /// The storage of a connected account.
-    pub fn storage(&self, account: &StorageAccount) -> Result<Storage, StorageError> {
-        let mut storages = self.storages.lock();
+    pub async fn storage(&self, account: &StorageAccount) -> Stored<Storage> {
+        let mut storages = self.storages.lock().await;
         if let Some(storage) = storages.get(&account.id) {
             return Ok(storage.clone());
         }
-        let storage = self.provider_of(account)?.storage(&account.id, &account.credential)?;
+        let provider = self.provider_of(account)?;
+        let storage = provider.storage(&account.id, &account.credential).await?;
         storages.insert(account.id.clone(), storage.clone());
         Ok(storage)
     }
@@ -166,7 +174,7 @@ impl StorageAccounts {
     pub async fn disconnect(&self, account: &StorageAccount) -> Result<(), String> {
         let provider = self.provider_of(account).map_err(|error| error.message)?;
         provider.forget(&account.credential).await?;
-        self.storages.lock().remove(&account.id);
+        self.storages.lock().await.remove(&account.id);
         self.change(|accounts| accounts.retain(|known| known.id != account.id))
     }
 
@@ -175,8 +183,9 @@ impl StorageAccounts {
     pub async fn start_sign_in(
         self: &Arc<Self>,
         provider: &Arc<dyn Provider>,
+        page: &dyn SignInPage,
     ) -> Result<String, String> {
-        let asked = provider.sign_in().await?;
+        let asked = page.sign_in().await?;
         let (code, entered) = oneshot::channel();
         let code = asked.user_code.is_none().then_some(code);
         let state = SignInState::Waiting {
@@ -205,6 +214,19 @@ impl StorageAccounts {
         Ok(id)
     }
 
+    /// Connects the account that `answers` to the provider's `form` open.
+    pub async fn create(
+        &self,
+        provider: &dyn Provider,
+        form: &dyn Form,
+        answers: &HashMap<String, String>,
+        links_expire: bool,
+    ) -> Stored<StorageAccount> {
+        let signed_in = form.connect(answers, links_expire).await?;
+        let connected = self.connect(provider, signed_in, &CancellationToken::new()).await;
+        connected.map_err(|why| StorageError::new(StorageErrorKind::Unavailable, why))
+    }
+
     /// Lists who signed in. When that fails, the new credential goes again.
     async fn connect(
         &self,
@@ -225,7 +247,7 @@ impl StorageAccounts {
             Err(error) => Err(error.message),
         };
         // It may hold a token of the sign-in before.
-        self.storages.lock().remove(&id);
+        self.storages.lock().await.remove(&id);
         if connected.is_err() && self.find(&id).is_ok_and(|known| known.is_none()) {
             provider.forget(&credential).await?;
         }
@@ -251,7 +273,7 @@ impl StorageAccounts {
 }
 
 async fn look_up(provider: &dyn Provider, id: &str, credential: &Value) -> Stored<StorageAccount> {
-    let storage = provider.storage(id, credential)?;
+    let storage = provider.storage(id, credential).await?;
     let (owner, audiences) = (storage.owner().await?, storage.audiences().await?);
     Ok(StorageAccount {
         id: id.to_owned(),
@@ -259,6 +281,7 @@ async fn look_up(provider: &dyn Provider, id: &str, credential: &Value) -> Store
         login: owner.login,
         name: owner.name,
         audiences,
+        links_expire: storage.links_expire(),
         credential: credential.clone(),
     })
 }
