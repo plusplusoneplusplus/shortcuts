@@ -9,6 +9,9 @@
 //! `sqlite-process-store-golden.test.ts` replays the same golden through the
 //! wrapper, `Date`s included.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::fmt;
 
 use coc_native_core::sqlite::process_reads::ProcessFilter;
@@ -170,6 +173,7 @@ fn compare(path: &str, expected: &J, actual: &J) {
                 compare(&format!("{path}[{index}]"), w, g);
             }
         }
+        (J::Num(want), J::Num(got)) if chat_database::read_back(*want) == *got => {}
         _ => assert_eq!(expected, actual, "{path}"),
     }
 }
@@ -180,7 +184,7 @@ fn golden() -> J {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }
@@ -297,19 +301,30 @@ fn process_rows_read_as_forge_mapped_them() {
         assert_eq!(page.at("totalTurns"), history.at("totalTurns"), "{name}");
         assert_eq!(page.at("historyRevision"), history.at("historyRevision"), "{name}");
     }
+    // Chats last active at the same time come in any order from Postgres.
+    let sorted = |list: J| match list {
+        J::Arr(mut chats) if chat_database::is_postgres() => {
+            chats.sort_by_key(|chat| chat.at("id").str().to_owned());
+            J::Arr(chats)
+        }
+        list => list,
+    };
     let all = |filter: ProcessFilter, without_tool_calls: bool| {
-        parse(&process_ops::get_all_processes_json(&database, &filter, without_tool_calls).unwrap())
+        sorted(parse(
+            &process_ops::get_all_processes_json(&database, &filter, without_tool_calls).unwrap(),
+        ))
     };
     let expected = golden.at("getAllProcesses");
-    compare("all", expected.at("all"), &all(ProcessFilter::default(), false));
+    let expected = |name: &str| sorted(expected.at(name).clone());
+    compare("all", &expected("all"), &all(ProcessFilter::default(), false));
     compare(
         "excludeConversation",
-        expected.at("excludeConversation"),
+        &expected("excludeConversation"),
         &all(ProcessFilter { exclude_conversation: true, ..Default::default() }, false),
     );
     compare(
         "excludeToolCalls",
-        expected.at("excludeToolCalls"),
+        &expected("excludeToolCalls"),
         &all(
             ProcessFilter { ids: Some(vec!["p-0".into(), "p-1".into()]), ..Default::default() },
             true,

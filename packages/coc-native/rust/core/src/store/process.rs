@@ -187,7 +187,7 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
         .collect::<Vec<_>>();
     database.transaction(|| {
         database
-            .prepare(insert_sql("INSERT", "processes", &PROCESS_INSERT_COLUMNS))
+            .prepare(insert_sql("processes", &PROCESS_INSERT_COLUMNS))
             .run(&named(&PROCESS_INSERT_COLUMNS, &row))?;
         let id = text_column(&row, "id").unwrap_or_default();
         upsert_results(database, id, &results)?;
@@ -198,8 +198,7 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
 /// Insert turns; each row carries its own `process_id`. Tool args and
 /// results shared within a turn are stored once ([`tool_output`]).
 pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
-    let statement =
-        database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
+    let statement = database.prepare(insert_sql("conversation_turns", &TURN_INSERT_COLUMNS));
     for turn in turns {
         let mut turn = turn.clone();
         tool_output::pack_turn_row(&mut turn);
@@ -732,7 +731,7 @@ pub fn update_turn_content(
             .prepare(
                 "UPDATE processes SET history_revision = history_revision + 1 WHERE id = ? \
                  AND EXISTS (SELECT 1 FROM conversation_turns WHERE process_id = ? \
-                 AND turn_index = ? AND streaming = 1 AND content IS NOT ?)",
+                 AND turn_index = ? AND streaming = 1 AND content IS DISTINCT FROM ?)",
             )
             .run(&positional(vec![
                 text(process_id),
