@@ -57,6 +57,7 @@ use coc_native_core::executors::reply_text::resolve_reply_text;
 use coc_native_core::executors::turn_perf;
 use coc_native_core::processes::chat_rules;
 use coc_native_core::processes::restart_intent::is_stale_restart_error;
+use coc_native_core::ralph::grilling;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::shared_runtime::PROMPT_NOT_DELIVERED_REASON;
 use coc_native_core::sqlite::Database;
@@ -227,6 +228,30 @@ struct Ending {
     /// What came before the turn failed, so there was none.
     skipped: bool,
     moving: Mutex<Moving>,
+    /// The Ralph session whose goal this chat is an interview for.
+    interview: Option<Interview>,
+}
+
+/// The chat of a Ralph interview.
+struct Interview {
+    data_dir: String,
+    workspace: String,
+    session: String,
+}
+
+impl Interview {
+    /// The interview that a chat with this `metadata` is.
+    fn of(metadata: &Js, chats: &ChatDatabase) -> Option<Self> {
+        let ralph = metadata.prop("ralph");
+        if !ralph.prop("phase").strict_eq(&Js::str("grilling")) {
+            return None;
+        }
+        Some(Self {
+            data_dir: chats.data_dir()?.to_string_lossy().into_owned(),
+            workspace: text_of(&metadata.prop("workspaceId"))?,
+            session: text_of(&ralph.prop("sessionId")).filter(|id| !id.is_empty())?,
+        })
+    }
 }
 
 /// Tool calls as they are stored: none is no list.
@@ -749,7 +774,9 @@ impl TurnEnd {
                         .then(|| text_of(&ending.binding.prop("segmentId")))
                         .flatten()
                 });
-                let outcome = match (settings, prompt) {
+                // Node keeps no goal of a first turn that failed.
+                let keeps_goal = ending.start != Start::First || reply.error.is_none();
+                let mut outcome = match (settings, prompt) {
                     (Some(_), Some(prompt)) => {
                         ending.finish(reply, prompt.style.as_ref(), moving, cancelled).await
                     }
@@ -760,6 +787,11 @@ impl TurnEnd {
                         ending.fail_before_start(message, cancelled).await
                     }
                 };
+                if keeps_goal {
+                    if let Err(error) = ending.keep_goal().await {
+                        outcome = Outcome::Failed(error);
+                    }
+                }
                 ending.changed().await;
                 outcome
             }
@@ -867,6 +899,7 @@ impl Ending {
             within: None,
             skipped: false,
             moving: Mutex::default(),
+            interview: Interview::of(&metadata, chats),
         })
     }
 
@@ -918,6 +951,45 @@ impl Ending {
 
     async fn flush(&self) -> Result<(), String> {
         self.live.flush(self.database.clone(), true).await
+    }
+
+    /// The goal an interview's reply wrote is kept with its session, and one
+    /// that no longer holds is dropped (Node's `reconcileRalphGoal`).
+    async fn keep_goal(&self) -> Result<(), String> {
+        let Some(interview) = &self.interview else { return Ok(()) };
+        let id = self.process.clone();
+        let chat = blocking(&self.database, "read the chat", move |db| {
+            process_ops::get_process_json(db, &id)
+        })
+        .await?;
+        let Some(chat) = chat.and_then(|chat| Js::parse(&chat)) else { return Ok(()) };
+        let metadata = chat.prop("metadata");
+        let (repo, session) = (Js::str(&*interview.workspace), Js::str(&*interview.session));
+        if !metadata.prop("workspaceId").strict_eq(&repo)
+            || !metadata.prop("ralph").prop("sessionId").strict_eq(&session)
+        {
+            return Ok(());
+        }
+        let op = Js::obj(vec![
+            ("op", Js::str("reconcile")),
+            ("ws", repo),
+            ("sid", session),
+            ("process", chat),
+        ]);
+        let data_dir = interview.data_dir.clone();
+        let kept = tokio::task::spawn_blocking(move || grilling::run(&data_dir, &op)).await;
+        let kept = kept.map_err(|error| error.to_string())?;
+        let patch = kept.map_err(|error| error.to_string())?.prop("patch");
+        if !patch.truthy() {
+            return Ok(());
+        }
+        let kind = Some(metadata.prop("type")).filter(|kind| !kind.is_nullish());
+        let kind = kind.unwrap_or_else(|| Js::str("chat"));
+        let mut next = metadata.spread(vec![("type", kind)]);
+        for (key, value) in patch.spread_entries() {
+            next.set(&key, value);
+        }
+        self.change_metadata(&metadata, next).await
     }
 
     /// coc's `buildMidTurnTokenUsageHandler`: streamed only.
