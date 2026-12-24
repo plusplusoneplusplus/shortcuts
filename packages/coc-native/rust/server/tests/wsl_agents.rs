@@ -390,8 +390,7 @@ async fn stop_ends_the_agent_and_what_it_started() {
     assert!(reply.error.is_some());
     // A stopped turn replies first; the runner then waits for its processes.
     tokio::time::timeout(WAIT, claude.work_ended("c")).await.expect("the processes end");
-    // A killed process is gone a moment after the signal.
-    distro.until("the process Claude left ends", || !distro.left_runs("claude")).await;
+    assert!(!distro.left_runs("claude"));
 
     let codex = distro.codex();
     let (cancel, run) = distro.start(codex, distro.turn("codex", "wait"));
@@ -399,7 +398,7 @@ async fn stop_ends_the_agent_and_what_it_started() {
     cancel.cancel();
     let reply = tokio::time::timeout(WAIT, run).await.expect("the turn ends").unwrap();
     assert!(reply.error.is_some());
-    distro.until("the process Codex left ends", || !distro.left_runs("codex")).await;
+    assert!(!distro.left_runs("codex"));
 }
 
 #[tokio::test]

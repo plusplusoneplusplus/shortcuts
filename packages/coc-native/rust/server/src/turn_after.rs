@@ -24,9 +24,10 @@
 //!   complete tells nobody.
 //!
 //! What a Ralph task leads to is [`crate::services::ralph_follow`]'s, after the
-//! task: Node's `onRalphNext` does nothing while the queue is here. Node still
-//! names the chat (its title), binds the pull requests the chat opened and
-//! does what only it keeps (live status lines, questions, background tasks).
+//! task: Node's `onRalphNext` does nothing while the queue is here. The chat's
+//! title is named here too, after each turn ([`TurnAfter::name_chat`]). Node
+//! still binds the pull requests the chat opened and does what only it keeps
+//! (live status lines, questions, background tasks).
 //!
 //! Node does none of this for a turn that ran here while the switch is on,
 //! and nothing here falls back to Node: a step that fails is logged, as Node
@@ -84,6 +85,8 @@ struct Inner {
     watches: PrWatches,
     /// Reads a pull request again for a fix that waited; made with the first turn.
     checks: OnceLock<WatchChecks>,
+    /// The chats being named now.
+    naming: title::Busy,
 }
 
 /// A turn's end as Node hears it (`ServerTurnEnd`).
@@ -105,7 +108,8 @@ impl TurnAfter {
         watches: PrWatches,
     ) -> Self {
         let locks = delivery.locks();
-        Self(Arc::new(Inner { chats, queues, locks, timers, watches, checks: OnceLock::new() }))
+        let (checks, naming) = (OnceLock::new(), title::Busy::default());
+        Self(Arc::new(Inner { chats, queues, locks, timers, watches, checks, naming }))
     }
 
     /// Do what follows the turn of `task` that ended as `ended`, in Node's order.
@@ -1007,6 +1011,9 @@ fn from_json(value: &Json) -> Js {
 fn serde_value(value: &Js) -> Option<Value> {
     value.stringify().and_then(|text| serde_json::from_str(&text).ok())
 }
+
+mod title;
+pub use title::Naming;
 
 #[cfg(test)]
 mod tests;

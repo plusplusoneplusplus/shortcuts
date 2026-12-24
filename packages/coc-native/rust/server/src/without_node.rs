@@ -36,17 +36,11 @@ use crate::streams;
 const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, terminals and other CoC servers keep, which Node's first calls do",
     "the chats of projects and sandboxes, and tasks that are no chats",
-    "CoC's own MCP server at /mcp",
     "what chats that hang or leave commands running need, dreams",
 ];
 
 /// The lines that say what this process misses, for its log.
-pub fn missing(
-    stores: &StoreOwners,
-    services: &ServiceOwners,
-    turns: &TurnOwners,
-    options: &[String],
-) -> Vec<String> {
+pub fn missing(stores: &StoreOwners, services: &ServiceOwners, turns: &TurnOwners) -> Vec<String> {
     let node = StoreOwner::Node;
     let mut switches: Vec<String> = stores
         .iter()
@@ -58,9 +52,6 @@ pub fn missing(
     let mut lines: Vec<String> = NOT_MOVED.iter().map(|&line| line.to_owned()).collect();
     if !switches.is_empty() {
         lines.push(format!("what these leave to Node: {}", switches.join(", ")));
-    }
-    if !options.is_empty() {
-        lines.push(format!("these options, which only Node reads: {}", options.join(", ")));
     }
     lines
 }
@@ -258,16 +249,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_the_switches_and_options_that_need_node() {
+    fn names_the_switches_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let options = ["--mcp".into()];
-        let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
+        let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default());
         let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
         assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
         assert!(switches.contains("COC_SERVICE_OWNER_CHAT_SERVICE"), "{switches}");
         assert!(switches.contains("COC_TURN_OWNER_CLAUDE"), "{switches}");
         assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
-        assert_eq!(lines.last().unwrap(), "these options, which only Node reads: --mcp");
     }
 }

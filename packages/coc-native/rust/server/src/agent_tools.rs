@@ -498,6 +498,15 @@ impl AgentTools {
         host.bound(&context).answer("directory.list", Vec::new()).await
     }
 
+    /// An operation on the machines chats run on, for a caller that is no chat.
+    pub(crate) async fn machine(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
+        let answer = host.bound(&context).machine_answer(op, &args).await;
+        answer.unwrap_or_else(|| {
+            Err(ToolError::new("this CoC server does not keep the sandboxes and other servers"))
+        })
+    }
+
     /// The operations Node calls.
     pub fn register_channel(&self, registry: &mut Registry) {
         let store = StoreId::AgentTools.as_str();
@@ -560,13 +569,17 @@ impl AgentTools {
                     })?;
                 let (args, context) =
                     (Js::from_value(&body["args"]), Js::from_value(&body["context"]));
-                let host = ServerHost { tools: &this, node_turn: None };
-                Ok(match host.run(tool, &args, context).await {
+                Ok(match this.run_shared(tool, &args, context).await {
                     Ok(value) => json!({ "ok": value.stringify() }),
                     Err(error) => json!({ "error": error.message }),
                 })
             }
         });
+    }
+
+    /// Run the operation `tool`, one of [`SHARED`], for no turn.
+    pub(crate) async fn run_shared(&self, tool: &str, args: &Js, context: Js) -> ToolResult {
+        ServerHost { tools: self, node_turn: None }.run(tool, args, context).await
     }
 }
 
