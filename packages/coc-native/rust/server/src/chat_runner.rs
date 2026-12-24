@@ -36,7 +36,7 @@ use coc_native_core::dreams::now_millis;
 use coc_native_core::store::process_ops::get_process_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::sync::{mpsc, oneshot, RwLock};
+use tokio::sync::{broadcast, mpsc, oneshot, OwnedRwLockReadGuard, RwLock};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_tools::AgentTools;
@@ -80,6 +80,8 @@ struct Inner {
     stopping: AtomicBool,
     /// What follows a turn, when that is this process's (`turn_after`).
     after: OnceLock<TurnAfter>,
+    /// The chats whose turn has only background work left, as they get there.
+    idle: broadcast::Sender<String>,
 }
 
 /// The providers whose turns run here, by name.
@@ -94,6 +96,8 @@ struct Running {
     cancel: CancellationToken,
     /// Once the provider has it.
     steers: Option<Steers>,
+    /// Whether the reply is there and only background work keeps the turn open.
+    idle: bool,
     /// Whether the provider was given it.
     provided: bool,
     /// Fires once the turn's end is stored.
@@ -104,8 +108,27 @@ struct Running {
 #[derive(Clone)]
 struct Steers {
     to_provider: mpsc::UnboundedSender<Steer>,
-    /// Read for as long as a message is on its way. Whether one was taken.
+    /// Read for as long as a message is on its way. Whether Node stores one that
+    /// was taken.
     taking: Arc<RwLock<AtomicBool>>,
+    provider: String,
+    /// Whether the agent can ask the user (`ask_user`).
+    asks: bool,
+}
+
+/// A message that a running turn took. The turn does not end before this is
+/// dropped, so what is stored until then comes before its reply.
+pub(crate) struct Taken {
+    /// coc's `SteeringBoundary`, when the message had an id.
+    pub boundary: Option<Value>,
+    on_its_way: OwnedRwLockReadGuard<AtomicBool>,
+}
+
+/// What a message for a running turn depends on.
+pub(crate) struct Joinable {
+    pub provider: String,
+    pub asks: bool,
+    pub idle: bool,
 }
 
 /// Takes the chat out of `running` when its task is over.
@@ -128,9 +151,28 @@ impl Inner {
     fn hold(&self, chat: &str, cancel: CancellationToken) -> Held<'_> {
         self.running().insert(
             chat.to_owned(),
-            Running { cancel, steers: None, provided: false, stored: CancellationToken::new() },
+            Running {
+                cancel,
+                steers: None,
+                idle: false,
+                provided: false,
+                stored: CancellationToken::new(),
+            },
         );
         Held { turns: self, chat: chat.to_owned() }
+    }
+
+    /// What the agent of `chat` has running beside its reply.
+    fn work_left(&self, chat: &str, tasks: &Value) {
+        let idle =
+            tasks["agentIdle"] == true && tasks["backgroundTotalActive"].as_f64() > Some(0.0);
+        let mut chats = self.running();
+        let Some(running) = chats.get_mut(chat) else { return };
+        if idle && !running.idle {
+            // An error means that nobody listens.
+            let _ = self.idle.send(chat.to_owned());
+        }
+        running.idle = idle;
     }
 
     fn providers(&self) -> &[(&'static str, Arc<dyn Provider>)] {
@@ -198,6 +240,7 @@ impl ChatTurns {
             running: Mutex::default(),
             stopping: AtomicBool::default(),
             after: OnceLock::new(),
+            idle: broadcast::Sender::new(64),
         }))
     }
 
@@ -245,7 +288,7 @@ impl ChatTurns {
         let turns = self.clone();
         registry.register(AREA, "steer", move |body| {
             let turns = turns.clone();
-            async move { turns.steer(&body).await }
+            async move { turns.steer_for_node(&body).await }
         });
         let turns = self.clone();
         registry.register(AREA, "leave", move |body| {
@@ -298,36 +341,72 @@ impl ChatTurns {
         compaction::run(&database, node, provider, request).await.map_err(failed)
     }
 
-    async fn steer(&self, body: &Value) -> Result<Value, ChannelError> {
-        let (chat, text) = (field(body, "processId")?, field(body, "text")?);
-        let steers = self.0.running().get(chat).and_then(|running| running.steers.clone());
-        let (Some(steers), Some(live)) = (steers, self.0.chats.live_turns().get(chat)) else {
-            return Ok(false.into());
-        };
+    /// Whether the task of `chat` runs here, with or without its provider yet.
+    pub(crate) fn runs(&self, chat: &str) -> bool {
+        self.0.running().contains_key(chat)
+    }
+
+    /// The chats whose tasks run here.
+    pub(crate) fn chats(&self) -> Vec<String> {
+        self.0.running().keys().cloned().collect()
+    }
+
+    /// What the running turn of `chat` is, once it can take messages.
+    pub(crate) fn joinable(&self, chat: &str) -> Option<Joinable> {
+        let running = self.0.running();
+        let running = running.get(chat)?;
+        let steers = running.steers.as_ref()?;
+        Some(Joinable { provider: steers.provider.clone(), asks: steers.asks, idle: running.idle })
+    }
+
+    /// Hear of each chat whose turn has only background work left.
+    pub(crate) fn idle(&self) -> broadcast::Receiver<String> {
+        self.0.idle.subscribe()
+    }
+
+    /// Give the running turn of `chat` a message; `None` when it does not take
+    /// it. With an `id` the reply shows where it came.
+    pub(crate) async fn steer(
+        &self,
+        chat: &str,
+        id: Option<&str>,
+        text: String,
+        attachments: Vec<Value>,
+    ) -> Option<Taken> {
+        let steers = self.0.running().get(chat).and_then(|running| running.steers.clone())?;
+        let live = self.0.chats.live_turns().get(chat)?;
         // Where the message goes in the reply is noted before the provider has
         // it: text can follow at once.
-        let on_its_way = steers.taking.read().await;
-        let place = body["steeringId"].as_str().and_then(|id| live.steer(id));
-        if body["steeringId"].is_string() && place.is_none() {
-            return Ok(false.into());
-        }
+        let on_its_way = steers.taking.read_owned().await;
+        let place = match id {
+            Some(id) => Some(live.steer(id)?),
+            None => None,
+        };
         let (taken, answer) = oneshot::channel();
-        let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
-        let message = Steer { text: text.to_owned(), attachments, taken };
-        let sent = steers.to_provider.send(message);
+        let sent = steers.to_provider.send(Steer { text, attachments, taken });
         let taken = sent.is_ok() && answer.await.unwrap_or(false);
-        on_its_way.fetch_or(taken, Ordering::Relaxed);
-        let Some(place) = place else { return Ok(taken.into()) };
-        match place.settle(taken) {
-            Some(boundary) => {
-                let database = turn_writes::TurnWrites::database(&self.0.chats);
-                if let Ok(database) = database {
-                    let _ = live.flush(database, true).await;
-                }
-                Ok(boundary)
-            }
-            None => Ok(false.into()),
+        let Some(place) = place else {
+            return taken.then_some(Taken { boundary: None, on_its_way });
+        };
+        let boundary = place.settle(taken)?;
+        if let Ok(database) = turn_writes::TurnWrites::database(&self.0.chats) {
+            let _ = live.flush(database, true).await;
         }
+        Some(Taken { boundary: Some(boundary), on_its_way })
+    }
+
+    /// [`Self::steer`] for Node, which stores the message.
+    async fn steer_for_node(&self, body: &Value) -> Result<Value, ChannelError> {
+        let (chat, text) = (field(body, "processId")?, field(body, "text")?);
+        let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
+        let taken = self.steer(chat, body["steeringId"].as_str(), text.to_owned(), attachments);
+        Ok(match taken.await {
+            Some(taken) => {
+                taken.on_its_way.store(true, Ordering::Relaxed);
+                taken.boundary.unwrap_or(Value::Bool(true))
+            }
+            None => false.into(),
+        })
     }
 }
 
@@ -531,7 +610,12 @@ impl ChatRunner {
         let (to_provider, steers) = mpsc::unbounded_channel();
         let taking = Arc::<RwLock<AtomicBool>>::default();
         if let Some(running) = self.turns.running().get_mut(chat) {
-            running.steers = Some(Steers { to_provider, taking: Arc::clone(&taking) });
+            running.steers = Some(Steers {
+                to_provider,
+                taking: Arc::clone(&taking),
+                provider: turn.settings.provider.clone(),
+                asks: tools.told.has("ask_user"),
+            });
             running.provided = true;
         }
         let links = Links {
@@ -574,6 +658,7 @@ impl ChatRunner {
             Event::BackgroundTasks(tasks) => {
                 // Stored before anyone hears that the reply is there.
                 end.event(turn, Event::BackgroundTasks(tasks.clone())).await;
+                self.turns.work_left(&turn.ask.turn.process_id, &tasks);
                 ("backgroundTasks", tasks)
             }
             Event::Tools(tools) => ("tools", tools),

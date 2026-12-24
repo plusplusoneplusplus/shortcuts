@@ -41,6 +41,7 @@ use coc_native_core::forge_skills::discovery::load_instructions;
 use coc_native_core::forge_skills::node_fs::{ensure_directory, read_dir};
 use coc_native_core::forge_skills::node_path::join;
 use coc_native_core::forge_utils::paste::rewrite_large_prompt;
+use coc_native_core::llm_tools::ask_user::open_questions_block;
 use coc_native_core::llm_tools::run_ready;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::ops;
@@ -96,7 +97,7 @@ pub struct Extension {
 }
 
 impl Tools {
-    fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         self.names.iter().any(|tool| tool == name)
     }
 }
@@ -893,17 +894,10 @@ impl Writer<'_> {
         let head =
             get_process_head_json(self.database, &self.ask.turn.process_id, true).map_err(text)?;
         let head = head.as_deref().and_then(Js::parse).unwrap_or(Js::Undef);
-        let pending = head.prop("pendingAskUser");
-        if !matches!(&pending, Js::Arr(questions) if !questions.is_empty()) {
-            return Ok(None);
-        }
-        let asked = Js::obj(vec![("pending", pending)]);
-        let block = run_ready("askUser.openBlock", &asked, &Js::Undef, &NoHost);
-        match block.ok_or("the open questions need the host")? {
-            Ok(Js::Str(block)) => Ok(Some(block)),
-            Ok(_) => Ok(None),
-            Err(error) => Err(error.message),
-        }
+        Ok(match open_questions_block(&head.prop("pendingAskUser")) {
+            Js::Str(block) => Some(block),
+            _ => None,
+        })
     }
 
     /// Whether the session may not have the style's block.

@@ -43,6 +43,7 @@ import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/san
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
 import { resolveRequestedThreads } from '../../../src/server/processes/thread-auto-resolve';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
+import { serverMachineName } from '../../../src/server/sandboxes/machine-name';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -238,7 +239,7 @@ describe('remote project chats', () => {
         expect(created).not.toHaveProperty('pending');
 
         const sandbox = (await host.get(created.sandboxId))!;
-        expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
+        expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId, label: serverMachineName() });
         // Only the main repo is checked out; the others wait until the chat adds them.
         expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_APP, false]]);
         expect(sandbox.available?.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
@@ -392,7 +393,7 @@ describe('remote project chats', () => {
     it('sends the project instructions with the sandbox and the thread model with its first message', async () => {
         await updateRepoGroup(localData, localStore, groupId, { instructions: 'Keep PRs small.' });
         const created = await chats.start(groupId, { content: 'Fix it', provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
-        expect((await host.get(created.sandboxId))!.origin).toEqual({ server: 'local-identity', project: groupId, instructions: 'Keep PRs small.' });
+        expect((await host.get(created.sandboxId))!.origin).toEqual({ server: 'local-identity', project: groupId, instructions: 'Keep PRs small.', label: serverMachineName() });
         await settle(created.sandboxId);
         expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
 
@@ -778,7 +779,7 @@ describe('remote project chats', () => {
         expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
         expect(created).not.toHaveProperty('firstChatOnHost');
         const sandbox = (await host.get(created.sandboxId))!;
-        expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
+        expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId, label: serverMachineName() });
         expect(sandbox.requestId).toBe(created.id);
 
         await settle(created.sandboxId);
@@ -812,12 +813,12 @@ describe('remote project chats', () => {
                 });
                 const created = await viaChannel.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
                 const sandbox = (await host.get(created.sandboxId))!;
-                expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
+                expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId, label: serverMachineName() });
                 await settle(created.sandboxId);
                 expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ content: 'Fix the login bug', provider: 'claude' });
             } finally {
-                remoteChannel.close();
-                homeChannel.close();
+                await remoteChannel.close();
+                await homeChannel.close();
                 await new Promise<void>(resolve => { peerServer.closeAllConnections(); peerServer.close(() => resolve()); });
             }
         });
