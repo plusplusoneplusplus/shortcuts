@@ -8,7 +8,10 @@ use std::future::Future;
 
 use super::moves::Moved;
 use super::plans::{Asked, Plan, PlanPart};
-use super::{held, next_steps, Base, Checks, OpenPart, Part, PartPullRequest, Progress, Step};
+use super::{
+    held, next_steps, part_states, Base, Checks, OpenPart, Part, PartPullRequest, PartState,
+    Progress, Step,
+};
 
 /// How often in a row a thread is asked for the same thing before its part is
 /// stuck.
@@ -60,10 +63,11 @@ type Done<T> = Result<T, String>;
 /// What the runner needs of the server.
 pub trait Host: Sync {
     fn look(&self, thread: &str) -> impl Future<Output = Done<Thread>> + Send;
-    /// Stores a change of a part.
+    /// Stores a change of a part; an error when it is no longer stored as
+    /// `was`.
     fn change(
         &self,
-        part: &str,
+        was: &PlanPart,
         change: impl FnOnce(&mut PlanPart) + Send + 'static,
     ) -> impl Future<Output = Done<()>> + Send;
     fn new_thread_id(&self) -> String;
@@ -108,6 +112,12 @@ pub async fn advance(mut plan: Plan, host: &impl Host) -> Done<Pass> {
     let parts: Vec<Part> =
         plan.parts.iter().zip(&threads).map(|(part, thread)| fact(&plan, part, thread)).collect();
     let steps = next_steps(&parts);
+    for (part, state) in plan.parts.iter_mut().zip(part_states(&parts)) {
+        if part.state != state {
+            host.change(part, move |part| part.state = state).await?;
+            part.state = state;
+        }
+    }
 
     let mut pass = Pass::default();
     for (index, part) in plan.parts.iter().enumerate() {
@@ -166,11 +176,14 @@ async fn look(part: &mut PlanPart, host: &impl Host) -> Done<Thread> {
         None => return Ok(Thread::Missing),
     };
     let mut seen = part.clone();
+    seen.lost = false;
     match &thread {
         Thread::Failed(reason) => {
             seen.stuck.get_or_insert_with(|| reason.clone());
+            seen.lost = true;
         }
         Thread::Ready(sandbox) => {
+            seen.pull_request = sandbox.pull_request.as_ref().map(|pr| pr.url.clone());
             seen.branch = Some(sandbox.branch.clone());
             seen.own_from.get_or_insert_with(|| sandbox.base.clone());
             seen.merged = sandbox
@@ -181,16 +194,13 @@ async fn look(part: &mut PlanPart, host: &impl Host) -> Done<Thread> {
         // It was there before, so it must not be made again.
         Thread::Missing if part.branch.is_some() => {
             seen.stuck.get_or_insert_with(|| "Its thread was deleted.".into());
+            seen.lost = true;
         }
         Thread::Missing | Thread::Preparing => {}
     }
     if seen != *part {
-        let PlanPart { stuck, branch, own_from, merged, .. } = seen.clone();
-        host.change(&part.id, move |part| {
-            (part.stuck, part.branch, part.own_from, part.merged) =
-                (stuck, branch, own_from, merged);
-        })
-        .await?;
+        let now = seen.clone();
+        host.change(part, move |part| *part = now).await?;
         *part = seen;
     }
     Ok(thread)
@@ -275,7 +285,7 @@ async fn carry_out(
         let branch = branch_of(plan, from.as_deref())?;
         let thread = part.thread.clone().unwrap_or_else(|| host.new_thread_id());
         let stored = thread.clone();
-        host.change(&part.id, move |part| {
+        host.change(part, move |part| {
             (part.thread, part.sits_on) = (Some(stored), from);
         })
         .await?;
@@ -289,7 +299,11 @@ async fn carry_out(
         Step::Retarget { to, .. } => {
             host.retarget(url()?, branch_of(plan, id_of(to).as_deref())?).await
         }
-        Step::Merge { head, .. } => host.merge(url()?, head).await,
+        Step::Merge { head, .. } => {
+            // Not once the user has stopped the plan.
+            host.change(part, |_| {}).await?;
+            host.merge(url()?, head).await
+        }
         Step::Move { onto, own_from, .. } => {
             let onto = id_of(onto);
             let branch = branch_of(plan, onto.as_deref())?;
@@ -299,7 +313,7 @@ async fn carry_out(
                 let change = move |part: &mut PlanPart| {
                     (part.sits_on, part.own_from, part.asked) = (onto, Some(own_from), None);
                 };
-                return host.change(&part.id, change).await;
+                return host.change(part, change).await;
             }
             let (about, message) = move_request(&moved, &sandbox.branch, branch, own_from);
             ask(part, about, message, host).await
@@ -365,11 +379,14 @@ async fn ask(part: &PlanPart, about: &str, message: String, host: &impl Host) ->
     let times = before.map_or(0, |asked| asked.times);
     if times >= MAX_ASKS {
         let reason = format!("Its thread was asked {times} times to {about}, and it still hasn't.");
-        return host.change(&part.id, move |part| part.stuck = Some(reason)).await;
+        let stuck = move |part: &mut PlanPart| {
+            (part.stuck, part.state) = (Some(reason), PartState::Stuck);
+        };
+        return host.change(part, stuck).await;
     }
     // Counted first: a message that can't be sent must not be retried forever.
     let asked = Asked { about: about.to_owned(), times: times + 1 };
-    host.change(&part.id, move |part| part.asked = Some(asked)).await?;
+    host.change(part, move |part| part.asked = Some(asked)).await?;
     host.tell(thread, message).await
 }
 
@@ -490,10 +507,10 @@ mod tests {
 
         async fn change(
             &self,
-            part: &str,
+            was: &PlanPart,
             change: impl FnOnce(&mut PlanPart) + Send + 'static,
         ) -> Done<()> {
-            self.plans.change_part("project", "p", part, 2, change)
+            self.plans.change_part("project", "p", was, 2, change)
         }
 
         fn new_thread_id(&self) -> String {
@@ -592,6 +609,11 @@ mod tests {
         let stuck = "Its thread was asked 3 times to open its pull request, and it still hasn't.";
         assert_eq!(f.part("a").stuck.as_deref(), Some(stuck));
         assert_eq!(f.pass().await, [""; 0], "it waits for the user");
+        assert_eq!(f.part("a").state, PartState::Stuck);
+
+        f.plans.try_again("project", "p", "a", 3).unwrap();
+        assert_eq!((f.part("a").stuck, f.part("a").state), (None, PartState::Working));
+        assert!(f.pass().await[0].starts_with("tell t0: "), "the same thread is asked again");
     }
 
     #[tokio::test]
@@ -631,10 +653,18 @@ mod tests {
             sandbox.pull_request.as_mut().unwrap().state = PullRequestState::Closed;
         });
         assert_eq!(f.pass().await, [""; 0]);
+        assert_eq!(f.part("a").pull_request.as_deref(), Some("pr-a"));
+        assert_eq!(f.part("a").stuck_reason(), Some("Its pull request was closed."));
         let gone = Thread::Failed("The sandbox was removed".into());
         f.threads.lock().unwrap().insert("t0".into(), gone);
         assert_eq!(f.pass().await, [""; 0]);
         assert_eq!(f.part("a").stuck.as_deref(), Some("The sandbox was removed"));
+        assert_eq!(f.part("b").state, PartState::Waiting);
+
+        // Its thread is lost, so it goes on with a new one.
+        f.plans.try_again("project", "p", "a", 3).unwrap();
+        assert_eq!(f.part("a"), part("a", None));
+        assert_eq!(f.pass().await, ["start a as t1 from main"]);
     }
 
     #[tokio::test]
@@ -668,7 +698,28 @@ mod tests {
         assert_eq!(f.plans.add("project", &plan, 1).unwrap_err(), "There is already a plan p");
         let empty = Plan { id: "q".into(), parts: vec![], ..plan };
         assert_eq!(f.plans.add("project", &empty, 1).unwrap_err(), "The plan has no parts");
-        let missing = f.plans.change_part("project", "p", "z", 1, |_| {});
-        assert_eq!(missing.unwrap_err(), "Plan p has no part z");
+        let missing = f.plans.try_again("project", "p", "z", 1);
+        assert_eq!(missing.unwrap_err(), "The plan has no part z");
+    }
+
+    #[tokio::test]
+    async fn what_the_user_did_during_a_pass_counts() {
+        let f = Fake::new();
+        f.pass().await;
+        f.set("a", "m1", Some(("main", "a1", Passed)));
+        let plan = || f.plans.get("project", "p").unwrap();
+        let before = plan().unwrap();
+        // A part that is not stuck has nothing to try again.
+        f.plans.try_again("project", "p", "a", 3).unwrap();
+        assert_eq!(plan().unwrap(), before);
+        let change = |part: &mut PlanPart| part.stuck = Some("No".into());
+        f.plans.change_part("project", "p", &before.parts[0], 3, change).unwrap();
+        let late = advance(before.clone(), &f).await.unwrap_err();
+        assert_eq!(late, "It was changed in the meantime");
+
+        f.plans.remove("project", "p").unwrap();
+        assert_eq!(plan(), None);
+        assert_eq!(advance(before, &f).await.unwrap_err(), "The plan was stopped");
+        assert_eq!(f.log.lock().unwrap().len(), 0, "nothing was merged");
     }
 }

@@ -363,13 +363,47 @@ fn runs_without_node_and_says_what_is_missing() {
     let (status, body) = get(port, "/api/repos/secret-name");
     assert_eq!(status, 501);
     assert!(body.contains("runs without Node, which GET /api/repos still needs"), "{body}");
-    assert_eq!(front.line("[coc-server] missing without Node: "), "GET /api/repos");
+    assert_eq!(front.line("[coc-server] missing without Node: GET /api/repos"), "");
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(localhost, port, "/rpc/coc.v1.ChatService/ListChats", "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
     assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
+}
+
+/// What follows a turn is this process's when nobody else could do it, once
+/// the parts it needs are here.
+#[test]
+fn does_what_follows_a_turn_without_node() {
+    let after = "COC_STORE_OWNER_TURN_AFTER";
+    let needs = ["QUEUE", "CHAT_DELIVERY", "CHAT_TIMERS", "PR_WATCHES"]
+        .map(|store| format!("COC_STORE_OWNER_{store}"));
+    let left = |env: &[(&str, &str)]| {
+        let front = Front::without_node(&[], env);
+        front.line("[coc-server]   - what these leave to Node: ")
+    };
+    let mut env: Vec<(&str, &str)> = needs.iter().map(|name| (name.as_str(), "server")).collect();
+    assert!(!left(&env).contains(after));
+    env.push((after, "node"));
+    assert!(left(&env).contains(after), "somebody keeps it off");
+    assert!(left(&[]).contains(after), "what it needs is not here");
+}
+
+/// The settings say whether `/mcp` is on, and `--mcp` has it on whatever they say.
+#[test]
+fn serves_mcp_without_node() {
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(data.path().join("config.yaml"), "features:\n  mcpServer: false\n").unwrap();
+    let data = data.path().to_str().unwrap();
+    for (option, status) in [(None, 404), (Some("--mcp"), 405)] {
+        let options: Vec<&str> = ["--data-dir", data].into_iter().chain(option).collect();
+        let front = Front::start_with_env("no-such-node", &options, &["--without-node"], &[]);
+        let port = front.port();
+        front.line("[coc-server] ready, without Node");
+        let (given, body) = get(port, "/mcp");
+        assert_eq!(given, status, "{option:?}: {body}");
+    }
 }
 
 /// The settings, the chats and the dashboard come from the data folder with no

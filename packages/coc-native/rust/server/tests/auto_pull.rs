@@ -6,6 +6,7 @@
 use std::convert::Infallible;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -26,21 +27,42 @@ use tokio::net::TcpListener;
 type Events = Arc<Mutex<Vec<Value>>>;
 
 async fn fake_node(data_dir: &Path, repos: Arc<Mutex<Value>>) -> (Upstream, Events) {
+    let (node, events, _) = fake_node_failing(data_dir, repos, 0).await;
+    (node, events)
+}
+
+async fn fake_node_failing(
+    data_dir: &Path,
+    repos: Arc<Mutex<Value>>,
+    failures: usize,
+) -> (Upstream, Events, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let events = Events::default();
     let (record, data_dir) = (events.clone(), data_dir.to_owned());
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&attempts);
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let (record, repos, data_dir) = (record.clone(), repos.clone(), data_dir.clone());
+            let count = Arc::clone(&count);
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
                 let (record, repos, data_dir) = (record.clone(), repos.clone(), data_dir.clone());
+                let count = Arc::clone(&count);
                 async move {
                     let path = req.uri().path().to_owned();
                     let body = req.into_body().collect().await.unwrap().to_bytes();
                     let result = match path.trim_start_matches("/__coc_internal/v1/") {
                         "query/auto-pull-repos" => {
+                            if count.fetch_add(1, Ordering::SeqCst) < failures {
+                                return Ok::<_, Infallible>(
+                                    Response::builder()
+                                        .status(StatusCode::SERVICE_UNAVAILABLE)
+                                        .body(Full::default())
+                                        .unwrap(),
+                                );
+                            }
                             json!({"dataDir": data_dir, "repos": *repos.lock().unwrap()})
                         }
                         "query/account-context" => json!({"dataDir": "", "context": null,
@@ -64,7 +86,84 @@ async fn fake_node(data_dir: &Path, repos: Arc<Mutex<Value>>) -> (Upstream, Even
             );
         }
     });
-    (Upstream { addr, secret: HeaderValue::from_static("s") }, events)
+    (Upstream { addr, secret: HeaderValue::from_static("s") }, events, attempts)
+}
+
+#[tokio::test]
+async fn startup_retries_until_the_third_answer_and_arms_every_repo() {
+    let dir = tempfile::tempdir().unwrap();
+    for id in ["one", "two"] {
+        write(
+            &dir.path().join("repos").join(id).join("preferences.json"),
+            json!({"autoPull": {"enabled": true, "intervalMinutes": 30}}),
+        );
+    }
+    let repos = Arc::new(Mutex::new(json!([
+        {"id": "one", "rootPath": "/one"},
+        {"id": "two", "rootPath": "/two"}
+    ])));
+    let (node, _, attempts) = fake_node_failing(dir.path(), repos, 2).await;
+    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        stores.auto_pull.as_ref().unwrap().start(node, tokio_util::sync::CancellationToken::new()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(attempts.load(Ordering::SeqCst), 3);
+    for id in ["one", "two"] {
+        assert!(call(&stores, "auto_pull_next_run", json!({"repoId": id})).await.is_string());
+    }
+}
+
+#[tokio::test]
+async fn changed_during_retry_keeps_the_existing_timer_and_stop_ends_retries() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        &dir.path().join("repos/one/preferences.json"),
+        json!({"autoPull": {"enabled": true, "intervalMinutes": 30}}),
+    );
+    let repos = Arc::new(Mutex::new(json!([{"id": "one", "rootPath": "/one"}])));
+    let (node, _, attempts) = fake_node_failing(dir.path(), repos, 1).await;
+    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    let pull = stores.auto_pull.as_ref().unwrap().clone();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let start_stop = stop.clone();
+    let task = tokio::spawn(async move { pull.start(node, start_stop).await });
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while attempts.load(Ordering::SeqCst) < 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    call(&stores, "auto_pull_changed", json!({"repoId": "one"})).await;
+    let before = call(&stores, "auto_pull_next_run", json!({"repoId": "one"})).await;
+    assert!(before.is_string());
+    tokio::time::timeout(Duration::from_secs(7), task).await.unwrap().unwrap();
+    assert_eq!(call(&stores, "auto_pull_next_run", json!({"repoId": "one"})).await, before);
+    assert_eq!(attempts.load(Ordering::SeqCst), 3);
+
+    let repos = Arc::new(Mutex::new(json!([])));
+    let (node, _, attempts) = fake_node_failing(dir.path(), repos, usize::MAX).await;
+    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    let pull = stores.auto_pull.as_ref().unwrap().clone();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let start_stop = stop.clone();
+    let task = tokio::spawn(async move { pull.start(node, start_stop).await });
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while attempts.load(Ordering::SeqCst) < 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    stop.cancel();
+    tokio::time::timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -147,7 +246,12 @@ async fn pulls_the_repos_that_want_it_and_follows_their_preferences() {
     // Before Node is healthy a change does nothing: the start reads them all.
     changed("clean").await;
     assert_eq!(next("clean").await, Value::Null);
-    stores.auto_pull.as_ref().unwrap().start(node).await;
+    stores
+        .auto_pull
+        .as_ref()
+        .unwrap()
+        .start(node, tokio_util::sync::CancellationToken::new())
+        .await;
     assert_eq!((due("clean").await, due("dirty").await, due("new").await), (0.0, 0.0, 45.0));
     assert_eq!(next("off").await, Value::Null);
 

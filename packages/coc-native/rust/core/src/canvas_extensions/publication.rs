@@ -237,7 +237,7 @@ fn recover(store: &CanvasStore, owner: &Owner, id: &str, pending: &str) -> Resul
     }
     if let Some(previous) = previous {
         for (canvas_id, instance) in saved {
-            let Some(current) = store.get_canvas(ws, canvas_id) else { continue };
+            let Some(current) = store.get_canvas(ws, canvas_id)? else { continue };
             if owned(&current)
                 && text(&current, "type") == EXTENSION_CANVAS_TYPE
                 && text(&read_instance(&current)?, "extensionKey") == key
@@ -256,7 +256,7 @@ fn recover(store: &CanvasStore, owner: &Owner, id: &str, pending: &str) -> Resul
         return Ok(true);
     }
     if let Some(created) = js::str_of(journal.get("createdCanvasId")) {
-        if let Some(canvas) = store.get_canvas(ws, created).filter(owned) {
+        if let Some(canvas) = store.get_canvas(ws, created)?.filter(owned) {
             if text(&read_instance(&canvas)?, "extensionKey") == key {
                 store.delete_canvas(ws, created)?;
             }
@@ -592,7 +592,7 @@ impl Publication {
         let (store, owner) = (&self.store, &self.owner);
         let ws = &owner.workspace_id;
         if let Some(created) = &self.created_canvas_id {
-            if store.get_canvas(ws, created).is_some() {
+            if store.get_canvas(ws, created)?.is_some() {
                 store.delete_canvas(ws, created)?;
             }
         }
@@ -601,7 +601,7 @@ impl Publication {
         };
         if retired && active && refresh {
             for record in &self.related {
-                if let Some(current) = store.get_canvas(ws, record.id()) {
+                if let Some(current) = store.get_canvas(ws, record.id())? {
                     canvases.push(mark_reload(
                         store,
                         owner,

@@ -15,12 +15,10 @@ import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { ChatMode, ChatService, ProjectService } from '@plusplusoneplusplus/coc-api';
-import { writeFakeProgram } from '../helpers/fake-program';
-import { everythingInRust } from '../helpers/rust-switches';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { rustFrontUnavailable, type RustFront } from './targets';
+import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
-const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
 const REPO = 'ws-cards';
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
@@ -68,24 +66,7 @@ describe.skipIf(why !== undefined)(`Approval cards without Node${why ? ` [skippe
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-cards-')));
-        for (const folder of [`data/repos/${REPO}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
-        const program = path.join(dir, 'copilot.cjs');
-        fs.writeFileSync(program, `require('fs').writeFileSync(${JSON.stringify(path.join(dir, 'cli.pid'))}, String(process.pid));\nrequire(${JSON.stringify(FAKE)});\n`);
-        const platform = `${process.platform}-${process.arch}`;
-        writeFakeProgram(path.join(dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), program);
-        const entry = path.join(dir, 'entry.cjs');
-        fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
-        fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
-        fs.writeFileSync(path.join(dir, `data/repos/${REPO}/preferences.json`), JSON.stringify({ approvalRequiredLlmTools: ['write_artifact'] }));
-        front = await startRustFront('127.0.0.1', {
-            ...everythingInRust(),
-            COC_SERVER_WITHOUT_NODE: '1',
-            HOME: path.join(dir, 'home'),
-            USERPROFILE: path.join(dir, 'home'),
-            COPILOT_GITHUB_TOKEN: 'fake',
-            FAKE_COPILOT_LOG: path.join(dir, 'cli.log'),
-            FAKE_COPILOT_LAST_LINE: '1',
-        }, false, path.join(dir, 'data'), [], entry);
+        front = await startWithoutNode(dir, REPO, { approvalRequiredLlmTools: ['write_artifact'] });
         await client(ProjectService).createRepo({ id: REPO, rootPath: path.join(dir, 'repo'), name: 'cards' });
     }, 120_000);
 

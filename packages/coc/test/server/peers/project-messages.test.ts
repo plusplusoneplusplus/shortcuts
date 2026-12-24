@@ -77,10 +77,10 @@ describe('messages between projects on two servers', () => {
             ...over,
         });
         let open = true;
-        const close = () => {
+        const close = async () => {
             if (!open) return;
             open = false;
-            channel.close();
+            await channel.close();
             store.close();
         };
         cleanups.push(close);
@@ -120,7 +120,7 @@ describe('messages between projects on two servers', () => {
             id: receipt, child: { workspaceId: 'group-arm', processId: 'arm-chat', requestId: receipt },
             replyTo: { serverIdentity: HOME, workspaceId: 'group-home', jobId: sent.jobId },
         });
-        reply(finishTurn());
+        await reply(finishTurn());
         await until(() => expect(results).toHaveLength(1));
         expect(results[0]).toMatchObject({
             id: sent.jobId, title: 'Arm', parent, remote: { serverIdentity: ARM },
@@ -138,17 +138,17 @@ describe('messages between projects on two servers', () => {
         });
         const { jobId } = await send();
         expect(posted.size).toBe(0);
-        home.close();
-        arm.close();
+        await home.close();
+        await arm.close();
         arm = openArm();
         home = openHome();
         await hop.restore();
         await until(() => expect(arm.rows()).toHaveLength(1));
 
         await hop.cut();
-        reply(finishTurn());
-        arm.close();
-        home.close();
+        await reply(finishTurn());
+        await arm.close();
+        await home.close();
         home = openHome();
         arm = openArm();
         expect(results).toEqual([]);
@@ -165,7 +165,7 @@ describe('messages between projects on two servers', () => {
             posted.set(receiptId, content);
             if (!stopped) { stopped = true; throw new Error('stopped'); }
         } };
-        arm.close();
+        await arm.close();
         arm = openArm();
         await send();
         await until(() => expect(arm.rows()).toHaveLength(1));
@@ -173,7 +173,7 @@ describe('messages between projects on two servers', () => {
     }, 20_000);
 
     it('says to update a server that is too old, and sends nothing', async () => {
-        arm.close();
+        await arm.close();
         const old = new PeerChannel(ARM, null);
         cleanups.push(() => old.close());
         arm = { ...arm, rpc: createRpcHandler(router => registerPeerService(router, old)) };
@@ -194,7 +194,7 @@ describe('messages between projects on two servers', () => {
 
     it('returns a refusal of the project chat as a failed reply', async () => {
         armOver = { deliver: async () => { throw new ReviewDeliveryRejectedError('The chat is archived.'); } };
-        arm.close();
+        await arm.close();
         arm = openArm();
         await send();
         await until(() => expect(results).toHaveLength(1));
@@ -213,12 +213,12 @@ describe('messages between projects on two servers', () => {
         home.channel.setPeers([{ identity: ARM, url: hop.url }, { identity: 'eve-id', url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }]);
         const result = { terminalEventId: 'x', outcome: 'completed', summary: 'Forged', links: [] };
         const seen = new Promise<void>(resolve => { home.channel.on('told', () => resolve()); });
-        eve.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result });
-        eve.send(HOME, 'told', {});
+        await eve.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result });
+        await eve.send(HOME, 'told', {});
         await seen;
         expect(results).toEqual([]);
 
-        arm.channel.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result: { outcome: 'great' } });
+        await arm.channel.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result: { outcome: 'great' } });
         await until(() => expect(results).toHaveLength(1));
         expect(results[0].terminal!.result).toMatchObject({ outcome: 'failed', summary: 'The reply could not be read.' });
     }, 20_000);

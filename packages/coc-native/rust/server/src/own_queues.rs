@@ -17,13 +17,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::notes_files::paths::{normalize_relative_note_path, note_section_path};
-use coc_native_core::queue_ops::create::{chat_mode, provider};
+use coc_native_core::queue_ops::create::{chat_mode, provider, Settings};
+use coc_native_core::queue_ops::input::OpError;
 use coc_native_core::queue_ops::repo_paths::{resolve, RepoIdPaths};
+use coc_native_core::queue_ops::restart::{move_waiting, NOT_WAITING};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::shared_reference::is_style;
 use coc_native_core::shared_runtime;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::note_chat;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
@@ -36,7 +38,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, object, slice, string, text};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::live_config::LiveConfig;
-use crate::running_work::RunningWork;
+use crate::running_work::{head, update, RunningWork};
 use crate::services::extension_service::disabled_tools;
 use crate::services::project_changes::claim_orchestrator;
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -61,6 +63,11 @@ pub struct QueueOptions {
     pub restart_policy: RestartPolicy,
     /// How long the queues that were brought back wait (ms).
     pub restart_delay: f64,
+}
+
+fn allows_browser(config: &Js, data_dir: &str, repo: &str) -> bool {
+    config.prop("browserControl").prop("enabled") == Js::Bool(true)
+        && !disabled_tools(data_dir, repo).iter().any(|tool| tool == "browser")
 }
 
 impl Default for QueueOptions {
@@ -197,10 +204,27 @@ impl OwnQueues {
         self.0.queues.read(None, of).into_iter().flatten().collect()
     }
 
+    /// Whether `/browser` in a message gives a chat of `repo` a browser.
+    pub fn allows_browser(&self, repo: &str) -> Result<bool, String> {
+        let config = self.0.settings.snapshot().ok_or("the settings are not open")?.config;
+        Ok(allows_browser(&config, &self.0.data_dir, repo))
+    }
+
     /// Show the new title of `chat` on its task.
     pub async fn renamed(&self, chat: &str) -> Result<(), String> {
         let chat = chat.to_owned();
         self.blocking(move |inner| inner.renamed(&chat)).await
+    }
+
+    /// Give the waiting chat of `task` the provider `to`, or let it be picked
+    /// when the chat starts (`auto`). Whether `to` is there is for the caller
+    /// to find out.
+    pub async fn set_provider(
+        &self,
+        task: String,
+        to: String,
+    ) -> Result<Result<(), OpError>, String> {
+        self.blocking(move |inner| inner.set_provider(&task, &to)).await
     }
 
     async fn blocking<T: Send + 'static>(
@@ -433,6 +457,51 @@ impl Inner {
         self.queues.make(queue, "updateTask", &[Js::str(task), changed]).map(drop)
     }
 
+    fn set_provider(&self, id: &str, to: &str) -> Result<Result<(), OpError>, String> {
+        let error =
+            |status, message: &str| Ok(Err(OpError { status, message: message.to_owned() }));
+        let Some(queue) = self.queue_of(id) else { return error(404, "Task not found") };
+        let auto_routing = self.settings.feature("autoAgentProviderRouting");
+        if to == "auto" && !auto_routing {
+            return error(400, "Auto provider routing is disabled");
+        }
+        let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
+        let default = config.prop("defaultProvider");
+        let default = provider(&default).unwrap_or("copilot");
+        let settings = Settings {
+            auto_routing,
+            default_provider: default.to_owned(),
+            browser: false,
+            tiers: config.prop("models").prop("providers").prop(to).prop("effortTiers"),
+            models: None,
+        };
+        let mut moved = Js::Undef;
+        let done = self.queues.edit_waiting(queue, id, |task| {
+            moved = move_waiting(task, to, &settings)?;
+            Ok(moved.clone())
+        })?;
+        match done {
+            None => return error(409, NOT_WAITING),
+            Some(Err(refused)) => return Ok(Err(refused)),
+            Some(Ok(())) => {}
+        }
+        // The chat's record names them until its first turn starts.
+        let (chat, database) = (format!("{QUEUE_PREFIX}{id}"), self.database()?);
+        let shown = || {
+            let head = head(&database, &chat)?;
+            let mut metadata = head.map_or(Js::Undef, |head| head.prop("metadata"));
+            if is_true(&metadata, "initialTurnPending") {
+                let named = moved.prop("payload").prop("provider");
+                metadata.set("provider", provider(&named).map_or(Js::str(default), Js::str));
+                metadata.set("model", moved.prop("config").prop("model"));
+                update(&database, &chat, vec![("metadata", metadata)])?;
+            }
+            Ok(())
+        };
+        database.transaction(shown).map_err(|error: Error| error.to_string())?;
+        Ok(Ok(()))
+    }
+
     /// `queue-cancel` `{task}`
     fn cancel(&self, body: &Value) -> Answer {
         let Some(task) = body["task"].as_str() else { return Ok(None) };
@@ -456,10 +525,10 @@ impl Inner {
         let default = config.prop("defaultProvider");
         let named = provider(&named).or_else(|| provider(&default)).unwrap_or("copilot");
         let tiers = config.prop("models").prop("providers").prop(named).prop("effortTiers");
-        let browser = config.prop("browserControl").prop("enabled") == Js::Bool(true)
-            && body["workspaceId"].as_str().is_some_and(|repo| {
-                !disabled_tools(&self.data_dir, repo).iter().any(|tool| tool == "browser")
-            });
+        let browser = match body["workspaceId"].as_str() {
+            Some(repo) => allows_browser(&config, &self.data_dir, repo),
+            None => false,
+        };
         Ok(Some(json!({
             "autoRouting": self.settings.feature("autoAgentProviderRouting"),
             "defaultProvider": named,

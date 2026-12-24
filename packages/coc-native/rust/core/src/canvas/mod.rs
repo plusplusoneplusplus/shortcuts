@@ -1,7 +1,8 @@
 //! Canvas and artifact persistence for `packages/coc/src/server/canvas`:
 //! the record store (descriptors, content, version snapshots, comments,
 //! the legacy `canvases/` → `artifacts/` move, per-record cross-process
-//! locks and staged commits), the rules for user saves and new comments,
+//! locks and staged commits), where a project's artifacts are and moving them
+//! (`location`), the rules for user saves and new comments,
 //! record id and file path rules, Excalidraw scene normalization and Kusto
 //! state parsing.
 //!
@@ -12,10 +13,12 @@
 pub mod edits;
 pub mod excalidraw;
 pub mod file;
+pub mod folder_moves;
 pub mod fsx;
 pub mod ids;
 pub mod js;
 pub mod kusto;
+pub mod location;
 pub mod lock;
 pub mod store;
 

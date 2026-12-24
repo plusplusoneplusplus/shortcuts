@@ -125,6 +125,7 @@ pub mod symbol_index;
 pub mod task_files;
 pub mod task_queue;
 pub mod terminal_sessions;
+pub mod thread_moves;
 pub mod tool_result;
 pub mod tool_script;
 pub mod transcripts;
