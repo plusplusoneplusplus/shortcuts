@@ -61,6 +61,9 @@ pub struct Question {
     pub work: bool,
     /// Where it runs.
     pub folder: Option<String>,
+    /// Added to the environment of Claude and Codex: a chat's saved
+    /// environment, which can carry its provider's credentials.
+    pub environment: Option<Map<String, Value>>,
 }
 
 #[derive(Default)]

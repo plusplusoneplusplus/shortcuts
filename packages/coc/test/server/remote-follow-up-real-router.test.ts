@@ -66,7 +66,7 @@ function directoryFor(remote: Remote, hook?: Hook, fetchImpl: typeof fetch = fet
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-origin-channel-'));
     const channel = new PeerChannel('origin-identity', dataDir);
     channel.setPeers([{ identity: remote.identity, url: remote.server.url }]);
-    origins.push(() => { channel.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+    origins.push(async () => { await channel.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
     const peers: Pick<PeerChannel, 'request'> = {
         request: async <T,>(peer: string, type: string, payload: unknown, timeoutMs?: number) => {
             const call = payload as PeerRpcCall;
@@ -89,7 +89,7 @@ function directoryFor(remote: Remote, hook?: Hook, fetchImpl: typeof fetch = fet
     return { directory, calls };
 }
 
-const origins: Array<() => void> = [];
+const origins: Array<() => Promise<void>> = [];
 
 async function addChat(remote: Remote, id: string, overrides: Partial<AIProcess> & { workspaceId?: string } = {}): Promise<void> {
     const { workspaceId = WORKSPACE, ...rest } = overrides;
@@ -128,7 +128,7 @@ function sendMessageCalls(calls: Array<{ url: string; method: string; body?: str
 
 afterEach(async () => {
     vi.restoreAllMocks();
-    for (const close of origins.splice(0)) {close();}
+    for (const close of origins.splice(0)) {await close();}
     for (const remote of remotes.splice(0)) {
         await remote.server.close();
         remote.store.close?.();

@@ -12,7 +12,8 @@
 //   ask      can_use_tool for a Bash call (a dangerous one with `danger`);
 //            the reply is the decision
 //   deaf     exit 0 without taking the prompt
-//   background  a reply with a background task still running
+//   background  a reply with a background task still running; with `slow`
+//            in the text it comes after a second
 //   child    start a process that ignores SIGTERM, name its pid, then wait
 //   last     a reply, then exit 0
 //   /compact  the PostCompact hooks, a manual boundary and the result; with
@@ -130,6 +131,7 @@ async function onUser(message) {
         const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: text.includes('danger') ? 'rm -rf /' : 'rm x' }, tool_use_id: 'toolu_2' });
         reply(JSON.stringify(answer.response ?? answer.error));
     } else if (text.includes('background')) {
+        if (text.includes('slow')) {await new Promise(resolve => setTimeout(resolve, 1000));}
         write({ type: 'system', subtype: 'task_started', task_id: 'b-1', task_type: 'local_bash', description: 'sleep' });
         assistant([{ type: 'text', text: 'started' }], 'm-3');
         result('started');

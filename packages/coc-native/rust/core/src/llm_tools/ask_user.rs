@@ -600,7 +600,7 @@ fn close(pending: &Js, requests: &Js) -> Js {
 
 /// The prompt block that tells the model which posted questions are still
 /// open. It rides only the outgoing prompt, never the stored turn.
-fn open_questions_block(pending: &Js) -> Js {
+pub fn open_questions_block(pending: &Js) -> Js {
     let open = closable(pending);
     if open.is_empty() {
         return Js::Undef;

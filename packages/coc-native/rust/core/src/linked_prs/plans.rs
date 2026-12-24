@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{check_plan, PlannedPart};
+use super::{check_plan, PartState, PlannedPart};
 use crate::sqlite::Database;
 use crate::store::documents::Documents;
 
@@ -50,6 +50,37 @@ pub struct PlanPart {
     /// What its thread was last asked to put right, and how often in a row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<Asked>,
+    /// What the last pass found, for the project page.
+    #[serde(default)]
+    pub state: PartState,
+    /// The address of its pull request, once it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<String>,
+    /// Its thread can't work any more.
+    #[serde(default)]
+    pub lost: bool,
+}
+
+impl PlanPart {
+    /// Why the part is stuck; `None` when it is not.
+    pub fn stuck_reason(&self) -> Option<&str> {
+        let closed = || (self.state == PartState::Stuck).then_some("Its pull request was closed.");
+        self.stuck.as_deref().or_else(closed)
+    }
+
+    /// Lets a stuck part go on: with a new thread where its own can't, or where
+    /// the user closed its pull request, else with a new round of asking.
+    fn try_again(&mut self) {
+        if self.stuck_reason().is_none() {
+            return;
+        }
+        if self.lost || self.stuck.is_none() {
+            let PlanPart { id, title, brief, builds_on, .. } = std::mem::take(self);
+            *self = PlanPart { id, title, brief, builds_on, ..PlanPart::default() };
+        } else {
+            (self.stuck, self.asked, self.state) = (None, None, PartState::Working);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,19 +133,56 @@ impl Plans {
         self.0.list_workspace_ids().map_err(|error| error.to_string())
     }
 
-    /// Changes one part as it is stored now; an error when it is gone.
+    /// Changes one part, last read as `was`. An error when the user has let it
+    /// go on or stopped the plan since: what was found out is then outdated.
     pub fn change_part(
+        &self,
+        project: &str,
+        id: &str,
+        was: &PlanPart,
+        now_ms: i64,
+        change: impl FnOnce(&mut PlanPart),
+    ) -> Result<(), String> {
+        self.with_part(project, id, &was.id, now_ms, |part| {
+            if part != was {
+                return Err("It was changed in the meantime".into());
+            }
+            change(part);
+            Ok(())
+        })
+    }
+
+    /// The user lets a stuck part go on.
+    pub fn try_again(
         &self,
         project: &str,
         id: &str,
         part: &str,
         now_ms: i64,
-        change: impl FnOnce(&mut PlanPart),
+    ) -> Result<(), String> {
+        self.with_part(project, id, part, now_ms, |part| {
+            part.try_again();
+            Ok(())
+        })
+    }
+
+    /// Forgets the plan. Its threads and pull requests stay as they are.
+    pub fn remove(&self, project: &str, id: &str) -> Result<(), String> {
+        self.0.delete(project, id).map(drop).map_err(|error| error.to_string())
+    }
+
+    fn with_part(
+        &self,
+        project: &str,
+        id: &str,
+        part: &str,
+        now_ms: i64,
+        change: impl FnOnce(&mut PlanPart) -> Result<(), String>,
     ) -> Result<(), String> {
         self.step(|| {
-            let mut plan = self.get(project, id)?.ok_or_else(|| format!("No plan {id}"))?;
+            let mut plan = self.get(project, id)?.ok_or("The plan was stopped")?;
             let found = plan.parts.iter_mut().find(|found| found.id == part);
-            change(found.ok_or_else(|| format!("Plan {id} has no part {part}"))?);
+            change(found.ok_or_else(|| format!("The plan has no part {part}"))?)?;
             self.put(project, &plan, now_ms)
         })
     }

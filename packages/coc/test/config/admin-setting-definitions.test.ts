@@ -343,6 +343,7 @@ describe('feature toggle settings-tab placement', () => {
         'copilot.transformTransport': 'ai',
         'codex.backgroundCompaction': 'ai',
         'features.gitWorktreeExecution': 'ai',
+        'features.linkedPullRequests': 'ai',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatPad': 'chat',
         'chat.orchestratorAutoCompactTokens': 'chat',

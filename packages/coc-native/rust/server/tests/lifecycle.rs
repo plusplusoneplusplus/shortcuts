@@ -367,6 +367,38 @@ fn runs_without_node_and_says_what_is_missing() {
     assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
 }
 
+/// What follows a turn is this process's when nobody else could do it, once
+/// the parts it needs are here.
+#[test]
+fn does_what_follows_a_turn_without_node() {
+    let after = "COC_STORE_OWNER_TURN_AFTER";
+    let needs = ["QUEUE", "CHAT_DELIVERY", "CHAT_TIMERS", "PR_WATCHES"]
+        .map(|store| format!("COC_STORE_OWNER_{store}"));
+    let left = |env: &[(&str, &str)]| {
+        let front = Front::without_node(&[], env);
+        front.line("[coc-server]   - what these leave to Node: ")
+    };
+    let mut env: Vec<(&str, &str)> = needs.iter().map(|name| (name.as_str(), "server")).collect();
+    assert!(!left(&env).contains(after));
+    env.push((after, "node"));
+    assert!(left(&env).contains(after), "somebody keeps it off");
+    assert!(left(&[]).contains(after), "what it needs is not here");
+}
+
+/// The settings say whether `/mcp` is on, and `--mcp` has it on without them.
+#[test]
+fn serves_mcp_without_node() {
+    let data = concat!(env!("CARGO_TARGET_TMPDIR"), "/without-node-mcp");
+    for (option, status) in [(None, 404), (Some("--mcp"), 405)] {
+        let options: Vec<&str> = ["--data-dir", data].into_iter().chain(option).collect();
+        let front = Front::start_with_env("no-such-node", &options, &["--without-node"], &[]);
+        let port = front.port();
+        front.line("[coc-server] ready, without Node");
+        let (given, body) = get(port, "/mcp");
+        assert_eq!(given, status, "{option:?}: {body}");
+    }
+}
+
 /// The settings, the chats and the dashboard come from the data folder with no
 /// first call of Node's.
 #[test]

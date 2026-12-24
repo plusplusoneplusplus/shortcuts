@@ -32,11 +32,12 @@ describe('the event channel when coc-server keeps it', () => {
         const { channel, calls } = fake();
         const peers = new FrontPeerChannel('here', '/data', channel);
         const opened = peers.open();
-        const id = peers.send('there', 'note', { a: 1 });
+        const queued = peers.send('there', 'note', { a: 1 });
         peers.setPeers([{ identity: 'there', url: 'http://there' }]);
-        const again = peers.send('there', 'note', 2, { id: 'fixed', coalesceKey: 'k' });
+        const queuedAgain = peers.send('there', 'note', 2, { id: 'fixed', coalesceKey: 'k' });
         await opened;
         await peers.share('there', '/tmp/file', 'data', { m: 1 });
+        const [id, again] = await Promise.all([queued, queuedAgain]);
         expect(id).toMatch(/^[0-9a-f-]{36}$/);
         expect(again).toBe('fixed');
         expect(calls).toEqual([
@@ -46,6 +47,15 @@ describe('the event channel when coc-server keeps it', () => {
             ['send', { peer: 'there', type: 'note', payloadJson: '2', coalesceKey: 'k', id: 'fixed' }],
             ['share', { peer: 'there', path: '/tmp/file', type: 'data', metaJson: '{"m":1}' }],
         ]);
+    });
+
+    it('does not report a send as queued when durable storage rejects it', async () => {
+        const { channel } = fake(op => {
+            if (op === 'send') {throw new Error('disk full');}
+            return null;
+        });
+        const peers = new FrontPeerChannel('here', '/data', channel);
+        await expect(peers.send('there', 'note', {})).rejects.toThrow('disk full');
     });
 
     it("gives back the peer's answer, and its error as is", async () => {

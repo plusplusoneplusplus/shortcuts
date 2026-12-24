@@ -1,7 +1,8 @@
 /**
  * With `COC_STORE_OWNER_SANDBOXES=server` the sandboxes are made, parked,
  * restored and deleted in coc-server. The same steps on a server where Node
- * does it must give the same answers and the same folders. Everything is on
+ * does it must give the same answers and the same folders, and so must a
+ * coc-server that runs without Node. Everything is on
  * temporary folders; `https://github.com/o/app` is a local repo. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -14,6 +15,7 @@ import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxFirstChatState, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { everythingInRust } from '../helpers/rust-switches';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -29,6 +31,8 @@ type Transcript = Record<string, unknown>;
 describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [skipped: ${why}]` : ''}`, () => {
     let tmp: string;
     let env: Record<string, string>;
+    /** A Node entry that ends whoever starts it. */
+    let noNode: string;
     const fronts: RustFront[] = [];
 
     beforeAll(() => {
@@ -47,6 +51,9 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         fs.writeFileSync(config, '');
         execFileSync('git', ['config', '--file', config, `url.${remote.replace(/\\/g, '/')}.insteadOf`, URL_APP]);
         execFileSync('git', ['config', '--file', config, '--add', `url.${remote.replace(/\\/g, '/')}.insteadOf`, URL_LIB]);
+        noNode = path.join(tmp, 'entry.cjs');
+        fs.writeFileSync(noNode, 'throw new Error("this server runs without Node");\n');
+        fs.mkdirSync(path.join(tmp, 'node_modules/@plusplusoneplusplus/forge/resources'), { recursive: true });
         env = { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' };
     });
 
@@ -56,7 +63,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
     });
 
     async function start(switches: Record<string, string>): Promise<{ front: RustFront; client: Client<typeof SandboxService> }> {
-        const front = await startRustFront('127.0.0.1', { ...env, ...switches }, false, undefined, ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  maxPerRepo: 3', '  minFreeGb: 0', '  diskWarningMinFreeGb: 1']);
+        const front = await startRustFront('127.0.0.1', { ...env, ...switches }, false, undefined, ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  maxPerRepo: 3', '  minFreeGb: 0', '  diskWarningMinFreeGb: 1'], switches.COC_SERVER_WITHOUT_NODE ? noNode : undefined);
         fronts.push(front);
         return { front, client: createCocClient(SandboxService, createCocTransport({ baseUrl: front.url })) };
     }
@@ -397,8 +404,11 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const chatId = `queue_first-${plainChat.id}`;
         const process = links.prepare('SELECT workspace_id, status FROM processes WHERE id = ?').get(chatId);
         expect(process).toEqual({ workspace_id: plainChat.workspaceId, status: 'queued' });
-        await chatApi.sendMessage({ chatId, text: 'Next message' });
-        expect((await chatApi.getChat({ id: chatId })).chat?.queued.map(message => message.text)).toEqual(['Next message']);
+        // Without Node, a sandbox's chat takes no messages yet.
+        if (!switches.COC_SERVER_WITHOUT_NODE) {
+            await chatApi.sendMessage({ chatId, text: 'Next message' });
+            expect((await chatApi.getChat({ id: chatId })).chat?.queued.map(message => message.text)).toEqual(['Next message']);
+        }
         expect(await refusal(client.deleteSandbox({ id: plainChat.id, force: true })))
             .toEqual([Code.FailedPrecondition, 'A chat in this sandbox is still running']);
         await chatApi.stopChat({ id: chatId });
@@ -413,9 +423,10 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
     it('makes, parks, restores and deletes a sandbox as Node does', async () => {
         const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
         const answering = { ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' };
-        const [node, rust, answered, starting] = await Promise.all([
+        const [node, rust, answered, starting, alone] = await Promise.all([
             transcript({}), transcript(owner), transcript(answering),
             transcript({ ...answering, COC_STORE_OWNER_REMOTE_SERVERS: 'server', COC_STORE_OWNER_PEER_CHANNEL: 'server' }),
+            transcript({ ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }),
         ]);
         expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(node.parkedFiles).toEqual([]);
@@ -461,5 +472,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(answered).toEqual(node);
         // And with it starting the threads too.
         expect(starting).toEqual(node);
+        // And without Node.
+        expect(alone).toEqual(node);
     }, 120_000);
 });

@@ -707,7 +707,7 @@ impl Provider for CodexProvider {
     }
 
     async fn answer(&self, question: Question, codex_base_url: &str) -> Result<Answer, String> {
-        let spawn = self.launch.spawn(codex_base_url, None, None)?;
+        let spawn = self.launch.spawn(codex_base_url, question.environment.as_ref(), None)?;
         // The answer keeps to the limit itself, and stops the turn past it.
         self.questions.ask_codex(spawn, codex_base_url, &question).await
     }

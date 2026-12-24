@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createExecutionServer } from '../../src/server/index';
+import { PeerChannel, type PeerChannelNative } from '../../src/server/peers/peer-channel';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -32,6 +33,24 @@ it('closes with a connection open that was there before the start was over', asy
         expect(await Promise.race([closed, new Promise(resolve => setTimeout(() => resolve('still open'), 4_000))])).toBe('closed');
     } finally {
         early?.destroy();
+        fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+}, 30_000);
+
+it('closes the native peer store before server close resolves', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-close-peer-'));
+    const closePeer = vi.spyOn(PeerChannel.prototype, 'close');
+    const server = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir, queue: { autoStart: false } });
+    try {
+        await server.close();
+        expect(closePeer).toHaveBeenCalledOnce();
+        const peer = closePeer.mock.instances[0];
+        const native = Reflect.get(peer, 'native') as PeerChannelNative;
+        await expect(native.send('remote', 'test', '{}')).rejects.toThrow();
+        const db = path.join(dataDir, 'peer-channel.db');
+        fs.renameSync(db, `${db}.closed`);
+        await peer.close();
+    } finally {
         fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
 }, 30_000);

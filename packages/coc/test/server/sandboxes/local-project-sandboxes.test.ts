@@ -16,7 +16,8 @@ import { execFileSync } from 'child_process';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
-import { sandboxMatchesCopyPattern as matchesCopyPattern } from '@plusplusoneplusplus/coc-native';
+import { CanvasStore } from '../../../src/server/canvas/canvas-store';
+import { artifactsFolderSettings, moveArtifactsFolder, sandboxMatchesCopyPattern as matchesCopyPattern } from '@plusplusoneplusplus/coc-native';
 import { queueFirstChatOnce } from '../../../src/server/sandboxes/first-chat';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
@@ -28,6 +29,7 @@ import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createThreadRunReporter } from '../../../src/server/sandboxes/thread-run-reports';
+import { serverMachineName } from '../../../src/server/sandboxes/machine-name';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -189,6 +191,22 @@ describe('local project sandboxes', () => {
         }), `first-${link.id}`);
     });
 
+    it('saves a chat\'s artifacts in the project\'s artifacts folder, and deletes them with its data', async () => {
+        const folder = path.join(tmp, 'artifacts');
+        await moveArtifactsFolder(dataDir, groupId, [], folder, false);
+        await vi.waitFor(async () => expect(await artifactsFolderSettings(dataDir, groupId, [])).toMatchObject({ folder }));
+
+        const { sandboxId } = await startChat('Write a plan');
+        const { workspaceId } = (await service.get(sandboxId))!;
+        const { id } = new CanvasStore(dataDir).createCanvas({ workspaceId, title: 'Plan', type: 'markdown', content: '# Plan', editor: 'ai' });
+        expect(fs.existsSync(path.join(folder, workspaceId, id))).toBe(true);
+
+        await service.remove(sandboxId, { force: true });
+        expect(fs.existsSync(path.join(folder, workspaceId, id))).toBe(true);
+        await service.remove(sandboxId, { purge: true });
+        expect(fs.existsSync(path.join(folder, workspaceId))).toBe(false);
+    });
+
     it('gives each chat its own local sandbox and queues it there, with hosting off', async () => {
         const first = await startChat('Fix the login bug');
         const second = await startChat('Add dark mode');
@@ -197,7 +215,7 @@ describe('local project sandboxes', () => {
         const [a, b] = [(await service.get(first.sandboxId))!, (await service.get(second.sandboxId))!];
         expect(a.local).toBe(true);
         expect(a.status).toBe('ready');
-        expect(a.origin).toEqual({ server: 'local-identity', project: groupId });
+        expect(a.origin).toEqual({ server: 'local-identity', project: groupId, label: serverMachineName() });
         expect(a.workspaceId).not.toBe(b.workspaceId);
         expect(a.rootPath).not.toBe(b.rootPath);
         expect(a.branch).not.toBe(b.branch);
