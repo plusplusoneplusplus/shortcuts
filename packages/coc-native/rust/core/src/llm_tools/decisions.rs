@@ -8,7 +8,9 @@
 //! refused posts one too (`kind: 'not-authorized'`, no options).
 //!
 //! Host: `decisions.load()` → the chat's cards (null when there is no such
-//! chat), `decisions.save(cards)`. `ctx.processId` names the chat.
+//! chat), `decisions.save(cards)`. `ctx.processId` names the chat. A card that
+//! starts linked pull requests ([`super::linked_plans`]) also needs
+//! `linkedPlans.add(project, plan)`.
 
 use super::keyed_locks::KeyedLocks;
 use super::{error_result, iso, now_ms, random_id, trimmed, Host, ToolError, ToolResult};
@@ -20,6 +22,8 @@ const MAX_LABEL: usize = 60;
 const MAX_CONSEQUENCE: usize = 300;
 const MAX_REASON: usize = 300;
 const MAX_ID: usize = 64;
+/// The option of a `linkedPlan` card that starts it.
+const START: f64 = 0.0;
 
 /// Serializes the read-modify-write of one chat's cards within this server.
 static LOCKS: KeyedLocks = KeyedLocks::new();
@@ -40,12 +44,17 @@ async fn update_unlocked<T>(
     host: &impl Host,
     change: impl FnOnce(&mut Vec<Js>) -> Result<T, ToolError>,
 ) -> Result<T, ToolError> {
-    let Js::Arr(mut decisions) = host.call("decisions.load", vec![]).await? else {
-        return Err(ToolError::new(format!("chat {chat} not found")));
-    };
+    let mut decisions = load(chat, host).await?;
     let result = change(&mut decisions)?;
     host.call("decisions.save", vec![Js::Arr(decisions)]).await?;
     Ok(result)
+}
+
+async fn load(chat: &str, host: &impl Host) -> Result<Vec<Js>, ToolError> {
+    match host.call("decisions.load", vec![]).await? {
+        Js::Arr(decisions) => Ok(decisions),
+        _ => Err(ToolError::new(format!("chat {chat} not found"))),
+    }
 }
 
 fn field_is(decision: &Js, key: &str, value: &str) -> bool {
@@ -131,9 +140,7 @@ pub(super) async fn request(args: &Js, ctx: &Js, host: &impl Host) -> Js {
         ));
     }
     let reason = text(&args.prop("reason"), MAX_REASON);
-    let id = new_id();
     let mut card = Js::obj(vec![
-        ("id", id.clone()),
         ("question", Js::Str(question)),
         ("options", Js::Arr(options)),
         ("recommended", Js::Num(recommended)),
@@ -141,32 +148,33 @@ pub(super) async fn request(args: &Js, ctx: &Js, host: &impl Host) -> Js {
     if !reason.is_empty() {
         card.set("reason", Js::Str(reason));
     }
-    card.set("state", Js::str("open"));
-    let posted = match iso(now_ms(ctx)) {
-        Ok(at) => {
-            card.set("createdAt", Js::Str(at));
-            update(ctx, host, |decisions| {
-                decisions.push(card);
-                Ok(())
-            })
-            .await
-        }
-        Err(err) => Err(err),
-    };
-    if let Err(err) = posted {
-        return err.into_result();
-    }
-    Js::obj(vec![
-        ("decision_id", id),
-        ("posted", Js::Bool(true)),
-        (
-            "note",
-            Js::str(
-                "The card is in front of the user. Keep working on the recommended option unless \
-                 it cannot be undone; do not repeat the question.",
+    match post(card, ctx, host).await {
+        Ok(id) => Js::obj(vec![
+            ("decision_id", id),
+            ("posted", Js::Bool(true)),
+            (
+                "note",
+                Js::str(
+                    "The card is in front of the user. Keep working on the recommended option \
+                     unless it cannot be undone; do not repeat the question.",
+                ),
             ),
-        ),
-    ])
+        ]),
+        Err(err) => err.into_result(),
+    }
+}
+
+/// Puts a new open card in the chat; its id.
+pub(super) async fn post(mut card: Js, ctx: &Js, host: &impl Host) -> ToolResult {
+    let id = new_id();
+    card.set("id", id.clone());
+    card.set("state", Js::str("open"));
+    card.set("createdAt", Js::Str(iso(now_ms(ctx))?));
+    update(ctx, host, |decisions| {
+        decisions.push(card);
+        Ok(id)
+    })
+    .await
 }
 
 pub(super) async fn close(args: &Js, ctx: &Js, host: &impl Host) -> Js {
@@ -176,8 +184,14 @@ pub(super) async fn close(args: &Js, ctx: &Js, host: &impl Host) -> Js {
     }
     let chose = args.prop("chose");
     let chosen = (!chose.is_nullish()).then(|| chose.to_number());
-    let settled =
-        update(ctx, host, |all| settle(all, &id, chosen, "agent", iso(now_ms(ctx))?)).await;
+    let settled = update(ctx, host, |all| {
+        let card = settle(all, &id, chosen, "agent", iso(now_ms(ctx))?)?;
+        if card.prop("linkedPlan").truthy() && chosen == Some(START) {
+            return Err(ToolError::new("Only the user can start this, on the card"));
+        }
+        Ok(card)
+    })
+    .await;
     match settled {
         Ok(card) => {
             let mut result =
@@ -192,12 +206,24 @@ pub(super) async fn close(args: &Js, ctx: &Js, host: &impl Host) -> Js {
 }
 
 /// The user's tap: record option `args.chosen` of card `args.id`, and return
-/// the message that tells the chat.
+/// the message that tells the chat. The card stays open when what it starts
+/// can't be stored.
 pub(super) async fn answer(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     let id = args.prop("id").js_string();
     let chosen = args.prop("chosen").to_number();
-    let card =
-        update(ctx, host, |all| settle(all, &id, Some(chosen), "user", iso(now_ms(ctx))?)).await?;
+    let chat = ctx.prop("processId").js_string();
+    let settled = async {
+        let mut decisions = load(&chat, host).await?;
+        let card = settle(&mut decisions, &id, Some(chosen), "user", iso(now_ms(ctx))?)?;
+        let linked = card.prop("linkedPlan");
+        if linked.truthy() && chosen == START {
+            let plan = vec![linked.prop("projectId"), linked.prop("plan")];
+            host.call("linkedPlans.add", plan).await?;
+        }
+        host.call("decisions.save", vec![Js::Arr(decisions)]).await?;
+        Ok::<_, ToolError>(card)
+    };
+    let card = LOCKS.hold(&chat, settled).await?;
     Ok(Js::Str(format!(
         "Decision: {} → {}",
         card.prop("question").js_string(),

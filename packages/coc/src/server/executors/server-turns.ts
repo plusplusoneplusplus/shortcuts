@@ -93,6 +93,8 @@ export class ServerTurns {
     readonly #offers = new Map<string, Offer>();
     /** Messages on their way into a turn. */
     readonly #steers = new Set<Promise<unknown>>();
+    /** The stops coc-server has not answered yet, by chat. */
+    readonly #stops = new Map<string, Promise<unknown>>();
 
     constructor(private readonly channel: () => InternalChannelClient = internalChannel) {}
 
@@ -165,9 +167,20 @@ export class ServerTurns {
         return {};
     }
 
-    /** Stop the chat's turn; it still ends as any other. */
+    /** Stop the chat's turn; it still ends as any other. Resolves once that end is stored, or takes long. */
     async stop(processId: string): Promise<void> {
-        await this.channel().call(AREA, 'stop', { processId });
+        const stop = this.channel().call(AREA, 'stop', { processId });
+        this.#stops.set(processId, stop);
+        try {
+            await stop;
+        } finally {
+            if (this.#stops.get(processId) === stop) {this.#stops.delete(processId);}
+        }
+    }
+
+    /** Resolves once no {@link stop} of the chat is under way, so that what the user sends next comes after the stopped reply. */
+    async stopped(processId: string): Promise<void> {
+        await this.#stops.get(processId)?.catch(() => undefined);
     }
 
     /** Send a message into the chat's running turn; false when it did not take it. */

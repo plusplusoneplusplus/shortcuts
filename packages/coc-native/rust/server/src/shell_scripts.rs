@@ -46,7 +46,7 @@ const CLOSING: Duration = Duration::from_secs(5);
 pub struct Ran {
     pub stdout: String,
     pub stderr: String,
-    /// `None` when a signal ended it, or the time limit.
+    /// `None` when a signal ended it, a stop, or the time limit.
     pub code: Option<i32>,
     pub timed_out: bool,
     pub took: Duration,
@@ -159,7 +159,7 @@ impl ShellScripts {
                 None => std::future::pending().await,
             }
         };
-        let mut timed_out = false;
+        let (mut stopped, mut timed_out) = (false, false);
         let whole = tokio::select! {
             whole = &mut ended => whole,
             () = limit => {
@@ -168,6 +168,7 @@ impl ShellScripts {
                 ended.await
             }
             () = stop.cancelled() => {
+                stopped = true;
                 started_by.end().await;
                 ended.await
             }
@@ -184,7 +185,9 @@ impl ShellScripts {
         Ok(Ran {
             stdout,
             stderr,
-            code: status.code().filter(|_| !timed_out),
+            // Whatever its shell makes of the end of what it waited for: on
+            // Windows that ends first, and a script could seem to succeed.
+            code: status.code().filter(|_| !timed_out && !stopped),
             timed_out,
             took: started.elapsed(),
         })
@@ -330,6 +333,22 @@ mod tests {
             run("echo begun; sleep 60 & sleep 60; echo not here", Some(Duration::from_millis(300)));
         let ran = tokio::time::timeout(Duration::from_secs(20), ran).await.unwrap();
         assert_eq!((ran.stdout.as_str(), ran.code, ran.timed_out), ("begun\n", None, true));
+    }
+
+    #[tokio::test]
+    async fn a_stopped_script_never_succeeds() {
+        let folder = tempfile::tempdir().unwrap();
+        let begun = folder.path().join("begun");
+        let script = format!("trap 'exit 0' TERM; echo > '{}'; sleep 60 & wait", begun.display());
+        let (scripts, stop) = (ShellScripts::default(), CancellationToken::new());
+        let ran = async {
+            while !begun.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            stop.cancel();
+        };
+        let (ran, ()) = tokio::join!(scripts.run(&script, None, None, &stop), ran);
+        assert_eq!(ran.unwrap().code, None);
     }
 
     #[tokio::test]

@@ -6,8 +6,9 @@
 //! `COC_SERVICE_OWNER_<SERVICE>=node|server`, `<SERVICE>` being the proto
 //! service name in upper snake case (`SettingService` is
 //! `COC_SERVICE_OWNER_SETTING_SERVICE`). Values are read like store owners
-//! ([`StoreOwner::parse`]): unset or empty means `node`, anything other than
-//! `node` or `server` is an error.
+//! ([`StoreOwner::parse`]): unset or empty means `node`, unless `coc-server`
+//! has it on by default (`rust/server/src/owner_defaults.rs`), and anything
+//! other than `node` or `server` is an error.
 //!
 //! When a service is `server`, `coc-server` answers the methods of that
 //! service it has a Rust handler for and still proxies every other method to

@@ -32,7 +32,7 @@ use coc_native_core::store::documents::Documents;
 use serde_json::{json, Value};
 
 use super::sandbox_messages::{items, text, thread_message, time};
-use super::sandbox_reads::{rule_at, unreadable, Reads, Store};
+use super::sandbox_reads::{rule, rule_at, unreadable, Reads, Store};
 use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, invalid, is_sandbox_id, Context, NoHost};
 use super::sandbox_thread_asks::ThreadStarts;
@@ -290,6 +290,30 @@ pub fn reporting_thread(
             threads.put(project, &id, &put.stringify().unwrap_or_default(), now)?;
         }
         Ok(reopened.prop("reporting").truthy().then_some((id, put.truthy())))
+    })
+}
+
+/// The pull request `url` of a thread is `state` now, as its provider says.
+/// Whether that is news.
+pub fn pull_request_read(
+    database: &Database,
+    (project, id): (&str, &str),
+    url: &str,
+    state: &str,
+) -> Result<bool, String> {
+    let threads = Documents::new(database.clone(), THREADS).map_err(|error| error.to_string())?;
+    write(&threads, || {
+        let Some(link) = threads.get(project, id)? else { return Ok(false) };
+        let args = vec![
+            ("link", parse_link(id, &link)?),
+            ("url", Js::str(url)),
+            ("state", Js::str(state)),
+        ];
+        let put = rule("threads.pullRequestRead", Js::obj(args))?;
+        if put.truthy() {
+            threads.put(project, id, &put.stringify().unwrap_or_default(), now_millis())?;
+        }
+        Ok(put.truthy())
     })
 }
 

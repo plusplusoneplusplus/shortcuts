@@ -68,7 +68,8 @@ impl ProjectChats {
              FROM conversation_search
              JOIN conversation_turns t ON t.id = conversation_search.rowid
              JOIN processes p ON p.id = t.process_id
-             WHERE conversation_search MATCH ? AND p.workspace_id = ? AND t.interrupted = 0
+             WHERE conversation_search MATCH ? AND p.workspace_id = ?
+                 AND t.interrupted = 0 AND t.deleted_at IS NULL
              ORDER BY t.turn_index DESC",
             &[&query, workspace],
         )?;

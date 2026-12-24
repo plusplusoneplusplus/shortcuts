@@ -9,13 +9,16 @@ import { STORE_IDS } from '@plusplusoneplusplus/coc-native';
 
 const RUST = path.resolve(__dirname, '../../../coc-native/rust');
 
+/** `ChatService` as the environment spells it. */
+const snake = (name: string): string => name.replace(/(?<!^)(?=[A-Z])/g, '_').toUpperCase();
+
 /** The Connect services coc-server has handlers for, e.g. `CHAT_SERVICE`. */
 function servedServices(): string[] {
     const dir = path.join(RUST, 'server/src/services');
     return fs.readdirSync(dir).filter(file => file.endsWith('.rs'))
         .map(file => /pub const SERVICE: &str = "(\w+)Service"/.exec(fs.readFileSync(path.join(dir, file), 'utf-8'))?.[1])
         .filter((name): name is string => name !== undefined)
-        .map(name => `${name.replace(/(?<!^)(?=[A-Z])/g, '_').toUpperCase()}_SERVICE`);
+        .map(name => `${snake(name)}_SERVICE`);
 }
 
 /** The providers whose turns have a switch, e.g. `CODEX`. */
@@ -31,4 +34,15 @@ export function everythingInRust(turns = true): Record<string, string> {
         ...servedServices().map(service => `COC_SERVICE_OWNER_${service}`),
         ...(turns ? turnProviders().map(provider => `COC_TURN_OWNER_${provider}`) : []),
     ].map(name => [name, 'server']));
+}
+
+/**
+ * The switches that are on without being set (`rust/server/src/owner_defaults.rs`), all at Node:
+ * for a coc-server that must own only what a test names.
+ */
+export function defaultsInNode(): Record<string, string> {
+    const source = fs.readFileSync(path.join(RUST, 'server/src/owner_defaults.rs'), 'utf-8').split('pub fn take')[0];
+    const stores = [...source.matchAll(/\bStoreId::(\w+)/g)].map(match => `STORE_OWNER_${snake(match[1])}`);
+    const services = [...source.matchAll(/"(\w+Service)"/g)].map(match => `SERVICE_OWNER_${snake(match[1])}`);
+    return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'node']));
 }
