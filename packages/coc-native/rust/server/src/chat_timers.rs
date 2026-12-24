@@ -3,8 +3,9 @@
 //! one-shot wake-ups. For `node` they are coc's `server/cron/cron-executor.ts`
 //! and `wakeup-executor.ts`.
 //!
-//! Both processes write the rows (`store::cron`): Node adds, pauses, resumes
-//! and cancels them, then says which one changed (`chat_timers/changed`). A
+//! Both processes write the rows (`store::cron`): each adds, pauses, resumes
+//! and cancels them for the requests it answers, and Node then says which one
+//! changed (`chat_timers/changed`). A
 //! timer that is due reads its row again before it does anything, so a change
 //! that comes late or twice is harmless.
 //!
@@ -23,7 +24,8 @@ use coc_base::store_owner::StoreId;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::cron_policy::{
     cancel_cron, complete_cron_tick, cron_tick_action, expire_cron, pause_active_cron, pause_cron,
-    resume_cron, wakeup_delay_ms, CronResume, CronTickAction, CronTickInput, CronTickOutcome,
+    resume_cron, wakeup_delay_ms, wakeup_times, CronResume, CronTickAction, CronTickInput,
+    CronTickOutcome,
 };
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::shared_runtime;
@@ -223,12 +225,48 @@ impl ChatTimers {
     }
 
     // ------------------------------------------------------------------
-    // What a person changes
+    // What a person or an agent changes
     // ------------------------------------------------------------------
 
     /// Whether Node said that crons are on.
     pub fn on(&self) -> bool {
         self.0.node.get().is_some()
+    }
+
+    pub async fn add_cron(&self, cron: CronRecord) -> Result<(), String> {
+        let id = cron.id.clone();
+        let add = move |database: &Database| {
+            cron::ensure_crons_table(database)?;
+            cron::insert_cron(database, &cron)
+        };
+        self.0.chats.transaction(add).await?;
+        // Before `start` there is no one to tell, and `start` sets the clock.
+        if let Some(node) = self.0.node.get() {
+            self.changed(Timer::Cron(id.clone())).await?;
+            tell(node, "cron-created", &id).await;
+        }
+        Ok(())
+    }
+
+    /// Add a wake-up that is due in `delay_ms`.
+    pub async fn add_wakeup(&self, mut wakeup: WakeupRecord, delay_ms: f64) -> Result<(), String> {
+        (wakeup.created_at, wakeup.fires_at) = wakeup_times(now_ms(), delay_ms)?;
+        let id = wakeup.id.clone();
+        let add = move |database: &Database| {
+            cron::ensure_wakeups_table(database)?;
+            cron::insert_wakeup(database, &wakeup)
+        };
+        self.0.chats.transaction(add).await?;
+        self.changed(Timer::Wakeup(id)).await
+    }
+
+    pub async fn cron(&self, id: String) -> Result<Option<CronRecord>, String> {
+        self.0.chats.transaction(move |database| cron::get_cron(database, &id)).await
+    }
+
+    /// A chat's crons, newest first.
+    pub async fn crons_of(&self, chat: String) -> Result<Vec<CronRecord>, String> {
+        self.0.chats.transaction(move |database| cron::crons_by_process(database, &chat)).await
     }
 
     /// Change a cron; answers it, or why it can't. `None`: it is gone.

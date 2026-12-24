@@ -1,12 +1,17 @@
 /**
  * `cron` (create, cancel and list a conversation's recurring follow-ups) and
  * `scheduleWakeup` (one delayed follow-up). Both tools are native; the cron
- * store, its timers and the task queue are bound here.
+ * store, its timers and the task queue are bound here, unless coc-server owns the
+ * timers and runs the tools (`rust/server/src/agent_tools/timers.rs`).
  */
 
 import type { CronChangeEvent, CronEntry, CronStore } from '../cron/cron-types';
 import type { CronEventEmit, CronTimers } from '../cron/cron-executor';
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { callNativeToolSync, nativeTool } from './native-tool';
+
+/** With its timers here a tool stays whole here: they may not run between its steps. */
+const served = () => storeOwner('chat_timers') === 'server';
 
 export interface CronToolDeps {
     store: CronStore;
@@ -48,6 +53,7 @@ export function createCronTool({ store, executor, processId, resolveWorkspaceId,
     const tool = nativeTool<{ action: 'create' | 'cancel' | 'list'; [arg: string]: unknown }>('cron', {
         // Only create waits (for the workspace id); a tick must not land inside a cancel.
         sync: args => args?.action !== 'create',
+        served: served(),
         context: () => ({ processId }),
         host: {
             'cron.workspaceId': () => resolveWorkspaceId(processId),
@@ -65,6 +71,7 @@ export function createCronTool({ store, executor, processId, resolveWorkspaceId,
 
 export function createScheduleWakeupTool({ processId, resolveWorkspaceId, enqueueWakeup }: WakeupToolDeps) {
     const tool = nativeTool<{ prompt: string; delay: string | number; model?: string }>('scheduleWakeup', {
+        served: served(),
         context: () => ({ processId }),
         host: {
             'cron.workspaceId': () => resolveWorkspaceId(processId),
