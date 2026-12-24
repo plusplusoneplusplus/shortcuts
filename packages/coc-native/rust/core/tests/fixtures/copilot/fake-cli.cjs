@@ -43,6 +43,8 @@
 // as a JSON line (method and params, or the answer to a CLI request).
 'use strict';
 
+const { goalVerdict, withoutGoal } = require('../goal-verdict.cjs');
+
 function write(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
     process.stdout.write(`Content-Length: ${body.length}\r\n\r\n`);
@@ -251,7 +253,8 @@ function onSession(id, method, params) {
                 reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
-            turn(sessionId, process.env.FAKE_COPILOT_LAST_LINE ? params.prompt.trimEnd().split('\n').pop() : params.prompt);
+            turn(sessionId, goalVerdict(params.prompt)
+                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.trimEnd().split('\n').pop()) : params.prompt));
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });
