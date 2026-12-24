@@ -323,7 +323,10 @@ async fn other_file_requests_go_to_node() {
     for (method, body) in [
         // A kind this version of the messages does not have.
         (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
-        ("/rpc/coc.v1.FileService/RunCanvas", r#"{"openExtension":{}}"#),
+        (
+            "/rpc/coc.v1.FileService/RunCanvas",
+            r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"openExtension":{}}"#,
+        ),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
         assert_eq!(res.body, format!("node:{method}"), "{body}");
