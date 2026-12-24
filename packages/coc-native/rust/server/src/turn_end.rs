@@ -580,7 +580,7 @@ impl TurnEnd {
     /// (`recordDangerousCommandDecision`) and [`Event::BackgroundTasks`],
     /// which stores the reply once only its tasks go on. The runner hands
     /// that one and the other events to Node; the others are ignored here. A
-    /// failed write fails the turn at its end.
+    /// failed write fails the turn at its end, but for the streaming reply's.
     pub async fn event(&self, turn: &Prepared, event: Event) {
         let Ok(ending) = &self.ending else { return };
         let done = match event {
@@ -590,10 +590,10 @@ impl TurnEnd {
                 Ok(())
             }
             Event::Compaction(compaction) => {
-                match self.live.keyed("compaction", "compaction", js(&compaction), true) {
-                    true => ending.flush().await,
-                    false => Ok(()),
+                if self.live.keyed("compaction", "compaction", js(&compaction), true) {
+                    ending.flush().await;
                 }
+                Ok(())
             }
             Event::Guarded(record) => ending.guarded(js(&record)).await,
             // The reply is complete but the turn stays open for the tasks, and
@@ -602,7 +602,8 @@ impl TurnEnd {
                 if tasks["agentIdle"] == true
                     && tasks["backgroundTotalActive"].as_f64() > Some(0.0) =>
             {
-                ending.flush().await
+                ending.flush().await;
+                Ok(())
             }
             Event::BackgroundTasks(_) | Event::Tools(_) | Event::SignIn(_) => Ok(()),
         };
@@ -958,8 +959,8 @@ impl Ending {
         Ok(head.and_then(|head| Js::parse(&head)).unwrap_or(Js::Undef))
     }
 
-    async fn flush(&self) -> Result<(), String> {
-        self.live.flush(self.database.clone(), true).await
+    async fn flush(&self) {
+        self.live.store_if(true, self.database.clone()).await;
     }
 
     /// The goal an interview's reply wrote is kept with its session, and one
@@ -1108,8 +1109,7 @@ impl Ending {
             turn_goal::check_event(round, phase, reason),
             false,
         ) {
-            let flushed = self.flush().await;
-            self.note_failure(flushed);
+            self.flush().await;
         }
     }
 

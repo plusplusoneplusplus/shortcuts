@@ -13,6 +13,8 @@ import { AnsweredCard, AnsweredQuestion } from '../../AnsweredCard';
 import { tr } from '../../../../../i18n';
 
 export const REQUEST_DECISION_TOOL = 'request_decision';
+/** Posts a card too; its question and options are in the result, since the server words them. */
+export const PROPOSE_LINKED_PRS_TOOL = 'propose_linked_pull_requests';
 export const CLOSE_DECISION_TOOL = 'close_decision';
 
 export interface DecisionOption { label: string; consequence: string }
@@ -61,11 +63,12 @@ function matches(rawName: string | undefined, tool: string): boolean {
 export const isRequestDecisionToolName = (name: string | undefined) => matches(name, REQUEST_DECISION_TOOL);
 export const isCloseDecisionToolName = (name: string | undefined) => matches(name, CLOSE_DECISION_TOOL);
 
-/** The card a finished `request_decision` call posted, or null (running, failed or malformed: keep the tool card). */
+/** The card a finished `request_decision` or `propose_linked_pull_requests` call posted, or null (running, failed or malformed: keep the tool card). */
 export function decisionFromToolCall(tool: { toolName?: string; status?: string; error?: string; args?: unknown; result?: unknown }): DecisionCardData | null {
-    if (!isRequestDecisionToolName(tool.toolName) || tool.error || tool.status !== 'completed') return null;
+    const proposal = matches(tool.toolName, PROPOSE_LINKED_PRS_TOOL);
+    if (!(proposal || isRequestDecisionToolName(tool.toolName)) || tool.error || tool.status !== 'completed') return null;
     const result = parseObject(tool.result);
-    const args = parseObject(tool.args);
+    const args = proposal ? result : parseObject(tool.args);
     const id = typeof result?.decision_id === 'string' ? result.decision_id : '';
     if (!id || !args) return null;
     const options = Array.isArray(args.options)
@@ -183,7 +186,7 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
                                 <span className="rounded-full bg-[#5b4bdb] px-1.5 py-px text-[10.5px] font-medium text-white" data-testid="decision-recommended">{tr('chat.recommended')}</span>
                             )}
                         </span>
-                        {option.consequence && <span className="mt-0.5 block text-[12.5px] text-[#666] dark:text-[#a0a0a0]">{option.consequence}</span>}
+                        {option.consequence && <span className="mt-0.5 block whitespace-pre-line text-[12.5px] text-[#666] dark:text-[#a0a0a0]">{option.consequence}</span>}
                     </button>
                 ))}
             </div>

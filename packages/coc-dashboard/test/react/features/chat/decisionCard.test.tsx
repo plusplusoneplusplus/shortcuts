@@ -34,6 +34,14 @@ describe('decisionFromToolCall', () => {
         expect(decisionFromToolCall({ ...call, toolName: 'mcp__coc__request_decision' })?.id).toBe('dec_1');
     });
 
+    it('reads the card of proposed linked pull requests from the result', () => {
+        const options = [{ label: 'Start', consequence: '1. Schema\n2. Screen (builds on 1)' }, { label: "Don't start", consequence: 'Nothing is changed.' }];
+        const proposed = { toolName: 'mcp__coc__propose_linked_pull_requests', status: 'completed', args: { title: 'Export', parts: [] } };
+        const result = { decision_id: 'dec_3', question: 'Build "Export"?', options, recommended: 0 };
+        expect(decisionFromToolCall({ ...proposed, result })).toEqual({ id: 'dec_3', question: 'Build "Export"?', options, recommended: 0 });
+        expect(decisionFromToolCall({ ...proposed, result: { error: 'Two parts have the id' } })).toBeNull();
+    });
+
     it('reads close_decision results, stored decisions and turns', () => {
         const closed = { toolName: 'close_decision', status: 'completed', args: { decision_id: 'dec_1' }, result: { decision_id: 'dec_1', state: 'closed' } };
         const answered = { toolName: 'close_decision', status: 'completed', args: { decision_id: 'dec_2', chose: 0 }, result: { decision_id: 'dec_2', state: 'answered', chose: 'A' } };

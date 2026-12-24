@@ -21,7 +21,9 @@ use coc_native_core::linked_prs::runner::{
 use coc_native_core::linked_prs::Checks;
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::process_ops::get_workspaces_json;
 use coc_native_core::store::queue::has_open_task;
 use futures_util::future::join_all;
 use serde_json::{json, Value};
@@ -41,6 +43,7 @@ use crate::live_config::LiveConfig;
 use crate::rpc::Upstream;
 use crate::sandboxes::{RepoPullRequests, Sandboxes};
 
+const NOT_OPEN: &str = "the chat database is not open yet";
 const SWITCH: &str = "linkedPullRequests";
 /// How long between two looks at the plans.
 pub const EVERY: Duration = Duration::from_secs(30);
@@ -121,8 +124,71 @@ impl LinkedPlans {
         join_all(carried).await.concat()
     }
 
+    /// The repo of `project` a new plan is for, and its main branch: the one at
+    /// `url`, else the one the project's threads start in.
+    pub async fn repo(&self, project: &str, url: Option<String>) -> Result<Js, String> {
+        let data_dir = self.chats.data_dir().ok_or(NOT_OPEN)?;
+        let folder = data_dir.to_string_lossy().into_owned();
+        let (_, host) = self.sandboxes.opened().ok_or("The sandboxes are still being opened")?;
+        let database = self.chats.get().ok_or(NOT_OPEN)?;
+        let (of, at) = (project.to_owned(), folder.clone());
+        let repo = blocking(move || {
+            let group = read_group(&at, &of, false).ok_or("Project not found")?;
+            let runs_on = text(&group.prop("runOn").prop("serverId"));
+            if !runs_on.is_empty() && runs_on != LOCAL {
+                return Err("This project's threads run on another server. Linked pull requests \
+                     need them on the project's own server"
+                    .into());
+            }
+            let workspaces = get_workspaces_json(&database).map_err(|error| error.to_string())?;
+            let workspaces = Js::parse(&workspaces).ok_or("the workspaces are not JSON")?;
+            let named = url.map(|url| ("mainRepo", Js::obj(vec![("url", Js::Str(url))])));
+            let asked = vec![
+                ("request", Js::obj(named.into_iter().collect())),
+                ("group", group),
+                ("workspaces", workspaces),
+            ];
+            let repos = rule("threads.startRepos", Js::obj(asked))?;
+            let refused = repos.prop("refusal");
+            if refused.truthy() {
+                return Err(text(&refused.prop("message")));
+            }
+            let repo = repos.prop("checkout").prop("0");
+            match repo.prop("readOnly").truthy() {
+                true => Err("The project has no writable repo".into()),
+                false => Ok(repo),
+            }
+        });
+        let repo = repo.await?;
+        let url = text(&repo.prop("url"));
+        // Fails for a repo that is not on GitHub, or with no account for it.
+        host.pull_requests(&url).await?;
+        let main = match text(&repo.prop("baseRef")) {
+            branch if !branch.is_empty() => branch,
+            _ => moves::default_branch(&url, &folder, &host).await.map_err(|error| error.message)?,
+        };
+        Ok(Js::obj(vec![("repoUrl", Js::Str(url)), ("mainBranch", Js::Str(main))]))
+    }
+
+    /// Stores a plan the user has started; once, however often it is asked.
+    pub async fn add(&self, project: String, plan: Js) -> Result<(), String> {
+        if !self.settings.feature(SWITCH) {
+            return Err("Linked pull requests are turned off on this server".into());
+        }
+        let plans = self.plans()?;
+        blocking(move || {
+            let plan = plan.stringify().unwrap_or_default();
+            let plan: Plan = serde_json::from_str(&plan).map_err(|error| error.to_string())?;
+            match plans.get(&project, &plan.id)? {
+                Some(_) => Ok(()),
+                None => plans.add(&project, &plan, now_millis()),
+            }
+        })
+        .await
+    }
+
     fn plans(&self) -> Result<Plans, String> {
-        Plans::new(self.chats.get().ok_or("the chat database is not open yet")?)
+        Plans::new(self.chats.get().ok_or(NOT_OPEN)?)
     }
 }
 

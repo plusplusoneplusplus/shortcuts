@@ -127,9 +127,11 @@ export class ShellExecutor extends BaseExecutor {
             let stdout = '';
             let stderr = '';
             let timedOut = false;
+            let stopped = false;
 
             const end = () => {
                 if (child.pid === undefined) {return;}
+                stopped = true;
                 captureProcessTree(child.pid).then(terminateProcessTree).then(({ survivors }) => {
                     if (survivors.length > 0) {throw new Error(`still running: ${survivors.join(', ')}`);}
                 }).catch(error => {
@@ -157,18 +159,21 @@ export class ShellExecutor extends BaseExecutor {
                 reject(err);
             });
 
-            child.on('close', (exitCode) => {
+            child.on('close', (code) => {
                 stop?.removeEventListener('abort', end);
                 if (timer) clearTimeout(timer);
                 const durationMs = Date.now() - startTime;
-                const success = !timedOut && exitCode === 0;
+                // Whatever the shell makes of the end of what it waited for: on
+                // Windows that ends first, and a script could seem to succeed.
+                const exitCode = timedOut || stopped ? null : code;
+                const success = exitCode === 0;
                 const response = formatScriptResponse(
                     script, cwd, success, stdout, stderr, exitCode, timedOut, durationMs,
                 );
                 resolve({
                     success,
                     response,
-                    result: { stdout, stderr, exitCode: timedOut ? null : exitCode },
+                    result: { stdout, stderr, exitCode },
                     durationMs,
                     timedOut,
                 });

@@ -1807,5 +1807,51 @@
         }
       }
     }
+  },
+  "propose_linked_pull_requests": {
+    "description": "Propose splitting one large task into pull requests that build on each other, for one GitHub repo of this project. It posts a card with the parts and returns at once: nothing starts until the user picks Start there, and their pick arrives later as a new message. From then on CoC does the rest: it starts a thread for each part when the part below it has a pull request, updates the later parts when an earlier one changes, and merges each into the main branch as soon as its turn comes and its checks pass. Use it when the pieces of a task depend on each other and each is worth its own pull request, or when the user asks for linked or stacked pull requests; this is how dependent pieces are split. For pieces that don't depend on each other start ordinary threads, and for a task small enough for one pull request start one thread. Read enough of the code first to know the parts are right.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The whole task in a few words."
+        },
+        "repo": {
+          "type": "string",
+          "description": "The URL of the project's repo to change. Omit for the project's first writable repo."
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 2,
+          "description": "In the order they merge. Main must work after each merge.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "What this part does, in a few words."
+              },
+              "brief": {
+                "type": "string",
+                "description": "What its thread is asked to do. The thread sees neither this chat nor the other parts, so give the user's goal in their own words, what this part covers, and what it can rely on from the part below."
+              },
+              "builds_on": {
+                "type": "integer",
+                "description": "The number (from 1) of the one earlier part whose changes it needs. Omit when it needs none: it then starts from the main branch, in parallel."
+              }
+            },
+            "required": [
+              "title",
+              "brief"
+            ]
+          }
+        }
+      },
+      "required": [
+        "title",
+        "parts"
+      ]
+    }
   }
 }

@@ -18,6 +18,10 @@
  * COC_CONFORMANCE_OWNERS=all gives the Rust front every other switch too
  * wherever a test turns one on, since most tests only turn on their own part.
  * What a test sets to `node` stays there, and so does what needs it.
+ *
+ * Without it such a front has the defaults (`rust/server/src/owner_defaults.rs`)
+ * beside what the test turns on, as users do. A front with nothing turned on
+ * leaves everything to Node.
  */
 import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -32,7 +36,7 @@ import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
-import { everythingInRust } from '../helpers/rust-switches';
+import { defaultsInNode, everythingInRust } from '../helpers/rust-switches';
 import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../helpers/stand-in-front';
 
 export interface ConformanceTarget {
@@ -164,7 +168,9 @@ const needing = new Map<string, Set<string>>();
 
 /** `env` for a Rust front, with the other switches on as well when COC_CONFORMANCE_OWNERS asks for it. */
 function withOtherOwners(env: Record<string, string>): Record<string, string> {
-    if (process.env.COC_CONFORMANCE_OWNERS !== 'all' || !Object.values(env).includes('server')) {return env;}
+    // The front that Rust's answers are compared with.
+    if (!Object.keys(env).some(name => /_OWNER_/.test(name) && env[name] !== 'node')) {return { ...defaultsInNode(), ...env };}
+    if (process.env.COC_CONFORMANCE_OWNERS !== 'all') {return env;}
     // A test that moves no turns scripts its agent in the Node server, where coc-server's turns would not see it.
     const owners = { ...everythingInRust(Object.keys(env).some(name => name.startsWith('COC_TURN_OWNER_'))), ...env };
     const off = Object.keys(env).filter(name => /_OWNER_/.test(name) && env[name] === 'node');
@@ -351,7 +357,8 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
 const rustFront: TargetFactory = {
     name: 'rust front',
     async start() {
-        const front = await startRustFront(undefined, process.env.COC_CONFORMANCE_OWNERS === 'all' ? everythingInRust() : {});
+        const asUsersStartIt = Object.fromEntries(Object.keys(defaultsInNode()).map(name => [name, '']));
+        const front = await startRustFront(undefined, process.env.COC_CONFORMANCE_OWNERS === 'all' ? everythingInRust() : asUsersStartIt);
         return target('rust front', front.url, true, () => front.close(), { addRepo: rpcAddRepo(front.url) });
     },
 };
