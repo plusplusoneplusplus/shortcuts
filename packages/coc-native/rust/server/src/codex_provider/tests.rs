@@ -374,6 +374,18 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     assert_eq!(host.logged("spawn").len(), 2);
 }
 
+#[tokio::test]
+async fn a_question_outside_a_chat_is_answered_or_ends_in_time() {
+    let Some(node) = node() else { return };
+    let host = Host::new(node);
+    let ask = |prompt, limit| host.provider.answer(prompt, Some("gpt-5"), limit);
+    assert_eq!(ask("Is it met?", Duration::from_secs(30)).await, Ok("echo: Is it met?".into()));
+    let failed = ask("please fail", Duration::from_secs(30)).await;
+    assert!(failed.unwrap_err().contains("model refused"));
+    let late = ask("please wait", Duration::from_millis(300)).await;
+    assert_eq!(late, Err("Request timed out after 300ms".into()));
+}
+
 #[test]
 fn processes_never_get_the_owner_switches_and_get_the_chats_variables() {
     let launch = CodexLaunch {

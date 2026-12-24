@@ -178,7 +178,8 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * What each `codex app-server` that ran chat turns was sent, by process: one
-     * line per request, its method and params. The ones for titles have no CoC tools.
+     * line per request, its method and params. The ones for titles have no CoC
+     * tools; neither have the ones that check a goal, which count.
      */
     codex(): Map<string, Sent[]> {
         const dir = path.join(this.dir, 'codex');
@@ -191,7 +192,7 @@ require(${JSON.stringify(COC_ENTRY)});
             const servers = (params as { config?: { mcp_servers?: object } } | undefined)?.config?.mcp_servers;
             return /^thread\/(start|resume)$/.test(method ?? '') && servers !== undefined && 'coc_llm_tools' in servers;
         };
-        return new Map(logs.filter(([, sent]) => sent.some(tools)));
+        return new Map(logs.filter(([, sent]) => sent.some(tools) || JSON.stringify(sent).includes(GOAL_CHECK)));
     }
 
     private log(name: string, read = (line: string) => JSON.parse(line) as Sent): Sent[] {
@@ -400,9 +401,9 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
 
-    describe.each(['copilot', 'claude'])('/goal in a %s chat', provider => {
+    describe.each(['copilot', 'claude', 'codex'])('/goal in a %s chat', provider => {
         // Which CLI Node starts for a check depends on what other chats left running.
-        const about = provider === 'claude' ? /./ : /^session\./;
+        const about = provider === 'copilot' ? /^session\./ : /./;
         const timeline = (host: Host, id: string) => host.turns(id).map(turn => turn.timeline);
 
         it('goes on until the check says that it is met, in a first message and in a later one', async () => {
@@ -428,21 +429,22 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('stops while it is checked', async () => {
             const seen = await same(async host => {
-                const before = (provider === 'claude' ? host.claude() : host.sent()).length;
+                const all = () => ({ claude: host.claude(), codex: [...host.codex().values()].flat() })[provider] ?? host.sent();
+                const before = all().length;
                 const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
-                const sent = () => JSON.stringify(provider === 'claude' ? host.claude().slice(before) : host.sent().slice(before));
+                const sent = () => JSON.stringify(all().slice(before));
                 await until(() => expect(sent()).toContain(GOAL_CHECK));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
                 return [words(host, id), timeline(host, id)];
                 // Node lets the check go on.
-            }, /^session\.(create|send)$|^user$/);
+            }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
             expect(JSON.stringify(seen)).toContain('goal-1');
         }, 60_000);
     });
 
-    describe.each(['copilot', 'claude'])('a Ralph run in %s chats', provider => {
-        const about = provider === 'claude' ? /./ : /^session\./;
+    describe.each(['copilot', 'claude', 'codex'])('a Ralph run in %s chats', provider => {
+        const about = provider === 'copilot' ? /^session\./ : /./;
         const start = async (host: Host, goalSpec: string) => {
             const { ralph } = await host.client(AutomationService).createAutomation({
                 ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
@@ -570,7 +572,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
     describe.each(['copilot', 'claude'])('compacts a %s chat', provider => {
         // Which CLI Node compacts on depends on what other chats left running.
-        const about = provider === 'claude' ? /./ : /^session\./;
+        const about = provider === 'copilot' ? /^session\./ : /./;
         const compact = (host: Host, chatId: string, instructions = '') =>
             host.client(ChatService).compactChat({ chatId, instructions });
 
