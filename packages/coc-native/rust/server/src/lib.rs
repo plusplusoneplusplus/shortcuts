@@ -22,6 +22,7 @@ pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
 pub mod chat_runner;
+mod chat_scripts;
 pub mod chat_skills;
 pub mod chat_timers;
 pub mod chat_turns;
@@ -76,6 +77,7 @@ pub mod schedule_runs;
 pub mod server_browser;
 pub mod server_logs;
 pub mod services;
+mod shell_scripts;
 pub mod snippets;
 pub mod stores;
 pub mod streams;
@@ -234,7 +236,12 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         None
     };
     Ok(Some(TurnsHere {
-        turns: ChatTurns::new(chats.clone(), agent_tools.clone(), prompt.clone()),
+        turns: ChatTurns::new(
+            chats.clone(),
+            agent_tools.clone(),
+            prompt.clone(),
+            stores.shell_scripts.clone(),
+        ),
         copilot,
         codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
@@ -655,6 +662,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     if let Some(clients) = &stores.mcp_client {
         clients.stop().await;
     }
+    stores.shell_scripts.close().await;
     if let Some(TurnsHere { turns, .. }) = &turns_here {
         turns.stop().await;
     }

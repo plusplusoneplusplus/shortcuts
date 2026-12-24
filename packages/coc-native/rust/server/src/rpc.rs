@@ -36,13 +36,15 @@ use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 /// Path prefix the Node server mounts its Connect services under.
 const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// For a query whose answer Node may first have to run Git or start a program for.
-const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
+/// For a query whose answer Node may take longer to provide.
+pub(crate) const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
 pub enum RpcError {
     /// Connecting, sending or reading failed.
     Transport(String),
+    /// The call did not finish within its time limit.
+    Timeout(Duration),
     /// The server answered with a Connect error (HTTP status and its body).
     Status(StatusCode, String),
     /// The answer was not a valid message of the expected type.
@@ -53,6 +55,7 @@ impl std::fmt::Display for RpcError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             RpcError::Transport(e) => write!(f, "transport: {e}"),
+            RpcError::Timeout(limit) => write!(f, "no answer within {limit:?}"),
             RpcError::Status(status, body) => write!(f, "{status}: {body}"),
             RpcError::Decode(e) => write!(f, "undecodable response: {e}"),
         }
@@ -73,7 +76,7 @@ fn transport(error: impl std::fmt::Display) -> RpcError {
 }
 
 fn no_answer(limit: Duration) -> RpcError {
-    RpcError::Transport(format!("no answer within {}s", limit.as_secs()))
+    RpcError::Timeout(limit)
 }
 
 /// The connection of an answer whose body is still being read.
@@ -88,7 +91,10 @@ async fn open(
     (name, value): (&str, HeaderValue),
     body: Bytes,
 ) -> Result<(Connection, Response<Incoming>), RpcError> {
-    let stream = TcpStream::connect(addr).await.map_err(transport)?;
+    let stream = tokio::time::timeout(CALL_TIMEOUT, TcpStream::connect(addr))
+        .await
+        .map_err(|_| transport("connecting to Node took too long"))?
+        .map_err(transport)?;
     let _ = stream.set_nodelay(true);
     let (mut sender, conn) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.map_err(transport)?;
@@ -395,6 +401,9 @@ pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusRes
             Code::Unavailable,
             "the CoC server is not reachable",
         ))),
+        Err(error @ RpcError::Timeout(_)) => {
+            Err(crate::services::node_query_failed("asking Node for the repo's folder", error))
+        }
         Err(error) => {
             eprintln!("[coc-server] asking Node for the repo's folder failed: {error}");
             let message = "the CoC server could not say where the repo is";

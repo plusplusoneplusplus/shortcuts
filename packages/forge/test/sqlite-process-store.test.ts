@@ -1266,14 +1266,12 @@ describe('SqliteProcessStore — searchConversations', () => {
         expect(results).toEqual([]);
     });
 
-    it('malformed FTS5 query does not throw (graceful degradation)', async () => {
+    it('treats punctuation and unclosed quotes as text', async () => {
         await seedProcess('p-malformed', [
             { role: 'user', content: 'test content' },
         ]);
 
-        // These should not throw; sanitizer strips special chars
         const r1 = await store.searchConversations('test*^:');
-        // After sanitization this becomes just "test"
         expect(r1.total).toBeGreaterThanOrEqual(1);
 
         const r2 = await store.searchConversations('"unclosed phrase');
