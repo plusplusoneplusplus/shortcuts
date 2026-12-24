@@ -280,26 +280,79 @@ pub fn is_running(pid: u32) -> bool {
 /// Whether a process has this PID, also one of another user.
 #[cfg(windows)]
 pub fn is_running(pid: u32) -> bool {
-    use std::ffi::c_void;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    match windows::open(pid, windows::SYNCHRONIZE) {
+        Ok(process) => windows::runs(&process),
+        Err(error) => error.raw_os_error() == Some(ERROR_ACCESS_DENIED),
+    }
+}
+
+/// When a running process started, in 100 ns steps since 1601. `None` when it
+/// has ended or does not let itself be read.
+#[cfg(windows)]
+pub fn started_at(pid: u32) -> Option<u64> {
+    let access = windows::SYNCHRONIZE | windows::PROCESS_QUERY_LIMITED_INFORMATION;
+    let process = windows::open(pid, access).ok()?;
+    let started = windows::started_at(&process)?;
+    // An ended process keeps its times for as long as someone has it open.
+    windows::runs(&process).then_some(started)
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::io;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+
+    pub const SYNCHRONIZE: u32 = 0x0010_0000;
+    pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const WAIT_TIMEOUT: u32 = 258;
+
+    /// Win32's `FILETIME`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
     #[link(name = "kernel32")]
     extern "system" {
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
-        fn WaitForSingleObject(handle: *mut c_void, millis: u32) -> u32;
-        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> RawHandle;
+        fn WaitForSingleObject(handle: RawHandle, millis: u32) -> u32;
+        fn GetProcessTimes(
+            handle: RawHandle,
+            created: *mut FileTime,
+            exited: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
     }
-    const SYNCHRONIZE: u32 = 0x0010_0000;
-    const ERROR_ACCESS_DENIED: i32 = 5;
-    const WAIT_TIMEOUT: u32 = 258;
-    // SAFETY: the handle is checked before use and closed exactly once.
-    unsafe {
-        let handle = OpenProcess(SYNCHRONIZE, 0, pid);
-        if handle.is_null() {
-            return io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED);
+
+    pub fn open(pid: u32, access: u32) -> io::Result<OwnedHandle> {
+        // SAFETY: the handle is checked before `OwnedHandle` takes it over.
+        unsafe {
+            let handle = OpenProcess(access, 0, pid);
+            if handle.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(OwnedHandle::from_raw_handle(handle))
         }
-        // A process that has ended is signalled at once.
-        let running = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
-        CloseHandle(handle);
-        running
+    }
+
+    /// Needs `SYNCHRONIZE`. A process that has ended is signalled at once.
+    pub fn runs(process: &OwnedHandle) -> bool {
+        // SAFETY: the handle is open.
+        unsafe { WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT }
+    }
+
+    /// Needs `PROCESS_QUERY_LIMITED_INFORMATION`.
+    pub fn started_at(process: &OwnedHandle) -> Option<u64> {
+        let [mut created, mut exited, mut kernel, mut user] = <[FileTime; 4]>::default();
+        let handle = process.as_raw_handle();
+        // SAFETY: the handle is open and the four times outlive the call.
+        let read =
+            unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) };
+        (read != 0).then(|| u64::from(created.high) << 32 | u64::from(created.low))
     }
 }
 
