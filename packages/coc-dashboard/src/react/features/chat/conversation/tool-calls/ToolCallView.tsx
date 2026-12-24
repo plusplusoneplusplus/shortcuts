@@ -19,6 +19,7 @@ import { LlmToolApprovalBadge } from './LlmToolApprovalBadge';
 import { ShellOutputDialog } from './ShellOutputDialog';
 import { useChatRenderContext } from '../ChatRenderContext';
 import { useFullToolOutput } from '../ToolOutputLoader';
+import { withoutCutStructuredResult } from '../../../../api/toolOutputLimit';
 import { tr } from '../../../../../i18n';
 
 interface ToolCallData {
@@ -78,8 +79,10 @@ export function ToolCallView({
     // A history read cuts long output; opening the call (or its output window) reads it whole.
     const full = useFullToolOutput(toolCall, turnIndex, expanded || outputView?.identity === outputIdentity);
     const loadedCall = useMemo(
-        () => full.call.result === toolCall.result && full.call.error === toolCall.error ? toolCall : { ...toolCall, ...full.call },
-        [toolCall, full.call],
+        () => full.call.result === toolCall.result && full.call.error === toolCall.error
+            ? (full.mayBeCut ? withoutCutStructuredResult(toolCall) : toolCall)
+            : { ...toolCall, ...full.call },
+        [toolCall, full.call, full.mayBeCut],
     );
     const model = useMemo(
         () => loadedCall === toolCall ? baseModel : buildToolCallRenderModel(loadedCall, variant, now),

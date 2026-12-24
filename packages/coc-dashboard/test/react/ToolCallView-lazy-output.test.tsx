@@ -85,4 +85,30 @@ describe('tool output read when a call opens', () => {
         fireEvent.click(kept.container.querySelector('.tool-call-header')!);
         expect(read).not.toHaveBeenCalled();
     });
+    it('shows no broken image or base64 for a cut image result, then the picture once whole', async () => {
+        const png = 'A'.repeat(40_000);
+        const whole = JSON.stringify({ textResultForLlm: 'shot', binaryResultsForLlm: [{ type: 'image', mimeType: 'image/png', data: png, description: 'screen' }] });
+        const cut = whole.slice(0, TOOL_OUTPUT_LIMIT_BYTES);
+        const { container } = setup(async () => ({ toolCalls: [{ id: 'c1', result: whole }] }), call(cut, { name: 'screenshot' }));
+        expect(container.textContent).not.toContain('AAAA');
+        expect(container.querySelector('img')).toBeNull();
+        fireEvent.click(container.querySelector('.tool-call-header')!);
+        expect(screen.getByRole('status').textContent).toMatch(/Loading the full output/);
+        expect(container.textContent).not.toContain('AAAA');
+        expect(container.querySelector('img')).toBeNull();
+        await act(async () => {});
+        expect(screen.getByTestId('tool-result-thumbnail').getAttribute('src')).toBe(`data:image/png;base64,${png}`);
+    });
+
+    it('shows nothing, and no error, for a cut JSON result until it is whole', async () => {
+        const whole = JSON.stringify({ items: Array.from({ length: 3000 }, (_, n) => ({ n, label: 'row ' + n })) });
+        const cut = whole.slice(0, TOOL_OUTPUT_LIMIT_BYTES);
+        const { container } = setup(async () => ({ toolCalls: [{ id: 'c1', result: whole }] }), call(cut, { name: 'inventory' }));
+        expect(container.textContent).not.toContain('"items"');
+        fireEvent.click(container.querySelector('.tool-call-header')!);
+        expect(container.textContent).not.toContain('"items"');
+        await act(async () => {});
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(container.textContent).toContain('"items"');
+    });
 });

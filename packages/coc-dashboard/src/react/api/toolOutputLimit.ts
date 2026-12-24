@@ -35,3 +35,16 @@ export function mayBeCutOutput(text: unknown, toolName?: string): boolean {
     if (typeof text !== 'string' || text.length < TOOL_OUTPUT_LIMIT_BYTES / 4) {return false;}
     return encoder.encode(text).byteLength >= TOOL_OUTPUT_LIMIT_BYTES - 3;
 }
+
+const IMAGE_OR_JSON_START = /^\s*(?:data:image\/|[{[])|"type"\s*:\s*"image"|;base64,/;
+
+/**
+ * A cut result that holds an image (a data URL or image blocks) or JSON is broken in the middle: its base64 cannot
+ * be drawn and its JSON cannot be parsed. Cards use `''` for it until the whole result is read, so they show
+ * nothing, never a broken picture, raw base64 or half a document.
+ */
+export function withoutCutStructuredResult<T extends { result?: string; toolName?: string; name?: string }>(call: T): T {
+    return mayBeCutOutput(call.result, call.toolName ?? call.name) && IMAGE_OR_JSON_START.test(call.result as string)
+        ? { ...call, result: '' }
+        : call;
+}
