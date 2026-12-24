@@ -127,7 +127,7 @@ mod tests {
         let stop = CancellationToken::new();
         let stopped = stop.clone();
         let task = tokio::spawn(async move {
-            until_ready(&stopped, "test", || std::future::pending::<Result<(), &str>>()).await
+            until_ready(&stopped, "test", std::future::pending::<Result<(), &str>>).await
         });
         tokio::task::yield_now().await;
         stop.cancel();
