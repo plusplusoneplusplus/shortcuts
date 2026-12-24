@@ -4,10 +4,8 @@
 mod common;
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use async_trait::async_trait;
-use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
@@ -18,35 +16,19 @@ use coc_server::messaging::{Apps, Messaging};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_chats::channels::StoredGraphTokens;
-use coc_server::teams_chats::client::{Network, TokenSource};
+use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use common::phone::connection;
 use common::queue::Queue;
+use common::teams::{SignIn, ANN, ME};
 use common::{copilot_saying, Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
 
-const ME: &str = "00000000-0000-0000-0000-000000000001";
 const SOMEONE: &str = "00000000-0000-0000-0000-000000000002";
-const ANN: &str = "00000000-0000-0000-0000-0000000000aa";
 const NOW: &str = "2100-01-01T00:00:00.000Z";
 const EYES: &str = "1f440_eyes";
 const CROSS: &str = "274c_crossmark";
-
-/// The Azure CLI's sign-in: the user id.
-struct SignIn(Mutex<&'static str>);
-
-#[async_trait]
-impl TokenSource for SignIn {
-    async fn token(&self, _: bool) -> Option<String> {
-        let expires = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 3600;
-        let claims = json!({
-            "aud": "https://ic3.teams.office.com", "exp": expires, "oid": *self.0.lock().unwrap(),
-            "tid": "00000000-0000-0000-0000-000000000010", "name": "Fixture",
-        });
-        Some(format!("header.{}.signature", BASE64_URL_SAFE_NO_PAD.encode(claims.to_string())))
-    }
-}
 
 fn allowed(yes: bool) -> Value {
     json!({ "allow": f64::from(yes), "block": f64::from(!yes) })

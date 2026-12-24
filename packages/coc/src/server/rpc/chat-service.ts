@@ -55,6 +55,7 @@ import { sideNoteMessages } from './side-notes';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { projectChatFeedAnswer } from './project-chat-feed';
+import { readChatHistory } from '../processes/chat-history-read-model';
 import { openAskUserCount } from '../llm-tools/ask-user-resume';
 import { chatDetailToProto, chatCompactionToProto } from './chat-detail';
 import { hasStrayedSteer, steerSections } from './steer-sections';
@@ -934,7 +935,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
      * (see `steerSections`) and the next page starts before it.
      */
     async function readTurns(chatId: string, workspaceId: string | undefined, limit: number, before?: number) {
-        const read = (n: number) => store.getProcessHistory(chatId, workspaceId, { limit: n, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const read = (n: number) => readChatHistory(store, chatId, workspaceId, { limit: n, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         let history = await read(limit);
         for (let extra = 8, n = limit; history?.page.hasMore && hasStrayedSteer(history.page.turns) && extra <= STEER_LOOKBACK; extra *= 2) {
             const wider = Math.min(limit + extra, MAX_PAGE_SIZE);

@@ -21,6 +21,8 @@ export function createAddSandboxRepoTool(deps: {
     sandboxRepos: SandboxReposCapability;
 }) {
     return nativeTool<{ repo: string }>('add_sandbox_repo', {
+        served: true,
+        context: () => ({ workspaceId: deps.workspaceId }),
         options: { repos: deps.available.map(repo => repo.name) },
         host: { 'sandboxes.addRepo': (repo: string) => deps.sandboxRepos.add(deps.workspaceId, repo) },
     });

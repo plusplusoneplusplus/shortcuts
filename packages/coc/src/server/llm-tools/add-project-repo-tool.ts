@@ -58,7 +58,8 @@ export function createAddProjectRepoTool(deps: {
 }): Tool<AddProjectRepoArgs> {
     const { projectId, dataDir, store, directory, membership, processId, askUser } = deps;
     return nativeTool<AddProjectRepoArgs>(ADD_PROJECT_REPO_TOOL_NAME, {
-        context: () => ({ projectId, can: { ask: !!askUser && askUser.isInteractive?.() !== false } }),
+        served: true,
+        context: () => ({ projectId, processId, can: { ask: !!askUser && askUser.isInteractive?.() !== false } }),
         host: {
             'workspaces.registered': async (id: string) => (await store.getWorkspaces()).some(ws => ws.id === id),
             'directory.list': () => directory.list(),

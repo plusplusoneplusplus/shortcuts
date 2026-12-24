@@ -101,14 +101,8 @@ export function createSandboxActions(options: SandboxActionsOptions): ManageSand
             }
             if (!args.force) {
                 const { closeCheck } = await client.getSandbox({ id, closeCheck: true }, { timeoutMs });
-                const blockers = runRemoteServerOp<SandboxBlockers | undefined>({ op: 'sandboxBlockers', closeCheck });
-                if (blockers) {
-                    return {
-                        server: serverId, action, sandbox: id, blockers,
-                        refused: 'Deleting would lose work or cut chats short (see blockers). Close it instead to keep its branch, '
-                            + 'or pass force: true to delete anyway (still refused while a chat runs).',
-                    };
-                }
+                const refusal = runRemoteServerOp<{ blockers: SandboxBlockers; refused: string } | undefined>({ op: 'sandboxDeleteRefusal', closeCheck });
+                if (refusal) {return { server: serverId, action, sandbox: id, ...refusal };}
             }
             const { sandbox } = await client.deleteSandbox({ id, force: !!args.force }, { timeoutMs });
             return { server: serverId, action, sandbox: sandboxRow(sandbox!) };

@@ -762,6 +762,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
+ "url",
  "uuid",
  "whatsapp",
  "zlib-rs",

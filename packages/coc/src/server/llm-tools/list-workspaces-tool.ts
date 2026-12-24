@@ -85,6 +85,7 @@ export function createListWorkspacesTool(options: {
 }) {
     const { directory, workspaceId, getDashboardDiscovery } = options;
     const tool = nativeTool<ListWorkspacesArgs>('list_workspaces', {
+        served: true,
         context: () => ({ workspaceId }),
         host: {
             'directory.list': () => directory.list(),
