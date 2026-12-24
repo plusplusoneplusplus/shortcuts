@@ -11,6 +11,7 @@ import type { QueueExecutorBridge } from '../core/api-handler';
 import type { FrontRegistration } from '../front-events';
 import { backgroundCommandsTracker, type BackgroundCommand } from '../streaming/background-tasks-registry';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
+import { emitDeliveryEvents, type DeliveryEvent } from './process-message-delivery-service';
 
 export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
     store: ProcessStore;
@@ -31,6 +32,11 @@ export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
                         bridge.updateTaskDisplayName?.(chatId, customTitle || process.title || process.promptPreview || chatId, { customTitle });
                     }
                 },
+            },
+            /** The front gave a chat a message; `events` is JSON of what its pages hear. */
+            'message-delivered': {
+                fields: ['chatId', 'events'],
+                handle({ chatId, events }) { emitDeliveryEvents(store, chatId, JSON.parse(events) as DeliveryEvent[]); },
             },
             /** The front deleted a chat; `chat` is JSON of what is needed to drop the rest of it. */
             'chat-deleted': {
