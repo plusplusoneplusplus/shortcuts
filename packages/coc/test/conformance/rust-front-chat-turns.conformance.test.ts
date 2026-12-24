@@ -375,6 +375,16 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm proje
         await until(() => expect(() => process.kill(pid, 0)).toThrow());
     }
 
+    function addIdleChats(workspace: string) {
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            const insert = db.prepare('INSERT INTO processes (id, workspace_id, type, status, start_time) VALUES (?, ?, ?, ?, ?)');
+            for (let i = 0; i < 49; i++) insert.run(`${workspace}-idle-${i}`, workspace, 'chat', 'completed', new Date().toISOString());
+        } finally {
+            db.close();
+        }
+    }
+
     it('closes the warm process when coc-server deletes a chat', async () => {
         const { chat, pid } = await projectWithWarmChat();
         await host.client(ChatService).deleteChat({ id: chat });
@@ -383,6 +393,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm proje
 
     it('closes warm processes when a project is removed, retaining its chats', async () => {
         const { project, chat, pid } = await projectWithWarmChat();
+        addIdleChats(project);
         await host.client(ProjectService).deleteProject({ id: project });
         await closed(pid);
         expect(host.chat(chat)).toBeDefined();
@@ -390,6 +401,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm proje
 
     it('closes warm processes when coc-server clears history', async () => {
         const { project, chat, pid } = await projectWithWarmChat();
+        addIdleChats(project);
         await host.client(ChatService).updateQueue({ repoId: project, clearHistory: true });
         await closed(pid);
         expect(host.chat(chat)).toBeUndefined();

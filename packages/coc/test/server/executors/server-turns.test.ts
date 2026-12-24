@@ -110,11 +110,13 @@ describe('ServerTurns', () => {
         const { turns, call, withdraw } = setup();
         withdraw();
         Object.assign(owners, { queue: 'server', turns: 'server' });
-        await turns.closeWarm('p1');
-        expect(call).toHaveBeenCalledWith('chat_turns', 'leave', { processId: 'p1' });
+        const ids = Array.from({ length: 50 }, (_, i) => `p${i}`);
+        await turns.closeWarm(ids);
+        expect(call).toHaveBeenCalledOnce();
+        expect(call).toHaveBeenCalledWith('chat_turns', 'leave', { processIds: ids });
         Object.assign(owners, { queue: 'node', turns: 'node' });
         call.mockClear();
-        await turns.closeWarm('p1');
+        await turns.closeWarm(['p1']);
         expect(call).not.toHaveBeenCalled();
     });
 });

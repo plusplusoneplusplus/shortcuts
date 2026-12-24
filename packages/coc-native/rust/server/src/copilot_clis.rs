@@ -352,6 +352,11 @@ impl CopilotClis {
         started.is_some_and(|started| started.as_ref().is_ok_and(|conn| conn.is_closed()))
     }
 
+    /// Keys of chats with clients.
+    pub fn warm_keys(&self) -> Vec<String> {
+        lock(&self.0.warm).scopes.keys()
+    }
+
     /// Stop a chat's parked CLI, if it has one.
     pub async fn evict(&self, key: &str) {
         let start = {

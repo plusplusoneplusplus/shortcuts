@@ -30,7 +30,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::job_modes::chat_job_modes;
-use coc_native_core::store::process::{clear_processes_with_heads, get_pending_ask_user_counts};
+use coc_native_core::store::process::{clear_processes_with_ids, get_pending_ask_user_counts};
 use coc_native_core::store::process_ops::{get_all_processes_json, get_process_head_json};
 use prost_types::Timestamp;
 use serde::Deserialize;
@@ -492,17 +492,15 @@ async fn clear_chats(database: Database, node: &crate::rpc::Upstream, repo: &str
     loop {
         let (database, filter) = (database.clone(), filter.clone());
         let some = blocking(move || {
-            clear_processes_with_heads(&database, &filter)
+            clear_processes_with_ids(&database, &filter)
                 .map_err(|error| failed("clearing the chats", error))
         });
-        let heads = some.await?;
-        if heads.is_empty() {
+        let ids = some.await?;
+        if ids.is_empty() {
             return Ok(cleared);
         }
-        cleared += heads.len() as u64;
-        for chat in heads {
-            send_event(node, "chat-deleted", &json!({ "chat": chat })).await;
-        }
+        cleared += ids.len() as u64;
+        send_event(node, "chats-deleted", &json!({ "ids": json!(ids).to_string() })).await;
         tokio::time::sleep(CLEAR_PAUSE).await;
     }
 }

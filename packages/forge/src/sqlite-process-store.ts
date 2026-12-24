@@ -422,12 +422,10 @@ export class SqliteProcessStore implements ProcessStore {
         const nativeFilter = nativeProcessFilter(filter);
         let changes = 0;
         for (;;) {
-            const cleared = this.native.clearProcessesWithHeads(nativeFilter);
+            const cleared = this.native.clearProcessesWithIds(nativeFilter);
             if (cleared.length === 0) break;
             changes += cleared.length;
-            for (const process of cleared) {
-                this.onProcessChange?.({ type: 'process-removed', process: process as AIProcess });
-            }
+            this.onProcessChange?.({ type: 'processes-removed', processIds: cleared });
             // Lets other work, and a write of another process, in between.
             await new Promise(resolve => setTimeout(resolve, CLEAR_PAUSE_MS));
         }

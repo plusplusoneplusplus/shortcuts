@@ -1970,6 +1970,14 @@ export class ClaudeSDKService implements ISDKService {
         });
     }
 
+    public hasWarmClient(options: WarmClientRef): boolean {
+        return this.liveSessions.has(options.warmKey) || this.serverSessions.has(options.warmKey);
+    }
+
+    public warmClientKeys(): string[] {
+        return [...new Set([...this.liveSessions.keys(), ...this.serverSessions.keys()])];
+    }
+
     /** Number of live sessions kept open (test/diagnostics helper). */
     public get liveSessionCount(): number {
         return this.liveSessions.size;

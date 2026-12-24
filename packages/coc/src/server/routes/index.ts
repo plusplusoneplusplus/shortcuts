@@ -1467,7 +1467,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId })),
-        closeWarm: processId => closeWarm(processId, sdkServiceRegistry),
+        closeWarm: processId => closeWarm([processId], sdkServiceRegistry),
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
@@ -1634,7 +1634,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();
                     if (action === 'removed') {
-                        void store.getProcessIds({ workspaceId }).then(ids => Promise.all(ids.map(id => closeWarm(id, sdkServiceRegistry))))
+                        void store.getProcessIds({ workspaceId }).then(ids => closeWarm(ids, sdkServiceRegistry))
                             .catch(error => getServerLogger().warn({ err: error }, 'Could not close the removed project warm chats'));
                     }
                 },

@@ -59,23 +59,40 @@ export async function isOrchestratorProcess(store: ProcessStore, processId: stri
 /** The slice of the SDK service registry needed to release warm clients. */
 export interface WarmClientProviders {
     getProviderNames(): string[];
-    get(name: string): { evictWarm?(options: { warmKey: string }): Promise<void> } | undefined;
+    get(name: string): {
+        evictWarm?(options: { warmKey: string }): Promise<void>;
+        hasWarmClient?(options: { warmKey: string }): boolean;
+        warmClientKeys?(): string[];
+    } | undefined;
 }
 
 /**
  * Release a chat on all providers and on the server that runs whole turns.
  * Each failure is logged without preventing the other providers from closing.
  */
-export async function closeWarm(processId: string, providers: WarmClientProviders): Promise<void> {
+export async function closeWarm(processIds: readonly string[], providers: WarmClientProviders): Promise<void> {
+    if (!processIds.length) return;
+    const wanted = new Set(processIds);
     const jobs = providers.getProviderNames().map(async name => {
         try {
-            await providers.get(name)?.evictWarm?.({ warmKey: processId });
+            const provider = providers.get(name);
+            if (!provider?.evictWarm) return;
+            const keys = provider.warmClientKeys?.().filter(key => wanted.has(key)) ?? processIds;
+            for (const warmKey of keys) {
+                if (!provider.hasWarmClient || provider.hasWarmClient({ warmKey })) {
+                    try {
+                        await provider.evictWarm({ warmKey });
+                    } catch (error) {
+                        console.error(`[Warm] failed to close ${name} for ${warmKey}:`, error);
+                    }
+                }
+            }
         } catch (error) {
-            console.error(`[Warm] failed to close ${name} for ${processId}:`, error);
+            console.error(`[Warm] failed to inspect ${name}:`, error);
         }
     });
-    jobs.push(serverTurns().closeWarm(processId).catch(error => {
-        console.error(`[Warm] failed to close coc-server for ${processId}:`, error);
+    jobs.push(serverTurns().closeWarm(processIds).catch(error => {
+        console.error('[Warm] failed to close coc-server clients:', error);
     }));
     await Promise.all(jobs);
 }
@@ -85,10 +102,11 @@ export function releaseOrchestratorWarmClients(
     providers: WarmClientProviders,
 ): void {
     const process = event.process;
-    if (!process) return;
-    if (event.type !== 'process-removed' && !(event.type === 'process-updated' && process.archived
-        && (process.metadata as { orchestrator?: unknown } | undefined)?.orchestrator === true)) return;
-    void closeWarm(process.id, providers).catch(error => {
-        console.error(`[Warm] failed to close chat ${process.id}:`, error);
+    const ids = event.type === 'processes-removed' ? event.processIds ?? []
+        : process && (event.type === 'process-removed' || (event.type === 'process-updated' && process.archived
+            && (process.metadata as { orchestrator?: unknown } | undefined)?.orchestrator === true)) ? [process.id] : [];
+    if (!ids.length) return;
+    void closeWarm(ids, providers).catch(error => {
+        console.error('[Warm] failed to close chats:', error);
     });
 }

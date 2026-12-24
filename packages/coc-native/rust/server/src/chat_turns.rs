@@ -390,6 +390,13 @@ pub trait Provider: Send + Sync {
     /// End what it keeps running for the chat's next turn, which runs elsewhere.
     async fn leave(&self, _chat: &str) {}
 
+    /// End the clients held for any of these chats.
+    async fn leave_many(&self, chats: &[&str]) {
+        for chat in chats {
+            self.leave(chat).await;
+        }
+    }
+
     /// End everything it keeps running: this process stops.
     async fn stop(&self) {}
 }

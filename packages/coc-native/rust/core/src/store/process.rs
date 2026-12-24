@@ -379,18 +379,18 @@ pub fn clear_processes(database: &Database, filter: &ProcessFilter) -> Result<u6
     clear_processes_batch(database, filter, false).map(|(count, _)| count)
 }
 
-/// Delete a batch and return the heads of the processes actually removed.
-pub fn clear_processes_with_heads(
+/// Delete a batch and return the ids of the processes actually removed.
+pub fn clear_processes_with_ids(
     database: &Database,
     filter: &ProcessFilter,
 ) -> Result<Vec<String>> {
-    clear_processes_batch(database, filter, true).map(|(_, heads)| heads)
+    clear_processes_batch(database, filter, true).map(|(_, ids)| ids)
 }
 
 fn clear_processes_batch(
     database: &Database,
     filter: &ProcessFilter,
-    include_heads: bool,
+    include_ids: bool,
 ) -> Result<(u64, Vec<String>)> {
     let (sql, values) = where_clause(filter, false);
     database.transaction(|| {
@@ -399,25 +399,18 @@ fn clear_processes_batch(
             .prepare(format!("SELECT id FROM processes {sql} LIMIT 500"))
             .all(&positional(values))?;
         let mut deleted = 0;
-        let mut heads = Vec::new();
+        let mut ids = Vec::new();
         for id in rows.iter().filter_map(|row| text_column(row, "id")) {
-            let head = if include_heads {
-                super::process_ops::get_process_head_json(database, id, true)?
-            } else {
-                None
-            };
             let count = delete_process(database, id)?;
             deleted += count;
-            if count > 0 {
-                if let Some(head) = head {
-                    heads.push(head);
-                }
+            if count > 0 && include_ids {
+                ids.push(id.to_owned());
             }
             if started.elapsed() >= CLEAR_FOR {
                 break;
             }
         }
-        Ok((deleted, heads))
+        Ok((deleted, ids))
     })
 }
 

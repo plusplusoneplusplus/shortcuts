@@ -359,13 +359,13 @@ impl NativeProcessStoreHandle {
             .map_err(to_napi_error)
     }
 
-    /// Deletes a batch and returns the heads of the removed processes.
+    /// Deletes a batch and returns the ids of the removed processes.
     #[napi]
-    pub fn clear_processes_with_heads(
+    pub fn clear_processes_with_ids(
         &self,
         filter: Option<NativeProcessReadFilter>,
     ) -> Result<Vec<String>> {
-        process::clear_processes_with_heads(&self.database, &process_read_filter(filter))
+        process::clear_processes_with_ids(&self.database, &process_read_filter(filter))
             .map_err(to_napi_error)
     }
 

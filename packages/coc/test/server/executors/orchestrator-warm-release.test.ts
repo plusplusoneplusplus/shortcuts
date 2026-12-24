@@ -55,13 +55,28 @@ describe('releaseOrchestratorWarmClients', () => {
         const { registry, copilot, codex } = providers();
         const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         try {
-            await closeWarm('never-opened', registry);
+            await closeWarm(['never-opened'], registry);
             expect(copilot.evictWarm).toHaveBeenCalledWith({ warmKey: 'never-opened' });
             expect(codex.evictWarm).toHaveBeenCalledWith({ warmKey: 'never-opened' });
-            expect(server.closeWarm).toHaveBeenCalledWith('never-opened');
+            expect(server.closeWarm).toHaveBeenCalledWith(['never-opened']);
             expect(log).toHaveBeenCalled();
         } finally {
             log.mockRestore();
         }
+    });
+
+    it('closes only held clients from a batch and calls coc-server once', async () => {
+        const ids = Array.from({ length: 50 }, (_, i) => `chat-${i}`);
+        const evictWarm = vi.fn().mockResolvedValue(undefined);
+        const registry: WarmClientProviders = {
+            getProviderNames: () => ['copilot'],
+            get: () => ({ evictWarm, warmClientKeys: () => ['chat-27', 'other-project'] }),
+        };
+        server.closeWarm.mockClear();
+        releaseOrchestratorWarmClients({ type: 'processes-removed', processIds: ids }, registry);
+        await vi.waitFor(() => expect(evictWarm).toHaveBeenCalledWith({ warmKey: 'chat-27' }));
+        expect(evictWarm).toHaveBeenCalledOnce();
+        expect(server.closeWarm).toHaveBeenCalledOnce();
+        expect(server.closeWarm).toHaveBeenCalledWith(ids);
     });
 });
