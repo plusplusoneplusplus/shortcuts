@@ -14,7 +14,9 @@
 //! updates follow the JavaScript the TypeScript ran (`{ ...rec }`, `+`,
 //! `Math.max`, truthiness). Every operation runs through [`run`], one op per
 //! call, with the clock passed in. Operations on one session hold a
-//! per-session lock, so concurrent updates in this process never lose one.
+//! per-session lock, so concurrent updates in this process never lose one; the
+//! ones that write also hold the repo's `ralph-sessions.lock`, because Node and
+//! `coc-server` are two processes.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -29,6 +31,7 @@ use super::text::js_trim;
 use crate::devtunnel::js::is_integer;
 use crate::forge_skills::node_fs::{node_error, uv_code};
 use crate::forge_skills::node_path;
+use crate::storage_snapshot::fs::lock_file;
 
 const SESSIONS_DIR: &str = "ralph-sessions";
 const PROGRESS_FILE: &str = "progress.md";
@@ -409,6 +412,13 @@ pub fn run(data_dir: &str, op: &Js, now: &str) -> Result<Js> {
     let paths = session_paths(data_dir, &ws, &sid);
     let lock = session_lock(&paths.session_dir);
     let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let reads = ["read", "list", "progressMtimeAfter"].iter().any(|read| name.starts_with(read));
+    let root = sessions_root(data_dir, &ws);
+    // Without a sessions folder there is nothing to lose, and nothing is made.
+    let _file = match reads || !Path::new(&root).is_dir() {
+        true => None,
+        false => Some(lock_file(&format!("{root}.lock")).map_err(StoreError::plain)?),
+    };
     match name.as_str() {
         "initSession" => init_session(data_dir, &ws, &sid, &arg("init"), now),
         "appendProgressSection" => {
@@ -462,6 +472,15 @@ pub fn run(data_dir: &str, op: &Js, now: &str) -> Result<Js> {
                 next.set("completion", arg("completion"));
                 next
             };
+            write_record(data_dir, &ws, &sid, &next)?;
+            Ok(next)
+        }
+        "clearCompletion" => {
+            let mut next = read_session_record(data_dir, &ws, &sid)?;
+            if !next.truthy() {
+                return Err(StoreError::plain(not_found(&ws, &sid)));
+            }
+            next.remove("completion");
             write_record(data_dir, &ws, &sid, &next)?;
             Ok(next)
         }

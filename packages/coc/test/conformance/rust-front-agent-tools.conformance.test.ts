@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatService, ChatView, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, ChatView, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -48,7 +48,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const result = await answer();
         answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(JSON.stringify(result)
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -69,6 +69,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         github = await startFakeGitHub([]);
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner,
+            COC_STORE_OWNER_CHAT_TIMERS: owner, COC_STORE_OWNER_PR_WATCHES: owner,
             COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
         }, false, data);
         await client(ProjectService).createRepo({ id: 'ws-tools', rootPath: repo, name: 'tools' });
@@ -163,6 +164,25 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         }
     }, 120_000);
 
+    it('sets, lists and cancels the timers of its chat', async () => {
+        const cron = async (args: object) => JSON.parse((await call('cron', args)).text);
+        const every = { action: 'create', description: 'Look', interval: '5m', prompt: 'Check it' };
+        const { cronId } = await cron(every);
+        await cron({ ...every, interval: '1s' });
+        await cron({ action: 'create' });
+        expect(await cron({ action: 'list' })).toMatchObject({ total: 1, crons: [{ id: cronId, status: 'active' }] });
+        // Stored for the chat, so its Automation tab shows it.
+        const { automations } = await client(AutomationService).listAutomations({ repoId: project, chatId: chat });
+        expect(automations.map(automation => automation.action?.prompt)).toEqual(['Check it']);
+        expect(await cron({ action: 'cancel', cronId })).toMatchObject({ cancelled: true });
+        expect(await cron({ action: 'cancel', cronId })).toMatchObject({ alreadyCancelled: true });
+        await cron({ action: 'cancel', cronId: 'cron_none' });
+        expect(await cron({ action: 'list', status: 'active' })).toMatchObject({ total: 0 });
+
+        expect(JSON.parse((await call('scheduleWakeup', { prompt: 'Go on', delay: '1h' })).text)).toMatchObject({ scheduled: true });
+        await call('scheduleWakeup', { prompt: 'Go on', delay: 'soon' });
+    }, 120_000);
+
     it('opens a pull request from the repo of the chat, once an account can', async () => {
         const repo = path.join(dir, 'repo');
         const remote = path.join(dir, 'remote.git');
@@ -186,7 +206,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         fs.writeFileSync(path.join(front.dataDir, 'providers.json'), JSON.stringify({ providers: { github: { token: GITHUB_TOKEN } } }));
         expect(await create({ title: 'T' })).toMatchObject({ success: false, code: 'on-base-branch' });
         git('commit', '-q', '--allow-empty', '-m', 'Add it');
-        expect(await create({ title: 'Add it', body: 'Why', commits: 'HEAD', draft: true })).toMatchObject({ success: true, id: 1, existing: false, bound: true });
+        expect(await create({ title: 'Add it', body: 'Why', commits: 'HEAD', draft: true })).toMatchObject({ success: true, id: 1, existing: false, bound: true, autoFix: { enabled: true, scope: 'ci-and-conflicts' } });
         git('switch', '-q', '-c', 'topic');
         expect(await create({ title: 'Topic' })).toMatchObject({ id: 2, branch: 'topic', existing: false });
         expect(await create({ title: 'Topic', autoFix: false })).toMatchObject({ id: 2, existing: true });

@@ -163,7 +163,8 @@ export function createImplementPlanPrMergeStatusFetcher(
     };
 }
 
-function describeBlockedState(snapshot: ImplementPlanPrMergeSnapshot): string | undefined {
+/** Why a pull request will not merge by itself; coc-server's `blocked_state` says the same. */
+export function describeBlockedState(snapshot: ImplementPlanPrMergeSnapshot): string | undefined {
     if (snapshot.status === 'closed') return 'closed without merging';
     if (snapshot.status === 'draft') return 'PR is still a draft';
     if (!snapshot.autoMerge?.enabled || snapshot.autoMerge.state === 'not-enabled') {
@@ -178,6 +179,19 @@ function describeBlockedState(snapshot: ImplementPlanPrMergeSnapshot): string | 
         return 'failing checks';
     }
     return undefined;
+}
+
+/** The `plan-pr-checks` query: one look at a pull request for coc-server, which watches it while it owns the queue. */
+export async function planPrChecks(
+    fetchStatus: FetchImplementPlanPrMergeStatus,
+    { workspaceId, prNumber }: Record<string, unknown>,
+): Promise<{ snapshot: ImplementPlanPrMergeSnapshot } | { error: string } | undefined> {
+    if (typeof workspaceId !== 'string' || typeof prNumber !== 'number') {return undefined;}
+    try {
+        return { snapshot: await fetchStatus({ workspaceId, prNumber }) };
+    } catch (error) {
+        return { error: errorMessage(error) };
+    }
 }
 
 function errorMessage(error: unknown): string {

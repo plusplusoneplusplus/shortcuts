@@ -53,7 +53,8 @@ async fn setup(built: Value, decision: Value) -> Setup {
     ])
     .await;
     let (chats, mcp) = (ChatDatabase::default(), McpClients::default());
-    let agent = AgentTools::new(chats.clone(), mcp.clone(), None, Default::default());
+    let agent =
+        AgentTools::new(chats.clone(), mcp.clone(), None, Default::default(), Default::default());
     agent.connect(&node);
     Setup { node, agent, chats, mcp, seen }
 }

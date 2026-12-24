@@ -12,7 +12,8 @@
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
-//! ([`crate::kusto`]); the few operations
+//! ([`crate::kusto`]). The chat's timers and pull request watches are set here when
+//! this process owns them ([`Timers`]). The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -25,6 +26,7 @@
 //! Nothing here logs what a call carries.
 
 mod scripts;
+mod timers;
 mod web_search;
 
 use std::collections::HashMap;
@@ -60,6 +62,8 @@ use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 use crate::transforms::Transforms;
+
+pub use timers::Timers;
 
 /// What Node may run here by name (`run`).
 const SHARED: [&str; 3] =
@@ -132,6 +136,7 @@ struct Inner {
     lookup: Lookup,
     transforms: Option<Transforms>,
     kusto: Kusto,
+    timers: Timers,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -177,6 +182,7 @@ impl AgentTools {
         mcp: McpClients,
         transforms: Option<Transforms>,
         kusto: Kusto,
+        timers: Timers,
     ) -> Self {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
@@ -186,6 +192,7 @@ impl AgentTools {
             lookup: Lookup::default(),
             transforms,
             kusto,
+            timers,
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
@@ -669,6 +676,9 @@ impl BoundHost<'_> {
     }
 
     async fn answer(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        if let Some(answer) = self.timer_answer(op, &args).await {
+            return answer;
+        }
         let tools = self.host.tools;
         let mut args = args.into_iter();
         let mut next = || args.next().unwrap_or(Js::Undef);
