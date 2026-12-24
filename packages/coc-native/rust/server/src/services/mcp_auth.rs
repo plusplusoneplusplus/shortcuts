@@ -6,10 +6,10 @@
 //! when the caller names one.
 //!
 //! The Microsoft Teams server is signed in to with the account connected to it
-//! in CoC, never through Copilot. That flow runs in Node, which also has the
-//! Teams messaging (`mcp-teams-sign-in`); whether it left a token that works is
-//! looked up here, and no token crosses the channel. Node also tells the chat
-//! that a sign-in is done and sends its message again
+//! in CoC, never through Copilot (`crate::mcp_sign_ins::teams`). Node still
+//! keeps the request of the Teams messaging's own sign-in, so it is asked
+//! whether that one runs and told to cancel it (`mcp-teams-messaging-sign-in`).
+//! Node also tells the chat that a sign-in is done and sends its message again
 //! (`mcp-sign-in-completed`), since it has the queue.
 
 use std::path::PathBuf;
@@ -23,22 +23,19 @@ use coc_api::v1::{
 };
 use coc_base::workspace::{ExecutionContext, Host};
 use coc_native_core::mcp_oauth::{clear_mcp_server_auth, PendingMcpOAuth, PendingMcpOAuthStatus};
-use coc_native_core::providers::token::resolve_path;
 use coc_native_core::ralph::json::Js;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::mcp_servers::McpServers;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::agent_catalog::Launch;
 use crate::chat_database::ChatDatabase;
 use crate::mcp_sign_ins::login::{Login, Started};
+use crate::mcp_sign_ins::teams::TEAMS;
 use crate::mcp_sign_ins::{Filter, McpSignIns};
 use crate::rpc::{self, Upstream};
-use crate::teams_sign_in::TeamsSignIn;
 
-/// The MCP server CoC signs in to itself.
-const TEAMS: &str = "Microsoft Teams";
 /// The entry of the messaging's own sign-in (Admin > Teams).
 const TEAMS_MESSAGING: &str = "Teams messaging";
 
@@ -174,41 +171,43 @@ impl Calls {
 
     // ── Teams ───────────────────────────────────────────────────────────────
 
-    async fn teams(&self, body: Value) -> Result<Value, Answer> {
-        let answer = rpc::slow_query(&self.node, "mcp-teams-sign-in", &body).await;
-        answer.map_err(|error| node_query_failed("the Teams sign-in", error))
+    async fn messaging(&self, op: &str, id: &str) -> Result<bool, Answer> {
+        let body = json!({ "op": op, "id": id });
+        let answer = rpc::slow_query(&self.node, "mcp-teams-messaging-sign-in", &body).await;
+        let answer = answer.map_err(|error| node_query_failed("the Teams sign-in", error))?;
+        Ok(answer == true)
     }
 
-    async fn teams_waits(&self, id: &str) -> Result<bool, Answer> {
-        Ok(self.teams(json!({ "op": "isPending", "id": id })).await? == true)
-    }
-
-    async fn cancel_teams(&self, id: &str) -> Result<(), Answer> {
-        self.teams(json!({ "op": "cancel", "id": id })).await.map(drop)
+    /// Cancels the sign-in that `entry` waits for, if CoC makes it itself.
+    async fn cancel(&self, entry: &PendingMcpOAuth) -> Result<(), Answer> {
+        match entry.server_name.as_str() {
+            TEAMS => self.all.cancel_teams(&entry.id),
+            TEAMS_MESSAGING => drop(self.messaging("cancel", &entry.id).await?),
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Whether there is an account for the Teams server at `url` whose token
     /// works.
     async fn teams_token(&self, url: &str) -> Result<(), AuthError> {
         let folder = self.chats.data_dir().ok_or(AuthError::new(ErrorCode::StorageFailed))?;
-        let sign_in = TeamsSignIn::mcp(&PathBuf::from(resolve_path(&folder)), url)?;
-        sign_in.token(&sign_in.account()?, false, None).await.map(drop)
+        self.all.teams_token(&folder, url).await
     }
 
     /// A Teams request is only done once its account can be used.
     async fn check_done(&self, entry: &PendingMcpOAuth) -> Result<(), Answer> {
         let done = match entry.server_name.as_str() {
-            TEAMS_MESSAGING => entry.status == PendingMcpOAuthStatus::Completed,
-            TEAMS => true,
-            _ => return Ok(()),
+            TEAMS_MESSAGING => {
+                entry.status == PendingMcpOAuthStatus::Completed
+                    && !self.messaging("isPending", &entry.id).await?
+            }
+            TEAMS => {
+                !self.all.teams_waits(&entry.id) && self.teams_token(&entry.server_url).await.is_ok()
+            }
+            _ => true,
         };
-        if !done || self.teams_waits(&entry.id).await? {
-            return Err(not_signed_in());
-        }
-        if entry.server_name == TEAMS && self.teams_token(&entry.server_url).await.is_err() {
-            return Err(not_signed_in());
-        }
-        Ok(())
+        done.then_some(()).ok_or_else(not_signed_in)
     }
 
     async fn start_teams(
@@ -226,16 +225,11 @@ impl Calls {
                 },
             }
         }
-        let body = json!({ "op": "start", "serverUrl": url, "repoId": repo });
-        let answer = self.teams(body).await?;
-        let text = |key: &str| answer[key].as_str().map(str::to_owned);
-        match text("requestId") {
-            Some(id) => Ok(Started::Waiting(id, text("authorizationUrl"))),
-            None => {
-                let error = text("error").unwrap_or_else(|| "Teams authentication failed".into());
-                Err(refused(Code::Internal, error))
-            }
-        }
+        let folder = self.chats.data_dir();
+        let folder = folder.ok_or_else(|| refused(Code::Internal, "StorageFailed"))?;
+        let begun = self.all.start_teams(&folder, url, repo).await;
+        let begun = begun.map_err(|error| refused(Code::Internal, error))?;
+        Ok(Started::Waiting(begun.id, Some(begun.address)))
     }
 
     // ── Methods ─────────────────────────────────────────────────────────────
@@ -340,8 +334,8 @@ impl Calls {
         let entry = self.all.get(&req.id).ok_or_else(not_found)?;
         if status == PendingMcpOAuthStatus::Completed {
             self.check_done(&entry).await?;
-        } else if matches!(entry.server_name.as_str(), TEAMS | TEAMS_MESSAGING) {
-            self.cancel_teams(&req.id).await?;
+        } else {
+            self.cancel(&entry).await?;
         }
         let entry = self.all.resolve(&req.id, status, given(&req.error)).ok_or_else(not_found)?;
         Ok(UpdateMcpAuthRequestResponse { request: Some(message(entry)), retry_enqueued: false })
@@ -376,9 +370,7 @@ impl Calls {
         req: DeleteMcpAuthRequestRequest,
     ) -> Result<DeleteMcpAuthRequestResponse, Answer> {
         let entry = self.owned(&req.id, &req.repo_id, &req.chat_id)?;
-        if matches!(entry.server_name.as_str(), TEAMS | TEAMS_MESSAGING) {
-            self.cancel_teams(&req.id).await?;
-        }
+        self.cancel(&entry).await?;
         match self.all.remove(&req.id) {
             true => Ok(DeleteMcpAuthRequestResponse {}),
             false => Err(not_found()),
