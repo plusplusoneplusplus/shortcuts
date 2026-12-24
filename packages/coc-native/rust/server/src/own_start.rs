@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use coc_native_core::ralph::json::Js;
+use coc_native_core::store::queue_persistence::RestartPolicy;
 
 use crate::command_line::{self, Parsed};
 use crate::live_config::Snapshot;
 use crate::log_lines::LogPlace;
 use crate::own_answers::OwnAnswers;
-use crate::own_queues;
+use crate::own_queues::QueueOptions;
 use crate::services::Registry;
 use crate::start_chores;
 use crate::stores::Stores;
@@ -30,8 +31,7 @@ pub struct Home {
     config: Js,
     log: LogPlace,
     options_left: Vec<String>,
-    /// The finished tasks each queue keeps.
-    queue_history: f64,
+    queues: QueueOptions,
 }
 
 impl Home {
@@ -55,17 +55,9 @@ impl Home {
         };
         let folder = options.text("log-dir").map_or_else(|| data_dir.join("logs"), PathBuf::from);
         let log = LogPlace::of(level.as_deref(), folder, &config);
-        let queue_history = match options.text("queue-history-limit") {
-            Some(limit) => limit
-                .parse()
-                .map_err(|_| format!("--queue-history-limit needs a number, not {limit}"))?,
-            None => match config.prop("queue").prop("historyLimit") {
-                Js::Num(limit) => limit,
-                _ => own_queues::HISTORY,
-            },
-        };
+        let queues = queue_options(&options, &config)?;
         let options_left = options_left(&options);
-        Ok(Self { log, options_left, data_dir, config_file, config, queue_history })
+        Ok(Self { log, options_left, data_dir, config_file, config, queues })
     }
 
     pub fn log(&self) -> &LogPlace {
@@ -78,8 +70,40 @@ impl Home {
     }
 }
 
+/// The options about the queues, else what the config file says of them.
+fn queue_options(options: &Parsed, config: &Js) -> Result<QueueOptions, String> {
+    let default = QueueOptions::default();
+    let kept = config.prop("queue");
+    let number =
+        |option: &str, key: &str, default: f64| match (options.text(option), kept.prop(key)) {
+            (Some(given), _) => {
+                given.parse().map_err(|_| format!("--{option} needs a number, not {given}"))
+            }
+            (None, Js::Num(kept)) => Ok(kept),
+            _ => Ok(default),
+        };
+    let policy = match (options.text("queue-restart-policy"), kept.prop("restartPolicy")) {
+        (Some(given), _) => Some(given.to_owned()),
+        (None, Js::Str(kept)) => Some(kept),
+        _ => None,
+    };
+    let unknown = |name: &str| format!("--queue-restart-policy can't be '{name}'");
+    Ok(QueueOptions {
+        history: number("queue-history-limit", "historyLimit", default.history)?,
+        restart_policy: match policy {
+            Some(name) => RestartPolicy::parse(&name).ok_or_else(|| unknown(&name))?,
+            None => default.restart_policy,
+        },
+        restart_delay: number(
+            "queue-restart-delay",
+            "restartPickupDelayMs",
+            default.restart_delay,
+        )?,
+    })
+}
+
 fn options_left(options: &Parsed) -> Vec<String> {
-    let values = ["drain-timeout", "queue-restart-policy", "queue-restart-delay"];
+    let values = ["drain-timeout"];
     let values = values.into_iter().filter(|name| options.text(name).is_some());
     let mut left: Vec<String> = values.map(|name| format!("--{name}")).collect();
     left.extend(options.turned_off("drain").then(|| "--no-drain".to_owned()));
@@ -105,11 +129,13 @@ pub async fn open(
     let (folder, dist) = (home.data_dir.clone(), coc_dist(&entry));
     let work = move || {
         open_all(&stores, &home, &entry, &host, port)?;
-        let Home { data_dir, config_file, queue_history, .. } = home;
+        let Home { data_dir, config_file, queues, .. } = home;
         start_chores::workspaces(&stores, &data_dir)?;
         start_chores::old_chats(&stores, &data_dir);
         let place = (data_dir.to_string_lossy().into_owned(), config_file);
-        OwnAnswers::new(stores, served, place, host, &coc_dist(&entry), queue_history)
+        let answers = OwnAnswers::new(stores, served, place, host, &coc_dist(&entry), queues)?;
+        answers.restore()?;
+        Ok::<_, String>(answers)
     };
     let opened = tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())??;
     if let Some(live) = live {

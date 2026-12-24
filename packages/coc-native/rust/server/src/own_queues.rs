@@ -10,6 +10,7 @@
 //!
 //! These answers never wait for a chat's lock: who asks may hold it.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -28,6 +29,7 @@ use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
     get_process_head_json, get_workspaces_json, insert_process_json, message_preview,
 };
+use coc_native_core::store::queue_persistence::RestartPolicy;
 use serde_json::{json, Map, Value};
 
 use crate::chat_database::ChatDatabase;
@@ -39,15 +41,31 @@ use crate::services::extension_service::disabled_tools;
 use crate::services::project_changes::claim_orchestrator;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::stores::Stores;
-use crate::task_queues::TaskQueues;
+use crate::task_queues::{RepoQueue, TaskQueues};
 
 /// How many tasks of a repo run at once: those that may share it, and the others.
 const SHARED: f64 = 5.0;
 const EXCLUSIVE: f64 = 1.0;
-/// The finished tasks a queue keeps, unless the settings say otherwise.
-pub const HISTORY: f64 = 100.0;
 const PROMPT_PREVIEW: usize = 200;
 const WIN32: bool = cfg!(windows);
+
+/// How the queues are kept, over a restart too.
+#[derive(Clone)]
+pub struct QueueOptions {
+    /// The finished tasks a queue keeps.
+    pub history: f64,
+    /// What becomes of the tasks that a restart cut off.
+    pub restart_policy: RestartPolicy,
+    /// How long the queues that were brought back wait (ms).
+    pub restart_delay: f64,
+}
+
+impl Default for QueueOptions {
+    fn default() -> Self {
+        let restart_policy = RestartPolicy::RequeueIfRetriable;
+        Self { history: 100.0, restart_policy, restart_delay: 0.0 }
+    }
+}
 
 /// Why a query fails, or `Ok(None)` for a body that is no such query.
 type Answer = Result<Option<Value>, String>;
@@ -61,7 +79,7 @@ struct Inner {
     settings: LiveConfig,
     running_work: Option<RunningWork>,
     data_dir: String,
-    history: f64,
+    options: QueueOptions,
     /// Held while a queue is found or made and changed, so a repo has one.
     state: Mutex<State>,
 }
@@ -73,6 +91,8 @@ struct State {
     loaded: bool,
     /// The folder of each queue, whose id is its place here, from 1.
     folders: Vec<String>,
+    /// The queues that were brought back and start nothing yet.
+    restored: Vec<u64>,
     /// The settings of all queues together (coc's `QueueGlobalState`).
     global: Map<String, Value>,
 }
@@ -84,16 +104,15 @@ struct Workspace {
 }
 
 impl OwnQueues {
-    /// `None` unless this process owns the queues. `history`: the finished
-    /// tasks a queue keeps.
-    pub fn new(stores: &Stores, data_dir: &str, history: f64) -> Option<Self> {
+    /// `None` unless this process owns the queues.
+    pub fn new(stores: &Stores, data_dir: &str, options: QueueOptions) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             queues: stores.queue.clone()?,
             chats: stores.chats.clone()?,
             settings: stores.settings.clone()?,
             running_work: stores.running_work.clone(),
             data_dir: data_dir.to_owned(),
-            history,
+            options,
             state: Mutex::default(),
         })))
     }
@@ -127,6 +146,28 @@ impl OwnQueues {
     /// refused it.
     pub async fn add(&self, task: Js) -> Result<Result<String, String>, String> {
         self.blocking(move |inner| inner.add(task)).await
+    }
+
+    /// The chats that a waiting task goes on with; with `answers`, only those
+    /// that it hands a person's answer.
+    pub fn continued(&self, answers: bool) -> HashSet<String> {
+        let chat = |task: &Js| {
+            let payload = task.prop("payload");
+            let goes_on = match text(&payload, "kind") {
+                "chat" => !answers || payload.prop("context").prop("askUserResume").truthy(),
+                "compact" => !answers,
+                _ => false,
+            };
+            goes_on.then(|| text(&payload, "processId").to_owned()).filter(|id| !id.is_empty())
+        };
+        let of = |queue: RepoQueue| queue.tasks.items().filter_map(chat).collect::<Vec<_>>();
+        self.0.queues.read(None, of).into_iter().flatten().collect()
+    }
+
+    /// Show the new title of `chat` on its task.
+    pub async fn renamed(&self, chat: &str) -> Result<(), String> {
+        let chat = chat.to_owned();
+        self.blocking(move |inner| inner.renamed(&chat)).await
     }
 
     async fn blocking<T: Send + 'static>(
@@ -186,15 +227,29 @@ impl Inner {
 
     /// The queue of the folder `root`, made when there is none.
     fn queue_at(&self, state: &mut State, root: &str) -> Result<u64, String> {
+        let before = state.folders.len();
+        let queue = self.queue_in(state, root)?;
+        if state.folders.len() > before {
+            self.start_processing(queue, 0.0)?;
+        }
+        Ok(queue)
+    }
+
+    /// Let `queue` start tasks in `delay` ms.
+    fn start_processing(&self, queue: u64, delay: f64) -> Result<(), String> {
+        let limits = [delay, SHARED, EXCLUSIVE].map(Js::Num);
+        self.queues.make(queue, "startProcessing", &limits).map(drop)
+    }
+
+    /// [`Self::queue_at`], but one that is made doesn't start tasks yet.
+    fn queue_in(&self, state: &mut State, root: &str) -> Result<u64, String> {
         let folder = resolve(WIN32, &cwd(), root);
         if let Some(at) = state.folders.iter().position(|known| *known == folder) {
             return self.place(state, at);
         }
         state.folders.push(folder);
         let made = self.place(state, state.folders.len() - 1).and_then(|queue| {
-            self.queues.make(queue, "open", &[Js::Num(self.history)])?;
-            let limits = [Js::Num(0.0), Js::Num(SHARED), Js::Num(EXCLUSIVE)];
-            self.queues.make(queue, "startProcessing", &limits)?;
+            self.queues.make(queue, "open", &[Js::Num(self.options.history)])?;
             Ok(queue)
         });
         if made.is_err() {
@@ -327,11 +382,28 @@ impl Inner {
         Ok(Some(json!({ "started": started })))
     }
 
+    fn queue_of(&self, task: &str) -> Option<u64> {
+        let of = self.queues.read(None, |queue| queue.tasks.task(task).map(|_| queue.id));
+        of.into_iter().flatten().next()
+    }
+
+    fn renamed(&self, chat: &str) -> Result<(), String> {
+        let Some(task) = chat.strip_prefix(QUEUE_PREFIX) else { return Ok(()) };
+        let Some(queue) = self.queue_of(task) else { return Ok(()) };
+        let stored = get_process_head_json(&self.database()?, chat, false);
+        let stored = stored.map_err(|error| error.to_string())?.as_deref().and_then(Js::parse);
+        let Some(stored) = stored else { return Ok(()) };
+        let names = ["customTitle", "title", "promptPreview"].map(|key| text(&stored, key));
+        let shown = names.into_iter().find(|name| !name.is_empty()).unwrap_or(chat);
+        let changed =
+            Js::obj(vec![("displayName", Js::str(shown)), ("customTitle", Js::str(names[0]))]);
+        self.queues.make(queue, "updateTask", &[Js::str(task), changed]).map(drop)
+    }
+
     /// `queue-cancel` `{task}`
     fn cancel(&self, body: &Value) -> Answer {
         let Some(task) = body["task"].as_str() else { return Ok(None) };
-        let of = self.queues.read(None, |queue| queue.tasks.task(task).map(|_| queue.id));
-        let cancelled = match of.into_iter().flatten().next() {
+        let cancelled = match self.queue_of(task) {
             Some(queue) => {
                 self.queues.make(queue, "cancelTask", &[Js::str(task)])? == Js::Bool(true)
             }
@@ -344,8 +416,7 @@ impl Inner {
     }
 
     /// `queue-new-chat` `{workspaceId, provider}`: what a new chat's provider,
-    /// model and effort depend on. The provider's models are left out: the turn
-    /// finds out what the provider has.
+    /// model and effort depend on. [`crate::own_answers`] adds the provider's models.
     fn new_chat(&self, body: &Value) -> Answer {
         let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
         let named = body["provider"].as_str().map_or(Js::Undef, Js::str);
@@ -577,5 +648,6 @@ fn project_of(task: &Js) -> Option<String> {
     string(&payload, "workspaceId").filter(|id| asked && is_group_id(id)).map(str::to_owned)
 }
 
+mod restore;
 #[cfg(test)]
 mod tests;
