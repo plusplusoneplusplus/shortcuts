@@ -356,6 +356,12 @@ timeout: 300
             }
         });
 
+        it('refuses while the chats are in a Postgres database, instead of starting an empty one', () => {
+            fs.writeFileSync(path.join(tmpDir, 'chat-database.json'), '{}');
+            expect(() => createProcessStore(tmpDir)).toThrow('the chats are in a Postgres database');
+            expect(fs.existsSync(path.join(tmpDir, 'processes.db'))).toBe(false);
+        });
+
         it('warns and ignores a configured file backend', () => {
             const warning = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
             try {

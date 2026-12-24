@@ -1025,17 +1025,18 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     });
 
     describe('a task that runs a script', () => {
-        it.each<[string, string, JsonObject, string]>([
+        it.each<[string, string, JsonObject, string, string?]>([
             ['answers what it said', 'pwd; echo err >&2', {}, 'completed'],
-            ['says how it failed', 'echo half; exit 4', {}, 'completed'],
-            ['ends at its time limit', 'exec sleep 600', { timeoutMs: 300 }, 'completed'],
-        ])('%s', async (_name, script, config, status) => {
+            ['says how it failed', 'echo half; exit 4', {}, 'failed', 'Exit code 4'],
+            ['ends at its time limit', 'exec sleep 600', { timeoutMs: 300 }, 'failed', 'Timed out after 0.3 s'],
+        ])('%s', async (_name, script, config, status, error) => {
             const seen = await same(async host => {
                 const id = await host.script(script, config);
                 await host.settled(id, status, 2);
-                return words(host, id);
+                return { words: words(host, id), error: host.chat(id).error };
             });
-            expect(seen[1][1]).toContain('**Script:**');
+            expect(seen.words[1][1]).toContain('**Script:**');
+            if (error) {expect(seen.error).toBe(error);}
         }, 60_000);
 
         it('ends with what it started when it is stopped', async () => {

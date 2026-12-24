@@ -81,22 +81,37 @@ fn only_the_driver_uses_the_sqlite_library() {
 #[test]
 fn shared_sql_runs_on_postgres_too() {
     let only_sqlite = Regex::new(
-        r"INSERT OR |REPLACE INTO|COLLATE NOCASE|\bGLOB\b|LIMIT -1|IS (NOT )?\?|json_group_|json_object\(|AS BLOB|group_concat",
+        r"\browid\b|sqlite_master|INSERT OR |REPLACE INTO|COLLATE NOCASE|\bGLOB\b|LIMIT -1|IS (NOT )?\?|json_group_|json_object\(|AS BLOB|group_concat",
     )
     .unwrap();
+    // SQLite's own tables, triggers and search index, and the copy, which
+    // knows which database it reads.
+    let own_files = ["schema.rs", "schema_sql.rs", "search_index.rs", "copy.rs"];
+    let own_text = [
+        "json_group_array(json_array(",
+        // The search table has this column on Postgres too.
+        "conversation_search.rowid",
+        "cs.rowid",
+        // `has_table`, which asks Postgres in another way.
+        "SELECT 1 FROM sqlite_master",
+        // `coc admin compact-db`, for the local file only.
+        "process_results WHERE rowid > ?",
+        "UPDATE process_results SET result = ? WHERE rowid",
+    ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     sources(&root.join("store"), &mut files);
     sources(&root.join("sqlite"), &mut files);
     let mut found = Vec::new();
     for file in files {
-        // SQLite's own tables, triggers and search index.
-        if ["schema.rs", "schema_sql.rs", "search_index.rs"].iter().any(|own| file.ends_with(own)) {
+        if own_files.iter().any(|own| file.ends_with(own)) {
             continue;
         }
         let code = fs::read_to_string(&file).unwrap();
-        for (number, line) in code.lines().enumerate() {
-            let own = line.contains("json_group_array(json_array(");
+        // Unit tests come last in a file, and open SQLite.
+        let shared = code.lines().take_while(|line| *line != "#[cfg(test)]");
+        for (number, line) in shared.enumerate() {
+            let own = own_text.iter().any(|own| line.contains(own));
             if !own && !line.trim_start().starts_with("//") && only_sqlite.is_match(line) {
                 found.push(format!("{}:{}", file.display(), number + 1));
             }

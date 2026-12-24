@@ -71,8 +71,6 @@ const API_FIRES_PER_HOUR: u32 = 30;
 const EVENT_FIRES_PER_HOUR: u32 = 20;
 const MAX_WAITING: usize = 3;
 const QUEUE_PREFIX: &str = "queue_";
-const REPO_PREFIX: &str = "repo:";
-const CANCELLED: &str = "Task cancelled";
 const CUT_OFF: &str = "The server restarted during this run";
 
 #[derive(Clone)]
@@ -127,8 +125,12 @@ struct State {
     sessions: HashMap<String, oneshot::Sender<Outcome>>,
 }
 
-/// How a run's work ended: `Err` is why it failed.
-type Outcome = Result<(), String>;
+/// How a run's work ended.
+enum Outcome {
+    Completed,
+    Failed(String),
+    Cancelled,
+}
 
 /// What starts a run: `{trigger, text?, summary?, event?}`.
 struct Fire {
@@ -296,7 +298,11 @@ impl ScheduleRuns {
         registry.register(store, "ralph_ended", move |body| {
             let ended = argument(body).map(|RalphEnded { session_id, reason }| {
                 let waits = runs.state().sessions.remove(&session_id);
-                let outcome = if ralph_reason_failed(&reason) { Err(reason) } else { Ok(()) };
+                let outcome = if ralph_reason_failed(&reason) {
+                    Outcome::Failed(reason)
+                } else {
+                    Outcome::Completed
+                };
                 let _ = waits.map(|waits| waits.send(outcome));
                 Value::Null
             });
@@ -352,20 +358,22 @@ impl ScheduleRuns {
     }
 
     fn ended(&self, task: &Ended) {
-        let failed = match task.status.as_str() {
-            "completed" => None,
-            "failed" => Some(task.error.clone().unwrap_or_default()),
-            _ => Some(CANCELLED.to_owned()),
+        let outcome = match task.status.as_str() {
+            "completed" => Outcome::Completed,
+            "failed" => Outcome::Failed(task.error.clone().unwrap_or_default()),
+            _ => Outcome::Cancelled,
         };
         let mut state = self.state();
         let session = task.payload.prop("context").prop("ralph").prop("sessionId");
-        let waits = match (state.tasks.remove(&task.task_id), session, &failed) {
+        let waits = match (state.tasks.remove(&task.task_id), session, &outcome) {
             (Some(waits), ..) => Some(waits),
             // An iteration that ended well does not end its session.
-            (None, Js::Str(session), Some(_)) => state.sessions.remove(&session),
+            (None, Js::Str(session), Outcome::Failed(_) | Outcome::Cancelled) => {
+                state.sessions.remove(&session)
+            }
             _ => None,
         };
-        let _ = waits.map(|waits| waits.send(failed.map_or(Ok(()), Err)));
+        let _ = waits.map(|waits| waits.send(outcome));
     }
 
     // ------------------------------------------------------------------
@@ -670,10 +678,10 @@ impl ScheduleRuns {
         let runs = self.clone();
         tokio::spawn(async move {
             let outcome = match work {
-                Ok(None) => Ok(()),
+                Ok(None) => Outcome::Completed,
                 // The sender is dropped only with this process.
-                Ok(Some(ended)) => ended.await.unwrap_or_else(|_| Err(CANCELLED.to_owned())),
-                Err(error) => Err(error),
+                Ok(Some(ended)) => ended.await.unwrap_or(Outcome::Cancelled),
+                Err(error) => Outcome::Failed(error),
             };
             runs.finish(run, outcome).await;
         });
@@ -691,10 +699,11 @@ impl ScheduleRuns {
             let (ends, ended) = oneshot::channel();
             let task = row.task_id.clone().unwrap_or_default();
             self.state().tasks.insert(task.clone(), ends);
-            let known = self.known_end(&task).await.unwrap_or_else(|error| Some(Err(error)));
+            let known =
+                self.known_end(&task).await.unwrap_or_else(|error| Some(Outcome::Failed(error)));
             // A restart must not stop the schedule, so a run it cut off has none.
             let schedule = match &known {
-                Some(Err(why)) if why == CUT_OFF => Js::Undef,
+                Some(Outcome::Failed(why)) if why == CUT_OFF => Js::Undef,
                 _ => self.schedule(&key).await?.unwrap_or(Js::Undef),
             };
             let run = Run { key, schedule, row, session: None, over: None };
@@ -705,7 +714,7 @@ impl ScheduleRuns {
                 continue;
             }
             tokio::spawn(async move {
-                let outcome = ended.await.unwrap_or_else(|_| Err(CANCELLED.to_owned()));
+                let outcome = ended.await.unwrap_or(Outcome::Cancelled);
                 runs.finish(run, outcome).await;
             });
         }
@@ -725,10 +734,10 @@ impl ScheduleRuns {
         let error = text("error").filter(|error| *error != INTERRUPTED_BY_RESTART);
         Ok(match (text("status"), error) {
             (Some("queued" | "running"), _) => None,
-            (Some("completed"), _) => Some(Ok(())),
-            (Some("cancelled"), _) => Some(Err(CANCELLED.to_owned())),
-            (Some("failed"), Some(error)) => Some(Err(error.to_owned())),
-            _ => Some(Err(CUT_OFF.to_owned())),
+            (Some("completed"), _) => Some(Outcome::Completed),
+            (Some("cancelled"), _) => Some(Outcome::Cancelled),
+            (Some("failed"), Some(error)) => Some(Outcome::Failed(error.to_owned())),
+            _ => Some(Outcome::Failed(CUT_OFF.to_owned())),
         })
     }
 
@@ -860,11 +869,18 @@ impl ScheduleRuns {
     }
 
     async fn record_end(&self, mut run: Run, outcome: Outcome) {
-        self.complete(&mut run.row, if outcome.is_ok() { "completed" } else { "failed" });
-        run.row.error = outcome.err();
+        let status = match &outcome {
+            Outcome::Completed => "completed",
+            Outcome::Failed(_) => "failed",
+            Outcome::Cancelled => "cancelled",
+        };
+        self.complete(&mut run.row, status);
+        run.row.error = match outcome {
+            Outcome::Failed(error) => Some(error),
+            _ => None,
+        };
         let key = run.key.clone();
-        let stops = run.schedule.prop("onFailure") == Js::str("stop")
-            && !key.schedule.starts_with(REPO_PREFIX);
+        let stops = run.schedule.prop("onFailure") == Js::str("stop");
         if run.row.error.is_some() && stops {
             self.stop_schedule(&key).await;
         }

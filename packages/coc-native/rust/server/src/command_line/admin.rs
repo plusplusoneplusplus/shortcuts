@@ -20,13 +20,14 @@ use coc_native_core::store::tool_output::{
 };
 
 use super::console::{ask, Console};
+use super::move_db;
 use super::parser::Parsed;
 use super::place::Place;
-use crate::chat_database;
+use crate::chat_database::{self, hosted};
 
 /// `EXIT_CODES` of coc's `exit-codes.ts`.
-const SUCCESS: u8 = 0;
-const EXECUTION_ERROR: u8 = 1;
+pub(super) const SUCCESS: u8 = 0;
+pub(super) const EXECUTION_ERROR: u8 = 1;
 const CONFIG_ERROR: u8 = 2;
 
 /// Rows per write transaction, and batches between checkpoints of the WAL.
@@ -43,6 +44,7 @@ pub fn run(command: &str, parsed: &Parsed) -> u8 {
     };
     let done = match command {
         "wipe-data" => wipe_data(&place, parsed, console),
+        "move-db" => move_db::run(&place, parsed, console),
         _ => compact_db(&place, parsed, console),
     };
     done.unwrap_or_else(|error| console.thrown(&error))
@@ -52,9 +54,9 @@ fn database_file(place: &Place) -> String {
     join(&[&place.data_dir, "processes.db"])
 }
 
-/// Open the chat database, made and upgraded first when that is due. With
+/// Open the chat database file, made and upgraded first when that is due. With
 /// `keep`, coc-server's own database is backed up before an upgrade.
-fn open(place: &Place, console: Console, keep: bool) -> Result<Database, String> {
+pub(super) fn open_file(place: &Place, console: Console, keep: bool) -> Result<Database, String> {
     if place.read_again(console)?.prop("store").prop("backend") == Js::str("file") {
         console.warning("store.backend: file is unsupported; using the SQLite process store.");
     }
@@ -76,7 +78,10 @@ fn open(place: &Place, console: Console, keep: bool) -> Result<Database, String>
 
 fn wipe_data(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, String> {
     console.info(&format!("Data directory: {}", place.data_dir));
-    let database = open(place, console, false)?;
+    let database = match hosted::address(Path::new(&place.data_dir))? {
+        Some(address) => hosted::open(&address)?,
+        None => open_file(place, console, false)?,
+    };
     let done = wipe(&database, &place.data_dir, parsed, console);
     let _ = database.close();
     Ok(done.unwrap_or_else(|error| {
@@ -193,6 +198,10 @@ impl std::fmt::Display for Compacted {
 }
 
 fn compact_db(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, String> {
+    if hosted::address(Path::new(&place.data_dir))?.is_some() {
+        console.error("The chats are in a Postgres database, which compacts itself.");
+        return Ok(CONFIG_ERROR);
+    }
     let file = database_file(place);
     if !exists(&file) {
         console.error(&format!("No process database at {file}"));
@@ -213,7 +222,7 @@ fn compact_db(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, St
 
     let batch_size = parsed.text("batch-size").map_or(BATCH_SIZE, |text| parse_int(text) as i64);
     let copy = format!("{file}.vacuum-tmp");
-    let database = open(place, console, true)?;
+    let database = open_file(place, console, true)?;
     let done = compact(&database, batch_size.max(1), console).and_then(|()| {
         if vacuum {
             swap_in(&database, &file, &copy, console)

@@ -18,6 +18,7 @@ import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 
 export type QueueTerminalOutcome =
     | { status: 'completed' }
+    | { status: 'cancelled' }
     | { status: 'failed'; error: unknown };
 
 /** Narrow, typed view of the queue-manager events schedule execution consumes. */
@@ -133,7 +134,7 @@ export function getTerminalOutcome(task: QueuedTask | undefined): QueueTerminalO
     if (!task) return undefined;
     if (task.status === 'completed') return { status: 'completed' };
     if (task.status === 'failed') return { status: 'failed', error: task.error };
-    if (task.status === 'cancelled') return { status: 'failed', error: 'Task cancelled' };
+    if (task.status === 'cancelled') return { status: 'cancelled' };
     return undefined;
 }
 
@@ -159,11 +160,11 @@ export function taskFailedSignal(matches: (task: QueuedTask) => boolean): QueueT
     };
 }
 
-/** Terminal signal for `taskCancelled` — resolves failed with a cancel reason. */
+/** Terminal signal for `taskCancelled`. */
 export function taskCancelledSignal(matches: (task: QueuedTask) => boolean): QueueTerminalSignal {
     return (bus, resolveOnce) => {
         const listener = (task: QueuedTask) => {
-            if (matches(task)) resolveOnce({ status: 'failed', error: 'Task cancelled' });
+            if (matches(task)) resolveOnce({ status: 'cancelled' });
         };
         bus.on('taskCancelled', listener);
         return () => bus.off('taskCancelled', listener);

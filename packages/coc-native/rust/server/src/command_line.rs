@@ -16,6 +16,7 @@ mod api;
 mod console;
 mod git_credential;
 mod help;
+mod move_db;
 mod parser;
 mod place;
 mod plugins;

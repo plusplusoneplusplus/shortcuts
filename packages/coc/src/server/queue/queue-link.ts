@@ -98,6 +98,7 @@ function argsOf(op: Operation, args: unknown[]): string {
 function amended(task: QueuedTask, amendment: TaskAmendment): string {
     return toJson([task.id, {
         processId: task.processId,
+        ...(amendment.result !== undefined ? { result: task.result } : {}),
         ...(amendment.payload ? { payload: task.payload } : {}),
         ...(amendment.config ? { config: task.config } : {}),
     }]);
@@ -255,7 +256,11 @@ export class QueueLink {
         const providers = Array.isArray(body.providers) ? body.providers.map(String) : [];
         const withdraw = serverTurns().offer(task.id, providers, send);
         executor.runTask(task).finally(withdraw).then(
-            ({ success, result, error }) => success ? send({ outcome: 'done', result: JSON.stringify(result) }) : failed(error),
+            async ({ success, result, error }) => {
+                await this.stored();
+                if (success) {send({ outcome: 'done', result: JSON.stringify(result) });}
+                else {failed(error);}
+            },
             failed,
         ).catch(failed);
         // The task goes on without the stream; only a stop ends it.

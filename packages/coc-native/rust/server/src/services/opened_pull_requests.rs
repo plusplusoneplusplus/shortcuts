@@ -7,6 +7,7 @@ use std::sync::{Arc, LazyLock};
 
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::access::build_policy;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::shared_git::pull_requests::{
     calls_of_turns, detect, synthetic_remote, DetectedPullRequest,
@@ -71,6 +72,60 @@ pub fn opened_by(database: &Database, chat: &str) -> Result<Vec<Js>, String> {
     let turns = get_conversation_turns_json(database, chat).map_err(|error| error.to_string())?;
     let turns: Value = serde_json::from_str(&turns).map_err(|error| error.to_string())?;
     Ok(detect(&calls_of_turns(&turns), None).iter().map(facts).collect())
+}
+
+/// Bind pull request `number` to `chat`: of the registered repo, or of `origin`
+/// when the repo is a sandbox's. With `keep` it stays with the chat it was bound
+/// to before. Answers `{originId, prId, taskId}`; `Undef` for an unknown repo.
+pub async fn bind_one(
+    chats: &ChatDatabase,
+    (repo, origin, number): (String, Option<String>, String),
+    chat: String,
+    keep: bool,
+) -> Result<Js, String> {
+    let bound = with_database(chats, move |database, data_dir| {
+        let origin = match origin {
+            Some(origin) => origin,
+            None => match Known::read(database, data_dir)?.get(&repo) {
+                Some(repo) => origin_id(database, &REMOTES, repo)?,
+                None => return Ok(Js::Undef),
+            },
+        };
+        let bindings = ChatBindings::new(database.clone(), BoundTo::PullRequest);
+        let (task, now) = (bare(&chat), iso_from_millis(now_millis()));
+        let owner = database.transaction(|| {
+            if let Some(known) = bindings.get(&origin, &number)?.filter(|_| keep) {
+                return Ok(known.task_id);
+            }
+            bindings.bind(&origin, &number, &task, &now).map(|()| task.clone())
+        });
+        Ok(Js::obj(vec![
+            ("originId", Js::Str(origin)),
+            ("prId", Js::Str(number)),
+            ("taskId", Js::Str(owner.map_err(bindings_failed)?)),
+        ]))
+    });
+    bound.await.map_err(reason)
+}
+
+/// The repos of `project`: the `ids` of all, and the `live` ones with their
+/// real folders. Fails when the project can't be read.
+pub async fn project_repos(chats: &ChatDatabase, project: String) -> Result<Js, String> {
+    let repos = with_database(chats, move |database, data_dir| {
+        let known = Known::read(database, data_dir)?;
+        let members = known.run("resolveMembers", &project, vec![("strict", Js::Bool(true))])?;
+        let mut ids: Vec<Js> = Vec::new();
+        for id in items(&members).iter().map(|member| member.prop("workspaceId")) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        let policy = build_policy(&members).map_err(|error| {
+            failed("reading the project", error.to_js().prop("message").js_string())
+        })?;
+        Ok(Js::obj(vec![("ids", Js::Arr(ids)), ("live", policy.prop("liveMembers"))]))
+    });
+    repos.await.map_err(reason)
 }
 
 /// Why `with_database` has no answer.

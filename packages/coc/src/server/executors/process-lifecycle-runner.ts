@@ -32,6 +32,7 @@ import type {
 import {
     asPlanFilePath,
     finishedTurnTokenUpdates,
+    forgeQueueTaskTimeout,
     followUpFailureError,
     isTerminalProcessStatus,
     processResultText,
@@ -936,8 +937,20 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 ?? mergeConsecutiveContentItems(this.getTimelineBuffer(processId) || []);
 
             // A reply the user stopped is kept with a "Stopped" marker.
+            const processStatus = (await getProcessInfo(this.store, processId))?.status;
             const userStopped = opts.cancelledTasks.has(task.id)
-                || (await getProcessInfo(this.store, processId))?.status === 'cancelling';
+                || processStatus === 'cancelling' || processStatus === 'cancelled';
+            const scriptFailure = isRunScriptPayload(task.payload as Record<string, unknown>)
+                && result && typeof result === 'object' && 'success' in result && result.success === false
+                ? result as import('./shell-executor').ShellExecutionResult
+                : undefined;
+            const scriptError = scriptFailure
+                ? scriptFailure.timedOut
+                    ? `Timed out after ${(forgeQueueTaskTimeout(task.config.timeoutMs) ?? scriptFailure.durationMs) / 1000} s`
+                    : scriptFailure.result.exitCode === null
+                        ? 'Script terminated'
+                        : `Exit code ${scriptFailure.result.exitCode}`
+                : undefined;
 
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
@@ -968,7 +981,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         filterStreaming: true,
                         additionalUpdates: (current) => {
                             // A stop requested while executing finalizes as cancelled.
-                            const status = settledTurnStatus('success', current.status, opts.cancelledTasks.has(task.id));
+                            const status = scriptError
+                                ? settledTurnStatus('failure', current.status, opts.cancelledTasks.has(task.id))
+                                : settledTurnStatus('success', current.status, opts.cancelledTasks.has(task.id));
                             if (!status) return {};
                             const tokenUpdates = finishedTurnTokenUpdates(current, tokenUsage);
                             const baseMetadata = {
@@ -981,6 +996,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             return {
                                 status,
                                 endTime: new Date(),
+                                ...(status === 'failed' && scriptError ? { error: scriptError } : {}),
                                 ...(status === 'completed' ? clearStaleRestartError(current.error) : {}),
                                 result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
@@ -1093,6 +1109,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 logger.error(LogCategory.AI, `[QueueExecutor] Failed to persist conversation turn for ${processId} — turn may be lost: ${err instanceof Error ? err.message : String(err)}`);
             }
 
+            if (scriptError && !userStopped) {
+                amendTask(opts, task, { result });
+                return { success: false, result, error: new Error(scriptError), durationMs: Date.now() - startTime };
+            }
             return { success: true, result, durationMs: Date.now() - startTime };
         } catch (error) {
             const errorMsg = error instanceof Error ? error.message : String(error);

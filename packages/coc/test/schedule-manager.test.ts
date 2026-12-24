@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { NativeRepoScheduleOverrideStore } from '@plusplusoneplusplus/coc-native';
 import { ScheduleManager } from '../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../src/server/schedule/schedule-yaml-persistence';
 
@@ -66,6 +67,11 @@ function createDeferredQueueManager() {
             task.completedAt = Date.now();
             task.error = error.message;
             emitter.emit('taskFailed', task, error);
+        },
+        cancel(taskId: string) {
+            const task = tasks.get(taskId);
+            task.status = 'cancelled';
+            emitter.emit('taskCancelled', task);
         },
         ralphComplete(event: Record<string, unknown>) {
             emitter.emit('ralphSessionComplete', {
@@ -288,6 +294,62 @@ describe('ScheduleManager', () => {
                 && String(e.run?.error).includes('queued task failed')
             )).toBe(true);
 
+            mgr.dispose();
+        });
+
+        it('stops an activated repo schedule after a failed manual run', async () => {
+            const root = path.join(dataDir, 'repo');
+            const dir = path.join(root, '.github', 'schedules');
+            fs.mkdirSync(dir, { recursive: true });
+            const file = path.join(dir, 'failure.yaml');
+            const yaml = 'name: Failure\ntarget: exit 3\ntargetType: script\nonFailure: stop\n';
+            fs.writeFileSync(file, yaml);
+            const overrides = new NativeRepoScheduleOverrideStore(dataDir);
+            const queue = createDeferredQueueManager();
+            const mgr = new ScheduleManager(persistence, queue as any, overrides);
+            try {
+                await mgr.registerWorkspacePath(REPO_ID, root);
+                await mgr.updateSchedule(REPO_ID, 'repo:failure', { status: 'active' });
+                expect(overrides.load(REPO_ID)['repo:failure']?.status).toBe('active');
+                const pending = mgr.triggerRun(REPO_ID, 'repo:failure');
+                queue.fail(await waitForQueuedTask(queue), new Error('Exit code 3'));
+                expect(await pending).toMatchObject({ status: 'failed', error: 'Exit code 3' });
+                expect(mgr.getSchedule(REPO_ID, 'repo:failure')?.status).toBe('stopped');
+                await vi.waitFor(() => expect(overrides.load(REPO_ID)['repo:failure']?.status).toBe('stopped'));
+                expect(fs.readFileSync(file, 'utf8')).toBe(yaml);
+            } finally {
+                mgr.dispose();
+            }
+        });
+
+        it('keeps a cancelled run cancelled without stopping the schedule', async () => {
+            const queue = createDeferredQueueManager();
+            const mgr = new ScheduleManager(persistence, queue as any);
+            const schedule = await mgr.addSchedule(REPO_ID, {
+                name: 'Cancelled', target: 'echo hi', cron: '0 9 * * *', params: {},
+                targetType: 'script', onFailure: 'stop', status: 'active',
+            });
+            const runPromise = mgr.triggerRun(REPO_ID, schedule.id);
+            await waitForQueuedTask(queue);
+            queue.cancel(queue.taskIds()[0]);
+            expect(await runPromise).toMatchObject({ status: 'cancelled' });
+            expect(mgr.getRunHistory(REPO_ID, schedule.id)[0].status).toBe('cancelled');
+            expect(mgr.getSchedule(REPO_ID, schedule.id)?.status).toBe('active');
+            mgr.dispose();
+        });
+
+        it('records a script timeout and stops the schedule', async () => {
+            const queue = createDeferredQueueManager();
+            const mgr = new ScheduleManager(persistence, queue as any);
+            const schedule = await mgr.addSchedule(REPO_ID, {
+                name: 'Timed out', target: 'sleep 60', cron: '0 9 * * *', params: {},
+                targetType: 'script', onFailure: 'stop', status: 'active',
+            });
+            const pending = mgr.triggerRun(REPO_ID, schedule.id);
+            queue.fail(await waitForQueuedTask(queue), new Error('Timed out after 60 s'));
+            expect(await pending).toMatchObject({ status: 'failed', error: 'Timed out after 60 s' });
+            expect(mgr.getRunHistory(REPO_ID, schedule.id)[0]).toMatchObject({ status: 'failed', error: 'Timed out after 60 s' });
+            expect(mgr.getSchedule(REPO_ID, schedule.id)?.status).toBe('stopped');
             mgr.dispose();
         });
 

@@ -207,6 +207,7 @@ impl Run {
             "running" => AutomationRunStatus::Running,
             "completed" => AutomationRunStatus::Succeeded,
             "failed" => AutomationRunStatus::Failed,
+            "cancelled" => AutomationRunStatus::Cancelled,
             "missed" => AutomationRunStatus::Missed,
             _ => AutomationRunStatus::Unspecified,
         };

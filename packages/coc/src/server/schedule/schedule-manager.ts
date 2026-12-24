@@ -588,7 +588,7 @@ export class ScheduleManager extends EventEmitter {
     }
 
     private handleFailureStop(repoId: string, scheduleId: string): void {
-        const schedule = this.schedules.get(repoId)?.get(scheduleId);
+        const schedule = this.getSchedule(repoId, scheduleId);
         if (!schedule) return;
         schedule.status = 'stopped';
         this.jobs.cancel(this.jobId(repoId, scheduleId));

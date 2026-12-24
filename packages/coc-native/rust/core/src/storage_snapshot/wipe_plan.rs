@@ -29,8 +29,10 @@ const CLEAR_PAUSE: Duration = Duration::from_millis(5);
 const TEAMS_CHANNEL_BINDINGS: &str = "teams-channel-bindings.json";
 
 const SANDBOX_LOCAL_FILES: &str = "sandbox-local-files";
-/// The chats as they were before `coc-server` took the database over.
-const CHAT_DATABASE_BACKUP: &str = "processes.db.before-rust";
+/// The chats as they were before `coc-server` took the database over, and
+/// before they moved to a Postgres server.
+const CHAT_DATABASE_BACKUPS: [&str; 2] =
+    ["processes.db.before-rust", "processes.db.before-postgres"];
 
 /// The files and folders a wipe deletes.
 #[derive(Debug, Default)]
@@ -196,7 +198,7 @@ impl WipePlan {
             "Failed to delete Teams channel bindings: ",
         ));
         errors.extend(delete_files_missing_ok(
-            &[join(&[&self.data_dir, CHAT_DATABASE_BACKUP])],
+            &CHAT_DATABASE_BACKUPS.map(|backup| join(&[&self.data_dir, backup])),
             "Failed to delete the chat database backup: ",
         ));
         if remove_all(&join(&[&self.data_dir, SANDBOX_LOCAL_FILES])).is_err() {

@@ -76,7 +76,11 @@ export function createMockSandboxService(
             sandboxes: [...sandboxes]
                 .filter(s => !req.origin || s.origin?.server === req.origin || `${s.origin?.server}:${s.origin?.project}` === req.origin)
                 .sort((a, b) => Number((b.activityAt?.seconds ?? 0n) - (a.activityAt?.seconds ?? 0n)))
-                .map(s => clone(SandboxSchema, s)),
+                .map(s => {
+                    const listed = clone(SandboxSchema, s);
+                    if (listed.origin) {listed.origin.instructions = '';}
+                    return listed;
+                }),
         }),
         getSandboxCapacity: () => {
             const count = (state: SandboxState) => sandboxes.filter(s => s.state === state).length;

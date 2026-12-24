@@ -204,6 +204,8 @@ export class ScheduleExecutor {
                     : await this.waitForTaskTerminal(run.taskId);
                 if (outcome.status === 'completed') {
                     finaliseRun(run, 'completed');
+                } else if (outcome.status === 'cancelled') {
+                    finaliseRun(run, 'cancelled');
                 } else {
                     finaliseRun(run, 'failed', outcome.error);
                     if (schedule.onFailure === 'stop') {
@@ -269,7 +271,7 @@ export class ScheduleExecutor {
             // via the `ralphSessionComplete` signal.
             precheck: task => {
                 const outcome = getTerminalOutcome(task);
-                return outcome?.status === 'failed' ? outcome : undefined;
+                return outcome && outcome.status !== 'completed' ? outcome : undefined;
             },
             signals: [
                 ralphSessionCompleteSignal(
@@ -419,7 +421,7 @@ function matchesScheduledRalphTask(
 /** Stamp completedAt, durationMs, and optionally error on a run record. */
 function finaliseRun(
     run: ScheduleRunRecord,
-    status: 'completed' | 'failed',
+    status: 'completed' | 'failed' | 'cancelled',
     error?: unknown,
 ): void {
     run.status = status;

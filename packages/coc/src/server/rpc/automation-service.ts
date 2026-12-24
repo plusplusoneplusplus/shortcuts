@@ -55,6 +55,7 @@ const RUN_STATUS: Record<string, AutomationRunStatus> = {
     running: AutomationRunStatus.RUNNING,
     completed: AutomationRunStatus.SUCCEEDED,
     failed: AutomationRunStatus.FAILED,
+    cancelled: AutomationRunStatus.CANCELLED,
     missed: AutomationRunStatus.MISSED,
 };
 

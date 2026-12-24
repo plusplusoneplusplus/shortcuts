@@ -53,18 +53,47 @@ pub fn swap(file_path: &str, expected: Option<&str>, content: &str) -> Result<bo
     Ok(true)
 }
 
-/// `mkdir -p` the parent, write `<file>.tmp`, rename it over the file.
+/// `mkdir -p` the parent, write a temporary file beside it, rename that over the
+/// file. Each write has its own, so two at once both succeed and the last wins.
 pub fn write_atomic(file_path: &str, text: &str) -> Result<(), String> {
     let dir = dirname(file_path);
     fs::create_dir_all(&dir).map_err(|e| node_error(&e, "mkdir", Some(&dir), None))?;
-    let tmp = format!("{file_path}.tmp");
-    fs::write(&tmp, text.as_bytes()).map_err(|e| node_error(&e, "open", Some(&tmp), None))?;
-    fs::rename(&tmp, file_path).map_err(|e| node_error(&e, "rename", Some(&tmp), Some(file_path)))
+    let tmp = format!("{file_path}.{}.tmp", uuid::Uuid::new_v4().simple());
+    let written = fs::write(&tmp, text.as_bytes())
+        .map_err(|e| node_error(&e, "open", Some(&tmp), None))
+        .and_then(|()| {
+            fs::rename(&tmp, file_path)
+                .map_err(|e| node_error(&e, "rename", Some(&tmp), Some(file_path)))
+        });
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Windows may refuse to replace a file that another write is replacing.
+    #[cfg(unix)]
+    #[test]
+    fn writes_at_the_same_time_all_succeed_and_leave_one_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("kept.json");
+        let file = file.to_str().unwrap();
+        std::thread::scope(|scope| {
+            for writer in 0..8 {
+                scope.spawn(move || {
+                    for _ in 0..100 {
+                        write_atomic(file, &writer.to_string()).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(read_text(file).unwrap().len(), 1);
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_change_of_outdated_text_is_not_written() {
