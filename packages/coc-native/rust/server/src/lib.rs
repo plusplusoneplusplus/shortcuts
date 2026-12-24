@@ -64,6 +64,7 @@ mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
+pub mod peer_rpc;
 pub mod peer_rpc_client;
 pub mod plan_pr_watches;
 pub mod pr_watches;
@@ -579,6 +580,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
+                    if let Some(links) = &stores.peer_channel {
+                        links.answer_calls(services);
+                    }
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                         let tally = services.tally();

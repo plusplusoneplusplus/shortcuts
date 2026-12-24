@@ -6,8 +6,8 @@
 pub mod graph;
 pub mod microsoft;
 pub mod phone;
-pub mod remote;
 pub mod queue;
+pub mod remote;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -365,6 +365,9 @@ impl Front {
         let mut registry = Registry::for_owners(&owners, &node, &stores);
         if let (Some(providers), Some(store)) = (providers, &stores.accounts) {
             accounts::register(&mut registry, &node, store, providers);
+        }
+        if let Some(links) = &stores.peer_channel {
+            links.answer_calls(&registry);
         }
         let local = Arc::new(OnceLock::from(registry));
         tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
