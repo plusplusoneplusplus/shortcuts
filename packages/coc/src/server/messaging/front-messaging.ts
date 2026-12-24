@@ -122,7 +122,7 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
 
     private async admit(
         deps: FrontMessagingDeps, { source, taskId, workspaceId, processId, followUp, text, mode, images }: AdmitRequest,
-    ): Promise<{ outcome: 'admitted' | 'refused' }> {
+    ): Promise<{ outcome: 'admitted' } | { outcome: 'refused'; error: string }> {
         const send = deps.enqueue[source];
         if (!send) {throw new Error(`Requests from ${source} are not queued here`);}
         const controlled = deps.controlsChats();
@@ -145,7 +145,7 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
             }
         } catch (error) {
             console.error('[messaging] Could not queue a request:', error);
-            return { outcome: 'refused' };
+            return { outcome: 'refused', error: error instanceof Error ? error.message : String(error) };
         }
         // `coc-server` looks for the task in its own copy of the queue.
         await this.deps.queueStored?.();

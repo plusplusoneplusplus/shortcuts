@@ -263,7 +263,7 @@ impl RequestQueue for Shared {
             Ok(())
         } else {
             // This one always knows whether it did.
-            Err(NotAdded::Refused)
+            Err(NotAdded::Refused("refused".into()))
         }
     }
 }

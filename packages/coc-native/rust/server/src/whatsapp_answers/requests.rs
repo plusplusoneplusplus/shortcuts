@@ -92,10 +92,10 @@ pub trait RequestQueue: Send + Sync {
 }
 
 /// Why a request was not queued.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotAdded {
-    /// It surely did not get there.
-    Refused,
+    /// It surely did not get there, for this reason.
+    Refused(String),
     /// Nobody knows.
     Unknown,
 }
@@ -825,7 +825,7 @@ impl Visit<'_> {
             self.check()?;
         }
         shared.queue.add(request).await.map_err(|failure| match failure {
-            NotAdded::Refused => Failure::Other,
+            NotAdded::Refused(_) => Failure::Other,
             NotAdded::Unknown => Failure::Unconfirmed,
         })
     }

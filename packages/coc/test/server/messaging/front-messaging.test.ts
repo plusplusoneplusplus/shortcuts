@@ -131,7 +131,7 @@ describe('requests', () => {
     it('are refused only when they are not queued', async () => {
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
         const enqueue = { whatsapp: async () => { throw new Error('observer'); } };
-        expect(await setup(undefined, {}, { enqueue }).ask('messaging-request', REQUEST)).toEqual({ outcome: 'refused' });
+        expect(await setup(undefined, {}, { enqueue }).ask('messaging-request', REQUEST)).toEqual({ outcome: 'refused', error: 'observer' });
         expect(await setup(undefined, {}, { enqueue, getTask: () => ({}) as never }).ask('messaging-request', REQUEST)).toEqual({ outcome: 'admitted' });
         // One this process has no way to queue is a mistake, not a refusal.
         await expect(setup().ask('messaging-request', { ...REQUEST, source: 'teams' })).rejects.toThrow('teams');
@@ -151,7 +151,7 @@ describe('requests', () => {
         expect(enqueue).toHaveBeenLastCalledWith(expect.objectContaining({ processId: 'free', botControl: undefined }), true);
 
         chats.taken.metadata.botControl = { ...chats.free.metadata.botControl, source: 'teams', controllerKey: 'teams', controllerLabel: 'Teams' };
-        expect(await ask('messaging-request', { ...REQUEST, processId: 'taken', followUp: true })).toEqual({ outcome: 'refused' });
+        expect(await ask('messaging-request', { ...REQUEST, processId: 'taken', followUp: true })).toEqual({ outcome: 'refused', error: expect.stringContaining('controlled') });
         // Its first task still waits, so there is no chat to claim.
         expect(await ask('messaging-request', { ...REQUEST, processId: 'queue_t0', followUp: true })).toEqual({ outcome: 'admitted' });
         expect(enqueue).toHaveBeenCalledTimes(3);

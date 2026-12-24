@@ -501,7 +501,9 @@ impl RequestQueue for NodeChats {
         })?;
         match answer["outcome"].as_str() {
             Some("admitted") => Ok(()),
-            Some("refused") => Err(NotAdded::Refused),
+            Some("refused") => {
+                Err(NotAdded::Refused(answer["error"].as_str().unwrap_or_default().to_owned()))
+            }
             _ => Err(NotAdded::Unknown),
         }
     }
