@@ -382,9 +382,9 @@ fn residual_usage(
     };
     if let Some(breakdown) = &total.cost_breakdown {
         let used = |get: fn(&TokenCostBreakdown) -> f64| {
-            turns.iter().filter_map(|turn| turn.usage.cost_breakdown.as_ref()).map(get).sum()
+            turns.iter().filter_map(|turn| turn.usage.cost_breakdown.as_ref()).map(get).sum::<f64>()
         };
-        let cost_difference = |total, used| {
+        let cost_difference = |total: f64, used: f64| {
             let difference = (total - used).max(0.0);
             let tolerance = f64::EPSILON * total.abs().max(used.abs()).max(1.0) * 4.0;
             (difference > tolerance).then_some(difference)
