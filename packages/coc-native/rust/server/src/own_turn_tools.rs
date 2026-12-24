@@ -620,7 +620,9 @@ impl Offer<'_> {
         if !built.whole && !self.browser_on() {
             return;
         }
-        let more = self.asked.place.tools(self.asked.chat, workspace, built.whole, attended);
+        let linked = on(self.config, &["features", "linkedPullRequests"]);
+        let more =
+            self.asked.place.tools(self.asked.chat, workspace, built.whole, attended, linked);
         built.tools.extend(more);
     }
 

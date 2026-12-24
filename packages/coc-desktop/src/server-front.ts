@@ -77,8 +77,9 @@ export function frontStopError(reason: string): Error {
 }
 
 /**
- * What to add to `env` to run everything on the old (Node) server: a part that
- * coc-server owns may need the chat database there too, so all of them go back.
+ * What to add to `env` to have the chats on the old (Node) server. Every part
+ * that `env` gives to coc-server goes back too, since it may need them there;
+ * coc-server itself keeps the defaults that need them with Node.
  */
 export function oldServerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     const owners = Object.keys(env).filter(name => /^COC_(STORE|SERVICE|TURN)_OWNER_/i.test(name));

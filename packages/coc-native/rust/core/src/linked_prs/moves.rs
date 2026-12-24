@@ -9,6 +9,7 @@
 //! Host operations, as the sandbox engine's: `git(args, cwd, options)` answers
 //! git's output, `credentialHeader(host, url)` the remote's sign-in.
 
+use crate::forge_git::parse_symref_default_branch;
 use crate::llm_tools::{Host, ToolError};
 use crate::ralph::json::Js;
 use crate::sandbox_repo_url::parse;
@@ -65,6 +66,15 @@ const PLAIN_REBASE: [&str; 6] = [
     "-c",
     "rebase.updateRefs=false",
 ];
+
+/// The default branch of the repo at `repo_url`, asked from the folder `cwd`.
+pub async fn default_branch(repo_url: &str, cwd: &str, host: &impl Host) -> Done<String> {
+    let repo = parse(repo_url).map_err(ToolError::new)?;
+    let git = Git { host, cwd, network: network_options(&repo, host).await? };
+    let head = git.remote(&["ls-remote", "--symref", &repo.url, "HEAD"]).await?;
+    parse_symref_default_branch(&head)
+        .ok_or_else(|| ToolError::new(format!("{repo_url} has no default branch")))
+}
 
 pub async fn move_commits(part: Move<'_>, host: &impl Host) -> Done<Moved> {
     let Move { cwd, repo_url, branch, onto, own_from } = part;

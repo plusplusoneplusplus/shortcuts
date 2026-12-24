@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { cocServerBinaryCandidates } from '@plusplusoneplusplus/coc-native';
+import { defaultsInNode } from './rust-switches';
 
 const RUST_TARGET = path.resolve(__dirname, '../../../coc-native/rust/target');
 const EXE = process.platform === 'win32' ? '.exe' : '';
@@ -39,7 +40,10 @@ export interface FrontProcess {
     close(): Promise<void>;
 }
 
-/** Start coc-server with a Node child that only passes on the channel's port and secret. */
+/**
+ * Start coc-server with a Node child that only passes on the channel's port and
+ * secret. It owns only what `env` says, since this process has no defaults.
+ */
 export async function spawnFrontBesideStandIn(binary: string, env: Record<string, string>): Promise<FrontProcess> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-stand-in-front-'));
     const [entry, found] = [path.join(dir, 'entry.mjs'), path.join(dir, 'env.json')];
@@ -50,7 +54,7 @@ renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
 setInterval(() => {}, 1000);
 `);
     const server = spawn(binary, ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
-        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env },
+        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...defaultsInNode(), ...env },
     });
     let [stderr, url] = ['', undefined as string | undefined];
     server.stderr.on('data', (chunk: Buffer) => {
