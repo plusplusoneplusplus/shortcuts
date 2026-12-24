@@ -4,14 +4,14 @@
 //!
 //! Answered while this front owns the timers of all three
 //! (`COC_STORE_OWNER_CHAT_TIMERS` and `COC_STORE_OWNER_PR_WATCHES`) and Node
-//! has crons on. Starting a watch, and finding the workspace of a cron stored
-//! before crons had one, need what runs in Node, so those are declined.
+//! has crons on. Finding the workspace of a cron stored before crons had one, or
+//! of a chat that is not stored yet, needs Node's queue, so those are declined.
 
 use coc_api::v1::automation_trigger::Kind;
 use coc_api::v1::{
     Automation, AutomationAction, AutomationActionKind, AutomationRun, AutomationRunStatus,
-    AutomationSource, AutomationState, AutomationTrigger, IntervalTrigger, OnceTrigger,
-    PullRequestTrigger,
+    AutomationSource, AutomationState, AutomationTrigger, CreateAutomationRequest, IntervalTrigger,
+    OnceTrigger, PullRequestTrigger,
 };
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::GROUP_ID_PREFIX;
@@ -21,12 +21,13 @@ use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::trigger;
 use coc_native_core::triggers::js_text::{slice_units, trim};
 use prost_types::Timestamp;
+use serde_json::json;
 
 use super::automation_service::automation_id;
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::chat_timers::{ChatTimers, CronChange};
-use crate::pr_watches::{watch_of, PrWatches};
+use crate::pr_watches::{watch_of, NotCreated, PrWatches};
 use crate::stores::Stores;
 
 const CRON: &str = "chat-cron:";
@@ -193,6 +194,43 @@ impl ChatAutomations {
         };
         let changed = changed.ok_or_else(|| not_found(id))?.map_err(refused)?;
         Ok(message(workspace, &changed))
+    }
+
+    /// A pull request watch for a chat, or with `run_once` a one-time fix.
+    pub async fn create(&self, req: CreateAutomationRequest) -> Result<Automation, Answer> {
+        if !self.timers.on() || !self.watches.on() {
+            return Err(Answer::Decline);
+        }
+        let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
+        let triggers = req.automation.map(|wanted| wanted.triggers).unwrap_or_default();
+        let mut triggers = triggers.into_iter().map(|trigger| trigger.kind);
+        let pr = match (triggers.next(), triggers.next()) {
+            (Some(Some(Kind::PullRequest(pr))), None) => pr,
+            _ => PullRequestTrigger::default(),
+        };
+        if pr.origin_id.is_empty() || pr.pr_id.is_empty() {
+            let why = "a chat automation needs exactly one pull_request trigger with origin_id and pr_id";
+            return Err(ConnectError::new(Code::InvalidArgument, why).into());
+        }
+        let wide = pr.fix_conflicts && !req.run_once;
+        let request = json!({
+            "processId": req.chat_id,
+            "event": {
+                "type": "condition-monitor", "monitor": "ci-failure",
+                "originId": pr.origin_id, "prId": pr.pr_id,
+                "repairScope": if wide { "ci-and-conflicts" } else { "ci" },
+            },
+        });
+        let created = match req.run_once {
+            true => self.watches.repair_once(workspace, request).await,
+            false => self.watches.create(workspace, request, true).await,
+        };
+        created.map(|watch| of_watch(&watch)).map_err(|why| match why {
+            NotCreated::UnknownChat => Answer::Decline,
+            NotCreated::Invalid(why) => ConnectError::new(Code::InvalidArgument, why).into(),
+            NotCreated::Conflict(why) => refused(why),
+            NotCreated::Failed(error) => failed("creating the pull request watch", error),
+        })
     }
 
     pub async fn remove(&self, workspace: &str, key: &str, id: &str) -> Result<(), Answer> {
