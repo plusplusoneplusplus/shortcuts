@@ -331,6 +331,39 @@ async fn clocks_follow_the_rows() {
 }
 
 #[tokio::test]
+async fn a_fix_a_restart_kept_from_its_chat_goes_out_at_once() {
+    let held = |id: &str, receipt: Value| {
+        let mut watch = watch(id, 600_000.0, json!({ "inFlight": true }));
+        let mut event: Value = serde_json::from_str(&watch.event).unwrap();
+        event["repairDelivery"] = receipt;
+        watch.event = event.to_string();
+        watch
+    };
+    let receipt = |state: &str, attempts: u8| json!({ "id": "r", "prompt": "Fix", "state": state, "attempts": attempts });
+    let mut failed = receipt("pending", 2);
+    failed["retryAt"] = json!(now_ms() - 1000.0);
+    let mut waits = receipt("pending", 1);
+    waits["retryAt"] = json!(now_ms() + 600_000.0);
+    let rows = [
+        held("cut-off", receipt("pending", 2)),
+        held("failed-once", failed),
+        held("backs-off", waits),
+        held("runs", receipt("admitted", 1)),
+        watch("holds-none", 600_000.0, json!({})),
+    ];
+    let server = Server::start(unreadable(), &rows).await;
+    server.until_looked_at(&["cut-off", "failed-once"]).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(server.looked_at(), ["cut-off", "failed-once"]);
+    let attempts = |id: &str| {
+        let event: Value = serde_json::from_str(&server.row(id).event).unwrap();
+        event["repairDelivery"]["attempts"].clone()
+    };
+    // Only a try that failed counts.
+    assert_eq!([attempts("cut-off"), attempts("failed-once")], [json!(0), json!(1)]);
+}
+
+#[tokio::test]
 async fn answers_a_repair_by_hand_and_the_end_of_a_fix() {
     let mut fixing = watch("fixing", 600_000.0, json!({ "inFlight": true }));
     fixing.event = json!({

@@ -1085,8 +1085,11 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
 });
 
 describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** A chat whose pull request fails, watched by coc-server; `sender` sends it the fix. */
-    async function fixed(sender: 'node' | 'server', kills: readonly number[]) {
+    /**
+     * A chat whose pull request fails, watched by coc-server; `sender` sends it the fix.
+     * `kills`: after how many ms each run is cut off, or by which query once it finds a row.
+     */
+    async function fixed(sender: 'node' | 'server', kills: readonly (number | string)[]) {
         const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
         const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
         try {
@@ -1112,9 +1115,10 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
             } finally {
                 db.close();
             }
-            for (const ms of kills) {
+            for (const when of kills) {
                 await host.serve();
-                await new Promise(resolve => setTimeout(resolve, ms));
+                if (typeof when === 'number') {await new Promise(resolve => setTimeout(resolve, when));}
+                else {await vi.waitFor(() => expect(host.query(when)).not.toEqual([]), { timeout: 60_000, interval: 1 });}
                 await host.front.kill();
             }
             await host.serve();
@@ -1147,8 +1151,12 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
     }, 120_000);
 
-    it('come once however often the servers are killed', async () => {
-        const { said } = await fixed('server', [50, 200, 400, 600, 900]);
+    it.each([
+        { cutOff: 'however often the servers are killed', kills: [50, 200, 400, 600, 900] },
+        // The watch looks again only in an hour.
+        { cutOff: 'when the servers are killed before the chat has it', kills: [`SELECT 1 FROM triggers WHERE event LIKE '%"state":"pending"%'`] },
+    ])('come once $cutOff', async ({ kills }) => {
+        const { said } = await fixed('server', kills);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
 });

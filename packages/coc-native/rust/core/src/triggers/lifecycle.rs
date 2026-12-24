@@ -494,6 +494,19 @@ fn receipt_path(field: &'static str) -> [&'static str; 3] {
     [RECEIPT[0], RECEIPT[1], field]
 }
 
+/// A trigger as a restart finds it: whether the fix it holds can be sent now.
+/// A try that was cut off neither failed nor ended, and the chat takes a
+/// receipt once, so the patch counts only the tries that failed.
+pub fn resume_delivery(trigger: &Trigger, now: f64) -> Option<Patch> {
+    let receipt = trigger.delivery().filter(|receipt| receipt.state == "pending")?;
+    if !trigger.in_flight || receipt.retry_at.unwrap_or(0.0) > now {
+        return None;
+    }
+    // The second failure ends the tries, so there was one at most.
+    let failed = receipt.attempts.min(f64::from(u8::from(receipt.retry_at.is_some())));
+    Some(vec![set(&receipt_path("attempts"), &js_number(failed))])
+}
+
 pub fn begin_delivery(trigger: &Trigger, now: f64) -> DeliveryStart {
     let Some(receipt) = trigger.delivery() else {
         return DeliveryStart::Skip;
