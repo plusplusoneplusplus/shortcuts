@@ -126,10 +126,7 @@ fn named(values: Vec<(&str, Value)>) -> Parameters {
 /// indexes. Idempotent.
 pub fn ensure_crons_table(database: &Database) -> Result<()> {
     database.exec(CRONS_TABLE)?;
-    let columns = database.pragma("table_info(crons)")?;
-    let has_workspace =
-        columns.iter().any(|column| text_column(column, "name") == Some("workspace_id"));
-    if !has_workspace {
+    if !database.columns("crons")?.iter().any(|column| column == "workspace_id") {
         database.exec("ALTER TABLE crons ADD COLUMN workspace_id TEXT")?;
     }
     database.exec(CRONS_INDEXES)

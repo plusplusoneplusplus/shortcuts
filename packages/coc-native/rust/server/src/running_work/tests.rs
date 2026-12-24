@@ -189,7 +189,7 @@ async fn a_chat_says_that_its_work_goes_on_until_it_ends() {
     let (node, work, runs) = start(Some(Arc::clone(&end))).await;
     run_task(&node, &work, &runs, json!({})).await;
     node.lock().unwrap().send("forceFailTask", json!(["t", "Lost."]));
-    work.failed("t", "Lost.", Duration::from_millis(50)).await;
+    work.end_failed("t", "Lost.", Duration::from_millis(50)).await;
     let error = || chat(&work, "queue_t")["error"].as_str().map(str::to_owned);
     assert_eq!(error(), Some(format!("Lost. {STILL_RUNNING}")));
     end.notify_one();
@@ -203,7 +203,7 @@ async fn work_that_must_not_be_stopped_is_left_and_a_chat_that_moved_on_too() {
     run_task(&node, &work, &runs, json!({ "cancelRunning": false })).await;
     node.lock().unwrap().send("forceFailTask", json!(["t", "Lost"]));
     let began = Instant::now();
-    work.failed("t", "Lost", Duration::from_secs(60)).await;
+    work.end_failed("t", "Lost", Duration::from_secs(60)).await;
     assert!(began.elapsed() < Duration::from_secs(30), "it waits only for what it stopped");
     assert!(told(&node, "queue-stop-work").is_empty());
     assert_eq!(chat(&work, "queue_t")["error"], format!("Lost. {STILL_RUNNING}"));
@@ -216,7 +216,7 @@ async fn work_that_must_not_be_stopped_is_left_and_a_chat_that_moved_on_too() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(chat(&work, "queue_t")["status"], "running");
     // Nothing runs for it any more.
-    work.failed("t", "Lost again", Duration::from_secs(60)).await;
+    work.end_failed("t", "Lost again", Duration::from_secs(60)).await;
     let chat = chat(&work, "queue_t");
     assert_eq!((&chat["status"], &chat["error"]), (&json!("failed"), &json!("Lost again")));
 }
