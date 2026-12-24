@@ -112,6 +112,8 @@ export interface ConversationSearchResult {
     processType: string;
     workspaceId: string;
     startTime: string;
+    /** When the matching message was written (ISO). */
+    timestamp: string;
 }
 
 /**
@@ -129,6 +131,11 @@ export interface SearchFilter {
     offset?: number;
     /** Also match archived processes. Default false. */
     includeArchived?: boolean;
+    /**
+     * Search only this chat (process id), archived or not, before its latest
+     * user message. `since` and `until` then bound the messages' own times.
+     */
+    earlierIn?: string;
 }
 
 export interface PromptAutocompleteHistoryItem {

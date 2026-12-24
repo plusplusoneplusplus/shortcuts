@@ -13,6 +13,7 @@
     "lastUpdatedHoursDAgo": "Last updated {{hours}}d ago",
     "daysDHoursHLeft": "{{days}}d {{hours}}h left",
     "hoursHMinutesMLeft": "{{hours}}h {{minutes}}m left",
+    "resetPassed": "passed",
     "resetNotReported": "Reset not reported",
     "resetAbsoluteTimestamp": "Reset {{absolute}} · {{timestamp}}",
     "usedRequestsEntitlementRequestsUsed": "{{usedRequests}} / {{entitlementRequests}} used",

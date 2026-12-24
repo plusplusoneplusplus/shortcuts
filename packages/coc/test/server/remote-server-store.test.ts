@@ -156,4 +156,14 @@ describe('RemoteServerStore', () => {
         expect(() => store.update('missing', { label: 'X' })).toThrow(/not found/);
         expect(store.remove('missing')).toBeUndefined();
     });
+
+    it('takes the hosts ssh takes and refuses one it would read as an option', () => {
+        for (const host of ['ubuntu-arm', 'me@build-box.example.com', '192.168.1.20', 'fe80::1', 'my_alias']) {
+            expect(store.create({ kind: 'ssh', label: host, host, localPort: 4000 })).toMatchObject({ host });
+        }
+        const saved = store.list();
+        expect(() => store.create({ kind: 'ssh', label: 'Bad', host: ' -v', localPort: 4000 })).toThrow('host must not start with "-"');
+        expect(() => store.update(saved[0].id, { host: '-v' })).toThrow('host must not start with "-"');
+        expect(store.list()).toEqual(saved);
+    });
 });

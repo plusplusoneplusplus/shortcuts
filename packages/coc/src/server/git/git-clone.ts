@@ -4,7 +4,7 @@
  */
 
 import * as path from 'path';
-import { cloneDirectoryName, execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { cloneDirectoryName, execGitAsync, gitCloneArgs } from '@plusplusoneplusplus/coc-native';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 
 /**
@@ -42,6 +42,6 @@ export async function cloneInto(req: CloneRequest): Promise<string> {
     const gitUrl = req.url.trim();
     const parentDir = path.resolve(req.parentDir);
     const customDirName = req.dirName?.trim() || null;
-    await cloneRepository(customDirName ? ['clone', gitUrl, customDirName] : ['clone', gitUrl], parentDir);
+    await cloneRepository(gitCloneArgs(gitUrl, customDirName ?? ''), parentDir);
     return path.join(parentDir, customDirName ?? cloneDirectoryName(gitUrl));
 }

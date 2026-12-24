@@ -333,12 +333,12 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT, status TEXT,
           type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
         CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
-          role TEXT, content TEXT, interrupted INTEGER);
+          role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT);
         CREATE VIRTUAL TABLE conversation_search USING fts5(content);
         INSERT INTO processes VALUES ('first', 0, 'ws-a', 'completed', 'chat', '2026-01-02',
           NULL, 'preview', '2026-01-01');
-        INSERT INTO conversation_turns VALUES (1, 'first', 0, 'user', 'search search search', 0);
-        INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1);
+        INSERT INTO conversation_turns VALUES (1, 'first', 0, 'user', 'search search search', 0, '2026-01-01');
+        INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1, '2026-01-01');
         INSERT INTO conversation_search(rowid, content) VALUES (1, 'search search search'), (2, 'search interrupted');
     ").unwrap();
     assert_eq!(sanitize_fts_query(" \"search*\" (rust)-^:"), "search rust");

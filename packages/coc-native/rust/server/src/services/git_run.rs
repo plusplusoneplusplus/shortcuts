@@ -40,7 +40,7 @@ use coc_native_core::git_file_history::resolve_working_tree_path;
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::server_git::git_reads::status_from_char;
-use coc_native_core::server_git::git_rules::clone_name;
+use coc_native_core::server_git::git_rules::{clone_args, clone_name};
 use coc_native_core::server_git::safe_pull::{self, PullResult};
 use coc_native_core::transcripts::json::Json;
 
@@ -144,13 +144,12 @@ async fn clone(op: CloneOp) -> Result<RunResponse, Answer> {
     if url.is_empty() || js_trim(&op.parent_dir).is_empty() {
         return Err(invalid("url and parent_dir are required"));
     }
+    let args = clone_args(&url, &name).map_err(|error| invalid(&error))?;
     let parent = node_path_resolve(cfg!(windows), &op.parent_dir);
     let safe_directory = safe_directory::entry_for(&parent).await;
     let done = tokio::task::spawn_blocking(move || {
-        let folder = if name.is_empty() { clone_name(&url).to_owned() } else { name.clone() };
+        let folder = if name.is_empty() { clone_name(&url).to_owned() } else { name };
         let cloned_path = NodePath::new(cfg!(windows), "").join(&[&parent, &folder]);
-        let mut args = vec!["clone".to_owned(), url];
-        args.extend(Some(name).filter(|name| !name.is_empty()));
         let options = ExecOptions { timeout_ms: 0, ..ExecOptions::exec() };
         let cloned = RepoGit::open(parent, safe_directory).exec(&args, &options);
         cloned.map(|_| RunResponse { success: true, cloned_path, ..Default::default() })

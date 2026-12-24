@@ -173,6 +173,18 @@ describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
         expect(readRepoPreferences(dataDir, WS).notesGit?.enabled).toBe(true);
     });
 
+    it('keeps the notes when the remote URL or branch is one git would read as an option', async () => {
+        await init();
+        writeNote('kept.md', 'keep me');
+        for (const notesGit of [{ enabled: true, remoteUrl: '--version' }, { enabled: true, remoteUrl: '/tmp/x', branch: '--all' }]) {
+            writeRepoPreferences(dataDir, WS, { notesGit });
+            for (const op of ['resetFromOrigin', 'sync'] as const) {
+                await expect(client().run({ repoId: WS, notes: true, op: { case: op, value: {} } })).rejects.toThrow('must not start with "-"');
+            }
+        }
+        expect(fs.readFileSync(path.join(notesRoot(), 'kept.md'), 'utf-8')).toBe('keep me');
+    });
+
     it('resets from origin, turning tracking on', async () => {
         originDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-notes-origin-'));
         await execGitAsync(['init', '-b', 'main'], originDir);
