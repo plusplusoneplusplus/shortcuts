@@ -3,6 +3,7 @@ vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/chatStream');
 import type { CocClient } from '../../../src/react/api/coc-client';
 import { openChatStream, CHAT_STREAM_RETRY_MS } from '../../../src/react/api/chatStream';
+import { WATCH_RESPONSE_TIMEOUT_MS } from '../../../src/react/api/pageWatch';
 
 /** A Connect JSON server-stream body: one enveloped frame per message, then the end-of-stream frame. */
 function streamResponse(messages: unknown[], end: unknown = {}, hold?: Promise<void>): Response {
@@ -97,6 +98,38 @@ describe('openChatStream over EventService.Watch', () => {
         const chunk = new Promise(resolve => stream.addEventListener('chunk', e => resolve(JSON.parse((e as MessageEvent).data))));
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: CHAT_STREAM_RETRY_MS + 2000 });
         expect(await chunk).toEqual({ content: 'again' });
+        stream.close();
+    });
+
+    it('detects a frozen chat Watch and delivers its new snapshot after reconnect', async () => {
+        vi.useFakeTimers();
+        const signals: AbortSignal[] = [];
+        const fetchMock = vi.fn().mockImplementation((_url, init) => {
+            signals.push(init.signal);
+            if (signals.length === 1) {
+                const hold = new Promise<void>(resolve => init.signal.addEventListener('abort', resolve, { once: true }));
+                return Promise.resolve(streamResponse([{ heartbeat: true }], {}, hold));
+            }
+            return Promise.resolve(streamResponse([
+                { heartbeat: true },
+                activity('conversation-snapshot', { revision: 2 }),
+                activity('chunk', { content: 'after reconnect' }),
+            ]));
+        });
+        const stream = openChatStream(clientAt('', fetchMock), 'frozen-chat');
+        const errors = vi.fn();
+        stream.onerror = errors;
+        const snapshot = new Promise(resolve => stream.addEventListener('conversation-snapshot', event =>
+            resolve(JSON.parse((event as MessageEvent).data))));
+
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(signals[0].aborted).toBe(true);
+        expect(await snapshot).toEqual({ revision: 2 });
+        expect(errors).toHaveBeenCalled();
         stream.close();
     });
 

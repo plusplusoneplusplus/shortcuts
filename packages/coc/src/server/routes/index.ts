@@ -91,7 +91,7 @@ import { createChatListOps, type ChatListStore } from '../processes/chat-list-op
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
-import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
+import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { createFrontTerminalOps } from '../terminal/front-terminals';
 import { createTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
@@ -118,6 +118,7 @@ import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-proje
 import { pluginSnapshotForSandbox } from '../sandboxes/sandbox-plugin-snapshot';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
+import { closeWarm } from '../executors/orchestrator-profile';
 import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
@@ -165,7 +166,7 @@ import type { AutoProviderAvailabilityMap, AutoProviderResolutionResult } from '
 import { ChatLayout, LOCAL_SANDBOX_SERVER_ID, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
-import type { SyncEngine } from '../sync/sync-engine';
+import type { NotesMirrorEngine } from '../sync/sync-engine';
 import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
 import type { TeamsConnection } from '../messaging/teams-messaging-manager';
 import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
@@ -210,7 +211,7 @@ export interface RegisterRoutesOptions {
     scheduleManager: ScheduleManager;
     /** Source status and skip log for schedules' repo-event triggers. */
     repoEventPoller?: Pick<RepoEventPoller, 'status' | 'skips'>;
-    notesGitTimerManager: NotesGitTimerManager;
+    notesGitTimerManager: NotesAutoCommits;
     dataDir: string;
     configPath: string | undefined;
     globalWorkspaceRootPath: string;
@@ -247,7 +248,7 @@ export interface RegisterRoutesOptions {
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
     cronEmit?: CronEventEmit;
     hostname?: string;
-    syncEngines?: Map<string, SyncEngine>;
+    syncEngines?: Map<string, NotesMirrorEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
     getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
     toolInventoryStore?: import('./api-shared').ApiRouteContext['toolInventoryStore'];
@@ -1468,10 +1469,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId })),
-        closeWarm: async processId => {
-            await Promise.all(sdkServiceRegistry.getProviderNames()
-                .map(name => sdkServiceRegistry.get(name)?.evictWarm?.({ warmKey: processId }).catch(() => undefined)));
-        },
+        closeWarm: processId => closeWarm([processId], sdkServiceRegistry),
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
@@ -1479,7 +1477,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     opts.backgroundScheduler?.register({
         id: 'threads:auto-resolve',
         when: { every: THREAD_RESOLVE_POLL_MS },
-        enabled: () => true,
+        // Otherwise coc-server does it (`thread_resolves.rs`).
+        enabled: () => storeOwner('projects') === 'node',
         run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
     });
     const projectUsage = createProjectUsageOps({
@@ -1638,6 +1637,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();
+                    if (action === 'removed') {
+                        void store.getProcessIds({ workspaceId }).then(ids => closeWarm(ids, sdkServiceRegistry))
+                            .catch(error => getServerLogger().warn({ err: error }, 'Could not close the removed project warm chats'));
+                    }
                 },
                 onRepoChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
@@ -1661,8 +1664,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 onRepoPreferencesChanged: async (workspaceId) => {
                     await Promise.all([
                         autoPullManager.configureWorkspace(workspaceId),
+                        notesGitTimerManager?.configureWorkspace(workspaceId, dataDir),
                     ]);
-                    notesGitTimerManager?.configureWorkspace(workspaceId, dataDir);
                 },
             },
         } };

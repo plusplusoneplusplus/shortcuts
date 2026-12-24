@@ -16,8 +16,10 @@ use bytes::{Bytes, BytesMut};
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{StoreOwner, StoreOwners};
 use coc_base::turn_owner::TurnOwners;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use futures_util::stream;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::{Frame, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
@@ -36,8 +38,7 @@ const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp",
-    "calls with a compressed body",
-    "usage limits, what chats that hang or leave commands running need, notes' commits and sync, dreams, sandbox checks",
+    "usage limits, what chats that hang or leave commands running need, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -86,10 +87,13 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
             let service = service_fn(|req: Request<Incoming>| async {
                 let (parts, body) = req.into_parts();
                 let req = Request::from_parts(parts, ());
-                Ok::<_, Infallible>(match own_answer(&answers, &req, body).await {
+                if let Some(stream) = own_stream(&answers, &req) {
+                    return Ok::<_, Infallible>(stream);
+                }
+                let answer = match own_answer(&answers, &req, body).await {
                     Some(answer) => answer,
                     None => {
-                        let what = asked_for(&req);
+                        let what = asked_for(&answers, &req);
                         let news = asked
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -102,13 +106,33 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
                             &format!("this CoC server runs without Node, which {what} still needs"),
                         )
                     }
-                })
+                };
+                Ok(answer.map(BodyExt::boxed_unsync))
             });
             let connection = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service);
             let _ = connection.await;
         });
     }
+}
+
+/// The stream of changes, a line of JSON for those that belong together (coc's
+/// `rpc/changes-front.ts`). It ends for a reader that falls behind, which then
+/// knows that it missed some.
+fn own_stream(
+    answers: &OwnAnswers,
+    req: &Request<()>,
+) -> Option<Response<UnsyncBoxBody<Bytes, Infallible>>> {
+    let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?;
+    if name != "stream/changes" || req.headers().contains_key("x-forwarded-for") {
+        return None;
+    }
+    let lines = stream::unfold(answers.changes.follow(), |mut changes| async move {
+        let signals = changes.recv().await.ok()?;
+        let line = serde_json::json!(*signals).to_string() + "\n";
+        Some((Ok(Frame::data(line.into())), changes))
+    });
+    Some(Response::new(StreamBody::new(lines).boxed_unsync()))
 }
 
 /// The answer to a question this process knows. Only this process may ask: a
@@ -136,8 +160,13 @@ async fn own_answer(
     }
     let path = path.strip_prefix(internal::PATH_PREFIX)?;
     if let Some(name) = path.strip_prefix("event/") {
+        let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+        let body = serde_json::from_slice(&body).unwrap_or_default();
         let answer = serde_json::json!({ "result": null });
-        return answers.hear(name).await.then(|| json_answer(StatusCode::OK, answer.to_string()));
+        return answers
+            .hear(name, &body)
+            .await
+            .then(|| json_answer(StatusCode::OK, answer.to_string()));
     }
     let name = path.strip_prefix("query/")?;
     let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
@@ -154,7 +183,7 @@ async fn own_answer(
 
 /// The request as the log and the errors name it. A path may hold ids and
 /// file names, so only its first two parts are told.
-fn asked_for(req: &Request<()>) -> String {
+fn asked_for(answers: &OwnAnswers, req: &Request<()>) -> String {
     let path = req.uri().path();
     if let Some(call) = path.strip_prefix(internal::PATH_PREFIX) {
         return match call.split_once('/') {
@@ -163,7 +192,11 @@ fn asked_for(req: &Request<()>) -> String {
         };
     }
     if let Some(method) = path.strip_prefix("/rpc/") {
-        return method.to_owned();
+        // A service here may leave a kind of request to Node.
+        return match answers.serves(method) {
+            true => format!("some kind of request to {method}"),
+            false => method.to_owned(),
+        };
     }
     let known: Vec<&str> = path.split('/').skip(1).take(2).collect();
     format!("{} /{}", req.method(), known.join("/"))

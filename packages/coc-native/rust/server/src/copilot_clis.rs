@@ -32,6 +32,7 @@ use tokio::sync::{mpsc, OnceCell};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout, Instant};
 
+use crate::agent_catalog as catalog;
 use crate::copilot_turns::Conn;
 use crate::wsl_agent::{host_folder, Launch, WslAgent};
 
@@ -76,12 +77,17 @@ pub struct CliSettings {
 impl CliSettings {
     /// For this process, with CoC's Node entry at `entry`.
     pub fn for_process(entry: &Path) -> Option<Self> {
+        Self::in_folder(coc_base::paths::real_entry(entry).parent()?)
+    }
+
+    /// [`for_process`](Self::for_process), looking for the runtime from `start_dir` up.
+    pub(crate) fn in_folder(start_dir: &Path) -> Option<Self> {
         // A value that is no text cannot be Node's either.
         let env = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .collect();
         Some(Self {
-            start_dir: coc_base::paths::real_entry(entry).parent()?.to_owned(),
+            start_dir: start_dir.to_owned(),
             program: None,
             home: coc_base::paths::home_dir()?,
             env,
@@ -123,6 +129,23 @@ impl CliSettings {
             "Copilot CLI runtime not found: install the Copilot SDK runtime package for this platform.",
         )?;
         Ok((found.to_string_lossy().into_owned(), Vec::new()))
+    }
+
+    /// How a CLI starts that is no chat's (coc's `copilotCatalogLaunch`).
+    pub(crate) fn catalog_launch(&self) -> Result<catalog::Launch, String> {
+        let (command, args) = self.program()?;
+        let bound = self.env.get(SCOPE_BINDING_VAR).map_or("allow_unbound_scopes", String::as_str);
+        Ok(catalog::Launch {
+            command,
+            args,
+            set: HashMap::from([
+                ("COPILOT_AUTO_UPDATE".into(), "false".into()),
+                (SCOPE_BINDING_VAR.into(), bound.into()),
+            ]),
+            unset: vec!["ELECTRON_RUN_AS_NODE".into()],
+            entra_client_id: Some(MICROSOFT_CLIENT_ID.into()),
+            ..Default::default()
+        })
     }
 
     /// The CLI's start in `cwd`, with `extra` added to its environment.
@@ -350,6 +373,11 @@ impl CopilotClis {
         let start = warm.starts.get(key).filter(|_| !warm.scopes.is_active(key));
         let started = start.and_then(|(_, start)| start.get());
         started.is_some_and(|started| started.as_ref().is_ok_and(|conn| conn.is_closed()))
+    }
+
+    /// Keys of chats with clients.
+    pub fn warm_keys(&self) -> Vec<String> {
+        lock(&self.0.warm).scopes.keys()
     }
 
     /// Stop a chat's parked CLI, if it has one.

@@ -16,7 +16,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, shell, clipboard, ipcMain, globalShortcut, powerMonitor } from 'electron';
-import { attachOrStart, buildServerEnv, defaultDataDir, ServerHandle } from './server-controller';
+import { attachOrStart, buildServerEnv, defaultDataDir, restartOnRequest, type AttachOrStartOptions, type ServerHandle } from './server-controller';
 import { ChatDatabaseError, oldServerEnv, rustFrontBinary } from './server-front';
 import {
     createRotatingFileLogger,
@@ -1176,7 +1176,7 @@ async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
         // is not bundled, and the error is shown below: the server is never forked instead.
         const frontBinary = rustFrontBinary(process.env, () =>
             (require('@plusplusoneplusplus/coc-native') as typeof import('@plusplusoneplusplus/coc-native')).findCocServerBinary());
-        serverHandle = await attachOrStart({
+        const startOptions: AttachOrStartOptions = {
             attachPort: devTunnelPort,
             tunnelProfileFile: devTunnelProfileFile,
             executableSearchPaths,
@@ -1189,6 +1189,17 @@ async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
                 if (splashWindow && !splashWindow.isDestroyed()) {
                     void splashWindow.loadURL(splashDataUrl({ phase: 'loading', message: tr('app.movingChats') }));
                 }
+            },
+        };
+        serverHandle = await attachOrStart(startOptions);
+        const { url } = serverHandle;
+        restartOnRequest(serverHandle, startOptions, {
+            isQuitting: () => isQuitting,
+            onRestarted: () => process.stdout.write(`[coc-desktop] server restarted at ${url}\n`),
+            onFailed: (err) => {
+                const message = err instanceof Error ? err.message : String(err);
+                process.stderr.write(`[coc-desktop] failed to restart CoC server: ${message}\n`);
+                showSplashError(tr('app.failedToRestartServer', { error: message }));
             },
         });
         serverPathsStatus = serverHandle.started

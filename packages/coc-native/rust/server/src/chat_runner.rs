@@ -22,8 +22,7 @@
 //! - `steer` `{processId, steeringId?, text, attachments}`: a message into the
 //!   running turn. Answers `false` when it was not taken; else `true`, or with
 //!   a `steeringId` its `SteeringBoundary`.
-//! - `leave` `{processId}`: end what a provider keeps for the chat's next turn,
-//!   because Node runs that one.
+//! - `leave` `{processId}` or `{processIds}`: end what providers keep for the chats.
 //! - `compact` `{processId, priorStatus, instructions?}`: shorten the history of
 //!   the chat's session ([`crate::compaction`]).
 
@@ -223,11 +222,32 @@ impl ChatTurns {
         registry.register(AREA, "leave", move |body| {
             let turns = turns.clone();
             async move {
-                let chat = field(&body, "processId")?;
+                let chats: Vec<&str> = match body.get("processIds") {
+                    Some(Value::Array(ids)) => ids
+                        .iter()
+                        .map(|id| {
+                            id.as_str().filter(|id| !id.is_empty()).ok_or_else(|| {
+                                ChannelError::new(
+                                    ErrorCode::InvalidArgument,
+                                    "`processIds` must contain chat ids",
+                                )
+                            })
+                        })
+                        .collect::<Result<_, _>>()?,
+                    Some(_) => {
+                        return Err(ChannelError::new(
+                            ErrorCode::InvalidArgument,
+                            "`processIds` must be an array",
+                        ))
+                    }
+                    None => vec![field(&body, "processId")?],
+                };
                 for (_, provider) in turns.0.providers() {
-                    provider.leave(chat).await;
+                    provider.leave_many(&chats).await;
                 }
-                turns.0.agent_tools.unregister(chat);
+                for chat in chats {
+                    turns.0.agent_tools.unregister(chat);
+                }
                 Ok(Value::Null)
             }
         });
@@ -391,15 +411,14 @@ impl ChatRunner {
             Ok(ready) => ready,
             Err(message) => return (Some(settings), None, failed(message)),
         };
-        self.tell(
-            task,
-            json!({
-                "kind": "prepared",
-                "systemPrompt": turn.prompt.system_message.as_ref().map(|message| &message["content"]),
-                "reasoningEffort": turn.settings.reasoning_effort,
-            }),
-        )
-        .await;
+        let mut prepared = json!({
+            "kind": "prepared",
+            "systemPrompt": turn.prompt.system_message.as_ref().map(|message| &message["content"]),
+        });
+        if let Some(effort) = &turn.settings.chat_effort {
+            prepared["chatEffort"] = json!(effort);
+        }
+        self.tell(task, prepared).await;
         let reply = match turn_goal::parse_command(turn.ask.text()) {
             None => self.provide(end, &turn, &tools, stop).await,
             Some(condition) => {

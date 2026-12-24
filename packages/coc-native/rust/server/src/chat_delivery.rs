@@ -79,6 +79,9 @@ const LAST_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const CANCELLED: &str = "Follow-up cancelled";
 /// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
 pub(crate) const STOPPED: &str = "Review parent has been stopped";
+/// Why a chat has no canvas extensions, as Node's `conversation-callbacks.ts` says it.
+pub(crate) const NO_CANVASES: &str =
+    "Canvas conversation is missing, archived or owned by another workspace";
 
 /// The lock of each chat that is changed now or waited for.
 #[derive(Clone, Default)]
@@ -255,14 +258,30 @@ impl ChatDelivery {
     /// and answer how its turn ended. An error leaves open how far it got:
     /// send it again.
     pub async fn send(&self, node: &Upstream, message: &Message<'_>) -> Result<Outcome, String> {
+        self.send_then(node, message, || {}).await
+    }
+
+    /// [`ChatDelivery::send`], calling `handed_over` once the chat has the
+    /// message (queued, waiting or already over) and before its turn is awaited.
+    pub async fn send_then(
+        &self,
+        node: &Upstream,
+        message: &Message<'_>,
+        handed_over: impl FnOnce(),
+    ) -> Result<Outcome, String> {
         // Before the first look, so that no end is missed.
         let mut ended = self.queues.listen();
         let receipt = message.note.receipt;
         if let Err(refused) = self.store(node, message).await? {
             return Ok(Outcome::Failed(refused));
         }
+        let mut handed_over = Some(handed_over);
         loop {
-            match self.admit(node, message).await? {
+            let place = self.admit(node, message).await?;
+            if let Some(handed_over) = handed_over.take() {
+                handed_over();
+            }
+            match place {
                 Place::NoChat => return Ok(Outcome::Failed(no_chat(message.chat))),
                 Place::Over(outcome) => return Ok(outcome),
                 Place::Waits(_) | Place::Queued => {}
@@ -426,6 +445,9 @@ impl ChatDelivery {
             }
             if let Some(refused) = peer_refusal(&head).filter(|_| kind == Kind::Peer) {
                 return Ok(Err(refused.to_owned()));
+            }
+            if kind == Kind::Canvas && head.prop("archived").truthy() {
+                return Ok(Err(NO_CANVASES.to_owned()));
             }
             if !kind.wakes_stopped() && is_stopped(&head) {
                 return Ok(Err(STOPPED.to_owned()));

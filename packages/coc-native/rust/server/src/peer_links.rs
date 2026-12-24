@@ -640,7 +640,7 @@ impl PeerLinks {
             let links = links.clone();
             async move {
                 let request =
-                    body["request"].as_str().and_then(|text| json::decode(text.as_bytes()));
+                    body["request"].as_str().and_then(|text| json::decode(text.as_bytes()).ok());
                 let request: PeerServiceStreamRequest = request.ok_or_else(|| {
                     ChannelError::new(
                         ErrorCode::InvalidArgument,
@@ -741,7 +741,7 @@ impl PeerLinks {
             }
         }
         fn decoded<Req: Message + Name + Default>(text: &str) -> Result<Req, ConnectError> {
-            json::decode(text.as_bytes()).ok_or_else(|| {
+            json::decode(text.as_bytes()).map_err(|_| {
                 refused(Code::InvalidArgument, format!("the request is not a {}", Req::full_name()))
             })
         }

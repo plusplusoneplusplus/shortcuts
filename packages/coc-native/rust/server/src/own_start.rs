@@ -109,6 +109,7 @@ pub async fn open(
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
     opened.refresh_git_roots().await;
+    opened.watch_folders().await;
     if with_accounts {
         tokio::spawn(start_chores::tokens(tokens_of));
     }

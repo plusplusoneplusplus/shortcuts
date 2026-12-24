@@ -44,6 +44,7 @@ use coc_native_core::server_git::git_rules::{clone_args, clone_name};
 use coc_native_core::server_git::safe_pull::{self, PullResult};
 use coc_native_core::transcripts::json::Json;
 
+use super::git_notes::Notes;
 use super::git_service::{count, flag, invalid, required, s, string, text};
 use super::{commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
@@ -58,24 +59,49 @@ const RESET_TIMEOUT_MS: u64 = 5000;
 const NETWORK_OPS: [&str; 6] =
     ["push", "pushUpTo", "pull", "pullCurrentBranch", "fetch", "fetchCurrentBranch"];
 
-pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream) {
+pub fn register(
+    registry: &mut Registry,
+    stores: &Stores,
+    node: &Upstream,
+    notes: Option<Notes>,
+) {
     let (node, git_ops, chats) = (node.clone(), stores.git_ops.clone(), stores.chats.clone());
     let credentials = Credentials::default();
     registry.register_unary("coc.v1.GitService/Run", move |req| {
-        run(node.clone(), git_ops.clone(), chats.clone(), credentials.clone(), req)
+        run(node.clone(), notes.clone(), git_ops.clone(), chats.clone(), credentials.clone(), req)
     });
 }
 
 async fn run(
     node: Upstream,
+    notes: Option<Notes>,
     git_ops: Option<Arc<GitOps>>,
     chats: Option<ChatDatabase>,
     credentials: Credentials,
     req: RunRequest,
 ) -> Result<RunResponse, Answer> {
-    let Some(op) = req.op.filter(|op| !req.notes && runs_here(op)) else {
-        return Err(Answer::Decline);
+    let of_mirror = matches!(req.op, Some(Op::SyncNotesMirror(_)));
+    if req.notes || of_mirror {
+        let notes = notes.ok_or(Answer::Decline)?;
+        // On its own task: a client that goes away must not stop it halfway.
+        let run = tokio::spawn(async move {
+            match req.notes {
+                true => notes.run(&req.repo_id, req.op).await,
+                false => notes.sync_mirror(&req.repo_id).await,
+            }
+        });
+        return run.await.map_err(|error| failed_to("the notes operation", error))?;
+    }
+    let Some(op) = req.op else {
+        repo_root(node.addr, &req.repo_id).await?;
+        return Err(invalid("op is required"));
     };
+    if is_of_notes(&op) {
+        return Err(invalid(&format!("{} is only for notes", op_name(&op))));
+    }
+    if !runs_here(&op) {
+        return Err(Answer::Decline);
+    }
     if let Op::Clone(op) = op {
         return tokio::spawn(clone(op)).await.map_err(|error| failed_to("the clone", error))?;
     }
@@ -185,6 +211,20 @@ fn runs_here(op: &Op) -> bool {
                 | Op::Clone(_)
                 | Op::RemoveWorktree(_)
         )
+}
+
+fn is_of_notes(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::Init(_) | Op::Deinit(_) | Op::Sync(_) | Op::ResetFromOrigin(_) | Op::RestoreFile(_)
+    )
+}
+
+/// The name an operation has in JSON, by which errors name it.
+pub(super) fn op_name(op: &Op) -> String {
+    let request = RunRequest { op: Some(op.clone()), ..Default::default() };
+    let json = crate::json::encode(&request);
+    json.split('"').nth(1).unwrap_or_default().to_owned()
 }
 
 /// The operations that record a job (`abort_operation` records none, but pairs

@@ -207,6 +207,14 @@ function turn(sessionId, prompt) {
         reply(sessionId, 'it runs');
         return;
     }
+    if (prompt === 'leave a real server running') {
+        const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore', detached: true, windowsHide: true });
+        child.unref();
+        session.shells.push({ id: `shell-${child.pid}`, type: 'shell', status: 'running', pid: child.pid, command: 'npm start' });
+        event(sessionId, 'session.background_tasks_changed', {});
+        reply(sessionId, 'it runs');
+        return;
+    }
     if (prompt === 'nudge me') {
         event(sessionId, 'assistant.message', { messageId: 'a', content: 'Waiting.' });
         event(sessionId, 'user.message', { content: 'continue', isAutopilotContinuation: true });

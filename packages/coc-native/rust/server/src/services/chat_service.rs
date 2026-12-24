@@ -22,7 +22,6 @@ use std::sync::Arc;
 
 use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
 use coc_api::Name;
-use coc_api_core::paging::parse_offset_token;
 use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
@@ -37,7 +36,7 @@ use super::chat_queue::{is_queue_change, ChatQueue};
 use super::chat_reads::{blocking, ChatReads};
 use super::chat_send::Sends;
 use super::cli_sessions;
-use super::{failed, Answer, Registry};
+use super::{failed, page_offset, Answer, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, object, text};
 use crate::chat_messages::{
@@ -343,8 +342,7 @@ fn list_messages(
     let before = match req.page_token.as_str() {
         "" => None,
         token => {
-            let offset = parse_offset_token(&token.as_bytes().to_vec()).ok_or(Answer::Decline)?;
-            Some(i64::try_from(offset).map_err(|_| Answer::Decline)?)
+            Some(page_offset(token)? as i64)
         }
     };
     let full = req.view() == MessageView::Full;

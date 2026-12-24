@@ -263,7 +263,7 @@ where
     F: Future<Output = Answered<Res>> + Send + 'static,
 {
     let request = json::decode(request.as_bytes())
-        .ok_or_else(|| ChannelError::new(ErrorCode::InvalidArgument, "not a request message"))?;
+        .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error))?;
     Ok(match detached(handler(request)).await {
         Ok(response) => Value::String(json::encode(&response)),
         Err(error) => json!({ "code": error.code.as_str(), "message": error.message }),

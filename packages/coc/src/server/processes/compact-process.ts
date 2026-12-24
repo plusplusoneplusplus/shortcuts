@@ -238,6 +238,9 @@ async function admitCompaction(
 
     const { sdkServiceRegistry, isCompactUnsupportedError } = await import('../../agents');
     try {
+        await serverTurns().closeWarm([id]).catch((error: unknown) => {
+            throw new Error(`Could not release the warm chat process in coc-server: ${error instanceof Error ? error.message : String(error)}`);
+        });
         const sdkService = sdkServiceRegistry.getOrThrow(provider);
         const result = await (proc.workingDirectory
             // Claude runs the compaction in the chat's folder, as its turns do.

@@ -70,7 +70,7 @@ export class ServerTurnResult {
 export type ServerTurnEvent =
     /** Its reply is about to be stored, and it took a message on the way. */
     | { kind: 'steered' }
-    | { kind: 'prepared'; systemPrompt?: string; reasoningEffort?: string }
+    | { kind: 'prepared'; systemPrompt?: string; /** To record on the chat; `null` for none, absent to leave it. */ chatEffort?: string | null }
     | { kind: 'backgroundTasks'; value: BackgroundTasksInfo }
     | { kind: 'tools'; value: Parameters<NonNullable<SendMessageOptions['onToolInventory']>>[0] }
     | { kind: 'signIn'; value: McpOAuthRequiredEvent };
@@ -199,6 +199,15 @@ export class ServerTurns {
      */
     async leave(task: QueuedTask, processId: string): Promise<void> {
         if (this.#offers.get(task.id)?.providers.size) {await this.channel().call(AREA, 'leave', { processId });}
+    }
+
+    /** Release the chat's warm client when this server owns whole chat turns. */
+    async closeWarm(processIds: readonly string[]): Promise<void> {
+        if (!processIds.length) return;
+        if (storeOwner('queue') === 'server' && storeOwner('sqlite') === 'server'
+            && (turnOwner('copilot') === 'server' || turnOwner('claude') === 'server' || turnOwner('codex') === 'server')) {
+            await this.channel().call(AREA, 'leave', { processIds });
+        }
     }
 }
 

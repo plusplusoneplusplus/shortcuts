@@ -175,7 +175,7 @@ impl CodexLaunch {
 /// The native Codex binary of `@openai/codex` for this platform, in `start`
 /// or a folder above it (coc's `resolveCodexExecutablePath`). A packaged
 /// desktop app has its programs in `app.asar.unpacked`.
-fn find_codex(start: &Path) -> Result<PathBuf, String> {
+pub(crate) fn find_codex(start: &Path) -> Result<PathBuf, String> {
     let (triple, package) = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "x86_64") => ("x86_64-apple-darwin", "codex-darwin-x64"),
         ("macos", "aarch64") => ("aarch64-apple-darwin", "codex-darwin-arm64"),
@@ -714,6 +714,15 @@ impl Provider for CodexProvider {
 
     async fn leave(&self, chat: &str) {
         self.clients.evict(chat).await;
+    }
+
+    async fn leave_many(&self, chats: &[&str]) {
+        let wanted: std::collections::HashSet<&str> = chats.iter().copied().collect();
+        for key in self.clients.warm_keys() {
+            if wanted.contains(key.as_str()) {
+                self.clients.evict(&key).await;
+            }
+        }
     }
 
     async fn stop(&self) {

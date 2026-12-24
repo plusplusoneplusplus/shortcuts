@@ -29,7 +29,7 @@ export function visiblePromptText(text: string | null | undefined): string {
 }
 
 const ATTACHED_FILE_BLOCK = /<attached_file((?:\s+[a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/attached_file>/g;
-const TRAILING_ATTACHED_FILES = /(?:\s*<attached_file(?:\s+[a-z]+="[^"]*")*>\n[\s\S]*?\n<\/attached_file>)+\s*$/;
+const TRAILING_ATTACHED_FILES = /(?:\s*<attached_file(?:\s+[a-z]+="[^"]*")*>\n(?:(?!\n<\/attached_file>)[\s\S])*\n<\/attached_file>)+\s*$/;
 
 const unescapeAttr = (value: string) => value.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 

@@ -75,7 +75,7 @@ impl ServerInfo {
             .await
             .map_err(|error| node_query_failed(what, error))?;
         let server: Server = json::decode(known.to_string().as_bytes())
-            .ok_or_else(|| failed(what, "the answer is not a server"))?;
+            .map_err(|error| failed(what, error))?;
         let snapshot = self.live.snapshot().ok_or_else(|| not_open(NOT_OPEN))?;
         let mut server = with_config(server, &snapshot, &coc_base::logging::hostname());
         server.config_file_path = self.live.path().ok_or_else(|| not_open(NOT_OPEN))?;

@@ -30,7 +30,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::job_modes::chat_job_modes;
-use coc_native_core::store::process::{clear_processes, get_pending_ask_user_counts};
+use coc_native_core::store::process::{clear_processes_with_ids, get_pending_ask_user_counts};
 use coc_native_core::store::process_ops::{get_all_processes_json, get_process_head_json};
 use prost_types::Timestamp;
 use serde::Deserialize;
@@ -343,7 +343,7 @@ fn claimed(database: &Database, claim: &BotClaim) -> Read<Option<Js>> {
     }
 }
 
-fn add_bots(database: &Database, rows: &mut [Row]) -> Read<()> {
+pub(super) fn add_bots(database: &Database, rows: &mut [Row]) -> Read<()> {
     for row in rows {
         let Some(claim) = &row.bot else { continue };
         if let Some(bot) = claimed(database, claim)? {
@@ -482,7 +482,7 @@ fn read_queue(
 }
 
 /// Delete every finished chat of a repo, or of all; answers how many.
-async fn clear_chats(database: Database, repo: &str) -> Read<u64> {
+async fn clear_chats(database: Database, node: &crate::rpc::Upstream, repo: &str) -> Read<u64> {
     let filter = ProcessFilter {
         statuses: Some(FINISHED.map(str::to_owned).to_vec()),
         workspace_id: Some(repo.to_owned()).filter(|repo| !repo.is_empty()),
@@ -492,12 +492,15 @@ async fn clear_chats(database: Database, repo: &str) -> Read<u64> {
     loop {
         let (database, filter) = (database.clone(), filter.clone());
         let some = blocking(move || {
-            clear_processes(&database, &filter).map_err(|error| failed("clearing the chats", error))
+            clear_processes_with_ids(&database, &filter)
+                .map_err(|error| failed("clearing the chats", error))
         });
-        match some.await? {
-            0 => return Ok(cleared),
-            some => cleared += some,
+        let ids = some.await?;
+        if ids.is_empty() {
+            return Ok(cleared);
         }
+        cleared += ids.len() as u64;
+        send_event(node, "chats-deleted", &json!({ "ids": json!(ids).to_string() })).await;
         tokio::time::sleep(CLEAR_PAUSE).await;
     }
 }
@@ -621,7 +624,7 @@ impl ChatQueue {
             if has_queue {
                 self.change(own, "clearHistory", json!([])).await?;
             }
-            let cleared = clear_chats(self.reads.store()?.database, repo).await?;
+            let cleared = clear_chats(self.reads.store()?.database, &self.reads.node, repo).await?;
             send_event(&self.reads.node, "chats-cleared", &json!({})).await;
             answer.cleared += count(cleared as usize);
         }

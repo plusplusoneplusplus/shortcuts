@@ -104,6 +104,7 @@ pub fn executor_resolve_turn_reasoning(input_json: String) -> Result<String> {
         model_id: text("modelId"),
         model: present("model"),
         requested_effort: text("requestedEffort"),
+        chat_effort: text("chatEffort"),
         lowest_effort: input.get("lowestEffort") == Some(&Value::Bool(true)),
         models: present("models"),
     });

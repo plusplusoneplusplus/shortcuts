@@ -1,8 +1,9 @@
 /**
- * This server's part of an import that `coc-server` runs
- * (`rust/server/src/data_transfer.rs`): the queue, the open canvases and the
- * pages are here. The front calls the steps in this order, `import-end` also
- * when an earlier one failed.
+ * This server's part of an import, a wipe and a restart that `coc-server`
+ * runs (`rust/server/src/data_transfer.rs`, `services/server_service.rs`): the
+ * queue, the open canvases and the pages are here. The front calls the steps
+ * in this order, one import or wipe at a time, and `import-end` and `wipe-end`
+ * also when an earlier step failed.
  */
 import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
@@ -10,21 +11,25 @@ import { notifyRepoPreferencesChanged } from '../preferences-handler';
 import { getErrorMessage } from '../shared/fs-utils';
 import type { AdminDataOps } from './admin-data-ops';
 
-export interface ImportFrontDeps {
+export interface AdminFrontDeps {
     dataDir: string;
     store: ProcessStore;
-    admin: Pick<AdminDataOps, 'broadcast' | 'importSteps'>;
+    admin: Pick<AdminDataOps, 'broadcast' | 'importSteps' | 'restart'>;
 }
 
 const texts = (value: unknown): string[] => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
 
-export function importFrontRegistration({ dataDir, store, admin }: ImportFrontDeps): FrontRegistration {
+export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps): FrontRegistration {
     const { importSteps } = admin;
     /** Lets canvases open again. */
     let release: (() => void) | undefined;
     const releaseCanvases = () => {
         release?.();
         release = undefined;
+    };
+    const hold = (held: (() => void) | undefined) => {
+        releaseCanvases();
+        release = held;
     };
     return {
         queries: {
@@ -37,8 +42,7 @@ export function importFrontRegistration({ dataDir, store, admin }: ImportFrontDe
                     held?.();
                     throw error;
                 }
-                releaseCanvases();
-                release = held;
+                hold(held);
                 return {};
             },
             /** The front deleted all data. */
@@ -65,6 +69,25 @@ export function importFrontRegistration({ dataDir, store, admin }: ImportFrontDe
                 for (const id of texts(repoIds)) {notifyRepoPreferencesChanged(dataDir, id);}
                 admin.broadcast({ type: 'data-imported', timestamp: Date.now(), mode });
                 return { queueError };
+            },
+            /** Before the front deletes all data for good, unless it runs the canvases itself: close them. The queue stays, as in `AdminDataOps.wipe`. */
+            'wipe-begin': async () => {
+                hold(await importSteps.closeCanvases());
+                return {};
+            },
+            /** `wiped`: the front deleted all data. */
+            'wipe-end': async ({ wiped }) => {
+                releaseCanvases();
+                if (wiped === true) {
+                    store.onProcessChange?.({ type: 'processes-cleared' });
+                    admin.broadcast({ type: 'data-wiped', timestamp: Date.now() });
+                }
+                return {};
+            },
+            /** Ends this server with the restart code once this is answered; the front ends with the same. */
+            restart: async () => {
+                admin.restart();
+                return {};
             },
         },
     };

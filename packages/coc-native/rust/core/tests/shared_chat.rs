@@ -18,6 +18,27 @@ fn prompt_visibility_strips_only_leading_instructions_and_trailing_files() {
 }
 
 #[test]
+fn trailing_file_blocks_do_not_swallow_text_after_an_earlier_block() {
+    let typed = "<attached_file name=\"x.txt\" size=\"2\">\nhi\n</attached_file>";
+    let own = "MY OWN WORDS";
+    let message = format!(
+        "{typed}\n{own}\n\n<attached_file name=\"one.txt\" size=\"1\">\n1\n</attached_file>\n\n<attached_file name=\"two.txt\" size=\"1\">\n2\n</attached_file>"
+    );
+    let units = text(&message);
+    assert_eq!(
+        String::from_utf16_lossy(&strip_attached_file_blocks(&units)),
+        format!("{typed}\n{own}")
+    );
+    assert_eq!(
+        attached_file_blocks(&units)
+            .iter()
+            .map(|file| String::from_utf16_lossy(&file.name))
+            .collect::<Vec<_>>(),
+        ["one.txt", "two.txt"]
+    );
+}
+
+#[test]
 fn previews_and_frames_preserve_unpaired_utf16_surrogates() {
     let mut input = vec![97; 76];
     input.extend([0xd83d, 0xde00]);

@@ -166,10 +166,18 @@ pub enum StoreId {
     /// When a repo dreams, and running the dreams (`rust/server/src/dreams.rs`).
     /// Needs `Sqlite` and `Queue` moved too.
     Dreams,
+    /// The automatic commits of the notes folders and My Work's copy on a Git
+    /// remote (`rust/server/src/notes_sync.rs`). Needs `Settings` and
+    /// `AgentCatalog` moved too.
+    NotesSync,
+    /// Commands that chats left running, and tasks that hang or were marked
+    /// failed (`rust/server/src/running_work.rs`). Needs `Sqlite` and `Queue`
+    /// moved too.
+    RunningWork,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 39] = [
+    pub const ALL: [StoreId; 41] = [
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
@@ -209,6 +217,8 @@ impl StoreId {
         StoreId::ProjectReplies,
         StoreId::Messaging,
         StoreId::Dreams,
+        StoreId::NotesSync,
+        StoreId::RunningWork,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -253,6 +263,8 @@ impl StoreId {
             StoreId::ProjectReplies => "project_replies",
             StoreId::Messaging => "messaging",
             StoreId::Dreams => "dreams",
+            StoreId::NotesSync => "notes_sync",
+            StoreId::RunningWork => "running_work",
         }
     }
 
@@ -464,7 +476,9 @@ mod tests {
                 "peer_channel",
                 "project_replies",
                 "messaging",
-                "dreams"
+                "dreams",
+                "notes_sync",
+                "running_work"
             ]
         );
     }

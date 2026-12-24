@@ -7,24 +7,21 @@
 //! (`coc.v1.SettingService/CheckClaudeProxy`); every other method, and every
 //! method of a `node` service, is proxied as before.
 //!
-//! Only plain unary Connect calls are answered here: `POST /rpc/<method>`,
-//! `application/json` or `application/proto`, uncompressed, of at most
-//! [`MAX_BODY`], and their share of a `BatchReads` call (`batch`). A stream
-//! with a Rust handler is answered under the same rules (`streams`), also over
-//! the dashboard's WebSocket (`websocket`).
+//! Every Connect call of such a method is answered here, also a malformed one:
+//! `POST /rpc/<method>` in JSON or Protobuf, plain or compressed (`calls`), of
+//! at most [`MAX_BODY`], and its share of a `BatchReads` call (`batch`). A
+//! stream with a Rust handler is answered under the same rules (`streams`),
+//! also over the dashboard's WebSocket (`websocket`).
 //! A plain HTTP route is answered here too when a service registers it
 //! ([`Registry::register_http`]).
-//! Anything else (compressed bodies, odd content types) goes to Node, which
-//! answers exactly as before. So do, unless the phone gate runs here
-//! (`phone_ports`), requests from a peer that is not loopback and a phone's
-//! calls that another CoC server relays: Node's gate decides those ([`Caller`]).
-//! A handler may
-//! also decline a request it would not answer byte for byte like Node (a body
-//! Node's decoder words its own error for, a root whose files only Node
-//! knows); the buffered request is then proxied.
+//! Anything else (another method, gRPC, a call with `?node`) goes to Node, which answers exactly as
+//! before. So do, unless the phone gate runs here (`phone_ports`), requests
+//! from a peer that is not loopback and a phone's calls that another CoC server
+//! relays: Node's gate decides those ([`Caller`]). A handler may also decline a
+//! request that only Node can answer; the buffered request is then proxied.
 //!
 //! `Decline` is ONLY for input this front does not model yet, or data only
-//! Node owns (a store this process does not own, a repo id Node refuses).
+//! Node owns (a store this process does not own).
 //! Never decline because something failed: an I/O, database or Git error, a
 //! panicked task or a failed query to Node is answered with [`failed`] or
 //! [`node_query_failed`], so a broken Rust part shows as an error instead of
@@ -33,11 +30,11 @@
 //! Answers follow connect-node's: the response in the request's codec, or a
 //! JSON `{"code","message"}` error with the Connect HTTP status, plus the
 //! CORS headers coc's `rpc-handler.ts` adds. Like there, an answer of
-//! [`COMPRESS_MIN_BYTES`] or more is compressed for a client that accepts it.
+//! [`calls::COMPRESS_MIN_BYTES`] or more is compressed for a client that accepts
+//! it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
-use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -52,9 +49,9 @@ use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::mpsc;
-use zlib_rs::{Deflate, DeflateFlush, Status};
 
 use crate::batch;
+use crate::calls;
 use crate::json;
 use crate::phone_ports::decoded_path;
 use crate::proxy::{self, ProxyBody};
@@ -71,15 +68,13 @@ include!(concat!(env!("OUT_DIR"), "/services_gen.rs"));
 /// The path prefix the Node server mounts its Connect services under.
 pub const RPC_PREFIX: &str = "/rpc/";
 /// Largest request body answered here, which carries a chat message's files:
-/// what the internal channel takes. Ones that say they are larger go to Node.
+/// what the internal channel takes.
 pub const MAX_BODY: u64 = crate::internal::MAX_BODY as u64;
 /// What marks a phone's request: its credential, or the mark of the CoC server
 /// that relays it (coc's `phone-gate.ts`).
 pub(crate) const PHONE_HEADERS: [&str; 2] = ["x-coc-device", RELAYED_PHONE_HEADER];
 /// Marks a phone's request that is passed on without the phone's credential.
 pub const RELAYED_PHONE_HEADER: &str = "x-coc-phone";
-/// connect-node's default `compressMinBytes`.
-pub const COMPRESS_MIN_BYTES: usize = 1024;
 
 /// The request's (and so the answer's) encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,19 +84,25 @@ pub enum Codec {
 }
 
 impl Codec {
-    /// The codec of a unary Connect `Content-Type`, or `None` for anything
-    /// connect-node would treat otherwise (streams, other types).
+    /// The codec of a unary Connect `Content-Type`, read as connect-node does;
+    /// `None` for any other.
     pub fn of(content_type: &str) -> Option<Codec> {
-        let mut parts = content_type.split(';');
-        let media = parts.next().unwrap_or("").trim().to_ascii_lowercase();
-        let params: Vec<String> =
-            parts.map(|p| p.trim().to_ascii_lowercase().replace(' ', "")).collect();
-        match media.as_str() {
-            "application/json" if params.is_empty() || params == ["charset=utf-8"] => {
-                Some(Codec::Json)
+        Self::after("application/", content_type)
+    }
+
+    /// The codec that follows `prefix` in a `Content-Type`.
+    pub fn after(prefix: &str, content_type: &str) -> Option<Codec> {
+        let content_type = content_type.to_ascii_lowercase();
+        match content_type.strip_prefix(prefix)? {
+            "proto" => Some(Codec::Proto),
+            kind => {
+                let params = kind.strip_prefix("json")?;
+                let charset = params.strip_prefix(';').map(|charset| {
+                    let charset = charset.strip_prefix(' ').unwrap_or(charset);
+                    matches!(charset, "charset=utf-8" | "charset=utf8")
+                });
+                (params.is_empty() || charset == Some(true)).then_some(Codec::Json)
             }
-            "application/proto" if params.is_empty() => Some(Codec::Proto),
-            _ => None,
         }
     }
 
@@ -149,6 +150,25 @@ impl Code {
             Code::Internal => "internal",
             Code::Unknown => "unknown",
         }
+    }
+
+    /// The code of this name; `Unknown` for one that Connect does not have.
+    pub fn named(name: &str) -> Self {
+        let codes = [
+            Code::InvalidArgument,
+            Code::Unauthenticated,
+            Code::PermissionDenied,
+            Code::NotFound,
+            Code::AlreadyExists,
+            Code::FailedPrecondition,
+            Code::Aborted,
+            Code::ResourceExhausted,
+            Code::DeadlineExceeded,
+            Code::Unimplemented,
+            Code::Unavailable,
+            Code::Internal,
+        ];
+        codes.into_iter().find(|code| code.as_str() == name).unwrap_or(Code::Unknown)
     }
 
     pub fn status(self) -> StatusCode {
@@ -287,8 +307,8 @@ type AnswerFuture = Pin<Box<dyn Future<Output = Answer> + Send>>;
 /// A method: the request body in its codec in, the answer out.
 pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 /// A server stream: the request message in its codec in, the running stream
-/// out; `None` leaves the request to Node.
-pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Option<Items> + Send + Sync>;
+/// out.
+pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Items + Send + Sync>;
 
 /// A plain HTTP request that this front answers itself.
 pub struct HttpCall {
@@ -442,10 +462,10 @@ impl Registry {
             let name = Arc::clone(&name);
             Box::pin(async move {
                 let answer = match decode(codec, body) {
-                    Some(request) => {
+                    Ok(request) => {
                         handler(codec, request).await.map_or_else(|answer| answer, Answer::Message)
                     }
-                    None => Answer::Decline,
+                    Err(refusal) => Answer::Error(refusal),
                 };
                 let answered = !matches!(answer, Answer::Decline);
                 if tally.record(&name, answered) {
@@ -470,12 +490,15 @@ impl Registry {
         let tally = Arc::clone(&self.tally);
         let name = path.to_owned();
         let stream: StreamHandler = Arc::new(move |codec, body| {
-            let request = decode(codec, body);
-            if tally.record(&name, request.is_some()) {
+            if tally.record(&name, true) {
                 eprintln!("[coc-server] first answer here: {name}");
             }
+            let request = match decode(codec, body) {
+                Ok(request) => request,
+                Err(refusal) => return streams::refused(&refusal),
+            };
             let (out, items) = mpsc::channel(16);
-            let running = handler(codec, request?, out.clone());
+            let running = handler(codec, request, out.clone());
             tokio::spawn(async move {
                 let ended = tokio::select! {
                     ended = running => ended,
@@ -484,7 +507,7 @@ impl Registry {
                 let end = ended.err().unwrap_or(Bytes::from_static(b"{}"));
                 let _ = out.send(Item::End(end)).await;
             });
-            Some(items)
+            items
         });
         self.streams.insert(path.to_owned(), stream);
     }
@@ -593,19 +616,16 @@ impl Registry {
         methods
     }
 
-    /// The handler and codec for a request this front answers itself, or
-    /// `None` to proxy it.
+    /// Who answers a unary call that this front takes itself; `None` to proxy it.
     pub fn route(
         &self,
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
         caller: Caller,
-    ) -> Option<(Handler, Codec)> {
-        let name = uri.path().strip_prefix(RPC_PREFIX)?;
-        let handler = self.handler_for(name, headers)?;
-        let codec = Codec::of(headers.get(header::CONTENT_TYPE)?.to_str().ok()?)?;
-        Self::is_plain_call(method, uri, headers, caller).then_some((handler, codec))
+    ) -> Option<Route<Handler>> {
+        let handler = self.handler_for(called(uri)?, headers)?;
+        Route::of(handler, method, headers, caller, Codec::of)
     }
 
     /// The handler of `method` (`coc.v1.Service/Method`).
@@ -632,18 +652,16 @@ impl Registry {
         self.not_for_phones.insert(method.to_owned());
     }
 
-    /// The handler and codec for a server stream this front answers itself, or
-    /// `None` to proxy it.
+    /// [`Registry::route`] for a server stream.
     pub fn route_stream(
         &self,
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
         caller: Caller,
-    ) -> Option<(StreamHandler, Codec)> {
-        let handler = self.stream(uri.path().strip_prefix(RPC_PREFIX)?)?;
-        let codec = streams::codec_of(headers)?;
-        Self::is_plain_call(method, uri, headers, caller).then_some((handler, codec))
+    ) -> Option<Route<StreamHandler>> {
+        let handler = self.stream(called(uri)?)?;
+        Route::of(handler, method, headers, caller, streams::codec_of)
     }
 
     /// The server stream of `method` (`coc.v1.Service/Method`).
@@ -656,56 +674,63 @@ impl Registry {
         !self.streams.is_empty()
     }
 
-    /// Whether a request is a `BatchReads` call this front may split
-    /// (`batch`); its body decides whether it does.
+    /// The codec of a `BatchReads` call this front may split (`batch`); its body
+    /// decides whether it does.
     pub fn may_split(
         &self,
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
         caller: Caller,
-    ) -> bool {
-        !self.methods.is_empty()
-            && uri.path().strip_prefix(RPC_PREFIX) == Some(batch::METHOD)
-            && Self::is_plain_call(method, uri, headers, caller)
-            && batch::is_plain(headers)
-    }
-
-    /// What every call answered here must be: a POST of a caller that this
-    /// front may answer ([`Caller::may_ask`]), with an uncompressed body that does not say it is over [`MAX_BODY`].
-    fn is_plain_call(
-        method: &Method,
-        uri: &hyper::Uri,
-        headers: &HeaderMap,
-        caller: Caller,
-    ) -> bool {
-        if method != Method::POST || uri.query().is_some() || !caller.may_ask(headers) {
-            return false;
-        }
-        Self::has_plain_headers(headers).is_some()
-    }
-
-    fn has_plain_headers(headers: &HeaderMap) -> Option<()> {
-        let text = |name: header::HeaderName| -> Option<Option<&str>> {
-            let mut values = headers.get_all(name).iter();
-            match (values.next(), values.next()) {
-                (None, _) => Some(None),
-                (Some(value), None) => value.to_str().ok().map(Some),
-                _ => None,
-            }
-        };
-        text(header::CONTENT_TYPE)??;
-        if let Some(length) = text(header::CONTENT_LENGTH)? {
-            length.trim().parse::<u64>().ok().filter(|length| *length <= MAX_BODY)?;
-        }
-        let identity =
-            |v: Option<&str>| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("identity"));
-        if !identity(text(header::CONTENT_ENCODING)?)
-            || !identity(text(header::HeaderName::from_static("connect-content-encoding"))?)
-        {
+    ) -> Option<Codec> {
+        if self.methods.is_empty() || called(uri) != Some(batch::METHOD) {
             return None;
         }
-        Some(())
+        match Route::of((), method, headers, caller, streams::codec_of)? {
+            Route::Call((), codec) => Some(codec),
+            Route::Refused(_) => None,
+        }
+    }
+}
+
+/// The method that a request calls. The conformance tests ask Node for the
+/// same call with `?node`.
+fn called(uri: &hyper::Uri) -> Option<&str> {
+    uri.path().strip_prefix(RPC_PREFIX).filter(|_| uri.query() != Some("node"))
+}
+
+/// What becomes of a Connect call of a method that this front answers.
+pub enum Route<H> {
+    Call(H, Codec),
+    /// It is no call of that method: connect-node's bare answer.
+    Refused(StatusCode),
+}
+
+impl<H> Route<H> {
+    /// `None` for a call that Node answers: its gate decides who may call
+    /// ([`Caller::may_ask`]), and gRPC is spoken only there.
+    fn of(
+        handler: H,
+        method: &Method,
+        headers: &HeaderMap,
+        caller: Caller,
+        codec_of: fn(&str) -> Option<Codec>,
+    ) -> Option<Self> {
+        if !caller.may_ask(headers) {
+            return None;
+        }
+        if method != Method::POST {
+            return Some(Route::Refused(StatusCode::METHOD_NOT_ALLOWED));
+        }
+        let content_type = headers.get(header::CONTENT_TYPE).and_then(|given| given.to_str().ok());
+        let content_type = content_type.unwrap_or_default();
+        if content_type.to_ascii_lowercase().starts_with("application/grpc") {
+            return None;
+        }
+        Some(match codec_of(content_type) {
+            Some(codec) => Route::Call(handler, codec),
+            None => Route::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE),
+        })
     }
 }
 
@@ -744,11 +769,24 @@ fn local_origin(headers: &HeaderMap) -> Option<&HeaderValue> {
     is_loopback_origin(origin.to_str().ok()?).then_some(origin)
 }
 
-/// A request message in its codec; `None` for one that Node must refuse.
-fn decode<Req: Message + Name + Default>(codec: Codec, body: Bytes) -> Option<Req> {
+/// The offset that a page token names; none starts at the first item.
+pub fn page_offset(token: &str) -> Result<u64, Answer> {
+    let offset = coc_api_core::paging::parse_offset_token(&token.as_bytes().to_vec());
+    let refusal = || ConnectError::new(Code::InvalidArgument, "bad page_token").into();
+    offset.ok_or_else(refusal)
+}
+
+/// A request message in its codec.
+pub fn decode<Req: Message + Name + Default>(
+    codec: Codec,
+    body: Bytes,
+) -> Result<Req, ConnectError> {
     match codec {
-        Codec::Proto => Req::decode(body).ok(),
-        Codec::Json => json::decode(&body),
+        Codec::Proto => Req::decode(body)
+            .map_err(|error| ConnectError::new(Code::Internal, format!("parse binary: {error}"))),
+        Codec::Json => {
+            json::decode(&body).map_err(|why| ConnectError::new(Code::InvalidArgument, why))
+        }
     }
 }
 
@@ -757,73 +795,6 @@ pub fn encode<Res: Message + Name>(codec: Codec, response: &Res) -> Bytes {
     match codec {
         Codec::Proto => Bytes::from(response.encode_to_vec()),
         Codec::Json => Bytes::from(json::encode(response)),
-    }
-}
-
-/// How connect-node compresses its answer to a client.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Compression {
-    None,
-    Gzip,
-    Brotli,
-}
-
-impl Compression {
-    /// The first encoding `name` (`Accept-Encoding`, or `Connect-Accept-Encoding`
-    /// for a stream) lists that connect-node has, matched as it
-    /// does: whole names, so `gzip;q=1` is not `gzip`.
-    pub fn accepted(headers: &HeaderMap, name: &header::HeaderName) -> Compression {
-        let values = headers.get_all(name).iter().filter_map(|value| value.to_str().ok());
-        let mut names = values.flat_map(|value| value.split(','));
-        let first = names.find_map(|name| match name.trim() {
-            "gzip" => Some(Compression::Gzip),
-            "br" => Some(Compression::Brotli),
-            _ => None,
-        });
-        first.unwrap_or(Compression::None)
-    }
-
-    /// Its name in a header; `None` for none.
-    pub fn name(self) -> Option<&'static str> {
-        match self {
-            Compression::None => None,
-            Compression::Gzip => Some("gzip"),
-            Compression::Brotli => Some("br"),
-        }
-    }
-
-    /// `data` compressed, off the async threads; `None` when it is not worth
-    /// it, or failed: every client also reads it as it is.
-    pub async fn compress(self, data: &Bytes) -> Option<Bytes> {
-        if data.len() < COMPRESS_MIN_BYTES {
-            return None;
-        }
-        match self {
-            Compression::None => None,
-            Compression::Gzip => {
-                let data = data.clone();
-                tokio::task::spawn_blocking(move || gzip(&data)).await.ok()?.ok().map(Bytes::from)
-            }
-            Compression::Brotli => web_pages::brotli(data.clone()).await.ok(),
-        }
-    }
-}
-
-/// `data` as one gzip member, at zlib's default level.
-fn gzip(data: &[u8]) -> io::Result<Vec<u8>> {
-    // 15 window bits, + 16 for the gzip wrapper.
-    let mut deflate = Deflate::new(6, true, 15 + 16);
-    let mut out = Vec::new();
-    let mut buffer = vec![0u8; 32 * 1024];
-    loop {
-        let (read, written) = (deflate.total_in() as usize, deflate.total_out());
-        let status = deflate
-            .compress(&data[read..], &mut buffer, DeflateFlush::Finish)
-            .map_err(|e| io::Error::other(e.as_str()))?;
-        out.extend_from_slice(&buffer[..(deflate.total_out() - written) as usize]);
-        if matches!(status, Status::StreamEnd) {
-            return Ok(out);
-        }
     }
 }
 
@@ -845,6 +816,14 @@ fn is_loopback_origin(origin: &str) -> bool {
         && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
 
+/// connect-node's answer to a request that is no call of its method.
+pub fn refuse(status: StatusCode, request: &HeaderMap) -> Response<ProxyBody> {
+    let mut res = Response::new(Full::default().map_err(|never| match never {}).boxed());
+    *res.status_mut() = status;
+    add_cors(res.headers_mut(), request);
+    res
+}
+
 /// The response for an answered call, with the headers connect-node and coc's
 /// CORS policy (`shared/cors.ts`, `rpc/rpc-handler.ts`) put on it.
 /// `request` is the answered request's headers.
@@ -859,7 +838,7 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
         }
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
-    let compression = Compression::accepted(request, &header::ACCEPT_ENCODING);
+    let compression = calls::UNARY.accepted(request);
     let compressed = compression.compress(&body).await;
     let encoding = compression.name().filter(|_| compressed.is_some());
     let body = compressed.unwrap_or(body);
@@ -1031,7 +1010,8 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         let ask = |headers: &HeaderMap| {
-            let handler = registry.route(&Method::POST, &uri, headers, caller).unwrap().0;
+            let route = registry.route(&Method::POST, &uri, headers, caller);
+            let Some(Route::Call(handler, _)) = route else { panic!("not answered here") };
             handler(Codec::Json, "{}".into())
         };
         assert_eq!(ask(&headers).await, Answer::Message("{}".into()));
@@ -1054,7 +1034,7 @@ mod tests {
     }
 
     #[test]
-    fn routes_only_plain_unary_calls_that_passed_the_gate() {
+    fn routes_the_calls_that_passed_the_gate() {
         let owners = ServiceOwners::from_vars(
             SERVED,
             [("COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(), "server".to_owned())],
@@ -1075,18 +1055,21 @@ mod tests {
         let from = |peer: &str, gated| Caller { peer: peer.parse().unwrap(), gated };
         let local = from("127.0.0.1:5000", false);
         let route = |method: &Method, uri: &hyper::Uri, headers: &HeaderMap, peer| {
-            registry.route(method, uri, headers, peer).map(|(_, codec)| codec)
+            registry.route(method, uri, headers, peer).map(|route| match route {
+                Route::Call(_, codec) => Ok(codec),
+                Route::Refused(status) => Err(status),
+            })
         };
-        assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Codec::Json));
+        assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Ok(Codec::Json)));
         assert_eq!(
             route(&Method::POST, &uri, &headers, from("[::1]:5000", false)),
-            Some(Codec::Json)
+            Some(Ok(Codec::Json))
         );
         // A LAN or tailnet peer goes through Node's phone gate, or this front's.
         for peer in ["100.100.1.2:5000", "192.168.1.7:5000"] {
             assert_eq!(route(&Method::POST, &uri, &headers, from(peer, false)), None);
             let let_in = route(&Method::POST, &uri, &headers, from(peer, true));
-            assert_eq!(let_in, Some(Codec::Json));
+            assert_eq!(let_in, Some(Ok(Codec::Json)));
         }
         // So does a phone's call that another CoC server relays.
         for name in PHONE_HEADERS {
@@ -1094,26 +1077,36 @@ mod tests {
             headers.insert(name, HeaderValue::from_static("1"));
             assert_eq!(route(&Method::POST, &uri, &headers, local), None);
             let gated = from("127.0.0.1:5000", true);
-            assert_eq!(route(&Method::POST, &uri, &headers, gated), Some(Codec::Json));
+            assert_eq!(route(&Method::POST, &uri, &headers, gated), Some(Ok(Codec::Json)));
         }
-        assert_eq!(route(&Method::GET, &uri, &headers, local), None);
+        let refused = StatusCode::METHOD_NOT_ALLOWED;
+        assert_eq!(route(&Method::GET, &uri, &headers, local), Some(Err(refused)));
         let other: hyper::Uri = "/rpc/coc.v1.SettingService/UpdateSettings".parse().unwrap();
         assert_eq!(route(&Method::POST, &other, &headers, local), None);
+        let for_node: hyper::Uri = format!("{uri}?node").parse().unwrap();
+        assert_eq!(route(&Method::POST, &for_node, &headers, local), None);
+        let with_query: hyper::Uri = format!("{uri}?x=1").parse().unwrap();
+        assert_eq!(route(&Method::POST, &with_query, &headers, local), Some(Ok(Codec::Json)));
         let remote: hyper::Uri =
             "/remote/x/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         assert_eq!(route(&Method::POST, &remote, &headers, local), None);
-        let mut chunked = headers.clone();
-        chunked.remove(header::CONTENT_LENGTH);
-        assert_eq!(route(&Method::POST, &uri, &chunked, local), Some(Codec::Json));
-        let mut large = headers.clone();
-        large.insert(header::CONTENT_LENGTH, HeaderValue::from(MAX_BODY + 1));
-        assert_eq!(route(&Method::POST, &uri, &large, local), None);
-        let mut twice = headers.clone();
-        twice.append(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        assert_eq!(route(&Method::POST, &uri, &twice, local), None);
-        let mut identity = headers.clone();
-        identity.insert("connect-content-encoding", HeaderValue::from_static("identity"));
-        assert_eq!(route(&Method::POST, &uri, &identity, local), Some(Codec::Json));
+        for (content_type, answer) in [
+            ("application/JSON; charset=UTF-8", Some(Ok(Codec::Json))),
+            ("application/json;charset=utf8", Some(Ok(Codec::Json))),
+            ("application/proto", Some(Ok(Codec::Proto))),
+            ("application/json; charset=latin1", Some(Err(StatusCode::UNSUPPORTED_MEDIA_TYPE))),
+            ("application/connect+json", Some(Err(StatusCode::UNSUPPORTED_MEDIA_TYPE))),
+            ("text/plain", Some(Err(StatusCode::UNSUPPORTED_MEDIA_TYPE))),
+            // Node speaks gRPC, too.
+            ("application/grpc-web+proto", None),
+        ] {
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+            let routed = route(&Method::POST, &uri, &headers, local);
+            assert_eq!(routed, answer, "{content_type}");
+        }
+        headers.remove(header::CONTENT_TYPE);
+        let refused = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+        assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Err(refused)));
         // Nothing is answered here with the default owners.
         let default = Registry::for_owners(&ServiceOwners::default(), &node, &stores);
         assert!(default.is_empty());
@@ -1123,7 +1116,7 @@ mod tests {
     #[tokio::test]
     async fn compresses_large_answers_for_clients_that_accept_it() {
         let body: Vec<u8> = (0..200_000u32).flat_map(|n| (n % 251).to_le_bytes()).collect();
-        let small = Bytes::from(body[..COMPRESS_MIN_BYTES - 1].to_vec());
+        let small = Bytes::from(body[..calls::COMPRESS_MIN_BYTES - 1].to_vec());
         let large = Bytes::from(body);
         let mut accepts = HeaderMap::new();
         accepts.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate"));

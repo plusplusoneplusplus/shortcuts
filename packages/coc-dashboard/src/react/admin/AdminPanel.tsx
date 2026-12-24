@@ -299,9 +299,7 @@ export function AdminPanel() {
     // Link handlers — shared module-level state via hook
     const [linkHandlersConfig, setHandlerEnabled] = useLinkHandlers();
 
-    // Restart is broken inside the Electron desktop shell: the server exits with code 75 expecting an external
-    // supervisor to re-fork it, but coc-desktop has no such supervisor, so the server never comes back. Hide the
-    // restart controls there until a desktop-side supervisor is wired up.
+    // Rebuild & Restart has nothing to rebuild inside the Electron desktop shell, so its controls are hidden there.
     const isDesktop = isDesktopShell();
 
     const { versionInfo, versionError, desktopVersion, desktopVersionError } = useRunningVersion(adminServer.client, state.wsStatus);
@@ -772,8 +770,6 @@ export function AdminPanel() {
                     </div>
 
                     <div className="ar-sidebar-foot">
-                        {/* Hidden in the Electron desktop shell: exit-75 restart has no
-                            supervisor there, so clicking it kills the server for good. */}
                         {!isDesktop && (
                             <button
                                 type="button"

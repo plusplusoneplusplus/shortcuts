@@ -34,7 +34,7 @@ import { notesGitOps } from '../notes/git/notes-git-ops';
 import { NotesMirrorError, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncStatus } from '../sync/sync-engine';
 import { ProjectNotFoundError, type ProjectActivityOps } from '../workspaces/project-activity-ops';
-import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
+import type { NotesAutoCommitState, NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
 import { continuePage, offsetOf } from './paging';
 
 export interface GitServiceDeps {
@@ -43,7 +43,7 @@ export interface GitServiceDeps {
     dataDir?: string;
     getWsServer?: () => GitChangeBroadcaster | undefined;
     /** Stopped around notes sync and reset-from-origin so auto-commit can't race them. */
-    notesGitTimerManager?: NotesGitTimerManager;
+    notesGitTimerManager?: NotesAutoCommits;
     /** Answers GetStatus.auto_pull; left out when absent. */
     autoPullManager?: { getStatus(workspaceId: string): AutoPullStatus | Promise<AutoPullStatus> };
     /** Queue that runs Run{rebase_reorder}'s AI task; the op is refused without it. */

@@ -13,7 +13,7 @@ import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { brotliDecompressSync, gunzipSync } from 'zlib';
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
@@ -32,17 +32,17 @@ const CHECK = '/rpc/coc.v1.SettingService/CheckClaudeProxy';
 const COMPARED = [
     'content-type', 'content-encoding', 'connect-content-encoding', 'cache-control', 'vary',
     'access-control-allow-origin', 'access-control-allow-credentials',
-    'access-control-allow-methods', 'access-control-allow-headers',
+    'access-control-allow-methods', 'access-control-allow-headers', 'allow',
 ];
 
 interface Answer { status: number; headers: Record<string, string | undefined>; body: string }
 
 const unpack: Record<string, (body: Buffer) => Buffer> = { gzip: gunzipSync, br: brotliDecompressSync };
 
-function post(baseUrl: string, path: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> {
+function post(baseUrl: string, path: string, headers: Record<string, string>, body: Buffer | string, method = 'POST'): Promise<Answer> {
     const url = new URL(path, baseUrl);
     return new Promise((resolve, reject) => {
-        const req = http.request(url, { method: 'POST', headers: 'transfer-encoding' in headers ? headers : { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
+        const req = http.request(url, { method, headers: 'transfer-encoding' in headers ? headers : { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];
             res.on('data', (chunk: Buffer) => chunks.push(chunk));
             res.on('end', () => {
@@ -61,6 +61,9 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
         req.end(body);
     });
 }
+
+/** An error without its parser's own words for text that is no JSON, or bytes that are no message. */
+const withoutWords = (error: string) => error.replace(/( from JSON: |parse binary: )[^{}]*(?="})/, '$1…');
 
 /** A stand-in Claude proxy: /health answers 200, /moved/health 302, /broken/health 500. */
 async function fakeProxy(): Promise<{ url: string; close(): Promise<void> }> {
@@ -202,12 +205,50 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ['proto healthy', protoHeaders, proto(proxy.url)],
         ['proto refused', protoHeaders, proto('http://example.com')],
         ['proto undecodable', protoHeaders, Buffer.from([0x0a, 0x02, 0xff, 0xfe])],
+        ...([['gzip', gzipSync], ['br', brotliCompressSync]] as const).flatMap(([name, pack]): Array<[string, Record<string, string>, Buffer | string]> => {
+            const packed = { ...json, 'content-encoding': name };
+            const body = pack(`{"baseUrl":"${proxy.url}"}`);
+            return [
+                [`${name}`, packed, body],
+                [`${name}, proto`, { ...protoHeaders, 'content-encoding': name }, pack(proto(proxy.url))],
+                [`${name}, chunked`, { ...packed, 'transfer-encoding': 'chunked' }, body],
+                [`${name}, empty, not JSON`, packed, ''],
+                [`${name}, not packed`, packed, '{}'],
+                [`${name}, cut`, packed, body.subarray(0, -2)],
+                [`${name}, more after it`, packed, Buffer.concat([body, Buffer.from('more')])],
+                [`${name}, zeros after it`, packed, Buffer.concat([body, Buffer.alloc(3)])],
+                [`${name}, not JSON`, packed, pack('nope')],
+                // The error is long enough to be packed, too.
+                [`${name}, a long error`, packed, pack(`{"baseUrl":${JSON.stringify({ x: 'y'.repeat(2000) })}}`)],
+                [`${name}, a long error for a client that takes none`, { ...packed, 'accept-encoding': 'identity' }, pack(`{"${'n'.repeat(2000)}":1,"baseUrl":[]}`)],
+            ];
+        }),
+        ['two members', { ...json, 'content-encoding': 'gzip' }, Buffer.concat([gzipSync('{'), gzipSync('}')])],
+        ['identity', { ...json, 'content-encoding': 'identity' }, '{}'],
+        ['unknown compression', { ...json, 'content-encoding': 'zstd', 'connect-timeout-ms': 'soon' }, '{}'],
+        ['compression in capitals', { ...json, 'content-encoding': 'GZIP' }, gzipSync('{}')],
+        ['compression of a stream', { ...json, 'connect-content-encoding': 'zstd' }, '{}'],
+        ['wrong deadline', { ...json, 'connect-timeout-ms': '5s' }, 'nope'],
+        ['deadline', { ...json, 'connect-timeout-ms': '20000' }, '{}'],
+        ['other protocol version', { ...json, 'connect-protocol-version': '2' }, '{}'],
+        ['no type', {}, '{}'],
+        ['type in capitals', { 'content-type': 'Application/JSON; Charset=UTF8' }, '{}'],
+        ['other charset', { 'content-type': 'application/json; charset=latin1' }, '{}'],
+        ['type of a stream', { 'content-type': 'application/connect+json' }, '{}'],
+        ['other type', { 'content-type': 'text/plain', origin: 'http://localhost:4000' }, '{}'],
     ];
 
     it('answers CheckClaudeProxy like the Node server', async () => {
         for (const [name, headers, body] of cases()) {
             const [fromNode, fromRust] = await Promise.all([post(node.url, CHECK, headers, body), post(rust.url, CHECK, headers, body)]);
+            for (const answer of /not JSON|undecodable/.test(name) ? [fromNode, fromRust] : []) {
+                answer.body = withoutWords(Buffer.from(answer.body, 'base64').toString());
+            }
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+        }
+        for (const [method, target] of [['GET', CHECK], ['PUT', CHECK], ['HEAD', CHECK], ['POST', `${CHECK}?x=1`], ['GET', '/rpc/coc.v1.ServerService/BatchReads']]) {
+            const [fromNode, fromRust] = await Promise.all([node, rust].map(front => post(front.url, target, json, '{}', method)));
+            expect({ method, target, ...fromRust }).toEqual({ method, target, ...fromNode });
         }
     }, 60_000);
 
@@ -609,7 +650,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         // Windows allows no quotes in a name.
         fs.writeFileSync(path.join(dir, process.platform === 'win32' ? "a 'b' é.txt" : 'a "b" é.txt'), 'x');
         for (let i = 0; i < 40; i++) {fs.mkdirSync(path.join(dir, `folder-${i}`));}
-        const envelope = (body: string, flags = 0) => {
+        const envelope = (body: string | Buffer, flags = 0) => {
             const bytes = Buffer.from(body);
             const head = Buffer.alloc(5);
             head[0] = flags;
@@ -625,7 +666,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 const end = 5 + rest.readUInt32BE(1);
                 const message = rest.subarray(5, end);
                 // Which answers are compressed is part of what is compared.
-                answers.push({ flags: rest[0], message: JSON.parse((rest[0] & 1 ? unpack(message) : message).toString() || 'null') });
+                const text = (rest[0] & 1 ? unpack(message) : message).toString();
+                answers.push({ flags: rest[0], message: JSON.parse((rest[0] & 2 ? withoutWords(text) : text) || 'null') });
                 rest = rest.subarray(end);
             }
             // Each answer comes when it is ready, so only the end has its place.
@@ -666,6 +708,18 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             ['cut', {}, mixed.subarray(0, 40)],
             ['two messages', {}, Buffer.concat([mixed, mixed])],
             ['wrong protocol', { 'connect-protocol-version': '2' }, mixed],
+            ['mixed, packed', { 'connect-content-encoding': 'gzip' }, envelope(gzipSync(mixed.subarray(5)), 1)],
+            ['mixed, packed with brotli for a client that takes gzip', { 'connect-content-encoding': 'br', 'connect-accept-encoding': 'gzip' }, envelope(brotliCompressSync(mixed.subarray(5)), 1)],
+            ['mixed, could be packed', { 'connect-content-encoding': 'gzip' }, mixed],
+            ['packed without saying so', {}, envelope(gzipSync('{}'), 1)],
+            ['not packed', { 'connect-content-encoding': 'gzip' }, envelope('{}', 1)],
+            ['unknown compression', { 'connect-content-encoding': 'zstd' }, mixed],
+            ['no message', {}, Buffer.alloc(0)],
+            ['an end', {}, envelope('{}', 2)],
+            ['not JSON', {}, envelope('nope')],
+            ['a call that is no read', {}, reads(['coc.v1.FileService/CreateFile', '{}'], ['', '{}'], [LIST, picker])],
+            ['type of a plain call', { 'content-type': 'application/json' }, mixed],
+            ['type with a charset', { 'content-type': 'application/connect+json; charset=utf-8' }, mixed],
         ];
         try {
             for (const [name, headers, body] of cases) {

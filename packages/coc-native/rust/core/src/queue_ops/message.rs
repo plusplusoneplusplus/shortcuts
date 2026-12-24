@@ -200,7 +200,7 @@ pub fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
         ("previousMode", Js::str(previous)),
         ("process", process),
     ]);
-    let input: Json = serde_json::from_str(&input.to_json()).ok()?;
+    let input: Json = serde_json::from_str(&input.stringify()?).ok()?;
     follow_up_display_block(Some(&input))
 }
 
@@ -363,6 +363,10 @@ mod tests {
             .map_err(|refusal| (refusal.status, refusal.message))
     }
 
+    fn display_rules(mode: &str) -> String {
+        follow_up_display_block(Some(&serde_json::json!({ "mode": mode }))).unwrap()
+    }
+
     const CHAT: &str = r#"{"status":"completed","sdkSessionId":"s","metadata":{"type":"chat","mode":"ask","provider":"claude","workspaceId":"w","chatStyle":"terse"}}"#;
 
     #[test]
@@ -378,6 +382,24 @@ mod tests {
         }
         // The chat never carried the read-only rules.
         assert!(input.prop("displayContent").js_string().contains("coc-read-only-mode"));
+    }
+
+    #[test]
+    fn rules_the_session_has_are_not_shown_again() {
+        let rules = display_rules("ask");
+        let chat = |extra: &str| {
+            let turns = format!(
+                r#"[{{"role":"user","timestamp":"2026-01-01T00:00:00.000Z","chatModeContext":{},"timeline":[]}},{{"role":"assistant","timestamp":"2026-01-01T00:00:01.000Z","timeline":[{extra}]}}]"#,
+                Json::from(rules.clone()),
+            );
+            format!(r#"{},"conversationTurns":{turns}}}"#, &CHAT[..CHAT.len() - 1])
+        };
+        let shown = |chat: &str| {
+            prepared(chat, r#"{"content":"Hi"}"#).unwrap().prop("displayContent").js_string()
+        };
+        assert_eq!(shown(&chat("")), "Hi");
+        let compaction = r#"{"type":"compaction","compaction":{"phase":"completed"}}"#;
+        assert_eq!(shown(&chat(compaction)), format!("{rules}\n\nHi"));
     }
 
     #[test]

@@ -19,6 +19,9 @@
  *      start or exits before it is ready, the start fails with a
  *      {@link FrontStartError} the app shows; the server is never forked instead.
  *
+ * A server we started that exits with {@link RESTART_EXIT_CODE} asked to be
+ * started again; {@link restartOnRequest} does that.
+ *
  * This module deliberately imports NOTHING from `electron` so it can be unit
  * tested under plain Node/vitest. The real `fork`, `probeHealth`, and
  * `findFreePort` are injectable via {@link AttachOrStartOptions.deps}.
@@ -41,6 +44,9 @@ export const CLI_DEFAULT_PORT = 4000;
 
 /** Default wait for a forked server to report `listening`; slow VMs need minutes. */
 export const DEFAULT_START_TIMEOUT_MS = 120_000;
+
+/** What a server exits with to be started again: ServerService.RestartServer without coc-serve-loop.sh. */
+export const RESTART_EXIT_CODE = 75;
 
 /** Default shared data dir — the same `~/.coc` the CLI uses. */
 export function defaultDataDir(): string {
@@ -78,6 +84,8 @@ export interface AttachOrStartOptions {
     host?: string;
     /** Port probed to detect an already-running CLI server (default `4000`). */
     attachPort?: number;
+    /** Start on exactly this port: no attach, no other port when it is taken. */
+    port?: number;
     /** Path to the compiled `server-entry.js` (default next to this file). */
     serverEntryPath?: string;
     /** How long to wait for the forked server to report `listening` (default {@link DEFAULT_START_TIMEOUT_MS}). */
@@ -363,7 +371,7 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
     const forkFn = deps.fork ?? ((modulePath, env) => defaultFork(modulePath, env, capture, options.executableSearchPaths ?? []));
 
     // 1) Attach if a healthy server is already listening on the CLI port.
-    if (await probe(host, attachPort)) {
+    if (options.port === undefined && await probe(host, attachPort)) {
         return { host, port: attachPort, url: formatUrl(host, attachPort), started: false };
     }
 
@@ -379,7 +387,7 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
     // process occupies it but is not a healthy CoC server, fall back to an
     // ephemeral port so Desktop still starts.
     if (options.frontBinary) {
-        const port = await findPort(host, attachPort);
+        const port = options.port ?? await findPort(host, attachPort);
         const spawnFront = deps.spawnFront
             ?? ((binary, args, env) => defaultSpawnFront(binary, args, env, capture, options.executableSearchPaths ?? []));
         const args = frontArgs({ host, port, node: process.execPath, entry: serverEntryPath, readyTimeoutMs: startTimeoutMs });
@@ -408,7 +416,7 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
         };
     }
 
-    const requestedPort = await findPort(host, attachPort);
+    const requestedPort = options.port ?? await findPort(host, attachPort);
     const child = forkFn(serverEntryPath, { ...serverEnv, COC_DESKTOP_PORT: String(requestedPort) });
 
     // Fix 2: tee the forked server's piped stdout/stderr into the caller's sink
@@ -427,4 +435,30 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
     }
 
     return { host, port: listeningPort, url: formatUrl(host, listeningPort), started: true, child };
+}
+
+/**
+ * Start the server behind `handle` again whenever it exits with
+ * {@link RESTART_EXIT_CODE}: with the `options` it was started with, on the
+ * same port, updating `handle` in place. While it is down `handle` has no child.
+ * Does nothing for an attached server, whose own starter restarts it.
+ */
+export function restartOnRequest(
+    handle: ServerHandle,
+    options: AttachOrStartOptions,
+    hooks: { isQuitting: () => boolean; onRestarted: () => void; onFailed: (err: unknown) => void },
+): void {
+    if (!handle.started) { return; }
+    handle.child?.once('exit', (code) => {
+        if (code !== RESTART_EXIT_CODE || hooks.isQuitting()) { return; }
+        handle.child = undefined;
+        handle.requestShutdown = undefined;
+        attachOrStart({ ...options, host: handle.host, port: handle.port }).then((next) => {
+            Object.assign(handle, next);
+            restartOnRequest(handle, options, hooks);
+            hooks.onRestarted();
+        }).catch((err: unknown) => {
+            if (!hooks.isQuitting()) { hooks.onFailed(err); }
+        });
+    });
 }

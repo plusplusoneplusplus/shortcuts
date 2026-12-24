@@ -34,6 +34,20 @@ function turn(turnIndex: number, role: 'user' | 'assistant', content: string, ex
 }
 
 describe('turnToMessage', () => {
+    it('keeps goal rounds as separate text parts while merging chunks within each round', () => {
+        const timestamp = new Date();
+        const message = turnToMessage('p1', turn(1, 'assistant', '', { timeline: [
+            { type: 'content', timestamp, content: 'first ' },
+            { type: 'content', timestamp, content: 'round```' },
+            { type: 'goal-check', timestamp, goalCheck: { id: 'g1', round: 1, phase: 'not_met' } },
+            { type: 'content', timestamp, content: "I'll " },
+            { type: 'content', timestamp, content: 'add 2' },
+        ] }));
+        expect(message.parts.map(p => [p.id, p.kind.value])).toEqual([
+            ['text-1', 'first round```'], ['text-2', "I'll add 2"],
+        ]);
+    });
+
     it('keeps timeline order with stable part ids, merging adjacent text and updating tool calls in place', () => {
         const call = { id: 'c1', name: 'view', status: 'running' as const, startTime: new Date(), args: { path: 'src/a.ts' } };
         const message = turnToMessage('p1', turn(3, 'assistant', 'Hello world', {

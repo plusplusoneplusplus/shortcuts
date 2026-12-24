@@ -102,6 +102,11 @@ const reply = (timeline: Loose[], over: Loose = {}) => ({ role: 'assistant', con
 const CHATS: Record<string, { turns: Turns; process?: Loose }> = {
     users: { turns: USERS.map(user) },
     replies: { turns: PIECES.map(piece => reply(piece, { tokenUsage: USAGE })) },
+    goalRounds: { turns: [reply([
+        content('first ', 1), content('round```', 2),
+        { type: 'goal-check', timestamp: at(3), goalCheck: { id: 'g1', round: 1, phase: 'not_met' } },
+        content("I'll ", 4), content('add 2', 5),
+    ])] },
     answered: { turns: PIECES.map(piece => reply(piece)), process: { metadata: { askUserAnswers: NOTES } } },
     withoutTimeline: { turns: [
         user({ content: 'Old' }), reply([], { content: 'An old answer', toolCalls: [call('o1', 'ask_user', { args: { questions: [{ question: 'Old?', type: 'text' }] }, result: JSON.stringify({ status: 'posted', questionIds: ['q-a'] }) })] }),
@@ -177,6 +182,13 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         await sameEveryWay(id);
     }, 60_000);
 
+    it('keeps goal rounds as separate text parts on both servers', async () => {
+        const answer = await same({ chatId: 'goalRounds' });
+        expect(answer.messages?.[0].parts).toMatchObject([
+            { id: 'text-1', text: 'first round```' }, { id: 'text-2', text: "I'll add 2" },
+        ]);
+    });
+
     it.each([true, false])('reads a stopped chat created by %s with a queued follow-up', async node => {
         const prompt = 'First waiting message '.repeat(20).trimEnd();
         const repoId = node ? 'ws-node-waiting' : 'ws-rust-waiting';
@@ -245,7 +257,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         // Node looks in its queue and words the errors.
         for (const request of [
             { chatId: 'queue_bare' }, { chatId: 'bare', workspaceId: 'other' }, { chatId: 'bare', workspaceId: 'other', view: 'MESSAGE_VIEW_FULL' },
-            { chatId: 'none' }, { chatId: 'none', view: 'MESSAGE_VIEW_FULL' }, {}, { chatId: 'bare', pageToken: 'x' },
+            { chatId: 'none' }, { chatId: 'none', view: 'MESSAGE_VIEW_FULL' }, {},
         ]) {await same(request, false);}
     });
 });

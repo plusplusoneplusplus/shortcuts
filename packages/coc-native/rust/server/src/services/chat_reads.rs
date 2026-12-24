@@ -1,7 +1,7 @@
 //! One chat (`GetChat`) and the project and global chat lists (`ListChats`)
 //! of `chat_service`: the stored part is read from the chat database, the part
 //! only Node knows is asked for with the `chat-context` query (coc's
-//! `server/rpc/chat-context.ts`). Whole records, one repo's list and the index
+//! `server/rpc/chat-context.ts`; `chat_context` without Node). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
 //! Left to Node: a chat still in the queue, job previews, a queued task's own data and the project feed.
@@ -22,7 +22,7 @@ use coc_api::v1::{
     Chat, ChatState, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
 };
 use coc_api::Message;
-use coc_api_core::paging::{offset_page, parse_offset_token};
+use coc_api_core::paging::offset_page;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::repo_groups::values::is_group_id;
@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::chat_service::{History, PAGE_SIZE};
-use super::{failed, node_query_failed, Answer};
+use super::{failed, node_query_failed, page_offset, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
@@ -49,7 +49,7 @@ const CONTEXT_CHATS: usize = 250;
 const SUMMARY_IDS: usize = 500;
 
 /// A chat Node is asked about.
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
     pub id: String,
@@ -63,7 +63,7 @@ impl Asked {
 }
 
 /// How much of a chat Node is asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Parts {
     /// What a list row carries.
@@ -276,8 +276,7 @@ impl ChatReads {
         if !req.repo_id.is_empty() {
             return if req.pinned_only { self.pinned(req).await } else { self.repo(req).await };
         }
-        let offset = req.page_token.as_bytes().to_vec();
-        let offset = parse_offset_token(&offset).ok_or(Answer::Decline)?;
+        let offset = page_offset(&req.page_token)?;
         let store = self.store()?;
         let context = Context::ask(&self.node, &[], Parts::Row).await?;
         let reads = Arc::clone(&self);

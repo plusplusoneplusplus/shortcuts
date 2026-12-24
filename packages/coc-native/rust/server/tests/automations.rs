@@ -141,9 +141,6 @@ async fn what_node_keeps_is_left_to_node_before_anything_changes() {
     let front = front().await;
     let dir = tempfile::tempdir().unwrap();
     front.store("schedules/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
-    let several = json!({
-        "name": "n", "action": { "prompt": "p", "params": { "b": "1", "a": "2" } },
-    });
     // `["ws","chat-cron:x"]`
     let chat = "WyJ3cyIsImNoYXQtY3Jvbjp4Il0";
     // `["ws","ralph:s"]`; the task queues are Node's here.
@@ -157,9 +154,10 @@ async fn what_node_keeps_is_left_to_node_before_anything_changes() {
         ("GetAutomation", json!({ "id": chat })),
         ("GetAutomation", json!({ "id": chat, "includeEvents": true })),
         ("CreateAutomation", json!({ "repoId": "ws", "chatId": "c", "automation": wanted() })),
-        ("CreateAutomation", json!({ "repoId": "ws", "validateOnly": true, "automation": {} })),
-        ("CreateAutomation", json!({ "repoId": "ws", "automation": several })),
-        ("CreateAutomation", json!({ "repoId": "a/b", "automation": wanted() })),
+        (
+            "CreateAutomation",
+            json!({ "repoId": "ws", "validateOnly": true, "refinePrompt": true, "automation": {} }),
+        ),
         ("DeleteAutomation", json!({ "id": chat })),
         ("RunAutomation", json!({ "id": chat })),
     ] {
@@ -167,6 +165,9 @@ async fn what_node_keeps_is_left_to_node_before_anything_changes() {
         assert_eq!(answer, "node", "{method} {request}");
         assert_eq!(paths(&front), [format!("/rpc/coc.v1.AutomationService/{method}")]);
     }
+    let elsewhere = json!({ "repoId": "a/b", "automation": wanted() });
+    let refused = front.rpc("AutomationService/CreateAutomation", elsewhere).await;
+    assert_eq!(refused["message"], "Invalid workspace ID");
     let list = json!({ "ralph": true, "repoId": "ws" });
     assert_eq!(front.rpc("AutomationService/ListAutomations", list).await, json!({}));
     assert!(!dir.path().join("repos").exists());

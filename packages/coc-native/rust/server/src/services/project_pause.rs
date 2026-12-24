@@ -98,6 +98,18 @@ impl Changes {
                 }
             }
         }
+        let id = project.to_owned();
+        let chat = with_database(&self.chats, move |database, data_dir| {
+            let group =
+                Known::read(database, data_dir)?.group(&id).ok_or_else(|| not_found(&id))?;
+            Ok(text(&group, "orchestratorProcessId"))
+        })
+        .await?;
+        if !chat.is_empty() {
+            if let Err(error) = self.close(&chat).await {
+                eprintln!("[coc-server] pausing: {chat} warm process was not closed: {error:?}");
+            }
+        }
         let (queues, chats) = (workspaces.len(), stopped.len());
         let state = Js::obj(vec![
             ("pausedAt", Js::Str(iso_from_millis(now_millis()))),

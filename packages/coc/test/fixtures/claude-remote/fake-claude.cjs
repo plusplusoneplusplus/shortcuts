@@ -161,7 +161,7 @@ function onMessage(message) {
     switch (request.subtype) {
         case 'initialize':
             hooks = request.hooks || {};
-            ok({ models: [{ value: 'sonnet', displayName: 'Sonnet' }], commands: [{ name: 'compact' }], account: { subscriptionType: 'pro' } });
+            ok({ models: [{ value: 'sonnet', displayName: 'Sonnet', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] }], commands: [{ name: 'compact' }], account: { subscriptionType: 'pro' } });
             break;
         case 'get_context_usage':
             ok({ totalTokens: 42, maxTokens: 1000, rawMaxTokens: 1000 });

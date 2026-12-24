@@ -10,7 +10,9 @@
 //!   extensions bring. `agent_tools.rs` runs them for the turns served here.
 //!
 //! What an extension asks about its chat is Node's to answer: it holds the
-//! chat's live output, its tools and its message queue. Node's side is coc's
+//! chat's live output and its tools. Only what an extension says to its chat
+//! (`session.send`) goes there from here, when this process sends the chats
+//! their messages ([`crate::chat_delivery`]). Node's side is coc's
 //! `server/canvas-extensions/front-canvas-extensions.ts`:
 //!
 //! - stream `canvas-extension-host` `{host, workspaceId, chatId, extensionKey}`:
@@ -56,6 +58,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::ChatDelivery;
 use crate::internal::{argument, ChannelError, ErrorCode, Lines, Registry};
 use crate::rpc::{self, Upstream};
 use registry::{Instance, Runtime, State};
@@ -175,6 +178,8 @@ async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
 
 struct Inner {
     chats: ChatDatabase,
+    /// `None` while Node sends the chats their messages.
+    delivery: Option<ChatDelivery>,
     node: OnceLock<Upstream>,
     idle: Duration,
     state: Mutex<State>,
@@ -184,20 +189,37 @@ struct Inner {
     deleting: tokio::sync::Mutex<()>,
 }
 
+/// Keeps canvases closed while all data is wiped.
+pub struct WipeHold(CanvasExtensions);
+
+impl Drop for WipeHold {
+    fn drop(&mut self) {
+        self.0.wiped();
+    }
+}
+
 /// The canvas extensions this process runs.
 #[derive(Clone)]
 pub struct CanvasExtensions(Arc<Inner>);
 
 impl CanvasExtensions {
-    pub fn new(chats: ChatDatabase) -> Self {
+    pub fn new(chats: ChatDatabase, delivery: Option<ChatDelivery>) -> Self {
         Self(Arc::new(Inner {
             chats,
+            delivery,
             node: OnceLock::new(),
             idle: registry::idle_time(),
             state: Mutex::default(),
             queues: Mutex::default(),
             deleting: tokio::sync::Mutex::default(),
         }))
+    }
+
+    /// Closes every canvas and deletes what the extensions kept, for a wipe of
+    /// all data. None opens until the answer is dropped.
+    pub async fn hold_for_wipe(&self) -> Result<WipeHold, String> {
+        self.prepare_wipe().await.map_err(|error| error.shown())?;
+        Ok(WipeHold(self.clone()))
     }
 
     /// The Node server that answers what the extensions ask.

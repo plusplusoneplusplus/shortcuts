@@ -33,6 +33,7 @@ use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::mcp_sign_ins::McpSignIns;
 use crate::messaging::{Apps, Messaging};
+use crate::notes_sync::NotesSync;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -41,6 +42,7 @@ use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
+use crate::running_work::RunningWork;
 use crate::sandboxes::Sandboxes;
 use crate::schedule_runs::ScheduleRuns;
 use crate::server_browser::ServerBrowser;
@@ -101,6 +103,8 @@ pub struct Stores {
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
+    /// The automatic commits of notes and My Work's copy on a remote.
+    pub notes_sync: Option<NotesSync>,
     pub git_status: Option<RepoStatus>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
@@ -126,6 +130,8 @@ pub struct Stores {
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
     pub dreams: Option<Dreams>,
+    /// Commands chats left running, and tasks that hang or were marked failed.
+    pub running_work: Option<RunningWork>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
@@ -179,9 +185,15 @@ impl Stores {
             }
             _ => None,
         };
+        let running_work = (chats.clone().zip(queue.clone()))
+            .filter(|_| owned(StoreId::RunningWork))
+            .map(|(chats, queue)| RunningWork::new(chats, queue));
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
+        // `check_stores` refuses this one without the agent catalog.
+        let notes_sync =
+            transforms.clone().filter(|_| owned(StoreId::NotesSync)).map(NotesSync::new);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
         let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
@@ -206,8 +218,8 @@ impl Stores {
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
         // `lib.rs` refuses this one without the database, which says whose a chat is.
-        let canvas_extensions =
-            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
+        let canvas_extensions = (chats.clone().filter(|_| owned(StoreId::CanvasExtensions)))
+            .map(|chats| CanvasExtensions::new(chats, chat_delivery.clone()));
         // All of them, or Node starts the threads.
         let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
             (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
@@ -251,6 +263,7 @@ impl Stores {
             web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
+            notes_sync,
             // `lib.rs` refuses this one without the database, which lists the repos.
             git_status: (chats.clone().filter(|_| owned(StoreId::GitStatus))).map(RepoStatus::new),
             voice: owned(StoreId::Voice).then(Voice::default),
@@ -295,6 +308,7 @@ impl Stores {
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
             dreams,
+            running_work,
             thread_results,
             thread_starts,
             messaging,
@@ -387,6 +401,12 @@ impl Stores {
         }
         if let Some(auto_pull) = &self.auto_pull {
             auto_pull.register(&mut registry);
+        }
+        if let Some(work) = &self.running_work {
+            work.register(&mut registry);
+        }
+        if let Some(notes) = &self.notes_sync {
+            notes.register(&mut registry);
         }
         if let Some(status) = &self.git_status {
             status.register(&mut registry);

@@ -15,7 +15,7 @@ const SETTLE_MS: f64 = 30_000.0;
 
 /// What happens to a request: `resolve` the thread, `wait`, `drop` the
 /// request, or decide by its `pullRequests` ([`pull_request_verdict`]).
-pub(super) fn verdict(thread: &Js) -> &'static str {
+pub fn verdict(thread: &Js) -> &'static str {
     let number = |key: &str| match thread.prop(key) {
         Js::Num(at) => Some(at),
         _ => None,
@@ -39,7 +39,7 @@ pub(super) fn verdict(thread: &Js) -> &'static str {
 
 /// Waits for an open pull request, and drops the request when all of them
 /// closed without merging.
-pub(super) fn pull_request_verdict(states: &[&str]) -> &'static str {
+pub fn pull_request_verdict(states: &[&str]) -> &'static str {
     if states.iter().any(|state| !matches!(*state, "merged" | "closed")) {
         "wait"
     } else if !states.is_empty() && !states.contains(&"merged") {

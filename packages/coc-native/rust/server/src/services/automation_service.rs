@@ -13,7 +13,7 @@
 //! (`schedule-context`), and after a change it reads the schedule again and
 //! updates the open pages (`schedule-changed`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -136,19 +136,17 @@ pub fn automation_id(workspace: &str, key: &str) -> String {
 }
 
 fn decode_id(id: &str) -> Option<(String, String)> {
-    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(id).ok()?).ok()
+    let parts: Vec<serde_json::Value> =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(id).ok()?).ok()?;
+    let part = |i: usize| parts.get(i)?.as_str().map(str::to_owned);
+    Some((part(0)?, part(1)?))
 }
 
-/// The workspace and schedule an automation id names. Declines an id of
-/// something Node keeps, and any it would read in a way of its own.
+/// The workspace and schedule an automation id names.
 fn parse_id(id: &str) -> Result<(String, String), Answer> {
-    let (workspace, schedule) = decode_id(id).ok_or(Answer::Decline)?;
-    // A chat's automations and Ralph sessions have a prefix too.
-    let elsewhere = schedule.contains(':') && !schedule.starts_with("repo:");
-    if schedule.is_empty() || elsewhere || !is_valid_workspace_id(&workspace) {
-        return Err(Answer::Decline);
-    }
-    Ok((workspace, schedule))
+    let named = decode_id(id)
+        .filter(|(workspace, schedule)| !schedule.is_empty() && is_valid_workspace_id(workspace));
+    named.ok_or_else(|| not_found(id))
 }
 
 /// What Node knows about the schedules of some workspaces.
@@ -216,8 +214,8 @@ impl Run {
             id: self.id.clone(),
             status: status.into(),
             trigger: self.trigger.clone(),
-            started_at: time(self.started_at.as_deref())?,
-            finished_at: time(self.completed_at.as_deref())?,
+            started_at: time(self.started_at.as_deref()),
+            finished_at: time(self.completed_at.as_deref()),
             chat_id: self.process_id.clone().unwrap_or_default(),
             error: self.error.clone().unwrap_or_default(),
             summary: self.summary.clone().unwrap_or_default(),
@@ -228,14 +226,8 @@ impl Run {
     }
 }
 
-/// An ISO instant as `Date.toISOString()` writes it. Declines other texts,
-/// which JavaScript's `Date` may still read.
-fn time(text: Option<&str>) -> Result<Option<Timestamp>, Answer> {
-    let Some(text) = text.filter(|text| !text.is_empty()) else { return Ok(None) };
-    if text.len() != "2026-01-01T00:00:00.000Z".len() || !text.ends_with('Z') {
-        return Err(Answer::Decline);
-    }
-    text.parse().map(Some).map_err(|_| Answer::Decline)
+fn time(text: Option<&str>) -> Option<Timestamp> {
+    text.and_then(instant)
 }
 
 /// A field that is a text or not there.
@@ -273,12 +265,10 @@ fn event_trigger(event: &Json) -> Result<AutomationTrigger, Answer> {
     Ok(AutomationTrigger { kind: Some(Kind::RepoEvent(trigger)) })
 }
 
-/// A map crosses protobuf in any order, so one with several entries is Node's
-/// to answer: it keeps the order they are stored in.
 fn params(entry: &Json) -> Result<HashMap<String, String>, Answer> {
     match entry.get("params") {
         None | Some(Json::Null) => Ok(HashMap::new()),
-        Some(Json::Obj(fields)) if fields.len() < 2 => fields
+        Some(Json::Obj(fields)) => fields
             .iter()
             .map(|(key, value)| Ok((key.clone(), value.as_str().ok_or(Answer::Decline)?.into())))
             .collect(),
@@ -320,7 +310,7 @@ fn automation(
         triggers.push(event_trigger(event)?);
     }
     if let Some(api) = entry.get("api").filter(|api| truthy(Some(api))) {
-        let created_at = time(Some(text(api, "createdAt")?))?;
+        let created_at = time(Some(text(api, "createdAt")?));
         triggers.push(AutomationTrigger { kind: Some(Kind::Api(ApiTrigger { created_at })) });
     }
     let mode = text(entry, "mode")?;
@@ -369,7 +359,7 @@ fn automation(
             _ => AutomationSource::User,
         }
         .into(),
-        created_at: time(Some(text(entry, "createdAt")?))?,
+        created_at: time(Some(text(entry, "createdAt")?)),
         running: workspace.running.iter().any(|running| running == id),
         next_run_at,
         last_run: last_run.map(Run::message).transpose()?,
@@ -414,7 +404,9 @@ fn schedule_body(automation: &Automation, paths: Option<&[String]>) -> Json {
     if let Some(action) = automation.action.as_ref().filter(|_| has("action")) {
         let script = action.kind() == AutomationActionKind::Script;
         let per_item = action.chat_policy() == AutomationChatPolicy::OnePerItem;
-        let params = action.params.iter().map(|(key, value)| (key.clone(), string(value)));
+        // They come in no order.
+        let params: BTreeMap<_, _> = action.params.iter().collect();
+        let params = params.into_iter().map(|(key, value)| (key.clone(), string(value)));
         set("target", string(&action.prompt));
         set("targetType", string(if script { "script" } else { "prompt" }));
         set("params", Json::Obj(params.collect()));
@@ -473,14 +465,6 @@ fn check_triggers(automation: &Automation) -> Result<(), Answer> {
         return Err(invalid(format!("unsupported schedule trigger kind: {kind}")));
     }
     Ok(())
-}
-
-/// A request's params come in no order, so several are Node's to store.
-fn check_params(automation: &Automation) -> Result<(), Answer> {
-    match &automation.action {
-        Some(action) if action.params.len() > 1 => Err(Answer::Decline),
-        _ => Ok(()),
-    }
 }
 
 fn check_mask(paths: &[String]) -> Result<(), Answer> {
@@ -776,10 +760,6 @@ impl Service {
             let ralph = Some(self.ralph.start(start).await?);
             return Ok(CreateAutomationResponse { ralph, ..Default::default() });
         }
-        // Checks and refinement without a save are Node's.
-        if req.validate_only {
-            return Err(Answer::Decline);
-        }
         if req.project_id.is_empty() == req.repo_id.is_empty() {
             return Err(invalid("set exactly one of project_id and repo_id"));
         }
@@ -787,6 +767,9 @@ impl Service {
             return Err(invalid("automation is required"));
         }
         if !req.chat_id.is_empty() {
+            if req.validate_only {
+                return Err(invalid("validate_only is not for chat automations"));
+            }
             let chats = self.chat_automations.as_ref().ok_or(Answer::Decline)?;
             let automation = Some(chats.create(req).await?);
             return Ok(CreateAutomationResponse { automation, ..Default::default() });
@@ -797,19 +780,26 @@ impl Service {
         }
         check_triggers(&wanted)?;
         if req.refine_prompt {
-            return Err(invalid("refine_prompt needs validate_only"));
+            // Node asks a model for the better prompt.
+            return Err(match req.validate_only {
+                true => Answer::Decline,
+                false => invalid("refine_prompt needs validate_only"),
+            });
         }
         let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
         if !is_valid_workspace_id(&workspace) {
-            return Err(Answer::Decline);
+            return Err(invalid("Invalid workspace ID"));
         }
-        check_params(&wanted)?;
         let (workspace, time_zone) = self.workspace(&workspace).await?;
         let clock = CronClock::in_zone(Some(&time_zone));
         let entry = new_entry(
             parse_schedule_create_body_in(&schedule_body(&wanted, None), &clock)
                 .map_err(invalid)?,
         );
+        if req.validate_only {
+            let automation = Some(wanted);
+            return Ok(CreateAutomationResponse { automation, ..Default::default() });
+        }
         let schedules = self.schedules(&workspace)?.in_time_zone(Some(&time_zone));
         let entry = blocking(move || schedules.create(&entry, now_millis() as f64))
             .await?
@@ -843,7 +833,6 @@ impl Service {
         let Found { schedules, workspace, time_zone, mut entry } = self.find(&wanted.id).await?;
         // What this front cannot answer goes to Node before anything changes.
         automation(&workspace, &time_zone, &entry, true)?;
-        check_params(&wanted)?;
 
         let mut id = text(&entry, "id")?.to_owned();
         let has = |path: &str| paths.iter().any(|p| p == path);

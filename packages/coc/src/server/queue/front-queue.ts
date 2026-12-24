@@ -6,8 +6,7 @@
  * once every change made here so far is stored, so
  * `coc-server`'s copy is as new as the answer.
  */
-import { getProcessInfo, type CreateTaskInput, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { getServerLogger } from '../logging/server-logger';
+import type { CreateTaskInput, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { serverTurns } from '../executors/server-turns';
 import { sdkServiceRegistry } from '../../agents';
 import type { FrontRegistration } from '../front-events';
@@ -19,6 +18,7 @@ import { allowsBrowserMode, type QueueEnqueueOps } from '../routes/queue-enqueue
 import { resolveChatProvider } from '../tasks/task-types';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { QueueOpError, type createQueueOps } from './queue-ops';
+import { takeUpMessages } from './take-up-messages';
 import { QUEUE_OPERATIONS, type QueueLink } from './queue-link';
 
 type Operation = typeof QUEUE_OPERATIONS[number];
@@ -28,20 +28,6 @@ export type FrontQueue = ReturnType<typeof createFrontQueue>;
 
 export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<typeof createQueueOps>, 'cancel'> & Pick<QueueEnqueueOps, 'add'>) {
     const { bridge, store, state } = ctx;
-
-    /**
-     * A message sent after a turn took up those that waited, but before its
-     * task was over, still waits: give it its turn. One behind a chat's failed
-     * first turn stays, as the turn left it.
-     */
-    function takeUpMessages(task: QueuedTask | undefined): void {
-        const chat = task?.processId;
-        if (!store || !chat || (task.status === 'failed' && !task.payload.processId)) {return;}
-        void getProcessInfo(store, chat).then(async process => {
-            const workspaceId = process?.metadata?.workspaceId;
-            if (workspaceId && process.pendingMessages?.length) {await bridge.recoverPendingMessages(workspaceId, chat);}
-        }).catch(error => getServerLogger().warn({ err: error, chat }, 'messages that wait in the chat were not taken up'));
-    }
 
     return {
         /** `queue`: the id of the repo's queue, made when `create`; null when it has none. */
@@ -77,7 +63,7 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
                 // A task is only named: coc-server has its own copy.
                 .map(result => typeof result === 'object' && result !== null ? true : result);
             await link.stored();
-            if (one && (op === 'markCompleted' || op === 'markFailed')) {takeUpMessages(one.getTask(String(given[0])));}
+            if (one && (op === 'markCompleted' || op === 'markFailed')) {takeUpMessages(one.getTask(String(given[0])), store, (workspaceId, chat) => bridge.recoverPendingMessages(workspaceId, chat));}
             return { results };
         },
 
@@ -110,16 +96,36 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             }
         },
 
-        /** Queue a task that coc-server checked and prepared; `task` is its JSON text, which keeps the order of its keys. */
-        async add(link: QueueLink, { task }: Record<string, unknown>): Promise<object | undefined> {
-            if (typeof task !== 'string') {return undefined;}
+        /**
+         * Queue a task that coc-server checked and prepared; `task` is its JSON text, which keeps the order of its keys.
+         * `root`, when given, is the queue's folder, chosen as the router's `enqueueAdmitted` chooses it.
+         */
+        async add(link: QueueLink, { task, root }: Record<string, unknown>): Promise<object | undefined> {
+            if (typeof task !== 'string' || (root !== undefined && typeof root !== 'string')) {return undefined;}
             try {
-                const id = await ops.add(JSON.parse(task) as CreateTaskInput);
+                const id = await ops.add(JSON.parse(task) as CreateTaskInput, root);
                 await link.stored();
                 return { id };
             } catch (error) {
                 if (error instanceof QueueOpError) {return { refused: error.message };}
                 throw error;
+            }
+        },
+
+        /**
+         * Have a chat's workspace ready as the router does before it queues a task (`prepareChatWorkspace`):
+         * the sandbox whose checkout is ready, or null; and this process's working directory, where a task
+         * with no folder goes. A refusal answers why, as the router's caller would read it.
+         */
+        async workspace({ workspaceId }: Record<string, unknown>): Promise<object> {
+            try {
+                const sandbox = await bridge.prepareChatWorkspace(typeof workspaceId === 'string' ? workspaceId : undefined);
+                return {
+                    cwd: process.cwd(),
+                    sandbox: sandbox ? { id: sandbox.id, workspaceId: sandbox.workspaceId, rootPath: sandbox.rootPath } : null,
+                };
+            } catch (error) {
+                return { refused: error instanceof Error ? error.message : String(error) };
             }
         },
 
@@ -134,6 +140,14 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             }
             await link.stored();
             return { cancelled: true };
+        },
+
+        /** End the work of a task that is marked failed; coc-server waits for its end. */
+        stopWork({ task: id }: Record<string, unknown>): object | undefined {
+            if (typeof id !== 'string') {return undefined;}
+            const task = [...bridge.registry.getAllQueues().values()].map(manager => manager.getTask(id)).find(Boolean);
+            if (task) {bridge.stopTaskWork(task);}
+            return {};
         },
     };
 }
@@ -151,7 +165,9 @@ export function queueFrontRegistration({ queueLink: link, queue }: {
             'queue-new-chat': async body => queue?.newChat(body),
             'queue-provider': async body => queue?.provider(body),
             'queue-add': async body => queue?.add(link, body),
+            'queue-workspace': async body => queue?.workspace(body),
             'queue-cancel': async body => queue?.cancel(link, body),
+            'queue-stop-work': async body => queue?.stopWork(body),
             'queue-change': async body => queue?.change(link, body),
             'turn-ended': body => serverTurns().ended(body),
             'turn-event': body => serverTurns().event(body),

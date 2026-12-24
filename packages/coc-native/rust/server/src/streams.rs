@@ -23,8 +23,9 @@ use hyper::Response;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::calls::{self, Compression};
 use crate::proxy::ProxyBody;
-use crate::services::{self, Code, Codec, Compression, ConnectError};
+use crate::services::{self, Code, Codec, ConnectError};
 
 /// Connect's envelope flags.
 pub const COMPRESSED: u8 = 1;
@@ -67,15 +68,15 @@ pub fn broken() -> Bytes {
     end(Code::Internal, "the stream failed")
 }
 
-/// How long the client waits for the whole stream; an error for a header that
-/// Node refuses.
-pub(crate) fn timeout(headers: &HeaderMap) -> Result<Option<Duration>, ()> {
+/// How long the client waits for the whole call; the header itself when it
+/// names no such time.
+pub(crate) fn timeout(headers: &HeaderMap) -> Result<Option<Duration>, String> {
     let Some(value) = headers.get("connect-timeout-ms") else { return Ok(None) };
-    let digits = value.to_str().map_err(|_| ())?;
+    let digits = String::from_utf8_lossy(value.as_bytes()).into_owned();
     if !(1..=10).contains(&digits.len()) || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(());
+        return Err(digits);
     }
-    digits.parse().map(|ms| Some(Duration::from_millis(ms))).map_err(|_| ())
+    digits.parse().map(|ms| Some(Duration::from_millis(ms))).map_err(|_| digits)
 }
 
 /// Resolves at `until`, if there is such a time.
@@ -86,17 +87,9 @@ async fn passed(until: Option<Instant>) {
     }
 }
 
-/// The codec of a Connect stream this front may answer, from its headers. The
-/// caller has checked what every plain call needs.
-pub fn codec_of(headers: &HeaderMap) -> Option<Codec> {
-    let codec = match headers.get(header::CONTENT_TYPE)?.as_bytes() {
-        b"application/connect+json" => Codec::Json,
-        b"application/connect+proto" => Codec::Proto,
-        _ => return None,
-    };
-    let plain = headers.get("connect-protocol-version").is_none_or(|version| version == "1")
-        && timeout(headers).is_ok();
-    plain.then_some(codec)
+/// The codec of a stream's `Content-Type`; `None` for any other.
+pub fn codec_of(content_type: &str) -> Option<Codec> {
+    Codec::after("application/connect+", content_type)
 }
 
 pub fn content_type(codec: Codec) -> &'static str {
@@ -106,12 +99,11 @@ pub fn content_type(codec: Codec) -> &'static str {
     }
 }
 
-/// The one message of a stream's request body.
-pub fn only_message(body: &Bytes) -> Option<Bytes> {
-    match envelope(body)? {
-        (0, message, []) => Some(body.slice_ref(message)),
-        _ => None,
-    }
+/// A stream that ends with `error` before it began.
+pub fn refused(error: &ConnectError) -> Items {
+    let (out, items) = mpsc::channel(1);
+    let _ = out.try_send(Item::End(end_with(error)));
+    items
 }
 
 /// `items` as the HTTP answer to `request`.
@@ -190,7 +182,7 @@ pub struct Out {
 impl Out {
     /// A streamed answer to `request`, and where its messages go.
     pub fn open(content_type: &'static str, request: &HeaderMap) -> (Out, Response<ProxyBody>) {
-        let compression = Compression::accepted(request, &ACCEPT);
+        let compression = calls::STREAM.accepted(request);
         let (send, receive) = mpsc::channel(16);
         let mut res = Response::new(Stream(receive).boxed());
         let headers = res.headers_mut();
@@ -249,19 +241,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_request_is_one_uncompressed_message() {
-        let framed = |flags, count| {
-            let mut out = BytesMut::new();
-            (0..count).for_each(|_| put_envelope(&mut out, flags, b"{}"));
-            out.freeze()
-        };
-        assert_eq!(only_message(&framed(0, 1)), Some(Bytes::from_static(b"{}")));
-        for refused in [framed(COMPRESSED, 1), framed(0, 0), framed(0, 2)] {
-            assert_eq!(only_message(&refused), None);
-        }
-    }
-
     #[tokio::test]
     async fn a_handler_that_broke_ends_the_stream_with_an_error() {
         let (send, items) = mpsc::channel(1);
@@ -281,24 +260,5 @@ mod tests {
         let body = body.collect().await.unwrap().to_bytes();
         assert_eq!(envelope(&body), Some((END_STREAM, &b"{}"[..], &[][..])));
         assert_eq!(started.elapsed(), Duration::from_secs(5));
-    }
-
-    #[test]
-    fn only_streams_that_node_would_answer_are_taken() {
-        let of = |pairs: &[(&'static str, &'static str)]| {
-            let headers = pairs.iter().map(|(name, value)| {
-                (HeaderName::from_static(name), HeaderValue::from_static(value))
-            });
-            codec_of(&headers.collect())
-        };
-        let json = ("content-type", "application/connect+json");
-        assert_eq!(of(&[json]), Some(Codec::Json));
-        assert_eq!(of(&[("content-type", "application/connect+proto")]), Some(Codec::Proto));
-        assert_eq!(of(&[json, ("connect-timeout-ms", "5")]), Some(Codec::Json));
-        for wrong in ["", "5s", "-1", "12345678901"] {
-            assert_eq!(of(&[json, ("connect-timeout-ms", wrong)]), None, "{wrong:?}");
-        }
-        assert_eq!(of(&[json, ("connect-protocol-version", "2")]), None);
-        assert_eq!(of(&[("content-type", "application/json")]), None);
     }
 }

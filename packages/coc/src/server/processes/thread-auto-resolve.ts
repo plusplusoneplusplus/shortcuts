@@ -14,7 +14,9 @@
  * questions, an unfinished multi-PR plan) don't call it and stay Idle.
  *
  * coc-native keeps the requests beside the processes, so they survive
- * restarts, and decides what happens to each.
+ * restarts, and decides what happens to each. With
+ * `COC_STORE_OWNER_PROJECTS=server` coc-server runs the job
+ * (`rust/server/src/services/thread_resolves.rs`).
  */
 
 import { pullRequestResolveVerdict, threadResolveVerdict, ThreadResolveRequests, type NativeDatabase } from '@plusplusoneplusplus/coc-native';

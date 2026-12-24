@@ -246,11 +246,13 @@ describe('CoC Copilot client on the real runtime', () => {
         const session = await client.createSession(config());
         model.script({ hang: true });
         const callsBefore = model.calls.length;
+        // The runtime now and then sends `session.idle` just before `abort`.
+        const aborted = new Promise(resolve => session.on('abort', resolve));
         const done = turn(session, 'take forever');
         await vi.waitFor(() => expect(model.calls.length).toBe(callsBefore + 1), { timeout: 15_000 });
         await session.abort();
-        const events = await done;
-        expect(events.some(e => e.type === 'abort')).toBe(true);
+        await done;
+        await aborted;
     }, 60_000);
 
     it('rejects resuming a session that does not exist', async () => {

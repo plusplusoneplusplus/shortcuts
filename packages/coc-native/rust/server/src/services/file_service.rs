@@ -484,13 +484,13 @@ pub(super) fn code_point_range(text: &str, start: u32, end: u32) -> TextRange {
 async fn browse(path: String, show_hidden: bool) -> Result<ListFilesResponse, Answer> {
     let home =
         coc_base::paths::home_dir().and_then(|home| home.into_os_string().into_string().ok());
-    let Some(home) = home else { return Err(Answer::Decline) };
+    let home = home.ok_or_else(|| super::failed("browsing folders", "there is no home folder"))?;
     let wsl = server_fs::default_wsl_home().await;
     let listed = blocking(move || {
         server_fs::browse_for_picker(&server_fs::resolve_path(&path, &home), show_hidden, wsl)
             .map_err(|error| match error.status {
                 Some(404) => ConnectError::new(Code::NotFound, error.message).into(),
-                _ => Answer::Decline,
+                _ => super::failed("browsing folders", error.message),
             })
     })
     .await?;

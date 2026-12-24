@@ -117,12 +117,11 @@ async fn reads_messages_once_the_chat_database_is_open() {
     assert!(full.contains(r#""args":{"z":1,"command":"ls"}"#), "{full}");
     assert!(full.contains(r#""totalTurns":2"#), "{full}");
 
-    for elsewhere in [
-        json!({ "chatId": "c", "workspaceId": "other" }),
-        json!({ "chatId": "c", "pageToken": "x" }),
-    ] {
-        assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
-    }
+    let elsewhere = json!({ "chatId": "c", "workspaceId": "other" });
+    assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
+    let token = list(&registry, json!({ "chatId": "c", "pageToken": "x" })).await;
+    let Answer::Error(refusal) = token else { panic!("{token:?}") };
+    assert_eq!(refusal.message, "bad page_token");
 
     // A value that can't be read is an error, never left to Node.
     chat["id"] = json!("odd");

@@ -68,6 +68,7 @@ mod provider;
 mod question;
 mod turn;
 
+pub(crate) use prepare::proxy_env;
 pub use provider::{chat_run, ClaudeProvider};
 
 use std::collections::HashMap;
@@ -525,5 +526,9 @@ impl Runs {
                 idle
             })
             .collect()
+    }
+
+    fn warm_keys(&self) -> Vec<String> {
+        lock(&self.live).by_key.keys().cloned().collect()
     }
 }

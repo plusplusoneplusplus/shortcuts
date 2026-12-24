@@ -14,6 +14,7 @@
  *
  *   effort  = lowest level the model takes, when the caller fixes it (`lowestEffort`, project orchestrators)
  *           > explicit per-turn effort
+ *           > the chat's own (`chatEffort`, follow-ups that keep its provider and model)
  *           > provider-scoped persisted default (models.providers[p].reasoningEfforts)
  *           > global persisted default — Copilot legacy only (models.reasoningEfforts)
  *           > SDK default (model catalog default, then FALLBACK_REASONING_EFFORT_ORDER)
@@ -76,6 +77,8 @@ export interface ChatTurnModelInput {
 export interface ChatTurnPolicyInput extends ChatTurnModelInput {
     /** Explicit per-turn effort override; wins over any persisted preference. */
     requestedEffort: RequestedReasoningEffort;
+    /** The chat's own effort, for a message that names none. Never fails the turn. */
+    chatEffort?: string;
     /**
      * Run at the lowest effort the resolved model takes, ignoring any per-turn
      * or persisted pick (project orchestrators). A model with no known levels
@@ -186,7 +189,7 @@ export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise
 
     const modelMetadata = await input.getModelMetadata(modelId);
 
-    const reasoningInput = { modelId, requestedEffort: input.requestedEffort, lowestEffort: input.lowestEffort };
+    const reasoningInput = { modelId, requestedEffort: input.requestedEffort, chatEffort: input.chatEffort, lowestEffort: input.lowestEffort };
     const outcome = resolveTurnReasoning({
         provider: input.provider,
         model: modelMetadata,

@@ -213,16 +213,8 @@ async fn other_calls_still_reach_node() {
         // Another method of the same service, and another service.
         ("/rpc/coc.v1.SettingService/UpdateSettings", vec![JSON], b"{}"),
         ("/rpc/coc.v1.ServerService/GetServer", vec![JSON], b"{}"),
-        // The moved method, in forms the front leaves to Node.
-        (CHECK, vec![("content-type", "application/connect+json")], b"{}"),
-        (CHECK, vec![("content-type", "text/plain")], b"{}"),
-        (CHECK, vec![JSON, ("content-encoding", "gzip")], b"{}"),
-        (CHECK, vec![JSON, ("connect-content-encoding", "gzip")], b"{}"),
-        // Bodies whose error Node words itself.
-        (CHECK, vec![JSON], br#"{"baseUrl":5}"#),
-        (CHECK, vec![JSON], b"[]"),
-        (CHECK, vec![JSON], b"not json"),
-        (CHECK, vec![("content-type", "application/proto")], b"\x0a\x05\xff\xfe\xfd\xfc\xfb"),
+        // The moved method, in a form that only Node speaks.
+        (CHECK, vec![("content-type", "application/grpc-web+proto")], b"{}"),
     ];
     for (i, (path, headers, body)) in cases.iter().enumerate() {
         let res = post(addr, path, headers, body.to_vec()).await;
@@ -231,18 +223,43 @@ async fn other_calls_still_reach_node() {
         assert_eq!(seen.len(), i + 1, "case {i}");
         assert_eq!(&seen[i].1[..], *body, "case {i}: the body reaches Node whole");
     }
-    // A query string, too.
-    let res = post(addr, &format!("{CHECK}?x=1"), &[JSON], b"{}".to_vec()).await;
+    // The conformance tests ask Node this way.
+    let res = post(addr, &format!("{CHECK}?node"), &[JSON], b"{}".to_vec()).await;
     assert_eq!(res.body, format!("node:{CHECK}"));
 }
 
+/// The answers are those of connect-node, which
+/// `rust-front-services.conformance.test.ts` compares.
 #[tokio::test]
-async fn bodies_over_the_limit_go_to_node_unread() {
+async fn wrong_calls_are_refused_here() {
     let (addr, seen) = front(&[SWITCH]).await;
-    let big = format!(r#"{{"baseUrl":"","pad":"{}"}}"#, "x".repeat(services::MAX_BODY as usize));
-    let res = post(addr, CHECK, &[JSON], big.clone().into_bytes()).await;
-    assert_eq!(res.body, format!("node:{CHECK}"));
-    assert_eq!(seen.lock().unwrap()[0].1.len(), big.len());
+    let gzip = ("content-encoding", "gzip");
+    type Case<'a> = (Vec<(&'a str, &'a str)>, &'a [u8], u16, &'a str);
+    let cases: Vec<Case> = vec![
+        (vec![("content-type", "application/connect+json")], b"{}", 415, ""),
+        (vec![("content-type", "text/plain")], b"{}", 415, ""),
+        (vec![JSON, gzip], b"{}", 400, "decompression failed"),
+        (vec![JSON, ("content-encoding", "zstd")], b"{}", 501, "supported encodings are gzip,br"),
+        (vec![JSON, ("connect-timeout-ms", "soon")], b"{}", 400, "invalid connect timeout"),
+        (vec![JSON], br#"{"baseUrl":5}"#, 400, "cannot decode field"),
+        (vec![JSON], b"[]", 400, "cannot decode message"),
+        (vec![JSON], b"not json", 400, "cannot decode message"),
+        (
+            vec![("content-type", "application/proto")],
+            b"\x0a\x05\xff\xfe\xfd\xfc\xfb",
+            500,
+            "parse binary",
+        ),
+    ];
+    for (headers, body, status, message) in cases {
+        let res = post(addr, CHECK, &headers, body.to_vec()).await;
+        assert_eq!(res.status, status, "{headers:?}");
+        assert!(res.body.contains(message), "{headers:?}: {}", res.body);
+    }
+    let big = vec![b' '; services::MAX_BODY as usize + 1];
+    let res = post(addr, CHECK, &[JSON], big).await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 const FILES: (&str, &str) = ("COC_SERVICE_OWNER_FILE_SERVICE", "server");
@@ -331,18 +348,11 @@ async fn other_file_requests_go_to_node() {
     let folder = Folder::new("others");
     let (node, seen) = fake_node(vec![folder.repo("r")]).await;
     let addr = front_of(node, &[FILES]).await;
-    for (method, body) in [
-        // A kind this version of the messages does not have.
-        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
-        (
-            "/rpc/coc.v1.FileService/RunCanvas",
-            r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"openExtension":{}}"#,
-        ),
-    ] {
-        let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
-        assert_eq!(res.body, format!("node:{method}"), "{body}");
-        assert_eq!(paths(&seen), [method], "{body}");
-    }
+    let method = "/rpc/coc.v1.FileService/RunCanvas";
+    let body = r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"openExtension":{}}"#;
+    let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
+    assert_eq!(res.body, format!("node:{method}"));
+    assert_eq!(paths(&seen), [method]);
 }
 
 #[tokio::test]
@@ -360,6 +370,8 @@ async fn answered_file_requests_do_not_go_to_node() {
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
         (LIST_FILES, "{}"),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
+        // A kind this version of the messages does not have.
+        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
         (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
         (
             GET_FILE,

@@ -285,7 +285,8 @@ describe('CoC service PowerShell scripts', () => {
       expect(serveLoop.match(/Get-CimInstance Win32_Process/g)).toHaveLength(1);
       expect(serveLoop).toContain('Stop-ProcessTree -ProcessId $_.ProcessId -ProcessTable $ProcessTable');
       // PowerShell 7 uses .NET tree kill on Windows, Linux and macOS.
-      expect(serveLoop).toContain('(Get-Process -Id $ProcessId -ErrorAction Stop).Kill($true)');
+      expect(serveLoop).toContain('$root.Kill($true)');
+      expect(serveLoop).toContain('Wait-ProcessExit -ProcessIds $tree');
       expect(serveLoop).toContain('Stop-DevTunnel -TunnelSession $tunnelSession');
       expect(serveLoop).toContain('} finally {');
       expect(serveLoop.indexOf('Stop-DevTunnel -TunnelSession $tunnelSession')).toBeLessThan(
@@ -331,7 +332,7 @@ describe('PowerShell script encoding', () => {
 describePowerShell('CoC service PowerShell script behavior', () => {
   it('uses native tree kill on PowerShell 7 even when CIM is unavailable', () => {
     const serveLoop = readScript('coc-serve-loop.ps1');
-    const cleanupFunction = serveLoop.slice(serveLoop.indexOf('function Stop-ProcessTree {'), serveLoop.indexOf('function Stop-DevTunnel {'));
+    const cleanupFunction = serveLoop.slice(serveLoop.indexOf('function Wait-ProcessExit {'), serveLoop.indexOf('function Stop-DevTunnel {'));
     const command = `
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { exit 0 }
@@ -339,18 +340,26 @@ ${cleanupFunction}
 $script:treeKilled = $false
 function Get-CimInstance { throw 'CIM must not be used by modern PowerShell cleanup' }
 function Stop-Process { throw 'Must kill descendants, not just the root process' }
+$script:waited = $false
 function Get-Process {
   param($Id)
+  if ($null -eq $Id) { return @() }
   if ($Id -ne 12345) { throw 'Unexpected process id' }
   $proc = [PSCustomObject]@{}
   $proc | Add-Member -MemberType ScriptMethod -Name Kill -Value {
     param([bool]$entireProcessTree)
     $script:treeKilled = $entireProcessTree
   }
+  $proc | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
+    param([int]$milliseconds)
+    $script:waited = $script:treeKilled
+    return $true
+  }
   return $proc
 }
 Stop-ProcessTree -ProcessId 12345
 if (-not $script:treeKilled) { throw 'Process tree was not killed' }
+if (-not $script:waited) { throw 'Did not wait for the killed process to exit' }
 `;
     const result = spawnSync(powerShellCommand!, ['-NoProfile', '-NonInteractive', '-Command', command], {
       cwd: repoRoot, encoding: 'utf-8', timeout: 20_000,

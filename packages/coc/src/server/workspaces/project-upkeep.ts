@@ -2,7 +2,8 @@
  * What keeps projects tidy without anyone asking: moving repo chats into their
  * project, archiving resolved threads, and thread reminders. This process runs
  * the jobs, or `coc-server` does with `COC_STORE_OWNER_PROJECTS=server`
- * (`rust/server/src/services/project_upkeep.rs`); then this process only says
+ * (`rust/server/src/services/project_upkeep.rs`, which also resolves the threads
+ * of `processes/thread-auto-resolve.ts`); then this process only says
  * when projects changed and answers what coc-server asks.
  */
 

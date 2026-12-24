@@ -260,6 +260,45 @@ function Resolve-ConfiguredDevTunnelPort {
     return [int]$httpPorts[0]
 }
 
+# Waits for each of $ProcessIds to exit, $TimeoutSec in all. A kill only asks
+# the OS to end a process; a host that still runs when the next one starts (or
+# when the loop exits) would hold the tunnel, so this fails loudly instead.
+function Wait-ProcessExit {
+    param([Parameter(Mandatory)][int[]]$ProcessIds, [int]$TimeoutSec = 10)
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    foreach ($id in $ProcessIds) {
+        $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if (-not $p) { continue }
+        $left = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
+        if (-not $p.WaitForExit($left)) {
+            throw "Process $id is still running $TimeoutSec seconds after it was stopped."
+        }
+    }
+}
+
+# Ids of every process below $ProcessId, from one process snapshot.
+function Get-ProcessDescendantIds {
+    param([Parameter(Mandatory)][int]$ProcessId)
+
+    $children = @{}
+    foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+        $parent = $null
+        try { $parent = $p.Parent } catch { }
+        if (-not $parent) { continue }
+        if (-not $children.ContainsKey($parent.Id)) { $children[$parent.Id] = @() }
+        $children[$parent.Id] += $p.Id
+    }
+    $found = @()
+    $next = @($ProcessId)
+    while ($next.Count -gt 0) {
+        $level = @($next | ForEach-Object { if ($children.ContainsKey($_)) { $children[$_] } } | Where-Object { $found -notcontains $_ })
+        $found += $level
+        $next = $level
+    }
+    $found
+}
+
 function Stop-ProcessTree {
     param(
         [Parameter(Mandatory)][int]$ProcessId,
@@ -272,11 +311,16 @@ function Stop-ProcessTree {
     # Windows too: its process snapshot can stall shutdown on a loaded runner.
     # Windows PowerShell 5.1 still needs the CIM walk below.
     if ($PSVersionTable.PSVersion.Major -ge 7) {
+        try { $root = Get-Process -Id $ProcessId -ErrorAction Stop } catch { return }
+        # Note the descendants before the kill: a .cmd host's real process is a
+        # child of cmd.exe, and the kill returns before any of them has ended.
+        $tree = @($ProcessId) + @(Get-ProcessDescendantIds -ProcessId $ProcessId)
         try {
-            (Get-Process -Id $ProcessId -ErrorAction Stop).Kill($true)
+            $root.Kill($true)
         } catch {
-            # Process already exited or cannot be killed — best effort.
+            # It exited on its own meanwhile; the wait below checks the rest.
         }
+        Wait-ProcessExit -ProcessIds $tree
         return
     }
 
@@ -288,6 +332,7 @@ function Stop-ProcessTree {
         ForEach-Object { Stop-ProcessTree -ProcessId $_.ProcessId -ProcessTable $ProcessTable }
 
     Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+    Wait-ProcessExit -ProcessIds @($ProcessId)
 }
 
 function Stop-DevTunnel {
@@ -351,6 +396,11 @@ $DevTunnelWatchdogScript = {
             if ($misses -lt 2) { continue }
             Write-WatchLog "Dev tunnel '$TunnelId' shows no host connection; re-hosting..."
             if ($isWindowsHost) { & taskkill /T /F /PID $proc.Id 2>&1 | Out-Null } else { try { $proc.Kill() } catch {} }
+            # Never start a second host while the old one still holds the tunnel.
+            if (-not $proc.WaitForExit(10000)) {
+                Write-WatchLog "Dev tunnel host $($proc.Id) is still running 10 seconds after it was stopped; not re-hosting."
+                continue
+            }
         } else {
             Write-WatchLog "Dev tunnel host for '$TunnelId' exited; re-hosting..."
         }
