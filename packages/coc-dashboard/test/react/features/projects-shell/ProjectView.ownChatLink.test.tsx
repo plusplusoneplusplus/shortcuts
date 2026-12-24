@@ -81,7 +81,12 @@ describe('Projects look — links to a project\'s own chat', () => {
         expect(screen.getByTestId('projects-orchestrator-header').textContent).toContain('CoC');
         // The project page's chat jumps to the linked turn (it can render once
         // more after the hash settles, so wait for the last render).
-        await waitFor(() => expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 }));
+        await waitFor(() => {
+            expect(chatProps.filter(p => p.taskId === 'queue_own').at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 });
+            const thread = chatProps.filter(p => p.taskId === 'queue_t1').at(-1);
+            expect(thread).toBeDefined();
+            expect(thread?.targetTurnIndex).toBeUndefined();
+        });
     });
 
     it('opens a remote project\'s own chat on that project\'s page, read from its own server', async () => {
