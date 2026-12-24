@@ -938,14 +938,8 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         let location = dirname(&root);
         let host = CheckoutHost(&**inner);
         let with_record = Js::obj(vec![("record", record.clone())]);
-        if !options.force && options.park == "never" && (was == "ready" || was == "parked") {
-            let unpushed = inspected(worktrees::unpushed_count(&with_record, &host).await)?;
-            let unpushed = unpushed.to_number();
-            if unpushed > 0.0 {
-                let commits = if unpushed == 1.0 { "commit that was" } else { "commits that were" };
-                let message = format!("The sandbox has {unpushed} {commits} never pushed; discard with force to remove anyway");
-                return Err(refuse(409, message));
-            }
+        if was == "parked" && options.park == "never" && !options.force {
+            self.refuse_unpushed(&record).await?;
         }
         let saves_files = was == "ready" && options.park != "never";
         let mut unsaved = was == "ready"
@@ -1087,8 +1081,27 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
                 return Err(inner.keep_for_later(record, options, message).await?);
             }
         }
+        if status(record) == "ready" && options.park == "never" && !options.force {
+            self.refuse_unpushed(record).await?;
+        }
         self.discard_folder(record, options.automatic).await?;
         Ok(kept)
+    }
+
+    /// Refuse to remove a sandbox with commits that no remote branch has, or
+    /// where Git can't tell.
+    async fn refuse_unpushed(&self, record: &Js) -> Done<()> {
+        let args = Js::obj(vec![("record", record.clone())]);
+        let count = worktrees::unpushed_count(&args, &CheckoutHost(&*self.0)).await;
+        let holds = match count.map(|count| count.to_number()) {
+            Ok(0.0) => return Ok(()),
+            Ok(1.0) => "The sandbox has 1 commit that was never pushed".to_owned(),
+            Ok(count) => format!("The sandbox has {count} commits that were never pushed"),
+            Err(error) => {
+                format!("Git can't tell whether every commit was pushed ({})", error.message)
+            }
+        };
+        Err(refuse(409, format!("{holds}; discard with force to remove anyway")))
     }
 
     /// Save the sandbox's ignored files, or check that the last save still
