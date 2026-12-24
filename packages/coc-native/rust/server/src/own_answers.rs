@@ -106,7 +106,12 @@ impl OwnAnswers {
     }
 
     /// Hear the event `name`; false when only Node can do all it asks for.
-    pub async fn hear(&self, name: &str) -> bool {
+    pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
+            if let Some(notes) = &self.stores.notes_sync {
+                notes.changed(repo, body["sync"] == "changed").await;
+            }
+        }
         let accounts = name == "accounts-changed";
         if accounts || ["repo-changed", "project-changed"].contains(&name) {
             self.refresh_git_roots().await;

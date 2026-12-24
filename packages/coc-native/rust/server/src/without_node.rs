@@ -37,7 +37,7 @@ const NOT_MOVED: &[&str] = &[
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp",
     "calls with a compressed body",
-    "usage limits, what chats that hang or leave commands running need, notes' commits and sync, dreams, sandbox checks",
+    "usage limits, what chats that hang or leave commands running need, telling pages about changed notes, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -136,8 +136,13 @@ async fn own_answer(
     }
     let path = path.strip_prefix(internal::PATH_PREFIX)?;
     if let Some(name) = path.strip_prefix("event/") {
+        let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+        let body = serde_json::from_slice(&body).unwrap_or_default();
         let answer = serde_json::json!({ "result": null });
-        return answers.hear(name).await.then(|| json_answer(StatusCode::OK, answer.to_string()));
+        return answers
+            .hear(name, &body)
+            .await
+            .then(|| json_answer(StatusCode::OK, answer.to_string()));
     }
     let name = path.strip_prefix("query/")?;
     let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();

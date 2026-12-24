@@ -16,7 +16,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES } from './sync-constants';
-import { readSyncReconcileMarker, readSyncResolutionMarker, runNotesSync, syncReconcileReport } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, readSyncReconcileMarker, readSyncResolutionMarker, runNotesSync, syncReconcileReport } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_LOGGER } from './sync-types';
 import type { SyncStatus, SyncEngineOptions, SyncLogger } from './sync-types';
 import { SyncScheduler } from './sync-scheduler';
@@ -25,7 +25,37 @@ export { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES };
 export { nextSyncDelayMs, SyncScheduler } from './sync-scheduler';
 export type { SyncStatus, SyncEngineOptions, SyncLogger } from './sync-types';
 
-export class SyncEngine {
+/** The sync of one workspace's notes, whichever process runs it. */
+export interface NotesMirrorEngine {
+    getStatus(): SyncStatus | Promise<SyncStatus>;
+    start(gitRemote: string, intervalMinutes: number): Promise<void>;
+    stop(): void;
+    triggerSync(gitRemote: string): Promise<SyncStatus>;
+}
+
+/**
+ * The sync `coc-server` runs (`rust/server/src/notes_sync.rs`). It reads the
+ * remote and the interval from the preferences, also when it starts.
+ */
+export class FrontSyncEngine implements NotesMirrorEngine {
+    constructor(private readonly workspaceId: string) {}
+
+    getStatus(): Promise<SyncStatus> {
+        return internalChannel().call('notes_sync', 'mirror', {});
+    }
+
+    async start(): Promise<void> {
+        await internalChannel().call('notes_sync', 'changed', { repoId: this.workspaceId, sync: true });
+    }
+
+    stop(): void {}
+
+    triggerSync(): Promise<SyncStatus> {
+        return internalChannel().call('notes_sync', 'sync_mirror', {});
+    }
+}
+
+export class SyncEngine implements NotesMirrorEngine {
     private readonly workspaceId: string;
     private readonly syncRepoDir: string;
     private readonly lockPath: string;

@@ -127,14 +127,14 @@ import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
-import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
+import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { FrontRemoteServers } from './servers/front-remote-servers';
 import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
 import { installRemoteProxy } from './servers/remote-proxy';
-import { SyncEngine } from './sync/sync-engine';
+import { FrontSyncEngine, SyncEngine, type NotesMirrorEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
@@ -173,7 +173,7 @@ interface CloseHandlerDeps {
     notesSearchPreferencesDispose: () => void;
     scheduleManager: { dispose(): void };
     scheduleInfraDispose: () => void;
-    notesGitTimerManager: NotesGitTimerManager;
+    notesGitTimerManager: NotesAutoCommits;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
     queueLink?: { close(): Promise<void> };
@@ -202,7 +202,7 @@ interface CloseHandlerDeps {
     teamsChannels?: { dispose(): void };
     accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
-    syncEngines?: Map<string, SyncEngine>;
+    syncEngines?: Map<string, NotesMirrorEngine>;
     autoPullManager?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
@@ -948,7 +948,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
     cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
-    const notesGitTimerManager = new NotesGitTimerManager();
+    const notesGitTimerManager = createNotesAutoCommits();
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
         type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
     });
@@ -963,9 +963,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
-    const syncEngines = new Map<string, SyncEngine>();
+    const notesSyncInFront = storeOwner('notes_sync') === 'server';
+    const syncEngines = new Map<string, NotesMirrorEngine>();
     for (const workspaceId of ['my_work']) {
-        syncEngines.set(workspaceId, new SyncEngine({
+        syncEngines.set(workspaceId, notesSyncInFront ? new FrontSyncEngine(workspaceId) : new SyncEngine({
             dataDir,
             workspaceId,
             aiInvoker,
@@ -1402,8 +1403,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
 
-    // Start sync engines after server is listening (fire-and-forget — never blocks startup)
-    for (const [workspaceId, engine] of syncEngines) {
+    // Start sync engines after server is listening (fire-and-forget — never blocks startup).
+    // coc-server starts its own.
+    for (const [workspaceId, engine] of notesSyncInFront ? [] : syncEngines) {
         try {
             const prefsPath = path.join(dataDir, 'repos', workspaceId, 'preferences.json');
             if (fs.existsSync(prefsPath)) {
