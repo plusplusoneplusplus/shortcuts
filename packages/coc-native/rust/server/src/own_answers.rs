@@ -121,12 +121,19 @@ impl OwnAnswers {
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
         let identity = identity::get_or_create(&data_dir)?;
         let providers = Arc::new(OwnProviders::new(&stores, data_dir.clone(), dist));
+        let sandboxes = OwnSandboxes::new(
+            &stores,
+            served.clone(),
+            changes.clone(),
+            (data_dir.clone(), identity.clone()),
+        );
         let turn_tools = OwnTurnTools::new(
             stores.clone(),
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
             served.clone(),
+            sandboxes.clone(),
         );
         let places = TurnPlaces::new(&stores, &data_dir, changes.clone());
         let queues = OwnQueues::new(&stores, &data_dir, queues);
@@ -145,12 +152,7 @@ impl OwnAnswers {
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
-            sandboxes: OwnSandboxes::new(
-                &stores,
-                served.clone(),
-                changes.clone(),
-                (data_dir.clone(), identity.clone()),
-            ),
+            sandboxes,
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
             recovery: RestartRecovery::new(&stores, &data_dir),
@@ -273,6 +275,7 @@ impl OwnAnswers {
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
+            "copilot-transform" => self.providers.copilot_transform(body),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
             "message-prepare" => {

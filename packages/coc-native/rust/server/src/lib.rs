@@ -81,6 +81,7 @@ mod own_mcp;
 mod own_messages;
 mod own_projects;
 mod own_providers;
+mod own_pull_requests;
 mod own_queues;
 mod own_sandboxes;
 mod own_skills;

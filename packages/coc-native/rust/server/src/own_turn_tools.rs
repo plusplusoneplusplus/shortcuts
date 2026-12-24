@@ -9,10 +9,11 @@
 //! `tests/own_turn_tools.rs` compares this module with it.
 //!
 //! The messages between chats and what the chats of projects and sandboxes get
-//! more are in [`crate::own_projects`] and [`crate::own_messages`].
+//! more are in [`crate::own_projects`] and [`crate::own_messages`], what
+//! `create_pull_request` needs is in [`crate::own_pull_requests`].
 //!
-//! What it doesn't offer yet: `create_pull_request` and `system_one`. Tool
-//! scripts and the tools of canvas extensions need Node.js itself.
+//! Tool scripts and the tools of canvas extensions need Node.js itself, so they
+//! are not offered.
 //!
 //! A tool that the user has to approve and a dangerous command wait for the
 //! answer on a card ([`crate::own_cards`]). `ask_user` takes no secrets: the
@@ -46,7 +47,9 @@ use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sqlite::Database;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::process_index::next_turn_index;
-use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
+use coc_native_core::store::process_ops::{
+    get_conversation_turns_json, get_process_head_json, get_workspaces_json,
+};
 use coc_native_core::workspace_id::compute_workspace_id;
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
@@ -56,10 +59,13 @@ use crate::agent_git::comparable;
 use crate::agent_tools::questions::{list, post};
 use crate::agent_tools::tool_result;
 use crate::chat_database::ChatDatabase;
+use crate::decisions;
 use crate::own_cards::Cards;
 use crate::own_changes::OwnChanges;
 use crate::own_projects::{Place, Projects};
 use crate::own_providers::OwnProviders;
+use crate::own_pull_requests::PullRequests;
+use crate::own_sandboxes::OwnSandboxes;
 use crate::services::extension_service::tool_policy;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::Registry;
@@ -83,6 +89,7 @@ pub struct OwnTurnTools {
     turns: Mutex<HashMap<String, Turn>>,
     cards: Cards,
     projects: Projects,
+    pull_requests: PullRequests,
     /// The tools each chat approved for its session.
     approved: Approvals,
 }
@@ -156,8 +163,10 @@ impl OwnTurnTools {
         changes: Arc<OwnChanges>,
         providers: Arc<OwnProviders>,
         served: Arc<OnceLock<Registry>>,
+        sandboxes: Option<OwnSandboxes>,
     ) -> Self {
         Self {
+            pull_requests: PullRequests::new(stores.clone(), sandboxes),
             cards: Cards::new(stores.chats.clone(), changes.clone()),
             projects: Projects {
                 stores: stores.clone(),
@@ -377,9 +386,27 @@ impl OwnTurnTools {
                 }
             }
             ("askUser.closed", open) => self.cards.show_open(&turn.chat, &list(open)),
-            _ => return self.projects.answer(turn, op, &args).await,
+            ("ledger.list", query) => return Some(self.tool_calls(turn, query).await),
+            _ => {
+                return match self.pull_requests.answer(turn, op, &args).await {
+                    None => self.projects.answer(turn, op, &args).await,
+                    answer => answer,
+                }
+            }
         }
         Some(Ok(Js::Null))
+    }
+
+    /// What `system_one` may be asked about.
+    async fn tool_calls(&self, turn: &Turn, query: Js) -> Result<Js, String> {
+        let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(&turn.chat));
+        let (live, chat) = (live.map_or(Js::Undef, |live| live.live()), turn.chat.clone());
+        let read = move |database: &Database| {
+            let turns = get_conversation_turns_json(database, &chat).map_err(plain)?;
+            let turns = Js::parse(&turns).ok_or("the chat's turns are not JSON")?;
+            Ok(decisions::tool_calls(&live, &turns, &query))
+        };
+        self.projects.read(read).await
     }
 
     /// Posts the card that asks for a repo or folder of the project (coc's
@@ -627,8 +654,10 @@ impl Offer<'_> {
                 parts.push(all(&["kusto_query", "execute_kusto_query", "execute_kusto_command"]));
             }
         }
+        parts.extend(self.small_questions());
         parts.extend(self.pull_requests());
         parts.extend(self.pad());
+        parts.extend(self.new_pull_requests());
         Built { whole: true, ..self.chosen(parts) }
     }
 
@@ -739,6 +768,21 @@ impl Offer<'_> {
             "process": true, "turns": true, "remoteThread": thread, "remoteTurns": remote,
         } });
         Part::silent(vec![("search_conversations", search), ("get_conversation", read)])
+    }
+
+    fn small_questions(&self) -> Option<Part> {
+        let on = on(self.config, &["LLMToolSystemOne", "enabled"]);
+        let folder = self.asked.folder.filter(|_| on && self.stores.transforms.is_some())?;
+        let context = json!({ "workingDirectory": folder });
+        self.own_ids().map(|_| Part::silent(vec![("system_one", context)]))
+    }
+
+    fn new_pull_requests(&self) -> Option<Part> {
+        let mut own = self.own_ids().filter(|_| self.asked.writes)?;
+        if let Some(folder) = self.asked.folder {
+            own["workingDirectory"] = json!(folder);
+        }
+        Some(Part::silent(vec![("create_pull_request", own)]))
     }
 
     fn pull_requests(&self) -> Option<Part> {
