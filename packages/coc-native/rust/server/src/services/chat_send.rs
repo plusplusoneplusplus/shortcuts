@@ -94,7 +94,7 @@ enum Delivered {
 }
 
 /// A refusal with the status and code apps know it by.
-fn refused(status: u16, message: String, code: Option<String>) -> Answer {
+pub(super) fn refused(status: u16, message: String, code: Option<String>) -> Answer {
     let connect = match status {
         400 => Code::InvalidArgument,
         403 => Code::PermissionDenied,
@@ -164,7 +164,7 @@ impl ChatQueue {
         req: SendMessageRequest,
     ) -> Result<SendMessageResponse, Answer> {
         if req.side_note.is_some() {
-            return Err(Answer::Decline);
+            return self.reads.ask_side_note(req).await;
         }
         let entry = self.sends.entry(&req.chat_id, &req.idempotency_key);
         // On its own: a client that goes away must not cut it short, or asking

@@ -4,8 +4,8 @@
 //!
 //! Node answers `project-rules` before a change (is one writer per repo on, and
 //! the registered servers) and hears of it afterwards
-//! (`server/workspaces/front-projects.ts`). Pausing and resuming
-//! (`paused_at`) stops chats, so Node does that whole request.
+//! (`server/workspaces/front-projects.ts`). Pausing and resuming (`paused_at`)
+//! is in `project_pause`.
 
 use coc_api::v1::{
     CreateProjectRequest, CreateProjectResponse, DeleteProjectRequest, DeleteProjectResponse,
@@ -25,7 +25,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::project_service::{get_project, items, not_found, repo_writer, text, with_database, Known};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::sandbox_writes::detached;
+use super::{failed, node_query_failed, project_pause, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
 
@@ -64,8 +65,10 @@ pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) 
     });
     let of = changes.clone();
     registry.register_unary("coc.v1.ProjectService/UpdateProject", move |request| {
-        of.clone().update(request)
+        // A pause stops chats one by one: it ends even if the client goes away.
+        detached(of.clone().update(request))
     });
+    project_pause::register(registry, &changes);
     registry.register_unary("coc.v1.ProjectService/DeleteProject", move |request| {
         changes.clone().delete(request)
     });
@@ -173,9 +176,6 @@ impl Changes {
         let input = input.ok_or_else(|| invalid("project.id is required"))?;
         let mask = Mask(req.update_mask.unwrap_or_default().paths);
         mask.check()?;
-        if mask.has("paused_at") {
-            return Err(Answer::Decline);
-        }
         let run_server = if mask.has("run_server_id") { &*input.run_server_id } else { "" };
         let rules = self.rules(run_server).await?;
         if mask.has("sort_order") && input.sort_order < 0 {
@@ -183,6 +183,7 @@ impl Changes {
         }
         let marks = thread_marks(&mask, &input)?;
         let (id, pins) = (input.id.clone(), mask.has("pinned_threads"));
+        let pause = mask.has("paused_at").then_some(input.paused_at.is_some());
         let ordered = self
             .alone(move |database, known| {
                 let id = &input.id;
@@ -222,6 +223,11 @@ impl Changes {
         if pins {
             let body = json!({ "projectId": id });
             rpc::send_event(&self.node, "project-pins-changed", &body).await;
+        }
+        match pause {
+            Some(true) => self.pause(&id).await?,
+            Some(false) => self.resume(&id).await?,
+            None => {}
         }
         if ordered {
             rpc::send_event(&self.node, "project-order-changed", &json!({})).await;

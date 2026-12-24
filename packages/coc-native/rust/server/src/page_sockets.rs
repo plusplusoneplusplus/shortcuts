@@ -34,13 +34,12 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::Registry;
-use crate::websocket::{self, Socket, SocketHandler, HEARTBEAT};
+use crate::websocket::{self, closing, Socket, SocketHandler, HEARTBEAT};
 
 const SOCKET_PATH: &str = "/ws";
 /// Node's stream of what the pages and the relays must hear.
@@ -332,7 +331,7 @@ impl PageSockets {
         let mut state = self.state();
         self.0.connected.send_replace(false);
         for page in state.pages.values() {
-            let _ = page.send.send(close(1001, "Server connection lost"));
+            let _ = page.send.send(closing(1001, "Server connection lost"));
         }
         let pages: Vec<u32> = state.pages.keys().copied().collect();
         for page in pages {
@@ -418,7 +417,7 @@ impl PageSockets {
         let mut connected = self.0.connected.subscribe();
         let ready = connected.wait_for(|connected| *connected);
         if !matches!(tokio::time::timeout(CONNECT_WAIT, ready).await, Ok(Ok(_))) {
-            let _ = socket.send(close(1011, "Internal server error")).await;
+            let _ = socket.send(closing(1011, "Internal server error")).await;
             return;
         }
         let id = uuid::Uuid::new_v4().to_string();
@@ -534,10 +533,6 @@ fn string(value: &Js, key: &str) -> String {
         Some(Js::Str(text)) => text.clone(),
         _ => String::new(),
     }
-}
-
-fn close(code: u16, reason: &'static str) -> Message {
-    Message::Close(Some(CloseFrame { code: code.into(), reason: reason.into() }))
 }
 
 #[cfg(test)]

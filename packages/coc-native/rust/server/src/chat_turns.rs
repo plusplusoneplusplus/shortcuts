@@ -90,7 +90,9 @@ pub struct Settings {
     /// CoC's mode for the turn: `ask`, `autopilot` or `ralph`.
     #[serde(skip)]
     pub chat_mode: String,
-    /// The provider's mode for it: `interactive` or `autopilot`.
+    /// The provider's mode for it: `interactive` or `autopilot`. Empty leaves it
+    /// to the provider.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub mode: String,
     /// `None` for the provider's own default.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -320,6 +322,33 @@ pub struct Reply {
     pub tool_calls: Option<Vec<Js>>,
 }
 
+/// A chat whose history its provider shortens.
+#[derive(Clone, Debug)]
+pub struct Compaction {
+    pub chat: String,
+    /// The chat's session, of which no turn is running.
+    pub session_id: String,
+    /// Empty when the chat has no folder.
+    pub working_directory: String,
+    /// What the summary should keep or leave out, in the user's words.
+    pub instructions: Option<String>,
+}
+
+/// Why a history was not shortened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CompactError {
+    /// The provider has no such thing.
+    Unsupported,
+    /// What went wrong, for the user.
+    Failed(String),
+}
+
+impl From<String> for CompactError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
 /// Runs a prepared turn on one provider.
 #[async_trait]
 pub trait Provider: Send + Sync {
@@ -327,6 +356,12 @@ pub trait Provider: Send + Sync {
     /// still replies with what there was. The live turn is begun before this
     /// and finished after it.
     async fn run(&self, turn: &Prepared, links: Links) -> Reply;
+
+    /// Shorten the history of a chat's session in place. Answers Node's
+    /// `CompactResult`; one without `success` found nothing to shorten.
+    async fn compact(&self, _compaction: &Compaction) -> Result<Js, CompactError> {
+        Err(CompactError::Unsupported)
+    }
 
     /// End what it keeps running for the chat's next turn, which runs elsewhere.
     async fn leave(&self, _chat: &str) {}

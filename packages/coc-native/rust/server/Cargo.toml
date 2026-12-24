@@ -76,9 +76,15 @@ async-trait = "0.1"
 # The rules for Teams requests that the SDK addon has for Node, without its bots.
 coc-connector = { path = "../../sdks/connector", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+messaging-connector = { path = "../../sdks/messaging-sdk/crates/messaging-connector" }
 messaging-core = { path = "../../sdks/messaging-sdk/crates/messaging-core" }
+messaging-session = { path = "../../sdks/messaging-sdk/crates/messaging-session" }
 messaging-store = { path = "../../sdks/messaging-sdk/crates/messaging-store" }
+slack = { path = "../../sdks/messaging-sdk/crates/slack" }
 teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client"] }
+telegram-user = { path = "../../sdks/messaging-sdk/crates/telegram-user" }
+# The WhatsApp connection (`whatsapp_connection`).
+whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp" }
 
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` to forward signals to the child's process group, and Linux's
@@ -90,6 +96,8 @@ libc = "0.2"
 http-body-util = { version = "0.1", features = ["channel"] }
 # The in-memory Teams service.
 teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client", "mock"] }
+# The in-memory WhatsApp.
+whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp", features = ["mock"] }
 tempfile = "3"
 # A paused clock for time limits.
 tokio = { version = "1", features = ["test-util"] }

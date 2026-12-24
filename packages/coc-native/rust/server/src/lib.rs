@@ -11,6 +11,7 @@
 //! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
 //! turns it writes to the chat database it owns (`turn_writes`).
 
+pub mod account_chats;
 pub mod accounts;
 pub mod acp_turns;
 pub mod agent_catalog;
@@ -32,6 +33,7 @@ pub mod cli;
 pub mod clocks;
 pub mod codex_turns;
 pub mod command_line;
+mod compaction;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
@@ -41,28 +43,36 @@ pub mod copilot_turns;
 pub mod credentials;
 mod data_transfer;
 pub mod file_store;
+pub mod incoming_images;
 pub mod internal;
 pub mod json;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod messaging_channel;
+mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
+pub mod peer_links;
 pub mod pr_watches;
 pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
 mod pull_request_opener;
+pub mod question_relay;
 pub mod remote_servers;
+pub mod repo_events;
 pub mod rpc;
 pub mod sandboxes;
+pub mod schedule_runs;
+pub mod server_browser;
 pub mod server_logs;
 pub mod services;
 pub mod snippets;
 pub mod stores;
 pub mod streams;
-mod task_queues;
+pub mod task_queues;
 pub mod teams_chats;
 pub mod teams_mcp_tokens;
 pub mod teams_sign_in;
@@ -78,6 +88,8 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
+pub mod whatsapp_answers;
+pub mod whatsapp_connection;
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -107,12 +119,20 @@ fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     Ok(Stores::for_owners(owners))
 }
 
-/// Refuses the remote servers without the database their records are in.
+/// Refuses the remote servers without the database their records are in, and
+/// the schedules' runs without the schedules, that database and the queue.
 fn check_stores(owners: &StoreOwners) -> Result<(), String> {
-    let (store, needs) = (StoreId::RemoteServers, StoreId::Sqlite);
-    if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
-        let (store, needs) = (store.env_var(), needs.env_var());
-        return Err(format!("{store}=server needs {needs}=server: its records are there"));
+    let needed = [
+        (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
+        (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
+        (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
+        (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+    ];
+    for (store, needs, why) in needed {
+        if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
+            let (store, needs) = (store.env_var(), needs.env_var());
+            return Err(format!("{store}=server needs {needs}=server: {why}"));
+        }
     }
     Ok(())
 }
@@ -138,6 +158,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
+        (StoreId::GitStatus, "repos are"),
         (StoreId::PrWatches, "pull request watches are"),
         (StoreId::Projects, "projects' chats are"),
     ];
@@ -398,6 +419,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(chats) = &stores.account_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(whatsapp) = &stores.whatsapp {
+                            tokio::spawn(whatsapp.clone().relay(node.clone()));
+                        }
                         if let Some(sandboxes) = &stores.sandboxes {
                             sandboxes.connect(node.clone());
                         }
@@ -410,8 +437,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(pages) = &stores.page_sockets {
                             pages.connect(&node);
                         }
+                        if let Some(browser) = &stores.server_browser {
+                            browser.connect(&node);
+                        }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
+                        }
+                        if let Some(status) = &stores.git_status {
+                            status.connect(&node);
                         }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);
@@ -426,6 +459,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
+                        }
+                        if let Some(links) = &stores.peer_channel {
+                            links.connect(&node);
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -456,6 +492,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                     }
                     if let Some(watches) = stores.pr_watches.clone() {
                         tokio::spawn(watches.start(node.clone()));
+                    }
+                    if let Some(runs) = stores.schedule_runs.clone() {
+                        tokio::spawn(runs.start(node.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });
@@ -498,8 +537,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
     }
+    if let Some(links) = &stores.peer_channel {
+        links.stop();
+    }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;
+    }
+    if let Some(browser) = &stores.server_browser {
+        browser.stop().await;
     }
     if let Some(extensions) = &stores.canvas_extensions {
         extensions.stop().await;

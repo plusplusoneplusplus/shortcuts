@@ -89,6 +89,36 @@ pub enum RemoteChange {
     Finished,
 }
 
+impl Change {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Change::Ask => "ask",
+            Change::Decision(_) => "decision",
+            Change::Failed => "failed",
+            Change::Finished => "finished",
+        }
+    }
+
+    /// The decision card that opened.
+    pub fn decision(self) -> Option<String> {
+        match self {
+            Change::Decision(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+impl RemoteChange {
+    pub fn name(self) -> &'static str {
+        match self {
+            RemoteChange::Ask => "ask",
+            RemoteChange::Decision => "decision",
+            RemoteChange::Failed => "failed",
+            RemoteChange::Finished => "finished",
+        }
+    }
+}
+
 impl Notifier {
     pub fn changed(
         &mut self,

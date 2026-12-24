@@ -18,8 +18,9 @@ use coc_native_core::forge_utils::version::compare_versions;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::skills::folder::read_skill_folder;
 
+use super::console::Console;
 use super::parser::Parsed;
-use super::{err, out, pad_end, thrown, units};
+use super::{err, out, pad_end, units};
 
 /// Below a workspace (`DEFAULT_SKILLS_SETTINGS`).
 const INSTALL_PATH: &str = ".github/skills";
@@ -27,7 +28,7 @@ const INSTALL_PATH: &str = ".github/skills";
 pub fn run(command: &str, parsed: &Parsed, bundled_dir: &str) -> u8 {
     let place = match Folders::here(parsed, bundled_dir) {
         Ok(place) => place,
-        Err(error) => return thrown(&error),
+        Err(error) => return Console::of(parsed).thrown(&error),
     };
     let done = match command {
         "list" => place.list(parsed),
@@ -36,7 +37,7 @@ pub fn run(command: &str, parsed: &Parsed, bundled_dir: &str) -> u8 {
         "delete" => place.delete(parsed),
         _ => place.check_updates(),
     };
-    done.unwrap_or_else(|error| thrown(&error))
+    done.unwrap_or_else(|error| Console::of(parsed).thrown(&error))
 }
 
 struct Folders<'a> {

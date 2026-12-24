@@ -20,6 +20,7 @@ The repo view, the file explorer and the unified right panel.
 - The tree updates from server events and re-reads only loaded folders.
 - Search and Quick Open run on the server. Drop replies that are not for the newest query.
 - A reload keeps the buffer until new content arrives, and asks before replacing edits.
+- Repo saves send the revision read and keep edits on conflict. Viewing the disk version never advances that revision; only a reload or an accepted save does.
 - Very large files open truncated and read-only. Trusted and external paths are always read-only.
 - Deleting needs a real workspace, and stops when there are unsaved edits.
 

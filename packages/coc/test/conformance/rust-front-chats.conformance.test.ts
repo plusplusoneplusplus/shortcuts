@@ -206,10 +206,10 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
             { chatId: 'queue_bare', view: 'MESSAGE_VIEW_FULL' }, { chatId: 'queue_bare', pinnedOnly: true }, { chatId: 'bare', workspaceId: 'ws-chats' },
             { chatId: 'bare', workspaceId: 'ws-chats', view: 'MESSAGE_VIEW_FULL' }, { chatId: 'bare', pageToken: '0' }, { chatId: 'bare', pageSize: -1 }, { chatId: 'bare', pageSize: 5000 }, { chatId: 'bare', toolOutputMaxBytes: -5 },
         ]) {await same(request);}
-        // Node looks in its queue, words the errors and has the side notes.
+        // Node looks in its queue and words the errors.
         for (const request of [
             { chatId: 'queue_bare' }, { chatId: 'bare', workspaceId: 'other' }, { chatId: 'bare', workspaceId: 'other', view: 'MESSAGE_VIEW_FULL' },
-            { chatId: 'none' }, { chatId: 'none', view: 'MESSAGE_VIEW_FULL' }, {}, { chatId: 'bare', pageToken: 'x' }, { chatId: 'bare', sideNotesOnly: true, workspaceId: 'ws-chats' },
+            { chatId: 'none' }, { chatId: 'none', view: 'MESSAGE_VIEW_FULL' }, {}, { chatId: 'bare', pageToken: 'x' },
         ]) {await same(request, false);}
     });
 });

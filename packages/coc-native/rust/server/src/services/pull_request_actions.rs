@@ -9,8 +9,9 @@
 //! [`Credentials`] only when a provider is asked.
 //!
 //! Node's own caches are not used then, so its list refresher asks for a fresh
-//! list with the channel operation `pull_requests/refresh-list`, which answers
-//! `false` when Node has to read it.
+//! list with the channel operation `pull_requests/refresh-list`, and what waits
+//! for a pull request's checks reads them with `pull_requests/checks`. They
+//! answer `false` and `null` when Node has to read it.
 
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
@@ -45,7 +46,8 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::rules;
 use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_native_core::shared_git::pull_requests::{sort_created_desc, PullRequestSortFacts};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::task::{spawn_blocking, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
@@ -315,6 +317,15 @@ pub struct PullRequestScope {
     pub storage_origin_id: String,
 }
 
+/// What `pull_requests/checks` asks for.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChecksAsk {
+    repo_id: String,
+    scope: PullRequestScope,
+    number: String,
+}
+
 /// The repo `repo_id` for a pull request call; `None` when none is registered.
 /// Asked on every call, like [`crate::credentials::account_scope`].
 pub async fn pull_request_scope(
@@ -371,6 +382,10 @@ impl Actions {
                 _ => Failure::Decline,
             })?;
         let scope = scope.ok_or_else(|| Failure::status(404, format!("Repo {id} not found")))?;
+        self.repo_in(id, scope).await
+    }
+
+    async fn repo_in(&self, id: &str, scope: PullRequestScope) -> Outcome<Arc<Repo>> {
         let context = scope.accounts.context.clone().unwrap_or_default();
         let remote_url = context.remote_url.clone();
         if detect_provider_type(&remote_url) == Some(ProviderType::Ado) {
@@ -463,6 +478,50 @@ impl Actions {
             Err(Failure::Decline) => Ok(false),
             Err(error) => Err(ChannelError::new(ErrorCode::Internal, error.message())),
         }
+    }
+
+    /// A pull request with the state of its checks now, past every cache, as
+    /// Node's `prChecksSnapshot`; null when Node answers for the repo. Node
+    /// gives the scope, since a sandbox's repo is not a registered one.
+    pub async fn current_checks(&self, body: Value) -> Result<Value, ChannelError> {
+        let ask: ChecksAsk = serde_json::from_value(body)
+            .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;
+        match self.read_current_checks(ask).await {
+            Ok(snapshot) => Ok(snapshot),
+            Err(Failure::Decline) => Ok(Value::Null),
+            Err(error) => Err(ChannelError::new(ErrorCode::Internal, error.message())),
+        }
+    }
+
+    async fn read_current_checks(&self, ask: ChecksAsk) -> Outcome<Value> {
+        let repo = self.repo_in(&ask.repo_id, ask.scope).await?;
+        let (service, number) = (self.service(&repo).await?, id(&ask.number));
+        let first = provider!(service, get_pull_request(&repo.id, &number, true))?;
+        let (current, checks) = if matches!(first.status.as_str(), "merged" | "closed") {
+            (first.clone(), Vec::new())
+        } else {
+            let head = first.head_sha.as_deref().filter(|sha| !sha.is_empty());
+            let checks = match head {
+                Some(_) => provider!(service, get_checks(&repo.id, &number, head, None))?,
+                None => Vec::new(),
+            };
+            // The head or base may have moved while the checks were read.
+            (provider!(service, get_pull_request(&repo.id, &number, true))?, checks)
+        };
+        let facts = |pr: PullRequest| js(&PullRequest { raw: None, ..pr });
+        let op = Js::obj(vec![
+            ("op", Js::str("checksSnapshot")),
+            ("first", facts(first)?),
+            ("current", facts(current)?),
+        ]);
+        let read = rules::run(&op)?;
+        let checks = if read.prop("stable").truthy() { js(&checks)? } else { Js::Arr(vec![]) };
+        let snapshot = read.prop("snapshot").stringify();
+        let (snapshot, checks) = (snapshot.unwrap_or_default(), checks.stringify());
+        let parse = |json: &str| serde_json::from_str::<Value>(json).map_err(|e| e.to_string());
+        let mut snapshot = parse(&snapshot)?;
+        snapshot["checks"] = parse(&checks.unwrap_or_default())?;
+        Ok(snapshot)
     }
 
     async fn load_list(
@@ -1130,6 +1189,12 @@ fn commits_of(pr: &PullRequest) -> Option<Commits> {
         sha.as_deref().map(js_trim).filter(|sha| !sha.is_empty()).map(str::to_owned)
     };
     Some(Commits { base: sha(&pr.base_sha)?, head: sha(&pr.head_sha)? })
+}
+
+/// As the rules in `repos::rules` read it.
+fn js(value: &impl Serialize) -> Outcome<Js> {
+    let json = serde_json::to_string(value).map_err(|error| error.to_string())?;
+    Ok(Js::parse(&json).ok_or_else(|| "not JSON".to_owned())?)
 }
 
 fn id(number: &str) -> Id {

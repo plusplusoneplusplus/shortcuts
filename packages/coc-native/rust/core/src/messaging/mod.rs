@@ -7,13 +7,15 @@
 //! - [`questions`]: how a chat reply answers a relayed `ask_user` question,
 //!   and the question's layout.
 //! - [`relay`]: the failure text that is safe to send to a chat.
+//! - [`request_answer`]: a request's answer or failure in its chat's turns.
 //! - [`topics`]: the topic, repo and remote-server lists, and what a `select`
 //!   argument names.
 //! - [`status`]: quota, Git status and compaction replies.
 //! - [`notices`]: completion notices of jobs started from a chat.
 //! - [`control`]: which bridge controls a conversation.
 //! - [`whatsapp_state`], [`teams_state`]: the selections, bindings and request
-//!   receipts each bridge saves.
+//!   receipts each bridge saves; [`whatsapp_receipts`] is what coc-server keeps
+//!   of WhatsApp's.
 //! - [`teams_receipts`], [`teams_delivery`]: the requests the Teams answer relay
 //!   took on, the chat each thread continues, and sending the answers.
 //! - [`teams_chats`]: the Messages view's settings, and its ids in the local store.
@@ -23,6 +25,7 @@
 //! - [`attempts`]: the Teams connection history.
 //! - [`job_ledger`]: which completion notices are owed, sent or done.
 //! - [`echo`]: telling CoC's own messages from requests.
+//! - [`incoming_images`]: saving a message's images for its chat turn.
 //! - [`pending_images`]: images waiting for their instructions.
 //! - `markdown`: the marked 12 lexer the first two render from.
 //!
@@ -35,6 +38,7 @@ pub mod control;
 pub mod echo;
 pub mod files;
 mod grammar;
+pub mod incoming_images;
 pub mod job_ledger;
 mod js;
 mod markdown;
@@ -42,6 +46,7 @@ pub mod notices;
 pub mod pending_images;
 pub mod questions;
 pub mod relay;
+pub mod request_answer;
 pub mod status;
 pub mod teams;
 pub mod teams_chats;
@@ -53,6 +58,7 @@ pub mod teams_receipts;
 pub mod teams_state;
 pub mod topics;
 pub mod whatsapp;
+pub mod whatsapp_receipts;
 pub mod whatsapp_state;
 
 /// Block tokens of `text` with every quotation replaced by a line break, so a

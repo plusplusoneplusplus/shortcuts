@@ -358,6 +358,30 @@ describe('authoritative PR repair snapshots', () => {
         expect(mockSvc.getPullRequest).toHaveBeenCalledWith('sandbox-sb1', '42', { freshRefs: true });
     });
 
+    it('are read by coc-server when it answers pull requests, for a sandbox repo too', async () => {
+        const read = { prStatus: 'open', prNumber: 42, checks: [] };
+        const call = vi.fn().mockResolvedValue(read);
+        const front = { configured: true, call } as unknown as ReturnType<typeof internalChannel>;
+        const repo = { ...makeMockRepoInfo('sandbox-sb1'), localPath: path.join(tmpDir, 'sb1', 'repo') };
+        for (const [more, repoId] of [[{}, REPO_ID], [{ workspaceId: 'sandbox-sb1', repo }, 'sandbox-sb1']] as const) {
+            vi.mocked(internalChannel).mockReturnValueOnce(front);
+            expect(await fetchOriginPullRequestChecksHeadless({ ...options(), ...more })).toEqual(read);
+            expect(call).toHaveBeenLastCalledWith('pull_requests', 'checks', {
+                repoId, number: '42', scope: expect.objectContaining({ context: { remoteUrl: REMOTE_URL, repoId }, storageOriginId: 'gh_org_repo' }),
+            });
+        }
+        // Its failure is not made up for here.
+        vi.mocked(internalChannel).mockReturnValueOnce(front);
+        call.mockRejectedValueOnce(new Error('provider down'));
+        await expect(fetchOriginPullRequestChecksHeadless(options())).rejects.toThrow('provider down');
+        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
+        // A repo it leaves to this server is read here.
+        vi.mocked(internalChannel).mockReturnValueOnce(front);
+        call.mockResolvedValueOnce(null);
+        mockSvc.getPullRequest.mockResolvedValue(pr());
+        expect(await fetchOriginPullRequestChecksHeadless(options())).toMatchObject({ headSha: 'head' });
+    });
+
     it('rejects a caller-resolved repo whose remote is another origin', async () => {
         const repo = makeMockRepoInfo('sandbox-sb1', 'https://github.com/other/repo.git');
         await expect(fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))

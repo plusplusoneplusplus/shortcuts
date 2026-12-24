@@ -24,6 +24,8 @@ export const DEFAULT_ACTIVE_WORKSPACE_TTL_MS = 10 * 60 * 1000;
 
 export class ActiveWorkspaceTracker {
     private readonly clients = new Map<string, ActiveWorkspaceClientState>();
+    /** What the pages show when `coc-server` keeps it (`rust/server/src/services/open_repos.rs`). */
+    private fromFront: string[] | undefined;
     private readonly listeners = new Set<ActiveWorkspaceChangeListener>();
 
     constructor(
@@ -59,7 +61,14 @@ export class ActiveWorkspaceTracker {
         return snapshot;
     }
 
+    setFromFront(activeWorkspaceIds: string[]): void {
+        const previousSnapshot = this.getSnapshot();
+        this.fromFront = activeWorkspaceIds;
+        this.emitIfActiveWorkspacesChanged(this.getSnapshot(), previousSnapshot);
+    }
+
     getSnapshot(now = this.now()): ActiveWorkspaceSnapshot {
+        if (this.fromFront) {return { activeWorkspaceIds: this.fromFront, clients: [] };}
         this.prune(now);
         const clients = Array.from(this.clients.values())
             .sort((a, b) => a.clientId.localeCompare(b.clientId));

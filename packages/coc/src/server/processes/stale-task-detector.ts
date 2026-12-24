@@ -13,7 +13,7 @@ import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { staleTaskVerdicts } from '@plusplusoneplusplus/coc-native';
-import { finalizeOrphanedProcess } from './finalize-orphaned-turn';
+import { endForceFailed, type TaskWork } from './end-force-failed';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 
 const STALE_TASKS_JOB_ID = 'stale-tasks';
@@ -29,6 +29,8 @@ export interface StaleTaskDetectorOptions {
     gracePeriodMs?: number;
     /** Fallback timeout for tasks without a configured timeout (default: DEFAULT_AI_TIMEOUT_MS) */
     defaultTimeoutMs?: number;
+    /** Has the queues' work, so that a stale task's own can be stopped. */
+    work?: TaskWork;
 }
 
 const DEFAULT_CHECK_INTERVAL_MS = 60_000;    // 1 minute
@@ -44,6 +46,7 @@ export class StaleTaskDetector {
     private readonly checkIntervalMs: number;
     private readonly gracePeriodMs: number;
     private readonly defaultTimeoutMs: number;
+    private readonly work: TaskWork | undefined;
     private scheduler: BackgroundScheduler | undefined;
 
     constructor(
@@ -56,6 +59,7 @@ export class StaleTaskDetector {
         this.checkIntervalMs = options.checkIntervalMs ?? DEFAULT_CHECK_INTERVAL_MS;
         this.gracePeriodMs = options.gracePeriodMs ?? DEFAULT_GRACE_PERIOD_MS;
         this.defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
+        this.work = options.work;
     }
 
     /**
@@ -117,16 +121,9 @@ export class StaleTaskDetector {
         for (const [i, task] of running.entries()) {
             const verdict = verdicts[i];
             if (verdict.kind !== 'stale') continue;
-            const processId = task.processId;
-
             this.queueManager.forceFailTask(task.id, verdict.error);
 
-            // Also update linked process in the store. Finalize any
-            // orphaned streaming turn so the UI doesn't show perpetual
-            // streaming, and so accumulated assistant content survives.
-            if (this.store && processId) {
-                await finalizeOrphanedProcess(this.store, processId, verdict.error);
-            }
+            await endForceFailed(this.work, this.store, task, verdict.error);
 
             process.stderr.write(`[StaleTaskDetector] Force-failed task ${task.id} (${task.displayName || task.type}) — running for ${verdict.elapsed}\n`);
             count++;

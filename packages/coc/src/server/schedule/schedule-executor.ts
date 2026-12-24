@@ -312,22 +312,10 @@ export class ScheduleExecutor {
 
         if (kind === 'ralph') {
             const sessionId = createRalphSessionId();
-            const maxIterations = this.dataDir
-                ? (readRepoPreferences(this.dataDir, repoId).maxRalphIterations ?? RALPH_DEFAULT_MAX_ITERATIONS)
-                : RALPH_DEFAULT_MAX_ITERATIONS;
             const originalGoal = buildSchedulePrompt(repoId, schedule, fire);
-            if (this.dataDir) {
-                // Best-effort PR-submit baseline: schedules only know a checkout
-                // path when the schedule params carry one.
-                const baselineSha = await captureRalphBaselineSha({
-                    workingDirectory: schedule.params?.workingDirectory,
-                });
-                const store = new RalphSessionStore({ dataDir: this.dataDir });
-                await store.initSession(repoId, sessionId, { originalGoal, maxIterations, baselineSha });
-            }
-            const taskId = this.queueManager.enqueue(
-                buildScheduleRalphTask({ repoId, schedule, run, defaultModel: input.defaultModel }, { sessionId, originalGoal, maxIterations, dataDir: this.dataDir }),
-            );
+            const taskId = await startScheduleRalph(this.queueManager, this.dataDir, {
+                repoId, schedule, run, sessionId, originalGoal, defaultModel: input.defaultModel,
+            });
             run.taskId = taskId;
             run.processId = toQueueProcessId(taskId);
             run.ralphSessionId = sessionId;
@@ -361,9 +349,29 @@ export class ScheduleExecutor {
     }
 }
 
+/** Record a Ralph session for a schedule's run and enqueue its first iteration; resolves the task's id. */
+export async function startScheduleRalph(
+    queue: Pick<TaskQueueManager, 'enqueue'>,
+    dataDir: string | undefined,
+    { sessionId, originalGoal, ...ctx }: {
+        repoId: string; schedule: ScheduleEntry; run: Pick<ScheduleRunRecord, 'id'>;
+        sessionId: string; originalGoal: string; defaultModel?: string;
+    },
+): Promise<string> {
+    const { repoId, schedule } = ctx;
+    const maxIterations = (dataDir ? readRepoPreferences(dataDir, repoId).maxRalphIterations : undefined) ?? RALPH_DEFAULT_MAX_ITERATIONS;
+    if (dataDir) {
+        // Best-effort PR-submit baseline: schedules only know a checkout
+        // path when the schedule params carry one.
+        const baselineSha = await captureRalphBaselineSha({ workingDirectory: schedule.params?.workingDirectory });
+        await new RalphSessionStore({ dataDir }).initSession(repoId, sessionId, { originalGoal, maxIterations, baselineSha });
+    }
+    return queue.enqueue(buildScheduleRalphTask(ctx, { sessionId, originalGoal, maxIterations, dataDir }));
+}
+
 /** The task of a Ralph-mode prompt schedule's first iteration. */
 export function buildScheduleRalphTask(
-    ctx: { repoId: string; schedule: ScheduleEntry; run: ScheduleRunRecord; defaultModel?: string },
+    ctx: { repoId: string; schedule: ScheduleEntry; run: Pick<ScheduleRunRecord, 'id'>; defaultModel?: string },
     input: { sessionId: string; originalGoal: string; maxIterations: number; dataDir?: string },
 ): CreateTaskInput {
     const { repoId, schedule, run } = ctx;

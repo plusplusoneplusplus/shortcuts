@@ -68,6 +68,12 @@ pub enum StoreId {
     /// The Messages view's Teams chats: the live connection, the local message
     /// store and `messaging/teams-chats.json`.
     TeamsChats,
+    /// The Messages view's Slack and Telegram accounts: their sign-ins and live
+    /// connections, and `messaging/<network>.json` and `<network>-store`.
+    AccountChats,
+    /// The WhatsApp connection: the linked device, its settings and its sign-in,
+    /// `messaging/whatsapp/native`.
+    Whatsapp,
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
@@ -83,6 +89,8 @@ pub enum StoreId {
     /// The dashboard's live connections (`/ws`) and the requests sent to one open
     /// window over them (`core::live_relays`).
     PageSockets,
+    /// The server's own Chromium, its pages and who watches them (`/ws/browser`).
+    ServerBrowser,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
@@ -106,6 +114,9 @@ pub enum StoreId {
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
     GitOps,
+    /// The repos' git status that the repo lists show, in memory
+    /// (`rust/server/src/services/repo_status.rs`). Needs `Sqlite` moved too.
+    GitStatus,
     /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
     /// their writes.
     Settings,
@@ -118,25 +129,34 @@ pub enum StoreId {
     /// The clocks of the pull request watches (CI auto-fix), and what each does
     /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
     PrWatches,
+    /// What starts the schedules, and their runs (`rust/server/src/schedule_runs.rs`).
+    /// Needs `Schedules`, `Sqlite` and `Queue` moved too.
+    ScheduleRuns,
     /// What keeps projects tidy on its own: moving repo chats into their project,
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
     Projects,
+    /// The server-to-server event channel: `peer-channel.db` with its shared
+    /// data, the links to the peers this server dials, and `PeerService`.
+    PeerChannel,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 26] = [
+    pub const ALL: [StoreId; 32] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
+        StoreId::AccountChats,
+        StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::LanguageServers,
         StoreId::PageSockets,
+        StoreId::ServerBrowser,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
@@ -147,11 +167,14 @@ impl StoreId {
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
+        StoreId::GitStatus,
         StoreId::Settings,
         StoreId::Queue,
         StoreId::ChatTimers,
         StoreId::PrWatches,
+        StoreId::ScheduleRuns,
         StoreId::Projects,
+        StoreId::PeerChannel,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -162,12 +185,15 @@ impl StoreId {
             StoreId::Schedules => "schedules",
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
+            StoreId::AccountChats => "account_chats",
+            StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
             StoreId::PageSockets => "page_sockets",
+            StoreId::ServerBrowser => "server_browser",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
@@ -178,11 +204,14 @@ impl StoreId {
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
+            StoreId::GitStatus => "git_status",
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
             StoreId::PrWatches => "pr_watches",
+            StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
+            StoreId::PeerChannel => "peer_channel",
         }
     }
 
@@ -358,12 +387,15 @@ mod tests {
                 "schedules",
                 "accounts",
                 "teams_chats",
+                "account_chats",
+                "whatsapp",
                 "pairings",
                 "voice",
                 "sandboxes",
                 "terminals",
                 "language_servers",
                 "page_sockets",
+                "server_browser",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
@@ -374,11 +406,14 @@ mod tests {
                 "logs",
                 "sqlite",
                 "git_ops",
+                "git_status",
                 "settings",
                 "queue",
                 "chat_timers",
                 "pr_watches",
-                "projects"
+                "schedule_runs",
+                "projects",
+                "peer_channel"
             ]
         );
     }

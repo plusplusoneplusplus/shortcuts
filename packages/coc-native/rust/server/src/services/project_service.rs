@@ -1,7 +1,7 @@
 //! `coc.v1.ProjectService` answered by this front while it owns the chat
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
-//! the changes to projects (`project_changes.rs`), repos (`repo_changes.rs`)
+//! the changes to projects (`project_changes.rs`, `project_pause.rs`), repos (`repo_changes.rs`)
 //! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
 //! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
 //! from their `group.json` files on every call (`coc_native_core::repo_groups`,
@@ -10,7 +10,7 @@
 //! `workspaces/workspace-ops.ts`.
 //!
 //! Left to Node: every other change. What only Node knows is asked for: the
-//! repos' git status, which it caches (`repo-git-status`), whether one writer
+//! repos' git status while it keeps that (`repo-git-status`), whether one writer
 //! per repo is on (`project-rules`), and which repos are being cloned
 //! (`project-clones`).
 
@@ -42,7 +42,8 @@ use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
-use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::repo_status::RepoStatus;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -71,9 +72,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         blocking(of.clone(), move |known| get_project(known, &request.id))
     });
     let of = chats.clone();
-    let node = context.node.clone();
+    let (node, status) = (context.node.clone(), context.stores.git_status.clone());
     registry.register_unary(LIST_REPOS, move |request: ListReposRequest| {
-        let (of, node) = (of.clone(), node.clone());
+        let (of, node, status) = (of.clone(), node.clone(), status.clone());
         async move {
             let discover = !request.discover_path.is_empty();
             let asks_access = request.access && !discover;
@@ -85,7 +86,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             })
             .await?;
             if let Some(ask) = git {
-                ask.fill(&node, &mut answer.repos[..listed]).await?;
+                ask.fill(status, &node, &mut answer.repos[..listed]).await?;
             }
             Ok(answer)
         }
@@ -93,6 +94,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     remote_repos::register(registry, &context.node, &chats);
     project_changes::register(registry, &context.node, &chats);
     repo_changes::register(registry, &context.node, &chats);
+    // Kept with the git status; Node answers while it keeps that.
+    if let Some(status) = &context.stores.git_status {
+        open_repos::register(registry, status, &chats);
+    }
     context_changes::register(registry, &context.node, &chats);
     chat_list::register(registry, &context.node, &chats);
     environment_changes::register(registry, &context.node, &chats);
@@ -395,10 +400,20 @@ impl GitAsk {
         Self { refresh: request.refresh, trigger: request.trigger.clone() }
     }
 
-    /// Fills `Repo.git` from Node's cache, which reads what it does not have.
-    async fn fill(self, node: &Upstream, repos: &mut [Repo]) -> Read<()> {
+    /// Fills `Repo.git` from what is kept here, or by Node while that is its.
+    async fn fill(
+        self,
+        status: Option<RepoStatus>,
+        node: &Upstream,
+        repos: &mut [Repo],
+    ) -> Read<()> {
         let what = "reading the repos' git status";
         let ids: Vec<&str> = repos.iter().map(|repo| repo.id.as_str()).collect();
+        if let Some(status) = status {
+            let read = status.read_all(&ids, self.refresh).await;
+            repos.iter_mut().zip(read).for_each(|(repo, git)| repo.git = Some(git));
+            return Ok(());
+        }
         let ask = json!({ "ids": ids, "refresh": self.refresh, "trigger": self.trigger });
         let answer = slow_query(node, GIT_QUERY, &ask).await;
         let answer = answer.map_err(|error| node_query_failed(what, error))?;

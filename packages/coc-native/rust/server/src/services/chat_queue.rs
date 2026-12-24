@@ -523,12 +523,13 @@ fn queued_chat(id: &str, queue: QueueTask) -> Chat {
     }
 }
 
-/// Whether `UpdateChat` changes only a chat's place in its queue, and nothing
-/// that is left to Node.
+pub(super) const QUEUE_FIELDS: [&str; 5] =
+    ["queue.position", "queue.priority", "queue.frozen", "queue.admitted", "queue.provider"];
+
+/// Whether `UpdateChat` changes only a chat's place in its queue.
 pub fn is_queue_change(req: &UpdateChatRequest) -> bool {
-    let ours = ["queue.position", "queue.priority", "queue.frozen", "queue.admitted"];
     let paths = req.update_mask.as_ref().map_or(&[][..], |mask| &mask.paths);
-    !paths.is_empty() && paths.iter().all(|path| ours.contains(&path.as_str()))
+    !paths.is_empty() && paths.iter().all(|path| QUEUE_FIELDS.contains(&path.as_str()))
 }
 
 impl ChatQueue {
@@ -575,9 +576,6 @@ impl ChatQueue {
         self: Arc<Self>,
         req: UpdateQueueRequest,
     ) -> Result<UpdateQueueResponse, Answer> {
-        if req.fail_running {
-            return Err(Answer::Decline);
-        }
         let paths = req.update_mask.unwrap_or_default().paths;
         let known = |path: &String| CONTROLS.contains(&path.as_str());
         let unknown: Vec<String> = paths.iter().filter(|path| !known(path)).cloned().collect();
@@ -626,6 +624,12 @@ impl ChatQueue {
             let cleared = clear_chats(self.reads.store()?.database, repo).await?;
             send_event(&self.reads.node, "chats-cleared", &json!({})).await;
             answer.cleared += count(cleared as usize);
+        }
+        if req.fail_running {
+            // Of every queue: the turns to end are Node's.
+            let reason = Some(&req.fail_reason).filter(|reason| !reason.is_empty());
+            let failed = self.act("", "force-fail-running", json!({ "reason": reason })).await?;
+            answer.failed = count(failed.as_u64().unwrap_or(0) as usize);
         }
         // What was asked is done, so a repo without a queue is an empty one here, not an error.
         let stats =
@@ -791,6 +795,14 @@ impl ChatQueue {
                 let missing = "Task not found in queue or not admitted";
                 self.change_task(task, "unadmitTask", None, missing).await?;
             }
+        }
+        if has("queue.provider") {
+            let provider = wanted.map_or("", |queue| &queue.provider);
+            if provider.is_empty() {
+                return Err(refuse(Code::InvalidArgument, "queue.provider is required"));
+            }
+            let args = json!({ "task": task, "provider": provider });
+            self.act(&chat.id, "queue-provider", args).await?;
         }
         let request = GetChatRequest { id: chat.id.clone(), ..Default::default() };
         let chat = match Arc::clone(&self.reads).get(request).await {

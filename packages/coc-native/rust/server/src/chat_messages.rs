@@ -88,6 +88,14 @@ impl<'a> Chat<'a> {
         Ok(Self { id, questions: items(process, "pendingAskUser")?, answers })
     }
 
+    /// The questions answered on the chat's cards.
+    pub fn answered_cards(&self) -> Read<Vec<Question>> {
+        let cards =
+            ask_user("askUser.answeredCards", vec![("notes", Js::Arr(self.answers.clone()))])?;
+        let Js::Arr(cards) = cards else { return Err(unreadable("askUserAnswers")) };
+        cards.iter().map(answered_question).collect()
+    }
+
     /// The turns as messages, in order. A message steered into a running reply
     /// sits where it arrived. Assistant messages with nothing in them (an
     /// empty streaming placeholder left behind) are left out.
@@ -504,7 +512,48 @@ pub fn open_question(question: &Js) -> Read<Question> {
         options,
         multiple: kind == "multi-select",
         project_access: approval(question).map(access).transpose()?,
+        option_descriptions: match kind {
+            "select" | "multi-select" => {
+                let options = items(question, "options")?.iter();
+                options
+                    .map(|o| text_or_empty(o, "description").map(str::to_owned))
+                    .collect::<Read<_>>()?
+            }
+            _ => Vec::new(),
+        },
+        batch_id: text(question, "batchId").to_owned(),
         ..Default::default()
+    })
+}
+
+/// A question of `askUser.answeredQuestions` or `askUser.answeredCards`.
+fn answered_question(question: &Js) -> Read<Question> {
+    let choice = matches!(text(question, "type"), "yes-no" | "confirm" | "select" | "multi-select");
+    let texts = |key: &str| {
+        let texts = items(question, key)?.iter().map(|text| match text {
+            Js::Str(text) => Ok(text.clone()),
+            _ => Err(unreadable(key)),
+        });
+        texts.collect::<Read<Vec<_>>>()
+    };
+    let chosen = items(question, "chosen")?.iter().map(|at| match at {
+        Js::Num(at) => int32("chosen", *at),
+        _ => Err(unreadable("chosen")),
+    });
+    Ok(Question {
+        id: text_of(question, "questionId")?.to_owned(),
+        text: text_of(question, "question")?.to_owned(),
+        options: texts("options")?,
+        recommended: -1,
+        allow_text: !choice,
+        answer: text(question, "answer").to_owned(),
+        multiple: is_true(question, "multiple"),
+        project_access: None,
+        option_descriptions: texts("optionDescriptions")?,
+        chosen: chosen.collect::<Read<_>>()?,
+        typed: text(question, "typed").to_owned(),
+        skipped: is_true(question, "skipped"),
+        batch_id: text(question, "batchId").to_owned(),
     })
 }
 
@@ -556,21 +605,9 @@ fn answered_questions(turn: &Js, asked: &mut HashSet<String>, parts: &mut Vec<Pa
             if !asked.insert(id.to_owned()) {
                 continue;
             }
-            let choice =
-                matches!(text(question, "type"), "yes-no" | "confirm" | "select" | "multi-select");
-            let options = items(question, "options")?.iter().map(|option| match option {
-                Js::Str(label) => Ok(label.clone()),
-                _ => Err(unreadable("options")),
-            });
             parts.push(question_part(Question {
-                id: id.to_owned(),
-                text: text_of(question, "question")?.to_owned(),
-                options: options.collect::<Read<_>>()?,
-                recommended: -1,
-                allow_text: !choice,
-                answer: text(question, "answer").to_owned(),
-                multiple: is_true(question, "multiple"),
                 project_access: project.map(access).transpose()?,
+                ..answered_question(question)?
             }));
         }
     }

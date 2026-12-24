@@ -30,7 +30,7 @@ const step = async (name, fn) => {
 };
 (async () => {
     await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
-    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'canvas_extensions', 'mcp_client', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'settings', 'queue', 'chat_timers', 'pr_watches', 'projects']) {
+    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'whatsapp', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'server_browser', 'canvas_extensions', 'mcp_client', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'git_status', 'settings', 'queue', 'chat_timers', 'pr_watches', 'schedule_runs', 'projects', 'peer_channel']) {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
@@ -42,6 +42,8 @@ const step = async (name, fn) => {
     });
     await step('settings', () => addon.swapSettingsFile(process.argv[2] + '/config.yaml', undefined, ''));
     await step('gitOps', () => new addon.ForgeGitOpsStore(process.argv[2], 10));
+    await step('peerChannel', () => new addon.NativePeerChannel(process.argv[2] + '/peer-channel.db', 'here', () => {}, () => {}).close());
+    await step('peerChannelInMemory', () => new addon.NativePeerChannel(null, 'here', () => {}, () => {}).close());
     await step('joinNew', () => {
         const db = new addon.NativeDatabaseHandle(':memory:');
         try { addon.initializeProcessDatabase(db); } finally { db.close(); }
@@ -71,7 +73,7 @@ function notesRoot(): string {
 
 describe('store owners', () => {
     it('are all node by default, and Node may open every store', () => {
-        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', pairings: 'node', voice: 'node', sandboxes: 'node', terminals: 'node', language_servers: 'node', page_sockets: 'node', canvas_extensions: 'node', mcp_client: 'node', tool_scripts: 'node', agent_catalog: 'node', chat_skills: 'node', remote_servers: 'node', agent_tools: 'node', logs: 'node', sqlite: 'node', git_ops: 'node', settings: 'node', queue: 'node', chat_timers: 'node', pr_watches: 'node', projects: 'node' });
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', account_chats: 'node', whatsapp: 'node', pairings: 'node', voice: 'node', sandboxes: 'node', terminals: 'node', language_servers: 'node', page_sockets: 'node', server_browser: 'node', canvas_extensions: 'node', mcp_client: 'node', tool_scripts: 'node', agent_catalog: 'node', chat_skills: 'node', remote_servers: 'node', agent_tools: 'node', logs: 'node', sqlite: 'node', git_ops: 'node', git_status: 'node', settings: 'node', queue: 'node', chat_timers: 'node', pr_watches: 'node', schedule_runs: 'node', projects: 'node', peer_channel: 'node' });
         for (const id of STORE_IDS) {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
@@ -85,11 +87,11 @@ describe('store owners', () => {
     it('opens every store in Node when the owners are unset', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
-            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'page_sockets', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'mcp_client', owner: 'node' }, { id: 'tool_scripts', owner: 'node' }, { id: 'agent_catalog', owner: 'node' }, { id: 'chat_skills', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
-            { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' }, { id: 'chat_timers', owner: 'node' }, { id: 'pr_watches', owner: 'node' }, { id: 'projects', owner: 'node' },
+            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'account_chats', owner: 'node' }, { id: 'whatsapp', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'page_sockets', owner: 'node' }, { id: 'server_browser', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'mcp_client', owner: 'node' }, { id: 'tool_scripts', owner: 'node' }, { id: 'agent_catalog', owner: 'node' }, { id: 'chat_skills', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
+            { id: 'git_ops', owner: 'node' }, { id: 'git_status', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' }, { id: 'chat_timers', owner: 'node' }, { id: 'pr_watches', owner: 'node' }, { id: 'schedule_runs', owner: 'node' }, { id: 'projects', owner: 'node' }, { id: 'peer_channel', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:pairings': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:account_chats': 'ok', 'assert:whatsapp': 'ok', 'assert:pairings': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:server_browser': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 
@@ -121,6 +123,15 @@ describe('store owners', () => {
         const out = inChild({ COC_STORE_OWNER_GIT_OPS: 'server' }, notesRoot());
         expect(out.gitOps).toMatch(/store `git_ops` is owned by coc-server \(COC_STORE_OWNER_GIT_OPS=server\)/);
         expect(out).toMatchObject({ 'assert:notes_index': 'ok', storedComments: 'ok' });
+    });
+
+    it('refuses to open the event channel to other servers in Node when coc-server keeps it', () => {
+        const root = notesRoot();
+        const out = inChild({ COC_STORE_OWNER_PEER_CHANNEL: 'server' }, root);
+        expect(out.peerChannel).toMatch(/store `peer_channel` is owned by coc-server \(COC_STORE_OWNER_PEER_CHANNEL=server\)/);
+        expect(fs.existsSync(path.join(root, 'peer-channel.db'))).toBe(false);
+        // A channel in memory (tests) has no file to keep apart.
+        expect(out).toMatchObject({ peerChannelInMemory: 'ok', 'assert:git_ops': 'ok', gitOps: 'ok' });
     });
 
     it('refuses to write schedule files in Node when coc-server owns them', () => {

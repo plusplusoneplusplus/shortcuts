@@ -710,7 +710,7 @@ export class ClaudeSDKService implements ISDKService {
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
         const { command, args } = this.resolveClaudeCliCommand();
         const turnQuota = this.turnQuota();
-        return { ...agentLaunch(command, args, claudeProcessEnv()), ...(turnQuota ? { turnQuota } : {}) };
+        return { ...agentLaunch(command, args, claudeProcessEnv()), sdkVersion: CLAUDE_AGENT_SDK_VERSION, ...(turnQuota ? { turnQuota } : {}) };
     }
 
     /** What the last turn said about the plan. */
@@ -2278,7 +2278,10 @@ export class ClaudeSDKService implements ISDKService {
             // the summary continuation ("This session is being continued…").
             // Used only if the PostCompact hook did not deliver a summary.
             let fallbackSummary: string | undefined;
-            for await (const msg of handle) {
+            // Not `for await`: leaving that ends the query, and the usage is read after it.
+            const frames = handle[Symbol.asyncIterator]();
+            for (let next = await frames.next(); !next.done; next = await frames.next()) {
+                const msg = next.value;
                 if (abortController.signal.aborted) break;
                 if (this.isClaudeSystemSubtype(msg, 'compact_boundary')) {
                     boundary = msg.compact_metadata;

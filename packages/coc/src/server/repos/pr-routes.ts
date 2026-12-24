@@ -37,6 +37,7 @@ import {
     type PullRequestStorageScope,
 } from './pr-origin-scope';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
+import { pullRequestScope } from './front-registration';
 import type { RepoInfo } from './types';
 import { loadPullRequestPatch } from './pr-patch';
 import { createPrChatBindings } from './pr-chat-bindings';
@@ -295,14 +296,14 @@ export async function fetchOriginPullRequestChecksHeadless(
     options: FetchOriginPullRequestChecksHeadlessOptions,
 ): Promise<OriginPullRequestChecksSnapshot> {
     let repoId: string;
-    let prSvc: IPullRequestsService;
+    let repo: RepoInfo;
     if (options.repo) {
         const repoOrigin = resolveCanonicalOriginId({ remoteUrl: options.repo.remoteUrl, workspaceId: options.repo.id });
         if (repoOrigin !== options.originId) {
             throw new PullRequestRouteError(400, `Repo ${options.repo.name} resolves to origin ${repoOrigin}, not ${options.originId}`);
         }
-        repoId = options.repo.id;
-        prSvc = await createPullRequestsServiceForRepo(options.dataDir, options.repo);
+        repo = options.repo;
+        repoId = repo.id;
     } else {
         const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
         const scope = await resolveOriginPrRepoScopeForWorkspace(
@@ -315,9 +316,16 @@ export async function fetchOriginPullRequestChecksHeadless(
         if (!scope.ok) {
             throw new PullRequestRouteError(scope.status, scope.message);
         }
-        repoId = scope.value.repoId;
-        prSvc = await resolvePullRequestsService(options.dataDir, svc, repoId);
+        ({ repoId, repo } = scope.value);
     }
+    const front = internalChannel();
+    if (front.configured) {
+        const scope = await pullRequestScope(options.dataDir, options.repo ? undefined : options.store, { ...repo, id: repoId });
+        const snapshot = await front.call<OriginPullRequestChecksSnapshot | null>('pull_requests', 'checks', { repoId, scope, number: options.prId });
+        // null: coc-server leaves pull requests, or those of this repo, to this server.
+        if (snapshot) {return snapshot;}
+    }
+    const prSvc = await createPullRequestsServiceForRepo(options.dataDir, repo);
     const pr = await prSvc.getPullRequest(repoId, options.prId, { freshRefs: true });
     const checks = pr.status !== 'merged' && pr.status !== 'closed' && pr.headSha && typeof prSvc.getChecks === 'function'
         ? await prSvc.getChecks(repoId, options.prId, pr.headSha)

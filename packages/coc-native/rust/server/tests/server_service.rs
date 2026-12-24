@@ -409,6 +409,11 @@ impl Pairing {
     }
 }
 
+/// A time as text: Connect JSON leaves out milliseconds that are zero.
+fn instant(time: &Value) -> chrono::DateTime<chrono::FixedOffset> {
+    chrono::DateTime::parse_from_rfc3339(time.as_str().unwrap()).unwrap()
+}
+
 fn door() -> Value {
     json!({ "serverName": "box", "serverIdentity": "id-1", "port": 4000, "user": "dev", "pairingPort": 4567 })
 }
@@ -420,7 +425,7 @@ async fn pairs_over_ssh_with_a_key_that_reaches_only_the_pairing_port() {
     let created = pairing.front.rpc("ServerService/CreatePairing", ssh).await;
     let payload = qr(&created);
     assert_eq!(payload["serverName"], "box");
-    assert_eq!(payload["expiresAt"], created["expiresAt"]);
+    assert_eq!(instant(&payload["expiresAt"]), instant(&created["expiresAt"]));
     let connection = &payload["ssh"];
     assert_eq!(connection["host"], "box.example.com");
     assert_eq!(connection["port"], 22);
@@ -465,7 +470,7 @@ async fn lists_and_deletes_the_phones_node_registers() {
     let device = &listed["devices"][0];
     assert_eq!(device["name"], "iPhone");
     assert_eq!(device["mode"], "PAIRING_MODE_TAILSCALE");
-    assert_eq!(device["pairedAt"], claimed["device"]["pairedAt"]);
+    assert_eq!(instant(&device["pairedAt"]), instant(&claimed["device"]["pairedAt"]));
     let seen =
         json!({ "id": device["id"], "secret": claimed["deviceSecret"], "mode": "tailscale" });
     let seen = pairing.front.store("pairings/authenticate", seen).await;

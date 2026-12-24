@@ -1,7 +1,7 @@
 //! `StopChat`, `AnswerQuestion`, `CompactChat` and `RetryNow`, for
 //! `chat_queue`. The rules are those of coc's `server/rpc/chat-service.ts`.
 //!
-//! What is asked is checked here; Node does it (`chat-act`, coc's
+//! What is asked is checked here, and in `chat_edits`; Node does it (`chat-act`, coc's
 //! `processes/front-chat-acts.ts`), next to the running turn and under the
 //! lock per chat that its own services share.
 
@@ -62,12 +62,15 @@ fn refused(status: u16, message: String, code: Option<String>) -> ConnectError {
         400 => Code::InvalidArgument,
         404 => Code::NotFound,
         409 | 422 => Code::FailedPrecondition,
+        412 => Code::Aborted,
+        429 => Code::ResourceExhausted,
+        503 => Code::Unavailable,
         _ => Code::Internal,
     };
     ConnectError::new(connect, message).with_code(code)
 }
 
-fn invalid(message: impl Into<String>) -> Answer {
+pub(super) fn invalid(message: impl Into<String>) -> Answer {
     refuse(Code::InvalidArgument, message)
 }
 
@@ -197,7 +200,19 @@ fn to_waiting(waiting: &[Js], given: &[Given]) -> Read<(String, Vec<Value>)> {
 
 impl ChatQueue {
     /// Have Node do `act`, and wait until it has.
-    async fn act(&self, chat: &str, act: &str, args: Value) -> Result<Value, Answer> {
+    pub(super) async fn act(&self, chat: &str, act: &str, args: Value) -> Result<Value, Answer> {
+        self.act_or(chat, act, args, |status, message, code| refused(status, message, code).into())
+            .await
+    }
+
+    /// [`Self::act`], with the error that a refusal is.
+    pub(super) async fn act_or(
+        &self,
+        chat: &str,
+        act: &str,
+        args: Value,
+        refused: fn(u16, String, Option<String>) -> Answer,
+    ) -> Result<Value, Answer> {
         let what = "asking Node to change the chat's work";
         let body = json!({ "chatId": chat, "act": act, "args": args });
         let acted = query_and_wait(&self.reads.node, "chat-act", &body)
@@ -205,18 +220,18 @@ impl ChatQueue {
             .map_err(|error| node_query_failed(what, error))?;
         match serde_json::from_value(acted).map_err(|error| failed(what, error))? {
             Acted::Done(done) => Ok(done),
-            Acted::Refused { status, message, code } => Err(refused(status, message, code).into()),
+            Acted::Refused { status, message, code } => Err(refused(status, message, code)),
         }
     }
 
     /// The stored record of a chat.
-    async fn stored(&self, id: &str) -> Read<Option<Js>> {
+    pub(super) async fn stored(&self, id: &str) -> Read<Option<Js>> {
         let (database, id) = (self.reads.store()?.database, id.to_owned());
         blocking(move || head(&database, &id)).await
     }
 
     /// The light view, without the pad, which only `GetChat` carries.
-    async fn chat(&self, id: &str) -> Read<Chat> {
+    pub(super) async fn chat(&self, id: &str) -> Read<Chat> {
         let light = self.reads.light(id.to_owned()).await?.ok_or_else(|| no_chat(id))?;
         Ok(Chat { pad: None, ..light.chat })
     }
