@@ -4,10 +4,7 @@ import { test, expect } from './fixtures/server-fixture';
 import { request, seedQueueTask, seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { openAddRepoOption, openRemotePicker, openWorkspacePanel } from './fixtures/remote-shell';
 import { createMultiCommitRepo } from './fixtures/git-fixtures';
-import { createE2EMockSDKService } from './fixtures/mock-ai';
-
-const { createExecutionServer } = require('../../dist/server/index');
-const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
+import { startSecondaryServer } from './fixtures/secondary-server';
 
 test('exclusive writer create/edit/settings, authoritative rejection, handoff and saved-conflict warning', async ({ page, serverUrl, dataDir }, testInfo) => {
     test.setTimeout(90_000);
@@ -149,18 +146,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
 
 test('remote owner capability, authoritative save and writer links stay separate from the flag-off page origin', async ({ page, serverUrl, dataDir }) => {
     test.setTimeout(90_000);
-    const remoteDir = path.join(dataDir, 'remote-owner');
-    fs.mkdirSync(remoteDir);
-    const configPath = path.join(remoteDir, 'config.yaml');
-    fs.writeFileSync(configPath, 'features:\n  repoGroupExclusiveWriter: true\n');
-    const memoryDir = path.join(remoteDir, 'memory');
-    fs.mkdirSync(memoryDir);
-    fs.writeFileSync(path.join(remoteDir, 'memory-config.json'), JSON.stringify({ storageDir: memoryDir }));
-    const remote = await createExecutionServer({
-        store: new SqliteProcessStore({ dbPath: path.join(remoteDir, 'processes.db') }),
-        port: 0, host: '127.0.0.1', dataDir: remoteDir, configPath,
-        aiService: createE2EMockSDKService().service,
-    });
+    const remote = await startSecondaryServer('features:\n  repoGroupExclusiveWriter: true\n');
     const errors: string[] = [];
     const consoleErrors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -171,7 +157,7 @@ test('remote owner capability, authoritative save and writer links stay separate
         const memberId = 'ws-v2-remote-writer-fixture';
         const localMemberId = 'ws-v2-local-writer-fixture';
         await seedWorkspace(serverUrl, localMemberId, 'Local fixture', createMultiCommitRepo(path.join(dataDir, 'local-checkout')));
-        await seedWorkspace(remote.url, memberId, 'Remote fixture', createMultiCommitRepo(path.join(remoteDir, 'checkout')));
+        await seedWorkspace(remote.url, memberId, 'Remote fixture', createMultiCommitRepo(path.join(remote.dataDir, 'checkout')));
         const create = async (baseUrl: string, name: string) => {
             const response = await request(`${baseUrl}/api/repo-groups`, {
                 method: 'POST', body: JSON.stringify({ name, members: [baseUrl === serverUrl ? localMemberId : memberId] }),
@@ -235,6 +221,6 @@ test('remote owner capability, authoritative save and writer links stay separate
         expect(errors).toEqual([]);
         expect(consoleErrors.filter(message => !/^Failed to load resource: the server responded with a status of (400|404|409)\b/.test(message))).toEqual([]);
     } finally {
-        await remote.close();
+        await remote.cleanup();
     }
 });

@@ -19,7 +19,6 @@ const why = rustFrontUnavailable();
 describe.skipIf(why !== undefined).each(['node', 'server'])(`project pause by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
     let front: RustFront;
     let store: SqliteProcessStore;
-    // Not connect-node's: coc-server leaves its chunked requests to Node.
     const transport = () => createConnectTransport({ baseUrl: `${front.url}/rpc` });
     const projects = () => createClient(ProjectService, transport());
     const queuePaused = async (workspaceId: string) =>

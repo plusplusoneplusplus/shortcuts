@@ -39,14 +39,13 @@ async fn refuses_a_clip_as_node_does() {
         not_wav,
         json!({ "code": "invalid_argument", "message": "Expected a WAV recording" })
     );
-    // Far over the limit of the other methods, and still answered here.
     let no_engine = transcribe(wav(1024 * 1024)).await;
     assert_eq!(no_engine["code"], "unavailable");
-    let too_long = transcribe(wav(25 * 1024 * 1024 + 1)).await;
-    assert_eq!(too_long["message"], "Recording is too long");
+    for length in [25 * 1024 * 1024 + 1, 28 * 1024 * 1024] {
+        let too_long = transcribe(wav(length)).await;
+        assert_eq!(too_long["message"], "Recording is too long");
+    }
     assert!(front.node_got().iter().all(|(path, _)| path.ends_with("/query/voice-context")));
-    // Longer than anything read here.
-    assert_eq!(transcribe(wav(28 * 1024 * 1024)).await, json!("node"));
 
     let off = Front::with_voice(offline(), context(&dir, json!({})), "").await;
     let disabled = off.rpc("ServerService/TranscribeVoice", json!({ "audio": wav(64) })).await;

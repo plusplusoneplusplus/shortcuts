@@ -8,18 +8,17 @@
 //! method of a `node` service, is proxied as before.
 //!
 //! Only plain unary Connect calls are answered here: `POST /rpc/<method>`,
-//! `application/json` or `application/proto`, uncompressed, with a
-//! `Content-Length` of at most [`MAX_BODY`] (or what [`Registry::allow_body`]
-//! says for the method), and their share of a `BatchReads` call (`batch`). A
-//! stream with a Rust handler is answered under the same rules (`streams`),
-//! also over the dashboard's WebSocket (`websocket`).
+//! `application/json` or `application/proto`, uncompressed, of at most
+//! [`MAX_BODY`], and their share of a `BatchReads` call (`batch`). A stream
+//! with a Rust handler is answered under the same rules (`streams`), also over
+//! the dashboard's WebSocket (`websocket`).
 //! A plain HTTP route is answered here too when a service registers it
 //! ([`Registry::register_http`]).
 //! Anything else (compressed bodies, odd content types) goes to Node, which
-//! answers exactly as before. So do requests from
-//! a peer that is not loopback or with an `Origin` that is not plainly a
-//! loopback one, and a phone's calls that another CoC server relays: Node's
-//! phone gate and CORS rules decide those. A handler may
+//! answers exactly as before. So do, unless the phone gate runs here
+//! (`phone_ports`), requests from a peer that is not loopback and a phone's
+//! calls that another CoC server relays: Node's gate decides those ([`Caller`]).
+//! A handler may
 //! also decline a request it would not answer byte for byte like Node (a body
 //! Node's decoder words its own error for, a root whose files only Node
 //! knows); the buffered request is then proxied.
@@ -34,10 +33,9 @@
 //! Answers follow connect-node's: the response in the request's codec, or a
 //! JSON `{"code","message"}` error with the Connect HTTP status, plus the
 //! CORS headers coc's `rpc-handler.ts` adds. Like there, an answer of
-//! [`COMPRESS_MIN_BYTES`] or more is gzipped for a client that accepts it; a
-//! client that would get Brotli from Node is proxied.
+//! [`COMPRESS_MIN_BYTES`] or more is compressed for a client that accepts it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -72,11 +70,14 @@ include!(concat!(env!("OUT_DIR"), "/services_gen.rs"));
 
 /// The path prefix the Node server mounts its Connect services under.
 pub const RPC_PREFIX: &str = "/rpc/";
-/// Largest request body answered here; larger ones go to Node unread.
-pub const MAX_BODY: u64 = 64 * 1024;
+/// Largest request body answered here, which carries a chat message's files:
+/// what the internal channel takes. Ones that say they are larger go to Node.
+pub const MAX_BODY: u64 = crate::internal::MAX_BODY as u64;
 /// What marks a phone's request: its credential, or the mark of the CoC server
 /// that relays it (coc's `phone-gate.ts`).
-pub(crate) const PHONE_HEADERS: [&str; 2] = ["x-coc-device", "x-coc-phone"];
+pub(crate) const PHONE_HEADERS: [&str; 2] = ["x-coc-device", RELAYED_PHONE_HEADER];
+/// Marks a phone's request that is passed on without the phone's credential.
+pub const RELAYED_PHONE_HEADER: &str = "x-coc-phone";
 /// connect-node's default `compressMinBytes`.
 pub const COMPRESS_MIN_BYTES: usize = 1024;
 
@@ -315,8 +316,8 @@ pub struct ServiceContext {
 pub struct Registry {
     methods: HashMap<String, Handler>,
     streams: HashMap<String, StreamHandler>,
-    /// The body limit of the methods that take more than [`MAX_BODY`].
-    body_limits: HashMap<String, u64>,
+    /// The methods that phones may not call ([`Registry::refuse_phones`]).
+    not_for_phones: HashSet<String>,
     /// The plain HTTP routes answered here, by method and path (`GET /api/x`).
     http: HashMap<String, HttpHandler>,
     /// The live connections answered here, by path.
@@ -331,7 +332,7 @@ pub struct Registry {
 #[derive(Default)]
 pub struct Tally {
     counts: Mutex<BTreeMap<String, Counts>>,
-    answered_once: Mutex<std::collections::HashSet<String>>,
+    answered_once: Mutex<HashSet<String>>,
 }
 
 /// One method's calls since the last [`Tally::take`].
@@ -488,11 +489,6 @@ impl Registry {
         self.streams.insert(path.to_owned(), stream);
     }
 
-    /// Read request bodies of `method` up to `limit` bytes here.
-    pub fn allow_body(&mut self, method: &str, limit: u64) {
-        self.body_limits.insert(method.to_owned(), limit);
-    }
-
     /// Answer the plain HTTP requests for `path` here; [`web_pages::EVERY_PAGE`]
     /// stands for all of the dashboard's, [`schedule_fires::FIRE`] for that of
     /// every schedule.
@@ -513,16 +509,15 @@ impl Registry {
         self.http.insert(route, handler);
     }
 
-    /// Who answers a plain HTTP request that this front takes itself: one from
-    /// a loopback peer and page, not a phone's. Node checks the others.
+    /// Who answers a plain HTTP request that this front takes itself.
     pub fn http(
         &self,
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
+        caller: Caller,
     ) -> Option<HttpHandler> {
-        if self.http.is_empty() || !is_local(headers, peer) {
+        if self.http.is_empty() || !caller.may_ask(headers) {
             return None;
         }
         let route = self.http.get(&format!("{method} {}", uri.path()));
@@ -547,9 +542,9 @@ impl Registry {
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
+        caller: Caller,
     ) -> Option<Response<ProxyBody>> {
-        if !self.preflights || method != Method::OPTIONS || !is_local(headers, peer) {
+        if !self.preflights || method != Method::OPTIONS || !caller.may_ask(headers) {
             return None;
         }
         // Only these answer such a request in their own way.
@@ -571,15 +566,14 @@ impl Registry {
         self.sockets.insert(path, handler);
     }
 
-    /// Who answers a WebSocket that this front takes itself: one from a
-    /// loopback peer and page, not a phone's. Node checks the others.
+    /// Who answers a WebSocket that this front takes itself.
     pub fn socket(
         &self,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
+        caller: Caller,
     ) -> Option<&SocketHandler> {
-        self.sockets.get(uri.path()).filter(|_| is_local(headers, peer))
+        self.sockets.get(uri.path()).filter(|_| caller.may_open(headers))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -606,23 +600,36 @@ impl Registry {
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
+        caller: Caller,
     ) -> Option<(Handler, Codec)> {
         let name = uri.path().strip_prefix(RPC_PREFIX)?;
-        let handler = self.methods.get(name)?;
-        let limit = self.body_limits.get(name).copied().unwrap_or(MAX_BODY);
+        let handler = self.handler_for(name, headers)?;
         let codec = Codec::of(headers.get(header::CONTENT_TYPE)?.to_str().ok()?)?;
-        if !Self::is_plain_call(method, uri, headers, peer, limit)
-            || Compression::accepted(headers, &header::ACCEPT_ENCODING)? == Compression::Brotli
-        {
-            return None;
-        }
-        Some((Arc::clone(handler), codec))
+        Self::is_plain_call(method, uri, headers, caller).then_some((handler, codec))
     }
 
     /// The handler of `method` (`coc.v1.Service/Method`).
     pub fn handler(&self, method: &str) -> Option<Handler> {
         self.methods.get(method).cloned()
+    }
+
+    /// [`Registry::handler`] for a request with these headers.
+    pub fn handler_for(&self, method: &str, headers: &HeaderMap) -> Option<Handler> {
+        let handler = self.handler(method)?;
+        if self.not_for_phones.contains(method) && from_phone(headers) {
+            let refusal = ConnectError::new(Code::PermissionDenied, "phones cannot call this");
+            return Some(Arc::new(move |_, _| {
+                let refusal = Answer::Error(refusal.clone());
+                Box::pin(async move { refusal })
+            }));
+        }
+        Some(handler)
+    }
+
+    /// Refuse the calls of `method` that phones make. The gate reads only a
+    /// request's path, and a batch names its calls in the body.
+    pub fn refuse_phones(&mut self, method: &str) {
+        self.not_for_phones.insert(method.to_owned());
     }
 
     /// The handler and codec for a server stream this front answers itself, or
@@ -632,11 +639,11 @@ impl Registry {
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
+        caller: Caller,
     ) -> Option<(StreamHandler, Codec)> {
         let handler = self.stream(uri.path().strip_prefix(RPC_PREFIX)?)?;
         let codec = streams::codec_of(headers)?;
-        Self::is_plain_call(method, uri, headers, peer, MAX_BODY).then_some((handler, codec))
+        Self::is_plain_call(method, uri, headers, caller).then_some((handler, codec))
     }
 
     /// The server stream of `method` (`coc.v1.Service/Method`).
@@ -656,30 +663,29 @@ impl Registry {
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
+        caller: Caller,
     ) -> bool {
         !self.methods.is_empty()
             && uri.path().strip_prefix(RPC_PREFIX) == Some(batch::METHOD)
-            && Self::is_plain_call(method, uri, headers, peer, MAX_BODY)
+            && Self::is_plain_call(method, uri, headers, caller)
             && batch::is_plain(headers)
     }
 
-    /// What every call answered here must be: a POST from a loopback peer and
-    /// page, with an uncompressed body of a known length up to `limit`.
+    /// What every call answered here must be: a POST of a caller that this
+    /// front may answer ([`Caller::may_ask`]), with an uncompressed body that does not say it is over [`MAX_BODY`].
     fn is_plain_call(
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-        peer: SocketAddr,
-        limit: u64,
+        caller: Caller,
     ) -> bool {
-        if method != Method::POST || uri.query().is_some() || !is_loopback(peer.ip()) {
+        if method != Method::POST || uri.query().is_some() || !caller.may_ask(headers) {
             return false;
         }
-        Self::has_plain_headers(headers, limit).is_some()
+        Self::has_plain_headers(headers).is_some()
     }
 
-    fn has_plain_headers(headers: &HeaderMap, limit: u64) -> Option<()> {
+    fn has_plain_headers(headers: &HeaderMap) -> Option<()> {
         let text = |name: header::HeaderName| -> Option<Option<&str>> {
             let mut values = headers.get_all(name).iter();
             match (values.next(), values.next()) {
@@ -689,9 +695,8 @@ impl Registry {
             }
         };
         text(header::CONTENT_TYPE)??;
-        let length: u64 = text(header::CONTENT_LENGTH)??.trim().parse().ok()?;
-        if length > limit || headers.contains_key(header::TRANSFER_ENCODING) {
-            return None;
+        if let Some(length) = text(header::CONTENT_LENGTH)? {
+            length.trim().parse::<u64>().ok().filter(|length| *length <= MAX_BODY)?;
         }
         let identity =
             |v: Option<&str>| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("identity"));
@@ -700,24 +705,43 @@ impl Registry {
         {
             return None;
         }
-        is_local_page(headers).then_some(())
+        Some(())
     }
 }
 
-/// Whether the peer and the headers are those of a program or page on this
-/// machine, not of a phone or an `Origin` that Node must judge.
-pub fn is_local(headers: &HeaderMap, peer: SocketAddr) -> bool {
-    is_loopback(peer.ip()) && is_local_page(headers)
+/// Who makes a request.
+#[derive(Clone, Copy, Debug)]
+pub struct Caller {
+    pub peer: SocketAddr,
+    /// Whether the phone gate (`phone_ports`) runs here, and let it in.
+    pub gated: bool,
 }
 
-fn is_local_page(headers: &HeaderMap) -> bool {
+impl Caller {
+    /// Whether this front may answer. Where Node has the phone gate, it checks
+    /// what comes from another machine or from a phone.
+    pub fn may_ask(self, headers: &HeaderMap) -> bool {
+        self.gated || (is_loopback(self.peer.ip()) && !from_phone(headers))
+    }
+
+    /// Whether this front may open a WebSocket, which Node refuses to the
+    /// pages of other machines.
+    pub fn may_open(self, headers: &HeaderMap) -> bool {
+        self.may_ask(headers)
+            && (!headers.contains_key(header::ORIGIN) || local_origin(headers).is_some())
+    }
+}
+
+/// Whether a phone made this request, itself or through another CoC server.
+pub fn from_phone(headers: &HeaderMap) -> bool {
+    PHONE_HEADERS.iter().any(|name| headers.contains_key(*name))
+}
+
+/// The `Origin` of a page of this machine; `None` for any other.
+fn local_origin(headers: &HeaderMap) -> Option<&HeaderValue> {
     let mut origins = headers.get_all(header::ORIGIN).iter();
-    let plain_origin = match (origins.next(), origins.next()) {
-        (None, _) => true,
-        (Some(origin), None) => origin.to_str().is_ok_and(is_plain_loopback_origin),
-        _ => false,
-    };
-    plain_origin && !PHONE_HEADERS.iter().any(|name| headers.contains_key(*name))
+    let origin = origins.next().filter(|_| origins.next().is_none())?;
+    is_loopback_origin(origin.to_str().ok()?).then_some(origin)
 }
 
 /// A request message in its codec; `None` for one that Node must refuse.
@@ -747,19 +771,41 @@ pub enum Compression {
 impl Compression {
     /// The first encoding `name` (`Accept-Encoding`, or `Connect-Accept-Encoding`
     /// for a stream) lists that connect-node has, matched as it
-    /// does: whole names, so `gzip;q=1` is not `gzip`. `None` for a header that
-    /// is not text.
-    pub fn accepted(headers: &HeaderMap, name: &header::HeaderName) -> Option<Compression> {
-        for value in headers.get_all(name) {
-            for name in value.to_str().ok()?.split(',') {
-                match name.trim() {
-                    "gzip" => return Some(Compression::Gzip),
-                    "br" => return Some(Compression::Brotli),
-                    _ => {}
-                }
-            }
+    /// does: whole names, so `gzip;q=1` is not `gzip`.
+    pub fn accepted(headers: &HeaderMap, name: &header::HeaderName) -> Compression {
+        let values = headers.get_all(name).iter().filter_map(|value| value.to_str().ok());
+        let mut names = values.flat_map(|value| value.split(','));
+        let first = names.find_map(|name| match name.trim() {
+            "gzip" => Some(Compression::Gzip),
+            "br" => Some(Compression::Brotli),
+            _ => None,
+        });
+        first.unwrap_or(Compression::None)
+    }
+
+    /// Its name in a header; `None` for none.
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            Compression::None => None,
+            Compression::Gzip => Some("gzip"),
+            Compression::Brotli => Some("br"),
         }
-        Some(Compression::None)
+    }
+
+    /// `data` compressed, off the async threads; `None` when it is not worth
+    /// it, or failed: every client also reads it as it is.
+    pub async fn compress(self, data: &Bytes) -> Option<Bytes> {
+        if data.len() < COMPRESS_MIN_BYTES {
+            return None;
+        }
+        match self {
+            Compression::None => None,
+            Compression::Gzip => {
+                let data = data.clone();
+                tokio::task::spawn_blocking(move || gzip(&data)).await.ok()?.ok().map(Bytes::from)
+            }
+            Compression::Brotli => web_pages::brotli(data.clone()).await.ok(),
+        }
     }
 }
 
@@ -781,12 +827,6 @@ fn gzip(data: &[u8]) -> io::Result<Vec<u8>> {
     }
 }
 
-/// [`gzip`] off the async threads; `None` when it failed.
-pub async fn gzipped(data: Bytes) -> Option<Bytes> {
-    let gzipped = tokio::task::spawn_blocking(move || gzip(&data)).await.ok()?.ok()?;
-    Some(gzipped.into())
-}
-
 /// 127.0.0.0/8, ::1, or either mapped into IPv6.
 fn is_loopback(ip: IpAddr) -> bool {
     match ip {
@@ -797,23 +837,12 @@ fn is_loopback(ip: IpAddr) -> bool {
     }
 }
 
-/// `http(s)://` + `localhost`, `127.0.0.1` or `[::1]` + an optional port and
-/// nothing else. coc's `isLoopbackOrigin` accepts more spellings (it parses
-/// with WHATWG `URL`); those go to Node, so this front never reflects an
-/// origin Node would not.
-pub fn is_plain_loopback_origin(origin: &str) -> bool {
-    let Some(rest) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"))
-    else {
-        return false;
-    };
-    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
-        rest.strip_prefix(host).is_some_and(|port| {
-            port.is_empty()
-                || port.strip_prefix(':').is_some_and(|digits| {
-                    (1..=5).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())
-                })
-        })
-    })
+/// coc's `isLoopbackOrigin`: an `http(s)` origin on `localhost`, `127.0.0.1`
+/// or `[::1]`, with any port.
+fn is_loopback_origin(origin: &str) -> bool {
+    let Ok(url) = url::Url::parse(origin) else { return false };
+    matches!(url.scheme(), "http" | "https")
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
 
 /// The response for an answered call, with the headers connect-node and coc's
@@ -830,22 +859,17 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
         }
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
-    let mut gzipped = None;
-    if body.len() >= COMPRESS_MIN_BYTES
-        && Compression::accepted(request, &header::ACCEPT_ENCODING) == Some(Compression::Gzip)
-    {
-        // On failure the answer goes out as it is, which every client reads.
-        gzipped = self::gzipped(body.clone()).await;
-    }
-    let compressed = gzipped.is_some();
-    let body = gzipped.unwrap_or(body);
+    let compression = Compression::accepted(request, &header::ACCEPT_ENCODING);
+    let compressed = compression.compress(&body).await;
+    let encoding = compression.name().filter(|_| compressed.is_some());
+    let body = compressed.unwrap_or(body);
     let mut res = Response::new(Full::new(body).map_err(|never| match never {}).boxed());
     *res.status_mut() = status;
     let headers = res.headers_mut();
     add_cors(headers, request);
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    if compressed {
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    if let Some(encoding) = encoding {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static(encoding));
     }
     for (name, value) in own_headers {
         if let Ok(value) = HeaderValue::from_str(&value) {
@@ -869,7 +893,7 @@ pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
 
 /// [`add_cors`] for a plain HTTP request.
 pub fn add_http_cors(headers: &mut HeaderMap, request: &HeaderMap) {
-    if let Some(origin) = request.get(header::ORIGIN) {
+    if let Some(origin) = local_origin(request) {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
         headers.append(header::VARY, HeaderValue::from_static("Origin"));
         headers.insert(header::ACCESS_CONTROL_ALLOW_CREDENTIALS, HeaderValue::from_static("true"));
@@ -940,27 +964,82 @@ mod tests {
     }
 
     #[test]
-    fn plain_loopback_origins_only() {
+    fn loopback_origins_as_node_reads_them() {
         for origin in [
             "http://localhost",
             "http://localhost:4000",
             "https://127.0.0.1:1",
             "http://[::1]:5173",
-        ] {
-            assert!(is_plain_loopback_origin(origin), "{origin}");
-        }
-        for origin in [
-            "null",
-            "http://localhost.evil.com",
-            "http://localhost:",
-            "http://localhost:123456",
-            "http://localhost/",
             "http://LOCALHOST",
             "http://127.1",
+        ] {
+            assert!(is_loopback_origin(origin), "{origin}");
+        }
+        for origin in [
+            "",
+            "null",
+            "http://localhost.evil.com",
+            "http://localhost:123456",
+            "http://localhost@evil.com",
             "http://192.168.1.10:4000",
+            "http://127.0.0.2",
+            "http://0.0.0.0",
             "file://localhost",
         ] {
-            assert!(!is_plain_loopback_origin(origin), "{origin}");
+            assert!(!is_loopback_origin(origin), "{origin}");
+        }
+    }
+
+    #[test]
+    fn only_pages_of_this_machine_open_sockets_and_read_answers() {
+        let caller = Caller { peer: "127.0.0.1:5000".parse().unwrap(), gated: true };
+        let with = |origins: &[&'static str]| {
+            let mut headers = HeaderMap::new();
+            for origin in origins {
+                headers.append(header::ORIGIN, HeaderValue::from_static(origin));
+            }
+            headers
+        };
+        let (page, other) = ("http://localhost:4000", "http://192.0.2.1:4000");
+        for (origins, opens, reads) in [
+            (&[][..], true, false),
+            (&[page], true, true),
+            (&[other], false, false),
+            (&[page, other], false, false),
+            (&["null"], false, false),
+        ] {
+            let request = with(origins);
+            assert_eq!(caller.may_open(&request), opens, "{origins:?}");
+            assert!(caller.may_ask(&request), "{origins:?}");
+            let mut answer = HeaderMap::new();
+            add_cors(&mut answer, &request);
+            let allowed = answer.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN);
+            assert_eq!(allowed, reads, "{origins:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn phones_are_refused_the_calls_that_are_not_for_them() {
+        let mut registry = Registry::default();
+        let list = "coc.v1.ServerService/ListDevices";
+        registry.register_unary(list, |_: coc_api::v1::ListDevicesRequest| async {
+            Ok(coc_api::v1::ListDevicesResponse::default())
+        });
+        registry.refuse_phones(list);
+        let uri: hyper::Uri = format!("/rpc/{list}").parse().unwrap();
+        let caller = Caller { peer: "100.100.1.2:5000".parse().unwrap(), gated: true };
+        let mut headers = HeaderMap::new();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let ask = |headers: &HeaderMap| {
+            let handler = registry.route(&Method::POST, &uri, headers, caller).unwrap().0;
+            handler(Codec::Json, "{}".into())
+        };
+        assert_eq!(ask(&headers).await, Answer::Message("{}".into()));
+        for name in PHONE_HEADERS {
+            let mut headers = headers.clone();
+            headers.insert(name, HeaderValue::from_static("1"));
+            let refusal = ConnectError::new(Code::PermissionDenied, "phones cannot call this");
+            assert_eq!(ask(&headers).await, Answer::Error(refusal));
         }
     }
 
@@ -975,7 +1054,7 @@ mod tests {
     }
 
     #[test]
-    fn routes_only_plain_unary_calls_from_loopback() {
+    fn routes_only_plain_unary_calls_that_passed_the_gate() {
         let owners = ServiceOwners::from_vars(
             SERVED,
             [("COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(), "server".to_owned())],
@@ -993,23 +1072,29 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("2"));
-        let local: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        let from = |peer: &str, gated| Caller { peer: peer.parse().unwrap(), gated };
+        let local = from("127.0.0.1:5000", false);
         let route = |method: &Method, uri: &hyper::Uri, headers: &HeaderMap, peer| {
             registry.route(method, uri, headers, peer).map(|(_, codec)| codec)
         };
         assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Codec::Json));
         assert_eq!(
-            route(&Method::POST, &uri, &headers, "[::1]:5000".parse().unwrap()),
+            route(&Method::POST, &uri, &headers, from("[::1]:5000", false)),
             Some(Codec::Json)
         );
-        // A LAN or tailnet peer goes through Node's phone gate.
-        assert_eq!(route(&Method::POST, &uri, &headers, "100.100.1.2:5000".parse().unwrap()), None);
-        assert_eq!(route(&Method::POST, &uri, &headers, "192.168.1.7:5000".parse().unwrap()), None);
+        // A LAN or tailnet peer goes through Node's phone gate, or this front's.
+        for peer in ["100.100.1.2:5000", "192.168.1.7:5000"] {
+            assert_eq!(route(&Method::POST, &uri, &headers, from(peer, false)), None);
+            let let_in = route(&Method::POST, &uri, &headers, from(peer, true));
+            assert_eq!(let_in, Some(Codec::Json));
+        }
         // So does a phone's call that another CoC server relays.
         for name in PHONE_HEADERS {
             let mut headers = headers.clone();
             headers.insert(name, HeaderValue::from_static("1"));
             assert_eq!(route(&Method::POST, &uri, &headers, local), None);
+            let gated = from("127.0.0.1:5000", true);
+            assert_eq!(route(&Method::POST, &uri, &headers, gated), Some(Codec::Json));
         }
         assert_eq!(route(&Method::GET, &uri, &headers, local), None);
         let other: hyper::Uri = "/rpc/coc.v1.SettingService/UpdateSettings".parse().unwrap();
@@ -1019,22 +1104,16 @@ mod tests {
         assert_eq!(route(&Method::POST, &remote, &headers, local), None);
         let mut chunked = headers.clone();
         chunked.remove(header::CONTENT_LENGTH);
-        assert_eq!(route(&Method::POST, &uri, &chunked, local), None);
+        assert_eq!(route(&Method::POST, &uri, &chunked, local), Some(Codec::Json));
+        let mut large = headers.clone();
+        large.insert(header::CONTENT_LENGTH, HeaderValue::from(MAX_BODY + 1));
+        assert_eq!(route(&Method::POST, &uri, &large, local), None);
         let mut twice = headers.clone();
         twice.append(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         assert_eq!(route(&Method::POST, &uri, &twice, local), None);
         let mut identity = headers.clone();
         identity.insert("connect-content-encoding", HeaderValue::from_static("identity"));
         assert_eq!(route(&Method::POST, &uri, &identity, local), Some(Codec::Json));
-        let accept = |value: &'static str| {
-            let mut headers = headers.clone();
-            headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static(value));
-            route(&Method::POST, &uri, &headers, local)
-        };
-        assert_eq!(accept("gzip, deflate, br"), Some(Codec::Json));
-        assert_eq!(accept("gzip;q=1, identity"), Some(Codec::Json));
-        // Node would answer in Brotli.
-        assert_eq!(accept("br, gzip"), None);
         // Nothing is answered here with the default owners.
         let default = Registry::for_owners(&ServiceOwners::default(), &node, &stores);
         assert!(default.is_empty());
@@ -1042,7 +1121,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn gzips_large_answers_for_clients_that_accept_it() {
+    async fn compresses_large_answers_for_clients_that_accept_it() {
         let body: Vec<u8> = (0..200_000u32).flat_map(|n| (n % 251).to_le_bytes()).collect();
         let small = Bytes::from(body[..COMPRESS_MIN_BYTES - 1].to_vec());
         let large = Bytes::from(body);
@@ -1062,6 +1141,12 @@ mod tests {
         assert_eq!(coc_native_core::plugins::tar::gunzip(&sent).unwrap(), large);
         assert_eq!(send(&small, &accepts).await, (None, small.clone()));
         assert_eq!(send(&large, &HeaderMap::new()).await, (None, large.clone()));
+        accepts.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip;q=1, br, gzip"));
+        let (encoding, sent) = send(&large, &accepts).await;
+        assert_eq!(encoding.unwrap(), "br");
+        let mut unpacked = Vec::new();
+        brotli::BrotliDecompress(&mut &sent[..], &mut unpacked).unwrap();
+        assert_eq!(unpacked, large);
     }
 
     #[tokio::test]

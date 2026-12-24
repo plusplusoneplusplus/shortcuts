@@ -11,7 +11,8 @@ import { WatchRequestSchema } from '@plusplusoneplusplus/coc-api';
 
 export const METHOD = 'coc.v1.EventService/Watch';
 
-export type Transport = 'json' | 'proto' | 'gzip' | 'socket';
+/** `deadline` is JSON whose client waits for a second. */
+export type Transport = 'json' | 'proto' | 'gzip' | 'deadline' | 'socket';
 
 /** An open stream: everything it has sent, one entry per message, and how it opened. */
 export interface Stream { sent: string[]; head: unknown; ended: Promise<void>; close(): void }
@@ -31,6 +32,7 @@ export function overHttp(baseUrl: string, transport: Transport, request: JsonVal
             headers: {
                 'content-type': `application/connect+${codec}`, 'connect-protocol-version': '1', 'content-length': body.length, origin: 'http://localhost:3000',
                 ...(transport === 'gzip' ? { 'connect-accept-encoding': 'gzip' } : {}),
+                ...(transport === 'deadline' ? { 'connect-timeout-ms': '1000' } : {}),
             },
         }, res => {
             const sent: string[] = [];

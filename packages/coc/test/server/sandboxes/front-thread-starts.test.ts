@@ -26,10 +26,38 @@ describe('threads started by coc-server', () => {
         expect(await starts.ask('group-p', 'rc1')).toEqual({ status: 429, message: 'full' });
         expect(await starts.ask('group-p', 'rc2')).toBeUndefined();
         await starts.firstChat('sb1');
+        await starts.hostChanged('far-id');
+        await starts.report();
         expect(call.mock.calls.map(([store, op, body]) => [store, op, body])).toEqual([
             ['sandboxes', 'ask-thread', { projectId: 'group-p', id: 'rc1' }], ['sandboxes', 'ask-thread', { projectId: 'group-p', id: 'rc2' }],
-            ['sandboxes', 'first-chat', { id: 'sb1' }],
+            ['sandboxes', 'first-chat', { id: 'sb1' }], ['sandboxes', 'host-changed', { from: 'far-id' }], ['sandboxes', 'report-threads', {}],
         ]);
+    });
+
+    it('leaves the report pass to coc-server, and hands it the runs it finds', async () => {
+        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'front-thread-reports-'));
+        try {
+            const hostChanged = vi.fn(async () => {});
+            const report = vi.fn(async () => {});
+            const reportRun = vi.fn(async () => ({ state: 'reported' as const }));
+            const endReportPass = vi.fn(async () => {});
+            const onRemoteThreadChat = vi.fn();
+            const threads = new RemoteProjectChats({
+                dataDir, store: createMockProcessStore(), serverIdentity: 'me', starts: { ask: vi.fn(), hostChanged, report },
+                reportRun, endReportPass, onRemoteChat: onRemoteThreadChat, remoteServers: { list: () => [] },
+            });
+            await threads.hostChanged('far-id');
+            expect(hostChanged).toHaveBeenCalledWith('far-id');
+            const offered = { projectId: 'group-p', key: 'run:1' } as never;
+            expect(await threads.frontReport(offered)).toEqual({ state: 'reported' });
+            expect(reportRun).toHaveBeenCalledWith(offered);
+            await threads.frontEndPass(['group-p\u0000p1']);
+            expect(endReportPass).toHaveBeenCalledWith(new Set(['group-p\u0000p1']));
+            threads.frontChat({ projectId: 'group-p', id: 'rt1', serverId: 'far' }, { processId: 'c1', status: 'running' } as never);
+            expect(onRemoteThreadChat).toHaveBeenCalledWith({ projectId: 'group-p', id: 'rt1', serverId: 'far' }, { processId: 'c1', status: 'running' });
+        } finally {
+            fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        }
     });
 
     describe('a new thread', () => {
@@ -41,14 +69,14 @@ describe('threads started by coc-server', () => {
         });
         afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
-        async function open(ask: (projectId: string, id: string) => Promise<{ status: number; message: string } | undefined>) {
+        async function open(ask: (projectId: string, id: string) => Promise<{ status: number; message: string } | undefined>, front: { hostChanged?: (from: string) => Promise<void>; report?: () => Promise<void> } = {}) {
             await store.registerWorkspace({ id: 'ws-app', name: 'app', rootPath: dataDir, remoteUrl: 'https://github.com/o/app' });
             const project = (await createRepoGroup(dataDir, store, { name: 'P', members: ['ws-app'], runOn: { serverId: 'far' } })).id;
             const start = vi.fn();
             const register = vi.fn();
             const changed = vi.fn();
             const threads = new RemoteProjectChats({
-                dataDir, store, serverIdentity: 'me', starts: { ask }, peerThreads: { start }, scheduler: { register } as never, onLinksChanged: changed,
+                dataDir, store, serverIdentity: 'me', starts: { ask, ...front }, peerThreads: { start }, scheduler: { register } as never, onLinksChanged: changed,
                 remoteServers: { list: () => [{ id: 'far', label: 'Far', kind: 'url', url: 'http://far', effectiveUrl: 'http://far', serverIdentity: 'far-id', addedAt: 0, updatedAt: 0 } as never] },
             });
             return { project, threads, start, register, changed };
@@ -62,6 +90,8 @@ describe('threads started by coc-server', () => {
             expect(ask).toHaveBeenCalledWith(project, thread.id);
             expect(start).not.toHaveBeenCalled();
             expect(register.mock.calls.map(([job]) => job.id)).not.toContain('remote-project-chats:advance');
+            // coc-server runs the report pass too.
+            expect(register).not.toHaveBeenCalled();
             threads.frontChanged(project, thread.id);
             expect(changed).toHaveBeenLastCalledWith(project);
         });

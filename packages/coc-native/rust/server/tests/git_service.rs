@@ -118,7 +118,8 @@ async fn call(registry: &Registry, method: &str, body: &str) -> Answer {
     headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
     let uri = format!("/rpc/coc.v1.GitService/{method}").parse().unwrap();
     let peer = "127.0.0.1:5000".parse().unwrap();
-    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, peer).unwrap();
+    let caller = coc_server::services::Caller { peer, gated: false };
+    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, caller).unwrap();
     assert_eq!(codec, Codec::Json);
     handler(codec, Bytes::copy_from_slice(body.as_bytes())).await
 }
