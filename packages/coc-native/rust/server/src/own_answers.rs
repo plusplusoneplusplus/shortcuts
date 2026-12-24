@@ -14,6 +14,7 @@
 //! form this process asks them in is answered: for the rest a client asks,
 //! their service has handlers of its own.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -37,6 +38,8 @@ use crate::agent_tools::Machines;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
+use crate::own_browser::OwnBrowser;
+use crate::own_canvases::OwnCanvases;
 use crate::own_changes::OwnChanges;
 use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
@@ -105,6 +108,9 @@ pub struct OwnAnswers {
     chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
     restart: Notify,
+    /// For the pages' browsers and the server's own.
+    pub(crate) browser: OwnBrowser,
+    pub(crate) canvases: Option<OwnCanvases>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -158,6 +164,8 @@ impl OwnAnswers {
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
+            browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
+            canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
             providers,
             identity,
@@ -180,6 +188,13 @@ impl OwnAnswers {
             continued = queues.continued(false);
         }
         self.recovery.as_ref().map_or(Ok(()), |recovery| recovery.settle(&continued))
+    }
+
+    /// Get the chats' canvas extensions going, which `node` runs.
+    pub async fn start_extensions(&self, node: &OsStr) {
+        if let Some(canvases) = &self.canvases {
+            canvases.start(node).await;
+        }
     }
 
     /// Go on with what was brought back, now that this server is ready.
@@ -269,6 +284,15 @@ impl OwnAnswers {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
             }
+            "browser-chat" => {
+                let repo = body["workspaceId"].as_str().unwrap_or_default().to_owned();
+                let root = match self.repos(vec![repo]).await {
+                    Ok(mut repos) => repos.pop().map(|repo| repo.root_path),
+                    Err(error) => return Some(Err(error)),
+                };
+                self.browser.chat(body, root).await
+            }
+            "canvas-extension-folders" => self.canvases.as_ref()?.folders(body).await,
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
             "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
@@ -554,6 +578,12 @@ impl OwnAnswers {
             self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
             return true;
         }
+        if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
+            self.browser.deleted(chat).await;
+        }
+        if let Some(canvases) = &self.canvases {
+            canvases.hear(name, body);
+        }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;
@@ -589,19 +619,25 @@ impl OwnAnswers {
             }
         }
         let told = self.changes.tell(name, body);
-        accounts || (told && !MORE_IN_NODE.contains(&name))
+        let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
+        accounts || canvas || (told && !MORE_IN_NODE.contains(&name))
     }
 
     /// Whoever follows the turn of `chat` hears of a message: coc's
     /// `emitDeliveryEvents`.
     fn message_delivered(&self, chat: &str, events: &str) {
         let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(chat));
-        let (Some(live), Some(Js::Arr(events))) = (live, Js::parse(events)) else { return };
+        let Some(Js::Arr(events)) = Js::parse(events) else { return };
         for event in events {
             let kind = ("type", event.prop("kind"));
-            live.publish(Js::obj(vec![kind]).spread(
+            let event = Js::obj(vec![kind]).spread(
                 event.spread_entries().iter().map(|(key, value)| (&**key, value.clone())).collect(),
-            ));
+            );
+            match (&live, &self.canvases) {
+                (Some(live), _) => _ = live.publish(event),
+                (None, Some(canvases)) => canvases.said(chat, event),
+                (None, None) => {}
+            }
         }
     }
 

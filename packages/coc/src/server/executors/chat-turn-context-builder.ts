@@ -25,6 +25,7 @@ import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
 import { linkedPullRequestTools } from '../llm-tools/linked-pull-requests-tool';
+import { moveThreadTools } from '../llm-tools/move-thread-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
@@ -426,6 +427,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         }));
         if (input.processId) {
             toolBundle.tools.push(...linkedPullRequestTools({ dataDir: input.dataDir, projectId: input.workspaceId, processId: input.processId }));
+            toolBundle.tools.push(...moveThreadTools({ dataDir: input.dataDir, projectId: input.workspaceId, processId: input.processId }));
         }
     }
 
