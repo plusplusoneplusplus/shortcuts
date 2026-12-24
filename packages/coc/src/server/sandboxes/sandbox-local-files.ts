@@ -17,12 +17,12 @@ function changed(relative?: string): SandboxLocalFilesError {
     return new SandboxLocalFilesError(`Sandbox kept: ${relative ? `\`${relative}\` changed` : 'local files changed'} during backup. Close again after changes stop.`);
 }
 
-function readError(relative: string, error: unknown): SandboxLocalFilesError {
+function localFileError(relative: string, error: unknown, action: 'read' | 'saved'): SandboxLocalFilesError {
     if (error instanceof SandboxLocalFilesError) {return error;}
     const failure = error as NodeJS.ErrnoException;
     const code = typeof failure?.code === 'string' && /^[A-Z0-9_]+$/.test(failure.code) ? failure.code : 'UNKNOWN';
     const detail = typeof failure?.message === 'string' ? /^([A-Z0-9_]+: [^,]+),/.exec(failure.message)?.[1] : undefined;
-    return new SandboxLocalFilesError(`Sandbox kept: \`${relative || '.'}\` could not be read (${detail ?? code}). Fix the error, then close again.`);
+    return new SandboxLocalFilesError(`Sandbox kept: \`${relative || '.'}\` could not be ${action} (${detail ?? code}). Fix the error, then close again.`);
 }
 
 function statInodeChanged(left: fs.Stats, right: fs.Stats): boolean {
@@ -198,6 +198,7 @@ export async function saveSandboxLocalFiles(
             if (pathApi.relative(boundary, file).split(pathApi.sep).some(part => generated.has(part))) {return;}
             if (seen.has(relative)) {return;}
             seen.add(relative);
+            let writing = false;
             try {
                 const stat = await localStat(file, remoteDistro);
                 if (stat.kind === 'directory') {
@@ -239,11 +240,12 @@ export async function saveSandboxLocalFiles(
                         await handle.close();
                     }
                 }
+                writing = true;
                 await fs.promises.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
                 await fs.promises.writeFile(target, content, { mode: 0o600, flag: 'wx' });
                 entries.push({ path: relative, mode });
             } catch (error) {
-                throw readError(relative, error);
+                throw localFileError(relative, error, writing ? 'saved' : 'read');
             }
         };
         const canonicalTrees = await Promise.all(worktrees.map(async tree => {
@@ -262,7 +264,7 @@ export async function saveSandboxLocalFiles(
         const treeDirs = presentTrees.map(tree => tree.canonical);
         const outside = async (dir: string): Promise<void> => {
             let names: string[];
-            try {names = await localReaddir(dir, remoteDistro);} catch (error) {throw readError(pathApi.relative(root, dir), error);}
+            try {names = await localReaddir(dir, remoteDistro);} catch (error) {throw localFileError(pathApi.relative(root, dir), error, 'read');}
             for (const name of names) {
                 const full = pathApi.join(dir, name);
                 if (treeDirs.includes(full)) {continue;}

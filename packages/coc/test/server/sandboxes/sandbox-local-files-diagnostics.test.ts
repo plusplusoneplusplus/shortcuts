@@ -68,6 +68,16 @@ describe('local file backup diagnostics', () => {
         );
     });
 
+    it('does not describe a backup write failure as a read failure', async () => {
+        fs.writeFileSync(path.join(root, 'private.txt'), 'secret');
+        vi.spyOn(fs.promises, 'writeFile').mockRejectedValue(
+            Object.assign(new Error(`ENOSPC: no space left on device, open '${tmp}/private'`), { code: 'ENOSPC' }),
+        );
+        await expect(saveSandboxLocalFiles(tmp, record, [{ dir: repo, snapshot: true }], git)).rejects.toThrow(
+            'Sandbox kept: `private.txt` could not be saved (ENOSPC: no space left on device). Fix the error, then close again.',
+        );
+    });
+
     it('reports a file changed between backup and verification', async () => {
         fs.writeFileSync(path.join(repo, '.env'), 'before');
         const trees = [{ dir: repo, snapshot: true }];

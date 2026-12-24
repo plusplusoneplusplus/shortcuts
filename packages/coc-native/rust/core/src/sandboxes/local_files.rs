@@ -42,6 +42,10 @@ fn changed(path: Option<&str>) -> String {
 }
 
 fn read_error(path: &str, error: &str) -> String {
+    local_file_error(path, error, "read")
+}
+
+fn local_file_error(path: &str, error: &str, action: &str) -> String {
     if error.starts_with("Sandbox kept: ") {
         return error.to_owned();
     }
@@ -54,7 +58,9 @@ fn read_error(path: &str, error: &str) -> String {
         "UNKNOWN"
     };
     let path = if path.is_empty() { "." } else { path };
-    format!("Sandbox kept: `{path}` could not be read ({detail}). Fix the error, then close again.")
+    format!(
+        "Sandbox kept: `{path}` could not be {action} ({detail}). Fix the error, then close again."
+    )
 }
 
 /// Runs git with arguments in a folder and answers its output as is.
@@ -358,8 +364,8 @@ impl Stage<'_> {
         }
         let Some((content, mode)) = self.read(file, path)? else { return Ok(()) };
         let target = join(&[self.dir, "files", &path]);
-        make_dirs(&dirname(&target))?;
-        write_new(&target, &content)?;
+        make_dirs(&dirname(&target)).map_err(|error| local_file_error(path, &error, "saved"))?;
+        write_new(&target, &content).map_err(|error| local_file_error(path, &error, "saved"))?;
         self.entries.push(Entry { path: path.to_owned(), mode, link: None });
         Ok(())
     }
@@ -817,6 +823,10 @@ mod tests {
         assert_eq!(
             read_error("private.txt", "EACCES: permission denied, open '/tmp/private.txt'"),
             "Sandbox kept: `private.txt` could not be read (EACCES: permission denied). Fix the error, then close again."
+        );
+        assert_eq!(
+            local_file_error("private.txt", "ENOSPC: no space left on device, open '/tmp/private.txt'", "saved"),
+            "Sandbox kept: `private.txt` could not be saved (ENOSPC: no space left on device). Fix the error, then close again."
         );
     }
 
