@@ -4,11 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     ChatPadStore,
-    MAX_PAD_KEY_LENGTH,
-    MAX_PAD_VALUE_LENGTH,
     PadValidationError,
-    normalizePadKey,
-} from '../../../src/server/pad/pad-store';
+} from '@plusplusoneplusplus/coc-native';
 import { createTestDatabase } from '../../helpers/test-database';
 
 const WS = 'ws-pad';
@@ -93,7 +90,6 @@ describe('ChatPadStore', () => {
         expect(pad.rows).toHaveLength(1);
         expect(pad.rows[0].key).toBe('Request ID');
         expect(pad.rows[0].value).toBe('r-4');
-        expect(normalizePadKey(' Request _ID ')).toBe('requestid');
     });
 
     it('AI overwrite wins over a user-edited row', () => {
@@ -130,10 +126,10 @@ describe('ChatPadStore', () => {
     });
 
     it('rejects keys and values over the length limits', () => {
-        expect(() => store.setValue(WS, PID, 'k'.repeat(MAX_PAD_KEY_LENGTH + 1), 'v')).toThrow(PadValidationError);
-        expect(() => store.setValue(WS, PID, 'k', 'v'.repeat(MAX_PAD_VALUE_LENGTH + 1))).toThrow(/exceeds 2000/);
+        expect(() => store.setValue(WS, PID, 'k'.repeat(64 + 1), 'v')).toThrow(PadValidationError);
+        expect(() => store.setValue(WS, PID, 'k', 'v'.repeat(2000 + 1))).toThrow(/exceeds 2000/);
         expect(() => store.setValue(WS, PID, '  _- ', 'v')).toThrow(/must not be empty/);
-        expect(store.setValue(WS, PID, 'k'.repeat(MAX_PAD_KEY_LENGTH), 'v'.repeat(MAX_PAD_VALUE_LENGTH)).action).toBe('added');
+        expect(store.setValue(WS, PID, 'k'.repeat(64), 'v'.repeat(2000)).action).toBe('added');
     });
 
     it('rejects a stale expectedRevision and returns the current pad', () => {
@@ -172,7 +168,7 @@ describe('ChatPadStore', () => {
             expectedRevision: 0,
         })).toThrow(/duplicate key/);
         expect(() => store.replacePad(WS, PID, {
-            rows: [{ key: 'k', value: 'v'.repeat(MAX_PAD_VALUE_LENGTH + 1) }],
+            rows: [{ key: 'k', value: 'v'.repeat(2000 + 1) }],
             note: '',
             expectedRevision: 0,
         })).toThrow(PadValidationError);

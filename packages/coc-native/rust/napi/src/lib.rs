@@ -27,6 +27,7 @@ mod canvas_extensions;
 mod canvas_publication;
 mod canvas_store;
 mod chat_bindings;
+mod chat_pads;
 mod chat_tools;
 mod claude_cli;
 mod claude_options;

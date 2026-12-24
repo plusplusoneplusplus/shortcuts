@@ -300,6 +300,8 @@ export interface RpcRouteDeps {
     chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
+    /** The agent of a chat that names none. */
+    defaultAgent: () => Promise<ChatProvider>;
     noteChats: NoteChatOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
@@ -1653,6 +1655,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ralphSessions,
             chatSettings,
             chatTerminal,
+            defaultAgent: resolveConcreteDefaultProvider,
             sideNotes,
             turnActions,
             remoteServers,

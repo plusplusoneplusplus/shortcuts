@@ -26,6 +26,11 @@ export interface AgentLaunch {
     turnQuota?: { quotaSnapshots: object };
 }
 
+/** How a provider's tool starts, or why it can't. */
+export function launchOrError(service: { catalogLaunch(): Promise<AgentLaunch> }): Promise<AgentLaunch | { error: string }> {
+    return service.catalogLaunch().catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
+}
+
 /** A launch in `env`, said as what differs from this process's environment, which coc-server has too. */
 export function agentLaunch(command: string, args: string[], env: NodeJS.ProcessEnv = process.env): AgentLaunch {
     return {
