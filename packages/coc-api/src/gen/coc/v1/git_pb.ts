@@ -381,7 +381,7 @@ export type DiffRequest = Message<"coc.v1.DiffRequest"> & {
   } | { case: undefined; value?: undefined };
 
   /**
-   * For a renamed file in a commit.
+   * The previous path of a renamed file in a commit or working-tree stage.
    *
    * @generated from field: string old_path = 5;
    */

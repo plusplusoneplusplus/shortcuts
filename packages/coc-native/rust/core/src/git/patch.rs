@@ -2,7 +2,7 @@
 //! Parsing preserves raw bytes and source order; presentation sorting belongs to callers.
 
 use super::status::ChangeStatus;
-use super::{run_git, GitCommandOptions, GitError};
+use super::{GitCommandOptions, GitError};
 use std::path::Path;
 
 #[cfg_attr(feature = "napi", napi_derive::napi(object, object_from_js = false))]
@@ -331,6 +331,14 @@ pub fn working_tree_patch_args(
     path: Option<&str>,
     context: Option<u32>,
 ) -> Result<Vec<Vec<String>>, GitError> {
+    working_tree_patch_args_for_paths(scope, &path.into_iter().collect::<Vec<_>>(), context)
+}
+
+pub fn working_tree_patch_args_for_paths(
+    scope: &str,
+    paths: &[&str],
+    context: Option<u32>,
+) -> Result<Vec<Vec<String>>, GitError> {
     let scopes: &[bool] = match scope {
         "staged" => &[true],
         "unstaged" => &[false],
@@ -346,7 +354,8 @@ pub fn working_tree_patch_args(
     Ok(scopes
         .iter()
         .map(|staged| {
-            let mut args = patch_args("diff", &[], path, context);
+            let mut args = patch_args("diff", &[], None, context);
+            args.extend(paths.iter().map(|path| (*path).to_owned()));
             if *staged {
                 args.insert(2, "--cached".into());
             }
@@ -411,8 +420,24 @@ pub fn working_tree_patch_outputs(
     context: Option<u32>,
     options: &GitCommandOptions,
 ) -> Result<Vec<String>, GitError> {
-    working_tree_patch_args(scope, path, context)?
+    working_tree_patch_outputs_for_paths(
+        root,
+        scope,
+        &path.into_iter().collect::<Vec<_>>(),
+        context,
+        options,
+    )
+}
+
+pub fn working_tree_patch_outputs_for_paths(
+    root: &Path,
+    scope: &str,
+    paths: &[&str],
+    context: Option<u32>,
+    options: &GitCommandOptions,
+) -> Result<Vec<String>, GitError> {
+    working_tree_patch_args_for_paths(scope, paths, context)?
         .iter()
-        .map(|args| run_git(root, args, &super::read_only(options)))
+        .map(|args| super::run_git_patch(root, args, &super::read_only(options)))
         .collect()
 }
