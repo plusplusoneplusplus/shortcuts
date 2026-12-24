@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -17,6 +18,7 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 const sandboxChats = vi.hoisted(() => ({ current: null as SandboxThread[] | null }));
+const chatMount = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({
     ...(await importOriginal<object>()),
     useRemoteProjectChats: () => ({ chats: sandboxChats.current, error: null, reload: vi.fn() }),
@@ -30,10 +32,18 @@ vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ use
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { useChatHeaderAccessory } = await import('../../../../src/react/features/chat/ChatHeaderExtraActions');
-    return { ChatDetail: ({ taskId, workspaceId, onOpenProcess, unavailableAction }: any) => (
-        <>{useChatHeaderAccessory()}<button data-testid="restart-local" data-task={taskId} data-ws={workspaceId} onClick={() => onOpenProcess('queue_restart')}>Restart local</button>
-            {unavailableAction && <button data-testid="unavailable-close" onClick={unavailableAction.onClick}>Close</button>}</>
-    ) };
+    return { ChatDetail: ({ taskId, workspaceId, onOpenProcess, unavailableAction, onHeaderMetadataChange }: any) => {
+        useEffect(() => {
+            chatMount(taskId);
+            let active = true;
+            if (taskId === 'queue_unlisted') void Promise.resolve().then(() => {
+                if (active) onHeaderMetadataChange?.({ metadataProcess: { title: 'Unlisted chat', status: 'completed' }, turnsCount: 1, isPending: false });
+            });
+            return () => { active = false; };
+        }, [taskId, onHeaderMetadataChange]);
+        return <>{useChatHeaderAccessory()}<button data-testid="restart-local" data-task={taskId} data-ws={workspaceId} onClick={() => onOpenProcess('queue_restart')}>Restart local</button>
+            {unavailableAction && <button data-testid="unavailable-close" onClick={unavailableAction.onClick}>Close</button>}</>;
+    } };
 });
 
 import { AppProvider } from '../../../../src/react/contexts/AppContext';
@@ -46,6 +56,40 @@ const chats = buildChats([{ id: 'c1', workspaceId: 'group-p', title: 'Fix the bu
 const load = (over: Partial<ChatsLoad> = {}): ChatsLoad => ({ loaded: true, error: null, retry: vi.fn(), ...over });
 
 describe('ThreadsPane load states', () => {
+    it('shows the normal thread header and back action for an unlisted chat', async () => {
+        sandboxChats.current = [];
+        window.location.hash = '#repos/group-p/chats?thread=queue_unlisted';
+        render(<ThreadsPane scope={scope} chats={[]} chatsLoad={load()} taskId={null} />);
+        expect(await screen.findByText('Unlisted chat')).toBeTruthy();
+        expect(screen.getByTestId('projects-panel-open-full')).toHaveAttribute('href', '#repos/group-p/chats/queue_unlisted');
+        fireEvent.click(screen.getByTestId('projects-panel-back'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/chats'));
+        await waitFor(() => expect(screen.queryByTestId('projects-panel-thread')).toBeNull());
+        sandboxChats.current = null;
+    });
+
+    it('waits for the non-group chat list before mounting a linked thread', async () => {
+        chatMount.mockClear();
+        window.location.hash = '#repos/global-workspace-00/chats/root?thread=child';
+        const globalScope = { kind: 'global' as const };
+        const { rerender } = render(<ThreadsPane scope={globalScope} chats={[]} chatsLoad={load({ loaded: false })} taskId="root" />);
+        expect(screen.queryByTestId('restart-local')).toBeNull();
+        expect(chatMount).not.toHaveBeenCalled();
+        const linkedChats = buildChats([
+            { id: 'root', workspaceId: 'global-workspace-00', title: 'Root' },
+            { id: 'child', workspaceId: 'global-workspace-00', parentProcessId: 'root', title: 'Listed child' },
+        ]);
+        rerender(<ThreadsPane scope={globalScope} chats={linkedChats} chatsLoad={load()} taskId="root" />);
+        await waitFor(() => expect(screen.getByTestId('projects-panel-thread-title')).toHaveTextContent('Listed child'));
+        expect(chatMount.mock.calls.filter(([id]) => id === 'child')).toHaveLength(1);
+    });
+
+    it('opens an unlisted thread if the chat list fails', async () => {
+        window.location.hash = '#repos/global-workspace-00/chats/root?thread=child';
+        render(<ThreadsPane scope={{ kind: 'global' }} chats={[]} chatsLoad={load({ loaded: false, error: 'timed out' })} taskId="root" />);
+        expect((await screen.findByTestId('restart-local')).getAttribute('data-task')).toBe('child');
+    });
+
     it('opens an unlisted linked chat and closes it without the thread parameter', async () => {
         sandboxChats.current = [];
         window.location.hash = '#repos/group-p/chats?thread=queue_missing';

@@ -773,8 +773,15 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const lookup: ThreadLookup = chatId => projectThreadIdForChat(chatId, rows, sandboxLinks);
     if (lookupRef) lookupRef.current = group ? lookup : null;
     const openKey = openId ? lookup(openId) ?? openId : null;
-    const open = openKey ? rows.find(i => i.id === openKey) ?? (pendingRestart?.item.id === openKey ? pendingRestart.item : null) : null;
-    const unlistedChat = openId && !open && !openId.startsWith('sandbox:') && (!group || sandbox.chats !== null) && !sandbox.error && !serverOffline ? openId : null;
+    const listedOpen = openKey ? rows.find(i => i.id === openKey) ?? (pendingRestart?.item.id === openKey ? pendingRestart.item : null) : null;
+    const unlistedChat = openId && !listedOpen && !openId.startsWith('sandbox:') && (!chatsLoad || chatsLoad.loaded || chatsLoad.error)
+        && (!group || sandbox.chats !== null) && !sandbox.error && !serverOffline ? openId : null;
+    const open: ThreadItem | null = listedOpen ?? (unlistedChat ? {
+        id: unlistedChat,
+        title: chatDisplayTitle(openMeta?.metadataProcess) || tr('projects.untitledChat'),
+        subtitle: '',
+        state: openMeta?.metadataProcess ? summaryStageInput(openMeta.metadataProcess).state : 'done',
+    } : null);
     const openWorkspace = taskWorkspaceId(chats, openId, pendingRestart?.item.id === openId ? pendingRestart.workspaceId : scopeWorkspace(scope));
     const openProcess = (id: string) => {
         if (!open) return;
@@ -897,8 +904,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     return (
         <>
         {threadView}
-        {unlistedChat && <ChatDetail key={`${selection}|${unlistedChat}`} taskId={unlistedChat} workspaceId={openWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader unavailableAction={{ kind: 'close', onClick: back }} />}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open || unlistedChat ? { display: 'none' } : undefined}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
             <ArtifactStrip artifacts={stripArtifacts}
                 sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
                 onOpen={a => {
