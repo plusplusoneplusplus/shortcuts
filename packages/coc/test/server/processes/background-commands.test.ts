@@ -204,7 +204,8 @@ describe('BackgroundCommandsTracker', () => {
                 expect(isPidAlive(first.pid!)).toBe(false);
                 expect(isPidAlive(second.pid!)).toBe(true);
                 expect(backgroundCommandsTracker.get('detached-a')).toEqual([]);
-                expect(backgroundCommandsTracker.get('detached-b')).toHaveLength(1);
+                // It can still be stopped, so it isn't marked.
+                expect(backgroundCommandsTracker.get('detached-b').map(c => c.description)).toEqual(['same command']);
                 expect((await store.getProcess('detached-a'))?.status).toBe('completed');
                 expect((await store.getProcess('detached-b'))?.status).toBe('completed');
             } finally {

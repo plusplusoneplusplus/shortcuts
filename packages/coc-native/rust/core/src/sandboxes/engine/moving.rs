@@ -3,7 +3,8 @@
 //! The rules of each repo are [`checkout`]'s.
 //!
 //! A move ends with the ordinary `release` that keeps what the sandbox holds, so
-//! even files left behind stay on the source ([`Engine::close_moved`]).
+//! even files left behind stay on the source ([`Engine::close_moved`]). Where
+//! they are too big for that, the source keeps its folder.
 
 use std::path::Path;
 
@@ -152,15 +153,19 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
 
     /// On the source, once the target runs: puts the sandbox away with all it
     /// holds. It is not brought back, as its chats go on elsewhere. Its branch
-    /// gets another name, so that the thread can come back with its own.
+    /// gets another name, so that the thread can come back with its own. A
+    /// sandbox with files too big to put away stays in its folder until the
+    /// user removes them or the sandbox.
     pub async fn close_moved(&self, id: &str) -> Done<Js> {
         let inner = &self.0;
         let _lock = inner.sandbox_locks.lock(id).await;
         let record = inner.record(id).await?.ok_or_else(|| not_found(id))?;
-        inner.save(&record.spread(vec![("moved", Js::Bool(true))])).await?;
+        let record = record.spread(vec![("moved", Js::Bool(true))]);
+        inner.save(&record).await?;
         let options = Js::obj(vec![("park", Js::str("always"))]);
         let record = match status(&record).as_str() {
             "parked" | "removed" => inner.record(id).await?.ok_or_else(|| not_found(id))?,
+            "ready" if !self.files_fit(&record).await? => record.clone(),
             _ => self.release(id, &ReleaseOptions::read(&options)).await?,
         };
         let (branch, kept) = (text(&record, "branch"), format!("coc-moved/{id}"));
@@ -196,6 +201,12 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
             }
         }
         Ok(())
+    }
+
+    async fn files_fit(&self, record: &Js) -> Done<bool> {
+        let files =
+            self.with_local_files(record, |root, trees, git| local_files::list(root, trees, git));
+        Ok(local_files::fits(&files.await?))
     }
 
     async fn with_local_files<T: Send + 'static>(
@@ -435,6 +446,17 @@ pub(crate) mod tests {
             assert_eq!(git(&computer.app(), &["for-each-ref", "refs/coc-move/"]), "");
         }
         assert_eq!(git(&from.app(), &["status", "--porcelain"]), "M a.txt");
+
+        // What is too big to put away keeps the folder.
+        let big = from.dir.join("sb1").join("big");
+        fs::write(&big, vec![b'x'; 6 * 1024 * 1024]).unwrap();
+        for _ in 0..2 {
+            let kept = from.engine.close_moved("sb1").await.unwrap();
+            assert_eq!((&*status(&kept), &*text(&kept, "branch")), ("ready", "coc-moved/sb1"));
+        }
+        assert_eq!(from.read("a.txt"), "changed\n");
+        assert_eq!(git(&from.app(), &["branch", "--show-current"]), "coc-moved/sb1");
+        fs::remove_file(&big).unwrap();
 
         // Closing keeps the file that was left behind, and the changes.
         for _ in 0..2 {

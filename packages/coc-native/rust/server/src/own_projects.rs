@@ -174,7 +174,8 @@ impl Place {
 
     /// The tools of the chats of a project, which no setting turns off. `whole`
     /// is false for the chats with tools of their own, `asks` when the user can
-    /// be asked, `linked` while linked pull requests are on.
+    /// be asked, `linked` while linked pull requests are on, `moves` while
+    /// threads can be moved.
     pub fn tools(
         &self,
         chat: &str,
@@ -182,6 +183,7 @@ impl Place {
         whole: bool,
         asks: bool,
         linked: bool,
+        moves: bool,
     ) -> Vec<Offered> {
         let (of_chat, of_project) =
             (json!({ "processId": chat }), json!({ "projectId": workspace }));
@@ -211,6 +213,10 @@ impl Place {
             if linked {
                 let own = json!({ "projectId": workspace, "processId": chat });
                 tools.push(("propose_linked_pull_requests", own));
+            }
+            if moves {
+                let own = json!({ "projectId": workspace, "processId": chat });
+                tools.push(("move_thread", own));
             }
         }
         tools

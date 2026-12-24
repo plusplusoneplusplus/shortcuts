@@ -806,10 +806,29 @@ fn slashed(path: &str) -> String {
     path.replace(SEP, "/")
 }
 
+/// What is in the way of a move, from what is in the way of closing.
+fn not_moved(error: String) -> String {
+    let Some(reason) = error.strip_prefix("Sandbox kept: ") else { return error };
+    let words = [
+        ("Delete it or move what you need, then close again.", "Leave it out and move again."),
+        (
+            "Delete unwanted files or move what you need, then close again.",
+            "Leave some out and move again.",
+        ),
+        ("Close again after", "Move again after"),
+        ("then close again.", "then move again."),
+        ("during backup", "during the move"),
+        ("backup size limit", "size limit"),
+        ("backup limit", "limit"),
+    ];
+    let reason = words.iter().fold(reason.to_owned(), |text, (old, new)| text.replace(old, new));
+    format!("Not moved: {reason}")
+}
+
 /// The local files of the sandbox at `root`, also those too big to move.
 pub fn list(root: &str, trees: &[Tree], git: RunGit) -> Result<Vec<LocalFile>, String> {
     let Some(root) = real_path_strict(root)? else { return Ok(Vec::new()) };
-    let files = Stage::fill(&root, trees, git, None, &[])?;
+    let files = Stage::fill(&root, trees, git, None, &[]).map_err(not_moved)?;
     let listed = files.entries.iter().zip(&files.sizes);
     let mut listed: Vec<LocalFile> =
         listed.map(|(entry, size)| LocalFile { path: slashed(&entry.path), size: *size }).collect();
@@ -828,7 +847,8 @@ pub fn pack(
 ) -> Result<(), String> {
     let root = real_path_strict(root)?.ok_or("Sandbox root is missing")?;
     make_dirs(into)?;
-    let mut entries = Stage::fill(&root, trees, git, Some(into), leave_out)?.entries;
+    let staged = Stage::fill(&root, trees, git, Some(into), leave_out).map_err(not_moved)?;
+    let mut entries = staged.entries;
     for entry in &mut entries {
         entry.path = slashed(&entry.path);
         // Windows has no more to say than whether a file can be written.
@@ -1007,7 +1027,14 @@ mod tests {
 
         let packed = |name: &str| join(&[&sandbox.data(), name]);
         let refused = pack(&sandbox.root, &trees, &git, &[], &packed("all"));
-        assert_eq!(refused, Err("Sandbox kept: `big.log` exceeds the backup size limit (size more than 5 MB; file limit 5 MB). Delete it or move what you need, then close again.".to_owned()));
+        assert_eq!(refused, Err("Not moved: `big.log` exceeds the size limit (size more than 5 MB; file limit 5 MB). Leave it out and move again.".to_owned()));
+        let groups = HashMap::from([("extra".to_owned(), 60 * 1024 * 1024)]);
+        assert_eq!(not_moved(total_limit_message(&groups, false)), "Not moved: `extra` (60 MB) takes the most space in local files; the total exceeds the 50 MB limit. Leave some out and move again.");
+        assert_eq!(
+            not_moved(changed(None)),
+            "Not moved: local files changed during the move. Move again after changes stop."
+        );
+        assert_eq!(not_moved(read_error("a", "EACCES: permission denied, open")), "Not moved: `a` could not be read (EACCES: permission denied). Fix the error, then move again.");
         let leave_out = ["big.log".to_owned()];
         pack(&sandbox.root, &trees, &git, &leave_out, &packed("some")).unwrap();
 

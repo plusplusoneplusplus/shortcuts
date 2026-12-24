@@ -3911,6 +3911,314 @@
   }
  },
  {
+  "name": "the chat of a project whose threads can move",
+  "config": {
+   "features": {
+    "moveThreads": true
+   }
+  },
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app",
+    "orchestrator": true
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "project_threads",
+     "context": {
+      "projectId": "group-app",
+      "orchestratorProcessId": "queue_task",
+      "can": {
+       "summaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_reminder",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_project_instructions",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "add_project_repo",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task",
+      "can": {
+       "ask": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "move_thread",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
   "name": "a later message of the chat of a project",
   "config": {},
   "browser": false,

@@ -15,7 +15,10 @@ export class TeamsReactionLaunchError extends Error {
     }
 }
 
-/** The caller supplies one stable request ID per admitted addition; a re-add uses a new ID. */
+/**
+ * The caller supplies one stable request ID per admitted addition; a re-add uses a new ID.
+ * coc-server queues it too, in `rust/server/src/teams_launches.rs`: change both.
+ */
 export function createTeamsReactionLaunch(
     queue: QueueRouteContext & { store: NonNullable<QueueRouteContext['store']> },
     dataDir: string,

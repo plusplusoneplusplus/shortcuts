@@ -335,6 +335,11 @@ impl OwnAnswers {
                 let act = own_chat_apps::answer_act(body)?;
                 self.act(&act).await?.map(|answer| json!(answer.get("done").is_some()))
             }
+            "messaging-compact" => {
+                let compacted = self.histories.as_ref()?.compact_for_app(body).await?;
+                self.work_changed(body["chatId"].as_str()?).await;
+                compacted
+            }
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }

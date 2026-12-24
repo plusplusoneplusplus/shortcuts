@@ -738,8 +738,9 @@ impl Offer<'_> {
             return;
         }
         let linked = on(self.config, &["features", "linkedPullRequests"]);
-        let more =
-            self.asked.place.tools(self.asked.chat, workspace, built.whole, attended, linked);
+        let moves = on(self.config, &["features", "moveThreads"]);
+        let (place, chat) = (&self.asked.place, self.asked.chat);
+        let more = place.tools(chat, workspace, built.whole, attended, linked, moves);
         built.tools.extend(more);
     }
 

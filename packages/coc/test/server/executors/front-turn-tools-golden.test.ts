@@ -78,6 +78,7 @@ const CASES: Case[] = [
     { name: 'a note', browser: true, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['get_conversation', 'query_pull_request'] }, payload: { context: { noteChat: { notePath: 'a.md', noteTitle: 'A' } } } },
     { name: 'the chat of a project', ...ofProject, config: ALL_ON, preferences: NOTHING_OFF, browser: true },
     { name: 'the chat of a project with linked pull requests on', ...ofProject, config: { features: { linkedPullRequests: true } } },
+    { name: 'the chat of a project whose threads can move', ...ofProject, config: { features: { moveThreads: true } } },
     { name: 'a later message of the chat of a project', ...ofProject, first: false, carries: true },
     { name: 'a timer in the chat of a project', first: false, chat: ofProject.chat, payload: { ...ofProject.payload, context: { cronId: 'c' } } },
     { name: 'a thread in the project folder', ...inProject, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['send_message', 'request_decision'] } },

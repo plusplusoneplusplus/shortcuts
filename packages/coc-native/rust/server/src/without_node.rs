@@ -36,7 +36,6 @@ use crate::streams;
 const NOT_MOVED: &[&str] = &[
     "opening what phones, terminals and other CoC servers keep, which Node's first calls do",
     "tasks that are no chats",
-    "the user's own @coc commands and Robot reactions in Teams, and /compact from a chat app",
     "what chats that hang or leave commands running need, dreams",
 ];
 

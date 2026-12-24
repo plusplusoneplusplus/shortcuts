@@ -13,7 +13,10 @@ export interface TeamsReactionDispatcher {
     dispatcherSkillPath: string;
 }
 
-/** Resolve a fresh binding before reaction job admission; never use the UI skill cache. */
+/**
+ * Resolve a fresh binding before reaction job admission; never use the UI skill cache.
+ * coc-server has these rules too, in `rust/server/src/teams_launches.rs` and `services/skills.rs`: change both.
+ */
 export async function resolveTeamsReactionDispatcher(
     store: ProcessStore,
     dataDir: string,
