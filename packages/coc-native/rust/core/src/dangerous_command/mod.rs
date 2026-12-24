@@ -27,6 +27,10 @@
 //! from either splitter matches, so the scanner can only add prompts. A false
 //! prompt costs a click; a missed `rm -rf /` costs a machine.
 
+mod layers;
+
+pub use layers::{match_layers, shell_command_layers};
+
 use std::sync::OnceLock;
 
 use regex::Regex;
