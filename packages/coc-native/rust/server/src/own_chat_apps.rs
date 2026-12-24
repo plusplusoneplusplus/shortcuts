@@ -6,9 +6,9 @@
 //!
 //! [`OwnChatApps::answer`] has what they and [`crate::messaging`] ask of Node,
 //! and [`OwnChatApps::hear`] what they tell it. An app whose switch leaves it to
-//! Node is not opened here, and what is asked of it is refused. So are the
-//! user's own `@coc` commands and Robot reactions in Teams (`teams-own-command`,
-//! `teams-reaction`), and compacting a chat from an app: nothing here does them.
+//! Node is not opened here, and what is asked of it is refused. What they
+//! ask of the chats (`messaging-answers`, `messaging-compact`) is answered by
+//! [`crate::own_answers`].
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

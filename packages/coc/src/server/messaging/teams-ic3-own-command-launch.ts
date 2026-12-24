@@ -5,6 +5,7 @@ import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 
+/** coc-server queues it too, in `rust/server/src/teams_launches.rs`: change both. */
 export function createTeamsIc3OwnCommandLaunch(
     queue: QueueRouteContext & { store: NonNullable<QueueRouteContext['store']> },
 ) {
