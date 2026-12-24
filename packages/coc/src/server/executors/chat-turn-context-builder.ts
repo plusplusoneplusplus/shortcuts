@@ -223,7 +223,7 @@ function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'stor
             content,
             from: { chatId: input.processId!, ...(title ? { title } : {}) },
         };
-        peers.send(origin.server, THREAD_MESSAGE, payload);
+        await peers.send(origin.server, THREAD_MESSAGE, payload);
     } : undefined;
     return {
         projectChat: () => projectId && input.dataDir ? readRepoGroup(input.dataDir, projectId)?.orchestratorProcessId : undefined,

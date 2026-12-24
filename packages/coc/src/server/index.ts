@@ -1316,7 +1316,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // those it does not answer itself to this server's router.
     if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
-    server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
+    server.on('close', () => {
+        stopSandboxSignals();
+        stopPeerLinks();
+        void peerChannel.close().catch(error => {
+            getServerLogger().child({ component: 'peer-channel' }).error({ err: error }, 'Could not close the event channel');
+        });
+    });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);

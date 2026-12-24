@@ -36,7 +36,7 @@ export type HandOffDeps =
     & {
         store: ProcessStore;
         delivery: Pick<ProcessMessageDeliveryService, 'deliverOnce' | 'deliverNoticeOnce'>;
-        replyToServer(job: DelegatedJob): void;
+        replyToServer(job: DelegatedJob): void | Promise<void>;
     };
 
 export function createHandOffs(deps: HandOffDeps, owner: StoreOwner = storeOwner('project_replies')): HandOffs {
@@ -86,7 +86,7 @@ function repliesFrontRegistration({ store, delivery, recoverPendingMessages, rep
             /** Queue a result for the server whose project asked; `job` is its row as JSON. */
             'project-reply-send': async ({ job }) => {
                 if (typeof job !== 'string') return undefined;
-                replyToServer(JSON.parse(job) as DelegatedJob);
+                await replyToServer(JSON.parse(job) as DelegatedJob);
                 return {};
             },
         },
