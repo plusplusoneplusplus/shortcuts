@@ -10,9 +10,10 @@
 //! This process keeps the clocks and decides what a look at the pull request
 //! leads to (`triggers::lifecycle`). It reads the pull request itself
 //! ([`crate::watch_checks`]), except one that only Node may read
-//! (`pr-watch-evaluate`). Node reaches the chat: `pr-watch-deliver` sends the
-//! fix, `pr-watch-steer` and `pr-watch-notify` a note, `pr-watch-settled` wakes
-//! it. It tells the open pages (the `pr-watch-changed` event) and says when a
+//! (`pr-watch-evaluate`). With [`ChatDelivery`] it sends the chat the fix and
+//! the notes too; without, Node does (`pr-watch-deliver`, `pr-watch-notify`).
+//! Node adds a note to a turn that runs (`pr-watch-steer`) and wakes the chat
+//! once the pull request is settled (`pr-watch-settled`). It tells the open pages (the `pr-watch-changed` event) and says when a
 //! fix ended (`pr_watches/done`). The four operations that can find the watch
 //! changed or the fix failed answer `{"error"}` when they did.
 //!
@@ -27,6 +28,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
+use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::iso_from_ms;
@@ -45,6 +47,7 @@ use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::{ChatDelivery, Message};
 use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
@@ -56,6 +59,9 @@ use crate::watch_checks::{NotRead, WatchChecks};
 /// passed to Node tries again.
 const TRY_AGAIN_MS: f64 = 60_000.0;
 
+/// Why a fix is not sent, as Node's action executor says it.
+const MOVED: &str = "PR repair owner workspace is missing or changed";
+
 const SANDBOX_PREFIX: &str = "sandbox-";
 
 #[derive(Clone)]
@@ -63,6 +69,8 @@ pub struct PrWatches(Arc<Shared>);
 
 struct Shared {
     chats: ChatDatabase,
+    /// `None` while Node sends the chats their messages.
+    delivery: Option<ChatDelivery>,
     /// What time it is, in milliseconds.
     now: fn() -> f64,
     /// Set once Node is healthy; no clock runs before.
@@ -151,14 +159,26 @@ impl From<Error> for CreateError {
 }
 
 impl PrWatches {
-    pub fn new(chats: ChatDatabase) -> Self {
-        Self::with_clock(chats, now_ms)
+    pub fn new(chats: ChatDatabase, delivery: Option<ChatDelivery>) -> Self {
+        Self::with_clock(chats, delivery, now_ms)
     }
 
-    pub fn with_clock(chats: ChatDatabase, now: fn() -> f64) -> Self {
+    pub fn with_clock(
+        chats: ChatDatabase,
+        delivery: Option<ChatDelivery>,
+        now: fn() -> f64,
+    ) -> Self {
         let (node, checks) = (OnceLock::new(), OnceLock::new());
         let clocks = Clocks::new(now);
-        Self(Arc::new(Shared { chats, now, node, checks, clocks, ticking: Mutex::default() }))
+        Self(Arc::new(Shared {
+            chats,
+            delivery,
+            now,
+            node,
+            checks,
+            clocks,
+            ticking: Mutex::default(),
+        }))
     }
 
     /// The calls Node makes.
@@ -620,9 +640,21 @@ impl PrWatches {
         watch: &Watch,
         note: &KeyedText,
     ) -> Result<(), String> {
-        if note_taken(node, "pr-watch-notify", "pr-repair-notice", id, watch, note).await
-            && self.record_note(id, "conflictNoticeKey", note).await?
-        {
+        let taken = match &self.0.delivery {
+            Some(delivery) => {
+                let receipt = lifecycle::receipt_id("pr-repair-notice", id, &note.key);
+                let chat = watch.0.prop("processId").js_string();
+                let posted = delivery.post(node, &chat, &receipt, &note.text).await;
+                posted.unwrap_or_else(|error| {
+                    eprintln!(
+                        "[coc-server] pull request watch {id}: no note for the chat: {error}"
+                    );
+                    false
+                })
+            }
+            None => note_taken(node, "pr-watch-notify", "pr-repair-notice", id, watch, note).await,
+        };
+        if taken && self.record_note(id, "conflictNoticeKey", note).await? {
             self.tell("trigger-updated", id).await;
         }
         Ok(())
@@ -645,8 +677,42 @@ impl PrWatches {
         recorded.await
     }
 
+    /// Send the fix a watch holds; the inner error is why the chat can't have it.
+    async fn send_fix(
+        &self,
+        node: &Upstream,
+        delivery: &ChatDelivery,
+        watch: &Watch,
+        receipt: &str,
+    ) -> Result<Result<(), String>, String> {
+        let view = watch.view().map_err(|error| error.to_string())?;
+        let (chat, now) = (view.process_id.clone(), (self.0.now)());
+        let checked = self.0.chats.transaction(move |database| {
+            if workspace_of_chat(database, &view.process_id)?.as_deref() != Some(&view.workspace_id)
+            {
+                return Ok(Err(MOVED.to_owned()));
+            }
+            check_owner(database, &view.workspace_id, &view, now)
+        });
+        if let Err(refused) = checked.await? {
+            return Ok(Err(refused));
+        }
+        let fix = watch.0.prop("event").prop("repairDelivery");
+        let mut source = Js::obj(vec![
+            ("source", Js::str("trigger")),
+            ("triggerId", watch.0.prop("id")),
+            ("deliveryId", Js::str(receipt)),
+        ]);
+        if fix.prop("prAutoFix").truthy() {
+            source.set("prAutoFix", fix.prop("prAutoFix"));
+        }
+        let text = fix.prop("prompt").js_string();
+        let note = Note { receipt, text: &text, model: None, source, kind: Kind::Fix };
+        delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await
+    }
+
     /// Send the fix a watch holds and record how that went; the inner error is
-    /// Node's. When Node goes away meanwhile, the fix stays pending under the
+    /// the chat's. When Node goes away meanwhile, the fix stays pending under the
     /// same receipt, which a chat takes only once.
     async fn deliver(
         &self,
@@ -655,8 +721,14 @@ impl PrWatches {
         delivery: Delivery,
     ) -> Result<Result<(), String>, String> {
         let Delivery { watch, id: receipt, attempts } = delivery;
-        let answer = ask(node, "pr-watch-deliver", &json!({ "trigger": watch.text() })).await?;
-        let failed = answer.error.is_some();
+        let sent = match &self.0.delivery {
+            Some(delivery) => self.send_fix(node, delivery, &watch, &receipt).await?,
+            None => {
+                let body = json!({ "trigger": watch.text() });
+                ask(node, "pr-watch-deliver", &body).await?.error.map_or(Ok(()), Err)
+            }
+        };
+        let failed = sent.is_err();
         let (now, watch_id) = ((self.0.now)(), id.to_owned());
         let recorded = self.0.chats.transaction(move |database| {
             let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(false) };
@@ -673,7 +745,7 @@ impl PrWatches {
         if recorded.await? && failed {
             self.tell("trigger-updated", id).await;
         }
-        Ok(answer.error.map_or(Ok(()), Err))
+        Ok(sent)
     }
 
     // ------------------------------------------------------------------
@@ -716,7 +788,7 @@ fn create(
         }
         Some(_) => {}
     }
-    check_owner(database, workspace, &candidate, now)?;
+    check_owner(database, workspace, &candidate, now)?.map_err(NotCreated::Conflict)?;
 
     let rows = trigger::get_by_workspace(database, workspace)?;
     let mut watches = rows.iter().map(Watch::of).collect::<Result<Vec<_>, _>>()?;
@@ -756,13 +828,13 @@ pub(crate) fn workspace_of_chat(database: &Database, chat: &str) -> Result<Optio
 
 /// Only the chat bound to a pull request may be sent fixes for it. One of a
 /// sandbox that nobody owns yet, opened with the sandbox's Create PRs, goes to
-/// the first chat of that sandbox that watches it.
+/// the first chat of that sandbox that watches it. The inner error is why not.
 fn check_owner(
     database: &Database,
     workspace: &str,
     candidate: &Trigger,
     now: f64,
-) -> Result<(), CreateError> {
+) -> Result<Result<(), String>, Error> {
     let event = &candidate.event;
     let origin = event.origin_id.as_deref().unwrap_or_default();
     let pr = event.pr_id.as_deref().unwrap_or_default();
@@ -770,14 +842,15 @@ fn check_owner(
     let task = to_task_id(chat).unwrap_or_else(|| chat.clone());
     let bindings = ChatBindings::new(database.clone(), BoundTo::PullRequest);
     match bindings.get(origin, pr)? {
-        Some(binding) if binding.task_id == task => return Ok(()),
+        Some(binding) if binding.task_id == task => return Ok(Ok(())),
         None if sandbox_has_repo(database, workspace, origin)? => {
-            return Ok(bindings.bind(origin, pr, &task, &iso(now)?)?);
+            bindings.bind(origin, pr, &task, &iso(now)?)?;
+            return Ok(Ok(()));
         }
         _ => {}
     }
     let why = "PR repair must target the existing PR-bound owner conversation";
-    Err(NotCreated::Conflict(why.to_owned()).into())
+    Ok(Err(why.to_owned()))
 }
 
 fn sandbox_has_repo(database: &Database, workspace: &str, origin: &str) -> Result<bool, Error> {

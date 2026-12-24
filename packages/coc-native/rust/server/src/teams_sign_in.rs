@@ -1,11 +1,11 @@
 //! A Microsoft sign-in for Teams that the user made in CoC.
 //!
-//! The user signs in and out through Node (coc-native's `src/teams/auth.ts`),
-//! which keeps the refresh credential with auth-sdk and, in
-//! `teams-auth/<fingerprint>/account.json`, whose it is. This reads the same
-//! two and lets auth-sdk renew the token, under the lock both servers take.
-//! The account file is read for every request, so signing out in Node counts
-//! at once.
+//! auth-sdk keeps the refresh credential, and
+//! `teams-auth/<fingerprint>/account.json` says whose it is. Node (coc-native's
+//! `src/teams/auth.ts`) reads and writes the same two, and renews tokens under
+//! the lock both servers take. The account file is read for every request, so
+//! a sign-in or sign-out in Node counts at once. [`browser`] makes the
+//! messaging sign-in when this front owns the Teams connection.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -18,6 +18,8 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
+
+pub mod browser;
 
 /// auth-sdk's `DEFAULT_MICROSOFT_CLIENT_ID`, which Node signs in with.
 const CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
@@ -166,18 +168,26 @@ impl TeamsSignIn {
         force_refresh: bool,
         dependencies: Option<&Arc<Dependencies>>,
     ) -> Result<Token, AuthError> {
-        let source =
-            MicrosoftTokenSource::OAuth { options: self.options.clone(), account: account.clone() };
-        let provider = ProviderOptions::new(source, Refresh::Auto);
-        let provider = match dependencies {
-            Some(known) => MicrosoftTokenProvider::with_dependencies(provider, known.clone()),
-            None => MicrosoftTokenProvider::new(provider),
-        }?;
+        let provider = self.provider(account, dependencies)?;
         let token = provider.get_token(force_refresh, &CancellationToken::new()).await?;
         if token.target != self.options.target || token.account != *account {
             return Err(AuthError::new(ErrorCode::AccountMismatch));
         }
         Ok(token)
+    }
+
+    fn provider(
+        &self,
+        account: &Account,
+        dependencies: Option<&Arc<Dependencies>>,
+    ) -> Result<MicrosoftTokenProvider, AuthError> {
+        let source =
+            MicrosoftTokenSource::OAuth { options: self.options.clone(), account: account.clone() };
+        let provider = ProviderOptions::new(source, Refresh::Auto);
+        match dependencies {
+            Some(known) => MicrosoftTokenProvider::with_dependencies(provider, known.clone()),
+            None => MicrosoftTokenProvider::new(provider),
+        }
     }
 }
 

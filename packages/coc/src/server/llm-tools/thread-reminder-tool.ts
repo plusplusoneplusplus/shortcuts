@@ -25,6 +25,8 @@ const setMark = ({ dataDir, projectId, now }: ThreadReminderToolDeps) =>
 
 export function createSetThreadReminderTool(deps: ThreadReminderToolDeps): Tool<{ thread_id?: string; days?: number }> {
     return nativeTool('set_thread_reminder', {
+        served: true,
+        context: () => ({ projectId: deps.projectId }),
         now: deps.now,
         host: {
             'threads.mark': (threadId: string) => readRepoGroup(deps.dataDir, deps.projectId)?.threadMarks?.[threadId],
@@ -38,6 +40,8 @@ export function createResolveProjectThreadTool(deps: ThreadReminderToolDeps & {
     sandboxThreads?: () => Promise<ReadonlyArray<{ id: string; processId?: string }>>;
 }): Tool<{ thread_id?: string; resolved?: boolean }> {
     return nativeTool('set_thread_resolved', {
+        served: true,
+        context: () => ({ projectId: deps.projectId }),
         host: { 'threads.sandboxLinks': () => deps.sandboxThreads?.(), 'threads.setMark': setMark(deps) },
     });
 }
