@@ -52,12 +52,12 @@ pub struct ChatEdits {
 }
 
 /// Why a change was not made.
-enum Fail {
+pub(crate) enum Fail {
     Refused { status: u16, code: Option<String>, message: String },
     Failed(String),
 }
 
-type Done = Result<Value, Fail>;
+pub(crate) type Done = Result<Value, Fail>;
 
 impl From<String> for Fail {
     fn from(error: String) -> Self {
@@ -77,27 +77,63 @@ impl From<OpError> for Fail {
     }
 }
 
-fn refused(status: u16, code: Option<&str>, message: impl Into<String>) -> Fail {
+pub(crate) fn refused(status: u16, code: Option<&str>, message: impl Into<String>) -> Fail {
     Fail::Refused { status, code: code.map(str::to_owned), message: message.into() }
 }
 
-fn bad(message: impl Into<String>) -> Fail {
+pub(crate) fn bad(message: impl Into<String>) -> Fail {
     refused(400, None, message)
 }
 
+/// The answer to a `chat-act` that came to `done`.
+pub(crate) fn answered(done: Done) -> Result<Value, String> {
+    match done {
+        Ok(done) => Ok(json!({ "done": done })),
+        Err(Fail::Refused { status, code, message }) => {
+            Ok(json!({ "refused": { "status": status, "code": code, "message": message } }))
+        }
+        Err(Fail::Failed(error)) => Err(error),
+    }
+}
+
+/// What the rule `op` of [`chat_rules`] says, unless it refuses.
+pub(crate) fn rule(op: Vec<(&str, Js)>) -> Result<Js, Fail> {
+    let said = chat_rules::run(&Js::obj(op))?;
+    let error = said.prop("error");
+    if !error.truthy() {
+        return Ok(said);
+    }
+    let status = error.prop("status").to_number() as u16;
+    let code = error.prop("code");
+    let code = matches!(code, Js::Str(_)).then(|| code.js_string());
+    Err(Fail::Refused { status, code, message: error.prop("message").js_string() })
+}
+
+/// `work` on `chat` in one transaction. The caller has the chat's lock.
+pub(crate) async fn change_held(
+    chats: &ChatDatabase,
+    chat: &str,
+    work: impl FnOnce(&Database, &str) -> Done + Send + 'static,
+) -> Done {
+    let database = chats.get().ok_or_else(|| "the chat database is not open".to_owned())?;
+    let chat = chat.to_owned();
+    let work = move || database.transaction_with(|| work(&database, &chat));
+    tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())??
+}
+
 /// The record of `chat`, which has to be there.
-fn found(database: &Database, chat: &str) -> Result<Js, Fail> {
+pub(crate) fn found(database: &Database, chat: &str) -> Result<Js, Fail> {
     head(database, chat)?
         .ok_or_else(|| refused(404, Some("NOT_FOUND"), format!("chat {chat} not found")))
 }
 
 /// Store the whole `metadata` of `chat`.
-fn save_metadata(database: &Database, chat: &str, metadata: Js) -> Result<(), Fail> {
+pub(crate) fn save_metadata(database: &Database, chat: &str, metadata: Js) -> Result<(), Fail> {
     Ok(update(database, chat, vec![("metadata", metadata)])?)
 }
 
 /// The metadata of `chat`, for the rules that take it as [`Json`].
-fn metadata_of(chat: &Js) -> Option<Json> {
+pub(crate) fn metadata_of(chat: &Js) -> Option<Json> {
     Json::parse(&chat.prop("metadata").stringify()?)
 }
 
@@ -203,19 +239,12 @@ fn patch(
         Js::Bool(true) => allows_browser(&workspace_of(&now))?,
         _ => false,
     };
-    let planned = chat_rules::run(&Js::obj(vec![
+    let planned = rule(vec![
         ("op", Js::str("chatPatch")),
         ("patch", Js::obj(vec![("metadata", changes)])),
         ("metadata", now.prop("metadata")),
         ("browserEnabled", Js::Bool(browser)),
-    ]))?;
-    let error = planned.prop("error");
-    if error.truthy() {
-        let status = error.prop("status").to_number() as u16;
-        let code = error.prop("code");
-        let code = matches!(code, Js::Str(_)).then(|| code.js_string());
-        return Err(Fail::Refused { status, code, message: error.prop("message").js_string() });
-    }
+    ])?;
     save_metadata(database, chat, planned.prop("metadata"))?;
     Ok(Value::Null)
 }
@@ -294,13 +323,7 @@ impl ChatEdits {
             "decide" => self.decide(chat, args).await,
             _ => return None,
         };
-        Some(match done {
-            Ok(done) => Ok(json!({ "done": done })),
-            Err(Fail::Refused { status, code, message }) => {
-                Ok(json!({ "refused": { "status": status, "code": code, "message": message } }))
-            }
-            Err(Fail::Failed(error)) => Err(error),
-        })
+        Some(answered(done))
     }
 
     /// `work` on `chat` in one transaction, with its lock.
@@ -310,11 +333,7 @@ impl ChatEdits {
         work: impl FnOnce(&Database, &str) -> Done + Send + 'static,
     ) -> Done {
         let _held = self.locks.hold(chat).await;
-        let database =
-            self.chats.get().ok_or_else(|| "the chat database is not open".to_owned())?;
-        let chat = chat.to_owned();
-        let work = move || database.transaction_with(|| work(&database, &chat));
-        tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())??
+        change_held(&self.chats, chat, work).await
     }
 
     /// Replace the chat's pad with what the person made of it.

@@ -6,7 +6,8 @@
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
 //! [`crate::own_turn_tools`], what ends a chat's work in
-//! [`crate::own_chat_ends`], and the other changes to a chat in
+//! [`crate::own_chat_ends`], what shortens its history in
+//! [`crate::own_chat_histories`], and the other changes to a chat in
 //! [`crate::own_chat_edits`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
@@ -39,6 +40,7 @@ use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
+use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
@@ -101,6 +103,7 @@ pub struct OwnAnswers {
     edits: Option<ChatEdits>,
     /// Links to other CoC servers.
     peers: Option<OwnPeers>,
+    histories: Option<ChatHistories>,
     restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -136,6 +139,7 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             queues,
             turn_tools,
@@ -188,6 +192,12 @@ impl OwnAnswers {
     pub async fn begin(&self) {
         if let Some(peers) = &self.peers {
             peers.start();
+        }
+        if let Some(histories) = self.histories.clone() {
+            let changes = self.changes.clone();
+            tokio::spawn(histories.watch(move |chat| {
+                changes.tell("chat-changed", &json!({ "chatId": chat, "change": "updated" }));
+            }));
         }
         if let Some(queues) = &self.queues {
             if let Err(error) = queues.begin().await {
@@ -344,7 +354,10 @@ impl OwnAnswers {
                 }
                 answer
             }
-            None => self.ends.as_ref()?.act(body).await?,
+            None => match self.histories.as_ref()?.act(body).await {
+                Some(answer) => answer,
+                None => self.ends.as_ref()?.act(body).await?,
+            },
         };
         self.work_changed(chat).await;
         Some(answer)
@@ -430,6 +443,9 @@ impl OwnAnswers {
         if let Some(ends) = &self.ends {
             let _ = ends.turns.set(turns.clone());
         }
+        if let Some(histories) = &self.histories {
+            histories.runs_turns(turns);
+        }
     }
 
     /// The lines of the stream `run-task`: a task that its queue started runs
@@ -442,7 +458,19 @@ impl OwnAnswers {
             let changed = |chat: &str| {
                 answers.changes.tell("chat-changed", &json!({ "chatId": chat }));
             };
-            turns.run(&body, to, changed).await;
+            let mut compaction = None;
+            let mut _session = None;
+            if let Some(histories) = &answers.histories {
+                _session = histories.hold_session(&body).await;
+                compaction = histories.run(&body).await;
+            }
+            match compaction {
+                Some((chat, end)) => {
+                    changed(&chat);
+                    let _ = to.send(end);
+                }
+                None => turns.run(&body, to, changed).await,
+            }
         });
         Some(lines)
     }

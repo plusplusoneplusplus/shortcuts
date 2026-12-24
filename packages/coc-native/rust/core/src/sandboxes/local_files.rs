@@ -16,6 +16,8 @@ use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::forge_git::branch_service::mkdtemp;
 use crate::forge_skills::node_fs::{exists, node_error, read_dir};
 use crate::forge_skills::node_path::{basename, dirname, is_absolute, join, relative, resolve};
@@ -650,10 +652,25 @@ fn restore_one(backup: &str, root: &str, entry: &Entry) -> Result<bool, String> 
 }
 
 /// A local file as a person sees it, its path with `/`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalFile {
     pub path: String,
     pub size: u64,
+}
+
+impl LocalFile {
+    pub fn too_big(&self) -> bool {
+        self.size > MAX_FILE
+    }
+}
+
+/// Whether [`pack`] takes `files`.
+pub fn fits<'a>(files: impl IntoIterator<Item = &'a LocalFile>) -> bool {
+    let mut total = 0;
+    files.into_iter().all(|file| {
+        total += file.size;
+        !file.too_big() && total <= MAX_TOTAL
+    })
 }
 
 fn slashed(path: &str) -> String {

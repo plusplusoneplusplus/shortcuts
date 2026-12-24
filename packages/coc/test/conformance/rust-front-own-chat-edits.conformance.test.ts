@@ -51,7 +51,7 @@ describe.skipIf(why !== undefined)(`Changes to chats without Node${why ? ` [skip
     async function running() {
         const before = log().length;
         const id = await create('please wait');
-        await until(() => expect(log().slice(before)).toContain('please wait'));
+        await until(() => expect(log().slice(before)).toContain('please wait",'));
         return id;
     }
 

@@ -31,6 +31,7 @@ vi.mock('../../src/react/api/settings', async () => {
     };
     const repoPath = (id: string) => `/workspaces/${encodeURIComponent(id)}/preferences`;
     return {
+        getPromptAutocompleteStatus: async () => ({}),
         getUserPreferences: (owner?: Owner) =>
             via(owner, 'preferences', ['getGlobal'], [], '/preferences'),
         patchUserPreferences: (patch: object, owner?: Owner) =>

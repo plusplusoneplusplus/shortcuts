@@ -47,8 +47,9 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     let store: SqliteProcessStore;
     let node: PromptSuggestionOps;
     let copilot: CopilotSDKService;
+    let internal: InternalChannelClient;
     let agents: { codex: CodexSDKService; claude: ClaudeSDKService };
-    const toolLog = () => path.join(dir, 'tools.log');
+    const toolLog = (agent: 'codex' | 'claude') => path.join(dir, `${agent}-tools.log`);
     const completionAi: { current?: ISDKService } = {};
     /** The questions coc-server left to this process. */
     let declined = 0;
@@ -57,11 +58,16 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     const saved = { ...process.env };
 
     const log = (owner: 'node' | 'server') => path.join(dir, `${owner}.log`);
+    const catalogClients = new Set<string>();
     /** What a tool was told since the last look, without the ids. */
     const told = (owner: 'node' | 'server') => {
         const lines = fs.existsSync(log(owner)) ? fs.readFileSync(log(owner), 'utf8').split('\n').filter(Boolean) : [];
         fs.rmSync(log(owner), { force: true });
-        return lines.map(line => JSON.parse(line.replace(UUID, '<id>')) as { method?: string; params?: Record<string, unknown>; answer?: unknown })
+        const records = lines.map(line => JSON.parse(line.replace(UUID, '<id>')) as { cli: string; method?: string; params?: Record<string, unknown>; answer?: unknown });
+        for (const line of records) {
+            if (line.method === 'models.list') {catalogClients.add(line.cli);}
+        }
+        return records.filter(line => !catalogClients.has(line.cli)).map(({ cli: _cli, ...line }) => line)
             // Each client says hello in its own words, which its own tests cover.
             .filter(line => line.method !== 'connect');
     };
@@ -92,7 +98,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         process.env.COPILOT_HOME = path.join(dir, 'copilot');
         prefer({ enabled: true });
 
-        const env = (owner: 'node' | 'server') => ({ ...process.env, FAKE_COPILOT_LOG: log(owner) }) as Record<string, string>;
+        const env = (owner: 'node' | 'server') => ({ ...process.env, FAKE_COPILOT_LOG: log(owner), FAKE_COPILOT_LOG_CLI: '1' }) as Record<string, string>;
         copilot = new CopilotSDKService();
         Object.assign(copilot, {
             availabilityCache: { available: true, sdkPath: COPILOT },
@@ -100,7 +106,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
             catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env('server')),
         });
         completionAi.current = copilot;
-        Object.assign(process.env, { FAKE_CODEX_LOG: toolLog(), FAKE_CLAUDE_LOG: toolLog(), FAKE_LOG_PARAMS: '1' });
+        Object.assign(process.env, { FAKE_CODEX_LOG: toolLog('codex'), FAKE_CLAUDE_LOG: toolLog('claude'), FAKE_LOG_PARAMS: '1' });
         agents = { codex: new CodexSDKService(), claude: new ClaudeSDKService() };
         Object.assign(agents.codex, { availabilityCache: { available: true }, codexCtor: class {}, resolveCodexSpawn: () => ({ command: process.execPath, prefixArgs: [CODEX] }) });
         Object.assign(agents.codex, { sdk: (agents.codex as unknown as { createAppServerClient(options: object): object }).createAppServerClient({ idleClose: true }) });
@@ -139,7 +145,8 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         const channel = JSON.parse(fs.readFileSync(info, 'utf8')) as { port: number; secret: string };
         setFrontSecret(channel.secret);
         // As `coc serve` does before it opens the database.
-        await new InternalChannelClient(channel).call('sqlite', 'open', { dataDir });
+        internal = new InternalChannelClient(channel);
+        await internal.call('sqlite', 'open', { dataDir });
         up = true;
         while (!stderr.includes('[coc-server] ready')) {
             if (Date.now() > deadline || front.exitCode !== null) {throw new Error(`coc-server did not get ready: ${stderr}`);}
@@ -202,13 +209,52 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     }, 60_000);
 
     it('asks the model with the closest prompts, and refuses it every permission', async () => {
-        prefer({ enabled: true, ai: { model: 'my-model' } });
+        prefer({ enabled: true, ai: { model: 'fake-large' } });
         const found = await both({ prefix: 'Fix the lo complete: gin form', workspaceId: 'ws-a', processId: 'one', surface: 'queue' });
         expect(found).toMatchObject({ completion: 'gin form', source: 'ai', historySource: '' });
         expect(found.prompts).toHaveLength(1);
         expect(found.prompts[0]).toContain('- and push it');
-        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'my-model' });
+        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-large' });
         expect(found.lines).toContainEqual(expect.objectContaining({ params: expect.objectContaining({ result: { kind: 'reject' } }) }));
+    }, 60_000);
+
+    it('chooses a model from the live catalog and never replaces an unavailable explicit model', async () => {
+        prefer({ enabled: true });
+        const found = await both({ prefix: 'Dynamic complete: model', mode: 'ai' });
+        expect(found.lines.find(line => line.method === 'session.model.switchTo')!.params).toMatchObject({ modelId: 'fake-large', reasoningEffort: 'low' });
+        prefer({ enabled: true, ai: { model: 'retired-model' } });
+        expect(await both({ prefix: 'Unavailable complete: hidden', mode: 'ai' })).toMatchObject({ completion: '', prompts: [] });
+        prefer({ enabled: true });
+    }, 60_000);
+
+    it('reports unusable replies and skips only automatic models after three in a row', async () => {
+        prefer({ enabled: true });
+        for (let i = 0; i < 3; i++) {
+            expect(await both({ prefix: `Unusable reply number ${i}`, mode: 'ai' })).toMatchObject({ completion: '' });
+            const status = (await internal.call<{ status: object }>('prompt_completion', 'status')).status;
+            expect(status).toEqual(await node.status!());
+            expect(status).toEqual(i < 2 ? {
+                model: 'fake-large', error: 'Model "fake-large" answered, but not with a usable suggestion.',
+            } : { model: 'fake-small' });
+        }
+        const next = await both({ prefix: 'After unusable replies complete: recovered', mode: 'ai' });
+        expect(next.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-small' });
+        prefer({ enabled: true, ai: { model: 'fake-large' } });
+        const explicit = await both({ prefix: 'Explicit retry complete: restored', mode: 'ai' });
+        expect(explicit.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-large' });
+        prefer({ enabled: true });
+    }, 60_000);
+
+    it('keeps a working model after three null replies and clears its prior failures', async () => {
+        prefer({ enabled: true });
+        for (let i = 0; i < 2; i++) {
+            await both({ prefix: `Invalid before null ${i}`, mode: 'ai' });
+        }
+        for (let i = 0; i < 3; i++) {
+            expect(await both({ prefix: `Valid null ${i} no suggestion`, mode: 'ai' })).toMatchObject({ completion: '' });
+            expect((await internal.call<{ status: object }>('prompt_completion', 'status')).status).toEqual({ model: 'fake-large' });
+            expect(await node.status!()).toEqual({ model: 'fake-large' });
+        }
     }, 60_000);
 
     it('keeps an answer for the same text, and asks again for another place', async () => {
@@ -254,6 +300,8 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
 
     it('starts the tool again when it is gone', async () => {
         expect((await ask({ prefix: 'Fix the login crash now' })).completion).toBe('');
+        expect(await node.complete({ prefix: 'Fix the login crash now' })).toEqual({ completion: null });
+        told('node');
         told('server');
         expect((await both({ prefix: 'Once more complete: with feeling' })).completion).toBe('with feeling');
     }, 60_000);
@@ -261,9 +309,16 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     describe.each(['codex', 'claude'] as const)('a server that runs on %s', agent => {
         /** What the tool was told since the last look. */
         const heard = () => {
-            const lines = fs.existsSync(toolLog()) ? fs.readFileSync(toolLog(), 'utf8').replace(UUID, '<id>').replace(/"pid":\d+,/g, '') : '';
-            fs.rmSync(toolLog(), { force: true });
-            return lines;
+            let text = fs.existsSync(toolLog(agent)) ? fs.readFileSync(toolLog(agent), 'utf8') : '';
+            fs.rmSync(toolLog(agent), { force: true });
+            if (agent === 'claude') {
+                const records = text.split('\n').filter(Boolean).map(line => JSON.parse(line) as { pid: number; method?: string; params?: string[] });
+                // Standalone catalog reads have their own tests; compare inference only.
+                const discovery = new Set(records.filter(line => line.method === 'start'
+                    && line.params?.includes('--tools') && !line.params.includes('--model')).map(line => line.pid));
+                text = records.filter(line => !discovery.has(line.pid)).map(line => JSON.stringify(line)).join('\n') + '\n';
+            }
+            return text.replace(UUID, '<id>').replace(/"pid":\d+,/g, '');
         };
         /** Its lines; the JSON of each read, since only the order of its keys differs. */
         const lines = (text: string) => text.split('\n').map(line => { const at = line.indexOf('{'); return at < 0 ? line : [line.slice(0, at), JSON.parse(line.slice(at)) as unknown]; });
@@ -275,7 +330,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         });
 
         it('asks its model the same', async () => {
-            const model = agent === 'claude' ? 'claude-mine-1' : 'my-model';
+            const model = agent === 'claude' ? 'sonnet' : 'my-model';
             // Off while it is made: it would ask something small at the start.
             prefer({ enabled: false });
             const ours = createPromptSuggestionOps(store, path.join(dir, 'data'), service);
@@ -299,7 +354,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
             expect(await ask({ prefix: 'Fix the login and wait' })).toMatchObject({ completion: '' });
             expect(Date.now() - started).toBeLessThan(8000);
             // Nobody waits for the tool to hear it; the next test would.
-            if (agent === 'codex') {await expect.poll(() => fs.readFileSync(toolLog(), 'utf8'), { timeout: 10_000 }).toContain('turn/interrupt');}
+            if (agent === 'codex') {await expect.poll(() => fs.readFileSync(toolLog(agent), 'utf8'), { timeout: 10_000 }).toContain('turn/interrupt');}
         }, 60_000);
     });
 
