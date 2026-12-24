@@ -1105,6 +1105,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         // The mock has no dreams: no cards, and running them is NotFound.
         listDreamCards: () => ({ cards: [], automationId: '' }),
+        // The mock has no cron engine: only an empty expression is refused.
+        checkCronExpression: (req) => (req.expression.trim()
+            ? { error: '', text: req.expression.trim(), timeZone: 'UTC' }
+            : { error: 'Enter five fields: minute hour day month weekday', text: '', timeZone: 'UTC' }),
         updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
     };
 

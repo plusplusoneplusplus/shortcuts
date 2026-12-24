@@ -1,7 +1,8 @@
 //! The TypeScript `describeCron`: a short English summary for the common
 //! shapes, the expression itself for everything else.
 
-use super::parse::{is_digits, js_parse_int, split_fields};
+use super::check::{check_fields, with_names};
+use super::parse::{is_digits, split_fields};
 use crate::transcripts::json::write_js_number;
 
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -47,51 +48,53 @@ fn day_name(digits: &str) -> Option<&'static str> {
 }
 
 /// The day-of-week field in words: `1-5` is "Weekdays", `0,6` "Weekends", a
-/// range `a-b` reads "Mon-Wed", and any other item keeps the old
-/// `days[parseInt(d, 10)] || d` mapping.
-fn day_names(dow: &str) -> String {
+/// range `a-b` reads "Mon-Wed". `None` for anything else (a step, `*`), which
+/// has no short true reading.
+fn day_names(dow: &str) -> Option<String> {
     match dow {
-        "1-5" => return "Weekdays".to_owned(),
-        "0,6" | "6,0" | "6,7" | "7,6" | "6-7" => return "Weekends".to_owned(),
+        "1-5" => return Some("Weekdays".to_owned()),
+        "0,6" | "6,0" | "6,7" | "7,6" | "6-7" => return Some("Weekends".to_owned()),
         _ => {}
     }
-    dow.split(',')
-        .map(|d| {
-            if let Some((from, to)) = d.split_once('-') {
-                if let (Some(from), Some(to)) = (day_name(from), day_name(to)) {
-                    return format!("{from}-{to}");
-                }
-            }
-            // parseInt semantics (golden-tested); 0 and 7 are both Sunday.
-            let index = js_parse_int(d);
-            if (0.0..=7.0).contains(&index) && index.fract() == 0.0 {
-                DAYS[index as usize % 7].to_owned()
-            } else {
-                d.to_owned()
-            }
+    let names: Option<Vec<String>> = dow
+        .split(',')
+        .map(|d| match d.split_once('-') {
+            Some((from, to)) => Some(format!("{}-{}", day_name(from)?, day_name(to)?)),
+            None => day_name(d).map(str::to_owned),
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect();
+    names.map(|names| names.join(", "))
+}
+
+/// `*/step` as the step, when it divides `cycle` evenly: only then is it "every
+/// `step`" (`*/7` minutes is not every 7 minutes).
+fn even_step(field: &str, cycle: f64) -> Option<&str> {
+    star_step(field).filter(|step| {
+        let value = js_number(step);
+        value >= 1.0 && cycle % value == 0.0
+    })
 }
 
 /// Human-readable summary of `expr`, or `expr` unchanged.
 pub fn describe_cron(expr: &str) -> String {
     let parts = split_fields(expr);
-    if parts.len() != 5 {
+    // A reading of an expression that never runs would not be true.
+    if parts.len() != 5 || check_fields(expr).is_err() {
         return expr.to_owned();
     }
-    let [min, hour, dom, month, dow] = [parts[0], parts[1], parts[2], parts[3], parts[4]];
+    let dow_names = with_names(parts[4], false);
+    let [min, hour, dom, month, dow] = [parts[0], parts[1], parts[2], parts[3], dow_names.as_str()];
     let rest_star = dom == "*" && month == "*" && dow == "*";
 
     if min == "*" && hour == "*" && rest_star {
         return "Every minute".to_owned();
     }
-    if let Some(step) = star_step(min) {
+    if let Some(step) = even_step(min, 60.0) {
         if hour == "*" && rest_star {
             return format!("Every {step} minutes");
         }
     }
-    if let Some(step) = star_step(hour) {
+    if let Some(step) = even_step(hour, 24.0) {
         if min == "0" && rest_star {
             return format!("Every {step} hours");
         }
@@ -107,7 +110,10 @@ pub fn describe_cron(expr: &str) -> String {
         if dow == "*" {
             return format!("Every day at {time}");
         }
-        return format!("{} at {time}", day_names(dow));
+        return match day_names(dow) {
+            Some(days) => format!("{days} at {time}"),
+            None => expr.to_owned(),
+        };
     }
     if hour.contains(',')
         && hour.split(',').all(is_digits)
@@ -126,7 +132,10 @@ pub fn describe_cron(expr: &str) -> String {
         if dow == "*" {
             return format!("Every day at {times}");
         }
-        return format!("{} at {times}", day_names(dow));
+        return match day_names(dow) {
+            Some(days) => format!("{days} at {times}"),
+            None => expr.to_owned(),
+        };
     }
     expr.to_owned()
 }

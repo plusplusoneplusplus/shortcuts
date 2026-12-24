@@ -32,6 +32,11 @@ use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::sandbox_checks::{self, DiskState};
+use crate::sandbox_pull_requests::{branch_merged, state};
+use crate::services::sandbox_reads::Reads;
+use crate::services::sandbox_service::Context;
+use crate::services::Answer;
 
 /// The `documents` collection and workspace of the sandbox records.
 pub const COLLECTION: &str = "sandboxes";
@@ -58,6 +63,7 @@ pub struct Sandboxes {
     credentials: Credentials,
     node: Arc<watch::Sender<Option<Upstream>>>,
     open: Arc<Mutex<Option<Opened>>>,
+    disk: DiskState,
 }
 
 impl Sandboxes {
@@ -67,7 +73,7 @@ impl Sandboxes {
 
     pub fn with_credentials(chats: ChatDatabase, credentials: Credentials) -> Self {
         let node = Arc::new(watch::channel(None).0);
-        Self { chats, credentials, node, open: Arc::default() }
+        Self { chats, credentials, node, open: Arc::default(), disk: DiskState::default() }
     }
 
     /// Where Node answers. A call that comes before this waits for it.
@@ -75,14 +81,56 @@ impl Sandboxes {
         self.node.send_replace(Some(node));
     }
 
-    /// Serve `call` on the internal channel: `{ dataDir, op, args }`, with the
+    /// Look at the sandboxes now and then ([`crate::sandbox_checks`]), once Node answers.
+    pub async fn check_regularly(self) {
+        match self.reads().await {
+            Ok(reads) => sandbox_checks::start(reads).await,
+            Err(error) => eprintln!("[coc-server] no sandbox checks: {}", error.message),
+        }
+    }
+
+    /// What the regular checks found of the disk.
+    pub fn disk(&self) -> &DiskState {
+        &self.disk
+    }
+
+    /// Serve the internal channel. `call` is `{ dataDir, op, args }`, with the
     /// arguments as JSON text; answers `{ ok? }` or `{ error: { message, status? } }` as text.
+    /// `disk-warnings` (`{ freeBytes? }`) and `release-finished` do for Node
+    /// what [`crate::sandbox_checks`] does here.
     pub fn register(&self, registry: &mut Registry) {
+        let area = StoreId::Sandboxes.as_str();
+        let sandboxes = self.clone();
+        registry.register(area, "disk-warnings", move |body| {
+            let sandboxes = sandboxes.clone();
+            async move {
+                let reads = sandboxes.reads().await?;
+                let context = Context::ask(&reads.node, &Default::default()).await.map_err(told)?;
+                let free = body.get("freeBytes").map_or(Js::Undef, Js::from_value);
+                let warnings = reads.disk_warnings(&context, &free).await.map_err(told)?;
+                let warnings = warnings.stringify().unwrap_or_default();
+                Ok(serde_json::from_str(&warnings).unwrap_or_default())
+            }
+        });
+        let sandboxes = self.clone();
+        registry.register(area, "release-finished", move |_| {
+            let sandboxes = sandboxes.clone();
+            async move {
+                let released = sandboxes.reads().await?.release_finished().await;
+                released.map(|ids| json!(ids)).map_err(told)
+            }
+        });
         let sandboxes = self.clone();
         registry.register(StoreId::Sandboxes.as_str(), "call", move |body| {
             let sandboxes = sandboxes.clone();
             async move { sandboxes.call(&body).await.map(Value::String) }
         });
+    }
+
+    async fn reads(&self) -> Result<Reads, ChannelError> {
+        let node = connected(&self.node.subscribe()).await;
+        let node = node.map_err(|error| ChannelError::new(ErrorCode::Internal, error.message))?;
+        Ok(Reads::new(self.chats.clone(), node, Some(self.clone())))
     }
 
     async fn call(&self, body: &Value) -> Result<String, ChannelError> {
@@ -134,6 +182,20 @@ impl Sandboxes {
     }
 }
 
+fn told(answer: Answer) -> ChannelError {
+    let message = match answer {
+        Answer::Error(error) => error.message,
+        _ => "the chat database is not open".to_owned(),
+    };
+    ChannelError::new(ErrorCode::Internal, message)
+}
+
+/// Node, once it is there.
+async fn connected(node: &watch::Receiver<Option<Upstream>>) -> Result<Upstream, ToolError> {
+    let node = node.clone().wait_for(Option::is_some).await.ok().and_then(|n| n.clone());
+    node.ok_or_else(|| ToolError::new("coc-server is stopping"))
+}
+
 /// What the engine needs: records, Git and sign-ins here, the rest from Node.
 #[derive(Clone)]
 pub struct EngineHost {
@@ -150,6 +212,18 @@ impl Host for EngineHost {
                 "putRecord" => self.put(args).await,
                 "git" => git(&args).await,
                 "credentialHeader" => self.credential_header(&args).await,
+                "pullRequestState" => {
+                    let url = args.first().map(Js::js_string).unwrap_or_default();
+                    let state = state(&self.credentials, &self.scope().await?, &url).await;
+                    state.map(Js::Str).map_err(ToolError::new)
+                }
+                "branchMerged" => {
+                    let url = args.first().map(|repo| repo.prop("url").js_string());
+                    let branch = args.get(1).map(Js::js_string).unwrap_or_default();
+                    let (url, scope) = (url.unwrap_or_default(), self.scope().await?);
+                    let merged = branch_merged(&self.credentials, &scope, &url, &branch).await;
+                    merged.map(Js::Bool).map_err(ToolError::new)
+                }
                 _ => self.ask_node(op, args).await,
             }
         })
@@ -168,8 +242,14 @@ impl EngineHost {
     }
 
     async fn node(&self) -> Result<Upstream, ToolError> {
-        let node = self.node.clone().wait_for(Option::is_some).await.ok().and_then(|n| n.clone());
-        node.ok_or_else(|| ToolError::new("coc-server is stopping"))
+        connected(&self.node).await
+    }
+
+    /// Where the sign-ins of this server are.
+    async fn scope(&self) -> Result<AccountScope, ToolError> {
+        let scope = self.ask_node("credentialScope", vec![]).await?;
+        serde_json::from_str(&scope.stringify().unwrap_or_default())
+            .map_err(|e| ToolError::new(format!("cannot tell where the sign-ins are: {e}")))
     }
 
     async fn stored(&self, op: &str, args: Vec<Js>) -> ToolResult {
@@ -217,9 +297,7 @@ impl EngineHost {
             Some(Js::Str(url)) => url.clone(),
             _ => format!("https://{host}/"),
         };
-        let scope = self.ask_node("credentialScope", vec![]).await?;
-        let scope: AccountScope = serde_json::from_str(&scope.stringify().unwrap_or_default())
-            .map_err(|e| ToolError::new(format!("cannot tell where the sign-ins are: {e}")))?;
+        let scope = self.scope().await?;
         let header = header_for(&self.credentials, &scope, &host, remote_url).await;
         let header = header.map_err(|error| ToolError::new(error.to_string()))?;
         Ok(header.map_or(Js::Undef, Js::Str))

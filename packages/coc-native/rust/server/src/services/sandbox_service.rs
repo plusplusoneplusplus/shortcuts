@@ -73,7 +73,6 @@ use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, 
 use super::sandbox_reads::Reads;
 use super::sandbox_thread_asks::ThreadStarts;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
-use crate::chat_database::ChatDatabase;
 use crate::rpc::{query, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
@@ -107,10 +106,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     reads.prepared = reads.starts.as_ref().map(ThreadStarts::prepared);
     let of_origin = reads.clone();
     registry.register_unary(LIST_SANDBOXES, move |request: ListSandboxesRequest| {
-        let (chats, node, reads) = (chats.clone(), node.clone(), of_origin.clone());
+        let reads = of_origin.clone();
         async move {
             if request.origin.is_empty() {
-                return list_sandboxes(chats, node).await;
+                return list_sandboxes(reads).await;
             }
             reads.of_origin(request.origin).await
         }
@@ -200,19 +199,39 @@ pub struct Context {
     /// The labels of the asked servers that have one.
     #[serde(default)]
     server_labels: HashMap<String, Value>,
-    /// The last disk scan, by sandbox id.
+    /// The last disk scan, by sandbox id: Node's, unless this process owns
+    /// the sandboxes.
     #[serde(default)]
-    measurements: HashMap<String, Measurement>,
+    pub measurements: HashMap<String, Measurement>,
+    /// Told while this process owns the sandboxes.
+    checks: Option<Checks>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Measurement {
-    measured_at: Value,
-    size_bytes: Option<f64>,
+pub struct Measurement {
+    pub measured_at: Value,
+    pub size_bytes: Option<f64>,
+}
+
+/// The settings of the regular checks ([`crate::sandbox_checks`]).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Checks {
+    pub idle_days: f64,
+    pub disk_warnings: bool,
+    pub min_free_bytes: f64,
+    pub max_sandbox_bytes: f64,
+    pub host_name: String,
 }
 
 impl Context {
+    pub fn checks(&self) -> Result<&Checks, Answer> {
+        self.checks.as_ref().ok_or_else(|| {
+            failed("reading Node's sandbox context", "the settings of the checks are missing")
+        })
+    }
+
     /// Refused, as in Node, on a server without a sandbox host.
     pub async fn ask(node: &Upstream, servers: &BTreeSet<String>) -> Result<Self, Answer> {
         let answer = query(node, CONTEXT_QUERY, &json!({ "servers": servers }))
@@ -227,18 +246,18 @@ impl Context {
     }
 }
 
-pub async fn list_sandboxes(
-    chats: ChatDatabase,
-    node: Upstream,
-) -> Result<ListSandboxesResponse, Answer> {
-    let (Some(database), Some(data_dir)) = (chats.get(), chats.data_dir()) else {
+pub async fn list_sandboxes(reads: Reads) -> Result<ListSandboxesResponse, Answer> {
+    let (Some(database), Some(data_dir)) = (reads.chats.get(), reads.chats.data_dir()) else {
         return Err(Answer::Decline);
     };
     let read = database.clone();
     let records = blocking(move || read_records(&read)).await;
     let servers = records.as_ref().map(|records| servers_of(records)).unwrap_or_default();
     // Node refuses before it reads anything when it has no sandbox host.
-    let context = Context::ask(&node, &servers).await?;
+    let mut context = Context::ask(&reads.node, &servers).await?;
+    if let Some(sandboxes) = &reads.sandboxes {
+        context.measurements = sandboxes.disk().measurements();
+    }
     let records = records.map_err(|error| failed("reading the sandboxes", error))?;
     let data_dir = data_dir.to_string_lossy().into_owned();
     let rows = blocking(move || overview(&database, &data_dir, records, &context))

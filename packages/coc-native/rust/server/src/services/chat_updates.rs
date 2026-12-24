@@ -6,7 +6,8 @@
 //!
 //! Node hears of a change after it is stored (`chat-changed` and
 //! `message-marked`, `server/processes/front-chat-events.ts`): it updates the
-//! open pages, the services that follow chats and a renamed queue task.
+//! open pages, the services that follow chats and a renamed queue task. Of a
+//! change to the lists alone, only the open pages hear (`chat-list-changed`).
 //!
 //! With the task queues here too, `chat_edits` takes the other fields and a
 //! message's text. Without them they are left to Node, whole request.
@@ -90,11 +91,14 @@ impl ChatReads {
             Ok((store, change))
         })
         .await?;
-        if let Some(change) = change {
-            let change = match change {
-                Change::Updated => "updated",
-                Change::Renamed => "renamed",
-            };
+        let change = match change {
+            Some(Change::Updated) => "updated",
+            Some(Change::Renamed) => "renamed",
+            None => "",
+        };
+        if change.is_empty() {
+            send_event(&self.node, "chat-list-changed", &json!({})).await;
+        } else {
             let body = json!({ "chatId": id, "change": change });
             send_event(&self.node, "chat-changed", &body).await;
         }
@@ -210,8 +214,8 @@ pub(super) fn save(database: &Database, id: &str, updates: Js) -> Read<()> {
     Ok(())
 }
 
-/// Write the fields `paths` names; answers what Node has to hear of it. A pin
-/// and a folder are read from the database by every list, so they need no word.
+/// Write the fields `paths` names; answers what Node has to hear of the chat.
+/// A pin, a folder and a return from the archive only change the lists.
 fn write_chat(database: &Database, chat: &Chat, paths: &[String]) -> Read<Option<Change>> {
     let has = |path: &str| paths.iter().any(|p| p == path);
     let id = &chat.id;

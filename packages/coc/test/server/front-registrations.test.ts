@@ -19,6 +19,7 @@ describe('front registrations', () => {
         changes: new ServerChangeFeed(),
         chats: { store },
         projects: { store } as FrontRegistrationDeps['projects'],
+        dreams: {},
         projectReplies: {},
         projectUpkeep: {},
         agentProviders: undefined,

@@ -52,7 +52,7 @@ import { getServerLogger } from '../logging/server-logger';
 import type { FrontThreadStarts } from './front-thread-starts';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
-import { openSandboxManager } from './native-sandbox-manager';
+import { openSandboxManager, type SandboxChecks } from './native-sandbox-manager';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { createSingleFlightScan, hasSandboxFolder, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
@@ -94,6 +94,8 @@ export interface SandboxServiceOptions {
     diskWarningMinFreeBytes?: () => number;
     diskWarningMaxSandboxBytes?: () => number;
     hostName?: () => string;
+    /** Days without use after which a sandbox is closed (`sandboxes.idleDays`; 0 = never), for coc-server's checks. */
+    idleDays?: () => number;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     /** Runs before the location is used; a throw says why no sandbox can be made there now. */
@@ -170,6 +172,8 @@ export class SandboxService {
     private readonly manager: SandboxEngine;
     /** What `coc-server` asks while it owns the sandboxes; absent when this process does. */
     readonly engineHost?: NativeHost;
+    /** Set while coc-server owns the sandboxes and looks at them regularly; this process then doesn't. */
+    readonly checks?: SandboxChecks;
     private readonly activity: SandboxActivity;
     private readonly now: () => string;
     private readonly firstChats: DocumentCollection<FirstChatRecord>;
@@ -204,7 +208,7 @@ export class SandboxService {
                 runSandboxOpSync<number | null>('chats.lastActivity', { chats: await this.chatFacts(sandbox.workspaceId) }) ?? Number.POSITIVE_INFINITY,
             isResolved: async sandbox => runSandboxOpSync('chats.allResolved', { chats: await this.chatFacts(sandbox.workspaceId) }),
         };
-        const { manager, engineHost } = openSandboxManager({
+        const { manager, engineHost, checks } = openSandboxManager({
             dataDir: options.dataDir,
             records: {
                 // Listed on every sandbox read and thread listing: kept in memory
@@ -249,6 +253,7 @@ export class SandboxService {
             },
         });
         this.manager = manager;
+        this.checks = checks;
         // The pull request calls of coc-server's sandboxes: AI, sign-ins and pushing are here.
         this.engineHost = engineHost && {
             ...engineHost,
@@ -305,9 +310,8 @@ export class SandboxService {
 
     /** The disk warnings of {@link status}; noting the free space raises or clears the low-disk one. */
     async diskWarnings(freeBytes: number | undefined): Promise<NonNullable<SandboxManagerStatus['diskWarnings']>> {
-        const enabled = this.options.diskWarningsEnabled?.() ?? true;
-        const minFreeBytes = this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3;
-        const maxSandboxBytes = this.options.diskWarningMaxSandboxBytes?.() ?? 30 * 1024 ** 3;
+        if (this.checks) {return this.checks.diskWarnings(freeBytes);}
+        const { diskWarnings: enabled, minFreeBytes, maxSandboxBytes, hostName } = this.checkSettings();
         this.observeDiskSpace(freeBytes, enabled, minFreeBytes);
         const largestRecords = (enabled ? this.manager.list().filter(hasSandboxFolder) : [])
             .map(record => ({ record, measurement: this.diskMeasurements.get(record.id) }))
@@ -320,16 +324,26 @@ export class SandboxService {
                 ...(process?.id ? { processId: process.id } : {}) };
         }));
         return {
-            enabled, hostName: this.options.hostName?.() ?? '', minFreeBytes, maxSandboxBytes, lowFree: this.lowDiskWarning, largest,
+            enabled, hostName, minFreeBytes, maxSandboxBytes, lowFree: this.lowDiskWarning, largest,
         };
     }
 
     /** Free-space-only poll; does not rescan the shared clone cache or Git sign-ins. */
     async checkDiskWarnings(): Promise<void> {
-        const enabled = this.options.diskWarningsEnabled?.() ?? true;
-        const minFreeBytes = this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3;
+        const { diskWarnings: enabled, minFreeBytes } = this.checkSettings();
         const freeBytes = await this.manager.diskFreeBytes();
         this.observeDiskSpace(freeBytes, enabled, minFreeBytes);
+    }
+
+    /** The settings of the regular checks, which coc-server reads too (`Checks` in `sandbox_service.rs`). */
+    private checkSettings() {
+        return {
+            idleDays: this.options.idleDays?.() ?? 0,
+            diskWarnings: this.options.diskWarningsEnabled?.() ?? true,
+            minFreeBytes: this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3,
+            maxSandboxBytes: this.options.diskWarningMaxSandboxBytes?.() ?? 30 * 1024 ** 3,
+            hostName: this.options.hostName?.() ?? '',
+        };
     }
 
     private observeDiskSpace(freeBytes: number | undefined, enabled: boolean, minFreeBytes: number): void {
@@ -472,6 +486,7 @@ export class SandboxService {
         lastOutput: Record<string, string>;
         serverLabels: Record<string, string>;
         measurements: Record<string, { measuredAt: string; sizeBytes?: number }>;
+        checks: { idleDays: number; diskWarnings: boolean; minFreeBytes: number; maxSandboxBytes: number; hostName: string };
     } {
         const labels: Array<[string, string]> = [];
         for (const server of servers) {
@@ -483,6 +498,7 @@ export class SandboxService {
         return {
             enabled: this.enabled, lastOutput: this.options.store.lastOutputTimes?.() ?? {},
             serverLabels: Object.fromEntries(labels), measurements: Object.fromEntries(measurements),
+            checks: this.checkSettings(),
         };
     }
 
@@ -860,6 +876,7 @@ export class SandboxService {
      * the ids closed.
      */
     async releaseFinished(): Promise<string[]> {
+        if (this.checks) {return this.checks.releaseFinished();}
         const hosting = this.options.isEnabled();
         const released: string[] = [];
         for (const record of this.manager.list()) {

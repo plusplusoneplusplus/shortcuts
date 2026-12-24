@@ -23,6 +23,7 @@ use crate::question_relay::Origin;
 use crate::rpc::{self, Upstream};
 use crate::services::agent_providers::recent_quota;
 use crate::task_queues::{RepoQueue, TaskQueues};
+use crate::workspace_directory::{rule, Directory};
 
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 /// Node asks every remote server, some of which may not answer.
@@ -80,6 +81,9 @@ pub struct OwnSources {
     pub queues: TaskQueues,
     pub catalog: AgentCatalog,
     pub node: Upstream,
+    /// The other servers, when this process keeps them and the channel to
+    /// them; Node lists them otherwise.
+    pub remotes: Option<Directory>,
 }
 
 fn list(text: &str) -> Vec<Js> {
@@ -134,6 +138,32 @@ enum Compacted {
     Busy,
     Unsupported,
     NoSession,
+}
+
+/// coc's `readRemotes`: the registered servers, and the repos they list.
+async fn own_remotes(
+    directory: &Directory,
+) -> Result<(Vec<RemoteServer>, Vec<RemoteRepo>), String> {
+    let (rows, entries) = directory.remote_listings().await?;
+    let text = |value: &Js, key: &str| value.prop(key).js_string();
+    let servers = rows.iter().filter(|row| row.prop("serverId").truthy()).map(|row| RemoteServer {
+        id: text(row, "serverId"),
+        name: text(row, "server"),
+        kind: text(row, "serverKind"),
+        online: row.prop("online").truthy(),
+    });
+    let repos =
+        entries.iter().filter(|entry| entry.prop("type") == Js::str("repo")).filter_map(|entry| {
+            let key = rule("parseCloneKey", vec![("value", entry.prop("id"))]).ok()?;
+            key.truthy().then(|| RemoteRepo {
+                server_id: text(&key, "serverId"),
+                workspace_id: text(&key, "workspaceId"),
+                name: text(entry, "name"),
+                online: entry.prop("online").truthy(),
+                ..RemoteRepo::default()
+            })
+        });
+    Ok((servers.collect(), repos.collect()))
 }
 
 impl OwnSources {
@@ -200,6 +230,9 @@ impl Sources for OwnSources {
     }
 
     async fn remotes(&self) -> Result<(Vec<RemoteServer>, Vec<RemoteRepo>), String> {
+        if let Some(directory) = &self.remotes {
+            return own_remotes(directory).await;
+        }
         let Remotes { servers, repos } = self.ask("messaging-remotes", &json!({})).await?;
         let server = |Server { id, name, kind, online }| RemoteServer { id, name, kind, online };
         let repo = |repo: Repo| RemoteRepo {
@@ -220,6 +253,13 @@ impl Sources for OwnSources {
         let body = json!({
             "serverId": server_id, "workspaceId": workspace_id, "limit": REMOTE_TOPIC_LIMIT,
         });
+        if let Some(directory) = &self.remotes {
+            let latest = directory.latest_chats(server_id, workspace_id, REMOTE_TOPIC_LIMIT as i32);
+            return match latest.await.map_err(RemoteFailure::Failed)? {
+                Some(chats) => Ok(chats.iter().map(topics::topic).collect()),
+                None => Err(RemoteFailure::Offline),
+            };
+        }
         let asked = self.ask("messaging-remote-chats", &body).await;
         match asked.map_err(RemoteFailure::Failed)? {
             RemoteChats::Chats(chats) => {

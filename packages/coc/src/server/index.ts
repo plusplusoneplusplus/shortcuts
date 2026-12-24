@@ -985,7 +985,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1168,6 +1168,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         agentProviders: rpcDeps.providers,
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        dreams: dreamsFront,
         projectUpkeep: projectUpkeep.front,
         projectReplies: handOffs.front,
         messaging: rpcDeps.messagingFront,
@@ -1333,6 +1334,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         process.stderr.write(`[ModelMetadataStore] warm-up failed: ${(err as Error)?.message ?? err}\n`);
     }
 
+    // Before the first connection: coc-server opens some at once and keeps them, and closing waits for those it can't end.
+    const activeSockets = new Set<import('net').Socket>();
+    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
     if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
     if (storeOwner('web_pages') === 'server') {
@@ -1411,7 +1415,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         } catch { /* best-effort */ }
     }
     activeWorkspaceBackgroundRefresher.start();
-    dreamIdleScheduler.start();
+    dreamIdleScheduler?.start();
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;
@@ -1424,8 +1428,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;
     const url = `http://${displayHost}:${publicPort}`;
 
-    const activeSockets = new Set<import('net').Socket>();
-    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
 
     return {
         server, store, wsServer, port: publicPort, host: publicHost, url,
@@ -1561,7 +1563,7 @@ export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
-export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from './schedule/schedule-manager';
+export { ScheduleManager, validateCronExpression, nextCronTime, describeCron, inspectCron } from './schedule/schedule-manager';
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons

@@ -108,7 +108,8 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
         expect((await store.getProcess(id))?.customTitle).toBeUndefined();
     });
 
-    it('leaves the rest to Node', async () => {
+    // With everything on, coc-server makes these changes too.
+    it.skipIf(process.env.COC_CONFORMANCE_OWNERS === 'all')('leaves the rest to Node', async () => {
         await same(ended, [
             change('metadata', { metadata: { a: 1 } }), change('title,metadata', { title: 'x', metadata: { a: 1 } }), change('autoCompact', { autoCompact: { enabled: true, thresholdTokens: '50000' } }),
             change('nothing'), { request: () => ({ chat: { id: 'none' }, updateMask: 'title' }) },

@@ -162,8 +162,8 @@ async fn lists_the_overview_from_the_chat_database() {
     assert_eq!(remote["serverId"], "srv-a");
     assert_eq!(remote["serverLabel"], "Laptop");
     assert_eq!(remote["projectId"], "p1");
-    assert_eq!(remote["measuredSizeBytes"], "4096");
-    assert_eq!(remote["measuredAt"], "2026-01-01T00:00:09Z");
+    // This process owns the sandboxes and has not measured them: not Node's numbers.
+    assert_eq!(remote.get("measuredSizeBytes"), None);
     assert_eq!(remote["activityAt"], "2026-01-01T00:00:30Z");
     assert_eq!(remote["availableRepos"], json!(["lib"]));
     assert_eq!(
@@ -445,13 +445,16 @@ async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
 
 /// A front that answers the writes, with the engine open and no sandbox limit.
 async fn writing_front(enabled: bool) -> (Front, tempfile::TempDir, Database) {
-    let context = json!({ "host": true, "enabled": enabled });
+    let checks = json!({
+        "idleDays": 7, "diskWarnings": true, "minFreeBytes": 1000, "maxSandboxBytes": 50,
+        "hostName": "box",
+    });
+    let context = json!({ "host": true, "enabled": enabled, "checks": checks });
     let answers = [
         ("sandbox-context", NodeAnswer::from(context)),
         ("sandbox-host", NodeAnswer::reply(full_host)),
         ("sandbox-stop-chats", NodeAnswer::from(json!({}))),
         ("sandbox-purge-chats", NodeAnswer::from(json!({}))),
-        ("sandbox-release-finished", NodeAnswer::from(json!({ "released": ["sb0"] }))),
     ];
     let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
     engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
@@ -553,7 +556,7 @@ async fn a_purge_deletes_the_chats_of_a_deleted_sandbox_only() {
 }
 
 #[tokio::test]
-async fn at_the_limit_finished_sandboxes_are_closed_once_then_the_holders_named() {
+async fn at_the_limit_the_holders_that_are_not_finished_are_named() {
     let (front, data, db) = writing_front(true).await;
     put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "title": "Mine" })));
     let make = json!({ "title": "New", "repos": [{ "url": "https://github.com/o/app" }] });
@@ -561,8 +564,81 @@ async fn at_the_limit_finished_sandboxes_are_closed_once_then_the_holders_named(
     assert_eq!(refused["code"], "resource_exhausted", "{refused}");
     let message = refused["message"].as_str().unwrap();
     assert!(message.contains("- \"Mine\" (sb1): idle"), "{message}");
-    let released = ("sandbox-release-finished".to_owned(), "{}".to_owned());
-    assert_eq!(asked(&front), [released]);
+    assert!(asked(&front).is_empty());
+}
+
+fn stored(db: &Database, id: &str) -> Value {
+    let record = Documents::new(db.clone(), "sandboxes").unwrap().get("_server", id).unwrap();
+    serde_json::from_str(&record.unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn sandboxes_whose_work_is_done_are_closed() {
+    let (front, data, db) = writing_front(true).await;
+    for id in ["sb1", "sb2", "sb3"] {
+        put(&db, id, &on_disk(data.path(), id, json!({})));
+    }
+    let resolved = json!({ "workspaceId": "sandbox-sb1", "resolvedAt": at(9) });
+    chat(&db, "c1", "", json!({ "metadata": resolved, "endTime": at(5) }));
+    chat(&db, "c2", "sandbox-sb2", json!({ "endTime": at(5) }));
+    chat(&db, "c3", "sandbox-sb3", json!({ "status": "running" }));
+    let released = front.store("sandboxes/release-finished", json!({})).await;
+    assert_eq!(released, json!({ "result": ["sb1", "sb2"] }));
+    let states = ["sb1", "sb2", "sb3"].map(|id| stored(&db, id)["status"].clone());
+    assert_eq!(states, ["parked", "parked", "ready"]);
+    // An idle sandbox's chat may still wait for a look: it stays open.
+    let idle = front.rpc(GET, json!({ "id": "sb2" })).await;
+    assert_eq!(idle["sandbox"]["chats"][0].get("resolvedAt"), None, "{idle}");
+
+    let (front, data, db) = writing_front(false).await;
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({})));
+    chat(&db, "c1", "sandbox-sb1", json!({ "endTime": at(5) }));
+    let released = front.store("sandboxes/release-finished", json!({})).await;
+    assert_eq!(released, json!({ "result": [] }), "hosting is off");
+}
+
+#[tokio::test]
+async fn a_low_disk_is_told_with_the_largest_sandboxes() {
+    let (front, data, db) = writing_front(true).await;
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "title": "Big" })));
+    chat(&db, "c1", "sandbox-sb1", json!({}));
+    std::fs::write(data.path().join("sandboxes/sb1/file"), vec![1; 100_000]).unwrap();
+    let ask = |free: u32| front.store("sandboxes/disk-warnings", json!({ "freeBytes": free }));
+    let fine = ask(1000).await;
+    let nothing = json!({
+        "enabled": true, "hostName": "box", "minFreeBytes": 1000, "maxSandboxBytes": 50,
+        "lowFree": false, "largest": [],
+    });
+    assert_eq!(fine, json!({ "result": nothing }));
+    // Getting low measures the sandboxes.
+    let low = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            let low = ask(999).await["result"].clone();
+            assert_eq!(low["lowFree"], true);
+            if low["largest"] != json!([]) {
+                return low["largest"][0].clone();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    });
+    let low = low.await.unwrap();
+    assert_eq!(
+        (&low["id"], &low["title"], &low["processId"]),
+        (&json!("sb1"), &json!("Big"), &json!("c1"))
+    );
+    assert!(low["sizeBytes"].as_f64().unwrap() >= 100_000.0, "{low}");
+    let listed = front.rpc(LIST, json!({})).await;
+    assert_eq!(listed["sandboxes"][0]["measuredAt"], low["measuredAt"], "{listed}");
+}
+
+#[tokio::test]
+async fn without_the_settings_of_the_checks_there_is_an_error() {
+    let answers = [("sandbox-context", NodeAnswer::from(json!({ "host": true, "enabled": true })))];
+    let front = Front::start_answering("SANDBOX_SERVICE", answers).await;
+    let (front, _data, _db) = open_on(front).await;
+    let answer = front.store("sandboxes/disk-warnings", json!({})).await;
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("the settings of the checks are missing"), "{answer}");
 }
 
 #[tokio::test]

@@ -325,7 +325,7 @@ pub(crate) fn spread(metadata: &Js, patch: Vec<(&str, Js)>) -> Js {
 /// The session and cumulative token fields a finished turn writes
 /// (`finishedTurnTokenUpdates`, `buildSessionTokenUpdates` with
 /// `buildCumulativeTokenUsage`), the totals in Node's key order.
-fn token_updates(current: &Js, usage: Option<&Value>) -> Vec<(&'static str, Js)> {
+pub(crate) fn token_updates(current: &Js, usage: Option<&Value>) -> Vec<(&'static str, Js)> {
     let current = to_value(current);
     let made = process_lifecycle::token_updates(Some(&current), usage);
     let mut out = Vec::new();

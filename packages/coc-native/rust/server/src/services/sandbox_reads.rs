@@ -18,10 +18,10 @@ use coc_native_core::sandboxes::engine::Refusal;
 use coc_native_core::sandboxes::{run, run_ready};
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::cron::{crons_by_process, wakeups_by_process};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_index::{final_reply_preview, summaries_json, ReplyPreviews};
 use coc_native_core::transcripts::json::Json;
-use serde_json::{json, Value};
 use tokio::sync::Notify;
 
 use super::sandbox_messages::{
@@ -29,15 +29,13 @@ use super::sandbox_messages::{
 };
 use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_service::{blocking, chat_facts, read_records, Context, NoHost, NO_HOST};
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
-use crate::rpc::{query, Upstream};
+use crate::rpc::Upstream;
 use crate::sandboxes::{EngineHost, Sandboxes, COLLECTION, RECORDS_KEY};
 
 /// The `documents` collection of the sandbox threads' first chats.
 const FIRST_CHATS: &str = "sandbox-first-chats";
-/// Node's query for the disk warnings, which raises or clears its low-disk one.
-const DISK_QUERY: &str = "sandbox-disk-warnings";
 
 #[derive(Clone)]
 pub struct Reads {
@@ -158,14 +156,9 @@ impl Reads {
         let (engine, _) = self.engine()?;
         let args = Js::obj(vec![("enabled", Js::Bool(context.enabled))]);
         let status = engine.call("status", args).await.map_err(refused)?;
-        let free = match status.prop("disk").prop("freeBytes") {
-            Js::Num(free) => json!({ "freeBytes": free }),
-            _ => json!({}),
-        };
-        let warnings = query(&self.node, DISK_QUERY, &free).await;
-        let warnings = warnings.map_err(|e| node_query_failed("asking Node for its disk", e))?;
-        let warnings: &Value = &warnings;
-        capacity_message(&status, &Js::from_value(warnings)).map_err(unreadable)
+        let free = status.prop("disk").prop("freeBytes");
+        let warnings = self.disk_warnings(&context, &free).await?;
+        capacity_message(&status, &warnings).map_err(unreadable)
     }
 
     pub fn engine(&self) -> Result<(crate::sandboxes::SandboxEngine, EngineHost), Answer> {
@@ -192,15 +185,33 @@ pub struct Rules {
 
 impl Host for Rules {
     fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
-        if op != "chats" {
-            return self.engine.call(op, args);
-        }
+        let first = args.first().cloned().unwrap_or(Js::Undef);
+        let read = match op {
+            "chats" => chat_facts,
+            "hasScheduledWork" => has_scheduled_work,
+            _ => return self.engine.call(op, args),
+        };
         let database = self.database.clone();
         Box::pin(async move {
-            let workspace = args.first().cloned().unwrap_or(Js::Undef);
-            blocking(move || chat_facts(&database, &workspace)).await.map_err(ToolError::new)
+            blocking(move || read(&database, &first)).await.map_err(ToolError::new)
         })
     }
+}
+
+/// Whether one of the chats `ids` has a wake-up to come or an active cron: it
+/// means to come back to its folder.
+fn has_scheduled_work(database: &Database, ids: &Js) -> Result<Js, String> {
+    let failed = |error: coc_native_core::sqlite::Error| error.to_string();
+    for id in items(ids).iter().map(text) {
+        let wakeups = wakeups_by_process(database, &id).map_err(failed)?;
+        let crons = crons_by_process(database, &id).map_err(failed)?;
+        if wakeups.iter().any(|wakeup| wakeup.status == "pending")
+            || crons.iter().any(|cron| cron.status == "active")
+        {
+            return Ok(Js::Bool(true));
+        }
+    }
+    Ok(Js::Bool(false))
 }
 
 /// The open database and the artifacts of its data directory.

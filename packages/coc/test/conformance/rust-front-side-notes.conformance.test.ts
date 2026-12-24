@@ -43,6 +43,8 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         fs.mkdirSync(temp);
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
+            // The models are made up inside Node.
+            COC_STORE_OWNER_AGENT_CATALOG: 'node',
             COC_SIDE_NOTE_LOG: log, TMPDIR: temp, TEMP: temp,
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'side-note-control.mjs')).href}`,
         });
