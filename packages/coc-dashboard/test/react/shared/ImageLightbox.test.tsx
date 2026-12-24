@@ -63,4 +63,12 @@ describe('ImageLightbox', () => {
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(onClose).not.toHaveBeenCalled();
     });
+
+    it('offers to run the code of an SVG that has some', async () => {
+        const svg = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`)}`;
+        const { rerender } = render(<ImageLightbox src={svg('<script>go()</script>')} onClose={() => {}} />);
+        expect(await screen.findByTestId('run-code-button')).toBeTruthy();
+        rerender(<ImageLightbox src={svg('<circle r="1"/>')} onClose={() => {}} />);
+        expect(screen.queryByTestId('run-code-button')).toBeNull();
+    });
 });
