@@ -386,6 +386,9 @@ app.whenReady().then(async () => {
         emit('address-copy-state', { committed, afterPopup, redirected, updated, loading, stopped });
     } else {
         emit('open', { result: opened, home, report: reports.get('main') });
+        // macOS gives a window keyboard focus only while its app is the active
+        // one, which a CI runner does not make it on its own.
+        if (process.platform === 'darwin') app.focus({ steal: true });
         main.focus();
         await call(main, 'focus', 'main');
         command('main', 'report');

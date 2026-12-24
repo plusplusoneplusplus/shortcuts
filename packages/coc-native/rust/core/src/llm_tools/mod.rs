@@ -32,6 +32,7 @@ mod projects;
 mod pull_requests;
 mod send;
 mod system_one;
+mod thread_moves;
 pub(crate) mod threads;
 mod web_search;
 
@@ -174,6 +175,7 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
             args.prop("autoMerge").truthy(),
         ))),
         "propose_linked_pull_requests" => Ok(linked_plans::propose(args, ctx, host).await),
+        "move_thread" => Ok(thread_moves::move_thread(args, ctx, host).await),
         "add_project_repo" => Ok(project_repos::add(args, ctx, host).await),
         "systemOne.resolve" => Ok(system_one::resolve(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),

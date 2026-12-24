@@ -538,6 +538,8 @@ describe('BrowserAnnotationTab document transport', () => {
         f.view.captureAnnotation!.mockRejectedValueOnce(new Error('Native preview unavailable'));
         try {
             await f.tab.start(); f.select(); await f.tab.poll();
+            // The viewer learns why the selection has no picture.
+            expect(f.sink.events.mock.calls[0][0][0]).toMatchObject({ captureId: '1', captureError: 'Native preview unavailable' });
             expect(f.sink.events.mock.calls[0][0][0].image).toBeUndefined();
             expect(root.querySelector('[role="status"]')!.textContent).toContain('Native preview unavailable');
             expect(root.querySelector<HTMLButtonElement>('.save')!.disabled).toBe(true);
@@ -546,6 +548,7 @@ describe('BrowserAnnotationTab document transport', () => {
             retry.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
             await f.tab.poll();
             expect(f.sink.events).toHaveBeenLastCalledWith([expect.objectContaining({ captureId: '1', image: fixtureImage })]);
+            expect(f.sink.events.mock.lastCall![0][0].captureError).toBeUndefined();
             expect(f.view.captureAnnotation).toHaveBeenCalledTimes(2);
             expect(f.sink.ended).not.toHaveBeenCalled();
         } finally { await f.tab.stop(); spy.mockRestore(); }
