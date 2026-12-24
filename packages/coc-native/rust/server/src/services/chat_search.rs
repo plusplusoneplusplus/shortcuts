@@ -160,6 +160,7 @@ fn messages(database: &Database, req: SearchChatsRequest) -> Read<SearchChatsRes
         limit: i64::from(limit(req.limit, MESSAGES_LIMIT, MAX_MESSAGES_LIMIT)),
         offset: i64::from(req.offset.max(0)),
         include_archived: false,
+        earlier_in: None,
     };
     let page = search(database, js_trim(&req.query), &filter)?;
     Ok(SearchChatsResponse {

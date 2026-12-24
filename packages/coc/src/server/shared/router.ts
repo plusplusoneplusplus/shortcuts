@@ -37,6 +37,15 @@ const MIME_TYPES: Record<string, string> = {
     '.md': 'text/markdown; charset=utf-8',
 };
 
+/** An SVG opened as a page shows its picture and never runs its scripts with the dashboard's origin. */
+export const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+/** Only CoC's own pages may show the dashboard in a frame. */
+const DASHBOARD_FRAME_HEADERS = {
+    'Content-Security-Policy': "frame-ancestors 'self'",
+    'X-Frame-Options': 'SAMEORIGIN',
+};
+
 /** Default MIME type for unknown extensions */
 const DEFAULT_MIME = 'application/octet-stream';
 
@@ -191,6 +200,7 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
             const ifNoneMatch = req.headers['if-none-match'];
             if (ifNoneMatch === etag) {
                 res.writeHead(304, {
+                    ...DASHBOARD_FRAME_HEADERS,
                     'ETag': etag,
                     'Cache-Control': 'no-cache',
                 });
@@ -199,7 +209,7 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
             }
         }
         const html = typeof spaHtml === 'function' ? spaHtml() : spaHtml;
-        const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8' };
+        const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', ...DASHBOARD_FRAME_HEADERS };
         if (etag) {
             headers['ETag'] = etag;
             headers['Cache-Control'] = 'no-cache';
@@ -237,6 +247,8 @@ export function serveStaticFile(filePath: string, res: http.ServerResponse): boo
             'Content-Type': contentType,
             'Content-Length': stat.size,
             'Cache-Control': 'public, max-age=3600',
+            'X-Content-Type-Options': 'nosniff',
+            ...(ext === '.svg' ? { 'Content-Security-Policy': SVG_CONTENT_SECURITY_POLICY } : {}),
         });
 
         const stream = fs.createReadStream(normalizedPath);

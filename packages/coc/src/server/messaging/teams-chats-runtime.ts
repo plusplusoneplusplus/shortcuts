@@ -6,7 +6,7 @@ import {
     type TeamsIc3NotifyPolicy,
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { TeamsMessagingManager } from './teams-messaging-manager';
+import type { TeamsConnection } from './teams-messaging-manager';
 import { createCache, type CacheHandle } from '../cache';
 
 /** The slice of {@link Ic3ChatClient} the runtime uses; tests inject a fake. */
@@ -24,7 +24,7 @@ export type TeamsChatsState = 'not-configured' | 'signed-out' | 'ready';
 export type TeamsChatsEvent = TeamsIc3LiveEvent | { kind: 'status'; state: TeamsChatsState };
 
 export interface TeamsChatsRuntimeOptions {
-    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'> & Partial<Pick<TeamsMessagingManager, 'adoptIc3Region'>>;
+    teams: Pick<TeamsConnection, 'getIc3Region' | 'onIc3RegionChange'> & Partial<Pick<TeamsConnection, 'adoptIc3Region'>>;
     dataDir: string;
     createClient?: (options: Ic3DirectMessageOptions) => TeamsChatClient;
     /** First retry delay after a live watch stops on its own; doubles up to a minute. */
@@ -323,7 +323,7 @@ export class TeamsChatsRuntime {
                     await client.listChats(undefined, AbortSignal.timeout(DETECT_TIMEOUT_MS));
                     if (generation !== this.generation || this.disposed) {return;}
                     getLogger().info(LogCategory.AI, `[Teams chats] found the Teams region: ${region}`);
-                    adopt(region);
+                    await adopt(region);
                     return;
                 } catch (error) {
                     if (error instanceof TeamsOperationError && error.code === 'authentication') { signedOut = true; break; }

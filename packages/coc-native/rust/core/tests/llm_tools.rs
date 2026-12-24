@@ -295,6 +295,51 @@ fn calls_match_the_typescript_tools() {
     assert!(wrong.is_empty(), "{} differ:\n{first}", wrong.len());
 }
 
+#[test]
+fn a_chat_can_search_its_own_earlier_messages() {
+    let search = |args: &str, ctx: &str, found: &str| {
+        let answers = Js::parse(&format!(r#"{{"chats.search":{found}}}"#)).unwrap();
+        let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+        let (args, ctx) = (Js::parse(args).unwrap(), Js::parse(ctx).unwrap());
+        let result = run_ready("search_conversations", &args, &ctx, &host).unwrap().unwrap();
+        (result, host.calls.into_inner().unwrap())
+    };
+    let chat = r#"{"workspaceId":"ws","currentProcessId":"me","can":{"search":true}}"#;
+    let hit = r#"{"results":[{"processId":"me","turnIndex":7,"role":"assistant",
+        "timestamp":"2026-01-02","snippet":"Use <mark>Oslo</mark>"}],"total":1}"#;
+
+    let (result, calls) =
+        search(r#"{"query":" oslo ","in_this_chat":true,"workspaceId":"other"}"#, chat, hit);
+    assert_eq!(
+        canonical(&Js::Arr(calls)),
+        canonical(
+            &Js::parse(
+                r#"[{"op":"chats.search","args":["oslo",{"limit":10,"offset":0,"earlierIn":"me"}]}]"#
+            )
+            .unwrap()
+        )
+    );
+    assert_eq!(result.prop("processId"), Js::str("me"));
+    let row =
+        r#"[{"turnIndex":7,"role":"assistant","timestamp":"2026-01-02","snippet":"Use Oslo"}]"#;
+    assert_eq!(canonical(&result.prop("results")), canonical(&Js::parse(row).unwrap()));
+
+    let (none, _) =
+        search(r#"{"query":"x","in_this_chat":true}"#, chat, r#"{"results":[],"total":0}"#);
+    assert!(none.prop("message").js_string().contains("joined by OR"), "{none:?}");
+    for args in [r#"{"in_this_chat":true}"#, r#"{"in_this_chat":true,"query":"x","title":"t"}"#] {
+        let (refused, calls) = search(args, chat, hit);
+        assert_eq!(refused.prop("code"), Js::str("invalid"));
+        assert!(calls.is_empty());
+    }
+    let nameless = r#"{"can":{"search":true}}"#;
+    let (refused, _) = search(r#"{"query":"x","in_this_chat":true}"#, nameless, hit);
+    assert_eq!(refused.prop("code"), Js::str("unavailable"));
+    // Without it, the chat's own messages stay out of the results.
+    let (others, _) = search(r#"{"query":"oslo"}"#, chat, hit);
+    assert_eq!(others.prop("results"), Js::Arr(vec![]));
+}
+
 /// A chat whose reads and writes take a turn of the event loop each.
 struct SlowChat(Mutex<Vec<Js>>);
 

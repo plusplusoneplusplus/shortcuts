@@ -22,7 +22,7 @@ import {
 import { Spinner } from '../ui';
 import { cn } from '../ui/cn';
 import { useDismiss } from '../hooks/ui/useDismiss';
-import { tr } from '../../i18n';
+import { locale, tr } from '../../i18n';
 
 export { AGENT_PROVIDER_QUOTA_POLL_MS };
 
@@ -58,7 +58,7 @@ function formatLastUpdated(lastUpdated: string | null | undefined): string {
 
 function formatTimeRemaining(deltaMs: number): string {
     if (deltaMs <= 0) {
-        return 'due';
+        return tr('shared.resetPassed');
     }
     const totalMinutes = Math.floor(deltaMs / 60_000);
     const days = Math.floor(totalMinutes / (60 * 24));
@@ -78,9 +78,7 @@ export function formatResetDate(resetDate: string | undefined, now: number = Dat
     if (!Number.isFinite(timestamp)) {
         return tr('shared.resetNotReported');
     }
-    // Minute-level UTC timestamp (YYYY-MM-DD HH:MM) keeps the absolute reset
-    // unambiguous and deterministic across timezones.
-    const absolute = new Date(timestamp).toISOString().slice(0, 16).replace('T', ' ');
+    const absolute = new Date(timestamp).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
     return tr('shared.resetAbsoluteTimestamp', { absolute, timestamp: formatTimeRemaining(timestamp - now) });
 }
 

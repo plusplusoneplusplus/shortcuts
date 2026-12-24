@@ -21,11 +21,11 @@ describe('typed async process search', () => {
                 CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT,
                     status TEXT, type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
                 CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
-                    role TEXT, content TEXT, interrupted INTEGER);
+                    role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT);
                 CREATE VIRTUAL TABLE conversation_search USING fts5(content);
                 INSERT INTO processes VALUES ('one', 0, 'ws-a', 'completed', 'chat', '2026-01-02',
                     NULL, 'preview', '2026-01-01');
-                INSERT INTO conversation_turns VALUES (1, 'one', 0, 'user', 'find native', 0);
+                INSERT INTO conversation_turns VALUES (1, 'one', 0, 'user', 'find native', 0, '2026-01-01T01:00:00Z');
                 INSERT INTO conversation_search(rowid, content) VALUES (1, 'find native');
             `);
             const pending = db.searchConversations('native*', { workspaceId: 'ws-a' });
@@ -37,6 +37,7 @@ describe('typed async process search', () => {
                     snippet: 'find <mark>native</mark>', rank: expect.any(Number),
                     promptPreview: 'preview', processStatus: 'completed',
                     processType: 'chat', workspaceId: 'ws-a', startTime: '2026-01-01',
+                    timestamp: '2026-01-01T01:00:00Z',
                 }],
             });
             db.pragma('user_version = 40');

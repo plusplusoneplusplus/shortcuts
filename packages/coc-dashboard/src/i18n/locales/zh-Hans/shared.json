@@ -13,6 +13,7 @@
     "lastUpdatedHoursDAgo": "{{hours}} 天前更新",
     "daysDHoursHLeft": "剩余 {{days}} 天 {{hours}} 小时",
     "hoursHMinutesMLeft": "剩余 {{hours}} 小时 {{minutes}} 分钟",
+    "resetPassed": "已过",
     "resetNotReported": "未报告重置时间",
     "resetAbsoluteTimestamp": "重置于 {{absolute}} · {{timestamp}}",
     "usedRequestsEntitlementRequestsUsed": "已使用 {{usedRequests}} / {{entitlementRequests}}",

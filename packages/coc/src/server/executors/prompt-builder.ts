@@ -38,7 +38,7 @@ import { createSuggestFollowUpsTool } from '../llm-tools/suggest-follow-ups-tool
 import { createTavilyWebSearchTool } from '../llm-tools/tavily-web-search-tool';
 import { createCreatePullRequestTool, type CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../llm-tools/query-pull-request-tool';
-import { ChatPadStore } from '../pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import { createPadSetTool } from '../llm-tools/pad-tools';
 
 // The prompt text helpers that were here (selected-skill directive, queued

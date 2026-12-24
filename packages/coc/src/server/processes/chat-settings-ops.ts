@@ -16,7 +16,7 @@ import type { QueueExecutorBridge } from '../core/api-handler';
 import { planChatPatch } from '@plusplusoneplusplus/coc-native';
 import { APIError, nativeRule } from '../errors';
 import { emitPadUpdated } from '../streaming/sse-handler';
-import { ChatPadStore, PadValidationError, type ChatPad, type ReplacePadInput } from '../pad/pad-store';
+import { ChatPadStore, PadValidationError, type ChatPad, type ReplacePadInput } from '@plusplusoneplusplus/coc-native';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { processOperationAdmission } from './process-operation-admission';
 import { cancelQueuedCompaction, compactProcess } from './compact-process';

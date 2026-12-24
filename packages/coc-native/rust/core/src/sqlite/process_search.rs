@@ -14,6 +14,9 @@ pub struct SearchFilter {
     pub limit: i64,
     pub offset: i64,
     pub include_archived: bool,
+    /// Search only this chat, archived or not, before its latest user message.
+    /// `since` and `until` then bound the messages' own times.
+    pub earlier_in: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -29,6 +32,8 @@ pub struct SearchHit {
     pub process_type: String,
     pub workspace_id: String,
     pub start_time: String,
+    /// When the matching message was written.
+    pub timestamp: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -97,10 +102,21 @@ pub fn search_conversations(
         }
         let mut predicates =
             vec!["conversation_search MATCH ?".to_string(), "ct.interrupted = 0".to_string()];
-        if !filter.include_archived {
+        if !filter.include_archived && filter.earlier_in.is_none() {
             predicates.push("p.archived = 0".to_string());
         }
         let mut values = vec![rusqlite::types::Value::Text(sanitized)];
+        let mut active_at = "p.last_event_at";
+        if let Some(chat) = &filter.earlier_in {
+            active_at = "ct.timestamp";
+            predicates.push(
+                "ct.deleted_at IS NULL AND ct.process_id = ? AND ct.turn_index < \
+                 (SELECT MAX(turn_index) FROM conversation_turns \
+                  WHERE process_id = ct.process_id AND role = 'user')"
+                    .into(),
+            );
+            values.push(chat.clone().into());
+        }
         if let Some(workspace) = &filter.workspace_id {
             predicates.push("p.workspace_id = ?".into());
             values.push(workspace.clone().into());
@@ -115,11 +131,11 @@ pub fn search_conversations(
             values.push(process_type.clone().into());
         }
         if let Some(since) = &filter.since {
-            predicates.push("p.last_event_at >= ?".into());
+            predicates.push(format!("{active_at} >= ?"));
             values.push(since.clone().into());
         }
         if let Some(until) = &filter.until {
-            predicates.push("p.last_event_at < ?".into());
+            predicates.push(format!("{active_at} < ?"));
             values.push(until.clone().into());
         }
         let from = format!(
@@ -141,7 +157,8 @@ pub fn search_conversations(
         let sql = format!(
             "SELECT ct.process_id, ct.turn_index, ct.role, \
              snippet(conversation_search, 0, '<mark>', '</mark>', '…', 48), cs.rank, \
-             p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time \
+             p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time, \
+             ct.timestamp \
              {from} ORDER BY cs.rank LIMIT ? OFFSET ?"
         );
         let mut statement = connection.prepare(&sql)?;
@@ -159,6 +176,7 @@ pub fn search_conversations(
                     process_type: row.get(8)?,
                     workspace_id: row.get(9)?,
                     start_time: row.get(10)?,
+                    timestamp: row.get(11)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
