@@ -396,14 +396,20 @@ pub async fn get_chat(addr: SocketAddr, id: &str) -> Result<Option<Chat>, RpcErr
     }
 }
 
+/// The Connect error in the `body` of an answer.
+fn refusal(body: &str) -> Option<ConnectError> {
+    let error: serde_json::Value = serde_json::from_str(body).ok()?;
+    let code = Code::named(error["code"].as_str()?);
+    Some(ConnectError::new(code, error["message"].as_str().unwrap_or_default()))
+}
+
 /// The folder of a repo or sandbox checkout, as the Node server resolves
 /// `repo_id` now. Ask on every request and never keep the answer: Node owns
 /// the workspaces, and a repo can move or go away at any time.
 ///
-/// `Err` is the answer the asking handler gives: `Decline` when Node refuses
-/// the id or answers without a folder, so the proxied request gets Node's own
-/// error; `Unavailable` when Node does not answer; `Internal` when the lookup
-/// fails, which is never handed to Node.
+/// `Err` is the answer the asking handler gives: Node's own refusal of the id;
+/// `Unavailable` when Node does not answer; `Internal` when the lookup fails.
+/// `Decline` when Node answers without a folder.
 pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
     Ok(repo_status(addr, repo_id).await?.root_path)
 }
@@ -420,7 +426,9 @@ pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusRes
     match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
         Ok(status) if !status.root_path.is_empty() => Ok(status),
         Ok(_) => Err(Answer::Decline),
-        Err(RpcError::Status(status, _)) if status.is_client_error() => Err(Answer::Decline),
+        Err(RpcError::Status(status, body)) if status.is_client_error() => {
+            Err(refusal(&body).map_or(Answer::Decline, Answer::Error))
+        }
         Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
             Code::Unavailable,
             "the CoC server is not reachable",

@@ -12,10 +12,8 @@
 //! the addon, so both refuse the same paths with the same words. After a
 //! write Node re-walks the repo's file indexes before it answers; here
 //! `Files::changed` has this process and Node do that, and the answer waits.
-//!
-//! Declined before any work, so Node answers: a `ReplaceText` regular
-//! expression the matcher refuses, as Node words that error with its own
-//! JavaScript engine.
+//! A bad `ReplaceText` regular expression is refused in the words of
+//! this matcher, not of JavaScript's.
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -30,7 +28,7 @@ use coc_base::workspace::{node_path_resolve, node_path_resolve_from};
 use coc_native_core::child_process::is_switch;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_files::{
-    build_matcher, delete_entry, read_blob, replace_content, write_blob, ReplaceFile,
+    delete_entry, read_blob, replace_content, write_blob, ReplaceFile,
     ReplaceOptions, ReplaceTarget, RepoFilesError,
 };
 use coc_native_core::repos::rules;
@@ -367,11 +365,6 @@ async fn replace(files: Files, req: ReplaceTextRequest) -> Result<ReplaceTextRes
         regex: req.regex,
         preserve_case: req.preserve_case,
     };
-    if let Err(RepoFilesError::InvalidArg(message)) = build_matcher(&req.query, options) {
-        if message.starts_with("Invalid regular expression: ") {
-            return Err(Answer::Decline);
-        }
-    }
     let root = req.root.unwrap_or_default();
     if root.kind != RootKind::Repo as i32 {
         return Err(invalid("text is replaced in repo roots"));

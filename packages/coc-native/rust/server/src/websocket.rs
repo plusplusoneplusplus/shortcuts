@@ -179,8 +179,10 @@ fn call(first: &[u8], local: &Registry, node: Upstream, from_phone: bool) -> Res
         Value::Null => Bytes::from_static(b"{}"),
         request => request.to_string().into(),
     };
-    let here = local.stream(method).and_then(|handler| handler(Codec::Json, request.clone()));
-    Ok(here.unwrap_or_else(|| rpc::server_stream(node, method, Codec::Json, request, from_phone)))
+    Ok(match local.stream(method) {
+        Some(handler) => handler(Codec::Json, request),
+        None => rpc::server_stream(node, method, Codec::Json, request, from_phone),
+    })
 }
 
 fn text(kind: char, json: &[u8]) -> Message {

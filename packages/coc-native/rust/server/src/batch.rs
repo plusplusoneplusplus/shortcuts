@@ -7,68 +7,71 @@
 //! `batch-reads.ts`, each answer is sent as soon as it is ready, tagged with
 //! its index, whatever the order.
 //!
-//! Only the plain form is split: the Connect streaming protocol in JSON, under
-//! the same rules as a unary call (`Registry::is_plain_call`). A batch in any
-//! other form, or without a read of ours, goes to Node as it came.
+//! A batch without a read of ours goes to Node as it came; one that no server
+//! can run is refused here.
 
 use std::future::Future;
 use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use coc_api::v1::{BatchRead, BatchReadsRequest, BatchReadsResponse};
-use coc_native_core::transcripts::json::write_js_string;
+use coc_native_core::transcripts::json::Json;
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::http::request::Parts;
 use hyper::{Response, StatusCode};
 use tokio::task::JoinSet;
 
-use crate::json;
 use crate::proxy::ProxyBody;
-use crate::services::{Answer, Code, Codec, Handler, Registry};
+use crate::services::{self, Answer, Code, Codec, ConnectError, Handler, Registry};
 use crate::streams::{
-    self, envelope, put_envelope, unreachable, Envelopes, Out, ACCEPT, COMPRESSED, ENCODING,
-    END_STREAM,
+    self, put_envelope, unreachable, Envelopes, Out, ACCEPT, COMPRESSED, ENCODING, END_STREAM,
 };
 
 pub const METHOD: &str = "coc.v1.ServerService/BatchReads";
-const CONTENT_TYPE: &str = "application/connect+json";
-/// coc-api's `MAX_BATCH_READS`; Node words the refusal of a larger batch.
+/// coc-api's `MAX_BATCH_READS`.
 const MAX_READS: usize = 64;
 
 /// A batch's reads, each with its index in the client's request.
 pub struct Split {
+    codec: Codec,
     owned: Vec<(u32, Handler, BatchRead)>,
+    /// Calls of ours that a batch may not run.
+    refused: Vec<(u32, ConnectError)>,
     node: Vec<(u32, BatchRead)>,
 }
 
-/// Whether the headers are those of a batch that may be split. The caller has
-/// checked what every plain call needs.
-pub fn is_plain(headers: &HeaderMap) -> bool {
-    let is = |name: &str, wanted: &str| headers.get(name).is_some_and(|value| value == wanted);
-    is("content-type", CONTENT_TYPE)
-        && headers.get("connect-protocol-version").is_none_or(|version| version == "1")
-        && streams::timeout(headers).is_ok()
-}
-
-/// The reads in `body`, or `None` when none is ours or the batch is one Node
-/// refuses: then Node gets it as it came.
-pub fn split(registry: &Registry, headers: &HeaderMap, body: &[u8]) -> Option<Split> {
-    let (0, message, rest) = envelope(body)? else { return None };
-    if !rest.is_empty() {
-        return None;
+/// The reads in `message`; `None` when none is ours, so that Node gets the
+/// batch as it came.
+pub fn split(
+    registry: &Registry,
+    headers: &HeaderMap,
+    codec: Codec,
+    message: Bytes,
+) -> Result<Option<Split>, ConnectError> {
+    let request: BatchReadsRequest = services::decode(codec, message)?;
+    let count = request.reads.len();
+    if count > MAX_READS {
+        let why = format!("a batch carries at most {MAX_READS} reads (got {count})");
+        return Err(ConnectError::new(Code::InvalidArgument, why));
     }
-    let request: BatchReadsRequest = json::decode(message)?;
-    if request.reads.len() > MAX_READS {
-        return None;
-    }
-    let mut split = Split { owned: Vec::new(), node: Vec::new() };
+    let mut split = Split { codec, owned: Vec::new(), refused: Vec::new(), node: Vec::new() };
     for (index, read) in (0..).zip(request.reads) {
-        match registry.handler_for(&read.method, headers).filter(|_| is_read(&read.method)) {
+        let method = &read.method;
+        let handler = registry.handler_for(method, headers);
+        if handler.is_none() && registry.stream(method).is_none() {
+            split.node.push((index, read));
+            continue;
+        }
+        match handler.filter(|_| is_read(method)) {
             Some(handler) => split.owned.push((index, handler, read)),
-            None => split.node.push((index, read)),
+            None => {
+                let why = format!("{method} is not a read; a batch runs only Get* and List* calls");
+                split.refused.push((index, ConnectError::new(Code::InvalidArgument, why)));
+            }
         }
     }
-    (!split.owned.is_empty()).then_some(split)
+    let ours = !split.owned.is_empty() || !split.refused.is_empty();
+    Ok(ours.then_some(split))
 }
 
 /// coc-api's `READ_NAME`: `Get` or `List`, then a capital.
@@ -84,13 +87,17 @@ where
     F: Fn(Parts, Bytes) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Response<ProxyBody>> + Send + 'static,
 {
-    let (out, res) = Out::open(CONTENT_TYPE, &parts.headers);
-    let batch = Arc::new(Batch { parts, forward, out });
+    let (out, res) = Out::open(streams::content_type(split.codec), &parts.headers);
+    let batch = Arc::new(Batch { parts, codec: split.codec, forward, out });
     tokio::spawn(async move {
         let mut reads = JoinSet::new();
         if !split.node.is_empty() {
             let batch = Arc::clone(&batch);
             reads.spawn(async move { batch.ask_node(split.node).await });
+        }
+        for (index, refusal) in split.refused {
+            let batch = Arc::clone(&batch);
+            reads.spawn(async move { batch.refuse(index, refusal).await });
         }
         for (index, handler, read) in split.owned {
             let batch = Arc::clone(&batch);
@@ -117,6 +124,7 @@ where
 struct Batch<F> {
     /// The client's request.
     parts: Parts,
+    codec: Codec,
     forward: F,
     out: Out,
 }
@@ -131,29 +139,36 @@ where
         // Node takes blank text for an empty request; its `trim` also strips
         // characters that no JSON text has.
         let blank = read.request_json.trim().is_empty();
-        let body = if blank { "{}".to_owned() } else { read.request_json.clone() };
-        let (field, value) = match handler(Codec::Json, body.into()).await {
-            Answer::Decline => return self.ask_node(vec![(index, read)]).await,
-            Answer::Message(bytes) => {
-                let mut message = open(index);
-                message.push_str("\"responseJson\":");
-                write_js_string(&mut message, &String::from_utf8_lossy(&bytes));
-                message.push('}');
-                self.out.message(0, message.into()).await;
-                return Ok(());
-            }
-            Answer::Error(error) => (error.code.as_str(), error.message),
-        };
-        let mut message = open(index);
-        message.push_str("\"errorCode\":");
-        write_js_string(&mut message, field);
-        if !value.is_empty() {
-            message.push_str(",\"errorMessage\":");
-            write_js_string(&mut message, &value);
+        if !blank && Json::parse(&read.request_json).is_none() {
+            let why = format!("request_json for {} is not JSON", read.method);
+            return self.refuse(index, ConnectError::new(Code::InvalidArgument, why)).await;
         }
-        message.push('}');
-        self.out.message(0, message.into()).await;
+        let body = if blank { "{}".to_owned() } else { read.request_json.clone() };
+        match handler(Codec::Json, body.into()).await {
+            Answer::Decline => self.ask_node(vec![(index, read)]).await,
+            Answer::Message(bytes) => {
+                let response_json = String::from_utf8_lossy(&bytes).into_owned();
+                self.send(&BatchReadsResponse { index, response_json, ..Default::default() }).await;
+                Ok(())
+            }
+            Answer::Error(error) => self.refuse(index, error).await,
+        }
+    }
+
+    /// Tell the client that one of its reads failed.
+    async fn refuse(&self, index: u32, error: ConnectError) -> Result<(), Bytes> {
+        let answer = BatchReadsResponse {
+            index,
+            error_code: error.code.as_str().to_owned(),
+            error_message: error.message,
+            ..Default::default()
+        };
+        self.send(&answer).await;
         Ok(())
+    }
+
+    async fn send(&self, answer: &BatchReadsResponse) {
+        self.out.message(0, services::encode(self.codec, answer)).await;
     }
 
     /// Have Node run `reads` as a batch of their own and pass its answers on
@@ -161,11 +176,12 @@ where
     async fn ask_node(&self, reads: Vec<(u32, BatchRead)>) -> Result<(), Bytes> {
         let (indexes, reads): (Vec<u32>, Vec<BatchRead>) = reads.into_iter().unzip();
         let mut body = BytesMut::new();
-        put_envelope(&mut body, 0, json::encode(&BatchReadsRequest { reads }).as_bytes());
+        put_envelope(&mut body, 0, &services::encode(self.codec, &BatchReadsRequest { reads }));
         let mut parts = self.parts.clone();
         parts.headers.insert(header::CONTENT_LENGTH, HeaderValue::from(body.len()));
         // The answers are read here, and compressed again for the client.
         parts.headers.remove(ACCEPT);
+        parts.headers.remove(ENCODING);
         let res = (self.forward)(parts, body.freeze()).await;
         let plain = res.headers().get(ENCODING).is_none_or(|encoding| encoding == "identity");
         if res.status() != StatusCode::OK || !plain {
@@ -179,25 +195,16 @@ where
             if flags & END_STREAM != 0 {
                 return if &message[..] == b"{}" { Ok(()) } else { Err(message) };
             }
-            let answer: Option<BatchReadsResponse> = json::decode(&message);
-            let Some(mut answer) = answer else { return Err(unreachable()) };
+            let answer = services::decode::<BatchReadsResponse>(self.codec, message);
+            let Ok(mut answer) = answer else { return Err(unreachable()) };
             let Some(index) = indexes.get(answer.index as usize) else {
                 return Err(unreachable());
             };
             answer.index = *index;
-            self.out.message(0, json::encode(&answer).into()).await;
+            self.send(&answer).await;
         }
         // Node went away before it had answered everything.
         Err(unreachable())
-    }
-}
-
-/// A `BatchReadsResponse` up to its index; JSON leaves out a zero.
-fn open(index: u32) -> String {
-    if index == 0 {
-        "{".to_owned()
-    } else {
-        format!("{{\"index\":{index},")
     }
 }
 

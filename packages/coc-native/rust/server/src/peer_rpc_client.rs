@@ -138,7 +138,7 @@ impl PeerClient {
         request: &impl Name,
     ) -> Result<A, CallError> {
         let answer = self.text(method, &json::encode(request)).await?;
-        json::decode(answer.as_bytes()).ok_or_else(|| {
+        json::decode(answer.as_bytes()).map_err(|_| {
             CallError::from(format!("{} gave an answer that can't be read", self.label))
         })
     }

@@ -427,7 +427,7 @@ impl GitAsk {
         let answer = slow_query(node, GIT_QUERY, &ask).await;
         let answer = answer.map_err(|error| node_query_failed(what, error))?;
         for repo in repos {
-            let git = answer.get(&repo.id).and_then(|git| decode(git.to_string().as_bytes()));
+            let git = answer.get(&repo.id).and_then(|git| decode(git.to_string().as_bytes()).ok());
             repo.git = Some(git.ok_or_else(|| failed(what, format!("no status of {}", repo.id)))?);
         }
         Ok(())

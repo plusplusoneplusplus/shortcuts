@@ -23,6 +23,7 @@ pub mod agent_git;
 pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
+pub mod calls;
 pub mod canvas_extensions;
 pub mod chat_database;
 pub mod chat_delivery;

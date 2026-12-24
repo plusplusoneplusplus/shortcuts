@@ -257,7 +257,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         // Node looks in its queue and words the errors.
         for (const request of [
             { chatId: 'queue_bare' }, { chatId: 'bare', workspaceId: 'other' }, { chatId: 'bare', workspaceId: 'other', view: 'MESSAGE_VIEW_FULL' },
-            { chatId: 'none' }, { chatId: 'none', view: 'MESSAGE_VIEW_FULL' }, {}, { chatId: 'bare', pageToken: 'x' },
+            { chatId: 'none' }, { chatId: 'none', view: 'MESSAGE_VIEW_FULL' }, {},
         ]) {await same(request, false);}
     });
 });

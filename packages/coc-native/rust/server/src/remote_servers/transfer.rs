@@ -207,9 +207,8 @@ impl RemoteServers {
                 _ => fail(code_of_status(status), format!("HTTP {status}")),
             });
         }
-        json::decode(&body).ok_or_else(|| {
-            fail(Code::Internal, format!("the answer is not a {}", Res::full_name()))
-        })
+        json::decode(&body)
+            .map_err(|_| fail(Code::Internal, format!("the answer is not a {}", Res::full_name())))
     }
 }
 

@@ -11,7 +11,7 @@ use coc_api::v1::{
 };
 use coc_api::Message;
 use coc_server::rpc::{get_server, repo_root, RpcError};
-use coc_server::services::{Answer, Code};
+use coc_server::services::{Answer, Code, ConnectError};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
@@ -135,9 +135,11 @@ async fn asks_node_for_a_repo_root_without_reading_its_changes() {
 }
 
 #[tokio::test]
-async fn a_repo_node_refuses_is_left_to_node() {
-    let (addr, _) = fake_node(StatusCode::NOT_FOUND, br#"{"code":"not_found"}"#.to_vec()).await;
-    assert_eq!(repo_root(addr, "gone").await, Err(Answer::Decline));
+async fn a_repo_node_refuses_is_refused_in_its_words() {
+    let refusal = br#"{"code":"not_found","message":"no such repo"}"#.to_vec();
+    let (addr, _) = fake_node(StatusCode::NOT_FOUND, refusal).await;
+    let error = ConnectError::new(Code::NotFound, "no such repo");
+    assert_eq!(repo_root(addr, "gone").await, Err(Answer::Error(error)));
     let (addr, _) = fake_node(StatusCode::OK, Vec::new()).await;
     assert_eq!(repo_root(addr, "no-folder").await, Err(Answer::Decline));
 }

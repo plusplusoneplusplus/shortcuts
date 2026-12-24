@@ -67,11 +67,14 @@ impl ChatReads {
         req: UpdateChatRequest,
     ) -> Result<UpdateChatResponse, Answer> {
         let paths = req.update_mask.unwrap_or_default().paths;
-        if paths.is_empty() || !paths.iter().all(|path| CHAT_FIELDS.contains(&path.as_str())) {
-            return Err(Answer::Decline);
-        }
         let chat = req.chat.filter(|chat| !chat.id.is_empty());
         let chat = chat.ok_or_else(|| invalid("chat.id is required"))?;
+        if !paths.iter().all(|path| CHAT_FIELDS.contains(&path.as_str())) {
+            return Err(Answer::Decline);
+        }
+        if paths.is_empty() {
+            return Err(invalid("can't update nothing"));
+        }
         let has_state = paths.iter().any(|path| path == "state");
         if has_state && !matches!(chat.state(), ChatState::Done | ChatState::Idle) {
             return Err(invalid("state can only be set to DONE or IDLE"));

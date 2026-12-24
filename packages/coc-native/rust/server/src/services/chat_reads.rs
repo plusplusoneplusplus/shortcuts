@@ -22,7 +22,7 @@ use coc_api::v1::{
     Chat, ChatState, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
 };
 use coc_api::Message;
-use coc_api_core::paging::{offset_page, parse_offset_token};
+use coc_api_core::paging::offset_page;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::repo_groups::values::is_group_id;
@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::chat_service::{History, PAGE_SIZE};
-use super::{failed, node_query_failed, Answer};
+use super::{failed, node_query_failed, page_offset, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
@@ -276,8 +276,7 @@ impl ChatReads {
         if !req.repo_id.is_empty() {
             return if req.pinned_only { self.pinned(req).await } else { self.repo(req).await };
         }
-        let offset = req.page_token.as_bytes().to_vec();
-        let offset = parse_offset_token(&offset).ok_or(Answer::Decline)?;
+        let offset = page_offset(&req.page_token)?;
         let store = self.store()?;
         let context = Context::ask(&self.node, &[], Parts::Row).await?;
         let reads = Arc::clone(&self);

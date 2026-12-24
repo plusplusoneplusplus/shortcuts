@@ -38,7 +38,6 @@ const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp",
-    "calls with a compressed body",
     "usage limits, what chats that hang or leave commands running need, dreams, sandbox checks",
 ];
 
