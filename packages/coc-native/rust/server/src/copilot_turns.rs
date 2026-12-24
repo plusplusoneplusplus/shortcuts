@@ -154,9 +154,7 @@ impl Conn {
         let callback_routes = Arc::clone(&routes);
         let connection = tokio::task::spawn_blocking(move || {
             CopilotConnection::spawn(&options, move |batch| {
-                lines(
-                    batch.into_iter().filter_map(|event| route(event, &callback_routes)).collect(),
-                );
+                hand_on(batch, &callback_routes, &lines);
             })
         })
         .await
@@ -304,6 +302,21 @@ fn spawn_options(body: &Value) -> Result<CopilotSpawnOptions, ChannelError> {
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| invalid("`env` values must be strings"))?;
     Ok(CopilotSpawnOptions { command, args, cwd, env: Some(env) })
+}
+
+/// [`route`] a batch in the CLI's order: `lines` has what came before an
+/// answer when that answer's caller goes on.
+fn hand_on(batch: Vec<CopilotEvent>, routes: &Routes, lines: &impl Fn(Vec<Value>)) {
+    let mut unrouted = Vec::new();
+    for event in batch {
+        if matches!(event, Event::Response { .. }) && !unrouted.is_empty() {
+            lines(std::mem::take(&mut unrouted));
+        }
+        unrouted.extend(route(event, routes));
+    }
+    if !unrouted.is_empty() {
+        lines(unrouted);
+    }
 }
 
 /// Hand one CLI event to the run it belongs to, or make it Node's stream line.
@@ -648,5 +661,34 @@ async fn forward(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[test]
+    fn an_answer_never_overtakes_the_events_before_it() {
+        let routes = Routes::default();
+        let (tx, answer) = oneshot::channel();
+        let answer = RefCell::new(answer);
+        lock(&routes.waiters).insert(1, Waiter::Run(tx));
+        let event =
+            |method: &str| Event::Notification { method: method.into(), params: "{}".into() };
+        let batch = vec![
+            event("before"),
+            Event::Response { id: 1, outcome: Ok("{}".into()) },
+            event("after"),
+        ];
+        let heard = RefCell::new(Vec::new());
+        hand_on(batch, &routes, &|lines: Vec<Value>| {
+            let answered = answer.borrow_mut().try_recv().is_ok();
+            assert_eq!(answered, !heard.borrow().is_empty());
+            heard.borrow_mut().extend(lines.iter().map(|line| line["method"].clone()));
+        });
+        assert_eq!(heard.into_inner(), ["before", "after"]);
     }
 }
