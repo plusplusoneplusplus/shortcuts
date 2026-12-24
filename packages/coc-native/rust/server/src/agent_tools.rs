@@ -13,12 +13,14 @@
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
 //! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
-//! are read and changed here too, and a turn that runs here has its comments
+//! are read and changed here too, the question cards of a chat are kept here
+//! ([`questions`]), and a turn that runs here has its comments
 //! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
 //! this process owns them ([`Timers`]), and so are the sandboxes and other
 //! servers asked and changed ([`machines`]) and the messages chats send each
 //! other ([`Messages`]). The canvas tools and those that canvas extensions bring
-//! run in [`crate::canvas_extensions`]. The few operations
+//! run in [`crate::canvas_extensions`], and `browser` drives the browsers this
+//! process has ([`Browsers`]). The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -30,10 +32,12 @@
 //!
 //! Nothing here logs what a call carries.
 
+mod browser;
 mod documents;
 mod machines;
 mod messages;
 mod projects;
+mod questions;
 mod resolved_comments;
 mod scripts;
 mod timers;
@@ -75,17 +79,23 @@ use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 use crate::transforms::Transforms;
 
+pub use browser::Browsers;
 pub use machines::Machines;
 pub use messages::Messages;
 use resolved_comments::Resolving;
 pub use timers::Timers;
 
 /// What Node may run here by name (`run`).
-const SHARED: [&str; 3] =
-    ["decisions.answer", "decisions.postAuthRefusal", "decisions.clearAuthRefusal"];
+const SHARED: [&str; 4] = [
+    "browser.forget",
+    "decisions.answer",
+    "decisions.postAuthRefusal",
+    "decisions.clearAuthRefusal",
+];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
-const END_WITH_TURN: [&str; 3] = ["kusto_query", "execute_kusto_query", "execute_kusto_command"];
+const END_WITH_TURN: [&str; 4] =
+    ["browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -164,6 +174,7 @@ struct Inner {
     machines: OnceLock<Machines>,
     canvas_extensions: OnceLock<CanvasExtensions>,
     messages: OnceLock<Messages>,
+    browsers: OnceLock<Browsers>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
     /// The comments the turns that run here are resolving, by turn.
@@ -229,6 +240,7 @@ impl AgentTools {
             machines: OnceLock::new(),
             canvas_extensions: OnceLock::new(),
             messages: OnceLock::new(),
+            browsers: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
             resolving: Mutex::default(),
@@ -254,6 +266,14 @@ impl AgentTools {
     /// Send the chats' messages with what this process owns.
     pub fn with_messages(self, messages: Messages) -> Self {
         let _ = self.0.messages.set(messages);
+        self
+    }
+
+    /// The browsers of the `browser` tool; without them Node runs it.
+    pub fn with_browsers(self, browsers: Option<Browsers>) -> Self {
+        if let Some(browsers) = browsers {
+            let _ = self.0.browsers.set(browsers);
+        }
         self
     }
 
@@ -551,8 +571,12 @@ impl ServerHost<'_> {
                 None => extensions.tool(owner, tool, args.clone()).await,
             });
         }
+        // As the model saw the page when it made the call, however long that waits.
+        let takeovers = (self.tools.0.browsers.get().filter(|_| tool == "browser"))
+            .map(|browsers| browsers.desktop.takeovers(&context));
         let host = BoundHost {
             host: self,
+            takeovers,
             chat,
             context: &context,
             shown_project: Mutex::default(),
@@ -576,6 +600,8 @@ struct BoundHost<'a> {
     host: &'a ServerHost<'a>,
     chat: String,
     context: &'a Js,
+    /// How often the user had taken the browser over when a `browser` call came.
+    takeovers: Option<f64>,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
     /// The ids of the images this call sends along.
@@ -783,6 +809,12 @@ impl BoundHost<'_> {
             return answer;
         }
         if let Some(answer) = self.message_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.question_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.browser_answer(op, &args).await {
             return answer;
         }
         let tools = self.host.tools;

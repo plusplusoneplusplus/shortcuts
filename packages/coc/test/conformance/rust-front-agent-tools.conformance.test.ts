@@ -7,17 +7,22 @@
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import WebSocket from 'ws';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatService, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind, type Message } from '@plusplusoneplusplus/coc-api';
+import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/acp_turn/mock-agent.mjs');
 const why = process.platform === 'win32' ? 'the fake freehand is a script, not an executable, on Windows' : rustFrontUnavailable();
+const chromium = (() => { try { return findChromium(); } catch { return undefined; } })();
 /** What each owner answered, with ids and times taken out. */
 const answered = new Map<string, unknown[]>();
 
@@ -36,9 +41,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     const client = <T extends Parameters<typeof createClient>[0]>(service: T) =>
         createClient(service, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
     const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 15_000, interval: 50 });
-    const replies = async () => (await client(ChatService).listMessages({ chatId: chat, workspaceId: project, pageSize: 200 })).messages
-        .filter(message => message.role === Role.ASSISTANT)
-        .map(message => message.parts.map(part => part.kind.case === 'text' ? part.kind.value : '').join(''));
+    const replies = async () => {
+        const messages: Message[] = [];
+        let pageToken = '';
+        do {
+            const page = await client(ChatService).listMessages({ chatId: chat, workspaceId: project, pageSize: 200, pageToken });
+            messages.unshift(...page.messages);
+            pageToken = page.nextPageToken;
+        } while (pageToken);
+        return messages.filter(message => message.role === Role.ASSISTANT)
+            .map(message => message.parts.map(part => part.kind.case === 'text' ? part.kind.value : '').join(''));
+    };
     /** The answer of the endpoint to what the agent asked in this turn. */
     const answer = async () => {
         turns++;
@@ -50,7 +63,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const result = await answer();
         answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{8}-\d{6}-\d+/g, '<shot>').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -70,12 +83,15 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             fs.copyFileSync(path.resolve('test/fixtures/canvas-extensions', extension === 'counter' ? 'minimal' : extension, 'extension.mjs'), path.join(folder, 'extension.mjs'));
         }
         fs.writeFileSync(path.join(data, 'config.yaml'),
-            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nkusto:\n  enabled: true\ncanvasExtensions:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nkusto:\n  enabled: true\ncanvasExtensions:\n  enabled: true\nbrowserControl:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const freehand = path.join(dir, 'freehand');
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
+        // A container can't run Chromium's sandbox.
+        fs.writeFileSync(path.join(dir, 'chromium'), `#!/bin/sh\nexec '${chromium}' --no-sandbox --no-proxy-server "$@"\n`, { mode: 0o755 });
         github = await startFakeGitHub([]);
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_CANVAS_EXTENSIONS: owner,
+            COC_STORE_OWNER_PAGE_SOCKETS: owner, COC_STORE_OWNER_SERVER_BROWSER: owner, COC_BROWSER_PATH: path.join(dir, 'chromium'),
             COC_STORE_OWNER_CHAT_TIMERS: owner, COC_STORE_OWNER_PR_WATCHES: owner, COC_STORE_OWNER_COMMENTS: owner,
             COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
         }, false, data);
@@ -164,6 +180,79 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('fail_tool', {});
     }, 120_000);
 
+    it('drives the browser of the open desktop window, and of nobody once the turn is stopped', async () => {
+        expect((await call('browser', { action: 'tabs' })).text).toContain('No CoC desktop window is open');
+        const window = new WebSocket(`${front.url.replace('http', 'ws')}/ws`, { origin: front.url });
+        const got: { type: string; request?: { id: string; command: { action: string } }; id?: string }[] = [];
+        const main = { id: 'f-one', origin: 'https://a.test', name: '', document: 'd-one', status: 'ready', depth: 0 };
+        const shown = { tab: 't1', title: 'Shop', url: 'https://a.test/', frame: 'f-one', document: 'd-one', frames: [main] };
+        const button = { ref: 'e1', role: 'button', name: 'Buy', depth: 0, frame: 'f-one' };
+        try {
+            window.on('message', data => {
+                const message = JSON.parse(String(data)) as typeof got[number];
+                got.push(message);
+                const action = message.request?.command.action;
+                const result = action === 'tabs' ? { ...shown, tabs: [{ id: 't1', title: 'Shop', url: 'https://a.test/', engine: 'electron' }] }
+                    : action === 'screenshot' ? { ...shown, image: { mimeType: 'image/jpeg', data: '/9j/4A==' } }
+                    : { ...shown, elements: action === 'click' ? [button, { ...button, ref: 'e2', name: 'Pay' }] : [button] };
+                if (action && action !== 'wait') {window.send(JSON.stringify({ type: 'browser-command-result', reply: { id: message.request!.id, ok: true, result } }));}
+            });
+            await new Promise((resolve, reject) => { window.once('open', resolve); window.once('error', reject); });
+            window.send(JSON.stringify({ type: 'browser-capability', workspaceId: project, focused: true, humanTakeoverSupported: true }));
+            window.send(JSON.stringify({ type: 'ping' }));
+            await until(() => expect(got.map(message => message.type)).toContain('pong'));
+            expect((await call('browser', { action: 'tabs' })).text).toContain('t1');
+            expect((await call('browser', { action: 'select', tab: 't1' })).text).toContain('Buy');
+            // What the last command showed is known in the next turn.
+            expect((await call('browser', { action: 'click', ref: 'e1' })).text).toContain('Pay');
+            const shot = (await call('browser', { action: 'screenshot' })).text;
+            expect(fs.readFileSync(/<(.*browser-screenshots.*\.jpg)>/.exec(shot)![1]).toString('base64')).toBe('/9j/4A==');
+            await call('browser', { action: 'request_human' });
+            await call('browser', { action: 'dance' });
+
+            await client(ChatService).sendMessage({ chatId: chat, text: 'COCTOOL browser {"action":"wait","ms":1000}', workspaceId: project });
+            const waiting = await until(() => { const sent = got.find(message => message.request?.command.action === 'wait'); expect(sent).toBeDefined(); return sent!; });
+            await client(ChatService).stopChat({ id: chat, workspaceId: project });
+            await until(() => expect(got).toContainEqual({ type: 'browser-command-cancel', id: waiting.request!.id }));
+            turns = (await replies()).length;
+        } finally {
+            window.close();
+        }
+    }, 120_000);
+
+    it.skipIf(!chromium)("drives the server's own browser", async () => {
+        const site = http.createServer((request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end(request.url === '/' ? '<title>Shop</title><button onclick="this.textContent=\'Bought\'">Buy</button>' : '<title>Other</title>');
+        });
+        await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve));
+        const { port } = site.address() as AddressInfo;
+        try {
+            const serverBrowser = async (on: boolean) => {
+                const response = await fetch(`${front.url}/rpc/coc.v1.SettingService/UpdateSettings`, {
+                    method: 'POST', headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'browserControl.serverBrowserEnabled': on } }),
+                });
+                expect(response.status).toBe(200);
+            };
+            await serverBrowser(true);
+            const opened = (await call('browser', { action: 'open', url: `http://127.0.0.1:${port}/` })).text;
+            expect(opened).toContain('Buy');
+            const [ref] = /e\d+(?= button)/.exec(opened)!;
+            expect((await call('browser', { action: 'click', ref })).text).toContain('Bought');
+            const shot = (await call('browser', { action: 'screenshot', format: 'png' })).text;
+            expect(fs.readFileSync(/<(.*browser-screenshots.*\.png)>/.exec(shot)![1]).subarray(1, 4).toString()).toBe('PNG');
+            expect((await call('browser', { action: 'open', url: 'https://example.com/' })).isError).toBe(true);
+            await call('browser', { action: 'request_human' });
+            await call('browser', { action: 'select', tab: 'none' });
+            await serverBrowser(false);
+            expect((await call('browser', { action: 'tabs' })).text).toContain('No CoC desktop window is open');
+        } finally {
+            site.closeAllConnections();
+            site.close();
+        }
+    }, 180_000);
+
     it('answers a comment on a web page', async () => {
         const target = { projectId: project, kind: 'page', key: chat };
         const page = { url: 'https://example.com/', title: 'Page', viewport: { width: 100, height: 100, devicePixelRatio: 1 } };
@@ -203,6 +292,37 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('close_decision', { decision_id: second, chose: 0 });
         expect((await decisions())[1]).toMatchObject({ state: 'answered', chosen: 0, answeredBy: 'agent' });
         expect(front.log().includes('serving agents their tools here')).toBe(owner === 'server');
+    }, 120_000);
+
+    it('questions the agent asks reach the chat, and the user or the agent answers them', async () => {
+        const open = async () => (await client(ChatService).getChat({ id: chat, workspaceId: project, view: ChatView.FULL })).chat!.pendingQuestions;
+        const color = { question: 'Which color?', type: 'select', options: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }] };
+        const ask = async (...questions: object[]) => {
+            turns++;
+            const already = (await open()).length;
+            await client(ChatService).sendMessage({ chatId: chat, text: `COCTOOL ask_user ${JSON.stringify({ questions })}`, workspaceId: project });
+            await until(async () => expect(await replies()).toHaveLength(turns));
+            const posted = (await open()).slice(already);
+            const { result } = JSON.parse((await replies())[turns - 1].replace(/^[^{]*/, ''));
+            const { batchId, questionIds } = JSON.parse(result.content[0].text) as { batchId: string; questionIds: string[] };
+            made.push([batchId, `<batch ${made.length}>`], ...questionIds.map((id, at): [string, string] => [id, `<question ${made.length + at}>`]));
+            expect(posted.map(question => question.id)).toEqual(questionIds);
+            return questionIds;
+        };
+
+        const [tapped] = await ask(color);
+        await client(ChatService).answerQuestion({ chatId: chat, questionId: tapped, answer: 'blue' });
+        turns++;
+        await until(async () => expect(await replies()).toHaveLength(turns));
+        expect(await open()).toEqual([]);
+
+        const [said, left] = await ask(color, { question: 'Why?', type: 'text' });
+        const closed = await call('ask_user', { close: [{ questionId: said, answer: 'red' }, { questionId: 'gone' }] });
+        expect(JSON.parse(closed.text)).toMatchObject({ status: 'closed', closed: [{ questionId: said }], notFound: ['gone'] });
+        expect((await open()).map(question => question.id)).toEqual([left]);
+        await call('ask_user', { close: [{ questionId: left, answer: 'It is warm' }] });
+        expect(await open()).toEqual([]);
+        expect((await call('ask_user', { questions: [] })).isError).toBe(true);
     }, 120_000);
 
     it('runs Kusto queries, and asks before a command', async () => {

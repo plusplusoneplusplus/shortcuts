@@ -396,6 +396,35 @@ impl PageSockets {
         }
     }
 
+    /// Whether agents may use the browser; `None` while Node's settings are unknown.
+    pub fn enabled(&self) -> Option<bool> {
+        let connected = *self.0.connected.borrow();
+        connected.then(|| self.state().policy.prop("enabled").truthy())
+    }
+
+    /// Counts how often the user took the browser over from the chat of `chat`.
+    pub fn takeovers(&self, chat: &Js) -> f64 {
+        let mut revision = vec![op("revision")];
+        revision.extend(["workspaceId", "processId"].map(|key| (key, chat.prop(key))));
+        let decided = self.state().run(Relay::Browser, revision, None);
+        decided.prop("revision").to_number()
+    }
+
+    /// Has a desktop window run an agent's command; dropping this stops it.
+    pub async fn execute(&self, request: Js) -> Result<Js, String> {
+        let (caller, mut line) = mpsc::channel(1);
+        let pages = self.clone();
+        tokio::spawn(async move {
+            let answered = pages.call(Relay::Browser, "execute", &request, COMMAND_LIMIT, &caller);
+            let _ = caller.send(answered.await.line()).await;
+        });
+        let line = line.recv().await.unwrap_or_default();
+        match line["answer"].as_str().and_then(Js::parse) {
+            Some(answer) => Ok(answer),
+            None => Err(line["error"].as_str().unwrap_or("The request was stopped").to_owned()),
+        }
+    }
+
     fn end(&self, relay: Relay, end: Vec<(&str, Js)>, id: &str) {
         let mut state = self.state();
         state.run(relay, end, None);
@@ -499,14 +528,7 @@ impl PageSockets {
         let pages = self.clone();
         registry.register(store, "takeovers", move |body| {
             let pages = pages.clone();
-            async move {
-                let chat = ["workspaceId", "processId"]
-                    .map(|key| (key, Js::str(body[key].as_str().unwrap_or_default())));
-                let mut revision = vec![op("revision")];
-                revision.extend(chat);
-                let decided = pages.state().run(Relay::Browser, revision, None);
-                Ok(json!(decided.prop("revision").to_number() as i64))
-            }
+            async move { Ok(json!(pages.takeovers(&Js::from_value(&body)) as i64)) }
         });
         registry.accept_sockets("page", self.sockets());
     }

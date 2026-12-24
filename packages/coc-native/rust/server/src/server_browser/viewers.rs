@@ -134,7 +134,7 @@ impl Viewers {
         self.open.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    fn settings(&self) -> Option<Settings> {
+    pub fn settings(&self) -> Option<Settings> {
         *self.settings.borrow()
     }
 

@@ -4,9 +4,10 @@
 use std::collections::HashSet;
 
 use coc_api::v1::part::Kind;
+use coc_api::v1::turn_timeline_entry::Kind as TimelineKind;
 use coc_api::v1::{
     ChatRelay, Message, Part, ThreadResult, ThreadResultPullRequest, ToolCall, ToolCallMeaning,
-    ToolCallStatus,
+    ToolCallStatus, Turn, TurnToolCall,
 };
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::ralph::json::Js;
@@ -254,6 +255,43 @@ fn limit_input(input: &str, max: usize) -> Option<String> {
     Some(if cut.len() <= max.saturating_mul(4) { cut } else { String::new() })
 }
 
+fn keeps(keep: &[String], name: &str) -> bool {
+    keep.iter().any(|kept| bare_name(kept) == bare_name(name))
+}
+
+fn limit_call(call: &mut TurnToolCall, max: usize, keep: &[String]) {
+    if keeps(keep, &call.name) {
+        return;
+    }
+    for text in [&mut call.result, &mut call.error].into_iter().flatten() {
+        let kept = cut(text, max);
+        if kept.len() < text.len() {
+            *text = kept.to_owned();
+        }
+    }
+}
+
+/// A turn's tool results and errors capped, in `tool_calls` and in the timeline
+/// events (`limit_turn_outputs` in coc-api's `tool-output.ts`). Args stay whole.
+pub fn limit_turn_outputs(turn: &mut Turn, max: Option<i32>, keep: &[String]) {
+    let Some(max) = max else { return };
+    // A reply still streaming keeps its whole outputs: the live updates carry them whole too.
+    if turn.streaming {
+        return;
+    }
+    let max = usize::try_from(max).unwrap_or(0);
+    for call in &mut turn.tool_calls {
+        limit_call(call, max, keep);
+    }
+    for entry in &mut turn.timeline {
+        if let Some(TimelineKind::Tool(event)) = &mut entry.kind {
+            if let Some(call) = &mut event.call {
+                limit_call(call, max, keep);
+            }
+        }
+    }
+}
+
 /// Every tool call's output capped, as `tool_output_max_bytes` asks (unset =
 /// unchanged, 0 = no output).
 pub fn limit_outputs(message: &mut Message, max: Option<i32>, keep: &[String]) {
@@ -261,7 +299,7 @@ pub fn limit_outputs(message: &mut Message, max: Option<i32>, keep: &[String]) {
     let max = usize::try_from(max).unwrap_or(0);
     for part in &mut message.parts {
         let Some(Kind::ToolCall(call)) = &mut part.kind else { continue };
-        if keep.iter().any(|name| bare_name(name) == bare_name(&call.name)) {
+        if keeps(keep, &call.name) {
             continue;
         }
         call.output = cut(&call.output, max).to_owned();
@@ -287,6 +325,34 @@ pub fn add_file_edits(message: &mut Message, max: Option<i32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caps_a_turns_results_in_both_places_and_keeps_named_tools() {
+        let call = |name: &str| TurnToolCall {
+            name: name.to_owned(),
+            result: Some("é".repeat(100)),
+            ..Default::default()
+        };
+        let event = coc_api::v1::TurnTimelineEntry {
+            timestamp: None,
+            kind: Some(TimelineKind::Tool(coc_api::v1::ToolEvent {
+                kind: 0,
+                call: Some(call("bash")),
+            })),
+        };
+        let mut turn = Turn {
+            tool_calls: vec![call("bash"), call("coc_llm_tools-task_complete")],
+            timeline: vec![event],
+            ..Default::default()
+        };
+        limit_turn_outputs(&mut turn, Some(11), &["task_complete".to_owned()]);
+        assert_eq!(turn.tool_calls[0].result.as_deref(), Some("é".repeat(5).as_str()));
+        assert_eq!(turn.tool_calls[1].result.as_deref(), Some("é".repeat(100).as_str()));
+        let Some(TimelineKind::Tool(event)) = &turn.timeline[0].kind else { panic!() };
+        assert_eq!(event.call.as_ref().unwrap().result.as_deref(), Some("é".repeat(5).as_str()));
+        limit_turn_outputs(&mut turn, None, &[]);
+        assert_eq!(turn.tool_calls[0].result.as_deref(), Some("é".repeat(5).as_str()));
+    }
 
     #[test]
     fn cuts_text_like_a_text_decoder() {

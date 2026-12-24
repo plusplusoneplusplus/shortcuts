@@ -741,7 +741,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 });
                 const auto = task.payload.trigger === 'auto';
                 try {
-                    if (!serverTurns().compacts(resolveActiveProvider(proc), proc.workingDirectory)) await serverTurns().leave(task, proc.id);
+                    if (!serverTurns().compacts(resolveActiveProvider(proc))) await serverTurns().leave(task, proc.id);
                     // Later admitted messages are deferred queue tasks, not part of this operation's idle guard.
                     const outcome = await compactProcess(this.store, { ...proc, status: proc.status === 'queued' ? 'completed' : proc.status, pendingMessages: [] }, task.payload.customInstructions as string | undefined);
                     if (auto) await settleAutoCompaction(this.store, proc.id, task.id, { tokensBefore: outcome.tokensBefore });
@@ -876,10 +876,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         if (!isChatPayload(task.payload)) return undefined;
         const chat = await getProcessInfo(this.store, processId);
         const provider = resolveChatProvider(task.payload.provider) ?? resolveChatProvider(chat && readActiveProviderSession(chat).provider);
-        // coc-server starts no agent in a WSL distribution.
-        const folder = chat?.workingDirectory ?? this.executors.getWorkingDirectory(task);
-        const inWsl = resolveWorkspaceExecutionContext(folder).kind === 'wsl';
-        if (provider && !inWsl && serverTurns().takes(task, provider)) return provider;
+        if (provider && serverTurns().takes(task, provider)) return provider;
         await serverTurns().leave(task, processId);
         return undefined;
     }

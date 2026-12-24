@@ -5,7 +5,8 @@
 //! `src/teams/auth.ts`) reads and writes the same two, and renews tokens under
 //! the lock both servers take. The account file is read for every request, so
 //! a sign-in or sign-out in Node counts at once. [`browser`] makes the
-//! messaging sign-in when this front owns the Teams connection.
+//! messaging sign-in when this front owns the Teams connection, and the one to
+//! the MCP server when it keeps the MCP sign-ins.
 
 use std::path::Path;
 use std::sync::Arc;

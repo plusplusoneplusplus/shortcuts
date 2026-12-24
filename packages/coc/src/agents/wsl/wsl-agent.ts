@@ -28,6 +28,11 @@ export function setWslAgentFolders(folders: () => string[]): void {
     sandboxFolders = folders;
 }
 
+/** Whether a chat in `folder` has its agent inside a WSL distribution. */
+export function runsInWsl(folder: string): boolean {
+    return isWslAgentFolder(folder, sandboxFolders());
+}
+
 /** The MCP server fields CoC sends to a provider, whichever names the provider uses. */
 type McpServer = Record<string, unknown>;
 
@@ -118,7 +123,7 @@ export class WslAgent {
 /** The agent for a chat in `workingDirectory` when that is a WSL sandbox; undefined runs the CLI on Windows. */
 export async function prepareWslAgent(provider: WslAgentProvider, workingDirectory: string | undefined): Promise<WslAgent | undefined> {
     const folder = wslFolder(workingDirectory);
-    if (!folder || !isWslAgentFolder(workingDirectory!, sandboxFolders())) {return undefined;}
+    if (!folder || !runsInWsl(workingDirectory!)) {return undefined;}
     const distro = await probeWslDistro(folder.distro);
     return new WslAgent(provider, distro, await ensureWslAgentCli(provider, distro), folder.linuxPath);
 }

@@ -23,9 +23,8 @@
 //!   `COC_STORE_OWNER_LOGS=server`).
 //! - The terminal methods, unless this process owns the terminals (`terminals`,
 //!   `COC_STORE_OWNER_TERMINALS=server`).
-//! - `CreateDevice`, `RenewTunnelAccess` and `CreatePairing` for Dev Tunnels:
-//!   see `pairings`, which has the other device methods while this process owns
-//!   that store (`COC_STORE_OWNER_PAIRINGS=server`).
+//! - The device methods, unless this process owns the paired phones
+//!   (`pairings`, `COC_STORE_OWNER_PAIRINGS=server`).
 //! - The voice methods, unless this process owns voice (`voice`,
 //!   `COC_STORE_OWNER_VOICE=server`).
 //! - Every other method that changes something, and delegation.

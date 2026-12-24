@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { servedToolOf } from '../../../src/agents/types';
 import { createAskUserTool, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
 
 describe('createAskUserTool', () => {
@@ -49,6 +50,19 @@ describe('createAskUserTool', () => {
         });
         // Nothing waits on a posted batch, so the turn can end.
         expect(hasPending()).toBe(false);
+    });
+
+    it('lets coc-server run it, which asks here what the turn allows and what to show', () => {
+        expect(servedToolOf(createAskUserTool(deps).tool)).toBeUndefined();
+        const served = { processId: 'queue_a', posted: vi.fn(), closed: vi.fn() };
+        const { context, host } = servedToolOf(createAskUserTool({ ...deps, isInteractive: () => false, served }).tool)!;
+        expect(context()).toEqual({ processId: 'queue_a' });
+        const ops = host() as Record<string, (arg?: unknown) => unknown>;
+        expect(ops['askUser.turn']()).toMatchObject({ canClose: false, interactive: false, turnIndex: 3 });
+        ops['askUser.posted']([]);
+        expect(served.posted).toHaveBeenCalledWith([]);
+        ops['askUser.closed'](null);
+        expect(served.closed).toHaveBeenCalledWith(undefined);
     });
 
     it('gives each posted call its own batch', async () => {
