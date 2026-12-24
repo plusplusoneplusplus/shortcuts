@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
+import { builtBinaryPaths, sdksBinaryPath } from "../packages/coc-native/scripts/ensure-native.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 const ciWorkflow = loadWorkflow();
@@ -423,10 +424,13 @@ for (const [phase, message] of [
 ]) {
     test(`build loop reports the real failure status for phase ${phase}`, { skip: !haveBash }, () => {
         const status = 20 + phase;
-        const result = spawnSync('bash', ['-s'], {
-            encoding: 'utf8',
-            env: { ...process.env, REPO_ROOT: tmpdir() },
-            input: `set -euo pipefail
+        const dir = mkdtempSync(join(tmpdir(), 'build-loop-'));
+        mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+        try {
+            const result = spawnSync('bash', ['-s'], {
+                encoding: 'utf8',
+                env: { ...process.env, REPO_ROOT: dir },
+                input: `set -euo pipefail
 ${buildFunction}
 calls=0
 npm() {
@@ -437,27 +441,36 @@ npm() {
 if build_coc; then exit 99; else rc=$?; fi
 [[ "$rc" == 1 && "$calls" == ${phase} ]]
 `,
-        });
-        assert.equal(result.status, 0, result.stdout + result.stderr);
-        assert.ok(result.stdout.includes(`${message} with exit code ${status}.`), result.stdout);
-        assert.ok(!result.stdout.includes('Build succeeded.'), result.stdout);
+            });
+            assert.equal(result.status, 0, result.stdout + result.stderr);
+            assert.ok(result.stdout.includes(`${message} with exit code ${status}.`), result.stdout);
+            assert.ok(!result.stdout.includes('Build succeeded.'), result.stdout);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 }
 
 test('build loop completes all four phases on success', { skip: !haveBash }, () => {
-    const result = spawnSync('bash', ['-s'], {
-        encoding: 'utf8',
-        env: { ...process.env, REPO_ROOT: tmpdir() },
-        input: `set -euo pipefail
+    const dir = mkdtempSync(join(tmpdir(), 'build-loop-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: dir },
+            input: `set -euo pipefail
 ${buildFunction}
 calls=0
 npm() { calls=$((calls + 1)); }
 build_coc
 [[ "$calls" == 4 ]]
 `,
-    });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 // --prebuild is the build-while-serving half: it must run only ensure:native and
@@ -490,6 +503,144 @@ for (const [label, npmStatus, checkStatus] of [['succeeds', 0, 0], ['fails', 31,
     });
 }
 
+function prebuiltFixture() {
+    const dir = mkdtempSync(join(tmpdir(), 'prebuilt-update-'));
+    const native = join(dir, 'packages', 'coc-native');
+    const artifact = join(dir, 'artifact');
+    const bin = join(dir, 'bin');
+    mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
+    mkdirSync(native, { recursive: true });
+    mkdirSync(artifact);
+    mkdirSync(bin);
+    symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(dir, 'node_modules'), 'dir');
+    cpSync(fileURLToPath(new URL('../packages/coc-native/scripts', import.meta.url)), join(native, 'scripts'), { recursive: true });
+    for (const args of [['init', '-q'], ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'fixture']]) {
+        const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+    }
+    const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+    writeFileSync(join(artifact, 'commit'), `${commit}\n`);
+    const names = [...builtBinaryPaths(native), sdksBinaryPath(native)].map(file => basename(file));
+    for (const name of names) {
+        writeFileSync(join(artifact, name), name.startsWith('coc-server.') ? '#!/bin/sh\nexit 0\n' : 'binary', { mode: 0o644 });
+    }
+    for (const command of ['npm', 'coc']) {
+        writeFileSync(join(bin, command), `#!/bin/sh\necho ${command} >> "${dir}/calls"\nexit 99\n`, { mode: 0o755 });
+    }
+    const run = (...args) => spawnSync('bash', [fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url)), ...args], {
+        cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, timeout: 15_000,
+    });
+    return { dir, native, artifact, names, run, commit };
+}
+
+for (const scenario of ['good folder', 'wrong commit', 'missing binary', 'server does not start']) {
+    test(`--prebuilt checks ${scenario} before changing the stage`, { skip: !haveBash }, () => {
+        const f = prebuiltFixture();
+        try {
+            const stage = join(f.native, '.native-stage');
+            mkdirSync(stage);
+            writeFileSync(join(stage, 'old-stage'), 'keep');
+            writeFileSync(join(stage, '.complete'), 'old');
+            if (scenario === 'wrong commit') writeFileSync(join(f.artifact, 'commit'), `${'0'.repeat(40)}\n`);
+            if (scenario === 'missing binary') {
+                rmSync(join(f.artifact, f.names[0]));
+                writeFileSync(join(f.native, f.names[0]), 'current is not a substitute');
+            }
+            if (scenario === 'server does not start') {
+                writeFileSync(join(f.artifact, f.names.find(name => name.startsWith('coc-server.'))), '#!/bin/sh\nexit 42\n');
+            }
+            const result = f.run('--prebuilt', f.artifact);
+            if (scenario === 'good folder') {
+                assert.equal(result.status, 0, result.stdout + result.stderr);
+                assert.ok(existsSync(join(stage, '.complete')));
+                assert.equal(readFileSync(join(stage, '.prebuilt-commit'), 'utf8').trim(), f.commit);
+                for (const name of f.names) assert.ok(existsSync(join(stage, name)), name);
+                assert.ok(!existsSync(join(stage, 'old-stage')));
+            } else {
+                assert.equal(result.status, 1, result.stdout + result.stderr);
+                assert.match(result.stderr, scenario === 'wrong commit' ? /does not match checkout/ : scenario === 'missing binary' ? /missing or invalid binary/ : /does not run on this machine/);
+                assert.equal(readFileSync(join(stage, 'old-stage'), 'utf8'), 'keep');
+                assert.equal(readFileSync(join(stage, '.complete'), 'utf8'), 'old');
+            }
+            assert.ok(!existsSync(join(f.dir, 'calls')), 'must not run npm or the server loop');
+        } finally {
+            rmSync(f.dir, { recursive: true, force: true });
+        }
+    });
+}
+
+test('a prebuilt update is reused for reload and for a failed build retry, without compiling', { skip: !haveBash }, () => {
+    const f = prebuiltFixture();
+    try {
+        const staged = f.run('--prebuilt', f.artifact);
+        assert.equal(staged.status, 0, staged.stdout + staged.stderr);
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: f.dir },
+            input: `set -euo pipefail
+${buildFunction}
+prepare_native_update
+calls=0
+npm() {
+    echo "$*" >> "$REPO_ROOT/npm-calls"
+    calls=$((calls + 1))
+    if [[ "$calls" == 2 ]]; then return 42; fi
+}
+if build_coc; then exit 90; fi
+[[ -f "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]]
+build_coc
+[[ ! -e "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]]
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.doesNotMatch(readFileSync(join(f.dir, 'npm-calls'), 'utf8'), /ensure:native/);
+        assert.ok(!existsSync(join(f.native, '.native-stage')));
+        for (const name of f.names) assert.ok(existsSync(join(f.native, name)), name);
+    } finally {
+        rmSync(f.dir, { recursive: true, force: true });
+    }
+});
+
+test('a checkout change after staging aborts the reload without a local build', { skip: !haveBash }, () => {
+    const f = prebuiltFixture();
+    try {
+        const staged = f.run('--prebuilt', f.artifact);
+        assert.equal(staged.status, 0, staged.stdout + staged.stderr);
+        const commit = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'next'], { cwd: f.dir, encoding: 'utf8' });
+        assert.equal(commit.status, 0, commit.stderr);
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: f.dir },
+            input: `set -euo pipefail
+${buildFunction}
+npm() { echo "unexpected local build" >&2; return 99; }
+prepare_native_update
+`,
+        });
+        assert.equal(result.status, 1, result.stdout + result.stderr);
+        assert.match(result.stderr, /does not match checkout/);
+        assert.doesNotMatch(result.stderr, /unexpected local build/);
+        assert.ok(existsSync(join(f.native, '.native-stage', '.complete')));
+    } finally {
+        rmSync(f.dir, { recursive: true, force: true });
+    }
+});
+
+test('the manual update workflow uses the release build and the supported glibc baseline', () => {
+    const workflow = loadWorkflow('native-update.yml');
+    assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
+    const build = workflow.jobs['build-native'];
+    assert.equal(build['runs-on'], '${{ matrix.runner }}');
+    assert.equal(build.container, '${{ matrix.container }}');
+    const text = readFileSync(new URL('../.github/workflows/native-update.yml', import.meta.url), 'utf8');
+    assert.match(text, /ubuntu-24\.04-arm.*linux-arm64-gnu.*node:24-bookworm/);
+    assert.match(text, /macos-15.*darwin-arm64/);
+    assert.match(text, /uses: \.\/\.workflow\/\.github\/actions\/native-release-build/);
+    assert.match(text, /GLIBC_2\.36/);
+    assert.match(text, /readelf --version-info/);
+    assert.match(text, /coc-native-update-\$\{\{ matrix\.triple \}\}/);
+});
+
 for (const [label, flag, expected] of [['runs at the lowest priority', undefined, 'nice -n 19\n'], ['can opt out of low priority', '0', null]]) {
     test(`the live prebuild ${label}`, { skip: !haveBash }, () => {
         const dir = mkdtempSync(join(tmpdir(), 'prebuild-nice-'));
@@ -516,7 +667,7 @@ for (const [label, flag, expected] of [['runs at the lowest priority', undefined
 
 test('the loop builds the addon before stopping the server it was asked to update', () => {
     const loop = serveLoopScript.slice(serveLoopScript.indexOf('Update requested'));
-    const prebuild = loop.indexOf('prebuild_native');
+    const prebuild = loop.indexOf('prepare_native_update');
     const stop = loop.indexOf('kill -TERM "$SERVER_PID"');
     assert.ok(prebuild !== -1 && stop !== -1 && prebuild < stop, 'prebuild must run before the server is stopped');
     assert.ok(!loop.slice(0, stop).includes('publish_native_stage'), 'staged binaries must not be published while the server runs');
