@@ -28,3 +28,7 @@ registerHooks({
         return nextResolve(specifier, context);
     },
 });
+
+// CoC keeps the input open for as long as it runs: when it was killed, an extension's own
+// web server would otherwise keep this process alive for good.
+process.stdin.once('end', () => process.exit());

@@ -392,6 +392,14 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         });
     }, 90_000);
 
+    it.each(['node', 'server'])('a saved canvas ends when the server is killed (%s runs it)', async runs => {
+        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: runs }, async (front, open) => {
+            const url = await open();
+            await front.kill();
+            await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
+        });
+    }, 90_000);
+
     // A call with `?node` is left to Node.
     it.each([['node', ''], ['server', ''], ['server', '?node']])('a wipe closes the canvases and lets new ones open (%s runs them, WipeData%s)', async (runs, query) => {
         const owned = ['SERVICE_OWNER_SERVER_SERVICE', 'STORE_OWNER_SETTINGS', 'STORE_OWNER_SCHEDULES'];
