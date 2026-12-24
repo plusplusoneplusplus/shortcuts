@@ -2,6 +2,9 @@
 //! thread resolve and chat list code answered before it moved here
 //! (`fixtures/chat_tools/golden.json`).
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::sync::LazyLock;
 
 use coc_native_core::chat_tools::side_notes::{file_name, SideNotes};
@@ -415,7 +418,7 @@ fn recorded(rows: Js) -> Vec<Vec<(String, String)>> {
 #[test]
 fn chat_list_changes_match_the_typescript() {
     for run in list(GOLDEN.prop("layouts")) {
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         schema::initialize(&database).unwrap();
         for (id, ws, pinned) in [
             ("c1", "w1", "'2026-12-18T11:59:55.000Z'"),
@@ -466,7 +469,7 @@ fn chat_list_changes_match_the_typescript() {
 
 #[test]
 fn a_pin_order_holds_at_most_500_items() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let layout = ChatLayout::new(database).unwrap();
     let items: Vec<PinItem> =
@@ -477,7 +480,7 @@ fn a_pin_order_holds_at_most_500_items() {
 
 #[test]
 fn thread_resolve_requests_are_kept_per_chat() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     let requests = ThreadResolveRequests::new(database.clone()).unwrap();
     requests.request("b", "2026-02").unwrap();
     requests.request("a", "2026-03").unwrap();

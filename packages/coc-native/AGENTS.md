@@ -43,6 +43,8 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 - `src/index.ts` has one `export * from './<module>';` line per wrapper module, sorted by path. Add yours at its sorted place; list names only to rename or to settle a name clash. The startup stub test in coc copies every export from the real binary, so a new capability needs no change there.
 - SQL for the chat database belongs in `rust/core/src/store` (or `sqlite`), behind a named function. Only `sqlite` uses the `rusqlite` library; use `Database::read` for several reads on one connection. `tests/store_boundary.rs` checks both.
+- `Database` is a SQLite file or a Postgres server (`rust/core/src/postgres`, 16 or newer). The store's SQL runs on both: `postgres/dialect.rs` renames parameters and column types, `postgres/schema.rs` defines SQLite's JSON functions there, and only search, triggers and the chat list heads are written twice. A schema change goes into `store/schema.rs` for both. Nothing opens a Postgres database yet: Node reads `processes.db` itself.
+- Tests open an empty chat database with `tests/support/chat_database.rs`. `COC_TEST_POSTGRES=postgres://user:password@host/database?sslmode=disable` runs them on Postgres, as CI does on Linux.
 - A capability has one owner. Do not keep a TypeScript copy or fallback; missing exports fail visibly.
 - To add one: a module in `rust/core/src`, a binding in `rust/napi/src` registered in `lib.rs`, a wrapper in `src/`, and tests for both sides. Keep Node types out of `core` except behind the `napi` feature.
 - `src/native-bindings.ts` and `src/generated-*.ts` are generated and committed. CI fails on drift.

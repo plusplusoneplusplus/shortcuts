@@ -1,6 +1,9 @@
 //! Prompt completion, autocomplete rows and recent prompts of
 //! `store::prompt_history`. forge's prompt suites cover the text handling.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
 use coc_native_core::store::{process, schema};
@@ -10,7 +13,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }

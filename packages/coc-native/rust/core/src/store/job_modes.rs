@@ -22,7 +22,7 @@ pub struct ChatJob {
 }
 
 const SELECT: &str = "SELECT id, type, \
-     CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.workspaceId') END AS workspaceId, \
+     CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.workspaceId') END AS \"workspaceId\", \
      CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.mode') END AS mode, \
      CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.ralph') = 'object' END AS ralph \
      FROM processes WHERE id IN (SELECT value FROM json_each(?))";

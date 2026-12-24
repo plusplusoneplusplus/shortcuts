@@ -3,6 +3,9 @@
 //! ConversationToolInventoryStore: every step's answer or error, in order,
 //! over one database.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -68,7 +71,7 @@ fn check(at: usize, step: &Js, got: Result<Js, String>) {
 }
 
 fn memory() -> Database {
-    Database::open(":memory:", false).unwrap()
+    chat_database::open()
 }
 
 #[test]
