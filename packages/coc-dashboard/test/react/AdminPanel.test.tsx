@@ -3,11 +3,6 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { AppProvider, useApp } from '../../src/react/contexts/AppContext';
 import { AdminPanel } from '../../src/react/admin/AdminPanel';
-import {
-    applyRuntimeConfigPatch,
-    DASHBOARD_CONFIG_UPDATED_EVENT,
-    isCommitChatLensEnabled,
-} from '../../src/react/utils/config';
 import { toJson } from '@bufbuild/protobuf';
 import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { quotaList, snapshot } from '../helpers/provider-quota';
