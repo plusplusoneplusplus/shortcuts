@@ -21,7 +21,7 @@ test.beforeAll(async () => {
                             <div className="ar-shell"><aside className="ar-sidebar">
                                 <div className="ar-sidebar-head"><div className="ar-brand"><div className="ar-brand-text"><span className="ar-brand-name">Admin</span></div></div></div>
                                 <div className="ar-sidebar-nav"><nav className="ar-nav-group"><div className="ar-nav-group-label">My Work</div><button className="ar-nav-item">Appearance</button></nav>
-                                <div className="ar-feature-group-head">Settings</div></div>
+                                <div className="ar-feature-group-head">Settings</div><div style={{ background: 'var(--ar-bg-3)' }}><span className="ar-dim">Detail</span></div></div>
                             </aside></div>
                         </div></div>
                         <section><ArtifactThumbnail artifact={{ id: 'doc', title: 'Document', kind: 'markdown', revision: 1 }} workspaceId="ws" width={480} height={360} fallback={null} /></section>
@@ -74,6 +74,7 @@ for (const theme of ['light', 'dark']) {
             '[data-testid="artifact-thumbnail-doc"] pre code',
             '.ar-nav-group-label',
             '.ar-feature-group-head',
+            '.ar-dim',
         ]) {
             const contrast = await page.locator(selector).first().evaluate(element => {
                 const rgb = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
