@@ -237,8 +237,7 @@ export interface OpenTurnTools {
     context: Pick<ChatTurnContext, 'tools' | 'parts' | 'dispose'>;
     /** Asks the user on a card of the chat; a card the turn's end takes away is a `deny`. */
     askApproval: NonNullable<InteractiveAskUserHandles['askApproval']>;
-    /** `answered` when the model has replied, not when the turn failed or was stopped. */
-    close: (answered: boolean) => Promise<void>;
+    close: () => Promise<void>;
 }
 
 export type OwnToolsTurn = Pick<TurnToolsInput, 'query' | 'provider' | 'signal' | 'timelineElsewhere'>;
@@ -249,8 +248,6 @@ export interface OwnTools {
     toolGuidance: string;
     parts?: ChatTurnContext['parts'];
     dispose?: () => void;
-    /** What the tools noted is saved once the model has replied. */
-    settle?: () => Promise<void>;
 }
 
 // ============================================================================
@@ -1143,10 +1140,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 },
                 // As for these chats here, nothing asks the user.
                 askApproval: async () => 'deny',
-                close: async answered => {
+                close: async () => {
                     abort.abort();
                     dispose();
-                    if (answered) await own.settle?.();
                 },
             };
         }

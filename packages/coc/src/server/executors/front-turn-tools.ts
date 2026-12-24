@@ -40,13 +40,13 @@ export function turnToolsFrontRegistration(deps: FrontTurnToolsDeps): FrontRegis
         events: {
             /** The turn is over: its tools end, and its open approval cards go away. */
             'turn-tools-ended': {
-                fields: ['turn', 'outcome'],
-                handle: async ({ turn, outcome }) => {
+                fields: ['turn'],
+                handle: async ({ turn }) => {
                     // One that could not be opened has nothing to end.
                     const opened = await turns.get(turn)?.catch(() => undefined);
                     turns.delete(turn);
                     opened?.runtime.dispose();
-                    await opened?.close(outcome === 'answered');
+                    await opened?.close();
                 },
             },
         },
