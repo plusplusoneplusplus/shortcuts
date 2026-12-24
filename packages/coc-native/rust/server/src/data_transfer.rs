@@ -9,20 +9,27 @@
 //! site cannot send without a preflight. A replace import deletes everything
 //! first (`storage_snapshot::wipe_plan`). The queue, the open canvases and the
 //! pages are Node's: its `import-begin`, `import-wiped` and `import-end`
-//! queries (coc's `server/admin/import-front.ts`) stop and restart them.
-//! Imports run one after the other, and to the end when the client leaves.
+//! queries (coc's `server/admin/admin-front.ts`) stop and restart them.
 //!
-//! A failure is answered with status 500 and what failed.
+//! `ServerService/WipeData` deletes the same and puts nothing back, like coc's
+//! `server/storage/data-wiper.ts`: Node closes the canvases (`wipe-begin`) and
+//! tells the pages (`wipe-end`). It leaves Node's queue as it is, so tasks that
+//! Node still has in memory stay there, as when Node wipes.
+//!
+//! Imports and wipes run one after the other, and to the end when the client
+//! leaves. A failed import or export is answered with status 500 and what
+//! failed.
 
 use std::sync::Arc;
 
 use bytes::Bytes;
+use coc_api::v1::{DataStats, WipeDataRequest, WipeDataResponse};
 use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::sqlite::Database;
 use coc_native_core::storage_snapshot::import::{self, Imported, Mode};
 use coc_native_core::storage_snapshot::json::JsJson;
 use coc_native_core::storage_snapshot::validate::validate_export_payload;
-use coc_native_core::storage_snapshot::wipe_plan::WipePlan;
+use coc_native_core::storage_snapshot::wipe_plan::{WipePlan, WipeSummary};
 use coc_native_core::storage_snapshot::{export, fs};
 use coc_native_core::store::task_group_domain::now_iso;
 use http_body_util::{BodyExt, Full};
@@ -35,10 +42,11 @@ use crate::chat_database::ChatDatabase;
 use crate::live_config;
 use crate::proxy::ProxyBody;
 use crate::rpc::{self, Upstream};
-use crate::services::{HttpCall, Registry, ServiceContext};
+use crate::services::{failed as call_failed, Answer, HttpCall, Registry, ServiceContext};
 
 pub const EXPORT: &str = "/api/admin/export";
 pub const IMPORT: &str = "/api/admin/import";
+pub const WIPE_DATA: &str = "coc.v1.ServerService/WipeData";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let stores = &context.stores;
@@ -46,15 +54,22 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     else {
         return;
     };
-    let transfer = DataTransfer {
-        node: context.node.clone(),
-        chats: chats.clone(),
-        importing: Arc::default(),
-    };
+    let transfer =
+        DataTransfer { node: context.node.clone(), chats: chats.clone(), changing: Arc::default() };
     let exporting = transfer.clone();
     registry.register_http(Method::GET, EXPORT, move |_| {
         let transfer = exporting.clone();
         async move { transfer.export().await.unwrap_or_else(|error| failed("export", &error)) }
+    });
+    let wiping = transfer.clone();
+    registry.register_unary(WIPE_DATA, move |_: WipeDataRequest| {
+        // On its own, like an import.
+        let running = tokio::spawn(wiping.clone().wipe_data());
+        async move {
+            let done = running.await.map_err(|error| error.to_string()).and_then(|done| done);
+            let deleted = done.map_err(|error| call_failed("wiping the data", error))?;
+            Ok::<_, Answer>(WipeDataResponse { deleted: Some(data_stats(deleted)) })
+        }
     });
     registry.register_http(Method::POST, IMPORT, move |call| {
         // On its own: a client that leaves must not stop it half way.
@@ -70,7 +85,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 struct DataTransfer {
     node: Upstream,
     chats: ChatDatabase,
-    importing: Arc<Mutex<()>>,
+    /// Held by an import and a wipe.
+    changing: Arc<Mutex<()>>,
 }
 
 impl DataTransfer {
@@ -112,7 +128,7 @@ impl DataTransfer {
             Err((message, code)) => return Ok(refused(StatusCode::BAD_REQUEST, &message, code)),
         };
         let (database, data_dir) = self.store()?;
-        let _one_at_a_time = self.importing.lock().await;
+        let _one_at_a_time = self.changing.lock().await;
         let wiped = match mode {
             Mode::Replace => {
                 self.tell("import-begin", &json!({})).await?;
@@ -163,9 +179,43 @@ impl DataTransfer {
         Ok(errors)
     }
 
+    async fn wipe_data(self) -> Result<WipeSummary, String> {
+        let (database, data_dir) = self.store()?;
+        let _one_at_a_time = self.changing.lock().await;
+        let counting = database.clone();
+        let (plan, mut wiped) = blocking(move || {
+            let plan = WipePlan::read(&data_dir)?;
+            let summary = plan.summary(&counting);
+            Ok((plan, summary))
+        })
+        .await?;
+        self.tell("wipe-begin", &json!({})).await?;
+        let errors = blocking(move || Ok(plan.execute(&database))).await;
+        // Also after a failure: the canvases may open again.
+        if let Err(error) = self.tell("wipe-end", &json!({ "wiped": errors.is_ok() })).await {
+            eprintln!("[coc-server] {error}");
+        }
+        wiped.errors.extend(errors?);
+        Ok(wiped)
+    }
+
     async fn tell(&self, query: &str, body: &Value) -> Result<Value, String> {
         let told = rpc::query_and_wait(&self.node, query, body).await;
         told.map_err(|error| format!("the Node server did not take {query}: {error}"))
+    }
+}
+
+fn data_stats(wiped: WipeSummary) -> DataStats {
+    DataStats {
+        processes: wiped.processes,
+        workspaces: wiped.workspaces,
+        queues: wiped.queues,
+        schedules: wiped.schedules,
+        git_ops: wiped.git_ops,
+        repo_preferences: wiped.repo_preferences,
+        preferences: wiped.preferences,
+        preserved_files: wiped.preserved_files,
+        errors: wiped.errors,
     }
 }
 

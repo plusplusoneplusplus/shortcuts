@@ -10,6 +10,10 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use coc_native_core::sqlite::{Database, Row, Value};
+use coc_native_core::store::process::insert_process;
+use coc_native_core::store::schema;
+
 const BIN: &str = env!("CARGO_BIN_EXE_coc-server");
 const WAIT: Duration = Duration::from_secs(30);
 
@@ -323,12 +327,13 @@ fn runs_without_node_and_says_what_is_missing() {
 #[test]
 fn opens_its_data_folder_without_node() {
     let dir = tempfile::tempdir().unwrap();
-    let dist = dir.path().join("coc").join("dist");
+    let lib = dir.path().join("lib");
+    let dist = lib.join("coc").join("dist");
     let dashboard = dist.join("server").join("spa").join("client").join("dist");
     std::fs::create_dir_all(&dashboard).unwrap();
     std::fs::write(dashboard.join("bundle.js"), "let page;").unwrap();
     std::fs::write(dashboard.join("bundle.css"), "body {}").unwrap();
-    let modules = dir.path().join("node_modules").join("@plusplusoneplusplus");
+    let modules = lib.join("node_modules").join("@plusplusoneplusplus");
     let shipped = modules.join("forge").join("resources").join("bundled-skills").join("grill-me");
     std::fs::create_dir_all(&shipped).unwrap();
     std::fs::write(shipped.join("SKILL.md"), "---\nname: grill-me\n---\n").unwrap();
@@ -344,7 +349,38 @@ fn opens_its_data_folder_without_node() {
     let pasted = std::fs::File::create(&old_paste).unwrap();
     pasted.set_modified(std::time::SystemTime::now() - day).unwrap();
     drop(pasted);
-    let entry = dist.join("index.js");
+    let outputs = data.join("repos").join("ws").join("outputs");
+    std::fs::create_dir_all(&outputs).unwrap();
+    for chat in ["kept", "gone"] {
+        std::fs::write(outputs.join(format!("{chat}.md")), "output").unwrap();
+    }
+    let database = Database::open(data.join("processes.db").to_str().unwrap(), false).unwrap();
+    schema::initialize(&database).unwrap();
+    let chat: Row = [
+        ("id", "kept"),
+        ("workspace_id", "ws"),
+        ("status", "completed"),
+        ("type", "chat"),
+        ("start_time", "2026-01-01T00:00:00.000Z"),
+        ("last_event_at", "2026-01-01T00:00:00.000Z"),
+    ]
+    .map(|(column, value)| (column.to_owned(), Value::Text(value.to_owned())))
+    .into_iter()
+    .collect();
+    insert_process(&database, &chat, &[]).unwrap();
+    drop(database);
+    let script = dist.join("index.js");
+    std::fs::write(&script, "").unwrap();
+    // An installed `coc` is a link to it.
+    #[cfg(unix)]
+    let entry = {
+        let link = dir.path().join("bin").join("coc");
+        std::fs::create_dir(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&script, &link).unwrap();
+        link
+    };
+    #[cfg(not(unix))]
+    let entry = script;
     let front = Front::start_with_env(
         "no-such-node",
         &["--data-dir", data.to_str().unwrap()],
@@ -405,6 +441,8 @@ fn opens_its_data_folder_without_node() {
     let roots = std::fs::read_to_string(data.join("accounts-git-roots.json")).unwrap();
     assert!(roots.contains(&format!(r#""repoId":{}"#, repo["id"])), "{roots}");
     assert!(!old_paste.exists());
+    assert!(outputs.join("kept.md").exists());
+    assert!(!outputs.join("gone.md").exists(), "its chat is gone");
 
     // The log is where Node's is.
     let log = std::fs::read_to_string(data.join("logs").join("coc-service.ndjson")).unwrap();
@@ -434,7 +472,7 @@ fn opens_its_data_folder_without_node() {
     ask("SettingService/UpdateSettings", turn_on);
     appears(&data.join("repos").join("my_work").join("notes").join("Action Items.md"));
 
-    assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &0.into()));
+    assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
     // What this server asks itself is not for its clients.
@@ -559,6 +597,37 @@ fn forwards_stdin_to_the_child() {
     front.line("[coc-server] ready");
     drop(front.child.stdin.take());
     assert_eq!(front.wait().code(), Some(45), "stdin's end reaches the child");
+}
+
+/// `RestartServer` under the serve loop: the loop is asked to build, and both
+/// servers keep running until it stops them.
+#[cfg(unix)]
+#[test]
+fn a_restart_asks_the_serve_loop_to_build_first() {
+    let Some(node) = node() else { return };
+    let script = "trap 'exit 7' USR1; echo ready; while :; do sleep 0.05; done";
+    let mut serve_loop =
+        Command::new("sh").args(["-c", script]).stdout(Stdio::piped()).spawn().unwrap();
+    let mut ready = String::new();
+    BufReader::new(serve_loop.stdout.as_mut().unwrap()).read_line(&mut ready).unwrap();
+    let pid = serve_loop.id().to_string();
+    let env = [
+        ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
+        ("COC_SERVE_LOOP_PID_VIA_FRONT", pid.as_str()),
+    ];
+    let mut front = Front::start_with_env(&node, &[], &[], &env);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (_, argv) = get(port, "/argv");
+    assert!(argv.contains(&format!("\"serveLoop\":\"{pid}\"")), "{argv}");
+
+    let restart = "/rpc/coc.v1.ServerService/RestartServer";
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    assert_eq!(post_json(localhost, port, restart, "{}"), (200, "{}".to_owned()));
+    assert_eq!(serve_loop.wait().unwrap().code(), Some(7), "the loop got the signal");
+    assert_eq!(get(port, "/argv").0, 200, "the server still runs");
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
 }
 
 /// A parent that kills coc-server (the desktop app's force quit; on Windows

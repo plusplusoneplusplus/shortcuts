@@ -305,6 +305,11 @@ pub fn register(registry: &mut Registry, node: &Upstream, store: &PhonePairings)
     serve!("DeleteDevice", delete_device);
     serve!("CreateDevice", create_device);
     serve!("RenewTunnelAccess", renew_tunnel_access);
+    // Managing phones is for the desktop: a leaked phone must not pair more
+    // phones or hide itself.
+    for method in ["CreatePairing", "DeletePairing", "ListDevices", "DeleteDevice"] {
+        registry.refuse_phones(&format!("coc.v1.ServerService/{method}"));
+    }
 }
 
 /// Node's answer to `pairing-door`: what the QR code says about this server,

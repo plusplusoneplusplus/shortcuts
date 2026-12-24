@@ -110,6 +110,7 @@ async fn start(admitting: Option<Value>) -> Server {
         teams: teams.clone(),
         settings: settings.clone(),
         transforms: Default::default(),
+        locks: None,
     };
     let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {
@@ -519,6 +520,7 @@ async fn a_result_is_saved_while_node_still_starts() {
             teams: TeamsConnection::new(chats.clone(), None, Pace::default()),
             settings: LiveConfig::default(),
             transforms: Default::default(),
+            locks: None,
         },
         chats.clone(),
         TaskQueues::new(chats.clone()),

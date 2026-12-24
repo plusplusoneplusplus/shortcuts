@@ -2,7 +2,7 @@
  * Remove-from-CoC E2E — remote (agent-hosted) repos (AC-02).
  *
  * These cover the two "manual demo" Definitions of Done that need a SECOND CoC
- * server, by starting a real one in-process and registering it on the primary
+ * server, by starting a real one and registering it on the primary
  * server as a `url` remote:
  *   - AC-02 #1: a remote repo's "Remove from CoC" is enabled, and confirming it
  *     unregisters the workspace ON THE OWNING SERVER (the DELETE is routed to

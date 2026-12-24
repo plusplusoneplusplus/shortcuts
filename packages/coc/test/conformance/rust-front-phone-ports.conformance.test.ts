@@ -12,6 +12,7 @@ import * as http from 'http';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
+import WebSocket from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr, type PairingPayload } from '@plusplusoneplusplus/coc-api';
@@ -98,7 +99,28 @@ function envelope(json: string): string {
 /** What must be equal: all of a refusal, and that an allowed request got through. */
 const shown = ({ status, type, body }: Answer) => status === 502 ? { status } : status === 200 && !body.includes('permission_denied') ? { status, type } : { status, type, body };
 
-describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${why}]` : ''}`, () => {
+/** Who answers what the gate lets in. */
+const ANSWERS: Array<[string, Record<string, string>]> = [
+    ['Node', {}],
+    ['coc-server', {
+        COC_STORE_OWNER_PAIRINGS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_WEB_PAGES: 'server',
+        COC_SERVICE_OWNER_SERVER_SERVICE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server',
+    }],
+];
+
+/** The end of a call over the dashboard's WebSocket. */
+function overSocket(port: number, device: string, call: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/rpc`, { headers: { 'X-Coc-Device': device } });
+        const sent: string[] = [];
+        ws.on('open', () => ws.send(call));
+        ws.on('message', data => { sent.push(String(data)); });
+        ws.on('close', () => resolve(sent.join('\n')));
+        ws.on('error', reject);
+    });
+}
+
+describe.skipIf(why !== undefined).each(ANSWERS)(`Rust front phone ports, answered by %s${why ? ` [skipped: ${why}]` : ''}`, (_, owners) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phone-ports-'));
     const fronts = {} as Record<'node' | 'rust', RustFront>;
     const each = async <T>(run: (front: RustFront, name: string) => Promise<T>) => [await run(fronts.node, 'node'), await run(fronts.rust, 'rust')] as const;
@@ -114,7 +136,7 @@ describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${
         ]));
         const own = path.join(home, name);
         return startRustFront(host, {
-            HOME: own, USERPROFILE: own, COC_STORE_OWNER_PHONE_PORTS: name === 'rust' ? 'server' : 'node',
+            HOME: own, USERPROFILE: own, COC_STORE_OWNER_PHONE_PORTS: name === 'rust' ? 'server' : 'node', ...(name === 'rust' ? owners : {}),
         }, false, folder(name));
     };
     beforeAll(async () => { fronts.node = await start('node'); fronts.rust = await start('rust'); });
@@ -154,6 +176,10 @@ describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${
         expect(got(`a tunnel phone: ${SERVICE}/ListDevices`).status).toBe(403);
         expect(got('nobody: /%').status).toBe(400);
         expect(got(`a tunnel phone: ${SERVICE}/BatchReads`).body).toContain('permission_denied');
+        const read = '{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[{"method":"coc.v1.ServerService/ListDevices","requestJson":"{}"}]}}';
+        const [node, rust] = await each((_front, name) => overSocket(saved(name), TUNNEL, read));
+        expect(rust).toBe(node);
+        expect(rust).toContain('permission_denied');
     });
 
     it('lets the same requests through the pairing port, and closes it alike', async () => {

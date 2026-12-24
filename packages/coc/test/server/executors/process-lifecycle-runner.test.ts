@@ -2627,6 +2627,33 @@ describe('ProcessLifecycleRunner — post-response hook', () => {
     });
 });
 
+describe('ProcessLifecycleRunner: pull requests looked for by coc-server', () => {
+    const existing = { kind: 'chat', prompt: 'next', processId: 'chat-1', workspaceId: 'ws-abc' } as any;
+
+    it.each([
+        { turn: 'a first turn', payload: undefined, chat: 'queue_task-1', fails: false },
+        { turn: 'a first turn that fails', payload: undefined, chat: 'queue_task-1', fails: true },
+        { turn: 'a later turn', payload: existing, chat: 'chat-1', fails: false },
+        { turn: 'a later turn that fails', payload: existing, chat: 'chat-1', fails: true },
+    ])('names the chat after $turn, with the setting as it is then', async ({ payload, chat, fails }) => {
+        const store = createMockProcessStore();
+        store.processes.set('chat-1', { id: 'chat-1', type: 'chat', promptPreview: 'p', fullPrompt: 'p', status: 'completed', startTime: new Date(), conversationTurns: [] } as any);
+        const turnEnded = vi.fn(async () => {});
+        let on = true;
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), undefined, {
+            getTriggerInfra: () => ({ manager: {} as any, frontWatches: { turnEnded }, autoRepairProjectThreads: () => on }),
+        });
+        const work = vi.fn(async () => {
+            expect(turnEnded).not.toHaveBeenCalled();
+            on = false;
+            if (fails) {throw new Error('boom');}
+            return { response: 'done' };
+        });
+        await runner.run(makeTask(payload && { payload }), makeOpts({ executeByTypeFn: work, executeFollowUpFn: work as any }));
+        expect(turnEnded).toHaveBeenCalledExactlyOnceWith(chat, false);
+    });
+});
+
 describe('ProcessLifecycleRunner: project chat auto-compact default', () => {
     async function start(id: string, payload: Record<string, unknown>, dataDir?: string) {
         const store = createMockProcessStore();

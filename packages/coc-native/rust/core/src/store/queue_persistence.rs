@@ -36,7 +36,8 @@ pub const REPO_PATHS_TABLE_SQL: &str = "
 const TERMINAL_STATUSES: [&str; 3] = ["completed", "failed", "cancelled"];
 const COMPACTION_INTERRUPTED: &str = "Compaction interrupted by server restart";
 const CANCELLED_BEFORE_RESTART: &str = "Task cancelled before server restart";
-const INTERRUPTED_BY_RESTART: &str = "Task interrupted by server restart";
+/// The error of a task that ran when the server stopped and does not run again.
+pub const INTERRUPTED_BY_RESTART: &str = "Task interrupted by server restart";
 
 /// What to do with tasks that were running when the server last stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

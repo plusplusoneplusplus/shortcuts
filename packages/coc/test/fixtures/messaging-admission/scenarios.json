@@ -1,0 +1,362 @@
+{
+  "//": "Node's admit of a chat app request (server/messaging/front-messaging.ts) and coc-server's (rust/server/src/messaging_admission.rs) replay these alike.",
+  "scenarios": [
+    {
+      "name": "a new chat",
+      "controlled": false,
+      "source": "whatsapp",
+      "followUp": false,
+      "workspaceId": "w1",
+      "processId": "queue_t1",
+      "queue": "takes",
+      "expect": {
+        "outcome": "admitted",
+        "botControl": null,
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a new chat while bridges control chats",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": false,
+      "workspaceId": "w1",
+      "processId": "queue_t1",
+      "queue": "takes",
+      "expect": {
+        "outcome": "admitted",
+        "botControl": null,
+        "taskBotControl": true
+      }
+    },
+    {
+      "name": "a new chat the queue refuses",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": false,
+      "workspaceId": "w1",
+      "processId": "queue_t1",
+      "queue": "refuses",
+      "expect": {
+        "outcome": "refused",
+        "error": "Queue is full",
+        "botControl": null,
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a free chat is claimed",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1"
+      },
+      "expect": {
+        "outcome": "admitted",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a chat of the same bridge",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge"
+        }
+      },
+      "expect": {
+        "outcome": "admitted",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a chat whose claim has a thread",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge",
+          "externalThreadUrl": "https://web.whatsapp.com/x"
+        }
+      },
+      "expect": {
+        "outcome": "admitted",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge",
+          "externalThreadUrl": "https://web.whatsapp.com/x"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a chat of another bridge",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active",
+          "source": "teams",
+          "controllerKey": "teams-bridge",
+          "controllerLabel": "Teams bridge"
+        }
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Conversation is already controlled by another integration",
+        "botControl": {
+          "state": "active",
+          "source": "teams",
+          "controllerKey": "teams-bridge",
+          "controllerLabel": "Teams bridge"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a damaged claim",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active"
+        }
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Invalid bot control metadata",
+        "botControl": {
+          "state": "active"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a claim of the wrong identity",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "Teams bridge"
+        }
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Invalid bot control controller identity",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "Teams bridge"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a chat of another workspace",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w2"
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Bot-controlled conversation is unavailable in this workspace",
+        "botControl": null,
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a chat whose first task still waits",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "expect": {
+        "outcome": "admitted",
+        "botControl": null,
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "another bridge's chat while bridges do not control chats",
+      "controlled": false,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active",
+          "source": "teams",
+          "controllerKey": "teams-bridge",
+          "controllerLabel": "Teams bridge"
+        }
+      },
+      "expect": {
+        "outcome": "admitted",
+        "botControl": {
+          "state": "active",
+          "source": "teams",
+          "controllerKey": "teams-bridge",
+          "controllerLabel": "Teams bridge"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a claim whose request the queue refuses is taken back",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "refuses",
+      "chat": {
+        "workspaceId": "w1"
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Queue is full",
+        "botControl": null,
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a claim that changed meanwhile stays",
+      "controlled": true,
+      "source": "whatsapp",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "refusesAfterThread",
+      "chat": {
+        "workspaceId": "w1"
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Bot control admission failed and could not be rolled back",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge",
+          "externalThreadUrl": "https://web.whatsapp.com/x"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a Teams channel's chat is claimed",
+      "controlled": true,
+      "source": "teams",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1"
+      },
+      "expect": {
+        "outcome": "admitted",
+        "botControl": {
+          "state": "active",
+          "source": "teams",
+          "controllerKey": "teams-bridge",
+          "controllerLabel": "Teams bridge"
+        },
+        "taskBotControl": false
+      }
+    },
+    {
+      "name": "a Teams request to a WhatsApp chat",
+      "controlled": true,
+      "source": "teams",
+      "followUp": true,
+      "workspaceId": "w1",
+      "processId": "c",
+      "queue": "takes",
+      "chat": {
+        "workspaceId": "w1",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge"
+        }
+      },
+      "expect": {
+        "outcome": "refused",
+        "error": "Conversation is already controlled by another integration",
+        "botControl": {
+          "state": "active",
+          "source": "whatsapp",
+          "controllerKey": "whatsapp-bridge",
+          "controllerLabel": "WhatsApp bridge"
+        },
+        "taskBotControl": false
+      }
+    }
+  ]
+}
