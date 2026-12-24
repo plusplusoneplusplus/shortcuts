@@ -72,13 +72,17 @@ pub mod messaging_commands;
 pub mod notes_sync;
 pub mod one_shot;
 pub mod own_answers;
+mod own_browser;
+mod own_canvases;
 mod own_cards;
 mod own_changes;
+pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
 mod own_mcp;
 mod own_messages;
+mod own_peers;
 mod own_projects;
 mod own_providers;
 mod own_queues;
@@ -87,7 +91,7 @@ mod own_skills;
 pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
-mod owner_defaults;
+pub mod owner_defaults;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -96,6 +100,7 @@ pub mod peer_rpc_client;
 pub mod phone_ports;
 pub mod plan_pr_watches;
 pub mod pr_watches;
+mod project_clones;
 pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
@@ -110,6 +115,7 @@ mod restart_recovery;
 pub mod rpc;
 pub mod running_work;
 mod sandbox_checks;
+mod sandbox_plugins;
 mod sandbox_pull_requests;
 mod sandbox_setup;
 pub mod sandboxes;
@@ -129,6 +135,7 @@ pub mod task_queues;
 pub mod teams_answers;
 pub mod teams_chats;
 pub mod teams_connection;
+pub mod teams_launches;
 pub mod teams_mcp_tokens;
 pub mod teams_own_commands;
 pub mod teams_reactions;
@@ -142,6 +149,7 @@ pub mod transforms;
 pub mod turn_after;
 mod turn_context;
 pub mod turn_end;
+mod turn_folder;
 pub mod turn_goal;
 pub mod turn_guard;
 pub mod turn_prompt;
@@ -492,6 +500,12 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    if let (Some(logs), false) = (&stores.logs, options.without_node) {
+        if let Err(error) = log_lines::show(logs.clone()) {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    }
     let turns_here = match chat_turns_here(&stores, &entry) {
         Ok(turns) => turns,
         Err(error) => {
@@ -859,11 +873,12 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     ready = true;
                     if let Some(file) = &options.ready_file {
-                        if let Err(error) = std::fs::write(file, "") {
+                        if let Err(error) = std::fs::write(file, format!("{public}\n")) {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
                     if let Some(answers) = own_answers {
+                        answers.start_extensions(&command.node).await;
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node, so these are missing:");

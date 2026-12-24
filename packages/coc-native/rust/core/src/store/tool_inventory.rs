@@ -149,9 +149,9 @@ pub fn read_inventory(
     let row = database
         .prepare(format!(
             "SELECT i.turn_id, i.turn_index, i.provider, i.started_at,
-                CASE WHEN length(CAST(i.snapshot AS BLOB)) <= {MAX_SNAPSHOT_BYTES}
+                CASE WHEN octet_length(i.snapshot) <= {MAX_SNAPSHOT_BYTES}
                     THEN i.snapshot ELSE NULL END AS snapshot,
-                length(CAST(i.snapshot AS BLOB)) AS snapshot_bytes
+                octet_length(i.snapshot) AS snapshot_bytes
             FROM processes p LEFT JOIN conversation_tool_inventory i ON p.id = i.process_id
             WHERE p.id = ? AND p.workspace_id = ?"
         ))

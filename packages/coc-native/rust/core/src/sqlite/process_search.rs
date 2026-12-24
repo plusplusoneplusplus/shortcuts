@@ -1,6 +1,10 @@
 //! Typed, pooled conversation FTS search for the process database.
 
+use crate::postgres::snippet::{snippet, Marks};
+
 use super::{check_process_schema, Database, Error, Parameters, Result, RowRef, Value, ValueRef};
+
+const MARKS: Marks<'static> = Marks { open: "<mark>", close: "</mark>", cut: "…", words: 48 };
 
 #[derive(Clone, Debug, Default)]
 pub struct SearchFilter {
@@ -98,15 +102,28 @@ pub fn search_conversations(
         if sanitized.is_empty() {
             return Ok(SearchPage { results: vec![], total: 0 });
         }
+        let postgres = database.is_postgres();
+        // Each database's own search: its test, the text or snippet, the rank.
+        let (search, matches, shown, rank) = if postgres {
+            let search = "coc_search_query(?) AS asked CROSS JOIN conversation_search cs";
+            (search, "cs.words @@ asked", "cs.content", "-ts_rank(cs.words, asked)")
+        } else {
+            (
+                "conversation_search cs",
+                "conversation_search MATCH ?",
+                "snippet(conversation_search, 0, '<mark>', '</mark>', '…', 48)",
+                "cs.rank",
+            )
+        };
         let mut predicates = vec![
-            "conversation_search MATCH ?".to_string(),
+            matches.to_string(),
             "ct.interrupted = 0".to_string(),
             "ct.deleted_at IS NULL".to_string(),
         ];
         if !filter.include_archived && filter.earlier_in.is_none() {
             predicates.push("p.archived = 0".to_string());
         }
-        let mut values = vec![Value::Text(sanitized)];
+        let mut values = vec![Value::Text(sanitized.clone())];
         let mut active_at = "p.last_event_at";
         if let Some(chat) = &filter.earlier_in {
             active_at = "ct.timestamp";
@@ -140,7 +157,7 @@ pub fn search_conversations(
             values.push(Value::Text(until.clone()));
         }
         let from = format!(
-            "FROM conversation_search cs \
+            "FROM {search} \
              JOIN conversation_turns ct ON ct.id = cs.rowid \
              JOIN processes p ON ct.process_id = p.id WHERE {}",
             predicates.join(" AND ")
@@ -154,10 +171,10 @@ pub fn search_conversations(
         values.push(Value::Integer(filter.offset));
         let sql = format!(
             "SELECT ct.process_id, ct.turn_index, ct.role, \
-             snippet(conversation_search, 0, '<mark>', '</mark>', '…', 48), cs.rank, \
+             {shown}, {rank}, \
              p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time, \
              ct.timestamp \
-             {from} ORDER BY cs.rank LIMIT ? OFFSET ?"
+             {from} ORDER BY {rank} LIMIT ? OFFSET ?"
         );
         let mut results = Vec::new();
         reader.each(&sql, &Parameters::Positional(values), |row| {
@@ -165,7 +182,11 @@ pub fn search_conversations(
                 process_id: text(row, 0)?,
                 turn_index: integer(row, 1)?,
                 role: text(row, 2)?,
-                snippet: text(row, 3)?,
+                snippet: if postgres {
+                    snippet(&text(row, 3)?, &sanitized, &MARKS)
+                } else {
+                    text(row, 3)?
+                },
                 rank: real(row, 4)?,
                 process_title: optional_text(row, 5)?,
                 prompt_preview: optional_text(row, 6)?,

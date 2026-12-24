@@ -150,20 +150,19 @@ fn process_query(filter: &ProcessFilter) -> (String, Vec<Value>) {
         );
         return (sql, values);
     }
-    // Pick the page by rowid first, then read only those rows. Sorting the
+    // Pick the page first, then read only those rows. Sorting the
     // full select made SQLite carry every matching row (prompts, results:
     // megabytes each) through the sorter before LIMIT applied: minutes on a
     // 7 GB database for `limit=4`.
-    let mut page =
-        format!("SELECT rowid FROM processes {where_clause} ORDER BY last_event_at DESC");
+    let mut page = format!("SELECT id FROM processes {where_clause} ORDER BY last_event_at DESC");
     page.push_str(" LIMIT ?");
-    values.push(Value::Integer(filter.limit.unwrap_or(-1)));
+    values.push(Value::Integer(filter.limit.unwrap_or(i64::MAX)));
     if let Some(offset) = filter.offset {
         page.push_str(" OFFSET ?");
         values.push(Value::Integer(offset));
     }
     let sql = format!(
-        "SELECT {select} FROM {FULL_PROCESS_FROM} WHERE processes.rowid IN ({page}) ORDER BY last_event_at DESC"
+        "SELECT {select} FROM {FULL_PROCESS_FROM} WHERE processes.id IN ({page}) ORDER BY last_event_at DESC"
     );
     (sql, values)
 }
@@ -410,7 +409,8 @@ pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Res
             page.push_str(" LIMIT ?");
             values.push(Value::Integer(limit));
         } else if filter.offset.is_some() {
-            page.push_str(" LIMIT -1");
+            // SQLite takes an offset only after a limit.
+            page.push_str(&format!(" LIMIT {}", i64::MAX));
         }
         if let Some(offset) = filter.offset {
             page.push_str(" OFFSET ?");
@@ -420,7 +420,7 @@ pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Res
             "SELECT id, workspace_id, status, type, start_time, end_time, prompt_preview, error, \
              parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived, \
              (SELECT COUNT(*) FROM json_each(metadata, '$.__pendingAskUser') q \
-              WHERE status IN ('running', 'cancelling') OR json_extract(q.value, '$.detached') = 1) AS pending_ask_user_count, \
+              WHERE status IN ('running', 'cancelling') OR json_type(q.value, '$.detached') = 'true') AS pending_ask_user_count, \
              (SELECT COUNT(*) FROM json_each(metadata, '$.__decisions') d \
               WHERE json_extract(d.value, '$.state') = 'open') AS open_decision_count, \
              json_extract(metadata, '$.compaction') AS compaction_json, \

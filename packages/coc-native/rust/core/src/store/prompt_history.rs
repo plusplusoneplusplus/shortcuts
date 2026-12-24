@@ -35,7 +35,7 @@ pub fn best_prompt_completion(
                 FROM processes p \
                 WHERE p.archived = 0 \
                   AND p.full_prompt IS NOT NULL \
-                  AND p.full_prompt LIKE ? ESCAPE '\\' \
+                  AND lower(p.full_prompt) LIKE ? ESCAPE '\\' \
                   AND length(p.full_prompt) > ? \
                 UNION ALL \
                 SELECT ct.content AS text, ct.timestamp AS ts, 'follow-up' AS src \
@@ -44,19 +44,26 @@ pub fn best_prompt_completion(
                   AND ct.deleted_at IS NULL \
                   AND COALESCE(ct.archived, 0) = 0 \
                   AND ct.content IS NOT NULL \
-                  AND ct.content LIKE ? ESCAPE '\\' \
+                  AND lower(ct.content) LIKE ? ESCAPE '\\' \
                   AND length(ct.content) > ? \
+            ), spellings AS ( \
+                SELECT text, \
+                       COUNT(*) OVER same AS cnt, \
+                       MAX(ts) OVER same AS max_ts, \
+                       MIN(src) OVER same AS src, \
+                       ROW_NUMBER() OVER (PARTITION BY lower(text) ORDER BY ts DESC) AS place \
+                FROM candidates \
+                WINDOW same AS (PARTITION BY lower(text)) \
             ) \
-            SELECT text, COUNT(*) AS cnt, MAX(ts) AS max_ts, MIN(src) AS src \
-            FROM candidates \
-            GROUP BY text COLLATE NOCASE \
+            SELECT text, src FROM spellings \
+            WHERE place = 1 \
             ORDER BY cnt DESC, max_ts DESC, length(text) ASC \
             LIMIT 1",
         )
         .get(&positional(vec![
-            text(like_pattern),
+            text(&like_pattern.to_ascii_lowercase()),
             Value::Integer(min_length),
-            text(like_pattern),
+            text(&like_pattern.to_ascii_lowercase()),
             Value::Integer(min_length),
         ]))?;
     Ok(row.and_then(|row| {
@@ -98,23 +105,23 @@ pub fn prompt_autocomplete_rows(
     let parameters = Parameters::Named(vec![
         ("workspaceId".to_owned(), text(query.workspace_id.as_deref().unwrap_or(""))),
         ("processId".to_owned(), text(query.process_id.as_deref().unwrap_or(""))),
-        ("likePattern".to_owned(), text(&query.like_pattern)),
+        ("likePattern".to_owned(), text(&query.like_pattern.to_ascii_lowercase())),
         ("limit".to_owned(), Value::Integer(query.limit)),
     ]);
     let scope = if query.include_global_history { "" } else { "AND p.workspace_id = @workspaceId" };
     let exact_prefix_matches = database
         .prepare(format!(
-            "SELECT p.full_prompt AS text, 'initial' AS source, p.workspace_id AS workspaceId, \
-                    p.id AS processId, p.start_time AS timestamp \
+            "SELECT p.full_prompt AS text, 'initial' AS source, p.workspace_id AS \"workspaceId\", \
+                    p.id AS \"processId\", p.start_time AS timestamp \
              FROM processes p \
              WHERE p.archived = 0 \
                AND p.full_prompt IS NOT NULL \
                AND length(trim(p.full_prompt)) > 0 \
-               AND p.full_prompt LIKE @likePattern ESCAPE '\\' \
+               AND lower(p.full_prompt) LIKE @likePattern ESCAPE '\\' \
                {scope} \
              UNION ALL \
-             SELECT ct.content AS text, 'follow-up' AS source, p.workspace_id AS workspaceId, \
-                    ct.process_id AS processId, ct.timestamp AS timestamp \
+             SELECT ct.content AS text, 'follow-up' AS source, p.workspace_id AS \"workspaceId\", \
+                    ct.process_id AS \"processId\", ct.timestamp AS timestamp \
              FROM conversation_turns ct \
              JOIN processes p ON p.id = ct.process_id \
              WHERE p.archived = 0 \
@@ -123,7 +130,7 @@ pub fn prompt_autocomplete_rows(
                AND COALESCE(ct.archived, 0) = 0 \
                AND ct.content IS NOT NULL \
                AND length(trim(ct.content)) > 0 \
-               AND ct.content LIKE @likePattern ESCAPE '\\' \
+               AND lower(ct.content) LIKE @likePattern ESCAPE '\\' \
                {scope} \
              ORDER BY timestamp DESC \
              LIMIT @limit"
@@ -131,8 +138,8 @@ pub fn prompt_autocomplete_rows(
         .all(&parameters)?;
     let recent_workspace_prompts = database
         .prepare(format!(
-            "SELECT p.full_prompt AS text, 'initial' AS source, p.workspace_id AS workspaceId, \
-                    p.id AS processId, p.start_time AS timestamp \
+            "SELECT p.full_prompt AS text, 'initial' AS source, p.workspace_id AS \"workspaceId\", \
+                    p.id AS \"processId\", p.start_time AS timestamp \
              FROM processes p \
              WHERE p.archived = 0 \
                AND p.full_prompt IS NOT NULL \
@@ -145,8 +152,8 @@ pub fn prompt_autocomplete_rows(
     let recent_process_turns = if query.process_id.as_deref().is_some_and(|id| !id.is_empty()) {
         database
             .prepare(format!(
-                "SELECT ct.content AS text, 'follow-up' AS source, p.workspace_id AS workspaceId, \
-                        ct.process_id AS processId, ct.timestamp AS timestamp \
+                "SELECT ct.content AS text, 'follow-up' AS source, p.workspace_id AS \"workspaceId\", \
+                        ct.process_id AS \"processId\", ct.timestamp AS timestamp \
                  FROM conversation_turns ct \
                  JOIN processes p ON p.id = ct.process_id \
                  WHERE p.archived = 0 \

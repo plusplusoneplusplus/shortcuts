@@ -333,7 +333,7 @@ impl TeamsConnection {
 
     /// Starts a sign-in in place of the one before it, and answers the page to
     /// open. [`Self::sign_in_done`] waits for its end.
-    async fn begin_sign_in(&self, _: Value) -> Done {
+    pub(crate) async fn begin_sign_in(&self, _: Value) -> Done {
         let failed = |error: auth::AuthError| Refused::Failed(error.to_string());
         let id = uuid::Uuid::new_v4().to_string();
         let (tell, ended) = watch::channel(None);
@@ -367,7 +367,7 @@ impl TeamsConnection {
     }
 
     /// Answers once the sign-in `id` ended, with auth-sdk's code if it failed.
-    async fn sign_in_done(&self, body: Value) -> Done {
+    pub(crate) async fn sign_in_done(&self, body: Value) -> Done {
         let ended = {
             let state = self.state();
             let latest = state.signing_in.as_ref().filter(|latest| body["id"] == *latest.id);
@@ -383,7 +383,7 @@ impl TeamsConnection {
         Ok(json!({ "code": code.map(|code| format!("{code:?}")) }))
     }
 
-    async fn cancel_sign_in(&self, body: Value) -> Done {
+    pub(crate) async fn cancel_sign_in(&self, body: Value) -> Done {
         let state = self.state();
         if let Some(latest) = state.signing_in.as_ref().filter(|latest| body["id"] == *latest.id) {
             latest.stop.cancel();
@@ -496,7 +496,7 @@ impl TeamsConnection {
 
     /// Names the data directory. Node says it once when it starts; a
     /// connection made for the one before it ends.
-    async fn configure(&self, body: Value) -> Done {
+    pub(crate) async fn configure(&self, body: Value) -> Done {
         let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
         let data_dir = data_dir.ok_or_else(|| Refused::Invalid("dataDir is required".into()))?;
         let mut state = self.state();
@@ -546,7 +546,7 @@ impl TeamsConnection {
 
     /// Saves a region found by asking Teams, only while none is set: one
     /// picked by hand always wins. The connection stays.
-    async fn adopt_region(&self, body: Value) -> Done {
+    pub(crate) async fn adopt_region(&self, body: Value) -> Done {
         let mut state = self.state();
         let region = settings::region(&body["region"]);
         if state.settings.ic3_region.is_some() || region.is_none() {
@@ -593,7 +593,7 @@ impl TeamsConnection {
         Ok(Value::Null)
     }
 
-    async fn connect(&self, body: Value) -> Done {
+    pub(crate) async fn connect(&self, body: Value) -> Done {
         let observe = body["observe"] == true;
         let attempt = if observe { self.0.history.start().await } else { None };
         let connection = {

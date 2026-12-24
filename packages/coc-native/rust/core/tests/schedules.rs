@@ -2,12 +2,15 @@
 //! TypeScript: the cron, wakeup and schedule-run stores, repo schedule
 //! overrides, the `on:` block parser and the repo schedule loader.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::path::Path;
 
 use coc_native_core::schedules::repo_file::{repo_schedule_from_file, RepoScheduleFile};
 use coc_native_core::schedules::repo_on::{parse_on_block, repo_on_block_error, to_on_block};
 use coc_native_core::schedules::{cron_policy, repo_overrides};
-use coc_native_core::sqlite::{Database, Error};
+use coc_native_core::sqlite::Error;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::schedule_run::{self, ScheduleRunRow, MAX_RUNS_DEFAULT};
 use coc_native_core::transcripts::json::Json;
@@ -160,6 +163,11 @@ fn run_to(run: &ScheduleRunRow) -> Value {
 fn message(error: Error) -> String {
     match error.extended_code() {
         Some(code) => format!("[sqlite:{code}] {error}"),
+        // Postgres names the same mistake in its own words.
+        None if error.to_string().contains("duplicate key value") => {
+            let table = if error.to_string().contains("crons") { "crons" } else { "wakeups" };
+            format!("[sqlite:1555] UNIQUE constraint failed: {table}.id")
+        }
         None => error.to_string(),
     }
 }
@@ -174,7 +182,13 @@ fn outcome(result: Result<Value, Error>) -> Value {
 /// Numbers compare as f64 so `5000` and `5000.0` agree.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Number(x), Value::Number(y)) => {
+            x.as_f64() == y.as_f64() || x.as_f64() == y.as_f64().map(chat_database::read_back)
+        }
+        // Rows made at the same time come in any order from Postgres.
+        (Value::Array(x), Value::Array(y)) if chat_database::is_postgres() => {
+            x.len() == y.len() && x.iter().all(|x| y.iter().any(|y| same(x, y)))
+        }
         (Value::Array(x), Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y))
         }
@@ -193,7 +207,7 @@ fn assert_same(actual: &Value, expected: &Value, context: &str) {
 #[test]
 fn stores_match_typescript() {
     for scenario in golden()["stores"].as_array().unwrap() {
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         let max_runs = scenario["maxRuns"].as_u64().map_or(MAX_RUNS_DEFAULT, |max| max as usize);
         let (mut crons_ready, mut wakeups_ready) = (false, false);
         let steps = scenario["steps"].as_array().unwrap();

@@ -43,7 +43,11 @@ impl Front {
     }
 
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
+        // The fake child opens no part, so all but the chat database stay with it.
+        let mut kept = coc_server::owner_defaults::switches();
+        kept.retain(|switch| node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE");
         let mut child = Command::new(BIN)
+            .envs(kept.iter().map(|switch| (switch, "node")))
             .envs(env.iter().copied())
             .args(["--node", node])
             .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
@@ -222,9 +226,9 @@ fn a_server_owned_service_is_answered_by_the_front() {
     assert_eq!(front.wait().code(), Some(0));
 }
 
-/// Without the switch the same call reaches the child.
+/// With the service kept in Node the same call reaches the child.
 #[test]
-fn services_are_node_s_by_default() {
+fn a_service_kept_in_node_is_answered_by_the_child() {
     let Some(node) = node() else { return };
     let mut front = Front::start(&node, &[], &[]);
     let port = front.port();
@@ -346,25 +350,62 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
 
 #[test]
 fn runs_without_node_and_says_what_is_missing() {
-    let front = Front::without_node(&[], &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")]);
+    let front = Front::without_node(&[], &[]);
     let port = front.port();
     front.line("[coc-server] ready, without Node, so these are missing:");
     let left = front.line("[coc-server]   - what these leave to Node: ");
     assert!(left.contains("COC_STORE_OWNER_QUEUE"), "{left}");
-    // Nobody set this one either: it is coc-server's by default.
-    assert!(!left.contains("COC_STORE_OWNER_SQLITE"), "{left}");
-    assert!(!left.contains("COC_SERVICE_OWNER_SETTING_SERVICE"), "{left}");
+    // Nobody set these either: they are coc-server's by default.
+    for switch in coc_server::owner_defaults::switches() {
+        assert!(!left.contains(&switch), "{switch}: {left}");
+    }
 
     let (status, body) = get(port, "/api/repos/secret-name");
     assert_eq!(status, 501);
     assert!(body.contains("runs without Node, which GET /api/repos still needs"), "{body}");
-    assert_eq!(front.line("[coc-server] missing without Node: "), "GET /api/repos");
+    assert_eq!(front.line("[coc-server] missing without Node: GET /api/repos"), "");
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(localhost, port, "/rpc/coc.v1.ChatService/ListChats", "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
     assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
+}
+
+/// Other CoC servers reach this one without Node: the event channel opens at
+/// the start, and what they send is handled here.
+#[test]
+fn takes_other_servers_events_without_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().to_str().unwrap();
+    let env =
+        [("COC_STORE_OWNER_PEER_CHANNEL", "server"), ("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
+    let front =
+        Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &env);
+    let port = front.port();
+    front.line("[coc-server] ready, without Node, so these are missing:");
+    let missing = front.line("[coc-server]   - opening what phones");
+    assert!(!missing.contains("other CoC servers"), "{missing}");
+    assert!(dir.path().join("peer-channel.db").is_file());
+
+    let event = |id: &str, kind: &str, payload: &str, seq: u32| serde_json::json!({ "id": id, "type": kind, "payloadJson": payload, "seq": seq.to_string(), "epoch": "e" });
+    let deliver = serde_json::json!({
+        "from": "there",
+        "events": [
+            event("1", "project.message.check", r#"{"project":"no-such-project"}"#, 1),
+            event("2", "project.message", r#"{"project":"p"}"#, 2),
+            event("3", "something.newer", "{}", 3),
+        ],
+    });
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    let path = "/rpc/coc.v1.PeerService/Deliver";
+    let (status, body) = post_json(localhost, port, path, &deliver.to_string());
+    assert_eq!(status, 200, "{body}");
+    // Refusals are answers, so the sender sends none of them again.
+    assert_eq!(body.matches(r#""accepted":true"#).count(), 3, "{body}");
+    assert!(body.contains("The project has no project chat that can take messages."), "{body}");
+    assert!(body.contains("malformed project message"), "{body}");
+    assert!(!body.contains("without Node"), "{body}");
 }
 
 /// What follows a turn is this process's when nobody else could do it, once
@@ -385,10 +426,12 @@ fn does_what_follows_a_turn_without_node() {
     assert!(left(&[]).contains(after), "what it needs is not here");
 }
 
-/// The settings say whether `/mcp` is on, and `--mcp` has it on without them.
+/// The settings say whether `/mcp` is on, and `--mcp` has it on whatever they say.
 #[test]
 fn serves_mcp_without_node() {
-    let data = concat!(env!("CARGO_TARGET_TMPDIR"), "/without-node-mcp");
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(data.path().join("config.yaml"), "features:\n  mcpServer: false\n").unwrap();
+    let data = data.path().to_str().unwrap();
     for (option, status) in [(None, 404), (Some("--mcp"), 405)] {
         let options: Vec<&str> = ["--data-dir", data].into_iter().chain(option).collect();
         let front = Front::start_with_env("no-such-node", &options, &["--without-node"], &[]);

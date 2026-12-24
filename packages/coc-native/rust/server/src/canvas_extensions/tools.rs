@@ -235,7 +235,7 @@ impl CanvasExtensions {
     }
 
     /// Runs `/name args` when an extension of the chat has that command.
-    pub(super) async fn command(
+    pub(crate) async fn command(
         &self,
         owner: &Owner,
         name: &str,
