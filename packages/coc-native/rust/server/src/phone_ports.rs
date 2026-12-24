@@ -71,7 +71,7 @@ impl Gate {
     ) -> Option<Response<ProxyBody>> {
         let door =
             door.or_else(|| is_tailnet_address(&peer.ip().to_string()).then_some(Door::Tailnet))?;
-        if !is_valid_path(uri.path()) {
+        if decoded_path(uri.path()).is_none() {
             return Some(invalid_address(upgrade));
         }
         let verdict = match door {
@@ -121,9 +121,10 @@ fn names_device_call(path: &str) -> bool {
     })
 }
 
-/// Whether `decodeURIComponent` reads `path`, without a NUL in it. Node
-/// answers any other request itself, before it looks at who asks.
-fn is_valid_path(path: &str) -> bool {
+/// What `decodeURIComponent` makes of `path`; `None` for one that it can't
+/// read or that holds a NUL. Node answers such a request itself, before it
+/// looks at who asks.
+pub(crate) fn decoded_path(path: &str) -> Option<String> {
     let hex = |byte: Option<&u8>| byte.and_then(|byte| char::from(*byte).to_digit(16));
     let mut decoded = Vec::with_capacity(path.len());
     let mut bytes = path.as_bytes();
@@ -134,12 +135,12 @@ fn is_valid_path(path: &str) -> bool {
             continue;
         }
         let (Some(high), Some(low)) = (hex(bytes.first()), hex(bytes.get(1))) else {
-            return false;
+            return None;
         };
         decoded.push((high * 16 + low) as u8);
         bytes = &bytes[2..];
     }
-    !decoded.contains(&0) && std::str::from_utf8(&decoded).is_ok()
+    String::from_utf8(decoded).ok().filter(|decoded| !decoded.contains('\0'))
 }
 
 fn refused(verdict: Verdict, upgrade: bool) -> Option<Response<ProxyBody>> {
@@ -157,7 +158,7 @@ fn refused(verdict: Verdict, upgrade: bool) -> Option<Response<ProxyBody>> {
     Some(refusal(status, "application/json", body, upgrade))
 }
 
-fn invalid_address(upgrade: bool) -> Response<ProxyBody> {
+pub(crate) fn invalid_address(upgrade: bool) -> Response<ProxyBody> {
     let body = r#"{"error":"Invalid request address"}"#;
     refusal(StatusCode::BAD_REQUEST, "application/json; charset=utf-8", body, upgrade)
 }

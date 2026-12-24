@@ -147,6 +147,10 @@ impl BoundHost<'_> {
             }
             "extensions.packages" => self.packages().await,
             "git.exec" => self.git(arg(0)).await,
+            "comments.resolved" => match self.host.node_turn {
+                Some((turn, _)) => self.host.tools.mark_comment(turn, id),
+                None => return None,
+            },
             "diffComments.add" => self.add_diff_comment(arg(0), arg(1)).await,
             // Node keeps this list for its tests alone.
             "diffComments.added" => Ok(Js::Undef),

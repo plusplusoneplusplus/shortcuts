@@ -404,7 +404,7 @@ impl ChatQueue {
     /// `once`: the id the task gets. Nothing is queued when there is a task or
     /// a chat of that id already, so a caller that can't tell whether it got
     /// this far asks again with the same one.
-    pub(super) async fn add_task(&self, spec: Js, once: Option<&str>) -> Read<String> {
+    pub(crate) async fn add_task(&self, spec: Js, once: Option<&str>) -> Read<String> {
         if let Some(id) = once {
             if self.is_known(id).await? {
                 return Ok(id.to_owned());
