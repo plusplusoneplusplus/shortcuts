@@ -713,5 +713,22 @@
     "runFailedTime": "{{time}}失败",
     "runMissedTime": "{{time}}错过",
     "runRunningTime": "{{time}}开始运行",
-    "runRanTime": "{{time}}运行"
+    "runRanTime": "{{time}}运行",
+    "artifactsFolder": "产物文件夹",
+    "threadsOnOtherComputersSaveThere": "其他电脑上的线程仍把产物保存在那台电脑上。",
+    "artifactsFolderMissing": "找不到此文件夹。请重新连接磁盘，或把文件夹放回原处。",
+    "couldNotReadTheArtifactsFolder": "无法读取产物文件夹",
+    "couldNotCancelTheMove": "无法取消移动",
+    "couldNotMoveTheArtifacts": "无法移动产物",
+    "changeFolder": "更改…",
+    "browseFolders": "浏览…",
+    "movingArtifacts": "正在移动产物",
+    "copyingFilesTo": "已将 {{copied}}/{{total}} 个文件复制到 {{folder}}",
+    "changeArtifactsFolder": "更改产物文件夹",
+    "useTheDefaultFolder": "使用默认文件夹",
+    "useThisFolder": "使用此文件夹",
+    "moveArtifacts": "移动产物",
+    "missingArtifactsStay": "找不到当前文件夹，因此无法移动其中的产物。新文件夹从空开始，旧文件夹中的内容不会改动。",
+    "noArtifactsToMove": "还没有要移动的产物。",
+    "movesCountArtifacts_other": "移动此项目及其在同一台电脑上的线程的 {{count}} 个产物（{{size}}）。"
 }

@@ -31,7 +31,7 @@ use coc_api::v1::{
     UpdateFileRequest,
 };
 use coc_native_core::canvas::edits::{save, SaveOutcome};
-use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::canvas::{fsx::Failure, js, location::FOLDER_MISSING, CanvasStore};
 use coc_native_core::canvas::ids::{is_artifact_canvas_type, is_valid_canvas_id};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
@@ -134,7 +134,7 @@ impl Artifacts {
                 .with(move |records| {
                     let found = records.find(&req.path, &root.name)?;
                     let head = file_of(&found.record);
-                    let mut versions = records.store.list_versions(&found.workspace, &found.id);
+                    let mut versions = records.store.list_versions(&found.workspace, &found.id).map_err(unusable)?;
                     versions.sort_by(|a, b| {
                         let revision = |version: &Json| js::to_number(js::get(version, "revision"));
                         revision(b).total_cmp(&revision(a))
@@ -150,6 +150,7 @@ impl Artifacts {
             let mut files: Vec<File> = records
                 .store
                 .list_canvases(&scope.workspace, chat)
+                .map_err(unusable)?
                 .iter()
                 .filter(|record| is_artifact_canvas_type(field(record, "type")) != req.canvases)
                 .map(file_of)
@@ -173,11 +174,13 @@ impl Artifacts {
                 (head, field(&found.record, "content").to_owned())
             } else {
                 let digits = req.revision.bytes().all(|byte| byte.is_ascii_digit());
-                let version = digits.then(|| js::string_to_number(&req.revision)).and_then(
-                    |revision| {
-                        records.store.get_version(&found.workspace, &found.id, revision)
-                    },
-                );
+                let version = match digits.then(|| js::string_to_number(&req.revision)) {
+                    Some(revision) => records
+                        .store
+                        .get_version(&found.workspace, &found.id, revision)
+                        .map_err(unusable)?,
+                    None => None,
+                };
                 let version = version
                     .ok_or_else(|| not_found(format!("version {} not found", req.revision)))?;
                 (version_of(&head, &version), field(&version, "content").to_owned())
@@ -220,7 +223,7 @@ impl Artifacts {
             let record = records
                 .store
                 .create_canvas(&Json::Obj(input), &iso_from_millis(now_millis()))
-                .map_err(|error| failed("creating the artifact", error.message))?;
+                .map_err(|error| refused_or("creating the artifact", error))?;
             let id = field(&record, "id").to_owned();
             Ok(Found { workspace: scope.workspace, id, record })
         });
@@ -259,7 +262,7 @@ impl Artifacts {
             let now = iso_from_millis(now_millis());
             let outcome =
                 save(&records.store, &found.workspace, &found.id, &Json::Obj(input), &now);
-            match outcome.map_err(|error| failed("saving the document", error.message))? {
+            match outcome.map_err(|error| refused_or("saving the document", error))? {
                 SaveOutcome::Ok(record) => {
                     found.record = record;
                     Ok(found)
@@ -419,6 +422,7 @@ impl Records {
         let record = self
             .store
             .get_canvas(&workspace, &artifact)
+            .map_err(unusable)?
             .ok_or_else(|| not_found(format!("document {id} not found")))?;
         Ok(Found { workspace, id: artifact, record })
     }
@@ -431,17 +435,31 @@ impl Records {
         }
         if !chat.is_empty() {
             let workspace = self.chat_workspace(chat)?;
-            let here = workspace.filter(|ws| self.store.get_canvas(ws, id).is_some());
-            return here.map(|ws| Some((ws, id.to_owned()))).ok_or(Answer::Decline);
+            if let Some(ws) = workspace {
+                if self.store.get_canvas(&ws, id).map_err(unusable)?.is_some() {
+                    return Ok(Some((ws, id.to_owned())));
+                }
+            }
+            return Err(Answer::Decline);
         }
-        let mut found: Vec<Json> = self
-            .store
-            .find_workspace_ids(id)
-            .iter()
-            .filter_map(|workspace| self.store.get_canvas(workspace, id))
-            .collect();
+        let mut found = Vec::new();
+        for workspace in self.store.find_workspace_ids(id).map_err(unusable)? {
+            found.extend(self.store.get_canvas(&workspace, id).map_err(unusable)?);
+        }
         found.sort_by(|a, b| field(b, "updatedAt").cmp(field(a, "updatedAt")));
         Ok(found.first().map(|record| (field(record, "workspaceId").to_owned(), id.to_owned())))
+    }
+}
+
+/// The records can't be read: above all, the artifacts folder is not there.
+pub(super) fn unusable(error: Failure) -> Answer {
+    refused_or("reading the artifacts", error)
+}
+
+pub(super) fn refused_or(what: &str, error: Failure) -> Answer {
+    match error.code.as_deref() {
+        Some(FOLDER_MISSING) => ConnectError::new(Code::FailedPrecondition, error.message).into(),
+        _ => failed(what, error.message),
     }
 }
 

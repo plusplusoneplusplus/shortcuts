@@ -90,7 +90,7 @@ impl BoundHost<'_> {
         Some(match op {
             "canvas.get" => {
                 self.records(move |store, workspace| {
-                    Ok(store.get_canvas(workspace, &id).map_or(Js::Undef, |record| to_js(&record)))
+                    Ok(store.get_canvas(workspace, &id)?.map_or(Js::Undef, |record| to_js(&record)))
                 })
                 .await
             }
@@ -116,7 +116,7 @@ impl BoundHost<'_> {
             }
             "canvas.comments" => {
                 self.records(move |store, workspace| {
-                    let comments = store.read_comments(workspace, &id);
+                    let comments = store.read_comments(workspace, &id)?;
                     Ok(comments.map_or(Js::Undef, |comments| list(&comments)))
                 })
                 .await

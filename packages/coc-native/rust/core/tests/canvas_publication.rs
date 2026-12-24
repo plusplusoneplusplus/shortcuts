@@ -463,7 +463,7 @@ fn comments_are_trimmed_and_capped() {
     let capped = add(&id, &long).unwrap();
     assert_eq!(js::utf16_len(st(&capped, "selectedText")), 500);
     assert_eq!(js::utf16_len(st(&capped, "comment")), 4000);
-    assert_eq!(w.store.read_comments("ws1", &id), Some(vec![whole, capped]));
+    assert_eq!(w.store.read_comments("ws1", &id).unwrap(), Some(vec![whole, capped]));
 
     let invalid = |body: &str| match add(&id, body) {
         Err(CommentError::Invalid(error)) => error,

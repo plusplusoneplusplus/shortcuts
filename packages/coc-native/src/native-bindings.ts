@@ -2785,6 +2785,9 @@ export declare function applyRepoPreferencesPatchJson(existingJson: string, rawP
 /** Move an item into the `archive` folder or back; its new path. */
 export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
 
+/** `sandboxes`: the workspaces of the project's sandboxes on this computer. */
+export declare function artifactsFolderSettings(dataDir: string, projectId: string, sandboxes: Array<string>): Promise<string>
+
 /** Throw unless this (Node) process may open store `id` itself. */
 export declare function assertNodeMayOpenStore(id: string): void
 
@@ -3094,6 +3097,8 @@ export declare function buildTriggerFromCreateRequestJson(workspaceId: string, b
 export declare function buildWslCommandArgs(context: WslExecutionContext, argv: Array<string>): Array<string>
 
 export declare function calculateSimilarity(a: string, b: string): number
+
+export declare function cancelArtifactsMove(dataDir: string, projectId: string): void
 
 export declare function cancelCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -4417,6 +4422,9 @@ export declare function deleteScheduleYaml(dir: string, id: string): Promise<voi
 /** Delete a downloaded model file. False while it is downloading. */
 export declare function deleteWhisperModel(dataDir: string, model: string): boolean
 
+/** Deletes the artifacts of a workspace that is being deleted. */
+export declare function deleteWorkspaceArtifacts(dataDir: string, workspaceId: string): void
+
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
 
@@ -5054,6 +5062,9 @@ export interface FolderSize {
   count: number
   bytes: number
 }
+
+/** Makes a sandbox's workspace save its artifacts where its project does. */
+export declare function followProjectArtifacts(dataDir: string, workspaceId: string, projectId: string): void
 
 /** `cleanupAllStalePasteFiles`: stale paste files deleted across all workspaces. */
 export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: number | undefined | null): Promise<number>
@@ -6654,6 +6665,9 @@ export interface ModelUsage {
   model: string
   usage: TokenUsage
 }
+
+/** Starts the move and answers the settings; an empty `folder` is the default. */
+export declare function moveArtifactsFolder(dataDir: string, projectId: string, sandboxes: Array<string>, folder: string, leaveMissing: boolean): Promise<string>
 
 /**
  * Move `id` to the front of the full project order (a newly pinned project

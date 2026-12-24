@@ -12,6 +12,7 @@ import { reconcileGeneratedPublications } from './canvas-extensions/generated-pu
  * Creates and manages an HTTP server for the `coc serve` command.
  */
 
+import { isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
@@ -544,7 +545,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const kustoRuntime = createKustoClientRuntime(() => runtimeConfigService.config.kusto);
     const unsubscribeKustoConfig = runtimeConfigService.onChange(() => kustoRuntime.syncConfig());
     const extensionCanvasStore = new CanvasStore(dataDir);
-    for (const workspace of await store.getWorkspaces()) extensionCanvasStore.listCanvases(workspace.id);
+    for (const workspace of await store.getWorkspaces()) {
+        try {
+            extensionCanvasStore.listCanvases(workspace.id);
+        } catch (error) {
+            // The project's settings show it, and offer to try again.
+            if (!isArtifactsFolderMissing(error)) {throw error;}
+            getServerLogger().warn({ err: error, workspaceId: workspace.id }, 'Artifacts folder is missing');
+        }
+    }
     const canvasNotifier = createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer });
     const canvasExtensionDeps = {
         getOwnerScriptRunner: () => bridge.runOwnerScript,

@@ -225,15 +225,19 @@ fn run_step(store: &CanvasStore, data: &Path, step: &Json) -> Vec<(String, Json)
             Ok(result) => value(result.to_json()),
             Err(e) => failure(e.message),
         },
-        "get" => value(opt(store.get_canvas(&ws, &id))),
-        "list" => value(Json::Arr(store.list_canvases(&ws, process(step).as_deref()))),
-        "listArtifacts" => value(Json::Arr(store.list_artifacts(&ws, process(step).as_deref()))),
-        "listArtifactsAsync" => {
-            value(Json::Arr(store.list_artifacts_unrepaired(&ws, process(step).as_deref())))
+        "get" => value(opt(store.get_canvas(&ws, &id).unwrap())),
+        "list" => value(Json::Arr(store.list_canvases(&ws, process(step).as_deref()).unwrap())),
+        "listArtifacts" => {
+            value(Json::Arr(store.list_artifacts(&ws, process(step).as_deref()).unwrap()))
         }
-        "versions" => value(Json::Arr(store.list_versions(&ws, &id))),
-        "version" => value(opt(store.get_version(&ws, &id, js::to_number(step.get("revision"))))),
-        "comments" => value(opt(store.read_comments(&ws, &id).map(Json::Arr))),
+        "listArtifactsAsync" => value(Json::Arr(
+            store.list_artifacts_unrepaired(&ws, process(step).as_deref()).unwrap(),
+        )),
+        "versions" => value(Json::Arr(store.list_versions(&ws, &id).unwrap())),
+        "version" => {
+            value(opt(store.get_version(&ws, &id, js::to_number(step.get("revision"))).unwrap()))
+        }
+        "comments" => value(opt(store.read_comments(&ws, &id).unwrap().map(Json::Arr))),
         "setComments" => {
             let mut seen = Json::Null;
             let next = get(step, "comments").clone();
@@ -263,7 +267,9 @@ fn run_step(store: &CanvasStore, data: &Path, step: &Json) -> Vec<(String, Json)
                 Err(e) => failure(e.message),
             }
         }
-        "find" => value(Json::Arr(store.find_workspace_ids(&id).iter().map(|w| s(w)).collect())),
+        "find" => {
+            value(Json::Arr(store.find_workspace_ids(&id).unwrap().iter().map(|w| s(w)).collect()))
+        }
         "write" => {
             let path = abs(&text(step, "path"));
             fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -16,7 +16,8 @@ import { execFileSync } from 'child_process';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
-import { sandboxMatchesCopyPattern as matchesCopyPattern } from '@plusplusoneplusplus/coc-native';
+import { CanvasStore } from '../../../src/server/canvas/canvas-store';
+import { artifactsFolderSettings, moveArtifactsFolder, sandboxMatchesCopyPattern as matchesCopyPattern } from '@plusplusoneplusplus/coc-native';
 import { queueFirstChatOnce } from '../../../src/server/sandboxes/first-chat';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
@@ -187,6 +188,22 @@ describe('local project sandboxes', () => {
         expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({
             payload: expect.objectContaining({ prompt: 'Fix this screen', attachments }),
         }), `first-${link.id}`);
+    });
+
+    it('saves a chat\'s artifacts in the project\'s artifacts folder, and deletes them with its data', async () => {
+        const folder = path.join(tmp, 'artifacts');
+        await moveArtifactsFolder(dataDir, groupId, [], folder, false);
+        await vi.waitFor(async () => expect(await artifactsFolderSettings(dataDir, groupId, [])).toMatchObject({ folder }));
+
+        const { sandboxId } = await startChat('Write a plan');
+        const { workspaceId } = (await service.get(sandboxId))!;
+        const { id } = new CanvasStore(dataDir).createCanvas({ workspaceId, title: 'Plan', type: 'markdown', content: '# Plan', editor: 'ai' });
+        expect(fs.existsSync(path.join(folder, workspaceId, id))).toBe(true);
+
+        await service.remove(sandboxId, { force: true });
+        expect(fs.existsSync(path.join(folder, workspaceId, id))).toBe(true);
+        await service.remove(sandboxId, { purge: true });
+        expect(fs.existsSync(path.join(folder, workspaceId))).toBe(false);
     });
 
     it('gives each chat its own local sandbox and queues it there, with hosting off', async () => {

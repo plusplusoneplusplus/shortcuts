@@ -360,7 +360,14 @@ impl Store {
         if rows.is_empty() {
             return Js::Arr(rows);
         }
-        let saved = Json::Arr(self.canvases.list_artifacts_unrepaired(workspace, None));
+        let saved = match self.canvases.list_artifacts_unrepaired(workspace, None) {
+            Ok(saved) => Json::Arr(saved),
+            // The threads still list while the artifacts folder is away.
+            Err(error) => {
+                eprintln!("[coc-server] artifacts of {workspace} not listed: {}", error.message);
+                return Js::Arr(rows);
+            }
+        };
         let saved = Js::parse(&saved.stringify()).unwrap_or(Js::Null);
         let mut by_chat: HashMap<String, Vec<Js>> = HashMap::new();
         for artifact in items(&saved) {

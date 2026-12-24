@@ -26,7 +26,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { computeReplyPreview, NativeCallError, runSandboxOp, runSandboxOpSync, saveSandboxProjectExtensions, SANDBOX_CLOSED_MESSAGE, type NativeHost } from '@plusplusoneplusplus/coc-native';
+import { computeReplyPreview, deleteWorkspaceArtifacts, NativeCallError, runSandboxOp, runSandboxOpSync, saveSandboxProjectExtensions, SANDBOX_CLOSED_MESSAGE, type NativeHost } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
     type GitCredentialSource,
@@ -539,6 +539,12 @@ export class SandboxService {
         for (const proc of processes) {await deleteChat(proc.id, record.workspaceId).catch(() => undefined);}
         this.firstChats.delete(RECORDS_KEY, record.id);
         await store.removeWorkspace(record.workspaceId).catch(() => false);
+        try {
+            deleteWorkspaceArtifacts(this.options.dataDir, record.workspaceId);
+        } catch (error) {
+            // The folder is unplugged or read-only: its files stay there.
+            getServerLogger().warn({ err: error }, 'Could not delete the removed sandbox artifacts');
+        }
         await fs.promises.rm(path.join(this.options.dataDir, 'repos', record.workspaceId), { recursive: true, force: true }).catch(() => undefined);
     }
 
@@ -1156,6 +1162,12 @@ export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType
 export function readReadySandboxRecords(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }): SandboxInfo[] {
     const db = store.getDatabase?.();
     return db ? sandboxRecords(db).list(RECORDS_KEY).filter(record => record.status === 'ready') : [];
+}
+
+/** A project's sandboxes on this server, removed ones too: their artifacts may still be here. */
+export function readLocalProjectSandboxes(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }, projectId: string): SandboxInfo[] {
+    const db = store.getDatabase?.();
+    return db ? sandboxRecords(db).list(RECORDS_KEY).filter(record => record.local && record.origin?.project === projectId) : [];
 }
 
 function originKey(record: SandboxInfo): string | undefined {

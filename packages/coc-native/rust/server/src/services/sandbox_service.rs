@@ -276,14 +276,18 @@ pub async fn blocking<T: Send + 'static>(
 /// The sandboxes that still exist (not removed, parked included), in store
 /// order: the sandbox manager's `list()`.
 pub fn read_records(database: &Database) -> Result<Vec<Js>, String> {
+    let mut records = read_all_records(database)?;
+    records.retain(|record| record.prop("status") != Js::str("removed"));
+    Ok(records)
+}
+
+/// Those of removed sandboxes too, whose chats keep their history.
+pub fn read_all_records(database: &Database) -> Result<Vec<Js>, String> {
     let documents = Documents::new(database.clone(), COLLECTION).map_err(|e| e.to_string())?;
     let rows = documents.list(RECORDS_KEY).map_err(|e| e.to_string())?;
     let mut records = Vec::with_capacity(rows.len());
     for (id, text) in rows {
-        let record = Js::parse(&text).ok_or_else(|| format!("the record of {id} is not JSON"))?;
-        if record.prop("status") != Js::str("removed") {
-            records.push(record);
-        }
+        records.push(Js::parse(&text).ok_or_else(|| format!("the record of {id} is not JSON"))?);
     }
     Ok(records)
 }
