@@ -7,7 +7,11 @@
 //!   changes: the form, the API, an agent's tool and `.github/schedules/` all
 //!   go through it. It refuses what would never run (a value out of range, an
 //!   unknown word, a range that goes backwards, 31 February) with the reason in
-//!   plain words, and accepts `MON`-`SUN` and `JAN`-`DEC` in any case.
+//!   plain words, and accepts `MON`-`SUN` and `JAN`-`DEC` in any case. "Would
+//!   never run" means no real date matches in any year (a 28-year scan, so it
+//!   never depends on today's date): 29 February passes, 30 and 31 February
+//!   do not. A range may end on Sunday (`FRI-SUN`, `5-7`); one that crosses the
+//!   end (`5-1`, `SAT-MON`, `22-6`) is refused with the two-part way to write it.
 //! - [`parse_cron`] and [`next_cron_time`] read what is already stored, and
 //!   stay pinned to the TypeScript they replaced
 //!   (`tests/fixtures/cron/golden.json`, from `generate-golden.cjs`: DST gaps

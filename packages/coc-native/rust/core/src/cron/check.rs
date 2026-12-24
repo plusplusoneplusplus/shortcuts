@@ -5,7 +5,8 @@
 //! Unlike [`super::parse_cron`], which reads what is already stored as the
 //! TypeScript did, this refuses what would never run: values out of range,
 //! unknown words, backwards ranges, a zero step, and days that do not exist
-//! (31 February). `MON`-`SUN` and `JAN`-`DEC` are names, in any case.
+//! (31 February). A date counts as existing when some year has it, so 29
+//! February is accepted (see [`some_date_matches`]). `MON`-`SUN` and `JAN`-`DEC` are names, in any case.
 
 use super::parse::{is_digits, split_fields, CronFields};
 use super::CronError;
@@ -188,6 +189,9 @@ fn has(mask: u64, value: i64) -> bool {
 
 /// Whether some date matches all three day fields. The calendar and its
 /// weekdays repeat every 28 years from 2001 to 2099, so 2001-2028 holds them all.
+/// This is the rule for "never runs": it does not depend on today's date, so an
+/// expression valid today stays valid. 29 February passes (it comes in leap
+/// years); 30 or 31 February, and 31 April, do not.
 fn some_date_matches(fields: &CronFields) -> Option<&'static str> {
     let mut month_and_day = false;
     for year in 2001..=2028 {
@@ -288,6 +292,31 @@ mod tests {
         assert!(reason("0 22-6 * * *").contains("goes backwards"));
         assert!(reason("0 9 * * SAT-MON").contains("goes backwards"));
         ok("0 9 * * 5-6,0-1");
+    }
+
+    #[test]
+    fn named_and_numeric_wraparound_are_treated_alike() {
+        // Both spellings of a range that crosses the end are refused, and the
+        // hint each gives is itself a valid way to write the same days.
+        for (wrong, written, hint) in [
+            ("0 9 * * 5-1", "5-6,0-1", "0 9 * * 5-6,0-1"),
+            ("0 9 * * SAT-MON", "SAT-6,0-MON", "0 9 * * SAT-6,0-MON"),
+            ("0 9 1 11-2 *", "11-12,1-2", "0 9 1 11-12,1-2 *"),
+            ("0 9 1 NOV-FEB *", "NOV-12,1-FEB", "0 9 1 NOV-12,1-FEB *"),
+            ("0 22-6 * * *", "22-23,0-6", "0 22-23,0-6 * * *"),
+        ] {
+            let why = reason(wrong);
+            assert!(why.contains("goes backwards") && why.contains(written), "{wrong}: {why}");
+            ok(hint);
+        }
+        // The same days, whichever way they are written.
+        let days = |expr: &str| check_cron(expr).unwrap().days_of_week;
+        assert_eq!(days("0 9 * * 5-6,0-1"), days("0 9 * * FRI-SAT,SUN-MON"));
+        assert_eq!(days("0 9 * * SAT-6,0-MON"), days("0 9 * * 6,0,1"));
+        assert_eq!(days("0 9 * * FRI-SUN"), days("0 9 * * 5-7"));
+        assert_eq!(days("0 9 * * SUN-MON"), days("0 9 * * 0-1"));
+        let months = |expr: &str| check_cron(expr).unwrap().months;
+        assert_eq!(months("0 9 1 NOV-DEC,JAN-FEB *"), months("0 9 1 11-12,1-2 *"));
     }
 
     #[test]

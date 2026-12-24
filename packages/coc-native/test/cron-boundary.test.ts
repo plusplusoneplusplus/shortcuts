@@ -56,6 +56,22 @@ describe('cron capability', () => {
         }
     });
 
+    it('treats named and numeric week wraparound alike', () => {
+        for (const expr of ['0 9 * * 5-1', '0 9 * * SAT-MON', '0 9 1 11-2 *', '0 9 1 NOV-FEB *', '0 22-6 * * *']) {
+            expect(inspectCron(expr).error, expr).toContain('goes backwards');
+        }
+        expect(inspectCron('0 9 * * SAT-MON').error).toContain('SAT-6,0-MON');
+        for (const expr of ['0 9 * * 5-6,0-1', '0 9 * * FRI-SAT,SUN-MON', '0 9 * * SAT-6,0-MON', '0 9 1 NOV-DEC,JAN-FEB *']) {
+            expect(inspectCron(expr).error, expr).toBeNull();
+        }
+    });
+
+    it('allows 29 February (some year has it) and refuses days no year has', () => {
+        expect(inspectCron('0 9 29 2 *').error).toBeNull();
+        expect(inspectCron('0 9 30 2 *').error).toContain('never exists');
+        expect(inspectCron('0 9 31 2 *').error).toContain('never exists');
+    });
+
     it('inspects without throwing: a wrong expression keeps its text and has no next run', () => {
         const bad = inspectCron('0 25 * * *', new Date(0));
         expect(bad).toMatchObject({ error: 'Hour must be 0 to 23', description: '0 25 * * *' });

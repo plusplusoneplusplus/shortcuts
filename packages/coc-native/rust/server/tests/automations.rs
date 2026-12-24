@@ -70,6 +70,12 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
     }
     front.node_got();
 
+    // The form's check is not registered here: Node answers it, with the same
+    // native check behind it.
+    let check = json!({ "expression": "0 25 * * *" });
+    assert_eq!(front.rpc("AutomationService/CheckCronExpression", check).await, "node");
+    front.node_got();
+
     let create = json!({ "repoId": "ws", "automation": wanted() });
     let created = front.rpc("AutomationService/CreateAutomation", create).await;
     let id = created["automation"]["id"].as_str().unwrap().to_owned();
