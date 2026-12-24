@@ -48,7 +48,7 @@ export function createKustoTools(deps: KustoToolsDeps): { kustoQuery: Tool<unkno
 
     const binding = {
         served: true,
-        context: () => ({ workspaceId }),
+        context: () => ({ workspaceId, processId: deps.processId }),
         host: canvasHost(store, deps),
         // Every execution follows its call's cancellation.
         invocationHost: (invocation?: ToolInvocation): LlmToolHost => {

@@ -5,9 +5,10 @@
  * Here the rows are still added and changed, and each change is then named to
  * coc-server, which reads the row and sets the clock. When a watch is due it
  * asks this process for the repo, reads the pull request, decides, and asks
- * this process to reach the watch's chat. A repo whose sign-in only this
- * process has is read here. Watches and outcomes travel as JSON text, so their keys
- * stay in the order they are stored in.
+ * this process to reach the watch's chat; with
+ * `COC_STORE_OWNER_CHAT_DELIVERY=server` only to add to a turn that runs. A
+ * repo whose sign-in only this process has is read here. Watches and outcomes
+ * travel as JSON text, so their keys stay in the order they are stored in.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';

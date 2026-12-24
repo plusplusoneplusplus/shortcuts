@@ -5,6 +5,7 @@ import { GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { capacityJson, capacityMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { createServerList, hostBusyReason, summarizeSandboxStatus } from '../../../src/server/servers/server-list';
 import type { RemoteServerSource } from '../../../src/server/servers/workspace-directory';
+import { serverPeers } from '../../helpers/fetch-peers';
 
 const GB = 1024 ** 3;
 
@@ -80,11 +81,12 @@ describe('createServerList', () => {
             expect(String(url)).toBe('http://127.0.0.1:5001/rpc/coc.v1.SandboxService/GetSandboxCapacity');
             return jsonResponse(toJson(GetSandboxCapacityResponseSchema, create(GetSandboxCapacityResponseSchema, capacityMessage(status({ state: 'full' })))));
         });
+        const source = remotes([{ id: 'gpu', label: 'GPU box', kind: 'devtunnel', status: 'online', serverIdentity: 'gpu-id', effectiveUrl: 'http://127.0.0.1:5001' }]);
         const list = createServerList({
             localStatus: async () => status(),
             localName: () => 'laptop',
-            remoteServers: remotes([{ id: 'gpu', label: 'GPU box', kind: 'devtunnel', status: 'online', effectiveUrl: 'http://127.0.0.1:5001/' }]),
-            fetchImpl: fetchImpl as unknown as typeof fetch,
+            remoteServers: source,
+            peers: serverPeers(source.list, fetchImpl as unknown as typeof fetch),
         });
         const rows = await list();
         expect(rows.map(row => [row.id, row.name, row.kind, row.connection])).toEqual([
@@ -97,16 +99,16 @@ describe('createServerList', () => {
     });
 
     it('never contacts a server that is not online', async () => {
-        const fetchImpl = vi.fn();
+        const request = vi.fn();
         const rows = await createServerList({
             remoteServers: remotes([
                 { id: 'a', label: '', kind: 'devtunnel', status: 'idle' },
                 { id: 'b', label: 'B', kind: 'url', status: 'connecting', effectiveUrl: 'http://127.0.0.1:1' },
                 { id: 'c', label: 'C', kind: 'ssh', status: 'failed' },
             ]),
-            fetchImpl: fetchImpl as unknown as typeof fetch,
+            peers: { request },
         })();
-        expect(fetchImpl).not.toHaveBeenCalled();
+        expect(request).not.toHaveBeenCalled();
         expect(rows.slice(1).map(row => [row.id, row.name, row.connection, row.sandboxes])).toEqual([
             ['a', 'a', 'not-connected', undefined],
             ['b', 'B', 'connecting', undefined],
@@ -116,22 +118,27 @@ describe('createServerList', () => {
     });
 
     it('reports why a remote has no sandbox status', async () => {
-        const responses = new Map<string, () => Promise<Response>>([
-            ['http://old', async () => new Response('not found', { status: 404 })],
-            ['http://broken', async () => new Response('boom', { status: 500 })],
-            ['http://down', async () => { throw new Error('connect ECONNREFUSED'); }],
+        const answers = new Map<string, () => Promise<unknown>>([
+            ['old', async () => undefined],
+            ['newer', async () => { throw new Error('/coc.v1.SandboxService/GetSandboxCapacity cannot be called from another server'); }],
+            ['broken', async () => ({ status: 500, header: {}, trailer: {}, body: '' })],
+            ['down', async () => { throw new Error('connect ECONNREFUSED'); }],
         ]);
-        const fetchImpl = vi.fn(async (url: string | URL | Request) => responses.get(String(url).replace('/rpc/coc.v1.SandboxService/GetSandboxCapacity', ''))!());
         const rows = await createServerList({
             localStatus: async () => { throw new Error('disk unreadable'); },
-            remoteServers: remotes([...responses.keys()].map(url => ({ id: url.slice(7), label: url, kind: 'url', status: 'online', effectiveUrl: url }))),
-            fetchImpl: fetchImpl as unknown as typeof fetch,
+            remoteServers: remotes([
+                ...[...answers.keys()].map(id => ({ id, label: id, kind: 'url', status: 'online', serverIdentity: id, effectiveUrl: `http://${id}` })),
+                { id: 'fresh', label: 'fresh', kind: 'url', status: 'online', effectiveUrl: 'http://fresh' },
+            ]),
+            peers: { request: (async (peer: string) => answers.get(peer)!()) as any },
         })();
         expect(rows.map(row => row.error)).toEqual([
             'Sandbox status unavailable: disk unreadable',
-            'Sandbox status unavailable: this server runs an older CoC without sandbox status',
+            'Sandbox status unavailable: old runs an older CoC that cannot take calls from this server. Update CoC on old.',
+            'Sandbox status unavailable: newer runs an older CoC that cannot take calls from this server. Update CoC on newer.',
             'Sandbox status unavailable: HTTP 500',
             'Sandbox status unavailable: connect ECONNREFUSED',
+            'Sandbox status unavailable: Remote server "fresh" is offline (it has not identified itself to this server yet)',
         ]);
         expect(rows.every(row => row.sandboxes === undefined)).toBe(true);
     });

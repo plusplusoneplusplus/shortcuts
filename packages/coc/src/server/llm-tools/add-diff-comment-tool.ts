@@ -71,7 +71,8 @@ export function getFileDiff(workingDirectory: string, parentHash: string, commit
 export function createAddDiffCommentTool({ manager, workspaceId, commitHash, parentHash, workingDirectory, getWsServer }: AddDiffCommentDeps) {
     const addedComments: AddedComment[] = [];
     const tool = nativeTool<unknown>('add_diff_comment', {
-        context: () => ({ workspaceId, commitHash, parentHash }),
+        served: true,
+        context: () => ({ workspaceId, commitHash, parentHash, workingDirectory }),
         host: {
             ...gitIn(workingDirectory),
             'diffComments.add': async (context: DiffCommentContext, data: Parameters<DiffCommentsManager['addComment']>[2]) => {
