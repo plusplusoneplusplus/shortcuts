@@ -89,7 +89,7 @@ import { bindDetectedPullRequestTargetsForProcess } from '../processes/bind-dete
 import { autoArmPrRepairs, isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
 import { isOrchestratorProcess } from './orchestrator-profile';
 import type { FollowUpTurnOptions } from './follow-up-executor';
-import { ServerTurnResult } from './server-turns';
+import { serverTurns, ServerTurnResult } from './server-turns';
 import {
     isChatFollowUp,
     isChatPayload,
@@ -532,10 +532,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // Follow-up execution persists failures without throwing; only a
                 // completed response is eligible for the post-response hook.
                 // Header only: reconcileRalphGoal reads the turns itself, and only for Ralph grilling chats.
+                // coc-server keeps the goal of a turn that it ran.
                 const followUpProcess = await getProcessInfo(this.store, followUpPayload.processId!);
                 // Snapshot before hooks/draining can advance this chat to another request.
                 const followUpFailure = followUpFailureError(followUpProcess);
-                if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
+                if (followUpProcess && this.dataDir && !serverTurns().hasRun(task.id)) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
                     && followUpProcess?.status === 'completed';
                 if (responded) await opts.onResponseCompleted!(followUpPayload.processId!);
@@ -1003,7 +1004,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
                 }
 
-                if (currentProc && this.dataDir) {
+                if (currentProc && this.dataDir && !written) {
                     await reconcileRalphGoal(currentProc, { dataDir: this.dataDir, store: this.store });
                 }
 

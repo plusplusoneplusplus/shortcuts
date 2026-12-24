@@ -49,6 +49,8 @@ function ralphReply(prompt) {
     if (prompt.startsWith('Submit the commits produced by Ralph session') || prompt.includes('\nSubmit the commits produced by Ralph session')) {
         return `RALPH_SUBMIT_RESULT\n\`\`\`json\n${JSON.stringify({ status: 'submitted', prUrl: 'https://github.com/a/b/pull/1', prNumber: 1, commitShas: ['abc1234'] })}\n\`\`\``;
     }
+    // The interview about a run's goal.
+    if (prompt.endsWith('write the goal')) {return 'Here it is.\n\n## Goal\nSay hello.\n\n## Notes\nNone.';}
     return undefined;
 }
 

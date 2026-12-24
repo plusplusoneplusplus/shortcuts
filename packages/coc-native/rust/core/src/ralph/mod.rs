@@ -15,6 +15,7 @@
 pub mod classifier;
 pub mod final_check;
 pub mod grilling;
+pub mod groups;
 pub mod iteration;
 pub mod json;
 pub mod needs_input;
