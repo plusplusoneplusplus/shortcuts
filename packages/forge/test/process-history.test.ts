@@ -221,7 +221,7 @@ describe('SQLite history isolation', () => {
         expect((await history.mock.results[0]!.value)!.turns).toHaveLength(30);
     });
 
-    it('retains tombstones and archives, counts index gaps, and invalidates every direct writer', async () => {
+    it('hides deleted turns, keeps archived ones, counts index gaps, and invalidates every direct writer', async () => {
         const store = await createStore('sqlite') as SqliteProcessStore;
         await store.addProcess(processFixture(8));
         const revision = async () => (await store.getProcessHistory('history'))!.page.historyRevision;
@@ -239,7 +239,9 @@ describe('SQLite history isolation', () => {
         }
         store.softDeleteTurn('history', 0);
         store.archiveTurn('history', 1);
-        expect((await store.getProcessHistory('history'))!.page.turns).toEqual((await store.getProcess('history'))!.conversationTurns);
+        const shown = (await store.getProcessHistory('history'))!.page;
+        expect(shown.turns).toEqual((await store.getProcess('history'))!.conversationTurns!.slice(1));
+        expect(shown.totalTurns).toBe(7);
         store.hardDeleteTurn('history', 0);
         const page = (await store.getProcessHistory('history', undefined, { limit: 1, beforeTurnIndex: 3 }))!.page;
         expect(page.turns.map(turn => turn.turnIndex)).toEqual([2]);
