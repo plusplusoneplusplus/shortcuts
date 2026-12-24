@@ -3,7 +3,8 @@
  * default for every store) or the Rust front `coc-server` (`server`). Set per
  * store with `COC_STORE_OWNER_<ID>=node|server` and read once per process by
  * `rust/base/src/store_owner.rs`; `coc-server`'s Node child inherits its
- * environment, so both read the same owners.
+ * environment, so both read the same owners. `coc-server` sets the switches that
+ * are on by default there first (`rust/server/src/owner_defaults.rs`).
  *
  * A store owned by `server` must not be opened in Node: its constructor throws
  * (see {@link assertNodeMayOpenStore}) and callers reach it through the
