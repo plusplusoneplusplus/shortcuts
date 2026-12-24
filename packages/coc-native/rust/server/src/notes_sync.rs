@@ -744,7 +744,7 @@ mod tests {
     #[tokio::test]
     async fn startup_retries_then_starts_commits_and_mirror_once() {
         let data = tempfile::tempdir().unwrap();
-        let auto = json!({"autoCommit": {"enabled": true, "intervalMs": 300_000}});
+        let auto = json!({"enabled": true, "autoCommit": {"enabled": true, "intervalMs": 300_000}});
         write_preferences(data.path(), "one", json!({"notesGit": auto.clone()}));
         write_preferences(
             data.path(),
