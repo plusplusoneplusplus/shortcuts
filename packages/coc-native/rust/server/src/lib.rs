@@ -116,6 +116,7 @@ pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
 pub mod without_node;
+pub mod workspace_directory;
 
 use std::io;
 use std::path::Path;
@@ -203,6 +204,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::TeamsConnection, "attempts to connect are"),
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
+        (StoreId::CanvasExtensions, "chats that own canvases are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::GitStatus, "repos are"),
         (StoreId::McpSignIns, "repos that define MCP servers are"),
@@ -606,6 +608,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
+                        if let Some(extensions) = &stores.canvas_extensions {
+                            extensions.connect(&node);
+                        }
                         if let Some(status) = &stores.git_status {
                             status.connect(&node);
                         }
@@ -629,6 +634,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(links) = &stores.peer_channel {
                             links.connect(&node);
+                            if let Some(starts) = &stores.thread_starts {
+                                links.start_threads(starts);
+                            }
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -668,6 +676,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(starts) = &stores.thread_starts {
+                        starts.start(&node);
                     }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());

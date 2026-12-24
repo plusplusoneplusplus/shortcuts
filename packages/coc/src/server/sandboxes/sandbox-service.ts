@@ -49,6 +49,7 @@ import { CanvasStore } from '../canvas/canvas-store';
 import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
+import type { FrontThreadStarts } from './front-thread-starts';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { openSandboxManager } from './native-sandbox-manager';
@@ -119,6 +120,8 @@ export interface SandboxServiceOptions {
     writePrText?: (repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => Promise<SandboxPrText>;
     /** Queue a sandbox thread's first chat in its ready sandbox, once however often it is called; resolves to the process id. Absent: create refuses `firstChat`. */
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
+    /** Set when coc-server queues the stored first chats; `startChat` is then not called. */
+    starts?: Pick<FrontThreadStarts, 'firstChat'>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     /** Whether a pull request from `branch` of the repo at `url` was merged (the sandbox's auto-close waits for work on other branches until it is). */
@@ -391,10 +394,14 @@ export class SandboxService {
         // A retried request (same requestId) returns the same sandbox and keeps its first chat.
         if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {
             this.firstChats.put(RECORDS_KEY, sandbox.id, { sandboxId: sandbox.id, state: 'pending', request: firstChat });
-            const wait = this.manager.waitForPrepared(sandbox.id).catch(() => undefined)
-                .then(() => this.startFirstChat(sandbox.id))
-                .finally(() => this.firstChatWaits.delete(sandbox.id));
-            this.firstChatWaits.set(sandbox.id, wait);
+            if (this.options.starts) {
+                await this.options.starts.firstChat(sandbox.id);
+            } else {
+                const wait = this.manager.waitForPrepared(sandbox.id).catch(() => undefined)
+                    .then(() => this.startFirstChat(sandbox.id))
+                    .finally(() => this.firstChatWaits.delete(sandbox.id));
+                this.firstChatWaits.set(sandbox.id, wait);
+            }
         }
         return this.withFirstChat(sandbox);
     }
@@ -776,7 +783,7 @@ export class SandboxService {
     /** After a restart: fail sandboxes the last run left preparing, prune stale worktrees. */
     async recover(): Promise<void> {
         // Read first: from here on coc-server may keep new ones, which it starts itself.
-        const pending = this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending');
+        const pending = this.options.starts ? [] : this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending');
         await this.manager.recover();
         for (const chat of pending) {
             await this.startFirstChat(chat.sandboxId);

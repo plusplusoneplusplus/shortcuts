@@ -26,7 +26,7 @@ fn strings(values: Vec<String>) -> Js {
 }
 
 /// `projectExtensionsJson`. Servers that are not JSON are left out.
-fn extensions_of(sent: SandboxProjectExtensions) -> Js {
+pub fn extensions_of(sent: SandboxProjectExtensions) -> Js {
     let mut out = vec![];
     if let Some(servers) = Js::parse(&sent.mcp_servers_json).filter(Js::truthy) {
         out.push(("mcpServers", servers));
@@ -48,7 +48,7 @@ impl Extras {
     /// Declines a snapshot that is not JSON: only Node has its engine's words for it.
     pub fn read(
         snapshot: &str,
-        extensions: Option<SandboxProjectExtensions>,
+        extensions: Option<Js>,
     ) -> Result<Self, Answer> {
         let snapshot = if snapshot.is_empty() {
             None
@@ -57,7 +57,7 @@ impl Extras {
         } else {
             Some(Ok(Js::parse(snapshot).ok_or(Answer::Decline)?))
         };
-        Ok(Self { snapshot, extensions: extensions.map(extensions_of) })
+        Ok(Self { snapshot, extensions })
     }
 
     pub fn check(&self) -> Result<(), Answer> {

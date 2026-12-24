@@ -17,7 +17,8 @@
 //! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
 //! this process owns them ([`Timers`]), and so are the sandboxes and other
 //! servers asked and changed ([`machines`]) and the messages chats send each
-//! other ([`Messages`]). The few operations
+//! other ([`Messages`]). The canvas tools and those that canvas extensions bring
+//! run in [`crate::canvas_extensions`]. The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -45,6 +46,7 @@ use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
 use coc_native_core::agent_rules;
 use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::llm_tools::kusto::ROW_SAMPLE;
 use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError, ToolResult};
@@ -62,6 +64,7 @@ use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::canvas_extensions::{CanvasExtensions, TOOLS as CANVAS_TOOLS};
 use crate::chat_database::ChatDatabase;
 use crate::decisions;
 use crate::internal::{ChannelError, ErrorCode, Registry};
@@ -103,6 +106,15 @@ pub struct Tool {
     /// Set for a `run_tool_script` whose scripts run here.
     #[serde(default)]
     pub scripts: Option<scripts::Scripts>,
+}
+
+impl Tool {
+    /// Those of [`END_WITH_TURN`], and the ones that run in canvas extensions.
+    fn ends_with_turn(&self) -> bool {
+        let name = self.name.as_str();
+        let extension = self.context.as_ref().is_some_and(|own| own["canvasExtension"].is_string());
+        END_WITH_TURN.contains(&name) || CANVAS_TOOLS.contains(&name) || extension
+    }
 }
 
 /// The tools a registration offers now. One turn after another uses it when the
@@ -150,6 +162,7 @@ struct Inner {
     kusto: Kusto,
     timers: Timers,
     machines: OnceLock<Machines>,
+    canvas_extensions: OnceLock<CanvasExtensions>,
     messages: OnceLock<Messages>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
@@ -214,6 +227,7 @@ impl AgentTools {
             kusto,
             timers,
             machines: OnceLock::new(),
+            canvas_extensions: OnceLock::new(),
             messages: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
@@ -225,6 +239,15 @@ impl AgentTools {
     /// for those.
     pub fn with_machines(self, machines: Machines) -> Self {
         let _ = self.0.machines.set(machines);
+        self
+    }
+
+    /// The canvas extensions whose tools run here; without them Node runs
+    /// those.
+    pub fn with_canvas_extensions(self, extensions: Option<CanvasExtensions>) -> Self {
+        if let Some(extensions) = extensions {
+            let _ = self.0.canvas_extensions.set(extensions);
+        }
         self
     }
 
@@ -341,7 +364,7 @@ impl AgentTools {
                             Ok(()) => self.run_script(&turn, scripts, &arguments, &stop).await,
                             Err(refusal) => refusal,
                         },
-                        None if END_WITH_TURN.contains(&tool.name.as_str()) => tokio::select! {
+                        None if tool.ends_with_turn() => tokio::select! {
                             answer = self.call(&turn, &tool, None, &arguments) => answer,
                             () = stop.cancelled() => turn_ended(&name),
                         },
@@ -516,6 +539,17 @@ impl ServerHost<'_> {
         let chat = context.prop("processId").js_string();
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
+        }
+        let extension = text(&context, "canvasExtension");
+        if extension.is_some() || CANVAS_TOOLS.contains(&tool) {
+            let extensions = self.tools.0.canvas_extensions.get();
+            let extensions = extensions.ok_or_else(|| ToolError::new("no canvases run here"))?;
+            let owner =
+                Owner { workspace_id: context.prop("workspaceId").js_string(), process_id: chat };
+            return Ok(match extension {
+                Some(key) => extensions.session_tool(owner, &key, tool, args.clone()).await,
+                None => extensions.tool(owner, tool, args.clone()).await,
+            });
         }
         let host = BoundHost {
             host: self,

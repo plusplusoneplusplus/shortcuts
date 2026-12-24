@@ -6,8 +6,9 @@
 //! (`generated`), publishing, replacing and deleting packages with their
 //! records (`publication`), the `session.mcp.list` answer (`mcp`), and the
 //! host of one running extension (`host`). The extension itself is
-//! JavaScript in a Node child process. coc keeps the registry of running
-//! hosts and the owner queue, and runs the extension during a publication.
+//! JavaScript in a Node child process. The registry of running hosts, the owner
+//! queue and running the extension during a publication are the server's: coc's,
+//! or coc-server's `canvas_extensions`.
 //!
 //! Failures are `canvas::fsx::Failure`s: the JavaScript error class, Node
 //! `code` and message the TypeScript threw.
@@ -27,7 +28,7 @@ pub mod session_workspace;
 pub use crate::canvas::fsx::Failure;
 
 /// A conversation that owns extension state.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Owner {
     pub workspace_id: String,
     pub process_id: String,
