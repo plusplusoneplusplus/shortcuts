@@ -57,7 +57,7 @@ use crate::sandbox_plan::{parse_request_id, plan_available, plan_repos, same_rep
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 use crate::schedules::js_trim;
 
-mod moving;
+pub(crate) mod moving;
 
 pub use moving::MovingRepo;
 

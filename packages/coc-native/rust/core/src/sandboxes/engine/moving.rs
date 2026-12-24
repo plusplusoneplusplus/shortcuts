@@ -67,7 +67,8 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
     }
 
     /// Writes what [`Engine::record_move`] recorded and the target lacks, and
-    /// the ignored files except `leave_out`, to the new folder `into`.
+    /// the ignored files except `leave_out`, to the new folder `into`. Answers
+    /// the sandbox's record.
     pub async fn pack_move(
         &self,
         id: &str,
@@ -75,7 +76,7 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         known: &[Vec<String>],
         leave_out: &[String],
         into: &str,
-    ) -> Done<()> {
+    ) -> Done<Js> {
         let inner = &self.0;
         let _lock = inner.sandbox_locks.lock(id).await;
         let record = inner.ready(id).await?;
@@ -93,7 +94,13 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         self.with_local_files(&record, move |root, trees, git| {
             local_files::pack(root, trees, git, &leave_out, &files)
         })
-        .await
+        .await?;
+        Ok(record)
+    }
+
+    /// The record of the sandbox, which must be ready.
+    pub async fn sandbox(&self, id: &str) -> Done<Js> {
+        self.0.ready(id).await
     }
 
     /// On the target: puts what [`Engine::pack_move`] wrote to `from` in the
@@ -225,7 +232,7 @@ fn repo_of(record: &Js, moving: &MovingRepo) -> Done<Js> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::process::Command;
 
     use super::*;
@@ -233,14 +240,14 @@ mod tests {
     const URL: &str = "https://github.com/acme/app";
 
     /// A computer: a shared clone and one ready sandbox, with its records.
-    struct Computer {
-        engine: Engine<TestHost>,
-        dir: std::path::PathBuf,
-        id: &'static str,
+    pub(crate) struct Computer {
+        pub engine: Engine<TestHost>,
+        pub dir: std::path::PathBuf,
+        pub id: &'static str,
     }
 
     #[derive(Default)]
-    struct TestHost(Mutex<HashMap<String, Js>>);
+    pub(crate) struct TestHost(Mutex<HashMap<String, Js>>);
 
     impl Host for TestHost {
         fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
@@ -290,13 +297,13 @@ mod tests {
         }
     }
 
-    fn git(cwd: &Path, args: &[&str]) -> String {
+    pub(crate) fn git(cwd: &Path, args: &[&str]) -> String {
         let said = run(cwd, args, &[]).unwrap_or_else(|error| panic!("{args:?}: {error}"));
         said.trim().to_owned()
     }
 
     /// A remote whose main ignores `.env` files.
-    fn remote(dir: &Path) {
+    pub(crate) fn remote(dir: &Path) {
         git(dir, &["init", "-q", "-b", "main", "remote"]);
         let remote = dir.join("remote");
         fs::write(remote.join(".gitignore"), ".env\n").unwrap();
@@ -306,7 +313,7 @@ mod tests {
     }
 
     impl Computer {
-        async fn new(dir: &Path, name: &str, id: &'static str, branch: &str) -> Self {
+        pub async fn new(dir: &Path, name: &str, id: &'static str, branch: &str) -> Self {
             let home = dir.join(name);
             fs::create_dir_all(home.join("repos")).unwrap();
             let location = home.to_string_lossy().into_owned();
@@ -327,6 +334,7 @@ mod tests {
             let record = Js::obj(vec![
                 ("id", Js::str(id)),
                 ("status", Js::str("ready")),
+                ("workspaceId", Js::Str(format!("sandbox-{id}"))),
                 ("rootPath", Js::Str(home.join(id).to_string_lossy().into_owned())),
                 ("branch", Js::str(branch)),
                 ("repos", Js::Arr(vec![repo])),
@@ -337,7 +345,7 @@ mod tests {
             Computer { engine, dir: home, id }
         }
 
-        fn app(&self) -> std::path::PathBuf {
+        pub fn app(&self) -> std::path::PathBuf {
             self.dir.join(self.id).join("app")
         }
 

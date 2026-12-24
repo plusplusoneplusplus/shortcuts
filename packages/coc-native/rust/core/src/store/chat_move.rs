@@ -55,6 +55,17 @@ fn failed(what: impl std::fmt::Display) -> Error {
     Error::InvalidArgument(what.to_string())
 }
 
+/// The chats stored under `workspace`, oldest first.
+pub fn chats_of(database: &Database, workspace: &str) -> Result<Vec<String>> {
+    let sql = "SELECT id FROM processes WHERE workspace_id = ? ORDER BY rowid";
+    let rows = database.prepare(sql).all(&positional(vec![text(workspace)]))?;
+    let id = |row: Row| match row.get("id") {
+        Some(Value::Text(id)) => Ok(id.clone()),
+        _ => Err(failed("A chat has no id")),
+    };
+    rows.into_iter().map(id).collect()
+}
+
 /// Writes the rows of the chat `id`; an error when there is no such chat.
 pub fn write(database: &Database, id: &str, out: &mut impl Write) -> Result<()> {
     database.read_transaction(|| {
@@ -191,7 +202,7 @@ impl Rename {
     }
 
     /// Where a path in the sandbox's folder is on the other server.
-    fn path(&self, path: &str) -> Option<String> {
+    pub fn path(&self, path: &str) -> Option<String> {
         let (from, to) = &self.root;
         let rest = path.strip_prefix(from.as_str())?;
         if !rest.is_empty() && !rest.starts_with(['/', '\\']) {
@@ -282,6 +293,7 @@ mod tests {
         check(&to, "c1", &rename(), &packed[..]).unwrap();
         assert_eq!(all(&to, "SELECT id FROM processes").len(), 1);
         // The second time it replaces the first.
+        assert_eq!(chats_of(&from, "ws-a").unwrap(), ["other", "c1"]);
         for _ in 0..2 {
             read(&to, "c1", &rename(), &packed[..]).unwrap();
         }
