@@ -173,6 +173,8 @@ export function rustFrontUnavailable(): string | undefined {
 /** A coc-server whose Node server is this test process, on the internal channel. */
 export interface StandInFront {
     channel: InternalChannelClient;
+    /** Where clients reach it, once it has a Node server (`serveEvents`). */
+    url: string;
     /** Take the events coc-server sends its Node server; until then it sends none. */
     serveEvents(registrations: readonly FrontRegistration[]): Promise<void>;
     close(): Promise<void>;
@@ -189,7 +191,11 @@ renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
 setInterval(() => {}, 1000);
 `);
     const server = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
-        stdio: 'ignore', env: { ...process.env, ...env },
+        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env },
+    });
+    let [stderr, url] = ['', undefined as string | undefined];
+    server.stderr.on('data', (chunk: Buffer) => {
+        if (!url) {url = /\[coc-server\] listening on (http:\/\/\S+)\r?\n/.exec(stderr += chunk)?.[1];}
     });
     let events: http.Server | undefined;
     const close = async () => {
@@ -205,7 +211,7 @@ setInterval(() => {}, 1000);
         }
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     };
-    for (const deadline = Date.now() + 20_000; !fs.existsSync(found);) {
+    for (const deadline = Date.now() + 20_000; !url || !fs.existsSync(found);) {
         if (Date.now() > deadline) {
             await close();
             throw new Error('coc-server did not start its Node child in time');
@@ -222,7 +228,7 @@ setInterval(() => {}, 1000);
         await new Promise<void>(resolve => events!.listen(0, '127.0.0.1', resolve));
         await channel.listening((events.address() as AddressInfo).port);
     };
-    return { channel, serveEvents, close };
+    return { channel, url, serveEvents, close };
 }
 
 export interface RustFront {

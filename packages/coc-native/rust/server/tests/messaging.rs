@@ -1,21 +1,27 @@
 //! The chat apps answered by this process: what somebody writes in the group,
-//! what Node is asked, and what goes back. WhatsApp and Node are made up.
+//! what Node is asked, and what goes back. WhatsApp, Teams and Node are made up.
 
 mod common;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
-use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
+use coc_native_core::store::process_ops::{
+    insert_process_json, insert_turn_json, register_workspace_json,
+};
 use coc_server::agent_catalog::AgentCatalog;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::internal::Registry;
-use coc_server::messaging::Messaging;
+use coc_server::live_config::LiveConfig;
+use coc_server::messaging::{Apps, Messaging};
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
+use coc_server::teams_connection::{Pace, TeamsConnection};
+use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
 use common::phone::{connection, inbound, Phone};
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
@@ -27,6 +33,9 @@ struct Server {
     front: Front,
     database: Database,
     phone: Arc<Mutex<Phone>>,
+    graph: Arc<Graph>,
+    teams: TeamsConnection,
+    settings: LiveConfig,
     messaging: Messaging,
     queue: Queue,
     got: Mutex<Vec<(String, Value)>>,
@@ -110,23 +119,35 @@ async fn start(admitting: Option<Value>) -> Server {
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
     let database = Database::open(data.path().join("processes.db"), false).unwrap();
-    let workspace = json!({ "id": "w1", "name": "Alpha", "rootPath": "/w1", "lastSeenAt": NOW });
+    let workspace =
+        json!({ "id": "w1", "name": "Alpha", "rootPath": data.path(), "lastSeenAt": NOW });
     register_workspace_json(&database, &workspace.to_string()).unwrap();
     let phone = Arc::<Mutex<Phone>>::default();
     let whatsapp = connection(&phone);
     let queues = TaskQueues::new(chats.clone());
     let queue = Queue::new(&queues);
-    let messaging =
-        Messaging::new(whatsapp.clone(), chats.clone(), queues.clone(), AgentCatalog::default());
+    let (graph, settings) = (Graph::with_channel(), LiveConfig::default());
+    let config = data.path().join("config.yaml");
+    std::fs::write(&config, "features:\n  teamsAiAnswerRelay: true\n").unwrap();
+    settings.open(config.to_str().unwrap(), None).unwrap();
+    let short = Duration::from_millis(20);
+    let pace = Pace { active: short, idle: short, idle_after: short };
+    let teams = TeamsConnection::new(chats.clone(), Some(network(&graph)), pace);
+    let apps =
+        Apps { whatsapp: whatsapp.clone(), teams: teams.clone(), settings: settings.clone() };
+    let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {
         whatsapp: Some(whatsapp),
+        teams_connection: Some(teams.clone()),
         chats: Some(chats),
         queue: Some(queues),
         messaging: Some(messaging.clone()),
         ..Stores::default()
     };
     let front = Front::start_with("CHAT_SERVICE", stores, node(&queue, admitting), None).await;
-    let server = Server { front, database, phone, messaging, queue, got: Mutex::default(), data };
+    let got = Mutex::default();
+    let server =
+        Server { front, database, phone, graph, teams, settings, messaging, queue, got, data };
     server.queue.change("open", json!([100])).await;
     let data_dir = server.data.path().to_str().unwrap();
     server.front.store("whatsapp/configure", json!({ "dataDir": data_dir })).await;
@@ -218,6 +239,50 @@ impl Server {
         insert_process_json(&self.database, &chat.to_string(), &turns.to_string()).unwrap();
     }
 
+    async fn teams(&self, op: &str, body: Value) {
+        let answer = self.front.store(&format!("teams_connection/{op}"), body).await;
+        assert!(answer["result"]["error"].is_null(), "{op}: {answer}");
+    }
+
+    /// Connects the Teams channel, which is bound to the chat `c`.
+    async fn connect_teams(&self) {
+        sign_in(self.data.path(), ME);
+        let configure = json!({ "dataDir": self.data.path(), "hostname": "host" });
+        self.teams("configure", configure).await;
+        self.teams("update", json!({ "tenantId": TENANT, "enabled": true })).await;
+        let chat = json!({
+            "id": "c", "type": "chat", "status": "completed", "promptPreview": "p", "title": "Tests",
+            "startTime": NOW, "metadata": { "type": "chat", "workspaceId": "w1", "mode": "ask" },
+        });
+        insert_process_json(&self.database, &chat.to_string(), "[]").unwrap();
+        self.graph.answer(SEND, 201, json!({ "id": "90" }));
+        self.teams("connect", json!({})).await;
+        let binding = ChannelBinding {
+            identity: self.teams.identity().unwrap(),
+            workspace_id: "w1".into(),
+            process_id: "c".into(),
+        };
+        self.teams.bindings().unwrap().bind(&binding, || true).await.unwrap();
+    }
+
+    /// Somebody posts in the channel; CoC's replies there can be sent.
+    fn post(&self, id: &str, text: &str) {
+        self.graph.answer(&replies(id), 200, page(json!([])));
+        self.graph.answer(&reply(id), 201, json!({ "id": format!("{id}9") }));
+        self.graph.answer(POSTS, 200, page(json!([post(id, AFTER, text)])));
+    }
+
+    /// Waits until Graph was sent something that contains `what`.
+    async fn sent(&self, request: &str, what: &str) {
+        for _ in 0..500 {
+            if self.graph.got(request).iter().any(|body| body.to_string().contains(what)) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no {what}: {:#?}", self.graph.got(request));
+    }
+
     async fn ends(&self, task: &str) {
         self.queue.change("markStarted", json!([task])).await;
         self.queue.change("markCompleted", json!([task, null])).await;
@@ -230,6 +295,93 @@ impl Server {
         self.seen("react 1@g.us M1").await;
         request
     }
+}
+
+/// The replies to a post in the channel, as they are read.
+fn replies(root: &str) -> String {
+    format!("GET /beta/teams/t1/channels/c1/messages/{root}/replies?$top=50")
+}
+
+/// A reply to a post in the channel, as it is sent.
+fn reply(root: &str) -> String {
+    format!("{SEND}/{root}/replies")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_channel_talks_to_its_chat() {
+    let server = start(None).await;
+    server.connect_teams().await;
+    server.post("1", "Run the tests");
+    let request = server.asked("messaging-request", 1).await.remove(0);
+    assert_eq!(
+        (&request["source"], &request["text"], &request["processId"], &request["followUp"]),
+        (&json!("teams"), &json!("Run the tests"), &json!("c"), &json!(true))
+    );
+    let task = request["taskId"].as_str().unwrap();
+    let turn = json!({ "processId": "c", "requestId": task });
+    let origin = server.call("origin", turn).await;
+    let origin: Value = serde_json::from_str(origin.as_str().unwrap()).unwrap();
+    assert_eq!((&origin["connector"], &origin["threadId"]), (&json!("teams"), &json!("1")));
+
+    let turns = json!([
+        { "role": "user", "content": "q", "turnIndex": 0, "timestamp": NOW, "relayRequestId": task },
+        { "role": "assistant", "content": "All green.", "turnIndex": 1, "timestamp": NOW },
+    ]);
+    for turn in turns.as_array().unwrap() {
+        insert_turn_json(&server.database, "c", &turn.to_string()).unwrap();
+    }
+    server.ends(task).await;
+    server.sent(&reply("1"), "All green.").await;
+
+    // A reply there goes on with the chat; CoC's own answer does not.
+    let told = json!([post("2", AFTER, "Again"), post("19", AFTER, "All green.")]);
+    server.graph.answer(&replies("1"), 200, page(told));
+    let next = server.asked("messaging-request", 2).await.remove(1);
+    assert_eq!((&next["text"], &next["processId"]), (&json!("Again"), &json!("c")));
+
+    // How a job ended is a post of its own.
+    server.chat("queue_j1", "j1", "Done.");
+    let task = json!([{
+        "id": "j1", "type": "chat", "priority": "normal", "repoId": "w1", "processId": "queue_j1",
+        "payload": { "kind": "chat", "workspaceId": "w1", "prompt": "p" }, "config": {},
+    }]);
+    server.queue.change("enqueue", task).await;
+    let origin = json!({ "connector": "teams", "chatKey": origin["chatKey"] });
+    let job = json!({ "workspaceId": "w1", "processId": "queue_j1", "origin": origin });
+    server.call("track", job).await;
+    server.ends("j1").await;
+    server.sent(SEND, "Alpha").await;
+
+    assert_eq!(server.asked("messaging-request", 2).await.len(), 2);
+    let asked = |name: &str| server.asked_so_far(name).len();
+    assert_eq!(
+        (
+            asked("teams-channel-threads"),
+            asked("teams-channel-known"),
+            asked("teams-channel-message")
+        ),
+        (0, 0, 0),
+        "Node never hears of messages"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_channel_follows_the_settings() {
+    let server = start(None).await;
+    let relay = |on: bool| {
+        let value = Js::Bool(on);
+        server.settings.update(&[("features.teamsAiAnswerRelay".into(), value)], &[]).unwrap();
+    };
+    relay(false);
+    server.connect_teams().await;
+    server.post("1", "Run the tests");
+    server.sent(&reply("1"), "").await;
+    assert!(server.asked("messaging-request", 0).await.is_empty());
+
+    relay(true);
+    server.post("2", "Run them now");
+    let request = server.asked("messaging-request", 1).await.remove(0);
+    assert_eq!(request["text"], "Run them now");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -387,7 +539,11 @@ async fn a_result_is_saved_while_node_still_starts() {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     let messaging = Messaging::new(
-        connection(&Arc::default()),
+        Apps {
+            whatsapp: connection(&Arc::default()),
+            teams: TeamsConnection::new(chats.clone(), None, Pace::default()),
+            settings: LiveConfig::default(),
+        },
         chats.clone(),
         TaskQueues::new(chats.clone()),
         AgentCatalog::default(),

@@ -1,8 +1,8 @@
 //! `MessagingService`'s connection methods: WhatsApp's over
 //! [`WhatsAppConnection`], and Slack's and Telegram's (`messaging_accounts.rs`).
 //! The Node implementation is coc's `server/rpc/messaging-connections.ts`, for
-//! WhatsApp over `server/messaging/whatsapp-messaging-handler.ts`. The Teams
-//! connection stays in Node.
+//! WhatsApp over `server/messaging/whatsapp-messaging-handler.ts`. Those of
+//! Teams are in `messaging_teams.rs`.
 
 use coc_api::v1::{
     CreateMessagingGroupRequest, CreateMessagingGroupResponse, GetMessagingConnectionRequest,
@@ -13,27 +13,38 @@ use coc_api::v1::{
 
 use super::messaging_accounts;
 use super::messaging_service::{detached, invalid, Answered};
-use super::{Answer, Code, ConnectError, Registry};
+use super::messaging_teams::{self, TeamsBridge, TEAMS};
+use super::{Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::account_chats::networks::Network;
 use crate::account_chats::AccountChats;
 use crate::json::{json_struct, struct_json};
-use crate::stores::Stores;
 use crate::whatsapp_connection::{group_name, Patch, WhatsAppConnection};
 
 const WHATSAPP: i32 = MessagingProvider::Whatsapp as i32;
 
 /// Each connection is answered by its owner here, and by Node for the rest.
-pub fn register(registry: &mut Registry, stores: &Stores) {
+pub fn register(registry: &mut Registry, ServiceContext { node, stores }: &ServiceContext) {
+    // `lib.rs` refuses the connection without the database.
+    let teams = stores.teams_connection.clone().zip(stores.chats.clone());
+    let teams = teams.map(|(teams, chats)| TeamsBridge::new(teams, chats, node.clone()));
+    if let Some(teams) = &teams {
+        messaging_teams::register(registry, teams);
+    }
     let account_of = |accounts: &Option<AccountChats>, provider| {
         Some(accounts.as_ref()?.account(Network::of_provider(provider)?))
     };
     let (whatsapp, accounts) = (stores.whatsapp.clone(), stores.account_chats.clone());
+    let bridge = teams.clone();
     registry.register_unary(
         "coc.v1.MessagingService/GetMessagingConnection",
         move |request: GetMessagingConnectionRequest| {
             let whatsapp = whatsapp.clone().filter(|_| request.provider == WHATSAPP);
             let account = account_of(&accounts, request.provider);
+            let teams = bridge.clone().filter(|_| request.provider == TEAMS);
             async move {
+                if let Some(teams) = teams {
+                    return teams.get_connection().await.map_err(Answer::Error);
+                }
                 if let Some(whatsapp) = whatsapp {
                     let status = Some(json_struct(&whatsapp.status()));
                     return Ok(GetMessagingConnectionResponse { status, ..Default::default() });
@@ -50,10 +61,12 @@ pub fn register(registry: &mut Registry, stores: &Stores) {
         move |request: UpdateMessagingConnectionRequest| {
             let whatsapp = whatsapp.clone().filter(|_| request.provider == WHATSAPP);
             let account = account_of(&accounts, request.provider);
+            let teams = teams.clone().filter(|_| request.provider == TEAMS);
             async move {
-                let answer = match whatsapp {
-                    Some(whatsapp) => detached(update(whatsapp, request)).await,
-                    None => {
+                let answer = match (whatsapp, teams) {
+                    (Some(whatsapp), _) => detached(update(whatsapp, request)).await,
+                    (_, Some(teams)) => detached(teams.update_connection(request)).await,
+                    _ => {
                         let account = account.ok_or(Answer::Decline)?;
                         detached(messaging_accounts::update_connection(account, request)).await
                     }
