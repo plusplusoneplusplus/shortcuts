@@ -78,6 +78,7 @@ mod own_chat_edits;
 mod own_chat_ends;
 mod own_mcp;
 mod own_messages;
+mod own_peers;
 mod own_projects;
 mod own_providers;
 mod own_queues;

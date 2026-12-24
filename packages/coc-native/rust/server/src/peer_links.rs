@@ -328,6 +328,17 @@ impl PeerLinks {
         let _ = self.inner.node.set(node.clone());
     }
 
+    /// The Node server, or what stands in for it, once connected.
+    pub fn node(&self) -> Option<Upstream> {
+        self.inner.node.get().cloned()
+    }
+
+    /// Dials `peers` from now on, and only them.
+    pub fn set_peers(&self, peers: Vec<Peer>) -> Result<(), String> {
+        self.channel()?.set_peers(peers);
+        Ok(())
+    }
+
     /// The methods this front answers itself, for calls from other servers.
     pub fn answer_calls(&self, registry: &Registry) {
         let _ = self.inner.calls.set(registry.clone());

@@ -233,6 +233,36 @@ impl ChatDelivery {
         });
     }
 
+    /// [`Self::receive`] for a message that came over the event channel, in
+    /// this process (`own_peers`).
+    pub(crate) async fn receive_from_peer(
+        &self,
+        workspace: &str,
+        chat: &str,
+        receipt: &str,
+        content: &str,
+    ) -> Result<Result<(), String>, String> {
+        let message = FromPeer {
+            workspace_id: workspace.to_owned(),
+            chat_id: chat.to_owned(),
+            receipt: receipt.to_owned(),
+            content: content.to_owned(),
+        };
+        self.receive(message).await
+    }
+
+    /// Whether `chat` was given the message with `receipt`; false for a chat
+    /// that is not there.
+    pub(crate) async fn knows(&self, chat: &str, receipt: &str) -> Result<bool, String> {
+        let (chat, receipt) = (chat.to_owned(), receipt.to_owned());
+        self.chats
+            .transaction(move |database| match head(database, &chat)? {
+                Some(head) => is_known(database, &head, &receipt),
+                None => Ok(false),
+            })
+            .await
+    }
+
     /// Take a message of a project on another server: it joins the chat's
     /// running turn if that can take it, and gets a turn of its own otherwise. The inner error is why the chat never takes it. An
     /// error leaves open how far it got: receive it again.
