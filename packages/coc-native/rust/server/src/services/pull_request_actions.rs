@@ -145,7 +145,13 @@ impl Failure {
     /// The failure with the status that `repos::rules` gives a provider error
     /// of a read, or of a write.
     fn of_provider(self, write: bool) -> Self {
-        if matches!(self, Failure::Decline | Failure::Query(_) | Failure::Status { .. }) {
+        if matches!(
+            self,
+            Failure::Decline
+                | Failure::Query(_)
+                | Failure::Status { .. }
+                | Failure::Provider(ProviderError::RateLimited { .. })
+        ) {
             return self;
         }
         let error = match &self {
@@ -184,6 +190,7 @@ impl From<Failure> for Answer {
         let (code, access) = match failure {
             Failure::Decline => return Answer::Decline,
             Failure::Query(error) => return error.into(),
+            Failure::Provider(ProviderError::RateLimited { .. }) => (Code::ResourceExhausted, None),
             Failure::Status { status, access, .. } => {
                 let code = match status {
                     400 | 422 => Code::InvalidArgument,
@@ -432,9 +439,9 @@ impl Actions {
         let key = list_key(&repo, query.status, scope);
         let lists = &self.caches.lists;
         if query.force {
-            lists.invalidate(&key);
+            lists.bypass(&key);
         }
-        let list = match lists.fresh(&key) {
+        let list = match (!query.force).then(|| lists.fresh(&key)).flatten() {
             Some(list) => list,
             None => {
                 let load = self.clone().load_list(repo, query.status, scope, query.force);
@@ -640,18 +647,21 @@ impl Actions {
     ) -> Outcome<Arc<PullRequest>> {
         let (key, caches) = (repo.key(number), &self.caches);
         if force {
-            caches.details.forget(&key);
-            caches.threads.forget(&key);
-            caches.commits.forget(&key);
-            caches.reviewers.forget(&key);
-            caches.checks.forget(&key);
+            caches.details.bypass(&key);
         }
         let (actions, repo, number) = (self.clone(), Arc::clone(repo), number.to_owned());
         let load = async move {
             let service = actions.service(&repo).await?;
             read_detail(&service, &repo, &number).await
         };
-        caches.details.read_through(&key, None, force, detail_life, load).await
+        let result = caches.details.read_through(&key, None, force, detail_life, load).await;
+        if force && result.is_ok() {
+            caches.threads.forget(&key);
+            caches.commits.forget(&key);
+            caches.reviewers.forget(&key);
+            caches.checks.forget(&key);
+        }
+        result
     }
 
     pub async fn threads(&self, repo_id: &str, number: &str) -> Outcome<Arc<Vec<CommentThread>>> {
@@ -703,7 +713,7 @@ impl Actions {
         let repo = self.repo(repo_id).await?;
         let (key, cache) = (repo.key(number), &self.caches.reviewers);
         if force {
-            cache.forget(&key);
+            cache.bypass(&key);
         }
         let (actions, of, number) = (self.clone(), Arc::clone(&repo), id(number));
         let load = async move {
@@ -724,7 +734,7 @@ impl Actions {
         let repo = self.repo(repo_id).await?;
         let (key, cache) = (repo.key(number), &self.caches.checks);
         if force {
-            cache.forget(&key);
+            cache.bypass(&key);
         }
         // The pull request decides how long its checks stay, and which head
         // commit they belong to.
@@ -986,8 +996,11 @@ impl Actions {
             None => {
                 let raw = self.raw_diff(repo, number, Some(&commits), Arc::clone(service)).await;
                 let raw = raw.map_err(|error| {
+                    if matches!(error, Failure::Provider(ProviderError::RateLimited { .. })) {
+                        return error;
+                    }
                     let message = error.message();
-                    format!("Pull request file metadata is unavailable: {message}")
+                    Failure::Other(format!("Pull request file metadata is unavailable: {message}"))
                 })?;
                 provider_sides(repo, request_path, &path, &commits, raw, service).await?
             }
@@ -1283,6 +1296,9 @@ async fn provider_sides(
         }
         let bytes = provider!(service, get_file_bytes(&repo.id, &path, &sha));
         bytes.map(Some).map_err(|error| {
+            if matches!(error, ProviderError::RateLimited { .. }) {
+                return Failure::Provider(error);
+            }
             let message = error.message();
             Failure::Other(format!("Pull request file content is unavailable: {message}"))
         })
@@ -1294,4 +1310,28 @@ async fn provider_sides(
     )?;
     let (base, head) = (base.as_deref(), head.as_deref());
     Ok(build_provider_content(paths(), request_path, &commits.base, &commits.head, base, head))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_limits_are_resource_exhausted_for_reads_and_writes() {
+        for write in [false, true] {
+            let failure = Failure::Provider(ProviderError::RateLimited {
+                message: "GitHub's request limit for this account is used up. Try again later."
+                    .into(),
+                retry_at: None,
+            });
+            let Answer::Error(error) = Answer::from(failure.of_provider(write)) else {
+                panic!("expected an error");
+            };
+            assert_eq!(error.code, Code::ResourceExhausted);
+            assert_eq!(
+                error.message,
+                "GitHub's request limit for this account is used up. Try again later."
+            );
+        }
+    }
 }

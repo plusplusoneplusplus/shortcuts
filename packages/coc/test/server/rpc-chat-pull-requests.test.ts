@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChecksState, PullRequestState } from '@plusplusoneplusplus/coc-api';
+import { GitHubRateLimitError } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { checksState, createChatPullRequests, pullRequestUrlFor } from '../../src/server/rpc/chat-pull-requests';
 
@@ -81,6 +82,27 @@ describe('createChatPullRequests', () => {
         const prs = createChatPullRequests({ store, dataDir: '/tmp', fetchStatus, fetchChecks: vi.fn(), now: () => 0 });
         await prs.refresh();
         expect(prs.forChat('task-1').map(p => [p.number, p.state])).toEqual([[12, PullRequestState.UNSPECIFIED], [11, PullRequestState.UNSPECIFIED]]);
+    });
+
+    it('keeps the last state and pauses background reads until the limit resets', async () => {
+        let clock = 0;
+        const fetchStatus = vi.fn(async (pr: { number: number; url: string }) => ({
+            status: 'open' as const, title: `PR ${pr.number}`, url: pr.url,
+        }));
+        const fetchChecks = vi.fn().mockResolvedValue(['success']);
+        const prs = createChatPullRequests({ store, dataDir: '/tmp', fetchStatus, fetchChecks, now: () => clock });
+        await prs.current('task-1');
+        fetchChecks.mockRejectedValue(new GitHubRateLimitError(300_000));
+        clock = 61_000;
+        await prs.current('task-1');
+        expect((await prs.current('task-1')).map(pr => pr.checks)).toEqual([ChecksState.PASSING, ChecksState.PASSING]);
+        clock = 299_999;
+        await prs.refresh();
+        expect(fetchStatus).toHaveBeenCalledTimes(4);
+        clock = 300_000;
+        fetchChecks.mockResolvedValue(['success']);
+        await prs.refresh();
+        expect(fetchStatus).toHaveBeenCalledTimes(6);
     });
 
     it('reads several PR states at once', async () => {

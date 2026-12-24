@@ -5,7 +5,7 @@
  */
 
 import {
-    adoListedNames, adoRepoSummaries, githubApiBase, githubRepoSummaries, pageOffset, pageWindow, rankRemoteRepos, resolveAdoAccessTokenValue,
+    adoListedNames, adoRepoSummaries, githubApiBase, githubRateLimitFromResponse, GitHubRateLimitStore, githubRepoSummaries, pageOffset, pageWindow, rankRemoteRepos, resolveAdoAccessTokenValue,
     type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount, type RemoteRepoSummary,
 } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
@@ -23,8 +23,14 @@ const MAX_GITHUB_REPOS = 100;
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Listing every repo of a very large Azure DevOps project can take a while. */
 const ADO_REPOS_TIMEOUT_MS = 90_000;
+const githubRateLimits = new GitHubRateLimitStore();
 
-async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
+async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string, timeoutMs = DEFAULT_TIMEOUT_MS, github = false): Promise<unknown> {
+    const token = authorization.replace(/^Bearer /i, '');
+    if (github) {
+        const limited = githubRateLimits.get(url, token, url);
+        if (limited) throw limited;
+    }
     let res: AccountsFetchResponse;
     try {
         res = await fetchImpl(url, {
@@ -40,6 +46,13 @@ async function getJson(fetchImpl: AccountsFetch, url: string, authorization: str
     }
     if (!res.ok) {
         const detail = (await res.text().catch(() => '')).slice(0, 200);
+        if (github) {
+            const limited = githubRateLimitFromResponse(res.status, res.headers, detail, Date.now(), url);
+            if (limited) {
+                githubRateLimits.remember(url, token, url, limited);
+                throw limited;
+            }
+        }
         throw new RemoteRepoListingError(`${res.status} from ${new URL(url).host}${detail ? `: ${detail}` : ''}`, res.status);
     }
     return res.json();
@@ -73,11 +86,11 @@ export async function listGitHubRepos(
     const auth = `Bearer ${credential.token}`;
     const base = githubApiBase(host);
     const query = input.query?.trim().toLowerCase() ?? '';
-    const list = await getJson(fetchImpl, `${base}/user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed`, auth);
+    const list = await getJson(fetchImpl, `${base}/user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed`, auth, DEFAULT_TIMEOUT_MS, true);
     const { repos, lookUp } = githubRepoSummaries(list, query);
     if (!lookUp) return repos;
     try {
-        return githubRepoSummaries(list, query, await getJson(fetchImpl, `${base}/repos/${query}`, auth)).repos;
+        return githubRepoSummaries(list, query, await getJson(fetchImpl, `${base}/repos/${query}`, auth, DEFAULT_TIMEOUT_MS, true)).repos;
     } catch (err) {
         if (!(err instanceof RemoteRepoListingError && err.status === 404)) throw err;
         return repos;
@@ -141,6 +154,11 @@ const ADO_REPO_CACHE_MAX = 50;
 /** Test hook. */
 export function clearAdoRepoCache(): void {
     adoRepoCache.clear();
+}
+
+/** Test hook. */
+export function clearGitHubRateLimitsForTests(): void {
+    githubRateLimits.clear();
 }
 
 async function fetchAdoRepos(fetchImpl: AccountsFetch, org: string, project: string, auth: string): Promise<RemoteRepoSummary[]> {

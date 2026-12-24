@@ -25,6 +25,12 @@ pub enum ProviderError {
         #[serde(rename = "errorKind")]
         error_kind: String,
     },
+    /// A GitHub request limit; the deadline is milliseconds since the epoch.
+    RateLimited {
+        message: String,
+        #[serde(rename = "retryAt", skip_serializing_if = "Option::is_none")]
+        retry_at: Option<u64>,
+    },
     /// A GraphQL response that carried `errors`; `message` is GitHub's text.
     Graphql { message: String, errors: Vec<Value> },
     /// The caller's `AbortSignal` fired.
@@ -65,6 +71,7 @@ impl ProviderError {
             ProviderError::Precondition { message }
             | ProviderError::AutoMergeRefused { message, .. }
             | ProviderError::Http { message, .. }
+            | ProviderError::RateLimited { message, .. }
             | ProviderError::Graphql { message, .. }
             | ProviderError::Auth { message, .. }
             | ProviderError::Other { message } => message.clone(),

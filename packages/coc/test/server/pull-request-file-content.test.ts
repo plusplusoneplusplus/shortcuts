@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 import {
     clearPullRequestFileContentCache,
@@ -124,6 +124,15 @@ describe('pull request file content', () => {
             name: 'PullRequestFileContentError',
             code: 'content-unavailable',
         } satisfies Partial<PullRequestFileContentError>);
+    });
+
+    it.each(['diff', 'file'])('preserves rate-limit errors from provider %s reads', async source => {
+        const repo = tempRepo();
+        const limited = new GitHubRateLimitError(1_893_456_000_000);
+        const fail = async () => { throw limited; };
+        await expect(loadPullRequestFileContent(request(repo, {
+            ...(source === 'diff' ? { getProviderDiff: fail } : { readFile: fail }),
+        }))).rejects.toBe(limited);
     });
 
     it('uses the original path for the base side of a renamed file', async () => {

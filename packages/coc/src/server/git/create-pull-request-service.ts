@@ -25,7 +25,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/coc-native';
-import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
 import {
     createPullRequestErrorInfo,
     detectPullRequestProviderResult,
@@ -100,7 +100,8 @@ export type CreatePullRequestErrorCode =
     | 'on-base-branch'
     | 'no-commits'
     | 'conflict'
-    | 'command-failed';
+    | 'command-failed'
+    | 'resource_exhausted';
 
 export class CreatePullRequestError extends Error {
     constructor(
@@ -412,6 +413,9 @@ class PullRequestRun {
         try {
             await this.gitOps.pushBranch(root, branch);
         } catch (err) {
+            if (target.provider === 'github' && /rate limit|too many requests|returned error:\s*429\b/i.test(errorText(err))) {
+                throw new CreatePullRequestError('resource_exhausted', new GitHubRateLimitError().message);
+            }
             const { errorText: text, isAuthRefusal: refused } = createPullRequestErrorInfo(err);
             if (refused) throw new CreatePullRequestError('not-authorized', pullRequestNotAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'push' });
             throw new CreatePullRequestError('command-failed', text);
@@ -422,6 +426,9 @@ class PullRequestRun {
         try {
             return await call();
         } catch (err) {
+            if (err instanceof GitHubRateLimitError) {
+                throw new CreatePullRequestError('resource_exhausted', err.message);
+            }
             const info = createPullRequestErrorInfo(err);
             const text = `Could not ${what}: ${info.errorText}`;
             if (info.isAuthRefusal) throw new CreatePullRequestError('not-authorized', pullRequestNotAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'pull-request' });
@@ -443,6 +450,9 @@ class PullRequestRun {
                 await api.setAutoMerge('', id, true, { mergeMethod });
                 break;
             } catch (err) {
+                if (err instanceof GitHubRateLimitError) {
+                    return { requested: true, enabled: false, reason: 'error', warning: err.message };
+                }
                 const info = createPullRequestErrorInfo(err, attempt + 1);
                 if (!info.transientAutoMergeFailure || attempt >= delays.length) {
                     return { ...info.autoMergeFailure, reason: info.autoMergeFailure.reason as CreatePullRequestAutoMerge['reason'] };
