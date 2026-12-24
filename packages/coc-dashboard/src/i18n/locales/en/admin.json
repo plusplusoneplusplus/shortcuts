@@ -1028,5 +1028,10 @@
     "telegramPassword": "Two-step verification password",
     "telegramPasswordHint": "Your hint: {{hint}}",
     "telegramStartAgain": "Start again",
-    "telegramSendCode": "Send code"
+    "telegramSendCode": "Send code",
+    "storageAccounts": "Cloud storage accounts",
+    "storageAccountsDescription": "Share artifacts with a link to a copy in your own cloud storage.",
+    "connectName": "Connect {{name}}",
+    "enterTheCodeThatVerificationUriShows": "Sign in at <link>{{verificationUri}}</link>, then enter the code it shows",
+    "signInCode": "Sign-in code"
 }
