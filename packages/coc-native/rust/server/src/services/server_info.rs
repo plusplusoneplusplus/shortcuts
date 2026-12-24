@@ -2,21 +2,31 @@
 //! (`Stores.settings`, `COC_STORE_OWNER_SETTINGS=server`).
 //!
 //! From here: the name, the features, the config file and its revision, and
-//! the usage limit setting; the number of chats and the voice status while
-//! those stores are here. Node's `server-info` query
-//! (coc's `server/rpc/server-info-front.ts`) has the rest, what only that
-//! process knows: its version, identity, start, methods, dashboard, address and
-//! background commands, and what a wipe would delete.
+//! the usage limit setting; the number of chats, what a wipe would delete
+//! (`data_stats`) and the voice status while those stores are here. Node's
+//! `server-info` query (coc's `server/rpc/server-info-front.ts`) has the rest,
+//! what only that process knows: its version, identity, start, methods,
+//! dashboard, address and background commands; and `data_stats` while the
+//! chat database is Node's (`COC_STORE_OWNER_SQLITE=node`).
+//!
+//! `data_stats` is coc's `readDataStats` (`server/rpc/admin-service.ts`) over
+//! `DataWiper.getDryRunSummary` (`server/storage/data-wiper.ts`): the counts of
+//! `storage_snapshot::wipe_plan`, backend `sqlite`, and the chat database's
+//! path when that file exists. A failure to list the data folder is an error.
 //!
 //! Node also sends `Cache-Control: no-store`, for a GET. A GET is left to Node.
 
+use std::path::Path;
 use std::time::Duration;
 
-use coc_api::v1::{GetServerRequest, GetServerResponse, Server};
+use coc_api::v1::{DataStats, GetServerRequest, GetServerResponse, Server, ServerDataStats};
+use coc_native_core::forge_skills::node_path::join;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity::short_host_name;
 use coc_native_core::shared_helpers;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::sqlite::Database;
+use coc_native_core::storage_snapshot::wipe_plan::{WipePlan, WipeSummary};
 use coc_native_core::store::process::count_processes;
 use serde_json::json;
 
@@ -57,7 +67,7 @@ impl ServerInfo {
         let wants = |path: &str| paths.iter().any(|named| named == path);
         let what = "asking Node about the server";
         let body = json!({
-            "dataStats": wants("data_stats"),
+            "dataStats": wants("data_stats") && self.chats.is_none(),
             "voice": wants("voice") && self.voice.is_none(),
             "chatCount": self.chats.is_none(),
         });
@@ -70,9 +80,10 @@ impl ServerInfo {
         let mut server = with_config(server, &snapshot, &coc_base::logging::hostname());
         server.config_file_path = self.live.path().ok_or_else(|| not_open(NOT_OPEN))?;
         if let Some(chats) = &self.chats {
-            let database = chats
-                .get()
-                .ok_or_else(|| not_open("the Node server has not opened the chats yet"))?;
+            let database = chats.get().ok_or_else(|| not_open(CHATS_NOT_OPEN))?;
+            if wants("data_stats") {
+                server.data_stats = Some(data_stats(chats, database.clone()).await?);
+            }
             let count = move || count_processes(&database, &ProcessFilter::default());
             let count = tokio::task::spawn_blocking(count).await;
             server.chat_count = count
@@ -86,6 +97,45 @@ impl ServerInfo {
             server.voice = Some(status);
         }
         Ok(GetServerResponse { server: Some(server) })
+    }
+}
+
+const CHATS_NOT_OPEN: &str = "the Node server has not opened the chats yet";
+
+/// What a wipe would delete now, and where the chats are: coc's
+/// `readDataStats`.
+async fn data_stats(chats: &ChatDatabase, database: Database) -> Result<ServerDataStats, Answer> {
+    let data_dir = chats.data_dir().ok_or_else(|| not_open(CHATS_NOT_OPEN))?;
+    let data_dir = data_dir.to_string_lossy().into_owned();
+    let count = move || {
+        let summary = WipePlan::read(&data_dir)?.summary(&database);
+        let db_path = join(&[&data_dir, "processes.db"]);
+        let db_path = if Path::new(&db_path).exists() { db_path } else { String::new() };
+        Ok(ServerDataStats {
+            stats: Some(wipe_stats(summary)),
+            backend: "sqlite".to_owned(),
+            db_path,
+        })
+    };
+    let counted = tokio::task::spawn_blocking(count).await;
+    counted
+        .map_err(|error| error.to_string())
+        .and_then(|counted| counted)
+        .map_err(|error| failed("counting what a wipe would delete", error))
+}
+
+/// coc's `toDataStats`: `WipeResult` as the API says it.
+pub(crate) fn wipe_stats(summary: WipeSummary) -> DataStats {
+    DataStats {
+        processes: summary.processes,
+        workspaces: summary.workspaces,
+        queues: summary.queues,
+        schedules: summary.schedules,
+        git_ops: summary.git_ops,
+        repo_preferences: summary.repo_preferences,
+        preferences: summary.preferences,
+        preserved_files: summary.preserved_files,
+        errors: summary.errors,
     }
 }
 
