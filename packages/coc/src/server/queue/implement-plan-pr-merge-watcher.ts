@@ -176,22 +176,6 @@ export function describeBlockedState(snapshot: ImplementPlanPrMergeSnapshot): st
     return undefined;
 }
 
-/**
- * The `plan-pr-checks` query of coc-server, which watches the pull requests while it owns the queue: one look at
- * a pull request it can't read itself (an Azure DevOps repo without a connected account).
- */
-export async function planPrChecks(
-    fetchStatus: FetchImplementPlanPrMergeStatus,
-    { workspaceId, prNumber }: Record<string, unknown>,
-): Promise<{ snapshot: ImplementPlanPrMergeSnapshot } | { error: string } | undefined> {
-    if (typeof workspaceId !== 'string' || typeof prNumber !== 'number') {return undefined;}
-    try {
-        return { snapshot: await fetchStatus({ workspaceId, prNumber }) };
-    } catch (error) {
-        return { error: errorMessage(error) };
-    }
-}
-
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }

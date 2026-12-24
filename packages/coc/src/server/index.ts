@@ -20,7 +20,8 @@ import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
-import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
+import { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
+import { CanvasExtensionHostRegistry, type CanvasExtensionRegistryOptions } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
@@ -30,7 +31,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
+import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -544,16 +545,22 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const unsubscribeKustoConfig = runtimeConfigService.onChange(() => kustoRuntime.syncConfig());
     const extensionCanvasStore = new CanvasStore(dataDir);
     for (const workspace of await store.getWorkspaces()) extensionCanvasStore.listCanvases(workspace.id);
-    const canvasExtensionHosts = new CanvasExtensionHostRegistry({
+    const canvasNotifier = createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer });
+    const canvasExtensionDeps = {
         getOwnerScriptRunner: () => bridge.runOwnerScript,
         listMcpServers: owner => listCanvasMcpServers({ store, dataDir, workspaceId: owner.workspaceId }),
-        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
-        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
-        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
         config: () => runtimeConfigService.config, store, dataDir,
         log: message => getServerLogger().warn(message),
         send: (...args) => canvasExtensionCallbacks.send(...args),
         ephemeralQuery: (...args) => canvasExtensionCallbacks.ephemeralQuery(...args),
+    } satisfies Partial<CanvasExtensionRegistryOptions>;
+    const frontCanvasExtensions = storeOwner('canvas_extensions') === 'server'
+        ? new FrontCanvasExtensions({ ...canvasExtensionDeps, canvasStore: extensionCanvasStore, notifier: canvasNotifier }) : undefined;
+    const canvasExtensionHosts = frontCanvasExtensions ?? new CanvasExtensionHostRegistry({
+        ...canvasExtensionDeps,
+        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
+        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
+        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
     });
     const unsubscribeCanvasExtensionsConfig = runtimeConfigService.onChange(() => {
         void canvasExtensionHosts.syncConfig().catch(error => getServerLogger().warn({ error }, 'Canvas extension cleanup failed'));
@@ -562,16 +569,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         config: () => runtimeConfigService.config,
         hosts: canvasExtensionHosts,
         canvasStore: extensionCanvasStore,
-        notifier: createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer }),
+        notifier: canvasNotifier,
     };
 
     // Reconcile durable owners before exposing routes; never start extension code during recovery.
-    for (const owner of await listSessionWorkspaceOwners(dataDir)) {
+    if (canvasExtensionHosts instanceof FrontCanvasExtensions) {await canvasExtensionHosts.start();}
+    else for (const owner of await listSessionWorkspaceOwners(dataDir)) {
         const conversation = await store.getProcess(owner.processId, owner.workspaceId);
         if (!conversation || conversation.metadata?.workspaceId !== owner.workspaceId) {
             await canvasExtensionHosts.stopConversation(owner, true);
         } else {
-            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, ...owner, dataDir, processStore: store }); }
+            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, hosts: canvasExtensionHosts, ...owner, dataDir, processStore: store }); }
             catch (error) { getServerLogger().warn({ error, ...owner }, 'Generated canvas recovery failed; retained for retry'); }
         }
     }
@@ -1185,6 +1193,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         ralphSessions: rpcDeps.ralphSessions,
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,
+        frontCanvasExtensions,
         serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,
         remoteServers: frontRemoteServers,
         peerChannel: frontPeerChannel,
@@ -1325,6 +1334,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
     if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
+    if (storeOwner('web_pages') === 'server') {
+        await internalChannel().call('web_pages', 'open', { dataDir, dist: asarUnpackedPath(DASHBOARD_DIST_DIR), host: publicHost });
+    }
     if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
     if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));

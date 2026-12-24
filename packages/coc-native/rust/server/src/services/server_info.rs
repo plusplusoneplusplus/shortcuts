@@ -96,21 +96,27 @@ fn not_open(why: &str) -> Answer {
 /// The fields the live config decides.
 fn with_config(server: Server, snapshot: &Snapshot, host: &str) -> Server {
     let config = &snapshot.config;
-    let name = Some(config.prop("serve").prop("serverName")).filter(Js::truthy);
-    let name = name.map_or_else(|| short_host_name(host).to_owned(), |name| name.js_string());
+    let mut features = features(config);
+    features.set("batchReadsGzip", Js::Bool(true));
     let retry = config.prop("chat").prop("usageLimitAutoRetry");
     Server {
-        name,
+        name: server_name(config, host),
         usage_limit_auto_retry: retry.is_nullish() || retry.truthy(),
-        features: Some(json::json_struct(&features(config))),
+        features: Some(json::json_struct(&features)),
         config_revision: snapshot.revision,
         ..server
     }
 }
 
+/// What this server is called: the name in the settings, or the computer's.
+pub fn server_name(config: &Js, host: &str) -> String {
+    let name = Some(config.prop("serve").prop("serverName")).filter(Js::truthy);
+    name.map_or_else(|| short_host_name(host).to_owned(), |name| name.js_string())
+}
+
 /// The dashboard's feature flags and what this server can do, like
 /// `buildRuntimeFeatures` in coc's `server/config/runtime-config-handler.ts`.
-fn features(config: &Js) -> Js {
+pub fn features(config: &Js) -> Js {
     let text = config.stringify().unwrap_or_default();
     let config_value = serde_json::from_str(&text).unwrap_or_default();
     let mut features = Js::from_value(&shared_helpers::runtime_flags(&config_value));
@@ -118,7 +124,6 @@ fn features(config: &Js) -> Js {
     let lookup = if lookup.is_nullish() { Js::Bool(false) } else { lookup };
     features.set("gitCommitLookupEnabled", lookup);
     features.set("chatHistoryPagingEnabled", Js::Bool(true));
-    features.set("batchReadsGzip", Js::Bool(true));
     features
 }
 

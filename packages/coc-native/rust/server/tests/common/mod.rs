@@ -297,7 +297,8 @@ impl Front {
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
         let reached = node.clone();
         let chats = stores.chats.clone().unwrap_or_default();
-        let sandboxes = Sandboxes::new(chats.clone());
+        let sandboxes = stores.sandboxes.clone();
+        let sandboxes = sandboxes.unwrap_or_else(|| Sandboxes::new(chats.clone()));
         sandboxes.connect(node.clone());
         let stores = Stores {
             sandboxes: Some(sandboxes),
@@ -336,6 +337,9 @@ impl Front {
         }
         if let Some(links) = &stores.peer_channel {
             links.connect(&node);
+            if let Some(starts) = &stores.thread_starts {
+                links.start_threads(starts);
+            }
         }
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
@@ -351,6 +355,9 @@ impl Front {
         }
         if let Some(runs) = &stores.schedule_runs {
             tokio::spawn(runs.clone().start(node.clone()));
+        }
+        if let Some(starts) = &stores.thread_starts {
+            starts.start(&node);
         }
         if let Some(results) = &stores.thread_results {
             results.start(node.clone());
@@ -436,4 +443,40 @@ async fn send(addr: SocketAddr, path: &str, content_type: &str, body: Vec<u8>) -
         .unwrap();
     let body = sender.send_request(req).await.unwrap().into_body().collect().await.unwrap();
     String::from_utf8_lossy(&body.to_bytes()).into_owned()
+}
+
+/// An `az` of this test process that knows one account, once it is signed in.
+#[cfg(unix)]
+pub struct AzureCli(tempfile::TempDir);
+
+#[cfg(unix)]
+impl AzureCli {
+    /// Signed out. It changes this process's `PATH`.
+    pub fn on_path() -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let tools = tempfile::tempdir().unwrap();
+        let (sub, tenant) =
+            ("bbbbbbbb-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000001");
+        let script = format!(
+            r#"#!/bin/sh
+token=$(cat "{}/token" 2>/dev/null) || {{ echo "Please run 'az login' to setup account." >&2; exit 1; }}
+if [ "$2" = show ]; then
+  echo '{{"id":"{sub}","tenantId":"{tenant}","user":{{"name":"active","type":"user"}}}}'
+else
+  echo '{{"accessToken":"'"$token"'","tokenType":"Bearer","tenant":"{tenant}","subscription":"{sub}","expires_on":4102444800}}'
+fi
+"#,
+            tools.path().display()
+        );
+        std::fs::write(tools.path().join("az"), script).unwrap();
+        std::fs::set_permissions(tools.path().join("az"), PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let path = std::env::var("PATH").unwrap_or_default();
+        std::env::set_var("PATH", format!("{}:{path}", tools.path().display()));
+        Self(tools)
+    }
+
+    pub fn sign_in(&self, token: &str) {
+        std::fs::write(self.0.path().join("token"), token).unwrap();
+    }
 }

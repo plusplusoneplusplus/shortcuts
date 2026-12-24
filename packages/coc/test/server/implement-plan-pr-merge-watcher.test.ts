@@ -12,7 +12,6 @@ import {
     IMPLEMENT_PLAN_PR_MERGE_POLL_INTERVAL_MS,
     describeBlockedState,
     ImplementPlanPrMergeWatcher,
-    planPrChecks,
     type ImplementPlanPrMergeSnapshot,
 } from '../../src/server/queue/implement-plan-pr-merge-watcher';
 import type { QueueLink } from '../../src/server/queue/queue-link';
@@ -184,15 +183,6 @@ describe('ImplementPlanPrMergeWatcher', () => {
         await vi.advanceTimersByTimeAsync(IMPLEMENT_PLAN_PR_MERGE_POLL_INTERVAL_MS);
 
         expect(fetchStatus).not.toHaveBeenCalled();
-    });
-
-    it('looks at a pull request once for coc-server', async () => {
-        const fetchStatus = vi.fn().mockResolvedValueOnce(snapshot('open')).mockRejectedValueOnce(new Error('Workspace repo-A not found'));
-        const look = () => planPrChecks(fetchStatus, { workspaceId: 'repo-A', prNumber: 123 });
-        expect(await look()).toEqual({ snapshot: snapshot('open') });
-        expect(await look()).toEqual({ error: 'Workspace repo-A not found' });
-        expect(fetchStatus).toHaveBeenLastCalledWith({ workspaceId: 'repo-A', prNumber: 123 });
-        expect(await planPrChecks(fetchStatus, { workspaceId: 'repo-A' })).toBeUndefined();
     });
 
     it('says why a pull request is held as coc-server does', () => {

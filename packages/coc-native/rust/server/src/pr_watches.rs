@@ -9,16 +9,16 @@
 //!
 //! This process keeps the clocks and decides what a look at the pull request
 //! leads to (`triggers::lifecycle`). It reads the pull request itself
-//! ([`crate::watch_checks`]), except one that only Node may read
-//! (`pr-watch-evaluate`). With [`ChatDelivery`] it sends the chat the fix and
-//! the notes too; without, Node does (`pr-watch-deliver`, `pr-watch-notify`).
-//! Node adds a note to a turn that runs (`pr-watch-steer`) and wakes the chat
-//! once the pull request is settled (`pr-watch-settled`). It tells the open pages (the `pr-watch-changed` event) and says when a
-//! fix ended (`pr_watches/done`). The four operations that can find the watch
+//! ([`crate::watch_checks`]). With [`ChatDelivery`] it sends the chat the fix
+//! and the notes too; without, Node does (`pr-watch-deliver`,
+//! `pr-watch-notify`). Node adds a note to a turn that runs (`pr-watch-steer`)
+//! and wakes the chat once the pull request is settled (`pr-watch-settled`). It
+//! tells the open pages (the `pr-watch-changed` event) and says when a fix
+//! ended (`pr_watches/done`). The three operations that can find the watch
 //! changed or the fix failed answer `{"error"}` when they did.
 //!
-//! A watch goes to Node, and an outcome comes back, as JSON text: its keys stay
-//! in the order they are stored in.
+//! A watch goes to Node as JSON text: its keys stay in the order they are
+//! stored in.
 //!
 //! The clocks start once Node is healthy ([`PrWatches::start`]) and stop when
 //! it closes (`pr_watches/stop`).
@@ -42,6 +42,7 @@ use coc_native_core::triggers::create::{
 use coc_native_core::triggers::lifecycle::{
     self, ClaimExpectation, DeliveryStart, EvaluatedGate, Patch, TickGate, TickRoute, Trigger,
 };
+use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
@@ -67,6 +68,11 @@ const SANDBOX_PREFIX: &str = "sandbox-";
 #[derive(Clone)]
 pub struct PrWatches(Arc<Shared>);
 
+/// Judges the pull request of a watch, `true` for a look asked for by hand, at
+/// a time in milliseconds: [`WatchChecks::evaluate`].
+pub type Judge =
+    Arc<dyn Fn(Js, bool, f64) -> BoxFuture<'static, Result<Js, NotRead>> + Send + Sync>;
+
 struct Shared {
     chats: ChatDatabase,
     /// `None` while Node sends the chats their messages.
@@ -75,7 +81,7 @@ struct Shared {
     now: fn() -> f64,
     /// Set once Node is healthy; no clock runs before.
     node: OnceLock<Upstream>,
-    checks: OnceLock<WatchChecks>,
+    judge: OnceLock<Judge>,
     clocks: Clocks<String>,
     /// The watches being looked at.
     ticking: Mutex<HashSet<String>>,
@@ -125,8 +131,6 @@ struct KeyedText {
 #[derive(Deserialize)]
 struct Answered {
     error: Option<String>,
-    /// JSON text.
-    outcome: Option<String>,
 }
 
 /// Why a watch was not created.
@@ -168,14 +172,14 @@ impl PrWatches {
         delivery: Option<ChatDelivery>,
         now: fn() -> f64,
     ) -> Self {
-        let (node, checks) = (OnceLock::new(), OnceLock::new());
+        let (node, judge) = (OnceLock::new(), OnceLock::new());
         let clocks = Clocks::new(now);
         Self(Arc::new(Shared {
             chats,
             delivery,
             now,
             node,
-            checks,
+            judge,
             clocks,
             ticking: Mutex::default(),
         }))
@@ -243,8 +247,18 @@ impl PrWatches {
     /// Start a clock for every watch that polls. What came due while the server
     /// was down is looked at now.
     pub async fn start(self, node: Upstream) {
+        let checks = Arc::new(WatchChecks::new(node.clone()));
+        let judge = move |watch: Js, manual, now| {
+            let checks = Arc::clone(&checks);
+            Box::pin(async move { checks.evaluate(&watch, manual, now).await }) as BoxFuture<_>
+        };
+        self.start_with(node, Arc::new(judge)).await;
+    }
+
+    /// [`Self::start`] with another judge (tests).
+    pub async fn start_with(self, node: Upstream, judge: Judge) {
         // Before the rows are read: a change from now on sets its own clock.
-        let _ = self.0.checks.set(WatchChecks::new(node.clone()));
+        let _ = self.0.judge.set(judge);
         let _ = self.0.node.set(node);
         let read = self.0.chats.transaction(|database| {
             trigger::ensure_table(database)?;
@@ -478,7 +492,7 @@ impl PrWatches {
             return Ok(());
         }
         let Some((watch, before)) = self.begin(id, manual).await? else { return Ok(()) };
-        let judged = self.judge(node, &watch, manual).await?;
+        let judged = self.judge(&watch, manual).await?;
         if self.0.clocks.stopped() {
             return Ok(());
         }
@@ -529,26 +543,13 @@ impl PrWatches {
 
     /// The `EvaluationOutcome` of a watch's pull request as it is now, or why
     /// it could not be read.
-    async fn judge(
-        &self,
-        node: &Upstream,
-        watch: &Watch,
-        manual: bool,
-    ) -> Result<Result<Js, String>, String> {
-        let checks = self.0.checks.get().ok_or("the Node server is not ready")?;
-        match checks.evaluate(&watch.0, manual, (self.0.now)()).await {
-            Ok(outcome) => return Ok(Ok(outcome)),
-            Err(NotRead::Provider(error)) => return Ok(Err(error)),
-            Err(NotRead::Failed(error)) => return Err(error),
-            Err(NotRead::Node) => {}
+    async fn judge(&self, watch: &Watch, manual: bool) -> Result<Result<Js, String>, String> {
+        let judge = self.0.judge.get().ok_or("the Node server is not ready")?;
+        match judge(watch.0.clone(), manual, (self.0.now)()).await {
+            Ok(outcome) => Ok(Ok(outcome)),
+            Err(NotRead::Provider(error)) => Ok(Err(error)),
+            Err(NotRead::Failed(error)) => Err(error),
         }
-        let body = json!({ "trigger": watch.text(), "manualCi": manual });
-        let answer = ask(node, "pr-watch-evaluate", &body).await?;
-        if let Some(error) = answer.error {
-            return Ok(Err(error));
-        }
-        let outcome = answer.outcome.as_deref().and_then(Js::parse);
-        Ok(Ok(outcome.ok_or("the Node server sent no outcome")?))
     }
 
     /// The watch to look at, `None` when there is nothing to do.
