@@ -120,6 +120,7 @@ pub mod services;
 mod shell_scripts;
 pub mod snippets;
 pub mod start_chores;
+mod startup_retry;
 pub mod storage_accounts;
 pub mod stores;
 pub mod streams;
@@ -650,6 +651,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
+    let startup_stop = CancellationToken::new();
     let (mut ready, mut stopped) = (false, false);
     let (without_node, controlled) = (options.without_node, options.forward_stdin);
     // Else the Node child reads it.
@@ -665,6 +667,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         tokio::select! {
             Some(may_finish) = control.recv() => {
                 stopped = true;
+                startup_stop.cancel();
                 if stops_at_once(&own, &mut stopping, may_finish.then_some(Duration::MAX)) {
                     break 0;
                 }
@@ -807,7 +810,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         tokio::spawn(delivery.start(node.clone()));
                     }
                     if let Some(timers) = stores.chat_timers.clone() {
-                        tokio::spawn(timers.start(node.clone()));
+                        tokio::spawn(timers.start(node.clone(), startup_stop.clone()));
                     }
                     if let Some(watches) = stores.pr_watches.clone() {
                         tokio::spawn(watches.start(node.clone()));
@@ -819,7 +822,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         tokio::spawn(runs.start(node.clone()));
                     }
                     if let Some(sandboxes) = stores.sandboxes.clone() {
-                        tokio::spawn(sandboxes.check_regularly());
+                        tokio::spawn(sandboxes.check_regularly(startup_stop.clone()));
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
@@ -840,10 +843,11 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         tokio::spawn(work.watch(node.clone()));
                     }
                     if let Some(notes) = stores.notes_sync.clone() {
-                        tokio::spawn(notes.start(node.clone()));
+                        tokio::spawn(notes.start(node.clone(), startup_stop.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
-                        tokio::spawn(async move { auto_pull.start(node).await });
+                        let (node, stop) = (node.clone(), startup_stop.clone());
+                        tokio::spawn(async move { auto_pull.start(node, stop).await });
                     }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     ready = true;
@@ -885,6 +889,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
             signal = signals.recv() => {
                 stopped = true;
+                startup_stop.cancel();
                 match &mut node {
                     Some(node) => child::forward_signal(node, signal),
                     None if stops_at_once(&own, &mut stopping, drain) => break 0,
@@ -893,6 +898,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
         }
     };
+    startup_stop.cancel();
     // Last, so that whoever started this process shows the reason.
     let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
         Some(reason) => {

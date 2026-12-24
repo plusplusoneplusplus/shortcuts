@@ -348,7 +348,9 @@ impl Front {
             tokio::spawn(delivery.start(node.clone()));
         }
         if let Some(timers) = &stores.chat_timers {
-            tokio::spawn(timers.clone().start(node.clone()));
+            tokio::spawn(
+                timers.clone().start(node.clone(), tokio_util::sync::CancellationToken::new()),
+            );
         }
         if let Some(watches) = &stores.pr_watches {
             tokio::spawn(watches.clone().start(node.clone()));
