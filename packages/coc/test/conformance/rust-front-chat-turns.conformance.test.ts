@@ -7,9 +7,11 @@
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { timestampNow } from '@bufbuild/protobuf/wkt';
@@ -25,6 +27,7 @@ import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../src/server/triggers/trigger-types';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
+import { writeFakeProgram } from '../helpers/fake-program';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -36,8 +39,10 @@ const CODEX_TARGETS: Record<string, [string, string]> = {
     'linux-arm64': ['codex-linux-arm64', 'aarch64-unknown-linux-musl'],
     'darwin-x64': ['codex-darwin-x64', 'x86_64-apple-darwin'],
     'darwin-arm64': ['codex-darwin-arm64', 'aarch64-apple-darwin'],
+    'win32-x64': ['codex-win32-x64', 'x86_64-pc-windows-msvc'],
+    'win32-arm64': ['codex-win32-arm64', 'aarch64-pc-windows-msvc'],
 };
-const why = process.platform === 'win32' ? 'the fake CLIs are scripts, not executables, on Windows' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 const REPO = 'ws-turns';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
@@ -65,20 +70,24 @@ class Host {
         this.dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-turns-')));
         for (const folder of ['data', 'repo', 'home', 'codex']) {fs.mkdirSync(path.join(this.dir, folder));}
         const platform = `${process.platform}-${process.arch}`;
-        const runtime = path.join(this.dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime');
-        fs.mkdirSync(path.dirname(runtime), { recursive: true });
-        fs.writeFileSync(runtime, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+        writeFakeProgram(path.join(this.dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), FAKE);
+        const claude = writeFakeProgram(path.join(this.dir, 'claude'), FAKE_CLAUDE);
         // The native binary of `@openai/codex`: coc-server finds it from the entry up, Node by resolving the package.
         const [codexPackage, triple] = CODEX_TARGETS[platform];
         const codexHome = path.join(this.dir, 'node_modules/@openai', codexPackage);
-        fs.mkdirSync(path.join(codexHome, 'vendor', triple, 'bin'), { recursive: true });
-        fs.writeFileSync(path.join(codexHome, 'package.json'), JSON.stringify({ name: `@openai/${codexPackage}` }));
         // The fake is an app-server only: `codex debug models` lists one model.
-        const models = JSON.stringify({ models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list' }] });
-        fs.writeFileSync(path.join(codexHome, 'vendor', triple, 'bin', 'codex'),
-            `#!/bin/sh\nif [ "$1" = debug ]; then printf '%s' '${models}'; exit 0; fi\n`
-            // A log per process, named in the order they start.
-            + `FAKE_CODEX_LOG="${this.dir}/codex/$(date +%s%N)-$$.log" exec "${process.execPath}" "${FAKE_CODEX}" "$@"\n`, { mode: 0o755 });
+        const models = { models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list' }] };
+        const codex = path.join(this.dir, 'codex.mjs');
+        fs.writeFileSync(codex, `if (process.argv[2] === 'debug') {
+    process.stdout.write(${JSON.stringify(JSON.stringify(models))});
+} else {
+    // A log per process, named in the order they start.
+    process.env.FAKE_CODEX_LOG = ${JSON.stringify(path.join(this.dir, 'codex') + path.sep)} + Math.round(performance.timeOrigin * 1000) + '-' + process.pid + '.log';
+    await import(${JSON.stringify(pathToFileURL(FAKE_CODEX).href)});
+}
+`);
+        writeFakeProgram(path.join(codexHome, 'vendor', triple, 'bin', 'codex'), codex);
+        fs.writeFileSync(path.join(codexHome, 'package.json'), JSON.stringify({ name: `@openai/${codexPackage}` }));
         // Both servers look for the CLI from their own code up; have Node look here instead.
         const entry = path.join(this.dir, 'entry.cjs');
         fs.writeFileSync(entry, `const path = require('path');
@@ -86,7 +95,7 @@ const join = path.join;
 path.join = (...parts) => parts[2] === '@github' ? join(__dirname, ...parts.slice(1)) : join(...parts);
 const Module = require('module');
 const resolve = Module._resolveFilename;
-Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(FAKE_CLAUDE)}
+Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(claude)}
     : request === ${JSON.stringify(`@openai/${codexPackage}/package.json`)} ? ${JSON.stringify(path.join(codexHome, 'package.json'))}
     : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
@@ -112,6 +121,7 @@ require(${JSON.stringify(COC_ENTRY)});
             COC_TURN_OWNER_CLAUDE: this.owner,
             COC_TURN_OWNER_CODEX: this.owner,
             HOME: path.join(this.dir, 'home'),
+            USERPROFILE: path.join(this.dir, 'home'),
             COPILOT_GITHUB_TOKEN: 'fake',
             FAKE_COPILOT_LOG: path.join(this.dir, 'cli.log'),
             FAKE_COPILOT_LAST_LINE: '1',
@@ -256,11 +266,19 @@ require(${JSON.stringify(COC_ENTRY)});
         return chat!.id;
     }
 
+    /** `script` for the shell that CoC runs scripts in: on Windows that is cmd.exe, which has Git's `sh` run it. */
+    private shell(script: string): string {
+        if (process.platform !== 'win32') {return script;}
+        const file = path.join(this.dir, `${createHash('sha256').update(script).digest('hex').slice(0, 12)}.sh`);
+        fs.writeFileSync(file, script);
+        return `sh "${file}"`;
+    }
+
     /** A task that runs a script, and no agent. */
     async script(script: string, config: JsonObject = {}): Promise<string> {
         const { chat } = await this.client(ChatService).createChat({ task: {
             type: 'run-script', repoId: REPO, displayName: 'Script', config,
-            payload: { kind: 'run-script', script, workingDirectory: path.join(this.dir, 'repo') },
+            payload: { kind: 'run-script', script: this.shell(script), workingDirectory: path.join(this.dir, 'repo') },
         } });
         return chat!.id;
     }
@@ -269,9 +287,13 @@ require(${JSON.stringify(COC_ENTRY)});
      * A chat with scripts around it, all of whose steps are heard: its first
      * script waits until `watch` listens.
      */
-    async scripted(prompt: string, payload: JsonObject & { beforeScript?: string }): Promise<string> {
+    async scripted(prompt: string, payload: { beforeScript?: string; afterScript?: string; postActions?: JsonObject[] }): Promise<string> {
         const wait = 'while [ ! -e go ]; do sleep 0.05; done';
-        const id = await this.open(prompt, { ...payload, beforeScript: payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait });
+        const id = await this.open(prompt, {
+            beforeScript: this.shell(payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait),
+            ...(payload.afterScript ? { afterScript: this.shell(payload.afterScript) } : {}),
+            ...(payload.postActions ? { postActions: payload.postActions.map(action => action.type === 'script' ? { ...action, script: this.shell(String(action.script)) } : action) } : {}),
+        });
         await until(() => expect(this.chat(id)).toBeDefined());
         return id;
     }
@@ -333,8 +355,11 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** `value` without what differs from run to run. */
     plain<T>(value: T): T {
-        return JSON.parse(JSON.stringify(value)
-            .replaceAll(this.dir, '<dir>')
+        // On Windows the folder has backslashes, escaped once more in each JSON text inside another.
+        const escaped = [this.dir];
+        while (escaped.length < 4) {escaped.unshift(JSON.stringify(escaped[0]).slice(1, -1));}
+        const folders = [...new Set([...escaped, this.dir.replaceAll('\\', '/')])];
+        return JSON.parse(folders.reduce((text, folder) => text.replaceAll(folder, '<dir>'), JSON.stringify(value))
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
             .replace(/coc-attach-\w+/g, 'coc-attach-<x>')
