@@ -29,17 +29,24 @@ pub struct CallError {
     pub status: Option<u16>,
     /// The Connect code of that refusal (`not_found`), when it gave one.
     pub code: Option<String>,
+    /// The HTTP status the server sent beside its Connect code
+    /// (`coc-http-status`, coc-api's `HTTP_STATUS_HEADER`), for sends.
+    pub http: Option<u16>,
 }
 
 impl From<String> for CallError {
     fn from(message: String) -> Self {
-        Self { message, status: None, code: None }
+        Self { message, status: None, code: None, http: None }
     }
 }
 
 #[derive(Deserialize)]
 struct Answered {
     status: u16,
+    #[serde(default)]
+    header: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    trailer: HashMap<String, serde_json::Value>,
     #[serde(default)]
     body: String,
 }
@@ -95,7 +102,7 @@ impl PeerClient {
         let unreadable = |error: String| {
             CallError::from(format!("{} gave an answer that can't be read: {error}", self.label))
         };
-        let Answered { status, body } =
+        let Answered { status, header, trailer, body } =
             serde_json::from_str(&answer).map_err(|error| unreadable(error.to_string()))?;
         let body = BASE64_STANDARD.decode(body).map_err(|error| unreadable(error.to_string()))?;
         let body = String::from_utf8(body).map_err(|error| unreadable(error.to_string()))?;
@@ -111,7 +118,11 @@ impl PeerClient {
             Js::Str(code) if !code.is_empty() => Some(code),
             _ => None,
         };
-        Err(CallError { message, status: Some(status), code })
+        let http = header.iter().chain(&trailer).find_map(|(name, value)| {
+            let value = value.as_str().filter(|_| name.eq_ignore_ascii_case("coc-http-status"));
+            value.and_then(|value| value.trim().parse().ok())
+        });
+        Err(CallError { message, status: Some(status), code, http })
     }
 
     /// One call whose answer is read as JSON, so that it also keeps what only
