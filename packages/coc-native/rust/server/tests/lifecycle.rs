@@ -43,7 +43,11 @@ impl Front {
     }
 
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
+        // The fake child opens no part, so all but the chat database stay with it.
+        let mut kept = coc_server::owner_defaults::switches();
+        kept.retain(|switch| node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE");
         let mut child = Command::new(BIN)
+            .envs(kept.iter().map(|switch| (switch, "node")))
             .envs(env.iter().copied())
             .args(["--node", node])
             .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
@@ -222,9 +226,9 @@ fn a_server_owned_service_is_answered_by_the_front() {
     assert_eq!(front.wait().code(), Some(0));
 }
 
-/// Without the switch the same call reaches the child.
+/// With the service kept in Node the same call reaches the child.
 #[test]
-fn services_are_node_s_by_default() {
+fn a_service_kept_in_node_is_answered_by_the_child() {
     let Some(node) = node() else { return };
     let mut front = Front::start(&node, &[], &[]);
     let port = front.port();
@@ -346,14 +350,15 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
 
 #[test]
 fn runs_without_node_and_says_what_is_missing() {
-    let front = Front::without_node(&[], &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")]);
+    let front = Front::without_node(&[], &[]);
     let port = front.port();
     front.line("[coc-server] ready, without Node, so these are missing:");
     let left = front.line("[coc-server]   - what these leave to Node: ");
     assert!(left.contains("COC_STORE_OWNER_QUEUE"), "{left}");
-    // Nobody set this one either: it is coc-server's by default.
-    assert!(!left.contains("COC_STORE_OWNER_SQLITE"), "{left}");
-    assert!(!left.contains("COC_SERVICE_OWNER_SETTING_SERVICE"), "{left}");
+    // Nobody set these either: they are coc-server's by default.
+    for switch in coc_server::owner_defaults::switches() {
+        assert!(!left.contains(&switch), "{switch}: {left}");
+    }
 
     let (status, body) = get(port, "/api/repos/secret-name");
     assert_eq!(status, 501);

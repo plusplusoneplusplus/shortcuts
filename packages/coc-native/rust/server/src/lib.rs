@@ -80,7 +80,7 @@ mod own_skills;
 pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
-mod owner_defaults;
+pub mod owner_defaults;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;

@@ -14,15 +14,34 @@ use coc_base::store_owner::{StoreId, StoreOwners};
 use crate::services;
 
 /// The parts that are coc-server's, one line each.
-const STORES: &[StoreId] = &[StoreId::Sqlite];
-const SERVICES: &[&str] = &[];
+const STORES: &[StoreId] = &[
+    StoreId::Sqlite,
+    StoreId::Settings,
+    StoreId::Comments,
+    StoreId::Schedules,
+    StoreId::WebPages,
+    StoreId::Terminals,
+    StoreId::Logs,
+    StoreId::GitStatus,
+    StoreId::ChatSkills,
+    StoreId::AgentCatalog,
+    StoreId::PrWatches,
+    StoreId::Voice,
+    StoreId::McpSignIns,
+];
+const SERVICES: &[&str] =
+    &["SettingService", "FileService", "CommentService", "AutomationService", "WorkItemService"];
+
+/// The switch of every default.
+pub fn switches() -> Vec<String> {
+    let stores = STORES.iter().map(|store| store.env_var());
+    stores.chain(SERVICES.iter().map(|service| env_var(service))).collect()
+}
 
 /// Set the switch of every default. Call it before any thread starts.
 pub fn take() {
-    let defaults = STORES.iter().map(|store| store.env_var());
-    let defaults = defaults.chain(SERVICES.iter().map(|service| env_var(service))).collect();
     let set = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
-    for switch in to_set(defaults, set) {
+    for switch in to_set(switches(), set) {
         std::env::set_var(switch, "server");
     }
 }
