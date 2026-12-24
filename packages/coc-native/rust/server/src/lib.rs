@@ -87,6 +87,7 @@ mod own_peers;
 mod own_project_pauses;
 mod own_projects;
 mod own_providers;
+mod own_pull_requests;
 mod own_questions;
 mod own_queues;
 mod own_sandboxes;
