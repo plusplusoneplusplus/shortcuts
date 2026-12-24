@@ -44,7 +44,11 @@ describe('durable review admission', () => {
         service = new ProcessMessageDeliveryService({ store, bridge, listTasks: () => queue.getAll() });
     });
 
-    afterEach(() => { store.close(); fs.rmSync(directory, { recursive: true, force: true }); });
+    afterEach(() => {
+        store.close();
+        // Windows can hold the closed database file for a moment; rm retries EPERM/EBUSY until it is let go.
+        fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
 
     function restart(clearQueue = false) {
         store.close();

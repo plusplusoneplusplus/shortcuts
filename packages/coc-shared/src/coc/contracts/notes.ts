@@ -231,11 +231,6 @@ export interface NoteFilePreviewResponse {
   type: 'note' | 'file';
 }
 
-export interface InheritedLensChatMode {
-  inherited: true;
-  source: 'features.commitChatLens';
-}
-
 export type NoteChatMode = 'ask' | 'autopilot';
 
 /**
@@ -266,7 +261,6 @@ export interface CreateNoteChatRequest {
   model?: string | null;
   skills?: string[];
   attachments?: NoteChatAttachmentPayload[];
-  lensChat?: InheritedLensChatMode;
   /**
    * Declared Notes chat scope, forwarded to `context.noteChat.scope`. When
    * `per-workspace`, the server must not create a per-note binding even though a
@@ -300,8 +294,8 @@ export interface CreateNoteChatRequest {
   autoProviderRouting?: boolean;
   /**
    * Safe, generic composer context merged into the chat payload context. Notes-owned
-   * reserved keys (`noteChat`, `lensChat`, `skills`) always win reserved-key
-   * collisions, so a caller cannot override or drop the note binding or Lens metadata.
+   * reserved keys (`noteChat`, `skills`) always win reserved-key
+   * collisions, so a caller cannot override or drop the note binding.
    */
   context?: Record<string, unknown>;
 }

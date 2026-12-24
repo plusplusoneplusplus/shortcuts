@@ -181,6 +181,34 @@ async fn an_unsaved_server_is_checked_and_not_kept() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_ssh_check_ends_its_ssh_so_the_server_added_next_can_forward() {
+    let remote = Remote::start("box-1").await;
+    let setup = Setup::new(SSH, "").await;
+    std::fs::write(setup.dir.path().join("port"), remote.port.to_string()).unwrap();
+    let test = json!({
+        "kind": "REMOTE_SERVER_KIND_SSH",
+        "address": "box",
+        "localPort": remote.port,
+        "validateOnly": true
+    });
+    let health = setup.rpc("CreateRemoteServer", test).await["health"].clone();
+    assert_eq!(health["online"], true, "{health}");
+    let checked = setup.file("pid");
+    for _ in 0..250 {
+        if !alive(&checked) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!alive(&checked), "the check's ssh is still running");
+    assert_eq!(setup.listed().await, Value::Null);
+
+    let added = setup.add("SSH", "box", remote.port).await;
+    assert_eq!(added["status"], "REMOTE_SERVER_STATUS_ONLINE", "{added}");
+    assert_ne!(setup.file("pid"), checked);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_ssh_server_is_connected_restarted_and_ended() {
     let remote = Remote::start("box-1").await;
     let setup = Setup::new(SSH, "").await;

@@ -21,7 +21,6 @@ interface HistoryGroupHeaderProps {
     onClick?: (e: React.MouseEvent) => void;
     onContextMenu: (e: React.MouseEvent) => void;
     /** Reserved for future density variants — currently unused. */
-    isDense?: boolean;
 }
 
 /** Map a child item's `mode` / `payload.mode` / `type` to the same 4 keys

@@ -716,7 +716,9 @@ impl<H> Route<H> {
         caller: Caller,
         codec_of: fn(&str) -> Option<Codec>,
     ) -> Option<Self> {
-        if !caller.may_ask(headers) {
+        // A browser's preflight goes to Node, which answers it for every
+        // method, unless this front answers preflights itself.
+        if !caller.may_ask(headers) || method == Method::OPTIONS {
             return None;
         }
         if method != Method::POST {
@@ -1081,6 +1083,8 @@ mod tests {
         }
         let refused = StatusCode::METHOD_NOT_ALLOWED;
         assert_eq!(route(&Method::GET, &uri, &headers, local), Some(Err(refused)));
+        // A page of another port asks first; Node answers that.
+        assert_eq!(route(&Method::OPTIONS, &uri, &headers, local), None);
         let other: hyper::Uri = "/rpc/coc.v1.SettingService/UpdateSettings".parse().unwrap();
         assert_eq!(route(&Method::POST, &other, &headers, local), None);
         let for_node: hyper::Uri = format!("{uri}?node").parse().unwrap();

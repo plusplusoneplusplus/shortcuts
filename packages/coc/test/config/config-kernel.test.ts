@@ -86,8 +86,8 @@ describe('top-level scalar merge', () => {
     it('a file value wins over the default for each top-level scalar', () => {
         const overrides: Record<string, unknown> = {
             model: 'gpt-x', parallel: 12, output: 'json', timeout: 99,
-            showReportIntent: true, toolCompactness: 1,
-            taskCardDensity: 'compact', groupSingleLineMessages: false, defaultProvider: 'codex',
+            toolCompactness: 1,
+            groupSingleLineMessages: false, defaultProvider: 'codex',
             approvePermissions: true, mcpConfig: '/tmp/mcp.json', persist: false,
         };
         for (const [key, value] of Object.entries(overrides)) {

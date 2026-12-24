@@ -298,7 +298,7 @@ describe('TabFeatureSettingsCard', () => {
         expect(advanced.open).toBe(false);
         const heads = Array.from(section.querySelectorAll('.ar-feature-group-head'))
             .filter(h => !advanced.contains(h)).map(h => h.textContent);
-        expect(heads).toEqual(['My Work', 'Layout', 'Chat list & review chat']);
+        expect(heads).toEqual(['My Work', 'Layout']);
         for (const def of getTabFeatureSettings('appearance').filter(d => !d.ui!.dependsOn)) {
             const row = section.querySelector(`[data-testid="${def.ui!.testId}"]`);
             expect(advanced.contains(row), def.key).toBe(def.ui!.advanced === true);
@@ -324,8 +324,8 @@ describe('TabFeatureSettingsCard', () => {
     });
 
     it('hides dependsOn rows until the parent toggle is on', () => {
-        render(<Harness tabs={['appearance']} />);
-        const dependent = getTabFeatureSettings('appearance').find(d => d.ui!.dependsOn)!;
+        render(<Harness tabs={['chat']} />);
+        const dependent = getTabFeatureSettings('chat').find(d => d.ui!.dependsOn)!;
         const parentOn = controller.featureValues[dependent.ui!.dependsOn!] === true;
         expect(screen.queryByTestId(dependent.ui!.testId) !== null).toBe(parentOn);
         act(() => controller.setFeatureValues(prev => ({ ...prev, [dependent.ui!.dependsOn!]: true })));

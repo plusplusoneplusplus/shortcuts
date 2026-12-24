@@ -9,10 +9,6 @@ vi.unmock('../../../../src/react/api/pullRequests');
 
 const panelOwner = vi.hoisted(() => ({ destination: undefined as string | undefined, workspace: undefined as string | undefined }));
 
-const configMocks = vi.hoisted(() => ({
-    isCommitChatLensEnabled: vi.fn(() => false),
-}));
-
 vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
@@ -27,8 +23,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isEffortLevelsEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isSessionContextAttachmentsEnabled: () => false,
-    isCommitChatLensEnabled: configMocks.isCommitChatLensEnabled,
-    getCommitChatLensDormantMode: () => 'ghost' as const,
 }));
 
 const prefsMocks = vi.hoisted(() => ({
@@ -295,7 +289,6 @@ beforeEach(() => {
     prefsMocks.getWorkspacePreferences.mockResolvedValue({});
     prefsMocks.patchWorkspacePreferences.mockResolvedValue(undefined);
     mockDispatch.mockReset();
-    configMocks.isCommitChatLensEnabled.mockReturnValue(false);
     localStorage.clear();
     Object.defineProperty(window, 'location', {
         writable: true,
@@ -838,24 +831,7 @@ describe('tabs', () => {
 // ── AI assistant drawer / lens ─────────────────────────────────────────────────
 
 describe('AI assistant drawer', () => {
-    it('opens the legacy drawer when the chat lens flag is disabled', async () => {
-        mockFetchDetail(makePr());
-        await act(async () => { await renderDetail(); });
-        await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
-
-        const drawer = screen.getByTestId('pr-ai-assistant');
-        expect(drawer.getAttribute('aria-hidden')).toBe('true');
-
-        fireEvent.click(screen.getByTestId('pr-open-ai-assistant'));
-        expect(drawer.getAttribute('aria-hidden')).toBe('false');
-        expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByTestId('pr-ai-assistant-close'));
-        expect(drawer.getAttribute('aria-hidden')).toBe('true');
-    });
-
     it('opens PR detail chat as a desktop lens and pins back to the drawer position', async () => {
-        configMocks.isCommitChatLensEnabled.mockReturnValue(true);
         mockFetchDetail(makePr({ headSha: 'head-sha-142' }));
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
@@ -892,10 +868,9 @@ describe('AI assistant drawer', () => {
         expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
     });
 
-    it('keeps the legacy drawer on mobile even when the chat lens flag is enabled', async () => {
+    it('opens the chat in the drawer on mobile', async () => {
         const restoreViewport = mockViewport(500);
         try {
-            configMocks.isCommitChatLensEnabled.mockReturnValue(true);
             localStorage.setItem(getReviewChatPlacementStorageKey({
                 type: 'pr',
                 workspaceId: 'repo-1',
@@ -913,6 +888,9 @@ describe('AI assistant drawer', () => {
             expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
             expect(screen.queryByTestId('pr-chat-side-panel')).not.toBeInTheDocument();
             expect(screen.queryByTestId('pr-chat-unpin-btn')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('pr-ai-assistant-close'));
+            expect(screen.getByTestId('pr-ai-assistant').getAttribute('aria-hidden')).toBe('true');
         } finally {
             restoreViewport();
         }

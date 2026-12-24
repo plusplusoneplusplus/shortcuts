@@ -211,6 +211,8 @@ interface CloseHandlerDeps {
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
     activeSockets: Set<import('net').Socket>;
+    stopPeerTraffic: () => void;
+    closePeerChannel: () => Promise<void>;
     server: http.Server;
 }
 
@@ -286,15 +288,20 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.remoteServerConnector.dispose();
         deps.remoteServerSshConnector.dispose();
         wsServer.closeAll();
+        deps.stopPeerTraffic();
         for (const socket of activeSockets) {
             socket.destroy();
         }
         activeSockets.clear();
-        await new Promise<void>((resolve, reject) => {
-            server.close((err) => {
-                if (err) { reject(err); } else { resolve(); }
+        try {
+            await new Promise<void>((resolve, reject) => {
+                server.close((err) => {
+                    if (err) { reject(err); } else { resolve(); }
+                });
             });
-        });
+        } finally {
+            await deps.closePeerChannel();
+        }
 
         return { drainOutcome };
     };
@@ -1317,12 +1324,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // those it does not answer itself to this server's router.
     if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
-    server.on('close', () => {
+    let peerTrafficStopped = false;
+    const stopPeerTraffic = () => {
+        if (peerTrafficStopped) {return;}
+        peerTrafficStopped = true;
         stopSandboxSignals();
         stopPeerLinks();
-        void peerChannel.close().catch(error => {
-            getServerLogger().child({ component: 'peer-channel' }).error({ err: error }, 'Could not close the event channel');
-        });
+    };
+    let peerClose: Promise<void> | undefined;
+    const closePeerChannel = () => peerClose ??= peerChannel.close().catch(error => {
+        getServerLogger().child({ component: 'peer-channel' }).error({ err: error }, 'Could not close the event channel');
+    });
+    server.on('close', () => {
+        stopPeerTraffic();
+        void closePeerChannel();
     });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
@@ -1481,7 +1496,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             explorerWatcher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
-            activeSockets, server,
+            activeSockets, server, stopPeerTraffic, closePeerChannel,
         }),
     };
 }

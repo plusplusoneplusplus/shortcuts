@@ -10,7 +10,7 @@ use coc_native_core::providers::factory::{test_api, TEST_GITHUB_API};
 use coc_native_core::providers::github::GitHubConfig;
 use coc_native_core::shared_git::pull_requests::{parse_url, PrIdentity};
 use coc_native_core::triggers::pr_status::{branch_merged_target, pr_service_plan, PrServiceKind};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::credentials::{picked_account, read_accounts, AccountScope, Credentials};
 
@@ -41,6 +41,31 @@ pub async fn branch_merged(
     let found = service.call("listPullRequests", &wanted, None).await;
     let found = found.map_err(|error| error.to_string())?;
     Ok(found.as_array().is_some_and(|found| found.iter().any(|pr| pr["status"] == "merged")))
+}
+
+/// The pull requests of one repo.
+pub struct RepoPullRequests {
+    service: Service,
+    repo: String,
+}
+
+impl RepoPullRequests {
+    pub async fn open(
+        credentials: &Credentials,
+        scope: &AccountScope,
+        repo_url: &str,
+    ) -> Result<Self, String> {
+        let target = branch_merged_target(repo_url).filter(|(pr, _)| pr.provider == "github");
+        let (pr, repo) = target.ok_or_else(|| format!("{repo_url} is not a GitHub repo"))?;
+        Ok(Self { service: service(credentials, scope, &pr).await?, repo })
+    }
+
+    /// `method` of the provider, with the arguments after the repo.
+    pub async fn call(&self, method: &str, mut args: Vec<Value>) -> Result<Value, String> {
+        args.insert(0, json!(self.repo));
+        let answer = self.service.call(method, &Value::Array(args), None).await;
+        answer.map_err(|error| error.to_string())
+    }
 }
 
 /// The provider of `pr`, signed in as the account connected for its repo.

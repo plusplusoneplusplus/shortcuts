@@ -80,18 +80,18 @@ timeout: 300
             const configPath = path.join(tmpDir, 'legacy-feature-flag.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  commitChatLens: true',
+                '  mcpServer: true',
                 `  ${legacyKey}: true`,
             ].join('\n') + '\n');
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
-            expect(result!.features!.commitChatLens).toBe(true);
+            expect(result!.features!.mcpServer).toBe(true);
             expect((result!.features as Record<string, unknown>)[legacyKey]).toBe(true);
 
             // Fully resolved config keeps the live flag and never tracks the unknown
             // key as a config source.
             const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.commitChatLens).toBe(true);
+            expect(resolved.resolved.features.mcpServer).toBe(true);
             expect(Object.keys(resolved.sources)).not.toContain(`features.${legacyKey}`);
         });
 
@@ -105,8 +105,8 @@ timeout: 300
             const configPath = path.join(tmpDir, 'duplicate-feature.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  commitChatLens: true',
-                `  commitChatLens: ${value}`,
+                '  mcpServer: true',
+                `  mcpServer: ${value}`,
             ].join('\n'));
 
             expect(() => loadConfigFile(configPath)).toThrow('duplicated mapping key');
@@ -229,7 +229,6 @@ timeout: 300
                 output: 'json',
                 approvePermissions: true,
                 persist: false,
-                showReportIntent: true,
                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
                 terminal: { enabled: false },
                 myWork: { enabled: false },
@@ -241,7 +240,6 @@ timeout: 300
             expect(result.model).toBe('gpt-4');
             expect(result.parallel).toBe(10);
             expect(result.persist).toBe(false);
-            expect(result.showReportIntent).toBe(true);
         });
 
         it('should preserve provider-scoped model settings', () => {
@@ -445,9 +443,7 @@ timeout: 300
                 'timeout: 600',
                 'idleTimeout: 900',
                 'persist: false',
-                'showReportIntent: true',
                 'toolCompactness: 1',
-                'taskCardDensity: dense',
                 'groupSingleLineMessages: false',
                 'chat:',
                 '  orchestratorAutoCompactTokens: 80000',
@@ -478,7 +474,6 @@ timeout: 300
                 '  enabled: true',
                 'myWork:',
                 '  enabled: true',
-                '  todayView: true',
                 'pullRequests:',
                 '  autoRepairProjectThreads: false',
                 'sandboxes:',
@@ -620,8 +615,6 @@ timeout: 300
                 '  sentinelTodoExternalReferences: true',
                 '  sentinelTodoJobs: true',
                 '  sentinelTodoScrubber: true',
-                '  commitChatLens: true',
-                '  commitChatLensDormantMode: pill',
                 '  autoAgentProviderRouting: true',
                 '  repoGroupExclusiveWriter: true',
                 '  repoGroupAggregatedChats: true',
@@ -658,7 +651,7 @@ timeout: 300
             expect(result.resolved.teamsOutboundCompliance.prompt).toBe('Block secrets in replies.');
         });
 
-        describe.each(['mcpServer', 'commitChatLens'] as const)('%s', feature => {
+        describe.each(['mcpServer'] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
                 const configPath = path.join(tmpDir, `${feature}.yaml`);
                 fs.writeFileSync(configPath, value === undefined
@@ -700,9 +693,7 @@ timeout: 300
                 'timeout: 450',
                 'idleTimeout: 720',
                 'persist: false',
-                'showReportIntent: true',
                 'toolCompactness: 2',
-                'taskCardDensity: compact',
                 'groupSingleLineMessages: false',
                 'chat:',
                 '  orchestratorAutoCompactTokens: 80000',
@@ -746,7 +737,6 @@ timeout: 300
                 '  enabled: false',
                 'myWork:',
                 '  enabled: true',
-                '  todayView: true',
                 'pullRequests:',
                 '  autoRepairProjectThreads: false',
                 'ralph:',
@@ -899,11 +889,10 @@ timeout: 300
                     "browserSearchEngine": "off",
                     "chatPad": false,
                     "chatStylePrompts": {},
-                    "commitChatLens": true,
-                    "commitChatLensDormantMode": "ghost",
                     "defaultChatStyle": "default",
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
+                    "linkedPullRequests": false,
                     "mcpServer": true,
                     "projectsShell": false,
                     "repoGroupAggregatedChats": false,
@@ -969,7 +958,6 @@ timeout: 300
                   },
                   "myWork": {
                     "enabled": true,
-                    "todayView": true,
                   },
                   "output": "markdown",
                   "parallel": 12,
@@ -1019,7 +1007,6 @@ timeout: 300
                     "serverName": "local-dev",
                     "theme": "dark",
                   },
-                  "showReportIntent": true,
                   "skills": {
                     "autoDetectDefaultFolders": true,
                     "autoUpdate": false,
@@ -1032,7 +1019,6 @@ timeout: 300
                   "store": {
                     "backend": "sqlite",
                   },
-                  "taskCardDensity": "compact",
                   "teamsIc3OwnCommands": {
                     "workspaceId": "",
                   },
@@ -1115,10 +1101,9 @@ timeout: 300
                   "features.browserSearchEngine": "default",
                   "features.chatPad": "default",
                   "features.chatStylePrompts": "default",
-                  "features.commitChatLens": "default",
-                  "features.commitChatLensDormantMode": "default",
                   "features.defaultChatStyle": "default",
                   "features.gitWorktreeExecution": "file",
+                  "features.linkedPullRequests": "default",
                   "features.mcpServer": "default",
                   "features.projectsShell": "default",
                   "features.repoGroupAggregatedChats": "default",
@@ -1145,7 +1130,6 @@ timeout: 300
                   "mcpOauth.enabled": "default",
                   "model": "file",
                   "myWork.enabled": "file",
-                  "myWork.todayView": "file",
                   "output": "file",
                   "parallel": "file",
                   "persist": "file",
@@ -1174,8 +1158,6 @@ timeout: 300
                   "serve.port": "file",
                   "serve.serverName": "file",
                   "serve.theme": "file",
-                  "showReportIntent": "file",
-                  "taskCardDensity": "file",
                   "teamsIc3OwnCommands.workspaceId": "default",
                   "teamsOutboundCompliance.prompt": "default",
                   "teamsReactionDelegation.dispatcherSkill": "default",

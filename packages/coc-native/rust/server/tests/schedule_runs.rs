@@ -8,7 +8,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use coc_native_core::schedules::store_service::RepoSchedules;
-use coc_native_core::store::schedule_run::{load_runs, ScheduleRunRow};
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::schedule_run::{load_runs, upsert_run, ScheduleRunRow};
 use coc_native_core::transcripts::json::Json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
@@ -43,11 +44,21 @@ fn answers() -> Answers {
 }
 
 async fn start(answers: Answers, now: fn() -> f64) -> Server {
+    start_after(answers, now, |_, _| {}).await
+}
+
+/// `before` writes what an earlier run of the server left.
+async fn start_after(
+    answers: Answers,
+    now: fn() -> f64,
+    before: impl FnOnce(&Database, &RepoSchedules),
+) -> Server {
     let data = tempfile::tempdir().unwrap();
     let data_dir = data.path().to_str().unwrap();
     let (chats, files) = (ChatDatabase::default(), FileStore::schedules());
     chats.open(data_dir).unwrap();
     assert!(files.open(data_dir));
+    before(&chats.get().unwrap(), &RepoSchedules::new(data.path(), "ws", None));
     let queue = TaskQueues::new(chats.clone());
     let runs = ScheduleRuns::with_clock(chats.clone(), files.clone(), queue.clone(), now);
     let stores = Stores {
@@ -318,6 +329,79 @@ async fn a_failure_stops_a_schedule_that_asks_for_it() {
     assert_eq!(entry.get("status").and_then(Json::as_str), Some("stopped"));
     let changed = json!({ "workspaceId": "ws", "scheduleId": id });
     assert_eq!(server.asked("event/schedule-changed"), [changed]);
+}
+
+#[tokio::test]
+async fn runs_an_earlier_server_left_going_end() {
+    let ids = Mutex::new(Vec::new());
+    let server = start_after(answers(), now_ms, |database, schedules| {
+        let tasks = [
+            ("lost", None),
+            ("cut", Some(("failed", "Task interrupted by server restart"))),
+            ("done", Some(("completed", ""))),
+            ("broke", Some(("failed", "no luck"))),
+            ("waits", Some(("queued", ""))),
+        ];
+        for (task, stored) in tasks {
+            let entry = json!({
+                "name": task, "target": "/repo/do.md", "params": {}, "onFailure": "stop",
+                "status": "active",
+            });
+            let entry = Json::parse(&entry.to_string()).unwrap();
+            let entry = schedules.create(&entry, now_ms()).unwrap();
+            let id = entry.get("id").and_then(Json::as_str).unwrap().to_owned();
+            let run = ScheduleRunRow {
+                id: format!("run_{task}"),
+                schedule_id: id.clone(),
+                repo_id: "ws".into(),
+                started_at: "2026-01-01T10:00:00.000Z".into(),
+                completed_at: None,
+                status: "running".into(),
+                trigger: "cron".into(),
+                summary: None,
+                error: None,
+                duration_ms: None,
+                process_id: Some(format!("queue_{task}")),
+                task_id: Some(task.into()),
+            };
+            upsert_run(database, &run).unwrap();
+            ids.lock().unwrap().push(id);
+            let Some((status, error)) = stored else { continue };
+            let row = format!(
+                "INSERT INTO queue_tasks (id, repo_id, type, priority, status, created_at, payload, config, error)
+                 VALUES ('{task}', 'ws', 'chat', 'normal', '{status}', 1, '{{}}', '{{}}', NULLIF('{error}', ''))"
+            );
+            database.exec(&row).unwrap();
+        }
+    })
+    .await;
+    let ids = ids.into_inner().unwrap();
+    let run = |at: usize| {
+        let run = server.runs(&ids[at]).remove(0);
+        (run.status, run.error.unwrap_or_default())
+    };
+    let is = |status: &str, error: &str| (status.to_owned(), error.to_owned());
+    server.until("the ends", || (0..4).all(|at| run(at).0 != "running")).await;
+    assert_eq!(run(0), is("failed", "The server restarted during this run"));
+    assert_eq!(run(1), is("failed", "The server restarted during this run"));
+    assert_eq!(run(2), is("completed", ""));
+    assert_eq!(run(3), is("failed", "no luck"));
+    assert_eq!(run(4), is("running", ""));
+    assert!(server.runs(&ids[0])[0].completed_at.is_some());
+    // A restart does not stop a schedule; a failure of its own does.
+    let status = |at: usize| {
+        let entry = server.files().get(&ids[at], now_ms()).unwrap().unwrap();
+        entry.get("status").and_then(Json::as_str).unwrap().to_owned()
+    };
+    server.until("the stop", || status(3) == "stopped").await;
+    assert_eq!([status(0), status(1), status(2)], ["active", "active", "active"]);
+
+    // The one that still waited is followed to its end.
+    let task = json!({
+        "id": "waits", "type": "chat", "priority": "normal", "config": {}, "payload": {},
+    });
+    server.end(&task, "markCompleted", json!(["waits", null])).await;
+    server.until("the last end", || run(4).0 == "completed").await;
 }
 
 #[tokio::test]

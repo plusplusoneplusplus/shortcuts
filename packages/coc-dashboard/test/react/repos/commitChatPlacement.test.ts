@@ -10,14 +10,12 @@ import {
     isReviewChatPinned,
     pinCommitChat,
     pinReviewChat,
-    readCommitChatOpen,
     readReviewChatMinimized,
     readReviewChatOpen,
     resolveCommitChatPresentation,
     resolveReviewChatPresentation,
     unpinCommitChat,
     unpinReviewChat,
-    writeCommitChatOpen,
     writeReviewChatMinimized,
     writeReviewChatOpen,
 } from '../../../src/react/features/git/commits/commitChatPlacement';
@@ -25,18 +23,6 @@ import {
 describe('commit chat placement', () => {
     beforeEach(() => {
         localStorage.clear();
-    });
-
-    it('preserves the legacy global open state key', () => {
-        expect(readCommitChatOpen()).toBe(false);
-
-        writeCommitChatOpen(true);
-        expect(localStorage.getItem('coc.commitChat.open')).toBe('true');
-        expect(readCommitChatOpen()).toBe(true);
-
-        writeCommitChatOpen(false);
-        expect(localStorage.getItem('coc.commitChat.open')).toBe('false');
-        expect(readCommitChatOpen()).toBe(false);
     });
 
     it('scopes pinned side-panel placement by workspace and commit', () => {
@@ -63,17 +49,8 @@ describe('commit chat placement', () => {
         expect(key).toBe('coc.commitChat.placement.repo%2Fone.abc%3Adef');
     });
 
-    it('resolves legacy side-panel presentation when the flag is disabled', () => {
+    it('resolves lens presentation for unpinned desktop commit chat', () => {
         expect(resolveCommitChatPresentation({
-            lensEnabled: false,
-            isDesktop: true,
-            pinned: false,
-        })).toBe('side-panel');
-    });
-
-    it('resolves lens presentation for unpinned desktop commit chat when enabled', () => {
-        expect(resolveCommitChatPresentation({
-            lensEnabled: true,
             isDesktop: true,
             pinned: false,
         })).toBe('lens');
@@ -81,13 +58,11 @@ describe('commit chat placement', () => {
 
     it('resolves side-panel presentation for pinned or non-desktop commit chat', () => {
         expect(resolveCommitChatPresentation({
-            lensEnabled: true,
             isDesktop: true,
             pinned: true,
         })).toBe('side-panel');
 
         expect(resolveCommitChatPresentation({
-            lensEnabled: true,
             isDesktop: false,
             pinned: false,
         })).toBe('side-panel');
@@ -139,14 +114,12 @@ describe('commit chat placement', () => {
 
     it('keeps Work Item lens presentation on non-desktop when requested', () => {
         expect(resolveReviewChatPresentation({
-            lensEnabled: true,
             isDesktop: false,
             pinned: false,
             forceLensOnNonDesktop: true,
         })).toBe('lens');
 
         expect(resolveReviewChatPresentation({
-            lensEnabled: true,
             isDesktop: false,
             pinned: true,
             forceLensOnNonDesktop: true,

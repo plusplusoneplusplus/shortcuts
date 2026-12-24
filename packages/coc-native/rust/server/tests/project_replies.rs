@@ -368,6 +368,37 @@ async fn a_restart_finds_what_ended_and_what_was_lost() {
 }
 
 #[tokio::test]
+async fn a_chat_that_goes_on_after_a_restart_answers_with_that_turn() {
+    let server = start(vec![json!({})], |earlier| {
+        earlier.sent("cut", LONG_AGO, json!({}));
+        earlier.chat("answers", "beta", "failed", &[("user", "?", "cut"), ("assistant", "ha", "")]);
+        let cut = "UPDATE processes SET error = 'Process orphaned by server restart';
+            UPDATE conversation_turns SET interrupted = 1 WHERE role = 'assistant'";
+        earlier.database.exec(cut).unwrap();
+    })
+    .await;
+    server.changed().await;
+    // Its going on is planned a moment after the start.
+    let plan = r#"UPDATE processes SET metadata = json_set(metadata, '$.restartResume', json('{"wakeupId":"restart-resume_1","firesAt":"2026-01-01T00:00:10.000Z","attempt":1}'))"#;
+    server.database.exec(plan).unwrap();
+    server.changed().await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(server.row("cut").get("terminal"), None);
+    let on = r#"INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, timeline, turn_source)
+            VALUES ('answers', 2, 'user', 'Continue', '2026-01-01T00:00:10.000Z', '[]', '{"source":"wakeup","wakeupId":"restart-resume_1"}'),
+                   ('answers', 3, 'assistant', 'the whole answer', '2026-01-01T00:00:11.000Z', '[]', NULL);
+        UPDATE processes SET status = 'completed', error = NULL, metadata = json_remove(metadata, '$.restartResume')"#;
+    server.database.exec(on).unwrap();
+    server.changed().await;
+    let row = server.until("cut", "queued").await;
+    let result = &row["terminal"]["result"];
+    assert_eq!(
+        (&result["outcome"], &result["summary"]),
+        (&json!("completed"), &json!("the whole answer"))
+    );
+}
+
+#[tokio::test]
 async fn a_message_whose_task_was_cut_off_is_not_answered_yet() {
     let server = start(vec![json!({})], |earlier| {
         earlier.chat("answers", "beta", "completed", &[]);

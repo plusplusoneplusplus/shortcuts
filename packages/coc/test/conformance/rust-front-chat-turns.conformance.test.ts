@@ -555,6 +555,32 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
     }, 60_000);
 
+    describe.each(['copilot', 'claude', 'codex'])('a %s chat goes on after a later message', provider => {
+        /** The chat's error, and whether it was marked as one that can't go on. */
+        async function fails(host: Host, text: string) {
+            const id = await host.create('hello', ChatMode.UNSPECIFIED, provider);
+            await host.settled(id, 'completed', 2);
+            await host.send(id, text);
+            await host.settled(id, 'failed', 4);
+            const { error, metadata } = host.chat(id);
+            expect(JSON.parse(String(metadata))).not.toHaveProperty('stoppedChatResume');
+            await host.send(id, 'hello');
+            await host.settled(id, 'completed', 6);
+            return [String(error), words(host, id)] as const;
+        }
+
+        it.each([['failed', 'please fail', /./], ['hit a usage limit', 'hit the limit', /usage limit/]])('%s', async (_name, text, why) => {
+            const [error] = await same(host => fails(host, text));
+            expect(error).toMatch(why);
+        }, 60_000);
+
+        // Node words the error of a program that died in its own way.
+        it('ended with its program dying', async () => {
+            const [, said] = await fails(hosts[1], 'crash now');
+            expect(said.at(-1)).toEqual(['assistant', 'echo: hello']);
+        }, 60_000);
+    });
+
     it('asks nobody before a harmless command, and stores the tool call', async () => {
         await same(async host => {
             const id = await host.create('ask permission');
@@ -722,7 +748,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             });
             /** As {@link same}, with the tasks that were queued and how the chat list groups the chats. */
             const sameRun = <T>(play: (host: Host) => Promise<T>, sent: RegExp) => same(async host => {
-                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY rowid');
+                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY created_at, id');
                 const groups = () => host.query('SELECT group_id, type, title, status, hidden, extra, completed_at IS NOT NULL AS ended FROM task_groups ORDER BY rowid');
                 const known = new Set([...tasks(), ...groups()].map(({ id, group_id }) => id ?? group_id));
                 const seen = await play(host);

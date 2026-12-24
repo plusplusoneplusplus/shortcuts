@@ -570,9 +570,7 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
             metadata.push((key, if read.is_null() { Js::Undef } else { Js::from_value(&read) }));
         }
     }
-    for key in ["autoProviderRouting", "lensChat"] {
-        metadata.push((key, context.prop(key)));
-    }
+    metadata.push(("autoProviderRouting", context.prop("autoProviderRouting")));
     metadata.push(("messagingOrigin", messaging_origin(&context.prop("messagingOrigin"))));
     metadata.push(("chatStyle", Js::opt_str(style.as_ref().map(|style| style.name.as_str()))));
 

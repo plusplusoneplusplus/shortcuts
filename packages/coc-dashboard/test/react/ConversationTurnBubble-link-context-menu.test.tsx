@@ -10,7 +10,7 @@ import { ConversationTurnBubble } from '../../src/react/features/chat/conversati
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: false }),
+    useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),
 }));
 
 // Render the chat HTML for real so the markdown link becomes a real <a href>.

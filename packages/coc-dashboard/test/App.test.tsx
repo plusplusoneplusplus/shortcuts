@@ -192,7 +192,6 @@ function makeAppState(overrides: Record<string, any> = {}): Record<string, any> 
         activeTab: 'repos',
         workspaces: [],
         wsStatus: 'open',
-        reposSidebarCollapsed: false,
         hasSeenWelcome: false,
         preferencesLoaded: false,
         preferencesLoadFailed: false,
@@ -245,23 +244,6 @@ describe('App bootstrap', () => {
                 dismissedTips: ['tip1'],
             },
         });
-    });
-
-    it('dispatches SET_REPOS_SIDEBAR_COLLAPSED and writes localStorage when reposSidebarCollapsed is boolean', async () => {
-        const spy = vi.spyOn(Storage.prototype, 'setItem');
-        mockGetUserPreferences.mockResolvedValue({ reposSidebarCollapsed: true });
-
-        render(<App />);
-
-        await waitFor(() =>
-            expect(mockAppDispatch).toHaveBeenCalledWith({
-                type: 'SET_REPOS_SIDEBAR_COLLAPSED',
-                value: true,
-            }),
-        );
-
-        expect(spy).toHaveBeenCalledWith('coc-repos-sidebar-collapsed', 'true');
-        spy.mockRestore();
     });
 
     it('dispatches SET_WELCOME_PREFERENCES for an empty successful preferences response', async () => {

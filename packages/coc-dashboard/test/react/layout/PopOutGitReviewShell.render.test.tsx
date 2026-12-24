@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
     getBranchRange: vi.fn(),
     listBranchRangeFiles: vi.fn(),
     useCachedDiff: vi.fn(),
-    isCommitChatLensEnabled: vi.fn(() => false),
     useBreakpoint: vi.fn(),
     postMessage: vi.fn(),
     commentCounts: new Map<string, number>(),
@@ -53,7 +52,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => {
     return {
         ...actual,
         getHostname: () => '',
-        isCommitChatLensEnabled: mocks.isCommitChatLensEnabled,
     };
 });
 
@@ -293,7 +291,6 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         resetCloneRegistryForTests();
         vi.clearAllMocks();
         localStorage.clear();
-        mocks.isCommitChatLensEnabled.mockReturnValue(false);
         mocks.useBreakpoint.mockReturnValue({
             isMobile: false,
             isTablet: false,
@@ -535,7 +532,6 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
     });
 
     it('opens commit popout chat as a desktop lens and pins back to the right column', async () => {
-        mocks.isCommitChatLensEnabled.mockReturnValue(true);
         window.history.pushState({}, '', '/?workspace=ws1&sourceSelectionId=remote%3Aone%3Aws1&cloneBaseUrl=https%3A%2F%2Fone.example#popout/git-review/abc123');
         mocks.getCommit.mockResolvedValue({
             hash: 'abc123',
@@ -578,30 +574,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         expect(screen.queryByTestId('commit-popout-chat-container')).toBeNull();
     });
 
-    it('keeps commit popout chat in the legacy right column when the flag is disabled', async () => {
-        window.history.pushState({}, '', '/?workspace=ws1#popout/git-review/abc123');
-        mocks.getCommit.mockResolvedValue({
-            hash: 'abc123',
-            shortHash: 'abc123',
-            subject: 'Fix app',
-            author: 'Test Author',
-            date: '2026-01-01T00:00:00Z',
-            parentHashes: [],
-        });
-
-        render(<PopOutGitReviewShell />);
-
-        await findFileNavigator();
-        fireEvent.click(screen.getByTestId('commit-popout-chat-toggle'));
-
-        expect(screen.getByTestId('commit-popout-chat-container')).toBeTruthy();
-        expect(screen.getByTestId('commit-chat-panel').getAttribute('data-hide-empty-header')).toBe('false');
-        expect(screen.queryByTestId('commit-chat-lens')).toBeNull();
-        expect(screen.queryByTestId('commit-chat-side-panel')).toBeNull();
-    });
-
-    it('keeps commit popout chat in the legacy right column on mobile when the flag is enabled', async () => {
-        mocks.isCommitChatLensEnabled.mockReturnValue(true);
+    it('keeps commit popout chat in the right column on mobile', async () => {
         mocks.useBreakpoint.mockReturnValue({
             isMobile: true,
             isTablet: false,
@@ -631,7 +604,6 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
     });
 
     it('opens PR popout chat as a desktop lens and pins back to the right column', async () => {
-        mocks.isCommitChatLensEnabled.mockReturnValue(true);
         window.history.pushState({}, '', '/?workspace=ws1&repo=repo1&sourceSelectionId=remote%3Aone%3Aws1&cloneBaseUrl=https%3A%2F%2Fone.example#popout/git-review/pr/42');
 
         render(<PopOutGitReviewShell />);
@@ -681,22 +653,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         expect(screen.queryByTestId('pr-popout-chat-container')).toBeNull();
     });
 
-    it('keeps PR popout chat in the legacy right column when the flag is disabled', async () => {
-        window.history.pushState({}, '', '/?workspace=ws1&repo=repo1#popout/git-review/pr/42');
-
-        render(<PopOutGitReviewShell />);
-
-        await findFileNavigator();
-        fireEvent.click(screen.getByTestId('pr-popout-chat-toggle'));
-
-        expect(screen.getByTestId('pr-popout-chat-container')).toBeTruthy();
-        expect(screen.getByTestId('pr-chat-panel').getAttribute('data-hide-empty-header')).toBe('false');
-        expect(screen.queryByTestId('pr-chat-lens')).toBeNull();
-        expect(screen.queryByTestId('pr-chat-side-panel')).toBeNull();
-    });
-
-    it('keeps PR popout chat in the legacy right column on mobile when the flag is enabled', async () => {
-        mocks.isCommitChatLensEnabled.mockReturnValue(true);
+    it('keeps PR popout chat in the right column on mobile', async () => {
         mocks.useBreakpoint.mockReturnValue({
             isMobile: true,
             isTablet: false,

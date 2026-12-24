@@ -41,7 +41,7 @@ beforeEach(() => {
             return Promise.resolve(jsonResponse({
                 resolved: {
                     model: 'gpt-4', parallel: 2, timeout: 60, output: 'json',
-                    showReportIntent: false, toolCompactness: 1, taskCardDensity: 'compact',
+                    toolCompactness: 1,
                     terminal: { enabled: false }, notes: { enabled: false }, myWork: { enabled: false },
                     chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
                 },
@@ -55,7 +55,7 @@ beforeEach(() => {
             }));
         }
         if (url.includes('/preferences')) {
-            return Promise.resolve(jsonResponse({ theme: 'auto', reposSidebarCollapsed: false }));
+            return Promise.resolve(jsonResponse({ theme: 'auto', }));
         }
         return Promise.resolve(jsonResponse({}));
     });
@@ -117,8 +117,8 @@ describe('accessible names', () => {
         await act(async () => { render(<AppProvider><AdminPanel /></AppProvider>); });
         await waitFor(() => expect(screen.getByTestId('settings-subtab-appearance')).toBeDefined());
         await act(async () => { fireEvent.click(screen.getByTestId('settings-subtab-appearance')); });
-        const toggle = await screen.findByTestId('pref-html-embed-enabled', undefined, { timeout: 10000 });
-        expect(computeAccessibleName(toggle)).toBe('Inline HTML previews');
+        const toggle = await screen.findByTestId('pref-prompt-autocomplete-enabled', undefined, { timeout: 10000 });
+        expect(computeAccessibleName(toggle)).toBe('Suggest text while typing');
     });
 
     it('every installed skill switch has a name', async () => {

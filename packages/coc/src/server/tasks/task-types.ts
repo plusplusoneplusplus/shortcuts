@@ -46,11 +46,6 @@ export type TaskType = 'chat' | 'run-workflow' | 'run-script' | 'dream-run';
 /** Controls permissions and concurrency for chat tasks. */
 export type ChatMode = 'ask' | 'autopilot' | 'ralph';
 
-export interface InheritedLensChatMode {
-    inherited: true;
-    source: 'features.commitChatLens';
-}
-
 /**
  * Legacy chat-mode wire values accepted for runtime compatibility only.
  * `plan` and the retired `sentinel` normalize to `ask` before execution or persistence.
@@ -160,8 +155,6 @@ export interface ChatContext {
          */
         scope?: 'per-note' | 'per-section' | 'per-workspace';
     };
-    /** Inherited Lens Chat mode marker for note-producing AI flows. */
-    lensChat?: InheritedLensChatMode;
     /** Schedule-specific metadata. */
     scheduleId?: string;
     /** Schedule run record ID that originated this task chain. */
@@ -408,13 +401,6 @@ export function hasPullRequestChatContext(payload: Record<string, unknown>): boo
 
 export function hasNoteChatContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.noteChat;
-}
-
-/** Check whether a value is the inherited Lens Chat mode marker. */
-export function isInheritedLensChatMode(value: unknown): value is InheritedLensChatMode {
-    if (!value || typeof value !== 'object') return false;
-    const candidate = value as Record<string, unknown>;
-    return candidate.inherited === true && candidate.source === 'features.commitChatLens';
 }
 
 export function isRalphMode(payload: Record<string, unknown>): boolean {

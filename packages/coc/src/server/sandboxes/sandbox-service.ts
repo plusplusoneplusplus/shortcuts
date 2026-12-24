@@ -465,7 +465,7 @@ export class SandboxService {
             record,
             chats: await this.chatFacts(record.workspaceId),
             projectName: record.local && record.origin?.project ? this.options.projectName?.(record.origin.project) : undefined,
-            serverLabel: !record.local && record.origin?.server ? this.options.serverLabel?.(record.origin.server) : undefined,
+            serverLabel: !record.local && record.origin?.server ? this.options.serverLabel?.(record.origin.server) ?? record.origin.label : undefined,
         })));
         const rows = runSandboxOpSync<SandboxOverviewRow[]>('host.overview', { sandboxes });
         return rows.map(row => {

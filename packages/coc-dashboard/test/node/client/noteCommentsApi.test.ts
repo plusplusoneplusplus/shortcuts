@@ -7,7 +7,6 @@ import { rpcFetch, type RpcHandler } from '../../helpers/rpc-fetch';
 vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
-    isCommitChatLensEnabled: () => false,
 }));
 
 const anchor = { quotedText: 'hello', prefix: '', suffix: '' };

@@ -13,9 +13,7 @@ import {
 import { getServerConfig } from '../../api/settings';
 
 interface DisplaySettings {
-    showReportIntent: boolean;
     toolCompactness: 0 | 1 | 2 | 3;
-    taskCardDensity: 'compact' | 'dense';
     groupSingleLineMessages: boolean;
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
@@ -24,9 +22,7 @@ interface DisplaySettings {
 }
 
 const DEFAULT_SETTINGS: DisplaySettings = {
-    showReportIntent: false,
     toolCompactness: 3,
-    taskCardDensity: 'dense',
     groupSingleLineMessages: true,
     terminalEnabled: true,
     myWorkEnabled: false,
@@ -53,9 +49,7 @@ async function fetchDisplaySettings(): Promise<DisplaySettings> {
         const data = await getServerConfig();
         const resolved = (data as any)?.resolved;
         return {
-            showReportIntent: resolved?.showReportIntent ?? false,
             toolCompactness: (resolved?.toolCompactness ?? 3) as 0 | 1 | 2 | 3,
-            taskCardDensity: (resolved?.taskCardDensity === 'compact' ? 'compact' : 'dense') as 'compact' | 'dense',
             groupSingleLineMessages: resolved?.groupSingleLineMessages ?? true,
             terminalEnabled: resolved?.terminal?.enabled ?? true,
             myWorkEnabled: resolved?.myWork?.enabled ?? false,
