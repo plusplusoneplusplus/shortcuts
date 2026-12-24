@@ -90,6 +90,7 @@ pub mod question_relay;
 pub mod remote_servers;
 pub mod repo_events;
 pub mod rpc;
+pub mod running_work;
 mod sandbox_checks;
 mod sandbox_pull_requests;
 pub mod sandboxes;
@@ -184,6 +185,8 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::ChatDelivery, StoreId::Queue, "a message gets its turn there"),
         (StoreId::Dreams, StoreId::Sqlite, "the chats are there"),
         (StoreId::Dreams, StoreId::Queue, "it runs them"),
+        (StoreId::RunningWork, StoreId::Sqlite, "it says in the chats what still runs"),
+        (StoreId::RunningWork, StoreId::Queue, "it ends the work of tasks there"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
         (StoreId::NotesSync, StoreId::Settings, "it changes a repo's notes settings there"),
@@ -774,6 +777,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(messaging) = stores.messaging.clone() {
                         tokio::spawn(messaging.start(node.clone()));
+                    }
+                    if let Some(work) = stores.running_work.clone() {
+                        tokio::spawn(work.watch(node.clone()));
                     }
                     if let Some(notes) = stores.notes_sync.clone() {
                         tokio::spawn(notes.start(node.clone()));

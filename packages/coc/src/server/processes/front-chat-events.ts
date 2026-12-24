@@ -9,6 +9,7 @@ import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusonep
 
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { FrontRegistration } from '../front-events';
+import { backgroundCommandsTracker, type BackgroundCommand } from '../streaming/background-tasks-registry';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 
 export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
@@ -40,6 +41,11 @@ export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
             'chats-deleted': {
                 fields: ['ids'],
                 handle({ ids }) { store.onProcessChange?.({ type: 'processes-removed', processIds: JSON.parse(ids) as string[] }); },
+            },
+            /** What a chat's agent left running has changed; `commands` is JSON. */
+            'background-commands': {
+                fields: ['chatId', 'commands'],
+                handle({ chatId, commands }) { backgroundCommandsTracker.show(chatId, JSON.parse(commands) as BackgroundCommand[]); },
             },
             /** The front deleted finished chats. */
             'chats-cleared': { fields: [], handle: () => { store.onProcessChange?.({ type: 'processes-cleared' }); } },

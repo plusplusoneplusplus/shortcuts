@@ -3,16 +3,18 @@
 //! shutdown's runs are classified at startup (`restart_intent`), the chat
 //! auto-compact state machine (`auto_compact`), which running queue tasks are
 //! stale (`stale_tasks`), the orphaned output / queue entry cleanup
-//! (`output_pruner`), what a chat's guards and changes allow (`chat_rules`),
+//! (`output_pruner`), ending what a chat left running (`background_commands`),
+//! what a chat's guards and changes allow (`chat_rules`),
 //! how a message names the chat that sent it (`relay_sender`) and the task that
 //! gives a waiting message its turn (`waiting_message`).
 //!
 //! Every function is pure except the file IO the TypeScript did through
-//! Node's `fs`. Store reads and writes, admission locks and queue calls stay
+//! Node's `fs`, and the process list. Store reads and writes, admission locks and queue calls stay
 //! with the caller (`packages/coc-native/src/processes.ts` and coc), which
 //! hands in plain values and applies the plans returned here.
 
 pub mod auto_compact;
+pub mod background_commands;
 pub mod chat_rules;
 pub mod output_pruner;
 pub mod relay_sender;

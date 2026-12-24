@@ -42,6 +42,7 @@ use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
+use crate::running_work::RunningWork;
 use crate::sandboxes::Sandboxes;
 use crate::schedule_runs::ScheduleRuns;
 use crate::server_browser::ServerBrowser;
@@ -129,6 +130,8 @@ pub struct Stores {
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
     pub dreams: Option<Dreams>,
+    /// Commands chats left running, and tasks that hang or were marked failed.
+    pub running_work: Option<RunningWork>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
@@ -182,6 +185,9 @@ impl Stores {
             }
             _ => None,
         };
+        let running_work = (chats.clone().zip(queue.clone()))
+            .filter(|_| owned(StoreId::RunningWork))
+            .map(|(chats, queue)| RunningWork::new(chats, queue));
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
@@ -302,6 +308,7 @@ impl Stores {
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
             dreams,
+            running_work,
             thread_results,
             thread_starts,
             messaging,
@@ -394,6 +401,9 @@ impl Stores {
         }
         if let Some(auto_pull) = &self.auto_pull {
             auto_pull.register(&mut registry);
+        }
+        if let Some(work) = &self.running_work {
+            work.register(&mut registry);
         }
         if let Some(notes) = &self.notes_sync {
             notes.register(&mut registry);

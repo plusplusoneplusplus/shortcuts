@@ -683,11 +683,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     } catch {
         // Non-fatal.
     }
-    watchBackgroundCommandStatus(store);
+    if (storeOwner('running_work') === 'server') {backgroundCommandsTracker.handOver(internalChannel());}
+    else {watchBackgroundCommandStatus(store);}
     backgroundScheduler.register({
         id: 'background-commands:sweep',
         when: { every: 5_000 },
-        enabled: () => backgroundCommandsTracker.total() > 0,
+        enabled: () => storeOwner('running_work') === 'node' && backgroundCommandsTracker.total() > 0,
         run: () => backgroundCommandsTracker.sweep(),
     });
 

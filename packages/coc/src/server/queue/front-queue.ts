@@ -135,6 +135,14 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             await link.stored();
             return { cancelled: true };
         },
+
+        /** End the work of a task that is marked failed; coc-server waits for its end. */
+        stopWork({ task: id }: Record<string, unknown>): object | undefined {
+            if (typeof id !== 'string') {return undefined;}
+            const task = [...bridge.registry.getAllQueues().values()].map(manager => manager.getTask(id)).find(Boolean);
+            if (task) {bridge.stopTaskWork(task);}
+            return {};
+        },
     };
 }
 
@@ -152,6 +160,7 @@ export function queueFrontRegistration({ queueLink: link, queue }: {
             'queue-provider': async body => queue?.provider(body),
             'queue-add': async body => queue?.add(link, body),
             'queue-cancel': async body => queue?.cancel(link, body),
+            'queue-stop-work': async body => queue?.stopWork(body),
             'queue-change': async body => queue?.change(link, body),
             'turn-ended': body => serverTurns().ended(body),
             'turn-event': body => serverTurns().event(body),

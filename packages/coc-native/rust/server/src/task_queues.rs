@@ -90,6 +90,23 @@ struct Run {
     task: String,
     exclusive: bool,
     cancel: CancellationToken,
+    /// Fires when the attempt is over and its slot free.
+    over: CancellationToken,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.over.cancel();
+    }
+}
+
+/// The work of a task, which can go on after the task's end is stored.
+pub struct Work {
+    pub chat_id: String,
+    /// False for work that must not be stopped (`config.cancelRunning`).
+    pub stoppable: bool,
+    /// What stops it and what fires when it is over; `None` when nothing runs.
+    pub runs: Option<(CancellationToken, CancellationToken)>,
 }
 
 /// A task that will not run any more, as it was when it ended.
@@ -292,6 +309,7 @@ impl Queue {
                     task: text(item, "id").to_owned(),
                     exclusive,
                     cancel: CancellationToken::new(),
+                    over: CancellationToken::new(),
                 });
             }
             Some(text(item, "id").to_owned())
@@ -499,6 +517,21 @@ impl TaskQueues {
             tasks: &queue.tasks,
         });
         queues.map(&mut read).collect()
+    }
+
+    /// What still runs for a task the queues know.
+    pub fn work_of(&self, id: &str) -> Option<Work> {
+        let state = self.lock();
+        let of = |queue: &Queue| {
+            let task = queue.tasks.task(id)?;
+            let run = queue.runs.values().rfind(|run| run.task == id);
+            Some(Work {
+                chat_id: chat_of(task).unwrap_or_else(|| format!("{QUEUE_PREFIX}{id}")),
+                stoppable: task.prop("config").prop("cancelRunning") != Js::Bool(false),
+                runs: run.map(|run| (run.cancel.clone(), run.over.clone())),
+            })
+        };
+        state.queues.values().find_map(of)
     }
 
     /// Every task that ends from now on, once its end is stored. What ended
@@ -1027,8 +1060,10 @@ pub(crate) mod tests {
                                     node.send(op, args);
                                     json!({ "results": [null] })
                                 }
-                                "chat-changed" => {
-                                    node.asked.push(("chat-changed".to_owned(), body));
+                                name @ ("chat-changed"
+                                | "background-commands"
+                                | "queue-stop-work") => {
+                                    node.asked.push((name.to_owned(), body));
                                     json!({})
                                 }
                                 _ => Value::Null,
