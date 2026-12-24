@@ -1,7 +1,7 @@
 /**
  * What the user sends after Stop comes after the stopped reply: Stop waits for
- * a Node turn's reply to be stored, and the chat stays locked for it when that
- * takes longer than Stop waits.
+ * a Node turn's reply to be stored, and the chat stays locked for it, with no
+ * time limit, when that takes longer than Stop waits.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
@@ -73,14 +73,30 @@ describe('a message sent right after Stop', () => {
         expect(await roles()).toEqual(['user: first', 'assistant: stopped', 'user: second']);
     });
 
-    it('is not held back for good by a reply that never comes', async () => {
+    it('keeps waiting however long the reply takes', async () => {
         const stop = cancelConversation(store, bridge, 'p1');
         await vi.advanceTimersByTimeAsync(5_000);
         await stop;
         const sent = send('second');
-        await vi.advanceTimersByTimeAsync(60_000);
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        expect(await roles()).toEqual(['user: first']);
+        await store.appendConversationTurn('p1', index => ({ ...turn('assistant', 'stopped', index), interrupted: true }));
+        stoppedReplies().done('p1');
         await sent;
-        expect(await roles()).toEqual(['user: first', 'user: second']);
+        expect(await roles()).toEqual(['user: first', 'assistant: stopped', 'user: second']);
+    });
+
+    it('also holds the chat when Stop itself fails', async () => {
+        (bridge.cancelProcess as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'));
+        const stop = cancelConversation(store, bridge, 'p1');
+        const failed = expect(stop).rejects.toThrow('boom');
+        await vi.advanceTimersByTimeAsync(5_000);
+        await failed;
+        const sent = send('second');
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(await roles()).toEqual(['user: first']);
+        stoppedReplies().done('p1');
+        await sent;
     });
 
     it('does not wait when no turn of the chat runs', async () => {

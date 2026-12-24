@@ -21,8 +21,6 @@ const TERMINAL_STATUSES = new Set<AIProcessStatus>(['completed', 'failed', 'canc
 const CANCEL_TIMEOUT_MS = 30_000;
 /** How long Stop waits for the stopped reply to be stored. */
 const STOP_WAIT_MS = 5_000;
-/** How long the chat stays locked for a stopped reply that is not stored yet. */
-const STORE_HOLD_MS = 60_000;
 
 const after = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms).unref?.(); });
 
@@ -155,19 +153,22 @@ export async function cancelConversation(
     };
     // What the user sends next must come after the stopped reply. Stop does
     // not wait for it for long, but the chat stays locked until it is stored,
-    // so that message waits for it instead of overtaking it.
+    // with no time limit: a timeout would let the next message overtake the
+    // reply. The wait ends when the turn ends, whatever way (the turn always
+    // settles the reply in its `finally`). A restart drops the lock with the
+    // turn, so no reply can arrive after it.
     return new Promise((resolve, reject) => {
         void processOperationAdmission.runExclusive(canonicalId, async () => {
-            let result: ConversationCancellationResult;
+            let result: ConversationCancellationResult | undefined;
+            let failure: unknown;
             try {
                 result = await stop();
             } catch (error) {
-                reject(error);
-                return;
+                failure = error;
             }
             if (stored) {await Promise.race([stored, after(STOP_WAIT_MS)]);}
-            resolve(result);
-            if (stored) {await Promise.race([stored, after(STORE_HOLD_MS)]);}
+            if (result) {resolve(result);} else {reject(failure);}
+            if (stored) {await stored;}
         }).catch(reject);
     });
 }
