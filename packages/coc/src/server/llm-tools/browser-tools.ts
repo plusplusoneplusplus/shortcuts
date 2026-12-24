@@ -16,7 +16,7 @@ import { getServerLogger } from '../logging/server-logger';
 import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { callNativeToolSync, callServedOperation, nativeTool } from './native-tool';
 
-const runsInCocServer = (): boolean => (['agent_tools', 'page_sockets', 'server_browser'] as const).every(store => storeOwner(store) === 'server');
+export const browserToolsRunInCocServer = (): boolean => (['agent_tools', 'page_sockets', 'server_browser'] as const).every(store => storeOwner(store) === 'server');
 
 /** The browser data of every conversation, shared across turns, never provider sessions. */
 export class BrowserToolStateStore {
@@ -64,7 +64,7 @@ export class BrowserToolStateStore {
 
     delete(workspaceId: string, processId: string): void {
         const context = () => ({ browserKey: this.key(workspaceId, processId) });
-        if (runsInCocServer()) {
+        if (browserToolsRunInCocServer()) {
             callServedOperation('browser.forget', {}, { context })
                 .catch((error: unknown) => getServerLogger().warn({ err: error, workspaceId, processId }, 'coc-server did not forget a deleted chat\'s browser'));
         } else {
@@ -117,7 +117,7 @@ export function createBrowserTool({ workspaceId, processId, runtime, stateStore,
             };
         },
     });
-    return runsInCocServer() ? servedByCocServer(tool, {
+    return browserToolsRunInCocServer() ? servedByCocServer(tool, {
         context: () => ({ workspaceId, processId, browserKey, turnId, ...(inputAllowed === false ? { inputAllowed } : {}) }),
         host: () => ({}),
     }) : tool;

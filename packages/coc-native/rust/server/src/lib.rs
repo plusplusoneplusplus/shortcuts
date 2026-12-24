@@ -28,6 +28,7 @@ pub mod canvas_extensions;
 pub mod chat_database;
 pub mod chat_delivery;
 mod chat_messages;
+mod chat_plans;
 pub mod chat_runner;
 mod chat_scripts;
 pub mod chat_skills;
@@ -71,9 +72,11 @@ pub mod messaging_commands;
 pub mod notes_sync;
 mod one_shot;
 pub mod own_answers;
+mod own_cards;
 mod own_changes;
 mod own_providers;
 mod own_queues;
+mod own_skills;
 pub mod own_start;
 pub mod own_turn_tools;
 pub mod page_sockets;
@@ -94,6 +97,7 @@ pub mod question_relay;
 pub mod queue_place;
 pub mod remote_servers;
 pub mod repo_events;
+mod restart_recovery;
 pub mod rpc;
 pub mod running_work;
 mod sandbox_checks;
@@ -123,14 +127,17 @@ pub mod thread_results;
 pub mod timer_lane;
 pub mod tool_scripts;
 pub mod transforms;
+mod turn_context;
 pub mod turn_end;
 pub mod turn_goal;
 pub mod turn_guard;
 pub mod turn_prompt;
 pub mod turn_settings;
+mod turn_start;
 pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
+mod usage_limits;
 pub mod voice;
 pub mod watch_checks;
 pub mod web_pages;
@@ -800,7 +807,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
-                    if options.without_node {
+                    if let Some(answers) = &own_answers {
+                        answers.begin().await;
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
                         for line in missing(&left) {
                             eprintln!("[coc-server]   - {line}");

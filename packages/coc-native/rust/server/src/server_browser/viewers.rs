@@ -16,16 +16,15 @@ use tokio::task::AbortHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::annotation::Mode;
+use super::apps::{Apps, Seen};
 use super::browser::Browser;
 use super::screencast::FrameViewer;
 use super::signed_in::SignedIn;
 use super::tab::{Tab, BLANK};
-use super::{chat_key, js, json_text, length, number, pins, text, ToJs};
+use super::{chat_key, js, json_text, length, number, pins, text, ToJs, CHAT_QUERY};
 use crate::rpc::{self, Upstream};
 use crate::websocket::{self, closing, Socket, SocketHandler};
 
-/// Node's answer to whether a chat is of a workspace.
-const CHAT_QUERY: &str = "browser-chat";
 /// How long a viewer waits for Node's first update, which has the settings.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(30);
@@ -42,6 +41,7 @@ const SHARING_OFF: &str = "Sharing sign-ins is turned off on this server (Admin 
 pub struct Settings {
     pub enabled: bool,
     pub sharing: bool,
+    pub apps: bool,
 }
 
 struct Watching {
@@ -60,6 +60,9 @@ struct State {
     comments: Option<(Js, Arc<Mode>)>,
     /// Whether a tab list is about to be sent.
     tabs_soon: bool,
+    app: Seen,
+    /// Whether news of the chat's app is about to be sent.
+    app_soon: bool,
     gone: bool,
 }
 
@@ -94,14 +97,18 @@ impl Viewer {
 
 pub struct Viewers {
     browser: Arc<Browser>,
+    apps: Arc<Apps>,
     signed_in: Arc<SignedIn>,
     open: Mutex<Vec<Arc<Viewer>>>,
     /// Unknown until Node has said, and once its updates have ended.
     settings: watch::Sender<Option<Settings>>,
     node: OnceLock<Upstream>,
-    /// Keys of windows whose tabs changed, until `start` follows them.
-    changes: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    /// Until `start` follows them.
+    changes: Mutex<Option<Changes>>,
 }
+
+/// Keys of windows whose tabs changed, and of chats whose app did.
+type Changes = (mpsc::UnboundedReceiver<String>, mpsc::UnboundedReceiver<String>);
 
 fn window_key(chat: &str, secret: &Js) -> String {
     json_text(&vec![Js::str(chat), secret.clone()].to_js())
@@ -119,14 +126,20 @@ async fn begin(work: impl Future<Output = ()> + Send + 'static) {
 }
 
 impl Viewers {
-    pub fn new(browser: Arc<Browser>, changes: mpsc::UnboundedReceiver<String>) -> Arc<Self> {
+    pub fn new(
+        browser: Arc<Browser>,
+        apps: Arc<Apps>,
+        tab_changes: mpsc::UnboundedReceiver<String>,
+        app_changes: mpsc::UnboundedReceiver<String>,
+    ) -> Arc<Self> {
         Arc::new(Self {
+            apps,
             signed_in: SignedIn::new(Arc::clone(&browser)),
             browser,
             open: Mutex::default(),
             settings: watch::Sender::new(None),
             node: OnceLock::new(),
-            changes: Mutex::new(Some(changes)),
+            changes: Mutex::new(Some((tab_changes, app_changes))),
         })
     }
 
@@ -141,7 +154,15 @@ impl Viewers {
     pub fn start(self: &Arc<Self>, node: Upstream) {
         let _ = self.node.set(node);
         let changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some(mut changes) = changes else { return };
+        let Some((mut changes, mut app_changes)) = changes else { return };
+        let apps = Arc::clone(self);
+        tokio::spawn(async move {
+            while let Some(key) = app_changes.recv().await {
+                for viewer in apps.open().iter().filter(|viewer| viewer.chat == key) {
+                    apps.send_app_soon(viewer);
+                }
+            }
+        });
         let viewers = Arc::clone(self);
         tokio::spawn(async move {
             while let Some(key) = changes.recv().await {
@@ -157,12 +178,17 @@ impl Viewers {
     /// Disconnects viewers once the browser is off, and ends shared sign-ins
     /// once those are.
     pub fn apply(self: &Arc<Self>, settings: Settings) {
-        self.settings.send_replace(Some(settings));
+        let before = self.settings.send_replace(Some(settings));
         if !settings.enabled || !settings.sharing {
             self.end_signed_in();
         }
         if !settings.enabled {
             self.disconnect(&closing(4003, "Server browser is off"));
+        }
+        if before.is_some_and(|before| before.apps != settings.apps) {
+            for viewer in self.open() {
+                self.send_tabs_soon(&viewer);
+            }
         }
     }
 
@@ -258,6 +284,7 @@ impl Viewers {
                         let _ = viewer.send.send(closing(4003, "Server browser is off"));
                     }
                     self.send_tabs(&viewer);
+                    self.send_app(&viewer);
                     let (viewers, viewer) = (Arc::clone(&self), Arc::clone(&viewer));
                     let early = std::mem::take(&mut early);
                     begin(async move {
@@ -287,8 +314,15 @@ impl Viewers {
                     }
                     let _ = viewer.send.send(Message::Ping(Bytes::new()));
                     // A page somebody is looking at is in use, even when nothing on it changes.
-                    if viewer.state().watching.is_some() {
+                    let (page, output) = {
+                        let state = viewer.state();
+                        (state.watching.is_some(), state.app.wants_output())
+                    };
+                    if page {
                         self.browser.touch();
+                    }
+                    if page || output {
+                        self.apps.touch(&viewer.chat);
                     }
                 }
                 // The connection failed, or the server closed it.
@@ -364,6 +398,7 @@ impl Viewers {
                 }
                 return Ok(());
             }
+            "app" => return self.app(viewer, message).await,
             "watch" => viewer.unwatch(),
             _ => {}
         }
@@ -386,6 +421,26 @@ impl Viewers {
                 Ok(())
             }
             "close" => self.browser.close_tab(&tab.id).await,
+            _ => Ok(()),
+        }
+    }
+
+    /// Starts or stops the chat's app, or says whether the viewer shows it.
+    async fn app(self: &Arc<Self>, viewer: &Arc<Viewer>, message: &Js) -> Result<(), String> {
+        match text(message, "action") {
+            Some("start") => self.apps.start(&viewer.chat, text(message, "command")).await,
+            Some("stop") => {
+                self.apps.stop(&viewer.chat).await;
+                Ok(())
+            }
+            Some("show") => {
+                viewer.state().app.want_output(true);
+                self.apps.prepare(&viewer.chat).await
+            }
+            Some("hide") => {
+                viewer.state().app.want_output(false);
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -450,11 +505,33 @@ impl Viewers {
         });
     }
 
+    fn send_app_soon(self: &Arc<Self>, viewer: &Arc<Viewer>) {
+        if std::mem::replace(&mut viewer.state().app_soon, true) {
+            return;
+        }
+        let (viewers, viewer) = (Arc::clone(self), Arc::clone(viewer));
+        tokio::spawn(async move {
+            tokio::time::sleep(TABS_DELAY).await;
+            viewers.send_app(&viewer);
+        });
+    }
+
+    fn send_app(&self, viewer: &Viewer) {
+        let mut state = viewer.state();
+        state.app_soon = false;
+        for news in self.apps.news(&viewer.chat, &mut state.app) {
+            viewer.tell(&news);
+        }
+    }
+
     fn send_tabs(&self, viewer: &Viewer) {
         // A page that is still opening has no address yet.
         let tabs = self.tabs(viewer).into_iter().filter(|tab| tab.url() != BLANK);
         let tabs: Vec<Js> = tabs.map(|tab| tab.shown()).collect();
-        viewer.tell(&js!({ "type": "tabs", "tabs": tabs, "comments": true }));
+        let apps = self.settings().is_some_and(|settings| settings.apps);
+        viewer.tell(
+            &js!({ "type": "tabs", "tabs": tabs, "comments": true, "apps": apps.then_some(true) }),
+        );
     }
 }
 

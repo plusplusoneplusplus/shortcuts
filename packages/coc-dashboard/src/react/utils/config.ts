@@ -27,6 +27,7 @@ interface DashboardConfig {
     browserDemoRecordingEnabled?: boolean;
     serverBrowserEnabled?: boolean;
     browserShareSignInEnabled?: boolean;
+    browserAppPreviewEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
     bindAddress?: string;
@@ -286,6 +287,11 @@ export function isServerBrowserEnabled(): boolean {
 /** Returns true when this page's server accepts sign-ins shared from the desktop app's browser. */
 export function isBrowserShareSignInEnabled(): boolean {
     return getConfig().browserShareSignInEnabled === true;
+}
+
+/** Returns true when chats on this page's server can run the app they change. */
+export function isBrowserAppPreviewEnabled(): boolean {
+    return getConfig().browserAppPreviewEnabled === true;
 }
 
 /** Returns true when the default-off desktop browser demo recorder is enabled. */

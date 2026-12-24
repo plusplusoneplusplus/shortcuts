@@ -15,7 +15,12 @@ export interface BrowserControlRuntime {
     getGuidance?(): string | undefined;
     getHumanTakeoverRevision?(workspaceId: string, processId: string): number | Promise<number>;
     execute(workspaceId: string, processId: string, command: BrowserCommand, selectedTab?: string, signal?: AbortSignal, turnId?: string, observedTakeoverRevision?: number, inputAllowed?: boolean): Promise<BrowserCommandResult>;
+    /** Whether chats may run the app they change (`app_preview`). */
+    getAppPreviewEnabled?(): boolean;
+    runApp?(workspaceId: string, processId: string, args: AppPreviewArgs, signal?: AbortSignal): Promise<object>;
 }
+
+export interface AppPreviewArgs { action: 'start' | 'stop' | 'output'; command?: string }
 
 export { BROWSER_TOOL_PARAMETERS } from './generated-helper-types';
 

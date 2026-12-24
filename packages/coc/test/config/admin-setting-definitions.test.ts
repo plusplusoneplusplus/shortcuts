@@ -391,6 +391,7 @@ describe('feature toggle settings-tab placement', () => {
         'browserControl.demoRecordingEnabled': 'browser',
         'browserControl.serverBrowserEnabled': 'browser',
         'browserControl.shareSignInEnabled': 'browser',
+        'browserControl.appPreviewEnabled': 'browser',
         'browserControl.openPagesEnabled': 'browser',
         'features.sensitiveInput': 'browser',
         'sandboxes.location': 'sandboxes',
@@ -485,11 +486,12 @@ describe('feature toggle settings-tab placement', () => {
             ['browserControl.demoRecordingEnabled', 'browserAutomation', false, undefined, 'live', 'browserDemoRecordingEnabled', 'experimental', 'toggle-browser-demo-recording-enabled'],
             ['browserControl.serverBrowserEnabled', 'browserAutomation', false, undefined, 'live', 'serverBrowserEnabled', 'experimental', 'toggle-server-browser-enabled'],
             ['browserControl.shareSignInEnabled', 'browserAutomation', false, undefined, 'live', 'browserShareSignInEnabled', 'experimental', 'toggle-browser-share-sign-in-enabled'],
+            ['browserControl.appPreviewEnabled', 'browserAutomation', false, undefined, 'live', 'browserAppPreviewEnabled', 'experimental', 'toggle-browser-app-preview-enabled'],
             ['browserControl.openPagesEnabled', 'browserAutomation', true, undefined, 'live', undefined, 'experimental', 'toggle-browser-open-pages-enabled'],
             ['features.browserSearchEngine', 'browserPages', 'off', undefined, 'live', 'browserSearchEngine', undefined, 'select-browser-search-engine'],
             ['features.sensitiveInput', 'browserAutomation', false, undefined, 'live', undefined, 'experimental', 'toggle-sensitive-input-enabled'],
         ]));
-        expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.serverBrowserEnabled', 'browserControl.shareSignInEnabled', 'features.sensitiveInput', 'browserControl.openPagesEnabled']);
+        expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.serverBrowserEnabled', 'browserControl.shareSignInEnabled', 'browserControl.appPreviewEnabled', 'features.sensitiveInput', 'browserControl.openPagesEnabled']);
         expect(getAdminSettingDefinition('browserControl.navigationApprovalEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.humanTakeoverEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.serverBrowserEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');

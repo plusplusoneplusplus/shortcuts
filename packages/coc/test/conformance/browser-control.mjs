@@ -1,7 +1,7 @@
 /**
  * Loaded into the Node server that coc-server starts (`NODE_OPTIONS=--import`):
  * runs an agent's commands in the server's own browser. Takes
- * `{ args, stopAfter? }` (or `{ closeChat }`) as a POST body on the port it writes to
+ * `{ args, stopAfter? }` (or `{ closeChat }`, or `{ app }` for its `app_preview` tool) as a POST body on the port it writes to
  * COC_BROWSER_CONTROL and answers `{ value }` or `{ error }`; `stopAfter`
  * stops the command after that many ms.
  */
@@ -27,9 +27,10 @@ ProcessWebSocketServer.prototype.attachConnectionHandler = function () {
     const server = http.createServer(async (req, res) => {
         let body = '';
         for await (const chunk of req) {body += chunk;}
-        const { args, stopAfter, closeChat } = JSON.parse(body);
+        const { args, stopAfter, closeChat, app } = JSON.parse(body);
         const run = async () => {
             if (closeChat) {return browser instanceof FrontServerBrowser ? browser.closeChat(...closeChat) : browser.closeChat(JSON.stringify(closeChat));}
+            if (app) {return new ServerBrowserRuntime(this.browserControl, browser, () => true).runApp(...app);}
             if (stopAfter !== undefined) {
                 const stop = new AbortController();
                 args[4] = stop.signal;

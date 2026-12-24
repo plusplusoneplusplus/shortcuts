@@ -100,7 +100,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
             {open && (
                 <div ref={menuRef} role="menu" aria-label={tr('projects.nameActions', { name })} data-testid={menuTestId}
                     style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH }}
-                    className="z-[1002] rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    className="pointer-events-auto z-[1002] rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
                     {items.map(item => (
                         <div key={item.id}>
                             {item.separatorBefore && <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />}

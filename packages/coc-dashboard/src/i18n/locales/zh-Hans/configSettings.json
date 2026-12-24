@@ -87,6 +87,8 @@
     "browserControl.serverBrowserEnabled.hint": "此服务器上的对话使用服务器上的无头 Chrome 或 Chromium，而不是桌面应用的浏览器。它只打开此机器提供的页面，例如 localhost:3000，并且不保留登录。",
     "browserControl.shareSignInEnabled.label": "接受共享的登录",
     "browserControl.shareSignInEnabled.hint": "接受你从桌面应用浏览器共享的网站登录。它会在智能体的浏览器工具无法使用的单独窗口中打开，仅保存在内存中，直到你停止共享，最长 8 小时。此服务器上的命令以同一用户身份运行，因此请只与你信任的服务器共享。",
+    "browserControl.appPreviewEnabled.label": "预览对话的应用",
+    "browserControl.appPreviewEnabled.hint": "每个对话都可以在此服务器上从对话的文件夹运行它正在修改的应用。应用显示在对话旁的“应用”标签页中，智能体可以在其中点击操作来检查自己的工作。",
     "browserControl.openPagesEnabled.label": "打开 AI 正在构建的页面",
     "browserControl.openPagesEnabled.hint": "AI 构建网页时，会在对话旁打开该页面，无需 /browser。键盘焦点保持不变。",
     "teamsIc3OwnCommands.workspaceId.label": "命令工作区",

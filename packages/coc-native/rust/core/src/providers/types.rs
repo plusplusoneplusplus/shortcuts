@@ -381,6 +381,8 @@ pub struct CreatePullRequestInput {
 pub struct UpdatePullRequestInput {
     pub title: Option<String>,
     pub description: Option<String>,
+    /// The branch to merge into from now on.
+    pub target_branch: Option<String>,
     pub status: Option<String>,
     pub is_draft: Option<bool>,
 }

@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use coc_native_core::child_process::{self, is_switch, spawn_error_message};
-use coc_native_core::process_tree::{capture, terminate, SystemHost, DEFAULT_GRACE};
+use coc_native_core::process_tree::{capture, terminate, ProcessRow, SystemHost, DEFAULT_GRACE};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -198,7 +198,7 @@ impl ShellScripts {
 }
 
 /// Node's `shell: true`: the shell, and the command that has it run `script`.
-fn shell(script: &str) -> (String, Command) {
+pub(crate) fn shell(script: &str) -> (String, Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -226,7 +226,7 @@ async fn read(stream: Option<impl AsyncRead + Unpin>) -> String {
 }
 
 /// The processes of a script.
-struct Started {
+pub(crate) struct Started {
     pid: Option<u32>,
     #[cfg(windows)]
     job: Option<job::Job>,
@@ -234,7 +234,7 @@ struct Started {
 
 impl Started {
     /// What `child`, which began just now, starts.
-    fn by(child: &tokio::process::Child) -> Self {
+    pub(crate) fn by(child: &tokio::process::Child) -> Self {
         Self {
             pid: child.id(),
             // One that has ended has no job, and nothing to end.
@@ -247,10 +247,16 @@ impl Started {
     }
 
     /// Ends the script and every process it started.
-    async fn end(&self) {
+    pub(crate) async fn end(&self) {
         let Some(pid) = self.pid else { return };
         let ended = tokio::task::spawn_blocking(move || {
-            terminate(&capture(pid, &SystemHost), DEFAULT_GRACE, &SystemHost)
+            let mut tree = capture(pid, &SystemHost);
+            if tree.members.is_empty() && cfg!(unix) {
+                // It ended by itself; what it left behind is still in its group.
+                let row = ProcessRow { pid, ppid: 0, pgid: Some(pid), name: String::new() };
+                tree.members.push(row);
+            }
+            terminate(&tree, DEFAULT_GRACE, &SystemHost)
         });
         match ended.await {
             Ok(ended) if ended.survivors.is_empty() => {}

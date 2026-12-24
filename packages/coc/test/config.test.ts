@@ -518,6 +518,7 @@ timeout: 300
                 '  demoRecordingEnabled: true',
                 '  serverBrowserEnabled: true',
                 '  shareSignInEnabled: true',
+                '  appPreviewEnabled: true',
                 '  openPagesEnabled: false',
                 'teamsIc3OwnCommands:',
                 '  workspaceId: ws-fixture',
@@ -718,6 +719,8 @@ timeout: 300
                 '  historyLimit: 25',
                 '  restartPolicy: requeue',
                 '  restartPickupDelayMs: 250',
+                '  quotaAutoPause:',
+                '    enabled: true',
                 'models:',
                 '  enabled:',
                 '    - gpt-4.1',
@@ -814,6 +817,7 @@ timeout: 300
                   },
                   "approvePermissions": true,
                   "browserControl": {
+                    "appPreviewEnabled": false,
                     "cursorOverlayEnabled": true,
                     "demoRecordingEnabled": false,
                     "enabled": false,
@@ -965,6 +969,9 @@ timeout: 300
                   },
                   "queue": {
                     "historyLimit": 25,
+                    "quotaAutoPause": {
+                      "enabled": true,
+                    },
                     "restartPickupDelayMs": 250,
                     "restartPolicy": "requeue",
                   },
@@ -1046,6 +1053,7 @@ timeout: 300
                   "LLMToolSystemOne.enabled": "default",
                   "agentProviderRouting.auto": "default",
                   "approvePermissions": "file",
+                  "browserControl.appPreviewEnabled": "default",
                   "browserControl.cursorOverlayEnabled": "default",
                   "browserControl.demoRecordingEnabled": "default",
                   "browserControl.enabled": "default",
