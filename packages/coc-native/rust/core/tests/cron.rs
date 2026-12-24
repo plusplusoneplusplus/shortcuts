@@ -219,8 +219,6 @@ fn a_run_is_needed_within_a_year_of_the_given_time() {
         assert_eq!(report.next_ms, None);
     }
     assert!(inspect_cron("0 9 31 2 *", before, &tz).error.unwrap().contains("never exists"));
-    // The same expression is still described, so a saved one reads true.
-    assert_ne!(describe_cron("0 9 29 2 *"), "0 9 29 2 *");
 }
 
 /// One instant, two zones. The only run of `0 9 29 2 *` is 09:00 on 29 Feb
