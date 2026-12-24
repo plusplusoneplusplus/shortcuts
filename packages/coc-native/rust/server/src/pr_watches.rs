@@ -2,10 +2,10 @@
 //! (`COC_STORE_OWNER_PR_WATCHES=server`). For `node` they are coc's
 //! `server/triggers/trigger-manager.ts`.
 //!
-//! Both processes write the rows (`store::trigger`): Node adds, pauses, resumes
-//! and deletes them, then says which one changed (`pr_watches/changed`). A
-//! watch that is due reads its row again before it does anything, and once more
-//! after each answer it waited for.
+//! Both processes write the rows (`store::trigger`): each adds, pauses, resumes
+//! and deletes them for the requests it answers, and Node then says which one
+//! changed (`pr_watches/changed`). A watch that is due reads its row again
+//! before it does anything, and once more after each answer it waited for.
 //!
 //! This process keeps the clocks and decides what a look at the pull request
 //! leads to (`triggers::lifecycle`). It reads the pull request itself
@@ -26,10 +26,16 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
+use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::{Database, Error};
+use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
+use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::trigger::{self, TriggerRecord};
+use coc_native_core::triggers::create::{
+    build_trigger, plan_monitor_reuse, validate_create_trigger_body,
+};
 use coc_native_core::triggers::lifecycle::{
     self, ClaimExpectation, DeliveryStart, EvaluatedGate, Patch, TickGate, TickRoute, Trigger,
 };
@@ -42,11 +48,14 @@ use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::pull_request_cache::now_ms;
+use crate::services::sandbox_reads::{rule, sandbox_record};
 use crate::watch_checks::{NotRead, WatchChecks};
 
 /// How long to wait before a due watch that could not be read, written or
 /// passed to Node tries again.
 const TRY_AGAIN_MS: f64 = 60_000.0;
+
+const SANDBOX_PREFIX: &str = "sandbox-";
 
 #[derive(Clone)]
 pub struct PrWatches(Arc<Shared>);
@@ -109,6 +118,35 @@ struct Answered {
     error: Option<String>,
     /// JSON text.
     outcome: Option<String>,
+}
+
+/// Why a watch was not created.
+#[derive(Debug)]
+pub enum NotCreated {
+    /// This database does not have the chat, or not its workspace; it may still
+    /// wait in Node's queue.
+    UnknownChat,
+    Invalid(String),
+    /// The chat does not own the pull request, or a fix is in the way.
+    Conflict(String),
+    Failed(String),
+}
+
+enum CreateError {
+    Refused(NotCreated),
+    Database(Error),
+}
+
+impl From<NotCreated> for CreateError {
+    fn from(why: NotCreated) -> Self {
+        Self::Refused(why)
+    }
+}
+
+impl From<Error> for CreateError {
+    fn from(error: Error) -> Self {
+        Self::Database(error)
+    }
 }
 
 impl PrWatches {
@@ -236,6 +274,42 @@ impl PrWatches {
     /// Whether the clocks are started.
     pub fn on(&self) -> bool {
         self.0.node.get().is_some()
+    }
+
+    /// Watch a pull request for the chat that owns it. The chat's watch on it is
+    /// used again when it has one: resumed, and widened to conflicts if asked.
+    /// Without `watch` it does not poll, and only holds a fix asked for by hand.
+    pub async fn create(
+        &self,
+        workspace: String,
+        request: Value,
+        watch: bool,
+    ) -> Result<Js, NotCreated> {
+        let now = (self.0.now)();
+        let created = self.0.chats.transaction(move |database| {
+            match create(database, &workspace, &request, watch, now) {
+                Ok(created) => Ok(Ok(created)),
+                Err(CreateError::Refused(why)) => Ok(Err(why)),
+                Err(CreateError::Database(error)) => Err(error),
+            }
+        });
+        let (watch, event) = created.await.map_err(NotCreated::Failed)??;
+        if let Some(event) = event {
+            let id = watch.0.prop("id").js_string();
+            self.changed(id.clone()).await;
+            self.tell(event, &id).await;
+        }
+        Ok(watch.0)
+    }
+
+    /// Send the chat one fix for the pull request's failed checks now, without
+    /// keeping a watch.
+    pub async fn repair_once(&self, workspace: String, request: Value) -> Result<Js, NotCreated> {
+        let watch = self.create(workspace, request, false).await?;
+        let id = watch.prop("id").js_string();
+        self.tick(id.clone(), true).await.map_err(NotCreated::Conflict)?;
+        let read = self.0.chats.transaction(move |database| Watch::read(database, &id));
+        Ok(read.await.map_err(NotCreated::Failed)?.map_or(watch, |now| now.0))
     }
 
     /// Set a watch to `active` or `paused`; answers it, or why it can't be.
@@ -582,6 +656,103 @@ impl PrWatches {
     }
 }
 
+/// Store the watch `request` asks for; answers it and what to tell the pages,
+/// `None` when the chat's watch already does what was asked.
+fn create(
+    database: &Database,
+    workspace: &str,
+    request: &Value,
+    watch: bool,
+    now: f64,
+) -> Result<(Watch, Option<&'static str>), CreateError> {
+    if let Some(why) = validate_create_trigger_body(request) {
+        return Err(NotCreated::Invalid(why).into());
+    }
+    let uuid = lifecycle::random_uuid();
+    let built = build_trigger(workspace, request, now, &uuid).map_err(NotCreated::Invalid)?;
+    let mut new = Watch(parse(&built)?);
+    let candidate = new.view()?;
+    let chat = &candidate.process_id;
+    match workspace_of_chat(database, chat)? {
+        None => return Err(NotCreated::UnknownChat.into()),
+        Some(owner) if owner != workspace => {
+            let why = "processId belongs to a different workspace";
+            return Err(NotCreated::Invalid(why.to_owned()).into());
+        }
+        Some(_) => {}
+    }
+    check_owner(database, workspace, &candidate, now)?;
+
+    let rows = trigger::get_by_workspace(database, workspace)?;
+    let mut watches = rows.iter().map(Watch::of).collect::<Result<Vec<_>, _>>()?;
+    let views = watches.iter().map(Watch::view).collect::<Result<Vec<_>, _>>()?;
+    if let Some(reuse) = plan_monitor_reuse(&candidate, &views, now, watch) {
+        if let Some(why) = reuse.error {
+            return Err(NotCreated::Conflict(why.to_owned()).into());
+        }
+        let mut found = watches.swap_remove(reuse.index);
+        let Some(patch) = reuse.update else { return Ok((found, None)) };
+        found.apply(patch);
+        found.save(database)?;
+        return Ok((found, Some("trigger-updated")));
+    }
+    if !watch {
+        new.set(&["status"], Js::str("paused"));
+        new.set(&["nextTickAt"], Js::Null);
+    }
+    trigger::insert(database, &new.row())?;
+    Ok((new, Some("trigger-created")))
+}
+
+/// The workspace of a stored chat, by its id or the one it has in the queue.
+fn workspace_of_chat(database: &Database, chat: &str) -> Result<Option<String>, Error> {
+    let other = to_task_id(chat).unwrap_or_else(|| to_queue_process_id(chat));
+    for id in [chat, &other] {
+        if let Some(head) = get_process_head_json(database, id, true)? {
+            let head = Js::parse(&head).unwrap_or(Js::Undef);
+            return Ok(match head.prop("metadata").prop("workspaceId") {
+                Js::Str(workspace) if !workspace.is_empty() => Some(workspace),
+                _ => None,
+            });
+        }
+    }
+    Ok(None)
+}
+
+/// Only the chat bound to a pull request may be sent fixes for it. One of a
+/// sandbox that nobody owns yet, opened with the sandbox's Create PRs, goes to
+/// the first chat of that sandbox that watches it.
+fn check_owner(
+    database: &Database,
+    workspace: &str,
+    candidate: &Trigger,
+    now: f64,
+) -> Result<(), CreateError> {
+    let event = &candidate.event;
+    let origin = event.origin_id.as_deref().unwrap_or_default();
+    let pr = event.pr_id.as_deref().unwrap_or_default();
+    let chat = &candidate.process_id;
+    let task = to_task_id(chat).unwrap_or_else(|| chat.clone());
+    let bindings = ChatBindings::new(database.clone(), BoundTo::PullRequest);
+    match bindings.get(origin, pr)? {
+        Some(binding) if binding.task_id == task => return Ok(()),
+        None if sandbox_has_repo(database, workspace, origin)? => {
+            return Ok(bindings.bind(origin, pr, &task, &iso(now)?)?);
+        }
+        _ => {}
+    }
+    let why = "PR repair must target the existing PR-bound owner conversation";
+    Err(NotCreated::Conflict(why.to_owned()).into())
+}
+
+fn sandbox_has_repo(database: &Database, workspace: &str, origin: &str) -> Result<bool, Error> {
+    let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
+    let record = sandbox_record(database, sandbox).map_err(Error::InvalidArgument)?;
+    let args = Js::obj(vec![("record", record), ("originId", Js::str(origin))]);
+    let repo = rule("pullRequests.repoInfo", args).map_err(Error::InvalidArgument)?;
+    Ok(!repo.is_nullish())
+}
+
 /// What the outcome of a look leads to, by the row as it is now. Everything it
 /// changes is written here, in one transaction.
 fn decide(
@@ -818,13 +989,17 @@ impl Watch {
     }
 
     fn save(&self, database: &Database) -> Result<(), Error> {
+        trigger::update(database, &self.row())
+    }
+
+    fn row(&self) -> TriggerRecord {
         let text = |key: &str| match self.0.prop(key) {
             Js::Str(text) => Some(text),
             _ => None,
         };
         let json =
             |key: &str| Some(self.0.prop(key)).filter(Js::truthy).and_then(|v| v.stringify());
-        let row = TriggerRecord {
+        TriggerRecord {
             id: text("id").unwrap_or_default(),
             workspace_id: text("workspaceId").unwrap_or_default(),
             process_id: text("processId").unwrap_or_default(),
@@ -841,8 +1016,7 @@ impl Watch {
             outcome: text("outcome"),
             outcome_reason: text("outcomeReason"),
             delivery: json("delivery"),
-        };
-        trigger::update(database, &row)
+        }
     }
 
     fn text(&self) -> String {
