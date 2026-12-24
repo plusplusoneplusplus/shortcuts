@@ -1,0 +1,321 @@
+//! The questions of this process that it answers itself when no Node server
+//! runs (`without_node`): where the data and the repos are, what the settings
+//! page needs to know, and what this server is. Node's words for them are in
+//! coc's `server/preferences/front-registration.ts`,
+//! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
+//! `server/git/front-registration.ts`.
+//!
+//! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
+//! form this process asks them in is answered: for the rest a client asks,
+//! their service has handlers of its own.
+
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
+use std::time::Instant;
+
+use chrono::{SecondsFormat, Utc};
+use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
+use coc_base::logging::hostname;
+use coc_native_core::remote_servers::identity;
+use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::store::process::count_processes;
+use http_body_util::BodyExt;
+use hyper::{Method, StatusCode};
+use serde_json::{json, Value};
+
+use crate::chat_database::ChatDatabase;
+use crate::services::git_service::own_status;
+use crate::services::project_service::{registered_repos, LIST_REPOS};
+use crate::services::{Answer, Handler, Registry};
+use crate::stores::Stores;
+use crate::without_node::json_answer;
+
+/// `API_VERSION` of coc-api's `src/api-version.ts`.
+const API_VERSION: i32 = 55;
+
+/// What this server is, fixed at its start.
+pub struct OwnAnswers {
+    stores: Stores,
+    /// The API calls answered here.
+    calls: Registry,
+    /// The calls this process serves, known once it does.
+    served: Arc<OnceLock<Registry>>,
+    data_dir: String,
+    config_file: String,
+    identity: String,
+    host: String,
+    started_at: String,
+    started: Instant,
+    /// This program's file.
+    program: String,
+    build: Build,
+}
+
+impl OwnAnswers {
+    /// `dist` is the coc package's `dist`, which says which build it is.
+    pub fn new(
+        stores: Stores,
+        served: Arc<OnceLock<Registry>>,
+        (data_dir, config_file): (String, String),
+        host: String,
+        dist: &Path,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            identity: identity::get_or_create(&data_dir)?,
+            started: Instant::now(),
+            program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
+            started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            build: Build::read(dist)?,
+            calls: calls(&stores, &data_dir),
+            stores,
+            served,
+            data_dir,
+            config_file,
+            host,
+        })
+    }
+
+    /// The answer to the query `name`; `None` for one that only Node knows.
+    pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
+        Some(match name {
+            "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
+            "server-info" => self.server(body).await,
+            // Node does the cloning, so nothing is being cloned.
+            "project-clones" => Ok(json!({ "hostname": hostname(), "clones": [] })),
+            "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
+                let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
+                let repos: Vec<Value> = repos.iter().map(repo).collect();
+                json!({ "dataDir": self.data_dir, "repos": repos })
+            }),
+            _ => return None,
+        })
+    }
+
+    /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).
+    pub fn serve_health(self: &Arc<Self>, registry: &mut Registry) {
+        let answers = Arc::clone(self);
+        registry.register_http(Method::GET, "/api/health", move |_| {
+            let answers = Arc::clone(&answers);
+            async move {
+                let (status, body) = match answers.health().await {
+                    Ok(health) => (StatusCode::OK, health),
+                    Err(error) => {
+                        eprintln!("[coc-server] answering /api/health failed: {error}");
+                        (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
+                    }
+                };
+                json_answer(status, body.to_string())
+                    .map(|body| body.map_err(|never| match never {}).boxed())
+            }
+        });
+    }
+
+    async fn health(&self) -> Result<Value, String> {
+        let count = |database: &_| count_processes(database, &ProcessFilter::default());
+        let chats = match &self.stores.chats {
+            Some(chats) => Some(chats.transaction(count).await?),
+            None => None,
+        };
+        // What was a file to load for Node is part of this program.
+        let here = json!({ "loaded": true, "binaryPath": self.program });
+        Ok(json!({
+            "status": "ok",
+            "serverIdentity": self.identity,
+            "followUpModeBoundary": true,
+            "uptime": self.started.elapsed().as_secs_f64(),
+            "processCount": chats,
+            "nativeFileIndex": here,
+            "nativeNotesIndex": here,
+            "nativeContentSearch": here,
+            "nativeGit": here,
+            "dashboardBuild": self.dashboard_build().await?,
+        }))
+    }
+
+    async fn dashboard_build(&self) -> Result<String, String> {
+        match &self.stores.web_pages {
+            Some(pages) => pages.build_id().await,
+            None => Ok(String::new()),
+        }
+    }
+
+    /// The handler of the API call `method`, when it is answered here.
+    pub fn call(&self, method: &str) -> Option<Handler> {
+        self.calls.handler(method)
+    }
+
+    async fn settings(&self, repo_id: &str) -> Result<Value, String> {
+        let live = self.stores.settings.as_ref().and_then(|live| live.snapshot());
+        let repo_root = match repo_id {
+            "" => None,
+            id => self.repos(vec![id.to_owned()]).await?.pop().map(|repo| repo.root_path),
+        };
+        let home = coc_base::paths::home_dir().unwrap_or_default();
+        Ok(json!({
+            "dataDir": self.data_dir,
+            "configPath": self.config_file,
+            "revision": live.map_or(0, |live| live.revision),
+            "address": null,
+            "repoRoot": repo_root,
+            // `TRUSTED_READ_ONLY_DIRS` of coc's `server/tasks/tasks-handler-utils.ts`.
+            "trustedDirs": [home.join(".copilot").to_string_lossy(), temp_dir()],
+        }))
+    }
+
+    async fn repos(&self, ids: Vec<String>) -> Result<Vec<Repo>, String> {
+        let chats = self.stores.chats.as_ref().ok_or("the repos are in the chat database")?;
+        registered_repos(chats, ids).await.map_err(|answer| match answer {
+            Answer::Error(error) => error.message,
+            _ => "the chat database is not open".into(),
+        })
+    }
+
+    /// The parts of `Server` that the caller has no store for.
+    async fn server(&self, wants: &Value) -> Result<Value, String> {
+        for (part, what) in [
+            ("dataStats", "what a wipe would delete"),
+            ("voice", "voice dictation"),
+            ("chatCount", "the number of chats"),
+        ] {
+            if wants[part] == true {
+                return Err(format!("this CoC server runs without Node, which {what} still needs"));
+            }
+        }
+        let served = self.served.get();
+        let methods = served.map(|served| served.methods()).unwrap_or_default();
+        let methods: Vec<&str> =
+            methods.into_iter().filter(|method| method.starts_with("coc.v1.")).collect();
+        Ok(json!({
+            "version": self.build.version,
+            "commit": self.build.commit,
+            "identity": self.identity,
+            "startedAt": self.started_at,
+            "apiVersion": API_VERSION,
+            "dataDir": self.data_dir,
+            "methods": methods,
+            "dashboardBuild": self.dashboard_build().await?,
+            "bindAddress": self.host,
+            "timeZone": time_zone(),
+        }))
+    }
+}
+
+fn calls(stores: &Stores, data_dir: &str) -> Registry {
+    let mut calls = Registry::default();
+    let Some(chats) = stores.chats.clone() else { return calls };
+    let of = chats.clone();
+    calls.register_unary(LIST_REPOS, move |request: ListReposRequest| {
+        let of = of.clone();
+        async move { list_repos(&of, request).await }
+    });
+    let (auto_pull, data_dir) = (stores.auto_pull.clone(), data_dir.to_owned());
+    calls.register_unary("coc.v1.GitService/GetStatus", move |request: GetStatusRequest| {
+        let (chats, auto_pull, data_dir) = (chats.clone(), auto_pull.clone(), data_dir.clone());
+        async move {
+            let asked = request.skip_branch && request.skip_changes;
+            if !asked || request.notes || request.notes_mirror {
+                return Err(Answer::Decline);
+            }
+            own_status(&chats, auto_pull.as_ref(), &data_dir, request.repo_id).await
+        }
+    });
+    calls
+}
+
+/// Which repos there are, with none of the parts a page asks for.
+async fn list_repos(
+    chats: &ChatDatabase,
+    request: ListReposRequest,
+) -> Result<ListReposResponse, Answer> {
+    let ListReposRequest { ids, all, .. } = request.clone();
+    if (ids.is_empty() && !all) || request != (ListReposRequest { ids, all, ..Default::default() })
+    {
+        return Err(Answer::Decline);
+    }
+    let repos = registered_repos(chats, request.ids).await?;
+    Ok(ListReposResponse { repos, exclusive_writer: false })
+}
+
+/// Which build of coc this is: its `server/core/build-info.js`, written by the
+/// build, else `dev` as in coc's `server/core/build-metadata.ts`.
+#[derive(Debug, PartialEq, Eq)]
+struct Build {
+    version: String,
+    commit: String,
+}
+
+impl Build {
+    fn read(dist: &Path) -> Result<Self, String> {
+        let file = dist.join("server").join("core").join("build-info.js");
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self { version: "dev".into(), commit: "dev".into() });
+            }
+            Err(error) => return Err(format!("cannot read {}: {error}", file.display())),
+        };
+        let value = |name: &str| {
+            let start = format!("exports.{name} = \"");
+            let line = text.lines().find_map(|line| line.strip_prefix(&start));
+            line.and_then(|rest| rest.split('"').next())
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{} has no {name}", file.display()))
+        };
+        Ok(Self { version: value("BUILD_VERSION")?, commit: value("BUILD_COMMIT")? })
+    }
+}
+
+/// `os.tmpdir()`.
+fn temp_dir() -> String {
+    let dir = if cfg!(windows) {
+        std::env::temp_dir().to_string_lossy().into_owned()
+    } else {
+        let named =
+            ["TMPDIR", "TMP", "TEMP"].into_iter().filter_map(|name| std::env::var(name).ok());
+        named.into_iter().find(|dir| !dir.is_empty()).unwrap_or_else(|| "/tmp".into())
+    };
+    let trimmed = dir.trim_end_matches(std::path::is_separator);
+    // A root keeps its separator.
+    if trimmed.is_empty() || trimmed.ends_with(':') {
+        dir
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// The zone this computer is in, `TZ` first.
+fn time_zone() -> String {
+    let named =
+        std::env::var("TZ").ok().filter(|zone| zone.contains('/') && !zone.starts_with([':', '/']));
+    named.or_else(|| iana_time_zone::get_timezone().ok()).unwrap_or_else(|| "UTC".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_api_version_is_the_one_of_coc_api() {
+        let file =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../coc-api/src/api-version.ts");
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(text.contains(&format!("API_VERSION = {API_VERSION};")), "{text}");
+    }
+
+    #[test]
+    fn reads_which_build_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let build =
+            |version: &str, commit: &str| Build { version: version.into(), commit: commit.into() };
+        assert_eq!(Build::read(dir.path()), Ok(build("dev", "dev")));
+        let core = dir.path().join("server").join("core");
+        std::fs::create_dir_all(&core).unwrap();
+        let file = core.join("build-info.js");
+        let text = "exports.BUILD_VERSION = exports.BUILD_COMMIT = void 0;\nexports.BUILD_COMMIT = \"abc\";\nexports.BUILD_VERSION = \"3.5.91+22\";\n";
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(Build::read(dir.path()), Ok(build("3.5.91+22", "abc")));
+        std::fs::write(&file, "").unwrap();
+        assert!(Build::read(dir.path()).unwrap_err().ends_with("has no BUILD_VERSION"));
+    }
+}

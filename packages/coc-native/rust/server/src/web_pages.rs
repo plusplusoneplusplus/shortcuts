@@ -256,7 +256,7 @@ impl WebPages {
                 js: js.hash(),
                 version: &version(""),
                 // `/api/health` tells an open page the same id.
-                build: &short_hash(&[css.hash().as_bytes(), js.hash().as_bytes()]),
+                build: &build_of(&css, &js),
             };
             let mut res = Response::new(full(html.html().into()));
             set(&mut res, header::CONTENT_TYPE, "text/html; charset=utf-8");
@@ -268,6 +268,14 @@ impl WebPages {
         set(&mut res, header::CONTENT_SECURITY_POLICY, "frame-ancestors 'self'");
         set(&mut res, header::X_FRAME_OPTIONS, "SAMEORIGIN");
         Ok(res)
+    }
+
+    /// The id of the built dashboard, which an open page compares with its own.
+    pub async fn build_id(&self) -> Result<String, String> {
+        let options = self.options.get().ok_or("the dashboard is not open yet")?;
+        let css = self.bundle(options, "css").await?;
+        let js = self.bundle(options, "js").await?;
+        Ok(build_of(&css, &js))
     }
 
     /// The dashboard's script (`js`) or style (`css`).
@@ -341,6 +349,10 @@ fn short_hash(parts: &[&[u8]]) -> String {
 
 fn has_seen(request: &HeaderMap, etag: &str) -> bool {
     request.get(header::IF_NONE_MATCH).is_some_and(|seen| seen.as_bytes() == etag.as_bytes())
+}
+
+fn build_of(css: &TextFile, js: &TextFile) -> String {
+    short_hash(&[css.hash().as_bytes(), js.hash().as_bytes()])
 }
 
 /// The hash and the kind in `/assets/bundle.<hash>.css|js`.

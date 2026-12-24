@@ -103,11 +103,12 @@ async fn node_answers_what_only_it_knows() {
     let got = front.node_got();
     assert_eq!(got[0].0, "/__coc_internal/v1/query/repo-git-status");
     assert_eq!(got.len(), 1);
-    // Nor this computer's name, which a new repo's id is made from.
+    // It only hears of a new repo.
     let create = json!({ "rootPath": data.path() });
-    assert_eq!(front.rpc("ProjectService/CreateRepo", create).await["code"], "internal");
+    let created = front.rpc("ProjectService/CreateRepo", create).await;
+    assert_eq!(created["repo"]["rootPath"], json!(data.path()), "{created}");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
+    assert_eq!(paths, ["/__coc_internal/v1/event/repo-changed"]);
 }
 
 #[tokio::test]

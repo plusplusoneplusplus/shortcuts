@@ -71,7 +71,7 @@ pub struct Kept {
 
 impl Machines {
     /// The other servers, when this process keeps them and the channel to them.
-    fn remotes(&self) -> Option<Directory> {
+    pub(super) fn remotes(&self) -> Option<Directory> {
         let (servers, peers) = (self.servers.clone()?, self.peers.clone()?);
         Some(Directory::new(servers, peers, Arc::clone(&self.kept.listed)))
     }

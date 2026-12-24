@@ -9,7 +9,9 @@
 //! whose answer got lost is not made twice.
 //!
 //! Left to Node (`agent-tool-op`): images, which are files of its own; the
-//! running turn a cancel stops; other servers, sandboxes and Ralph.
+//! running turn a cancel stops; sandboxes and Ralph here. Chats on other
+//! servers are started and followed up by the workspace directory when this
+//! process keeps the servers and the channel, and by Node otherwise.
 
 use std::sync::Arc;
 
@@ -84,7 +86,18 @@ impl BoundHost<'_> {
                 }
             }
             "directory.postChat" | "directory.startChat" => {
-                self.host.node(op, vec![first, self.images()]).await
+                let remotes =
+                    self.host.tools.0.machines.get().and_then(|machines| machines.remotes());
+                match remotes {
+                    Some(remotes) if !self.has_images() => {
+                        let done = match op {
+                            "directory.postChat" => remotes.post_chat(&first).await,
+                            _ => remotes.start_chat(&first).await,
+                        };
+                        Ok(done.unwrap_or_else(|failed| failed.js()))
+                    }
+                    _ => self.host.node(op, vec![first, self.images()]).await,
+                }
             }
             _ => return None,
         })
