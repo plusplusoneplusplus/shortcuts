@@ -22,7 +22,7 @@ pub const BUCKET: &str = "drop-off";
 /// Whose key gets in: the access key id, the storage account or the service
 /// account.
 pub const IDENTITY: &str = "ada0storage";
-pub const SECRET: &str = "bWFkZS11cC1rZXktZm9yLXRlc3Rz";
+pub const SECRET: &str = "AAAATESTKEYAAAAA";
 
 pub struct File {
     pub bytes: Vec<u8>,
