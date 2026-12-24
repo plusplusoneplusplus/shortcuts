@@ -25,7 +25,8 @@
  * run side by side, each in its own worktrees.
  *
  * Asking again and step 4 run from one background job (`remote-project-chats:advance`)
- * that polls every preparing link, so they survive restarts. The first message stays
+ * that polls every preparing link, so they survive restarts. With `starts`,
+ * coc-server does all of 3 and 4 (see `front-thread-starts.ts`). The first message stays
  * in the link only until it is queued. Listing merges the links with the
  * remote's live `SandboxService.ListSandboxes(origin)` answer; an unreachable remote
  * leaves the links as last known, flagged offline.
@@ -50,6 +51,7 @@ import { listProjectContext } from '@plusplusoneplusplus/coc-native';
 import { RemoteChatAdmissionError, type RemoteServerSource } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
+import type { FrontThreadStarts } from './front-thread-starts';
 import { SandboxError, type SandboxCopySource, type SandboxService } from './sandbox-service';
 import { LOCAL_SANDBOX_SERVER_ID, runSandboxOpSync } from '@plusplusoneplusplus/coc-native';
 import { projectExtensionsForSandbox } from '../workspaces/project-extensions';
@@ -218,6 +220,8 @@ export interface RemoteProjectChatsOptions {
     /** Queue a ChatService.CreateChat (`task`) chat body on this server, once per task id; resolves to the process id. */
     enqueueLocalChat?: (taskSpec: Record<string, unknown>, taskId: string) => Promise<string>;
     scheduler?: BackgroundScheduler;
+    /** Set when coc-server asks for the sandboxes and queues the first messages. */
+    starts?: Pick<FrontThreadStarts, 'ask'>;
     /**
      * Hands a thread's finished run back to the chat that started it. Without
      * it, threads are not watched for results.
@@ -429,12 +433,14 @@ export class RemoteProjectChats {
     constructor(private readonly options: RemoteProjectChatsOptions) {
         this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
         this.now = options.now ?? (() => new Date());
-        options.scheduler?.register({
-            id: ADVANCE_JOB_ID,
-            when: { every: ADVANCE_EVERY_MS },
-            enabled: () => this.hasPending(),
-            run: () => this.advance(),
-        });
+        if (!options.starts) {
+            options.scheduler?.register({
+                id: ADVANCE_JOB_ID,
+                when: { every: ADVANCE_EVERY_MS },
+                enabled: () => this.hasPending(),
+                run: () => this.advance(),
+            });
+        }
         options.scheduler?.register({
             id: REPORT_JOB_ID,
             when: { every: REPORT_EVERY_MS },
@@ -551,7 +557,7 @@ export class RemoteProjectChats {
         }, this.now());
         // On disk before the server hears of it: a stop at any point after this leaves a thread to ask about again.
         this.links.put(projectId, linkId, link);
-        const refusal = await this.askFirst(link, host);
+        const refusal = this.options.starts ? await this.askFront(link, this.options.starts) : await this.askFirst(link, host);
         if (refusal) throw refusal;
         return rule('publicLink', { link: this.links.get(projectId, linkId) ?? link, label: host.label });
     }
@@ -572,6 +578,25 @@ export class RemoteProjectChats {
             this.linksChanged(link.projectId);
         }
         return refusal;
+    }
+
+    /** {@link askFirst}, done by coc-server. */
+    private async askFront({ projectId, id }: StoredLink, starts: Pick<FrontThreadStarts, 'ask'>): Promise<SandboxError | undefined> {
+        try {
+            const refusal = await starts.ask(projectId, id);
+            return refusal && new SandboxError(refusal.status, refusal.message);
+        } catch (error) {
+            // The thread is stored, so coc-server asks for it: an error here would have it started twice.
+            console.error(`[remote-project-chats] coc-server did not say how asking for thread ${id} went:`, error);
+            return undefined;
+        }
+    }
+
+    /** coc-server changed the link of a thread, or forgot it. */
+    frontChanged(projectId: string, id: string): void {
+        if (!this.links.get(projectId, id)) return this.forgotten(projectId, id);
+        this.floors.set(id, ++this.events);
+        this.linksChanged(projectId);
     }
 
     /** What coc-server needs to start a thread on `serverId` (its `services/sandbox_thread_starts.rs`); undefined for an unknown server. */

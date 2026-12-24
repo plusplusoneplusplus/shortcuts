@@ -63,6 +63,12 @@ impl Front {
         Self { child, lines }
     }
 
+    /// Without a Node server; `node` names no program, so starting one would fail.
+    fn without_node(flags: &[&str], env: &[(&str, &str)]) -> Self {
+        let flags: Vec<&str> = ["--without-node"].iter().chain(flags).copied().collect();
+        Self::start_with_env("no-such-node", &[], &flags, env)
+    }
+
     /// Waits for the stderr line starting with `prefix` and answers the rest.
     fn line(&self, prefix: &str) -> String {
         let deadline = Instant::now() + WAIT;
@@ -288,6 +294,45 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
         assert_eq!(unsafe { libc::kill(front.child.id() as libc::pid_t, signal) }, 0);
         assert_eq!(front.wait().code(), Some(code), "signal {signal}");
     }
+}
+
+#[test]
+fn runs_without_node_and_says_what_is_missing() {
+    let front = Front::without_node(&[], &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")]);
+    let port = front.port();
+    front.line("[coc-server] ready, without Node, so these are missing:");
+    let left = front.line("[coc-server]   - what these leave to Node: ");
+    assert!(left.contains("COC_STORE_OWNER_SQLITE"), "{left}");
+    assert!(!left.contains("COC_SERVICE_OWNER_SETTING_SERVICE"), "{left}");
+
+    let (status, body) = get(port, "/api/repos/secret-name");
+    assert_eq!(status, 501);
+    assert!(body.contains("runs without Node, which GET /api/repos still needs"), "{body}");
+    assert_eq!(front.line("[coc-server] missing without Node: "), "GET /api/repos");
+
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    let (status, body) = post_json(localhost, port, "/rpc/coc.v1.ChatService/ListChats", "{}");
+    assert_eq!(status, 501);
+    assert!(body.contains(r#""code":"unimplemented""#), "{body}");
+    assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
+}
+
+#[test]
+fn a_control_channel_that_ends_stops_a_server_without_node() {
+    let mut front = Front::without_node(&["--forward-stdin"], &[]);
+    front.line("[coc-server] ready");
+    drop(front.child.stdin.take());
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_signal_stops_a_server_without_node() {
+    let mut front = Front::without_node(&[], &[]);
+    front.line("[coc-server] ready");
+    // SAFETY: signals this test's own child.
+    unsafe { libc::kill(front.child.id() as libc::pid_t, libc::SIGTERM) };
+    assert_eq!(front.wait().code(), Some(0));
 }
 
 /// This machine's address on its default route, if it has one (no packet is
