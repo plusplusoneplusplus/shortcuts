@@ -101,6 +101,8 @@ struct State {
     workspaces: HashMap<String, Option<String>>,
     /// The schedules that wait for repo events, by workspace.
     watched: HashMap<String, Vec<Js>>,
+    /// How watching each workspace's repo goes, as the pages show it.
+    event_sources: HashMap<String, Js>,
     /// The zone cron expressions are read in.
     time_zone: String,
     /// The cron expression each set clock follows.
@@ -215,6 +217,7 @@ impl ScheduleRuns {
             state: Mutex::new(State {
                 workspaces: HashMap::new(),
                 watched: HashMap::new(),
+                event_sources: HashMap::new(),
                 time_zone: "UTC".to_owned(),
                 armed: HashMap::new(),
                 running: HashMap::new(),
@@ -501,6 +504,39 @@ impl ScheduleRuns {
         }
         *state.running.entry(key.clone()).or_default() += 1;
         true
+    }
+
+    /// Where a workspace's repo events come from.
+    pub fn event_source(&self, workspace: &str) -> Js {
+        let source = self.state().event_sources.get(workspace).cloned();
+        source.unwrap_or_else(|| Js::obj(vec![("state", Js::str("idle"))]))
+    }
+
+    pub(crate) fn set_event_source(&self, workspace: &str, source: Js) {
+        self.state().event_sources.insert(workspace.to_owned(), source);
+    }
+
+    /// Run a schedule now because a person asked, and wait for the run's end;
+    /// answers the run's id. `None`: there is no such schedule.
+    pub async fn run_by_hand(
+        &self,
+        workspace: &str,
+        root: Option<String>,
+        schedule: &str,
+        text: &str,
+    ) -> Result<Option<String>, String> {
+        // Node may not have named the workspace yet.
+        self.state().workspaces.entry(workspace.to_owned()).or_insert(root);
+        let key = Key { workspace: workspace.to_owned(), schedule: schedule.to_owned() };
+        let mut what = Js::obj(vec![("trigger", Js::str("manual"))]);
+        if !text.is_empty() {
+            what.set("text", Js::str(text));
+        }
+        let (over, ended) = oneshot::channel();
+        let fired = self.fire(key, Fire { what, over: Some(Over::Here(over)) }).await?;
+        let Some(run) = fired["run"]["id"].as_str() else { return Ok(None) };
+        let _ = ended.await;
+        Ok(Some(run.to_owned()))
     }
 
     /// Fire a schedule for a repo event: `what` is `{text, summary, event}`.
