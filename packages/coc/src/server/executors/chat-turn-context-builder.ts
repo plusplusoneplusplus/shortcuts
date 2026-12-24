@@ -24,6 +24,7 @@ import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes
 import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
+import { linkedPullRequestTools } from '../llm-tools/linked-pull-requests-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
@@ -423,6 +424,9 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             ...(input.processId ? { processId: input.processId } : {}),
             ...(input.askUser ? { askUser: input.askUser.deps } : {}),
         }));
+        if (input.processId) {
+            toolBundle.tools.push(...linkedPullRequestTools({ dataDir: input.dataDir, projectId: input.workspaceId, processId: input.processId }));
+        }
     }
 
     let canvasExtensions: { extensionKey: string; description?: string }[] | undefined;

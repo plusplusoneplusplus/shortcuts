@@ -114,7 +114,7 @@ import type { LifecycleRuntime } from './executor-runtime-contracts';
 import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
-import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
+import { isMessagingJobOrigin, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { connectorMessagingOrigin } from '../messaging/job-notices';
 import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 
@@ -197,6 +197,15 @@ export interface LifecycleRunnerOptions {
      * (`context.source === 'trigger'` and `typeof context.triggerId === 'string'`).
      */
     onTriggerActionComplete?: (triggerId: string, success: boolean, deliveryId?: string) => Promise<void> | void;
+}
+
+/**
+ * coc-server does what follows a turn it ran (`rust/server/src/turn_after.rs`):
+ * the automatic compaction, the messages that waited, the plan file and the
+ * cron or watch that sent the message. Not the title.
+ */
+function afterTurnInServer(taskId: string): boolean {
+    return storeOwner('turn_after') === 'server' && serverTurns().hasRun(taskId);
 }
 
 /**
@@ -549,11 +558,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // Snapshot before hooks/draining can advance this chat to another request.
                 const followUpFailure = followUpFailureError(followUpProcess);
                 if (followUpProcess && this.dataDir && !serverTurns().hasRun(task.id)) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
-                const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
+                const afterHere = afterTurnInServer(task.id);
+                const responded = !afterHere && !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
                     && followUpProcess?.status === 'completed';
                 if (responded) await opts.onResponseCompleted!(followUpPayload.processId!);
                 // Drain pending messages after the response boundary
-                if (opts.onDrainPendingMessages) {
+                if (opts.onDrainPendingMessages && !afterHere) {
                     try {
                         await opts.onDrainPendingMessages(followUpPayload.processId!, task.id);
                     } catch (err) {
@@ -584,19 +594,23 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         logger.debug(LogCategory.AI, `[QueueExecutor] Failed to route Ralph final-check repair turn for ${followUpPayload.processId}: ${err instanceof Error ? err.message : String(err)}`);
                     }
                 }
-                // Notify cron executor that a cron-originated tick has finished successfully
-                await notifyCronTickComplete(opts, ctx, true, logger);
-                // Notify trigger manager that a trigger-originated action has finished successfully
-                await notifyTriggerActionComplete(opts, ctx, true, logger);
+                if (!afterHere) {
+                    // Notify cron executor that a cron-originated tick has finished successfully
+                    await notifyCronTickComplete(opts, ctx, true, logger);
+                    // Notify trigger manager that a trigger-originated action has finished successfully
+                    await notifyTriggerActionComplete(opts, ctx, true, logger);
+                }
                 return { success: true, durationMs: duration };
             } catch (error) {
                 const errorMsg = error instanceof Error ? error.message : String(error);
                 const duration = Date.now() - startTime;
                 logger.debug(LogCategory.AI, `[QueueExecutor] Follow-up task ${task.id} failed in ${duration}ms: ${errorMsg}`);
-                // Notify cron executor that a cron-originated tick has failed
-                await notifyCronTickComplete(opts, ctx, false, logger);
-                // Notify trigger manager that a trigger-originated action has failed
-                await notifyTriggerActionComplete(opts, ctx, false, logger);
+                if (!afterTurnInServer(task.id)) {
+                    // Notify cron executor that a cron-originated tick has failed
+                    await notifyCronTickComplete(opts, ctx, false, logger);
+                    // Notify trigger manager that a trigger-originated action has failed
+                    await notifyTriggerActionComplete(opts, ctx, false, logger);
+                }
                 return { success: false, error: error instanceof Error ? error : new Error(errorMsg), durationMs: duration };
             } finally {
                 cleanupChatAttachmentTempDir(imageTempDir, followUpPayload.attachments, followUpPayload.images);
@@ -1033,10 +1047,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     await reconcileRalphGoal(currentProc, { dataDir: this.dataDir, store: this.store });
                 }
 
-                if (finalStatus === 'completed' && opts.onResponseCompleted) {
+                const afterHere = written && afterTurnInServer(task.id);
+                if (finalStatus === 'completed' && opts.onResponseCompleted && !afterHere) {
                     await opts.onResponseCompleted(processId);
                 }
-                if (finalStatus === 'completed' && opts.onDrainPendingMessages) {
+                if (finalStatus === 'completed' && opts.onDrainPendingMessages && !afterHere) {
                     try {
                         await opts.onDrainPendingMessages(processId, task.id);
                     } catch (err) {
@@ -1054,7 +1069,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 }
 
                 // Eagerly detect .plan.md in Ask planning conversations and set planFilePath.
-                if (currentProc && (currentProc.metadata as any)?.mode === 'ask' && !(currentProc.metadata as any)?.planFilePath) {
+                if (!afterHere && currentProc && (currentProc.metadata as any)?.mode === 'ask' && !(currentProc.metadata as any)?.planFilePath) {
                     const detected = scanTurnsForPlanFile(combinedTurns);
                     if (detected) {
                         try {

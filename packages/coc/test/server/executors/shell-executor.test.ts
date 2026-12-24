@@ -134,6 +134,16 @@ describe('ShellExecutor', () => {
         expect(result.response).toContain('Timed out');
     }, 2000);
 
+    it('a stopped script never succeeds, whatever its shell says', async () => {
+        const child = Object.assign(makeFakeChild(), { pid: 0x7fffffff });
+        mockSpawn.mockReturnValue(child);
+        const stop = new AbortController();
+        const resultPromise = new ShellExecutor(store).execute(makeTask({ id: 'sh-4' }), stop.signal);
+        stop.abort();
+        child.emit('close', 0);
+        expect(await resultPromise).toMatchObject({ success: false, result: { exitCode: null } });
+    });
+
     it('uses payload workingDirectory over default', async () => {
         const child = makeFakeChild();
         mockSpawn.mockReturnValue(child);

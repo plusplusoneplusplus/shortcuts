@@ -196,7 +196,7 @@ export interface RuntimeDashboardConfig {
     /** Whether a repo group's Workspace chat list aggregates member chats (feature flag, default off). */
     repoGroupAggregatedChatsEnabled: boolean;
     splitWorkspacePanelEnabled: boolean;
-    /** Whether the Projects shell (new look) replaces the classic dashboard shell (feature flag, default off). */
+    /** Whether the Projects shell (new look) replaces the classic dashboard shell (feature flag, default on). */
     projectsShellEnabled: boolean;
     /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */
     voiceDictationEnabled: boolean;

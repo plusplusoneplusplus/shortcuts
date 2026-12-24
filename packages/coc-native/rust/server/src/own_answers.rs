@@ -5,7 +5,8 @@
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
-//! [`crate::own_turn_tools`].
+//! [`crate::own_turn_tools`], and what ends a chat's work in
+//! [`crate::own_chat_ends`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -23,6 +24,7 @@ use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::count_processes;
+use futures_util::future::{BoxFuture, FutureExt};
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
@@ -30,10 +32,13 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
+use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
+use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
@@ -52,13 +57,8 @@ use crate::without_node::json_answer;
 const API_VERSION: i32 = 55;
 
 /// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 5] = [
-    "config-saved",
-    "project-changed",
-    "repo-changed",
-    "sandbox-thread-changed",
-    "schedule-changed",
-];
+const MORE_IN_NODE: [&str; 4] =
+    ["config-saved", "project-changed", "repo-changed", "schedule-changed"];
 
 /// The time an answer gets to reach its caller before a restart.
 const FLUSH: Duration = Duration::from_millis(200);
@@ -86,9 +86,11 @@ pub struct OwnAnswers {
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
     skills: Option<OwnSkills>,
+    sandboxes: Option<OwnSandboxes>,
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
+    ends: Option<ChatEnds>,
     restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -115,7 +117,6 @@ impl OwnAnswers {
             providers.clone(),
         );
         Ok(Self {
-            identity,
             started: Instant::now(),
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
@@ -128,10 +129,18 @@ impl OwnAnswers {
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
+            sandboxes: OwnSandboxes::new(
+                &stores,
+                served.clone(),
+                changes.clone(),
+                (data_dir.clone(), identity.clone()),
+            ),
             turns: TurnStarts::new(&stores, &data_dir),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
+            ends: ChatEnds::new(&stores),
             providers,
+            identity,
             restart: Notify::new(),
             stores,
             served,
@@ -235,9 +244,18 @@ impl OwnAnswers {
                 Some(answer) => answer,
                 None => match self.recovery.as_ref()?.act(body).await {
                     Some(answer) => answer,
-                    None => self.limits.as_ref()?.act(body).await?,
+                    None => match self.limits.as_ref()?.act(body).await {
+                        Some(answer) => answer,
+                        None => {
+                            let answer = self.ends.as_ref()?.act(body).await?;
+                            self.work_ended(body["chatId"].as_str().unwrap_or_default()).await;
+                            answer
+                        }
+                    },
                 },
             },
+            // The queue's own signal has ended the work around the turn too.
+            "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
@@ -262,8 +280,41 @@ impl OwnAnswers {
             "turn-context" | "turn-event" | "turn-ended" => {
                 return self.turns.as_ref()?.answer(name, body).await?.transpose();
             }
+            _ if name.starts_with("sandbox-") => {
+                let stop = |chat| self.stop_chat(chat);
+                return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
+            }
             _ => return self.queue(name, body).await,
         })
+    }
+
+    /// Stop `chat` as its Stop button does.
+    fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
+        async move {
+            let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
+            let stopped = ends.stop(&chat).await;
+            self.work_ended(&chat).await;
+            match stopped? {
+                Stopped::Refused { message, .. } => Err(message),
+                Stopped::Done(_) | Stopped::Idle(_) => Ok(()),
+            }
+        }
+        .boxed()
+    }
+
+    /// The pages see that work of `chat` ended; empty for that of any chat.
+    async fn work_ended(&self, chat: &str) {
+        if !chat.is_empty() {
+            self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;
+        }
+        self.changes.tell("queue-changed", &Value::Null);
+    }
+
+    /// `turns` are the ones that run in this process.
+    pub fn runs_turns(&self, turns: &ChatTurns) {
+        if let Some(ends) = &self.ends {
+            let _ = ends.turns.set(turns.clone());
+        }
     }
 
     /// The lines of the stream `run-task`: a task that its queue started runs
@@ -289,7 +340,7 @@ impl OwnAnswers {
             if name == "queue-new-chat" && body["models"] == true {
                 answer["models"] = self.new_chat_models(answer, body).await;
             }
-            if name == "queue-add" {
+            if name == "queue-add" || name == "schedule-task" {
                 if let Some(id) = answer["id"].as_str() {
                     let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
                     self.changes.tell("chat-changed", &chat);
@@ -351,6 +402,9 @@ impl OwnAnswers {
             }
             if let Some(limits) = &self.limits {
                 limits.changed(chat).await;
+            }
+            if let Some(sandboxes) = &self.sandboxes {
+                sandboxes.changed(chat);
             }
         }
         let told = self.changes.tell(name, body);

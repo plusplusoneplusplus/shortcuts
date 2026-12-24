@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::{AskError, Handle, Out, Request, Session};
+use super::{AskError, Ending, Handle, Out, Request, Session};
 use crate::claude_turns::{lock, Query};
 
 const ABORTED: &str = "Claude Code process aborted by user";
@@ -127,9 +127,9 @@ struct Turn<'a> {
     /// The user ended a finished reply's background tasks: that is success,
     /// even if the CLI exits hard while closing.
     tasks_stopped: bool,
-    /// The reply could not be stored: the turn fails, whatever the CLI says.
-    unwritten: bool,
     ending: Option<JoinHandle<()>>,
+    /// Where `ending` goes when the turn is over first.
+    ends: Ending,
     /// The CLI's open questions, by its request id.
     questions: Arc<Mutex<HashMap<String, u64>>>,
 }
@@ -170,8 +170,8 @@ pub(super) async fn run(
         aborted: false,
         idle_timed_out: false,
         tasks_stopped: false,
-        unwritten: false,
         ending: None,
+        ends: handle.ending.clone(),
         questions: Arc::default(),
     };
     let end = match turn.push_message(&request.content, Some(&prompt)) {
@@ -366,7 +366,7 @@ impl Turn<'_> {
         for action in actions {
             match action {
                 ClaudeTurnAction::Chunk(text) => {
-                    self.write_chunk(&text).await?;
+                    self.write_chunk(&text).await;
                     self.out.emit(json!({ "kind": "chunk", "text": text }));
                 }
                 ClaudeTurnAction::SessionId(id) => {
@@ -375,8 +375,7 @@ impl Turn<'_> {
                 ClaudeTurnAction::Inventory(init) => self.inventory(init).await?,
                 ClaudeTurnAction::Tool { event, args } => {
                     if let Some(reply) = &self.request.reply {
-                        let stored = reply.tool(&event).await;
-                        self.stored(stored)?;
+                        reply.tool(&event).await;
                     }
                     self.out.emit(json!({ "kind": "tool", "json": event, "args": args }));
                 }
@@ -414,19 +413,10 @@ impl Turn<'_> {
     }
 
     /// Reply text into the chat's live turn, when it is written here.
-    async fn write_chunk(&mut self, text: &str) -> Result<(), String> {
-        match &self.request.reply {
-            Some(reply) => {
-                let stored = reply.chunk(text).await;
-                self.stored(stored)
-            }
-            None => Ok(()),
+    async fn write_chunk(&mut self, text: &str) {
+        if let Some(reply) = &self.request.reply {
+            reply.chunk(text).await;
         }
-    }
-
-    fn stored(&mut self, stored: Result<(), String>) -> Result<(), String> {
-        self.unwritten |= stored.is_err();
-        stored
     }
 
     /// Have Node store the tool inventory, before the turn goes on.
@@ -657,9 +647,7 @@ impl Turn<'_> {
         let mut done = self.outcome(end).await;
         if done.result["success"] == true {
             // Node's Claude service ends a reply with an empty chunk.
-            if let Err(message) = self.write_chunk("").await {
-                done = Done::thrown(message, done.session_id, Vec::new());
-            }
+            self.write_chunk("").await;
         } else if let Some(reply) = &self.request.reply {
             // coc's `settleStoppedTools`: a stopped turn leaves no call running.
             if *self.stop.borrow() {
@@ -680,9 +668,12 @@ impl Turn<'_> {
                 self.session.query.close().await;
             }
         }
-        // Stop reports done only once the chat's processes are gone.
         if let Some(ending) = self.ending.take() {
-            let _ = ending.await;
+            match self.aborted {
+                // What there was of the reply is stored meanwhile.
+                true => *lock(&self.ends) = Some(ending),
+                false => drop(ending.await),
+            }
         }
         (done, keep.then_some(self.session.lines))
     }
@@ -708,9 +699,7 @@ impl Turn<'_> {
         };
         match end {
             End::Failed(error) => Done::failed(error, session_id),
-            End::Thrown(_) if self.tasks_stopped && !self.aborted && !self.unwritten => {
-                self.completed(session_id)
-            }
+            End::Thrown(_) if self.tasks_stopped && !self.aborted => self.completed(session_id),
             End::Thrown(message) => {
                 let message = if self.idle_timed_out {
                     let idle_ms = self.request.idle_timeout_ms;

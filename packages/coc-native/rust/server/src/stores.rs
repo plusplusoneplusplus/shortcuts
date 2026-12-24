@@ -54,6 +54,7 @@ use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
 use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::shell_scripts::ShellScripts;
+use crate::storage_accounts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
@@ -62,6 +63,7 @@ use crate::terminals::Terminals;
 use crate::thread_results::ThreadResults;
 use crate::tool_scripts::ToolScripts;
 use crate::transforms::Transforms;
+use crate::turn_after::TurnAfter;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 use crate::web_pages::WebPages;
@@ -133,6 +135,8 @@ pub struct Stores {
     pub dreams: Option<Dreams>,
     /// Commands chats left running, and tasks that hang or were marked failed.
     pub running_work: Option<RunningWork>,
+    /// What follows the chat turns that run here.
+    pub turn_after: Option<TurnAfter>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
@@ -143,6 +147,9 @@ pub struct Stores {
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
+    /// Signs people in to the cloud storage they share artifacts with. Without
+    /// one, nothing can be shared.
+    pub storage_app: Option<storage_accounts::microsoft::App>,
 }
 
 impl Stores {
@@ -158,7 +165,7 @@ impl Stores {
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
         let schedules = owned(StoreId::Schedules).then(FileStore::schedules);
         let queue = queued.map(TaskQueues::new);
-        // `check_stores` refuses this one without the others.
+        // `unmet_needs` refuses this one without the others.
         let schedule_runs = match (&chats, &schedules, &queue) {
             (Some(chats), Some(files), Some(queue)) if owned(StoreId::ScheduleRuns) => {
                 Some(ScheduleRuns::new(chats.clone(), files.clone(), queue.clone()))
@@ -191,10 +198,19 @@ impl Stores {
         let running_work = (chats.clone().zip(queue.clone()))
             .filter(|_| owned(StoreId::RunningWork))
             .map(|(chats, queue)| RunningWork::new(chats, queue));
+        let turn_after = match (&chats, &queue, &chat_delivery, &chat_timers, &pr_watches) {
+            (Some(chats), Some(queue), Some(delivery), Some(timers), Some(watches))
+                if owned(StoreId::TurnAfter) =>
+            {
+                let (chats, queue) = (chats.clone(), queue.clone());
+                Some(TurnAfter::new(chats, queue, delivery, timers.clone(), watches.clone()))
+            }
+            _ => None,
+        };
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
-        // `check_stores` refuses this one without the agent catalog.
+        // `unmet_needs` refuses this one without the agent catalog.
         let notes_sync =
             transforms.clone().filter(|_| owned(StoreId::NotesSync)).map(NotesSync::new);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
@@ -216,7 +232,7 @@ impl Stores {
             }
             _ => None,
         };
-        // `check_stores` refuses this one without the database.
+        // `unmet_needs` refuses this one without the database.
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
@@ -275,7 +291,7 @@ impl Stores {
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
-            // `check_stores` refuses this one without the settings.
+            // `unmet_needs` refuses this one without the settings.
             web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -305,6 +321,7 @@ impl Stores {
                     .with_machines(machines)
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_linked_plans(linked_plans.clone())
                     .with_browsers(browsers)
             }),
             mcp_client,
@@ -325,10 +342,12 @@ impl Stores {
             project_replies,
             dreams,
             running_work,
+            turn_after,
             thread_results,
             thread_starts,
             linked_plans,
             messaging,
+            storage_app: storage_accounts::microsoft::App::from_env(),
         }
     }
 

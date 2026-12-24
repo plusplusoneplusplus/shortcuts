@@ -30,8 +30,7 @@
 //!   `COC_STORE_OWNER_SQLITE=server` both on), the reply is also written here
 //!   ([`crate::turn_writes`]): every `chunk` and `tool` goes into the chat's
 //!   live turn before its line, a finished reply ends with an empty chunk, and
-//!   a stopped one fails its open tool calls. A reply that cannot be stored
-//!   fails the turn.
+//!   a stopped one fails its open tool calls.
 //!
 //!   Lines: `started`; `account {info}`; `usage {usage}`; the turn's actions as
 //!   the addon's `ClaudeTurnOutput` (`chunk`, `sessionId`, `tool`,
@@ -79,6 +78,7 @@ use std::time::Duration;
 use coc_native_core::claude::ClaudeSpawnOptions;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
 
 use crate::chat_database::ChatDatabase;
 use crate::claude_turns::{
@@ -215,12 +215,42 @@ impl Out {
     }
 }
 
+/// The end of a stopped turn's processes, while it is awaited.
+type Ending = Arc<Mutex<Option<JoinHandle<()>>>>;
+
+/// `lines`, its `done` said only once the turn's processes are gone: Node
+/// takes the chat for stopped then.
+fn done_after_processes(
+    mut lines: mpsc::UnboundedReceiver<Value>,
+    ending: Ending,
+) -> mpsc::UnboundedReceiver<Value> {
+    let (passed, answer) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(line) = lines.recv().await {
+            if line["kind"] == "done" {
+                let ending = lock(&ending).take();
+                if let Some(ending) = ending {
+                    let _ = ending.await;
+                }
+                // `done` is the last line.
+                while let Ok(line) = lines.try_recv() {
+                    let _ = passed.send(line);
+                }
+            }
+            let _ = passed.send(line);
+        }
+    });
+    answer
+}
+
 /// What reaches a running turn.
 #[derive(Clone)]
 struct Handle {
     out: Arc<Out>,
     commands: mpsc::UnboundedSender<Command>,
     stop: Arc<watch::Sender<bool>>,
+    /// Ends the processes of a stopped turn; there once its `done` line is.
+    ending: Ending,
 }
 
 impl Handle {
@@ -345,6 +375,7 @@ impl Runs {
         let request = Request::parse(body, self.chats.as_ref())?;
         let (handle, run_lines) = self.start(id, request)?;
         let (node, answer) = mpsc::channel(LINE_QUEUE);
+        let run_lines = done_after_processes(run_lines, handle.ending.clone());
         tokio::spawn(async move {
             if forward(run_lines, node).await {
                 handle.stop.send_replace(true);
@@ -353,7 +384,8 @@ impl Runs {
         Ok(answer)
     }
 
-    /// Start the turn `request` as run `id`; its lines end with `done`.
+    /// Start the turn `request` as run `id`; its lines end with `done`, which
+    /// does not wait for the processes of a stopped turn ([`Handle::ending`]).
     fn start(
         &self,
         id: String,
@@ -369,6 +401,7 @@ impl Runs {
             }),
             commands,
             stop: Arc::new(watch::channel(false).0),
+            ending: Ending::default(),
         };
         {
             let mut runs = lock(&self.runs);

@@ -49,6 +49,7 @@ use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 use crate::shell_scripts::ShellScripts;
 use crate::teams_mcp_tokens::TeamsMcpTokens;
+use crate::turn_after::{Ended, TurnAfter};
 use crate::turn_end::TurnEnd;
 use crate::turn_goal::{self, GoalChecker};
 use crate::turn_guard::{Approvals, Guard};
@@ -77,16 +78,26 @@ struct Inner {
     running: Mutex<HashMap<String, Running>>,
     /// Once this process ends.
     stopping: AtomicBool,
+    /// What follows a turn, when that is this process's (`turn_after`).
+    after: OnceLock<TurnAfter>,
 }
 
 /// The providers whose turns run here, by name.
 pub type Providers = Vec<(&'static str, Arc<dyn Provider>)>;
+
+/// How long a stop waits for the turn's end to be stored: scripts that run
+/// after a turn may take longer.
+const STOP_WAIT: Duration = Duration::from_secs(5);
 
 /// How a chat's turn is reached while its task runs.
 struct Running {
     cancel: CancellationToken,
     /// Once the provider has it.
     steers: Option<Steers>,
+    /// Whether the provider was given it.
+    provided: bool,
+    /// Fires once the turn's end is stored.
+    stored: CancellationToken,
 }
 
 /// The way for messages into the running turn.
@@ -115,7 +126,10 @@ impl Inner {
     }
 
     fn hold(&self, chat: &str, cancel: CancellationToken) -> Held<'_> {
-        self.running().insert(chat.to_owned(), Running { cancel, steers: None });
+        self.running().insert(
+            chat.to_owned(),
+            Running { cancel, steers: None, provided: false, stored: CancellationToken::new() },
+        );
         Held { turns: self, chat: chat.to_owned() }
     }
 
@@ -183,7 +197,13 @@ impl ChatTurns {
             models: OneShots::default(),
             running: Mutex::default(),
             stopping: AtomicBool::default(),
+            after: OnceLock::new(),
         }))
+    }
+
+    /// Do what follows each turn here, before Node hears that it ended.
+    pub fn after_turns(&self, after: TurnAfter) {
+        let _ = self.0.after.set(after);
     }
 
     /// What runs the turns of `providers` for the queue.
@@ -201,15 +221,24 @@ impl ChatTurns {
         }
     }
 
+    /// Stop the turn of `chat`. Its end is stored by then, unless that takes
+    /// long: what the user sends next comes after the stopped reply.
+    pub(crate) async fn stop_turn(&self, chat: &str) {
+        let stored = self.0.running().get(chat).and_then(|running| {
+            running.cancel.cancel();
+            running.provided.then(|| running.stored.clone())
+        });
+        if let Some(stored) = stored {
+            let _ = tokio::time::timeout(STOP_WAIT, stored.cancelled()).await;
+        }
+    }
+
     pub fn register(&self, registry: &mut Registry) {
         let turns = self.clone();
         registry.register(AREA, "stop", move |body| {
             let turns = turns.clone();
             async move {
-                let chat = field(&body, "processId")?;
-                if let Some(running) = turns.0.running().get(chat) {
-                    running.cancel.cancel();
-                }
+                turns.stop_turn(field(&body, "processId")?).await;
                 Ok(Value::Null)
             }
         });
@@ -348,7 +377,26 @@ impl Runner for ChatRunner {
         let _held = self.turns.hold(&turn.process_id, stop.clone());
         let nobody = Providers::new();
         let providers = self.turns.node.get().map_or(&nobody, |(_, providers)| providers);
-        run_task(&self.node, &turn, providers, |begun| self.turn(&turn, begun, &stop)).await
+        run_task(&self.node, &turn, providers, |begun: Begun| {
+            let payload = begun.payload.clone();
+            let (turn, stop) = (&turn, &stop);
+            async move {
+                let end = self.turn(turn, begun, stop).await;
+                if let Some(running) = self.turns.running().get(&turn.process_id) {
+                    running.stored.cancel();
+                }
+                for (_, provider) in providers {
+                    provider.work_ended(&turn.process_id).await;
+                }
+                if let Some(after) = self.turns.after.get() {
+                    let stopped = stop.is_cancelled();
+                    let ended = Ended { payload: &payload, stopped, end: &end };
+                    after.after_turn(&self.node, turn, ended).await;
+                }
+                end
+            }
+        })
+        .await
     }
 }
 
@@ -484,6 +532,7 @@ impl ChatRunner {
         let taking = Arc::<RwLock<AtomicBool>>::default();
         if let Some(running) = self.turns.running().get_mut(chat) {
             running.steers = Some(Steers { to_provider, taking: Arc::clone(&taking) });
+            running.provided = true;
         }
         let links = Links {
             events: events.clone(),

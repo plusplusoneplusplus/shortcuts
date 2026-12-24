@@ -6,7 +6,7 @@ The dashboard is a React app in `packages/coc-dashboard/src/react/`, served by t
 
 There are two shells over the same data and routes:
 
-- **Projects shell** (`features/projects-shell/`, `features.projectsShell`, off by default): a sidebar with projects, recent chats and repos; the open chat in the center; a panel on the right.
+- **Projects shell** (`features/projects-shell/`, `features.projectsShell`, on by default): a sidebar with projects, recent chats and repos; the open chat in the center; a panel on the right.
 - **Classic shell** (`layout/`, `repos/`, `features/remote-shell/`): a header with scope and tabs, a chat and Git column, the main area and the same right panel. On mobile it shows bottom sheets and a scope bar.
 
 | Directory | Holds |
