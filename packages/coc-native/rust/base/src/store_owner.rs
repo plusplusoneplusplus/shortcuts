@@ -9,8 +9,10 @@
 //! upper-cased (`COC_STORE_OWNER_COMMENTS`). The front's Node child
 //! inherits its environment, so both processes read the same owners.
 //!
-//! Unset or empty means `node`; any other value than `node` or `server` is a
-//! configuration error, so a typo never silently picks an owner.
+//! Unset or empty means `node`, but `coc-server` first sets the switches that
+//! are on by default (`rust/server/src/owner_defaults.rs`). Any other value than
+//! `node` or `server` is a configuration error, so a typo never silently picks
+//! an owner.
 
 use std::fmt;
 use std::sync::OnceLock;

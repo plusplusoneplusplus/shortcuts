@@ -80,6 +80,7 @@ mod own_skills;
 pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
+mod owner_defaults;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -185,13 +186,33 @@ const TALLY_EVERY: Duration = Duration::from_secs(600);
 /// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     let owners = process_store_owners().map_err(|error| error.to_string())?;
-    check_stores(owners)?;
-    check_service_stores(owners, services)?;
+    check_needs(owners, services)?;
     Ok(Stores::for_owners(owners))
 }
 
-/// Refuses a store without the ones that it needs.
-fn check_stores(owners: &StoreOwners) -> Result<(), String> {
+/// A switch at `server` that needs another one there, which is not.
+struct Unmet {
+    switch: String,
+    needs: String,
+    why: String,
+}
+
+/// Refuses a store or service without the stores that it needs.
+fn check_needs(stores: &StoreOwners, services: &ServiceOwners) -> Result<(), String> {
+    match unmet_needs(stores, services).next() {
+        Some(Unmet { switch, needs, why }) => {
+            Err(format!("{switch}=server needs {needs}=server: {why}"))
+        }
+        None => Ok(()),
+    }
+}
+
+/// Every `server` store and service whose own needs are still Node's. Each
+/// service names the stores it needs in its own file (`STORES`).
+fn unmet_needs<'a>(
+    owners: &'a StoreOwners,
+    services: &'a ServiceOwners,
+) -> impl Iterator<Item = Unmet> + 'a {
     let needed = [
         (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
@@ -215,31 +236,6 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::Messaging, StoreId::Settings, "it follows the settings there"),
         (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
     ];
-    for (store, needs, why) in needed {
-        if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
-            let (store, needs) = (store.env_var(), needs.env_var());
-            return Err(format!("{store}=server needs {needs}=server: {why}"));
-        }
-    }
-    Ok(())
-}
-
-/// Refuses a `server` service whose stores are still Node's. Each service
-/// names the stores it needs in its own file (`STORES`).
-fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Result<(), String> {
-    for &(service, needs) in services::SERVICE_STORES {
-        for &store in needs {
-            if owners.owner(store) == StoreOwner::Node
-                && services.owner(service) == StoreOwner::Server
-            {
-                return Err(format!(
-                    "{}=server needs {}=server: a service moves after the stores it uses",
-                    env_var(service),
-                    store.env_var()
-                ));
-            }
-        }
-    }
     let in_database = [
         (StoreId::Queue, "queue is"),
         (StoreId::TeamsConnection, "attempts to connect are"),
@@ -252,18 +248,25 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::PrWatches, "pull request watches are"),
         (StoreId::Projects, "projects' chats are"),
     ];
-    for (store, what) in in_database {
-        if owners.owner(store) == StoreOwner::Server
-            && owners.owner(StoreId::Sqlite) == StoreOwner::Node
-        {
-            return Err(format!(
-                "{}=server needs {}=server: the {what} in the chat database",
-                store.env_var(),
-                StoreId::Sqlite.env_var()
-            ));
-        }
-    }
-    Ok(())
+    let is_node = |store| owners.owner(store) == StoreOwner::Node;
+    let of_services = services::SERVICE_STORES
+        .iter()
+        .filter(|(service, _)| services.owner(service) == StoreOwner::Server)
+        .flat_map(|&(service, needs)| needs.iter().map(move |&store| (service, store)))
+        .map(|(service, store)| {
+            (env_var(service), store, "a service moves after the stores it uses".to_owned())
+        });
+    let of_stores = needed.map(|(store, needs, why)| (store, needs, why.to_owned())).into_iter();
+    let in_database = in_database
+        .map(|(store, what)| (store, StoreId::Sqlite, format!("the {what} in the chat database")))
+        .into_iter();
+    of_stores
+        .chain(in_database)
+        .filter(move |&(store, ..)| !is_node(store))
+        .map(|(store, needs, why)| (store.env_var(), needs, why))
+        .chain(of_services)
+        .filter(move |&(_, needs, _)| is_node(needs))
+        .map(|(switch, needs, why)| Unmet { switch, needs: needs.env_var(), why })
 }
 
 /// The chat turns this process takes from its own queue: those of the
@@ -433,6 +436,7 @@ impl Ended {
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
+    owner_defaults::take();
     let found = || {
         let exe = std::env::current_exe().ok();
         let cwd = std::env::current_dir().ok();
@@ -1010,10 +1014,10 @@ mod tests {
     #[test]
     fn the_remote_servers_need_the_database() {
         let alone = [("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
-        let error = check_stores(&store_owners(&alone)).unwrap_err();
+        let error = check_needs(&store_owners(&alone), &ServiceOwners::default()).unwrap_err();
         assert!(error.contains("needs COC_STORE_OWNER_SQLITE=server"), "{error}");
         let both = [alone[0], ("COC_STORE_OWNER_SQLITE", "server")];
-        assert_eq!(check_stores(&store_owners(&both)), Ok(()));
+        assert_eq!(check_needs(&store_owners(&both), &ServiceOwners::default()), Ok(()));
     }
 
     #[test]
@@ -1021,7 +1025,7 @@ mod tests {
         for &(service, needs) in services::SERVICE_STORES {
             assert!(services::SERVED.contains(&service), "{service}");
             assert!(!needs.is_empty(), "{service}");
-            let error = check_service_stores(&store_owners(&[]), &service_owners(service));
+            let error = check_needs(&store_owners(&[]), &service_owners(service));
             let expected = format!(
                 "{}=server needs {}=server: a service moves after the stores it uses",
                 env_var(service),
@@ -1031,18 +1035,14 @@ mod tests {
             let owned: Vec<(String, &str)> =
                 needs.iter().map(|store| (store.env_var(), "server")).collect();
             let owned: Vec<(&str, &str)> = owned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-            assert_eq!(
-                check_service_stores(&store_owners(&owned), &service_owners(service)),
-                Ok(())
-            );
+            assert_eq!(check_needs(&store_owners(&owned), &service_owners(service)), Ok(()));
         }
     }
 
     #[test]
     fn the_stores_in_the_chat_database_need_it() {
-        let check = |vars: &[(&str, &str)]| {
-            check_service_stores(&store_owners(vars), &ServiceOwners::default())
-        };
+        let check =
+            |vars: &[(&str, &str)]| check_needs(&store_owners(vars), &ServiceOwners::default());
         for store in ["COC_STORE_OWNER_QUEUE", "COC_STORE_OWNER_SANDBOXES"] {
             let error = check(&[(store, "server")]).unwrap_err();
             assert!(
