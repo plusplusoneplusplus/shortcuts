@@ -477,9 +477,8 @@ impl CanvasExtensions {
             let (trial, extension) = (trial.clone(), extension.clone());
             let retired = Arc::clone(&retired);
             async move {
-                tokio::select! {
-                    () = stop.cancelled() => {}
-                    () = over.cancelled() => return,
+                if !stopped_before(&stop, &over).await {
+                    return;
                 }
                 this.abandon(&owner, &trial).await;
                 if !replaces || retired.load(Ordering::SeqCst) {
@@ -599,6 +598,17 @@ impl CanvasExtensions {
     }
 }
 
+/// Waits for either; whether it was `stop`. Both can be cancelled by the time
+/// this runs, since a caller lets go once it has its answer: then the work was
+/// `over` first.
+async fn stopped_before(stop: &CancellationToken, over: &CancellationToken) -> bool {
+    tokio::select! {
+        biased;
+        () = over.cancelled() => false,
+        () = stop.cancelled() => true,
+    }
+}
+
 fn parsed_answer(answer: String) -> Js {
     super::parsed(&answer)
 }
@@ -607,5 +617,21 @@ fn warn(what: &str, error: Option<Failure>) {
     if let Some(error) = error {
         let error = failure(&error.into()).prop("error").prop("message").js_string();
         eprintln!("[coc-server] {what} failed, the next start tries again: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_caller_that_leaves_after_the_answer_stops_nothing() {
+        let (stop, over) = (CancellationToken::new(), CancellationToken::new());
+        stop.cancel();
+        assert!(stopped_before(&stop, &over).await);
+        over.cancel();
+        for _ in 0..50 {
+            assert!(!stopped_before(&stop, &over).await);
+        }
     }
 }

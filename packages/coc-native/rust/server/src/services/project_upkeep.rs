@@ -1,6 +1,6 @@
 //! What keeps projects tidy without anyone asking, while this process owns it
 //! (`COC_STORE_OWNER_PROJECTS=server`); for `node` it is coc's
-//! `server/workspaces/project-upkeep.ts`, which runs the same three jobs:
+//! `server/workspaces/project-upkeep.ts`, which runs the same jobs:
 //!
 //! - every chat of a repo that belongs to one project moves into it, and back
 //!   once that no longer holds ([`ProjectUpkeep::reconcile_chats`]): when Node
@@ -8,7 +8,9 @@
 //! - threads resolved long enough ago are archived
 //!   ([`ProjectUpkeep::archive_threads`]): a minute after the start and daily;
 //! - threads set aside come back when their reminder is due
-//!   ([`ProjectUpkeep::wake_reminders`]): every minute.
+//!   ([`ProjectUpkeep::wake_reminders`]): every minute;
+//! - threads that asked to be resolved are, once their pull requests merged
+//!   ([`ThreadResolves`]): every minute.
 //!
 //! The rules are `coc_native_core`'s, the ones Node runs. Node is asked for the
 //! archive settings and for the chats in its queues, and hears of each chat
@@ -42,6 +44,8 @@ use tokio::time::{interval_at, Instant, MissedTickBehavior};
 
 use super::project_changes::{refused, run_op};
 use super::project_service::{items, text, with_database, Known};
+use super::pull_request_actions::Actions;
+use super::thread_resolves::{ReadState, ThreadResolves};
 use super::{failed, node_query_failed, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
@@ -111,6 +115,21 @@ impl ProjectUpkeep {
         every(MINUTE, MINUTE, "thread reminders", move || {
             let upkeep = upkeep.clone();
             async move { upkeep.wake_reminders().await }
+        });
+        let pull_requests = Actions::new(node.clone());
+        let read: ReadState = Arc::new(move |(repo, number)| {
+            let pull_requests = pull_requests.clone();
+            Box::pin(async move {
+                let read = pull_requests.checks_of(&repo, &number).await;
+                let read = read.map_err(|error| error.message())?;
+                Ok(read["prStatus"].as_str().unwrap_or_default().to_owned())
+            })
+        });
+        let resolves = Arc::new(ThreadResolves::new(self.chats.clone(), read));
+        let node = node.clone();
+        every(MINUTE, MINUTE, "resolving finished threads", move || {
+            let (resolves, node) = (Arc::clone(&resolves), node.clone());
+            async move { resolves.run(&node, now_millis()).await.map(|_| ()) }
         });
     }
 
