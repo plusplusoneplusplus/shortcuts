@@ -127,7 +127,8 @@ async fn call_text(registry: &Registry, method: &str, body: String) -> Result<Va
     headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
     let uri = format!("/rpc/coc.v1.ExtensionService/{method}").parse().unwrap();
     let peer = "127.0.0.1:5000".parse().unwrap();
-    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, peer).unwrap();
+    let caller = coc_server::services::Caller { peer, gated: false };
+    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, caller).unwrap();
     match handler(codec, Bytes::from(body)).await {
         Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
         other => Err(other),

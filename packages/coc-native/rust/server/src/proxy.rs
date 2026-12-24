@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
+use crate::services::Caller;
 use crate::{batch, services, streams, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
@@ -188,14 +189,15 @@ async fn handle(
             return refusal;
         }
     }
+    let caller = Caller { peer, gated: shared.gate.is_some() };
     if upgrades {
         let local = shared.local.get();
-        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), peer).cloned());
+        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), caller).cloned());
         if let Some(accept) = here {
             return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
         }
         if let Some(local) =
-            shared.local.get().filter(|local| websocket::is_ours(local, &req, peer))
+            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller))
         {
             let node = Upstream { addr: upstream, secret: shared.secret.clone() };
             return websocket::accept(local.clone(), node, req);
@@ -205,7 +207,7 @@ async fn handle(
     let preflight = shared
         .local
         .get()
-        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), caller));
     if let Some(answer) = preflight {
         drain_refused(req).await;
         return answer;
@@ -213,7 +215,7 @@ async fn handle(
     let here = shared
         .local
         .get()
-        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), caller));
     if let Some(handler) = here {
         let (parts, body) = req.into_parts();
         let body = match read_local(body).await {
@@ -230,7 +232,7 @@ async fn handle(
     let here = shared
         .local
         .get()
-        .and_then(|local| local.route(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.route(req.method(), req.uri(), req.headers(), caller));
     if let Some((handler, codec)) = here {
         let (parts, body) = req.into_parts();
         let bytes = match read_local(body).await {
@@ -249,7 +251,7 @@ async fn handle(
     let stream = shared
         .local
         .get()
-        .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), caller));
     if let Some((handler, codec)) = stream {
         let (parts, body) = req.into_parts();
         let bytes = match read_local(body).await {
@@ -264,7 +266,7 @@ async fn handle(
     let may_split = shared
         .local
         .get()
-        .filter(|local| local.may_split(req.method(), req.uri(), req.headers(), peer));
+        .filter(|local| local.may_split(req.method(), req.uri(), req.headers(), caller));
     let (parts, body) = req.into_parts();
     let Some(local) = may_split else {
         return forward(shared, upstream, parts, body.boxed(), peer).await;
@@ -273,7 +275,7 @@ async fn handle(
         Ok(bytes) => bytes,
         Err(refusal) => return refusal,
     };
-    let Some(split) = batch::split(local, &bytes) else {
+    let Some(split) = batch::split(local, &parts.headers, &bytes) else {
         return forward(shared, upstream, parts, full(bytes), peer).await;
     };
     let shared = Arc::clone(shared);

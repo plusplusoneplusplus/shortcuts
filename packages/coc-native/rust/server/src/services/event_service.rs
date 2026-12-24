@@ -420,7 +420,7 @@ fn known_topics(asked: Vec<String>) -> Vec<String> {
 /// The subscriptions Node still makes the events of.
 async fn pass_on(node: &Upstream, codec: Codec, subscriptions: Vec<Subscription>, events: Events) {
     let request = encode(codec, &WatchRequest { subscriptions });
-    let mut from_node = rpc::server_stream(node.clone(), WATCH, codec, request);
+    let mut from_node = rpc::server_stream(node.clone(), WATCH, codec, request, false);
     // This stream has heartbeats of its own.
     let heartbeat = heartbeat(codec);
     loop {

@@ -52,7 +52,7 @@ pub fn is_plain(headers: &HeaderMap) -> bool {
 
 /// The reads in `body`, or `None` when none is ours or the batch is one Node
 /// refuses: then Node gets it as it came.
-pub fn split(registry: &Registry, body: &[u8]) -> Option<Split> {
+pub fn split(registry: &Registry, headers: &HeaderMap, body: &[u8]) -> Option<Split> {
     let (0, message, rest) = envelope(body)? else { return None };
     if !rest.is_empty() {
         return None;
@@ -63,7 +63,7 @@ pub fn split(registry: &Registry, body: &[u8]) -> Option<Split> {
     }
     let mut split = Split { owned: Vec::new(), node: Vec::new() };
     for (index, read) in (0..).zip(request.reads) {
-        match registry.handler(&read.method).filter(|_| is_read(&read.method)) {
+        match registry.handler_for(&read.method, headers).filter(|_| is_read(&read.method)) {
             Some(handler) => split.owned.push((index, handler, read)),
             None => split.node.push((index, read)),
         }
