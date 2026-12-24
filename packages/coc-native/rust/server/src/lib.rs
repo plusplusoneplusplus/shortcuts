@@ -87,6 +87,8 @@ pub mod question_relay;
 pub mod remote_servers;
 pub mod repo_events;
 pub mod rpc;
+mod sandbox_checks;
+mod sandbox_pull_requests;
 pub mod sandboxes;
 pub mod schedule_runs;
 pub mod server_browser;
@@ -750,6 +752,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(sandboxes) = stores.sandboxes.clone() {
+                        tokio::spawn(sandboxes.check_regularly());
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
