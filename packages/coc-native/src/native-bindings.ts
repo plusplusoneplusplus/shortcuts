@@ -7123,6 +7123,7 @@ export interface NativeConversationSearchFilter {
   limit?: number
   offset?: number
   includeArchived?: boolean
+  earlierIn?: string
 }
 
 export interface NativeConversationSearchHit {
@@ -7137,6 +7138,7 @@ export interface NativeConversationSearchHit {
   processType: string
   workspaceId: string
   startTime: string
+  timestamp: string
 }
 
 export interface NativeConversationSearchPage {

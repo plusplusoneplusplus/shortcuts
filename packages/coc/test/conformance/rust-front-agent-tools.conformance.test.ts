@@ -99,6 +99,11 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect((await call('search_conversations', { query: 'striped', workspaceId: 'ws-tools' })).text).toContain(other);
         expect((await call('get_conversation', { processId: other })).text).toContain('Echo: ');
         await call('get_conversation', { processId: 'no-such-chat' });
+        // This chat's own earlier messages, without the one that asks.
+        const earlier = JSON.parse((await call('search_conversations', { query: 'paint', in_this_chat: true })).text);
+        expect(earlier.processId).toBe(chat);
+        expect(earlier.results).toEqual(expect.arrayContaining([expect.objectContaining({ role: 'user', snippet: expect.stringContaining('Buy paint') })]));
+        expect(JSON.stringify(earlier.results)).not.toContain('in_this_chat');
         // Node runs this one, whoever serves the tools.
         await call('list_projects', {});
     }, 120_000);
