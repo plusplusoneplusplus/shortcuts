@@ -127,7 +127,7 @@ fn id_text(value: &JsJson) -> String {
 }
 
 /// A database error as Node reports it.
-fn describe(error: &sqlite::Error) -> String {
+pub(super) fn describe(error: &sqlite::Error) -> String {
     match error.extended_code() {
         Some(code) => format!("[sqlite:{code}] {error}"),
         None => error.to_string(),

@@ -290,16 +290,19 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * A chat with scripts around it, all of whose steps are heard: its first
-     * script waits until `watch` listens.
+     * script runs, and waits until `watch` listens.
      */
     async scripted(prompt: string, payload: { beforeScript?: string; afterScript?: string; postActions?: JsonObject[] }): Promise<string> {
-        const wait = 'while [ ! -e go ]; do sleep 0.05; done';
+        const wait = 'touch begun; while [ ! -e go ]; do sleep 0.05; done';
         const id = await this.open(prompt, {
             beforeScript: this.shell(payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait),
             ...(payload.afterScript ? { afterScript: this.shell(payload.afterScript) } : {}),
             ...(payload.postActions ? { postActions: payload.postActions.map(action => action.type === 'script' ? { ...action, script: this.shell(String(action.script)) } : action) } : {}),
         });
-        await until(() => expect(this.chat(id)).toBeDefined());
+        // One that is stopped before it runs says nothing.
+        const begun = path.join(this.dir, 'repo/begun');
+        await until(() => expect(fs.existsSync(begun)).toBe(true));
+        fs.rmSync(begun);
         return id;
     }
 
@@ -1340,6 +1343,74 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
         }
         expect(steps.size).toBeGreaterThan(1);
     }, 180_000);
+});
+
+describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages a person sends, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+    const [node, server] = (['node', 'server'] as const).map(delivery =>
+        new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: delivery }));
+
+    beforeAll(async () => { await Promise.all([node.start(), server.start()]); }, 180_000);
+    afterAll(async () => { await Promise.all([node.close(), server.close()]); });
+
+    it('start the next turn the same from coc-server and from Node', async () => {
+        const play = async (host: Host) => {
+            const id = await host.create('hello');
+            await host.settled(id, 'completed', 2);
+            const chats = host.client(ChatService);
+            const text = { name: 'notes.txt', mimeType: 'text/plain', data: new TextEncoder().encode('what the file says') };
+            const { message, delivery } = await chats.sendMessage({
+                chatId: id, workspaceId: REPO, text: 'and now?', mode: ChatMode.ASK, attachments: [text], options: { chatStyle: 'terse' },
+            });
+            await host.settled(id, 'completed', 4);
+            const refused = await chats.sendMessage({ chatId: id, workspaceId: REPO, text: 'x', mode: ChatMode.AUTOPILOT, options: { modeBoundary: 'yes', chatStyle: 'odd' } })
+                .then(() => undefined, (error: unknown) => String(error));
+            // Only coc-server's messages have a receipt.
+            const stored = host.plain(host.stored(id)) as Record<string, unknown>[];
+            return host.plain({
+                message: { id: message!.id, role: message!.role }, delivery, refused,
+                stored: stored.map(row => ({ ...row, relay_request_id: undefined })),
+                told: host.sent().filter(({ method }) => method === 'session.send'),
+            });
+        };
+        const [fromNode, fromServer] = await Promise.all([play(node), play(server)]);
+        expect(fromServer).toEqual(fromNode);
+        expect(fromServer.message.id).toBe('t2');
+        expect(JSON.stringify(fromServer.told.at(-1))).toContain('what the file says');
+    }, 60_000);
+
+    it('get their turns in the order they were sent', async () => {
+        const id = await server.create('hello');
+        for (const text of ['one', 'two', 'three']) {await server.send(id, text);}
+        await until(() => expect(server.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]));
+        await server.settled(id, 'completed', 8);
+        expect(server.turns(id).filter(({ role }) => role === 'user').map(({ content }) => content)).toEqual(['hello', 'one', 'two', 'three']);
+    }, 60_000);
+
+    it('come once however often the servers are killed and the client sends them again', async () => {
+        const id = await server.create('hello');
+        await server.settled(id, 'completed', 2);
+        const texts: string[] = [];
+        const steps = new Set<string>();
+        for (const ms of [0, 5, 10, 20, 40, 80, 160, 400]) {
+            const text = `message after ${ms}`;
+            texts.push(text);
+            const send = () => server.client(ChatService).sendMessage({ chatId: id, workspaceId: REPO, text, idempotencyKey: text });
+            const first = send().then(() => 'answered', () => 'cut off');
+            await new Promise(resolve => setTimeout(resolve, ms));
+            await server.front.kill();
+            steps.add(`${await first}, ${server.turns(id).some(({ content }) => String(content).endsWith(text)) ? 'a turn' : 'no turn'}`);
+            await server.serve();
+            await send();
+            await until(() => {
+                expect(server.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+                expect(server.chat(id).status).toMatch(/completed|failed/);
+            });
+        }
+        const said = server.turns(id).filter(({ role }) => role === 'user').map(({ content }) => String(content));
+        // A turn that was cut off goes on with a message of its own.
+        expect(said.filter(text => !text.startsWith('Continue where you left off')), [...steps].join('; ')).toEqual(['hello', ...texts]);
+        expect(steps.size).toBeGreaterThan(1);
+    }, 240_000);
 });
 
 describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {

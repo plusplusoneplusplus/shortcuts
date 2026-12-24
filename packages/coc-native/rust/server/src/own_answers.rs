@@ -13,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
@@ -26,7 +26,7 @@ use coc_native_core::store::process::count_processes;
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
@@ -60,6 +60,9 @@ const MORE_IN_NODE: [&str; 5] = [
     "schedule-changed",
 ];
 
+/// The time an answer gets to reach its caller before a restart.
+const FLUSH: Duration = Duration::from_millis(200);
+
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
     stores: Stores,
@@ -86,6 +89,7 @@ pub struct OwnAnswers {
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
+    restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -128,6 +132,7 @@ impl OwnAnswers {
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             providers,
+            restart: Notify::new(),
             stores,
             served,
             changes,
@@ -170,10 +175,42 @@ impl OwnAnswers {
         }
     }
 
+    /// Write down the runs that ending now cuts off (`own_stop`).
+    fn note_cut_off(&self, reason: &str) {
+        let Some(queues) = &self.queues else { return };
+        match queues.note_cut_off(&self.data_dir, reason) {
+            Ok(0) => {}
+            Ok(runs) => eprintln!("[coc-server] {runs} task(s) are running"),
+            Err(error) => eprintln!("[coc-server] {error}"),
+        }
+    }
+
+    /// Get ready to stop, which takes up to `limit`.
+    pub async fn stop(self: Arc<Self>, limit: Option<Duration>) {
+        self.note_cut_off("shutdown");
+        let (Some(queues), Some(limit)) = (&self.queues, limit) else { return };
+        if !queues.drain(limit).await {
+            eprintln!("[coc-server] stopping with tasks still running");
+            // Some may have started since.
+            self.note_cut_off("shutdown");
+        }
+    }
+
+    /// Done once a restart was asked for, whose answer is on its way.
+    pub async fn restart_asked(&self) {
+        self.restart.notified().await;
+        tokio::time::sleep(FLUSH).await;
+    }
+
     /// The answer to the query `name`; `None` for one that only Node knows.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "restart" => {
+                self.note_cut_off("restart");
+                self.restart.notify_one();
+                Ok(json!({}))
+            }
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
             // Node does the cloning, so nothing is being cloned.

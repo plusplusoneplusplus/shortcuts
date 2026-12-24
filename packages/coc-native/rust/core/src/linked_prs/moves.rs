@@ -6,16 +6,21 @@
 //! the original commits until the push has succeeded. The push names the exact
 //! commit it replaces, so it can never drop a commit someone else pushed.
 //!
-//! Host operation: `git(args, cwd)` answers git's output.
+//! Host operations, as the sandbox engine's: `git(args, cwd, options)` answers
+//! git's output, `credentialHeader(host, url)` the remote's sign-in.
 
 use crate::llm_tools::{Host, ToolError};
 use crate::ralph::json::Js;
+use crate::sandbox_repo_url::parse;
+use crate::sandboxes::network_options;
 
 /// The commits to move. Its thread must be idle until the call returns.
 #[derive(Clone, Copy, Debug)]
 pub struct Move<'a> {
     /// The part's checkout, on `branch`.
     pub cwd: &'a str,
+    /// The repo's URL, which picks the account to sign in with.
+    pub repo_url: &'a str,
     pub branch: &'a str,
     /// The remote branch to put the commits on.
     pub onto: &'a str,
@@ -59,11 +64,12 @@ const PLAIN_REBASE: [&str; 6] = [
 ];
 
 pub async fn move_commits(part: Move<'_>, host: &impl Host) -> Done<Moved> {
-    let Move { cwd, branch, onto, own_from } = part;
+    let Move { cwd, repo_url, branch, onto, own_from } = part;
     if branch == onto {
         return Err(ToolError::new(format!("Can't move {branch} onto itself")));
     }
-    let git = Git { host, cwd };
+    let repo = parse(repo_url).map_err(ToolError::new)?;
+    let git = Git { host, cwd, network: network_options(&repo, host).await? };
     let remote = git.fetch(branch).await?;
     if let Some(moved) = finish_last(&git, branch, remote.as_deref()).await? {
         return Ok(moved);
@@ -115,7 +121,7 @@ pub async fn move_commits(part: Move<'_>, host: &impl Host) -> Done<Moved> {
     if let Some(remote) = &remote {
         let target = format!("refs/heads/{branch}");
         let lease = format!("--force-with-lease={target}:{remote}");
-        let push = git.run(&["push", &lease, "origin", &format!("{head}:{target}")]).await;
+        let push = git.remote(&["push", &lease, "origin", &format!("{head}:{target}")]).await;
         if let Err(error) = push {
             // The push can have landed although its answer was lost.
             let now = match git.fetch(branch).await {
@@ -189,12 +195,22 @@ async fn forget<H: Host>(git: &Git<'_, H>) -> Done<()> {
 struct Git<'a, H> {
     host: &'a H,
     cwd: &'a str,
+    /// Options of the commands that reach the remote.
+    network: Js,
 }
 
 impl<H: Host> Git<'_, H> {
     async fn run(&self, args: &[&str]) -> Done<String> {
+        self.call(args, Js::Undef).await
+    }
+
+    async fn remote(&self, args: &[&str]) -> Done<String> {
+        self.call(args, self.network.clone()).await
+    }
+
+    async fn call(&self, args: &[&str], options: Js) -> Done<String> {
         let args = Js::Arr(args.iter().copied().map(Js::str).collect());
-        let output = self.host.call("git", vec![args, Js::str(self.cwd)]).await?;
+        let output = self.host.call("git", vec![args, Js::str(self.cwd), options]).await?;
         Ok(output.js_string().trim().to_owned())
     }
 
@@ -215,11 +231,12 @@ impl<H: Host> Git<'_, H> {
     /// The remote branch's commit, fetched; `None` when there is no such branch.
     async fn fetch(&self, branch: &str) -> Done<Option<String>> {
         let name = format!("refs/heads/{branch}");
-        if self.run(&["ls-remote", "origin", &name]).await?.is_empty() {
+        if self.remote(&["ls-remote", "origin", &name]).await?.is_empty() {
             return Ok(None);
         }
         let tracking = format!("refs/remotes/origin/{branch}");
-        self.run(&["fetch", "-q", "--no-tags", "origin", &format!("+{name}:{tracking}")]).await?;
+        self.remote(&["fetch", "-q", "--no-tags", "origin", &format!("+{name}:{tracking}")])
+            .await?;
         self.commit(&tracking).await.map(Some)
     }
 }
@@ -249,6 +266,8 @@ mod tests {
         }
     }
 
+    const REPO_URL: &str = "https://github.com/acme/app";
+
     type Hook = Box<dyn FnMut(&[&str]) -> Option<Result<String, String>> + Send>;
 
     /// Runs git for real, after `hook`, which can act first or answer instead.
@@ -256,10 +275,21 @@ mod tests {
 
     impl Host for TestHost {
         fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
+            if op == "credentialHeader" {
+                assert_eq!(args[1], Js::str(REPO_URL));
+                return Box::pin(std::future::ready(Ok(Js::str("Authorization: made-up"))));
+            }
             assert_eq!(op, "git");
             let Js::Arr(list) = &args[0] else { panic!("git takes a list") };
             let list: Vec<String> = list.iter().map(Js::js_string).collect();
             let list: Vec<&str> = list.iter().map(String::as_str).collect();
+            // What reaches the remote is signed in, and nothing else is.
+            let signed_in = args[2].prop("env").prop("GIT_CONFIG_VALUE_0");
+            let expected = match list[0] {
+                "ls-remote" | "fetch" | "push" => Js::str("Authorization: made-up"),
+                _ => Js::Undef,
+            };
+            assert_eq!(signed_in, expected, "{list:?}");
             let answer = (self.0.lock().unwrap())(&list);
             let answer = answer.unwrap_or_else(|| git(Path::new(&args[1].js_string()), &list));
             Box::pin(std::future::ready(answer.map(Js::Str).map_err(ToolError::new)))
@@ -308,6 +338,7 @@ mod tests {
         ) -> Done<Moved> {
             let part = Move {
                 cwd: self.work.to_str().unwrap(),
+                repo_url: REPO_URL,
                 branch: "part",
                 onto: "below",
                 own_from: &self.own_from,
@@ -381,6 +412,7 @@ mod tests {
         let main = f.push("main", "shared", "two\n");
         let part = Move {
             cwd: f.work.to_str().unwrap(),
+            repo_url: REPO_URL,
             branch: "part",
             onto: "main",
             own_from: &f.own_from,
@@ -534,7 +566,7 @@ mod tests {
             move_commits(part, &host).await.unwrap_err().message
         };
         let cwd: &'static str = f.work.to_str().unwrap().to_owned().leak();
-        let part = Move { cwd, branch: "part", onto: "main", own_from: "main" };
+        let part = Move { cwd, repo_url: REPO_URL, branch: "part", onto: "main", own_from: "main" };
         assert_eq!(error(Move { onto: "part", ..part }).await, "Can't move part onto itself");
         assert_eq!(error(Move { branch: "below", ..part }).await, "The sandbox is not on below");
         assert_eq!(error(Move { onto: "gone", ..part }).await, "The remote has no branch gone");

@@ -296,7 +296,7 @@ impl ThreadStarts {
         reads.prepared = Some(self.prepared());
         let chats = ChatReads::new(parts.chats.clone(), node.clone(), parts.transforms.clone());
         let queues = parts.queues.clone();
-        let queue = Arc::new(ChatQueue { reads: chats, queues, sends: Sends::default() });
+        let queue = Arc::new(ChatQueue { reads: chats, queues, sends: Sends::default(), delivery: None });
         self.0.reports.start(reads.clone());
         if self.0.ready.set(Ready { reads, queue }).is_err() {
             return;

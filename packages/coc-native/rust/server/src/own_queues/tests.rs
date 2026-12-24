@@ -414,3 +414,34 @@ async fn a_project_keeps_its_live_orchestrator() {
     server.add(task()).await;
     assert_eq!(orchestrator(), format!("queue_{first}"));
 }
+
+#[tokio::test]
+async fn the_queues_finish_before_a_stop_and_what_runs_is_written_down() {
+    use coc_native_core::processes::restart_intent::read_restart_intent;
+    use std::time::Duration;
+
+    let server = Server::new("{}");
+    assert!(server.queues.drain(Duration::ZERO).await, "there is nothing to wait for");
+
+    let server = Server::new("{}");
+    let id = server.add(chat_task(json!({ "prompt": "Fix the build" }))).await;
+    server.change("markStarted", json!([id])).await;
+    let dir = server.directory.path().to_str().unwrap();
+    assert_eq!(server.queues.note_cut_off(dir, "restart"), Ok(1));
+    let intent = read_restart_intent(dir).unwrap().stringify();
+    let intent: Value = serde_json::from_str(&intent).unwrap();
+    assert_eq!(intent["reason"], "restart");
+    assert_eq!(intent["runs"][0]["processId"], format!("queue_{id}"));
+    assert_eq!(intent["runs"][0]["workspaceId"], "repo");
+
+    assert!(!server.queues.drain(Duration::from_millis(50)).await);
+    let late = json!({ "task": chat_task(json!({ "prompt": "Later" })).to_string() });
+    let refused = server.ask("queue-add", late).await;
+    assert_eq!(refused["refused"], "Queue is draining — no new tasks accepted");
+
+    let queues = server.queues.clone();
+    let drained = tokio::spawn(async move { queues.drain(Duration::from_secs(30)).await });
+    server.change("markCompleted", json!([id])).await;
+    assert!(drained.await.unwrap());
+    assert_eq!(server.queues.note_cut_off(dir, "shutdown"), Ok(0));
+}

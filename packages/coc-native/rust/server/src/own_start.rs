@@ -8,6 +8,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::RestartPolicy;
@@ -17,6 +18,7 @@ use crate::live_config::Snapshot;
 use crate::log_lines::LogPlace;
 use crate::own_answers::OwnAnswers;
 use crate::own_queues::QueueOptions;
+use crate::own_stop::DRAIN;
 use crate::services::Registry;
 use crate::start_chores;
 use crate::stores::Stores;
@@ -32,6 +34,7 @@ pub struct Home {
     log: LogPlace,
     options_left: Vec<String>,
     queues: QueueOptions,
+    drain: Option<Duration>,
 }
 
 impl Home {
@@ -57,11 +60,17 @@ impl Home {
         let log = LogPlace::of(level.as_deref(), folder, &config);
         let queues = queue_options(&options, &config)?;
         let options_left = options_left(&options);
-        Ok(Self { log, options_left, data_dir, config_file, config, queues })
+        let drain = drain(&options)?;
+        Ok(Self { log, options_left, data_dir, config_file, config, queues, drain })
     }
 
     pub fn log(&self) -> &LogPlace {
         &self.log
+    }
+
+    /// How long the queues may finish when this server is told to stop.
+    pub fn drain(&self) -> Option<Duration> {
+        self.drain
     }
 
     /// The given options that nothing here reads yet.
@@ -102,13 +111,23 @@ fn queue_options(options: &Parsed, config: &Js) -> Result<QueueOptions, String> 
     })
 }
 
+/// `--no-drain` and `--drain-timeout` in seconds.
+fn drain(options: &Parsed) -> Result<Option<Duration>, String> {
+    if options.turned_off("drain") {
+        return Ok(None);
+    }
+    let Some(given) = options.text("drain-timeout") else { return Ok(Some(DRAIN)) };
+    let seconds: f64 = given
+        .parse()
+        .map_err(|_| format!("--drain-timeout needs a number of seconds, not {given}"))?;
+    Ok(Some(match seconds > 0.0 {
+        true => Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX),
+        false => DRAIN,
+    }))
+}
+
 fn options_left(options: &Parsed) -> Vec<String> {
-    let values = ["drain-timeout"];
-    let values = values.into_iter().filter(|name| options.text(name).is_some());
-    let mut left: Vec<String> = values.map(|name| format!("--{name}")).collect();
-    left.extend(options.turned_off("drain").then(|| "--no-drain".to_owned()));
-    left.extend(options.flag("mcp").then(|| "--mcp".to_owned()));
-    left
+    options.flag("mcp").then(|| "--mcp".to_owned()).into_iter().collect()
 }
 
 /// Open what this process owns in `home`. `entry` is the script that would
@@ -242,5 +261,21 @@ mod tests {
         let desktop = built(root, &format!("app/app.asar.unpacked/{coc}/{copy}"));
         let entry = root.join("app").join("app.asar").join("dist").join("server-entry.js");
         assert_eq!(dashboard(&entry), desktop);
+    }
+
+    #[test]
+    fn the_options_say_how_long_the_queues_may_finish() {
+        let dir = tempfile::tempdir().unwrap();
+        let drain = |options: &[&str]| {
+            let folder = ["--data-dir", dir.path().to_str().unwrap()];
+            let options: Vec<OsString> =
+                folder.iter().chain(options).map(|word| OsString::from(*word)).collect();
+            Home::find(&options, false).map(|home| home.drain())
+        };
+        assert_eq!(drain(&[]), Ok(Some(DRAIN)));
+        assert_eq!(drain(&["--drain-timeout", "2.5"]), Ok(Some(Duration::from_millis(2500))));
+        assert_eq!(drain(&["--drain-timeout", "0"]), Ok(Some(DRAIN)));
+        assert_eq!(drain(&["--no-drain"]), Ok(None));
+        assert!(drain(&["--drain-timeout", "soon"]).is_err());
     }
 }
