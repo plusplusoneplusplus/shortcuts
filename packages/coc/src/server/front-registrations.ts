@@ -22,6 +22,7 @@ import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-tur
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
+import { peerChannelFrontRegistration, type FrontPeerChannel } from './peers/front-peer-channel';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
@@ -65,6 +66,7 @@ import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './w
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import { pageSocketsFrontRegistration } from './streaming/front-page-sockets';
 import type { ProcessWebSocketServer } from './streaming/websocket';
+import { serverBrowserFrontRegistration, type FrontServerBrowser } from './server-browser/front-server-browser';
 
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
@@ -126,11 +128,15 @@ export interface FrontRegistrationDeps {
     chatTimers: FrontChatTimers | undefined;
     /** The pull request watches when `coc-server` owns them. */
     prWatches: FrontPrWatches | undefined;
+    /** The server's own browser when `coc-server` runs it. */
+    serverBrowser: FrontServerBrowser | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
+    /** The event channel to other servers when `coc-server` keeps it. */
+    peerChannel: FrontPeerChannel | undefined;
     /** What a chat turn that `coc-server` runs needs of this process. */
     turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
@@ -165,6 +171,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         mcpFrontRegistration(deps),
         pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
+        peerChannelFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         deps.projectUpkeep,
@@ -178,6 +185,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         scheduleRunsFrontRegistration(deps),
+        serverBrowserFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),

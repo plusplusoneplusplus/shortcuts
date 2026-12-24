@@ -137,6 +137,13 @@ describe('schedules started by coc-server', () => {
         expect(call).toHaveBeenLastCalledWith('schedule_runs', 'ralph_ended', { sessionId: 'ralph-1', reason: 'complete' });
     });
 
+    it('shows how watching the repos goes', async () => {
+        const { manager, events } = await setUp();
+        expect(manager.repoEventStatus('ws')).toEqual({ state: 'idle' });
+        await events['repo-event-status'].handle({ workspaceId: 'ws', status: '{"state":"ok","repo":"o/r"}' });
+        expect(manager.repoEventStatus('ws')).toEqual({ state: 'ok', repo: 'o/r' });
+    });
+
     it('answers nothing while this process starts the schedules', async () => {
         const { events } = scheduleRunsFrontRegistration({ scheduleManager: new ScheduleManager(new ScheduleYamlPersistence(dataDir)) });
         expect(() => events!['schedule-settled'].handle({ name: 'x' })).toThrow('coc-server does not start the schedules');

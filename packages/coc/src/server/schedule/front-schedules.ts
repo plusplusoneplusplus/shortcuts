@@ -5,13 +5,15 @@
  * Here the schedules are still listed and changed, and each change is then
  * named to coc-server, which reads the files, keeps the clocks, builds each
  * run's task and writes the run rows. This process puts the task into its
- * queue, starts Ralph sessions and tells the pages of each run. Schedules,
- * runs and tasks travel as JSON text, so their keys stay in order.
+ * queue, starts Ralph sessions and tells the pages of each run. coc-server
+ * also watches the repos (`repo_events.rs`) and says here how that goes.
+ * Schedules, runs and tasks travel as JSON text, so their keys stay in order.
  */
 import * as crypto from 'crypto';
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { RepoEventSourceStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { FrontRegistration } from '../front-events';
 import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import { serverTimeZone } from '../rpc/server-service';
@@ -32,6 +34,7 @@ export class FrontScheduleManager extends ScheduleManager {
     private readonly going = new Map<string, ScheduleRunRecord>();
     /** What to call once a fire is over, by the name coc-server knows it by. */
     private readonly fires = new Map<string, () => void>();
+    private readonly eventSources = new Map<string, RepoEventSourceStatus>();
     private readonly queue: TaskQueueManager;
     private readonly channel: Pick<InternalChannelClient, 'call'>;
     private readonly onRalphEnded = ({ sessionId, reason }: RalphSessionCompleteEvent) => this.tell('ralph_ended', { sessionId, reason });
@@ -123,6 +126,15 @@ export class FrontScheduleManager extends ScheduleManager {
         settle?.();
     }
 
+    /** Where a workspace's repo events come from, as coc-server last said. */
+    repoEventStatus(repoId: string): RepoEventSourceStatus {
+        return this.eventSources.get(repoId) ?? { state: 'idle' };
+    }
+
+    setRepoEventStatus(repoId: string, status: RepoEventSourceStatus): void {
+        this.eventSources.set(repoId, status);
+    }
+
     queueTask(task: CreateTaskInput): string {
         return this.queue.enqueue(task);
     }
@@ -176,6 +188,7 @@ export function scheduleRunsFrontRegistration({ scheduleManager }: { scheduleMan
     return {
         events: {
             'schedule-run': { fields: ['type', 'run'], handle: ({ type, run }) => schedules().ran(type, JSON.parse(run)) },
+            'repo-event-status': { fields: ['workspaceId', 'status'], handle: ({ workspaceId, status }) => schedules().setRepoEventStatus(workspaceId, JSON.parse(status)) },
             'schedule-settled': { fields: ['name'], handle: ({ name }) => schedules().settled(name) },
         },
         queries: {
