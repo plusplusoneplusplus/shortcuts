@@ -612,6 +612,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(completion) = completion.filter(|_| completes) {
                         tokio::spawn(completion.warm_up(node.clone()));
                     }
+                    if let Some(delivery) = stores.chat_delivery.clone() {
+                        tokio::spawn(delivery.start(node.clone()));
+                    }
                     if let Some(timers) = stores.chat_timers.clone() {
                         tokio::spawn(timers.start(node.clone()));
                     }
