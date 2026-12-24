@@ -29,9 +29,11 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
+use crate::agent_tools::Machines;
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_mcp::{self, ChatTools};
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_skills::OwnSkills;
@@ -390,6 +392,21 @@ impl OwnAnswers {
         tokio::task::spawn_blocking(move || work(&database))
             .await
             .map_err(|error| error.to_string())?
+    }
+
+    /// Serve `/mcp`; `forced` as in [`own_mcp::serve`].
+    pub fn serve_mcp(&self, registry: &mut Registry, forced: bool) {
+        let machines = Machines {
+            servers: self.stores.remote_servers.clone(),
+            peers: self.stores.peer_channel.clone(),
+            ..Default::default()
+        };
+        let tools = ChatTools {
+            served: self.served.clone(),
+            agent_tools: self.stores.agent_tools.clone(),
+            remotes: machines.remotes(),
+        };
+        own_mcp::serve(registry, tools, self.stores.settings.clone(), forced);
     }
 
     /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).

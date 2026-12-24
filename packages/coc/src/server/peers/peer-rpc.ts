@@ -35,6 +35,7 @@ export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([
     '/coc.v1.ChatService/GetChat',
     '/coc.v1.ChatService/ListChats',
     '/coc.v1.ChatService/ListMessages',
+    '/coc.v1.ChatService/SearchChats',
     '/coc.v1.ChatService/SendMessage',
     '/coc.v1.ChatService/StopChat',
     '/coc.v1.ExtensionService/GetExtension',

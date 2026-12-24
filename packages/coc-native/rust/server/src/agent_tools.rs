@@ -475,6 +475,23 @@ impl AgentTools {
             .map_err(|error| ToolError::new(error.to_string()))
     }
 
+    /// An operation on the machines chats run on, for a caller that is no chat.
+    pub(crate) async fn machine(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        let context = Js::obj(vec![]);
+        let host = BoundHost {
+            host: &ServerHost { tools: self, node_turn: None },
+            takeovers: None,
+            chat: String::new(),
+            context: &context,
+            shown_project: Mutex::default(),
+            images: Mutex::default(),
+        };
+        let answer = host.machine_answer(op, &args).await;
+        answer.unwrap_or_else(|| {
+            Err(ToolError::new("this CoC server does not keep the sandboxes and other servers"))
+        })
+    }
+
     /// The operations Node calls.
     pub fn register_channel(&self, registry: &mut Registry) {
         let store = StoreId::AgentTools.as_str();

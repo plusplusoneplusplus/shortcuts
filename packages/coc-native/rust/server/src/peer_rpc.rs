@@ -31,12 +31,13 @@ pub const REFUSED: &str = "cannot be called from another server";
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The calls one server may make on another over the channel.
-pub const METHODS: [&str; 19] = [
+pub const METHODS: [&str; 20] = [
     "/coc.v1.AutomationService/CreateAutomation",
     "/coc.v1.ChatService/CreateChat",
     "/coc.v1.ChatService/GetChat",
     "/coc.v1.ChatService/ListChats",
     "/coc.v1.ChatService/ListMessages",
+    "/coc.v1.ChatService/SearchChats",
     "/coc.v1.ChatService/SendMessage",
     "/coc.v1.ChatService/StopChat",
     "/coc.v1.ExtensionService/GetExtension",
