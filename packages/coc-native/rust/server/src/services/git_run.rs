@@ -463,18 +463,18 @@ impl Repo {
             Op::BranchCreate(op) => {
                 let name = s(required(&op.name, "name")?);
                 let fields = vec![("branchName", name), ("checkout", Json::Bool(op.checkout))];
-                Ok(outcome(&self.branch("createBranch", input(fields)).await?))
+                self.plain("createBranch", fields, "branch-create").await
             }
             Op::BranchRename(op) => {
                 let old = s(required(&op.old_name, "old_name")?);
                 let fields =
                     vec![("oldName", old), ("newName", s(required(&op.new_name, "new_name")?))];
-                Ok(outcome(&self.branch("renameBranch", input(fields)).await?))
+                self.plain("renameBranch", fields, "branch-rename").await
             }
             Op::BranchDelete(op) => {
                 let name = s(required(&op.name, "name")?);
                 let fields = vec![("branchName", name), ("force", Json::Bool(op.force))];
-                Ok(outcome(&self.branch("deleteBranch", input(fields)).await?))
+                self.plain("deleteBranch", fields, "branch-delete").await
             }
             Op::Merge(name) => {
                 let fields = vec![("branchName", s(required(&name, "merge")?))];

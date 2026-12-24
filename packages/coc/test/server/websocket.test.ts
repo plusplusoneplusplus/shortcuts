@@ -434,53 +434,8 @@ describe('WebSocket Server', () => {
                 .map(m => { try { return JSON.parse(m); } catch { return null; } })
                 .find(m => m && m.type === 'queue-updated');
 
-            expect(queueMsg).toBeDefined();
-            expect(queueMsg.queue).toBeDefined();
-            expect(queueMsg.queue.stats).toBeDefined();
-            expect(queueMsg.queue.queued).toBeDefined();
-            expect(queueMsg.queue.running).toBeDefined();
-
-        });
-
-        it('queue-updated event should not include history field', async () => {
-            const srv = await startServer();
-            const messages = published(srv);
-
-            const reqBody = JSON.stringify({
-                type: 'chat',
-                priority: 'normal',
-                payload: { kind: 'chat', mode: 'plan', prompt: 'Review staged changes' },
-                displayName: 'No-history test task',
-            });
-            await new Promise<void>((resolve, reject) => {
-                const req = http.request({
-                    hostname: 'localhost',
-                    port: srv.port,
-                    path: '/rpc/coc.v1.ChatService/CreateChat',
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                }, (res) => {
-                    let body = '';
-                    res.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-                    res.on('end', () => resolve());
-                });
-                req.on('error', reject);
-                req.write(JSON.stringify({ task: JSON.parse(reqBody) }));
-                req.end();
-            });
-
-            await delay(1000);
-
-            const queueMsgs = messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m && m.type === 'queue-updated');
-
-            expect(queueMsgs.length).toBeGreaterThan(0);
-
-            for (const msg of queueMsgs) {
-                expect(msg.queue).not.toHaveProperty('history');
-            }
-
+            // Only a signal: clients read the queue again.
+            expect(queueMsg).toEqual({ type: 'queue-updated', repoId: expect.any(String) });
         });
     });
 
