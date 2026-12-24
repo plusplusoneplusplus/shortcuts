@@ -255,7 +255,7 @@ pub fn summary(
     ]))
 }
 
-/// A chat as text, without its tool calls.
+/// A chat as text, without its tool calls and its deleted messages.
 fn log(chat: &Js) -> String {
     let (id, status) = (chat.prop("id").js_string(), chat.prop("status").js_string());
     let title = chat.prop("title");
@@ -264,7 +264,7 @@ fn log(chat: &Js) -> String {
         false => format!("## Process {id} [{status}]"),
     };
     let Js::Arr(turns) = chat.prop("conversationTurns") else { return log };
-    for turn in turns {
+    for turn in turns.iter().filter(|turn| !turn.prop("deletedAt").truthy()) {
         let is_user = turn.prop("role") == Js::str("user");
         let mut content = turn.prop("content").js_string();
         if !is_user && utf16_len(&content) > MAX_REPLY {
@@ -344,7 +344,7 @@ mod tests {
     fn a_summary_quotes_each_chat() {
         let long = "x".repeat(3001);
         let chat = js(&format!(
-            r#"{{"id":"a","title":"T","status":"completed","conversationTurns":[{{"role":"user","content":"Q","turnIndex":0}},{{"role":"assistant","content":"{long}","turnIndex":1}}]}}"#
+            r#"{{"id":"a","title":"T","status":"completed","conversationTurns":[{{"role":"user","content":"Q","turnIndex":0}},{{"role":"assistant","content":"{long}","turnIndex":1}},{{"role":"user","content":"gone","turnIndex":2,"deletedAt":"2026-01-01"}}]}}"#
         ));
         let spec = summary(&[chat], 2, " ws ", " Why? ").unwrap();
         let prompt = spec.prop("payload").prop("prompt").js_string();
